@@ -9,7 +9,8 @@ import { describeRule } from './repeat.js';
 import { closeStepMenu, duringNote, menuOpen, openMenu, openWhenMenu, step as railStep } from './steps.js';
 import { addFiles, attachmentsOn } from './attachments.js';
 import { inviteToTask, people } from './share.js';
-import { selectTask } from './detail.js';
+import { closeTask, selectTask } from './detail.js';
+import { narrow } from './popover.js';
 import { addSubtask, addTask, load, sharedOf, state } from './store.js';
 import { findDate } from './quickdate.js';
 import { haChoices, haNames, linkTriggers, pickTriggers, refreshHa } from './hatrigger.js';
@@ -52,6 +53,10 @@ const remindIso = () => fromLocalInput(v.remind);
 const filled = () => !!(v.remind || v.repeat || v.location || v.list || v.share || v.ha.length || v.description.trim() || v.subtasks.length || v.files.length);
 const isOpen = () => input.value !== '' || filled() || more || !!editing;
 
+// Breed scherm: een nieuwe taak begint met een leeg paneel, anders lijkt het alsof de open taak bij de nieuwe hoort.
+// Smal scherm: daar ligt een open taak over de lijst, dus daar verandert niets.
+const leaveTask = () => { if (state.selected && !narrow.matches) closeTask(); };
+
 export function initComposer() {
   form = $('#add');
   input = /** @type {HTMLInputElement} */ ($('#add-title'));
@@ -72,7 +77,7 @@ export function initComposer() {
     peekButton('more', 'plus', t('add.more'), () => { more = true; done(); }));
   form.append(peekRow, el('div', { class: 'add-fold' }, el('div', {}, rail, moreButton)), fileInput);
   // De Home Assistant-triggers ophalen, zodat hun stap er staat als je begint te typen.
-  form.addEventListener('focusin', () => { peek = true; sync(); refreshHa(draw); });
+  form.addEventListener('focusin', () => { leaveTask(); peek = true; sync(); refreshHa(draw); });
   // Weg uit de kaart (en geen kiezer open): de rij verdwijnt weer. Een kiezer staat buiten het formulier in body.
   form.addEventListener('focusout', () => setTimeout(() => {
     if (form.contains(document.activeElement) || document.querySelector('.menu, dialog[open], body.map-open')) return;
