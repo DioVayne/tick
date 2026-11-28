@@ -145,11 +145,11 @@ export function chooseMode(task, st, remindAt, done) {
   const ha = haLinkedNames(task.id);
   // Bij "alles": de tijd wordt "vanaf"; met plek + trigger hoort de telefoon pas bij de volgende sync van de trigger.
   const notes = [when ? t('condall.from_note') : '', st.kind === 'both' ? t('condall.both_note') : ''].filter(Boolean).join(' ');
-  const option = (all, title) => {
+  const option = (all, title, tag = false) => {
     const input = /** @type {HTMLInputElement} */ (el('input', { type: 'radio', name: 'condall-mode', value: all ? 'all' : 'each', checked: all === st.all,
       disabled: all && st.blocked && !st.all }));
     return el('label', { class: 'condall-opt' + (input.disabled ? ' off' : '') }, input,
-      el('span', {}, el('b', {}, title), el('span', {}, summary(st.kind, all, when, task.location, ha) + (all && notes ? ' ' + notes : ''))));
+      el('span', {}, el('span', { class: 'condall-head' }, el('b', {}, title), tag ? el('span', { class: 'condall-tag' }, t('condall.tricky')) : null), el('span', {}, summary(st.kind, all, when, task.location, ha) + (all && notes ? ' ' + notes : ''))));
   };
   let settled = false;
   // Na het venster terug naar het verbindingswoord (na opslaan is dat een nieuw knopje: de tijdlijn is opnieuw getekend).
@@ -163,7 +163,7 @@ export function chooseMode(task, st, remindAt, done) {
     else back();
   };
   const each = option(false, t('condall.each_title'));
-  const all = option(true, t('condall.all_title'));
+  const all = option(true, t('condall.all_title'), true);
   const dialog = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog condall-dialog', 'aria-labelledby': 'condall-title' },
     el('h2', { id: 'condall-title' }, t('condall.dialog_title')),
     el('p', {}, t('condall.dialog_text')),
