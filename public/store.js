@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { t as tr } from './i18n.js'; // tr: t is hier meestal een taak
 import { zonedParts, zonedToUtc, getDefaultTime, nextOccurrence, normalizeRule } from './repeat.js';
 import { applyListOp, findList, mergeLists, normName } from './lists.js';
-import { PUSH_OFF_KEY } from './push.js';
+import { PUSH_OFF_KEY, closeStaleNotes } from './push.js';
 import { staleTasks } from './review.js';
 
 const STEP = 1_000_000;
@@ -546,6 +546,8 @@ async function loadOnce(parts) {
     // Verbinding met IndexedDB kwijt: dan toch de verse serverdata tonen; de outbox komt bij de volgende ronde terug.
     const queued = owned ? await db.outboxAll().catch(() => []) : [];
     state.open = open;
+    // Herinneringen op dit apparaat van taken die elders afgevinkt, verwijderd of verzet zijn, weghalen.
+    closeStaleNotes(open, me.id ?? undefined);
     // Wat de server laat zien, bestaat: dat is niet (meer) vervallen.
     if (abandoned.size) for (const x of [...open, ...(done ?? [])]) abandoned.delete(x.id);
     if (done) { state.done = done; state.doneLoading = false; } // een eerdere ronde zonder Afgerond laat "Laden…" staan

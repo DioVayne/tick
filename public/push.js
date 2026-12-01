@@ -91,3 +91,30 @@ export async function resubscribeLocale(reg) {
   const sub = await reg.pushManager.getSubscription();
   if (sub) await request('POST', '/api/push/subscribe', { ...sub.toJSON(), locale: getLocale() });
 }
+
+/**
+ * Is deze melding (de `data` van een getoonde melding) een herinnering die niet meer klopt, gezien de open taken die
+ * de server net gaf? Alleen herinneringen met `check` (src/push.ts) en alleen voor dit account; bij twijfel niet.
+ * @param {any} data @param {{ id: string, done?: boolean, remind_at?: string | null }[]} open @param {string | undefined} userId
+ */
+export function staleNote(data, open, userId) {
+  if (!data || !data.check || !data.taskId) return false;
+  if (data.to && data.to !== userId) return false;
+  const t = open.find((x) => x.id === data.taskId);
+  if (!t || t.done) return true;
+  return !!data.remindAt && Date.parse(t.remind_at ?? '') !== Date.parse(data.remindAt);
+}
+
+/**
+ * Na verversen: herinneringen die nog op dit apparaat staan, maar intussen elders afgevinkt, verwijderd of verzet zijn,
+ * weghalen. Stil als het niet kan (geen service worker, geen meldingen).
+ * @param {{ id: string, done?: boolean, remind_at?: string | null }[]} open @param {string | undefined} userId
+ */
+export async function closeStaleNotes(open, userId) {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg || typeof reg.getNotifications !== 'function') return;
+    for (const n of await reg.getNotifications()) if (staleNote(n.data, open, userId)) n.close();
+  } catch { /* niet mogelijk hier */ }
+}

@@ -2,14 +2,14 @@
 
 // App-shell voor offline gebruik. Network-first: online krijg je altijd de nieuwste versie (geen mix van oude en
 // nieuwe modules na een deploy), offline de laatst bewaarde. Verhoog de versie als de lijst hieronder verandert.
-const CACHE = 'tick-shell-v122';
+const CACHE = 'tick-shell-v123';
 const SHELL = [
   '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/style.css', '/sortable.min.js',
   '/markdown.js', '/lists.js', '/editor.js', '/sidebar.js', '/detail.js', '/listpicker.js', '/listmenu.js', '/dialog.js',
   '/repeat.js', '/i18n.js', '/config.js', '/settings.js', '/repeatpicker.js', '/places.js', '/map.js', '/leaflet.js', '/leaflet.css',
-  '/theme.js', '/settingsview.js', '/accounts.js', '/accountsview.js', '/androidapp.js', '/applink.js', '/swclick.js', '/next.js', '/trash.js', '/share.js', '/sharedlist.js', '/copies.js', '/confetti.js', '/attachments.js', '/calendar.js', '/calendarview.js', '/help.js', '/datepicker.js', '/timepicker.js', '/icons.js', '/popover.js', '/swipe.js', '/badge.js', '/duestrip.js', '/route.js', '/drive.js', '/driveview.js', '/composer.js', '/sharein.js', '/quickdate.js', '/hatrigger.js', '/hatriggersettings.js', '/condall.js', '/steps.js', '/verifybar.js', '/demobar.js', '/demoadmin.js', '/nudge.js', '/pushnudge.js', '/news.js', '/whatsnew.js', '/report.js', '/importview.js', '/importkit.js', '/ticktick.js', '/todoist.js', '/unzip.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/badge-96.png',
+  '/theme.js', '/settingsview.js', '/accounts.js', '/accountsview.js', '/androidapp.js', '/applink.js', '/swclick.js', '/swcheck.js', '/next.js', '/trash.js', '/share.js', '/sharedlist.js', '/copies.js', '/confetti.js', '/attachments.js', '/calendar.js', '/calendarview.js', '/help.js', '/datepicker.js', '/timepicker.js', '/icons.js', '/popover.js', '/swipe.js', '/badge.js', '/duestrip.js', '/route.js', '/drive.js', '/driveview.js', '/composer.js', '/sharein.js', '/quickdate.js', '/hatrigger.js', '/hatriggersettings.js', '/condall.js', '/steps.js', '/verifybar.js', '/demobar.js', '/demoadmin.js', '/nudge.js', '/pushnudge.js', '/news.js', '/whatsnew.js', '/report.js', '/importview.js', '/importkit.js', '/ticktick.js', '/todoist.js', '/unzip.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/badge-96.png',
 ];
-importScripts('/swclick.js'); // zet self.tickClickTarget
+importScripts('/swclick.js', '/swcheck.js'); // zetten self.tickClickTarget, self.tickStale en self.tickTaskState
 const NETWORK_TIMEOUT_MS = 4000;
 
 // De bestanden staan achter de inlog: een redirect naar /login mag nooit in de cache belanden.
@@ -62,19 +62,28 @@ self.addEventListener('push', (event) => {
   const refresh = self.clients.matchAll({ type: 'window' })
     .then((wins) => wins.forEach((w) => w.postMessage({ type: 'refresh' })))
     .catch(() => {});
-  event.waitUntil(Promise.all([
-    refresh,
-    self.registration.showNotification(data.title, {
+  const tag = data.tag || data.taskId || (data.shareId ? 'share-' + data.shareId : data.listInviteId ? 'slist-' + data.listInviteId : 'tick');
+  // Een herinnering (data.check): eerst kort navragen of de taak nog open is en op deze tijd staat. Zo niet (elders
+  // afgevinkt, verwijderd of verzet terwijl de push onderweg was), dan niet tonen en een oude melding ervan weghalen.
+  // Lukt navragen niet, dan tonen zoals altijd.
+  const show = async () => {
+    if (data.check && data.taskId && self.tickStale(data, await self.tickTaskState(data.taskId))) {
+      const old = await self.registration.getNotifications({ tag }).catch(() => []);
+      old.forEach((n) => n.close());
+      return;
+    }
+    return self.registration.showNotification(data.title, {
       body: data.body,
       icon: '/icon-192.png',
       badge: '/badge-96.png', // wit op transparant: Android tekent de badge als silhouet
-      tag: data.tag || data.taskId || (data.shareId ? 'share-' + data.shareId : data.listInviteId ? 'slist-' + data.listInviteId : 'tick'),
+      tag,
       renotify: !!data.tag, // een groepsmelding vervangt de vorige onder dezelfde tag, maar moet wel opnieuw afgaan
       data,
       // De server stuurt de knoppen vertaald mee; zonder taak geen knoppen.
       actions: data.taskId || data.shareId || data.listInviteId ? (data.actions ?? (data.taskId ? [{ action: 'done', title: '✓' }, { action: 'snooze', title: 'In 1 hour' }] : [])) : [],
-    }),
-  ]));
+    });
+  };
+  event.waitUntil(Promise.all([refresh, show()]));
 });
 
 self.addEventListener('notificationclick', (event) => {

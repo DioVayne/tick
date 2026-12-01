@@ -22,6 +22,15 @@ export type Payload = {
   moved?: { text: string; locale: string; timeZone: string };
   /** Tekst voor als een knop mislukt (de service worker zet de melding dan terug); `{status}` vult hij zelf in. */
   failed?: { offline: string; auth: string; server: string };
+  /**
+   * Herinnering aan een taak: de service worker vraagt vlak voor het tonen (`GET /api/tasks/:id/state`) of de taak nog
+   * open is, en met `remindAt` of het nog deze herinnering is. Een push kan minuten later binnenkomen (telefoon in
+   * slaap, even geen netwerk); is de taak intussen elders afgevinkt, verzet of weg, dan toont hij niets. Ook de app
+   * ruimt zulke meldingen op na het verversen. `to` (gezet door sendToAll): voor wie de melding is.
+   */
+  check?: true;
+  remindAt?: string;
+  to?: string;
 };
 
 /** `ttl`: zo lang (seconden) bewaart de pushdienst de melding voor een telefoon die offline is; standaard 1 uur. */
@@ -109,8 +118,8 @@ export async function sendToAll(env: Env, userId: string, make: (locale: Locale)
   const sent = await inParallel([...list], SEND_CONCURRENCY, async (s) => {
     const locale = s.locale === 'nl' || s.locale === 'en' ? s.locale : defaultLocale;
     const made = make(locale);
-    // Met knoppen ook de tekst voor als zo'n knop mislukt, in dezelfde taal.
-    const payload = made.actions?.length ? { ...made, failed: failedTexts(locale) } : made;
+    // Met knoppen ook de tekst voor als zo'n knop mislukt, in dezelfde taal; bij een controle ook voor wie hij is.
+    const payload = { ...made, ...(made.actions?.length ? { failed: failedTexts(locale) } : {}), ...(made.check ? { to: userId } : {}) };
     try {
       const { endpoint, headers, body } = await buildPushHTTPRequest({
         privateJWK,
@@ -185,17 +194,22 @@ export async function inBackground(c: { executionCtx: { waitUntil(p: Promise<unk
   try { c.executionCtx.waitUntil(p); } catch { await p; }
 }
 
+type PushTask = { id: string; title: string; description: string; repeat_at?: string | null; remind_at?: string | null };
+
+/** De controle vlak voor het tonen (zie Payload.check): de taak moet nog open zijn, en met remind_at nog op die tijd staan. */
+const checkOf = (t: PushTask): Pick<Payload, 'check' | 'remindAt'> => ({ check: true, ...(t.remind_at ? { remindAt: t.remind_at } : {}) });
+
 /** Pushbericht voor een taak. Bij een herhalende taak gaat de keer (repeat_at) mee, zodat 'Klaar' niet dubbel doorschuift. */
-export function reminderPayload(t: { id: string; title: string; description: string; repeat_at?: string | null }, locale?: string): Payload {
+export function reminderPayload(t: PushTask, locale?: string): Payload {
   const actions: Payload['actions'] = [
     { action: 'done', title: translate(locale, 'push.done') },
     { action: 'snooze', title: translate(locale, 'push.snooze') },
   ];
-  return { title: t.title, body: t.description.slice(0, 140), taskId: t.id, url: '/', actions, ...(t.repeat_at ? { occurrence: t.repeat_at } : {}) };
+  return { title: t.title, body: t.description.slice(0, 140), taskId: t.id, url: '/', actions, ...(t.repeat_at ? { occurrence: t.repeat_at } : {}), ...checkOf(t) };
 }
 
 /** Pushbericht voor een verlopen taak (dagelijkse ronde): afvinken of naar morgen; tikken opent de taak om zelf te plannen. */
-export function overduePayload(t: { id: string; title: string; description: string; repeat_at?: string | null }, locale?: string): Payload {
+export function overduePayload(t: PushTask, locale?: string): Payload {
   const actions: Payload['actions'] = [
     { action: 'done', title: translate(locale, 'push.done') },
     { action: 'tomorrow', title: translate(locale, 'push.tomorrow') },
@@ -205,7 +219,18 @@ export function overduePayload(t: { id: string; title: string; description: stri
     // Eigen tag: gaat ook af als de oude melding van deze taak er nog staat.
     tag: `overdue-${t.id}`,
     ...(t.repeat_at ? { occurrence: t.repeat_at } : {}),
+    ...checkOf(t),
   };
+}
+
+/**
+ * Staat de taak nog open (niet afgevinkt, niet in de prullenbak), en met `remindAt` nog op die herinnering? Vlak voor
+ * elke verzending: tussen het ophalen van de ronde en het versturen kan hij elders afgevinkt of verzet zijn.
+ */
+export async function stillDue(env: Env, id: string, remindAt?: string | null): Promise<boolean> {
+  const row = await env.DB.prepare('SELECT remind_at FROM tasks WHERE id = ? AND done = 0 AND deleted_at IS NULL')
+    .bind(id).first<{ remind_at: string | null }>();
+  return !!row && (remindAt === undefined || row.remind_at === remindAt);
 }
 
 const RETRY_WINDOW_MS = 15 * 60_000;
@@ -254,6 +279,9 @@ export async function runReminders(env: Env, install: InstallPrefs, send: Sender
       if (done.has(userId)) continue;
       const prefs = await prefsOf(userId);
       if (!prefs) continue; // een verdwenen account: niets te sturen, en niet elke minuut opnieuw proberen
+      // Intussen afgevinkt, verwijderd of verzet (ook tijdens het versturen naar een vorige ontvanger): niet meer sturen.
+      // Niets vastleggen: een nieuwe remind_at komt vanzelf in een volgende ronde.
+      if (!(await stillDue(env, t.id, t.remind_at))) return;
       let delivered = false;
       {
         const { ok, total } = await send(env, userId, (locale) => reminderPayload(t, locale), install.defaultLocale);

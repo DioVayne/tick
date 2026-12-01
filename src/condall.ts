@@ -3,7 +3,7 @@ import type { AppEnv, Env } from './index';
 import { HttpError } from './errors';
 import { testFeature } from './features';
 import { userSettingStmt } from './prefs';
-import { notifyUser, reminderPayload, type Locale, type Sender } from './push';
+import { notifyUser, reminderPayload, stillDue, type Locale, type Sender } from './push';
 import { HA_TTL } from './hatrigger';
 import { translate } from '../public/i18n.js';
 
@@ -146,6 +146,8 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
   for (const t of due) {
     if (!eff.has(t.id)) continue;
     const h = heldNow(held.get(t.user_id)?.[t.id], t.repeat_at);
+    // Intussen afgevinkt, weg of verzet: niets melden en niets vastleggen (een nieuwe tijd komt in een volgende ronde).
+    if (!(await stillDue(env, t.id, t.remind_at))) continue;
     if (eff.get(t.id) === 'ha' && h) {
       // Claimen zoals hatrigger (één keer, ook als een tweede cron tegelijk loopt): wie de rij krijgt, stuurt.
       const claim = await env.DB.prepare(
@@ -157,7 +159,8 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
       if (claim.results.length) {
         const shares = (await env.DB.prepare("SELECT to_user FROM task_shares WHERE task_id = ? AND status = 'accepted' AND mode = 'shared'")
           .bind(t.id).all<{ to_user: string }>()).results;
-        const make = (locale: Locale) => ({ ...reminderPayload(t, locale), body: translate(locale, 'hatrigger.push_body', { name: h.name }), tag: `hatrigger-${t.id}` });
+        // Geen remindAt: de controle vlak voor het tonen kijkt alleen of de taak nog open is.
+        const make = (locale: Locale) => ({ ...reminderPayload(t, locale), remindAt: undefined, body: translate(locale, 'hatrigger.push_body', { name: h.name }), tag: `hatrigger-${t.id}` });
         await Promise.all([...new Set([t.user_id, ...shares.map((s) => s.to_user)])]
           .map((who) => notifyUser(env, who, make, defaultLocale, send, { ttl: HA_TTL })));
       }

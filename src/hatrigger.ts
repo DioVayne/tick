@@ -301,6 +301,7 @@ haTriggerApi.post('/fire', async (c) => {
     ).bind(JSON.stringify(fired.map((t) => t.id))).all<{ task_id: string; to_user: string }>()).results;
     const make = (t: FireRow) => (locale: Locale) => ({
       ...reminderPayload(t, locale),
+      remindAt: undefined, // een trigger is geen herinnering op een tijd: de controle vlak voor het tonen kijkt alleen of de taak nog open is
       body: translate(locale, 'hatrigger.push_body', { name: trigger.name }),
       tag: `hatrigger-${t.id}`,
     });

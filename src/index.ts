@@ -1380,6 +1380,15 @@ app.post('/api/tasks/:id/tomorrow', async (c) => {
   return c.json({ ok: true, remind_at: at });
 });
 
+// Voor de service worker, vlak voor het tonen van een herinnering (Payload.check in src/push.ts): staat de taak nog open
+// en op welke herinnering? Altijd 200 met wie er ingelogd is (`user`), zodat de service worker een melding voor een ander
+// account toch toont; geen toegang, in de prullenbak of weg telt als niet open. Nooit titel of andere inhoud.
+app.get('/api/tasks/:id/state', async (c) => {
+  const userId = c.get('auth').userId;
+  const t = await getTask(c.env.DB, userId, c.req.param('id'));
+  return c.json({ user: userId, open: !!t && !t.done, remind_at: t?.remind_at ?? null });
+});
+
 // "Zet in je agenda": de taak als .ics-bestand van 30 minuten op de herinnering (Outlook, Apple; Google gaat via een link).
 app.get('/api/tasks/:id/calendar.ics', async (c) => {
   const t = await getTask(c.env.DB, c.get('auth').userId, c.req.param('id'));

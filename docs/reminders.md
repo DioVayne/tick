@@ -42,4 +42,5 @@ Save a reminder on a device where notifications are still off, and a bar appears
 - **Android:** the [Android app](android.md) shows notifications as Tick, and adds place reminders.
 - **iPhone and iPad:** notifications only work when Tick is on the home screen: Share → *Add to Home Screen*, then open Tick from there. See [iPhone and iPad](iphone.md).
 - **Desktop:** any modern browser.
+- Ticked off, moved or deleted a task on one device? A reminder for it that reaches another device late (a phone that was asleep or offline) is not shown, and one that is already there disappears the next time Tick refreshes on that device. This needs a connection; without one, the reminder still shows.
 - When no notification could be delivered within 15 minutes, or you have no device with notifications, Tick can send it to a webhook instead (see [Integrations](integrations.md#fallback-webhook)).
