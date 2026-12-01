@@ -4,7 +4,7 @@ import { loadInstallPrefs, userSettingStmt } from '../src/prefs';
 import { overduePayload, reminderPayload, runReminders, stillDue, type Sender } from '../src/push';
 import { runOverdue } from '../src/overdue';
 import { staleNote } from '../public/push.js';
-import { ADMIN_ID, call, callAs, createTask, createUser, json } from './helpers';
+import { ADMIN_ID, call, callAs, callWith, createTask, createUser, json } from './helpers';
 
 // Q-14: een taak die elders is afgevinkt, mag daarna geen herinnering meer geven, ook niet als dat gebeurt terwijl de
 // ronde al loopt of de push nog onderweg is.
@@ -144,3 +144,47 @@ describe('staleNote (push.js): oude meldingen opruimen na verversen', () => {
 });
 
 
+
+describe('Home Assistant-trigger na afvinken elders', () => {
+  const on = { ...env, TEST_FEATURES: '' };
+  type User = Awaited<ReturnType<typeof createUser>>;
+  const req = (u: User, path: string, method = 'GET', body?: unknown) => callWith(on, path, { method, json: body, cookie: u.cookie });
+  const task = async (u: User, title: string) => ((await (await req(u, '/api/tasks', 'POST', { title })).json()) as { id: string }).id;
+  const fire = async (u: User, id: string) => (await req(u, '/api/hatrigger/fire', 'POST', { id })).json() as Promise<{ notified: string[]; shared: number }>;
+  const firedRow = (id: string) => env.DB.prepare('SELECT 1 AS x FROM hatrigger_fired WHERE task_id = ?').bind(id).first();
+  const share = (taskId: string, from: string, to: string) =>
+    env.DB.prepare("INSERT INTO task_shares (id, task_id, from_user, to_user, mode, status, created_at) VALUES (?, ?, ?, ?, 'shared', 'accepted', ?)")
+      .bind(crypto.randomUUID(), taskId, from, to, new Date().toISOString()).run();
+
+  it('gedeelde taak, afgevinkt door de eigenaar: de trigger meldt bij niemand', async () => {
+    const sam = await createUser({ name: 'Sam' });
+    const alex = await createUser({ name: 'Alex' });
+    await req(sam, '/api/hatrigger/triggers', 'PUT', { triggers: [{ id: 'thuis', name: 'Sanne komt thuis' }] });
+    const id = await task(sam, 'Vuilnis buiten');
+    await share(id, sam.id, alex.id);
+    expect((await req(sam, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: ['thuis'] })).status).toBe(200);
+    expect((await req(sam, `/api/tasks/${id}`, 'PATCH', { done: true })).status).toBe(200);
+    const res = await fire(sam, 'thuis');
+    expect(res.notified).not.toContain(id);
+    expect(await firedRow(id)).toBeNull(); // niet geclaimd, dus ook niet verstuurd
+  });
+
+  it('gedeelde trigger van een huisgenoot: een afgevinkte taak meldt niet, een open taak wel', async () => {
+    const sam = await createUser({ name: 'Sam' });
+    const alex = await createUser({ name: 'Alex' });
+    // Alex heeft de trigger en deelt hem met Sam (ze delen al een taak, dus mag dat).
+    await req(alex, '/api/hatrigger/triggers', 'PUT', { triggers: [{ id: 'thuis', name: 'Sanne komt thuis' }] });
+    const samen = await task(sam, 'Samen koken');
+    await share(samen, sam.id, alex.id);
+    expect((await req(alex, '/api/hatrigger/share', 'PUT', { per: { thuis: [sam.id] } })).status).toBe(200);
+    const linkId = `${alex.id}.thuis`;
+    const af = await task(sam, 'Pakketje ophalen');
+    const open = await task(sam, 'Sleutel teruggeven');
+    for (const id of [af, open]) expect((await req(sam, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: [linkId] })).status).toBe(200);
+    expect((await req(sam, `/api/tasks/${af}`, 'PATCH', { done: true })).status).toBe(200);
+    const res = await fire(alex, 'thuis');
+    expect(res.shared).toBe(1); // alleen de open taak
+    expect(await firedRow(af)).toBeNull();
+    expect(await firedRow(open)).not.toBeNull();
+  });
+});
