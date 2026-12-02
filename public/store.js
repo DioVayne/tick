@@ -169,7 +169,8 @@ function applyLocal(op) {
   }
   const t = find(op.id);
   if (!t) return;
-  const { done, occurrence, claimed, action, undo, ...fields } = op.body;
+  // `at` (moment van de tik) is alleen voor de server; lokaal telt op.at.
+  const { done, occurrence, claimed, action, undo, at: _tickAt, ...fields } = op.body;
   const { repeat, ...plain } = fields;
   Object.assign(t, plain);
   if (claimed !== undefined) t.claimed_by = claimed ? meRef() : null;
@@ -180,6 +181,12 @@ function applyLocal(op) {
   else if (typeof repeat === 'string') applyRepeat(t, repeat, fields.remind_at ?? t.remind_at);
   if ('location' in fields) t.location_notified = false;
   if ('list' in fields) for (const x of state.open) if (x.parent_id === t.id) x.list = fields.list;
+  // Subtaak met de keer van haar herhalende parent (zoals de server): hoort de tik bij een andere keer (de parent is
+  // intussen elders afgevinkt), dan niets.
+  if (done !== undefined && occurrence !== undefined && t.parent_id) {
+    const p = find(t.parent_id);
+    if (p?.repeat && Date.parse(p.repeat.at) !== Date.parse(occurrence)) return;
+  }
   // Herhalende taak: schuift door naar de volgende keer en blijft open (alleen als dit de verwachte keer is).
   // Na de einddatum is er geen volgende keer en rondt afvinken de taak gewoon af.
   const rolling = done === true && !t.done && t.repeat && !t.parent_id;
@@ -730,6 +737,10 @@ export const watchTask = (id, on) => update(id, { watch: on });
 
 export function toggleDone(t) {
   if (claimedByOther(t)) return Promise.resolve(); // de server weigert het toch (403 err.claimed)
+  // Subtaak van een herhalende taak: de keer van de parent gaat mee. Komt de tik pas aan als de parent elders al is
+  // afgevinkt, dan zet de server hem niet op de volgende keer.
+  const parentAt = t.parent_id ? find(t.parent_id)?.repeat?.at : undefined;
+  const occ = parentAt ? { occurrence: parentAt } : {};
   const pending = state.justDone.get(t.id);
   if (pending) { // opnieuw tikken binnen de periode: ongedaan maken
     clearTimeout(pending.timer);
@@ -739,16 +750,18 @@ export function toggleDone(t) {
     if (!find(t.id)) state.open.push(pending.task ?? t);
     // Herhalende taak: het id van de afvinkactie, zodat de server precies die stap terugdraait, ook als hij (na offline)
     // een andere volgende keer berekende dan wij hier.
-    return update(t.id, pending.action ? { done: false, undo: pending.action } : { done: false });
+    return update(t.id, pending.action ? { done: false, undo: pending.action } : { done: false, ...occ });
   }
-  if (t.done) return update(t.id, { done: false }); // tab "Afgerond": direct heropenen
+  if (t.done) return update(t.id, { done: false, ...occ }); // tab "Afgerond": direct heropenen
   const timer = setTimeout(() => {
     state.justDone.delete(t.id);
     changed();
   }, UNDO_MS);
   const action = t.repeat && !t.parent_id ? crypto.randomUUID() : undefined;
   state.justDone.set(t.id, { timer, task: t, at: Date.now(), action }); // at: voor het aftelbalkje in de lijst
-  return update(t.id, action ? { done: true, occurrence: t.repeat.at, action } : { done: true });
+  // `at`: het moment van de tik. Komt hij pas later aan (offline), dan schuift de server vanaf dan door, zoals hier
+  // lokaal, en slaat hij de keer erna niet over.
+  return update(t.id, action ? { done: true, occurrence: t.repeat.at, action, at: new Date().toISOString() } : { done: true, ...occ });
 }
 
 // ---------- prullenbak (alleen online) ----------

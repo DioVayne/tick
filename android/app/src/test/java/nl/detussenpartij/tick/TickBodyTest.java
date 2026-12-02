@@ -16,6 +16,16 @@ public class TickBodyTest {
     }
 
     @Test
+    public void herhalendeTaakStuurtHetMomentVanDeTikMee() throws Exception {
+        // Komt de tik pas later aan (offline), dan schuift de server vanaf dit moment door, niet vanaf aankomst.
+        JSONObject task = new JSONObject("{\"id\":\"a\",\"parent_id\":null,\"repeat\":{\"rule\":\"FREQ=DAILY\",\"start\":\"2026-11-01T08:00:00.000Z\",\"at\":\"2026-11-16T08:00:00.000Z\"}}");
+        long tick = java.time.Instant.parse("2026-11-16T22:00:00.250Z").toEpochMilli();
+        JSONObject b = new JSONObject(TickBody.done(task, tick));
+        assertEquals(tick, java.time.Instant.parse(b.getString("at")).toEpochMilli());
+        assertFalse(new JSONObject(TickBody.done(new JSONObject("{\"id\":\"a\",\"repeat\":null}"), tick)).has("at"));
+    }
+
+    @Test
     public void gewoneTaakZonderKeer() throws Exception {
         JSONObject b = new JSONObject(TickBody.done(new JSONObject("{\"id\":\"a\",\"repeat\":null}"), 5L));
         assertFalse(b.has("occurrence"));

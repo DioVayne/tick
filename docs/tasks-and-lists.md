@@ -90,7 +90,9 @@ Tick does not merge edits. Each change you make is sent as "set this field to th
 - The other device shows the result the next time it refreshes (on opening Tick, or when it comes back online).
 
 Some things are protected:
-- **Ticking off a repeating task** is sent for one occurrence. If another device already moved the task on, the late tick does nothing, so an occurrence is never skipped twice.
+- **Ticking off a repeating task** is sent for one occurrence. If another device already moved the task on, the late tick does nothing, so an occurrence is never skipped twice. A tick made offline counts from the moment you ticked, not from when it reaches your Tick: tick Monday's occurrence offline in the evening and come back online on Tuesday, and Tuesday's occurrence is still there. (A tick older than a week counts as a week ago.)
+- **Undo** right after ticking a repeating task always reaches the right occurrence, also when it is sent much later.
+- **Ticking off a subtask** of a repeating task is also sent for that occurrence. If the task was already ticked off on another device, your late tick on the subtask is ignored, so the next occurrence starts with its subtasks open.
 - A change to a task that was **deleted** on another device is dropped without a message.
 - **"I'll take it"** in a shared list: if someone else took the task first, yours is refused with a message.
 

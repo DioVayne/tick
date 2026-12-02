@@ -1,4 +1,6 @@
+import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { nextOccurrence } from '../public/repeat.js';
 import { call, createTask, json, openTasks, type Task } from './helpers';
 
 const patch = (id: string, body: unknown, op?: string) =>
@@ -103,5 +105,123 @@ describe('POST /done en /reopen (Android-widget)', () => {
     expect((await get(t.id))?.repeat?.at).toBe(ZO2);
     await post(t.id, 'reopen');
     expect((await get(t.id))?.repeat?.at).toBe(ZO1);
+  });
+});
+
+describe('afvinken dat pas later aankomt (`at`: moment van de tik)', () => {
+  const DAG = 86_400_000;
+  /** Dagelijkse taak (09:00) waarvan de huidige keer `terug` geleden was. */
+  const dagelijks = async (terug = 2 * DAG) => {
+    const t = await createTask({ title: 'planten', remind_at: '2020-01-06T09:00:00', repeat: 'freq=daily' });
+    const keer = nextOccurrence(t.repeat!.rule, t.repeat!.start, Date.now() - terug)!;
+    await env.DB.prepare('UPDATE tasks SET remind_at = ?, repeat_at = ? WHERE id = ?').bind(keer, keer, t.id).run();
+    return { t, keer, na: (ms: number) => nextOccurrence(t.repeat!.rule, t.repeat!.start, ms)! };
+  };
+
+  it('schuift door vanaf het moment van de tik, niet vanaf aankomst: de volgende keer wordt niet overgeslagen', async () => {
+    const { t, keer, na } = await dagelijks();
+    const at = new Date(Date.parse(keer) + 14 * 3600_000).toISOString(); // 's avonds offline afgevinkt
+    const u = await json<Task>(await patch(t.id, { done: true, occurrence: keer, action: 'w1', at }));
+    expect(u.repeat?.at).toBe(na(Date.parse(at)));
+    expect(Date.parse(u.repeat!.at)).toBeLessThan(Date.now()); // de keer van vandaag staat er nog (verlopen)
+  });
+
+  it('ook via POST /done (Android)', async () => {
+    const { t, keer, na } = await dagelijks();
+    const at = new Date(Date.parse(keer) + 14 * 3600_000).toISOString();
+    await post(t.id, 'done', { occurrence: keer, action: 'android-7', at });
+    expect((await get(t.id))?.repeat?.at).toBe(na(Date.parse(at)));
+  });
+
+  it('zonder `at`, met een onzin-`at` of een tik in de toekomst: vanaf nu, zoals voorheen', async () => {
+    for (const at of [undefined, 'onzin', new Date(Date.now() + 3 * DAG).toISOString()]) {
+      const { t, keer, na } = await dagelijks();
+      const u = await json<Task>(await patch(t.id, { done: true, occurrence: keer, ...(at === undefined ? {} : { at }) }));
+      expect(Date.parse(u.repeat!.at)).toBeGreaterThan(Date.now());
+      expect(u.repeat?.at).toBe(na(Date.now()));
+    }
+  });
+
+  it('een tik van vóór de huidige keer rekent vanaf die keer', async () => {
+    const { t, keer, na } = await dagelijks();
+    const at = new Date(Date.parse(keer) - 3 * 3600_000).toISOString();
+    expect((await json<Task>(await patch(t.id, { done: true, occurrence: keer, at }))).repeat?.at).toBe(na(Date.parse(keer)));
+  });
+
+  it('hooguit 7 dagen terug', async () => {
+    const { t, keer, na } = await dagelijks(10 * DAG);
+    const at = new Date(Date.parse(keer) + 3600_000).toISOString();
+    const u = await json<Task>(await patch(t.id, { done: true, occurrence: keer, at }));
+    expect(Date.parse(u.repeat!.at)).toBeGreaterThan(Date.now() - 7 * DAG);
+    expect(Date.parse(u.repeat!.at)).toBeLessThanOrEqual(Date.parse(na(Date.now() - 7 * DAG)) + 60_000);
+  });
+});
+
+describe('ongedaan maken na een verloren antwoord en lang offline', () => {
+  /** Zet het moment van de laatste stap `min` minuten terug. */
+  const ouder = async (id: string, min: number) => {
+    const row = await env.DB.prepare('SELECT repeat_prev FROM tasks WHERE id = ?').bind(id).first<{ repeat_prev: string }>();
+    const prev = JSON.parse(row!.repeat_prev);
+    prev.at = new Date(Date.now() - min * 60_000).toISOString();
+    await env.DB.prepare('UPDATE tasks SET repeat_prev = ? WHERE id = ?').bind(JSON.stringify(prev), id).run();
+  };
+
+  it('undo met het actie-id van die stap werkt ook na 15 minuten', async () => {
+    const t = await wekelijks();
+    await patch(t.id, { done: true, occurrence: ZO1, action: 'v1' }); // antwoord kwam niet aan
+    await ouder(t.id, 20);
+    // De outbox stuurt het afvinken opnieuw (doet niets meer), dan het ongedaan maken.
+    expect((await json<Task>(await patch(t.id, { done: true, occurrence: ZO1, action: 'v1' }))).repeat?.at).toBe(ZO2);
+    const u = await json<Task>(await patch(t.id, { done: false, undo: 'v1' }));
+    expect(u.repeat?.at).toBe(ZO1);
+    expect(u.remind_at).toBe(ZO1);
+  });
+
+  it('ook via POST /reopen (Android), met een subtaak die weer afgevinkt terugkomt', async () => {
+    const t = await wekelijks();
+    const kid = await createTask({ title: 'sub', parent_id: t.id });
+    await patch(kid.id, { done: true });
+    await post(t.id, 'done', { occurrence: ZO1, action: 'android-11' });
+    await ouder(t.id, 60);
+    await post(t.id, 'reopen', { undo: 'android-11' });
+    expect((await get(t.id))?.repeat?.at).toBe(ZO1);
+    expect((await openTasks()).some((x) => x.id === kid.id)).toBe(false);
+  });
+
+  it('na 15 minuten blijft het venster gelden voor een ander actie-id of zonder undo', async () => {
+    const t = await wekelijks();
+    await patch(t.id, { done: true, occurrence: ZO1, action: 'v2' });
+    await ouder(t.id, 20);
+    expect((await json<Task>(await patch(t.id, { done: false, undo: 'v3' }))).repeat?.at).toBe(ZO2);
+    expect((await json<Task>(await patch(t.id, { done: false, occurrence: ZO2 }))).repeat?.at).toBe(ZO2);
+    expect((await json<Task>(await patch(t.id, { done: false }))).repeat?.at).toBe(ZO2);
+  });
+});
+
+describe('subtaak afvinken met de keer van de herhalende parent (`occurrence`)', () => {
+  it('een offline afgevinkte subtaak van een keer die elders al is afgerond, komt niet op de volgende keer', async () => {
+    const t = await wekelijks();
+    const kid = await createTask({ title: 'sub', parent_id: t.id });
+    await patch(t.id, { done: true, occurrence: ZO1 }); // elders afgevinkt: nu ZO2, subtaak open
+    expect((await json<Task>(await patch(kid.id, { done: true, occurrence: ZO1 }))).done).toBe(false);
+    expect((await post(kid.id, 'done', { occurrence: ZO1 })).status).toBe(200);
+    expect((await openTasks()).some((x) => x.id === kid.id)).toBe(true);
+  });
+
+  it('met de huidige keer, of zonder occurrence (oudere client), gaat hij gewoon af', async () => {
+    const t = await wekelijks();
+    const a = await createTask({ title: 'a', parent_id: t.id });
+    const b = await createTask({ title: 'b', parent_id: t.id });
+    expect((await json<Task>(await patch(a.id, { done: true, occurrence: ZO1 }))).done).toBe(true);
+    expect((await json<Task>(await patch(b.id, { done: true }))).done).toBe(true);
+  });
+
+  it('een verouderd heropenen van een subtaak zet de nieuwe keer niet open', async () => {
+    const t = await wekelijks();
+    const kid = await createTask({ title: 'sub', parent_id: t.id });
+    await patch(t.id, { done: true, occurrence: ZO1 });
+    await patch(kid.id, { done: true, occurrence: ZO2 }); // op de nieuwe keer afgevinkt
+    expect((await json<Task>(await patch(kid.id, { done: false, occurrence: ZO1 }))).done).toBe(true);
+    expect((await json<Task>(await patch(kid.id, { done: false, occurrence: ZO2 }))).done).toBe(false);
   });
 });

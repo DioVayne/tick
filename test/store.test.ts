@@ -53,8 +53,32 @@ describe('store: herhalende taken', () => {
     expect(t.repeat.at).toBe('2030-01-14T09:00:00.000Z');
     expect(t.notified).toBe(false);
     const body = (await db.outboxAll())[0].body;
-    expect(body).toEqual({ done: true, occurrence: oudeAt, action: expect.any(String) });
+    expect(body).toEqual({ done: true, occurrence: oudeAt, action: expect.any(String), at: expect.any(String) });
     expect(state.justDone.get('r1')!.action).toBe(body.action);
+    // Het moment van de tik, zodat de server (als het pas later aankomt) vanaf dan doorschuift, zoals hier lokaal.
+    expect(Math.abs(Date.parse(body.at) - Date.now())).toBeLessThan(5000);
+    expect(t).not.toHaveProperty('at');
+  });
+
+  it('een subtaak van een herhalende taak stuurt de keer van de parent mee, ook bij ongedaan maken', async () => {
+    const at = '2030-01-07T09:00:00.000Z';
+    setup(at, 'p1');
+    (state.open as any[]).push({ id: 'k1', title: 'Sub', list: 'Inbox', parent_id: 'p1', position: 0, done: false, done_at: null, remind_at: null, notified: false, location: null, location_notified: false, repeat: null } as any);
+    for (const op of await db.outboxAll()) await db.outboxDelete(op.seq);
+    await toggleDone(state.open[1]);
+    await toggleDone((state.open as any[]).find((x) => x.id === 'k1'));
+    expect((await db.outboxAll()).map((op: { body: any }) => op.body)).toEqual([{ done: true, occurrence: at }, { done: false, occurrence: at }]);
+    for (const op of await db.outboxAll()) await db.outboxDelete(op.seq);
+  });
+
+  it('een subtaak-tik voor een andere keer van de parent (uit de outbox, na verversen) doet lokaal niets', async () => {
+    setup('2030-01-14T09:00:00.000Z', 'p2');
+    (state.open as any[]).push({ id: 'k2', title: 'Sub', list: 'Inbox', parent_id: 'p2', position: 0, done: false, done_at: null, remind_at: null, notified: false, location: null, location_notified: false, repeat: null } as any);
+    await update('k2', { done: true, occurrence: '2030-01-07T09:00:00.000Z' });
+    expect((state.open.find((x: any) => x.id === 'k2') as any)?.done).toBe(false);
+    await update('k2', { done: true, occurrence: '2030-01-14T09:00:00.000Z' });
+    expect(([...state.open, ...state.done] as any[]).find((x) => x.id === 'k2')?.done).toBe(true);
+    for (const op of await db.outboxAll()) await db.outboxDelete(op.seq);
   });
 
   it('nogmaals tikken binnen het venster zet de oude stand terug', async () => {

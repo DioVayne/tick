@@ -568,7 +568,7 @@ const actionId = (v: unknown): string | undefined => (typeof v === 'string' && v
 function rollAllowed(t: TaskRow, b: Record<string, unknown>, done: boolean): boolean {
   const sameAt = !('occurrence' in b) || Date.parse(String(b.occurrence)) === Date.parse(t.repeat_at!);
   if (done) return sameAt;
-  const prev = undoable(t);
+  const prev = undoable(t, actionId(b.undo));
   if (!prev) return false;
   if ('undo' in b) return !!prev.action && prev.action === actionId(b.undo);
   return sameAt;
@@ -577,22 +577,45 @@ function rollAllowed(t: TaskRow, b: Record<string, unknown>, done: boolean): boo
 /** Open hoofdtaak met ritme: afvinken schuift door in plaats van af te ronden. */
 const rolls = (t: TaskRow) => !!t.repeat_rule && !t.parent_id && !t.done;
 
-/** De ongedaan-maakstand, alleen als die nog bij de huidige keer hoort en binnen het venster valt. */
-function undoable(t: TaskRow): RepeatPrev | null {
+/**
+ * De ongedaan-maakstand, alleen als die nog bij de huidige keer hoort en binnen het venster valt. Noemt `undo` precies
+ * de afvinkactie van die stap, dan telt het venster niet: de client maakte het binnen zijn eigen venster ongedaan, maar
+ * kon het (na een verloren antwoord en offline) pas later sturen. Een nieuwere stap overschrijft de stand, dus dan
+ * past het id niet meer.
+ */
+function undoable(t: TaskRow, undo?: string): RepeatPrev | null {
   if (!t.repeat_prev) return null;
   const prev = JSON.parse(t.repeat_prev) as RepeatPrev;
-  return prev.next === t.repeat_at && Date.now() - Date.parse(prev.at) <= UNDO_LIMIT_MS ? prev : null;
+  if (prev.next !== t.repeat_at) return null;
+  if (undo && prev.action === undo) return prev;
+  return Date.now() - Date.parse(prev.at) <= UNDO_LIMIT_MS ? prev : null;
+}
+
+/** Zo ver terug mag het moment van een afvinktik (`at`) liggen; ouder telt als zo lang geleden. */
+const TICK_AT_MAX_AGE_MS = 7 * 86_400_000;
+
+/**
+ * Vanaf welk moment een herhalende taak doorschuift: nu, of het moment van de tik (`at`, van de client) als die
+ * eerder was. Een offline afgevinkte taak die pas later aankomt, slaat zo de keer erna niet over (de client rekende
+ * lokaal ook vanaf de tik). Nooit in de toekomst, hooguit TICK_AT_MAX_AGE_MS terug; zonder (geldige) `at`: nu.
+ */
+function tickBase(at: unknown): number {
+  const now = Date.now();
+  const ms = typeof at === 'string' ? Date.parse(at) : NaN;
+  return Number.isFinite(ms) ? Math.min(now, Math.max(ms, now - TICK_AT_MAX_AGE_MS)) : now;
 }
 
 /**
- * Herhalende taak afvinken: naar de volgende keer na nu én na de huidige keer, met de afgevinkte subtaken weer open.
+ * Herhalende taak afvinken: naar de volgende keer na nu (of na de tik, `b.at`: tickBase) én na de huidige keer, met de
+ * afgevinkte subtaken weer open. `b` is de body van het verzoek (`action`, `undo`, `at`).
  * Heropenen draait dat terug zolang undoable() het toestaat. Beide in één batch; de WHERE op repeat_at/repeat_prev
  * zorgt dat een gelijktijdig verzoek niets half of dubbel doet.
  */
-async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, action?: string): Promise<boolean> {
+async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<boolean> {
   const ts = now();
   if (done) {
-    const next = inZone(z, () => nextOccurrence(t.repeat_rule!, t.repeat_start!, Math.max(Date.now(), Date.parse(t.repeat_at!))));
+    const action = actionId(b.action);
+    const next = inZone(z, () => nextOccurrence(t.repeat_rule!, t.repeat_start!, Math.max(tickBase(b.at), Date.parse(t.repeat_at!))));
     if (next === null) return plainDone(db, t, true, actorId); // voorbij de einddatum: de laatste keer rondt de taak gewoon af
     const { results: kids } = await db.prepare('SELECT id, done_at, done_by FROM tasks WHERE parent_id = ? AND user_id = ? AND done = 1 AND deleted_at IS NULL')
       .bind(t.id, t.user_id).all<{ id: string; done_at: string | null; done_by: string | null }>();
@@ -614,7 +637,7 @@ async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, ac
     ]);
     return res.meta.changes > 0;
   }
-  const prev = undoable(t);
+  const prev = undoable(t, actionId(b.undo));
   if (!prev) return false;
   await db.batch([
     // Eerst de subtaken, zolang repeat_prev nog als bewijs in de parent staat.
@@ -632,10 +655,22 @@ async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, ac
  * Vinkt een taak af of heropent haar. Afvinken neemt open subtaken mee (met hetzelfde done_at);
  * heropenen zet precies die subtaken weer open, en een heropende subtaak opent ook haar parent.
  * Een open herhalende hoofdtaak gaat via rollRepeat. Geeft true als de taak hierdoor echt van open naar klaar ging
- * (bij herhalen: echt doorschoof); heropenen geeft altijd false. `actorId` is wie afvinkt (`done_by`).
+ * (bij herhalen: echt doorschoof); heropenen geeft altijd false. `actorId` is wie afvinkt (`done_by`); `b` de body van
+ * het verzoek.
  */
-async function setDone(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, action?: string): Promise<boolean> {
-  return rolls(t) ? rollRepeat(db, t, done, z, actorId, action) : plainDone(db, t, done, actorId);
+async function setDone(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<boolean> {
+  return rolls(t) ? rollRepeat(db, t, done, z, actorId, b) : plainDone(db, t, done, actorId);
+}
+
+/**
+ * Afvinken of heropenen van een subtaak met `occurrence` (de keer van haar herhalende parent, van de client): alleen
+ * als de parent nog op die keer staat. Zo komt een offline tik op een subtaak niet op de volgende keer terecht als de
+ * parent intussen elders is afgevinkt. Zonder `occurrence` (oudere client) of zonder ritme: gewoon toegestaan.
+ */
+async function kidOfCurrent(db: D1Database, t: TaskRow, b: Record<string, unknown>): Promise<boolean> {
+  if (!t.parent_id || !('occurrence' in b)) return true;
+  const p = await db.prepare('SELECT repeat_at FROM tasks WHERE id = ?').bind(t.parent_id).first<{ repeat_at: string | null }>();
+  return !p?.repeat_at || Date.parse(String(b.occurrence)) === Date.parse(p.repeat_at);
 }
 
 async function plainDone(db: D1Database, t: TaskRow, done: boolean, actorId: string): Promise<boolean> {
@@ -1088,8 +1123,8 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
     // Opnieuw lezen: dezelfde PATCH kan net remind_at of repeat gezet hebben.
     const cur = sets.length ? (await getTask(db, userId, id))! : t;
     // Een herhalende taak staat altijd open; rollAllowed beslist of dit verzoek over de huidige stap gaat.
-    const act = rolls(cur) ? rollAllowed(cur, b, !!b.done) : !!b.done !== !!cur.done;
-    if (act && await setDone(db, cur, !!b.done, await ownerZone(c, cur), userId, actionId(b.action))) await copyDone(c, cur);
+    const act = rolls(cur) ? rollAllowed(cur, b, !!b.done) : !!b.done !== !!cur.done && await kidOfCurrent(db, cur, b);
+    if (act && await setDone(db, cur, !!b.done, await ownerZone(c, cur), userId, b)) await copyDone(c, cur);
   }
   const updated = await getTask(db, userId, id);
   if (newPlace && updated) await placeShared(c, updated);
@@ -1316,7 +1351,7 @@ app.post('/api/lists/clear-done', async (c) => {
 });
 
 // Simpele variant voor clients zonder PATCH (Android-widget); werkt net als PATCH {done}, ook met `occurrence`,
-// `action` en `undo` in de (optionele) body.
+// `action`, `undo` en `at` in de (optionele) body.
 for (const [path, done] of [['done', true], ['reopen', false]] as const) {
   app.post(`/api/tasks/:id/${path}`, async (c) => {
     const raw = await c.req.json<unknown>().catch(() => ({}));
@@ -1325,8 +1360,8 @@ for (const [path, done] of [['done', true], ['reopen', false]] as const) {
     if (!t) throw new HttpError(404, 'err.not_found');
     await assertMayTick(c.env.DB, t, c.get('auth').userId);
     // Een herhalende taak staat altijd open: rollAllowed beslist of dit verzoek over de huidige stap gaat.
-    const act = rolls(t) ? rollAllowed(t, b, done) : !!t.done !== done;
-    if (act && await setDone(c.env.DB, t, done, await ownerZone(c, t), c.get('auth').userId, actionId(b.action))) await copyDone(c, t);
+    const act = rolls(t) ? rollAllowed(t, b, done) : !!t.done !== done && await kidOfCurrent(c.env.DB, t, b);
+    if (act && await setDone(c.env.DB, t, done, await ownerZone(c, t), c.get('auth').userId, b)) await copyDone(c, t);
     return c.json({ ok: true });
   });
 }
