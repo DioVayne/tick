@@ -146,10 +146,11 @@ sharesApi.post('/', async (c) => {
 
 /**
  * De andere accounts op deze installatie, voor de keuzelijst in de deeldialoog: alleen id en naam. Tick is voor een
- * huishouden of klein team; wie een account heeft, mag de namen van de anderen zien om met hen te delen.
+ * huishouden of klein team; wie een account heeft, mag de namen van de anderen zien om met hen te delen. Een demo
+ * (een anonieme bezoeker) en een openbare Tick zien alleen wie ze al kennen.
  */
 sharesApi.get('/people', async (c) => {
-  if (openSignup(c.env)) return c.json(await knownPeople(c.env.DB, c.get('auth').userId));
+  if (openSignup(c.env) || c.get('user').demo_until) return c.json(await knownPeople(c.env.DB, c.get('auth').userId));
   const { results } = await c.env.DB.prepare('SELECT id, name FROM users WHERE id != ? AND demo_until IS NULL ORDER BY lower(name), id')
     .bind(c.get('auth').userId).all<{ id: string; name: string }>();
   return c.json(results);
@@ -160,7 +161,8 @@ sharesApi.get('/incoming', async (c) => {
     'SELECT s.id, s.mode, s.created_at, t.title, t.description, t.remind_at, u.name AS from_name, ' +
     '(SELECT count(*) FROM tasks k WHERE k.parent_id = t.id AND k.deleted_at IS NULL) AS subtasks ' +
     "FROM task_shares s JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.from_user WHERE s.to_user = ? AND s.status = 'pending' " +
-    'AND t.deleted_at IS NULL ORDER BY s.created_at DESC',
+    // De taak moet nog van wie uitnodigde zijn (zoals bij een uitnodiging aan een adres, INVITE_STILL_OWNED).
+    'AND t.user_id = s.from_user AND t.deleted_at IS NULL ORDER BY s.created_at DESC',
   ).bind(c.get('auth').userId).all<{ id: string; mode: string; created_at: string; title: string; description: string; remind_at: string | null; from_name: string; subtasks: number }>();
   return c.json(results.map((r) => ({
     id: r.id, mode: r.mode, created_at: r.created_at, from: { name: r.from_name },
@@ -249,7 +251,8 @@ sharesApi.post('/:id/accept', async (c) => {
   const userId = c.get('auth').userId;
   const s = await db.prepare("SELECT * FROM task_shares WHERE id = ? AND to_user = ? AND status = 'pending'").bind(c.req.param('id'), userId).first<ShareRow>();
   if (!s) throw new HttpError(404, 'err.not_found');
-  const task = await db.prepare('SELECT * FROM tasks WHERE id = ? AND deleted_at IS NULL').bind(s.task_id).first<TaskRow>();
+  // Weg, of intussen van een ander (in diens gedeelde lijst gesleept): de uitnodiging geldt niet meer.
+  const task = await db.prepare('SELECT * FROM tasks WHERE id = ? AND user_id = ? AND deleted_at IS NULL').bind(s.task_id, s.from_user).first<TaskRow>();
   if (!task) {
     await db.prepare('DELETE FROM task_shares WHERE id = ?').bind(s.id).run();
     throw new HttpError(410, 'err.share_gone');

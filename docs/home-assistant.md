@@ -42,7 +42,7 @@ Only one person in the house needs Home Assistant. Under ⚙ Settings → **Home
 - **Share all my triggers** shares them with everyone you already share a list or a task with.
 - Or tap a trigger → **Share with…** and pick people.
 
-They can then pick your trigger on their own tasks. In their list it says *from* your name. They see its name, but not when it last went off, since that would tell them when someone came home. The first time you share triggers with someone, they get one notification about it.
+They can then pick your trigger on their own tasks. In their list it says *from* your name. They see its name, but not when it last went off, since that would tell them when someone came home. The first time you share triggers with someone, they get one notification about it. When your trigger goes off on a task they share with others, those others get the reminder too, but without your trigger's name.
 
 ## Good to know
 

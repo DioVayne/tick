@@ -1090,8 +1090,11 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
     // Pas nu alles gecontroleerd is: eerst los uit de oude gedeelde lijst en/of vast in de nieuwe, met de positie in
     // jouw volgorde. De rest van de wijziging hoort daarna bij de taak zoals hij dan is (andere eigenaar, deelrij).
     const position = 'position' in b ? Number(b.position) : overlay(t).position;
+    // Blijft de taak van de eigenaar (die sleept hem uit zijn lijst, of naar een andere lijst van hemzelf), dan houdt
+    // wie hem per taak gedeeld kreeg hem; komt hij bij een ander, dan niet.
+    const keepOutsiders = t.user_id === userId && (!move.attach || move.attach.owner_id === userId);
     await db.batch([
-      ...(move.detach ? detachStmts(db, t, userId, target!, position) : []),
+      ...(move.detach ? detachStmts(db, t, userId, target!, position, keepOutsiders) : []),
       ...(move.attach ? await attachStmts(db, t, move.attach, userId, position) : []),
     ]);
     if ('position' in b) await rebalanceIfNeeded(db, (await getTask(db, userId, id))!, userId);
@@ -1179,8 +1182,11 @@ app.post('/api/tasks/:id/restore', async (c) => {
   const orphan = !!head?.shared_list && !(await db.prepare('SELECT 1 FROM shared_lists WHERE id = ?').bind(head.shared_list).first());
   if (orphan && head!.user_id !== userId) throw new HttpError(403, 'err.shared_list_owner_only');
   // Lag de hoofdtaak in de prullenbak toen zijn lijst gedeeld werd, dan heeft hij de naam van een gedeelde lijst van
-  // zijn eigenaar maar hoort hij er niet bij (de leden zien hem niet): terugzetten maakt hem deel van de lijst.
-  const join = head && !head.shared_list ? await listOf(db, head.user_id, head.list) : null;
+  // zijn eigenaar maar hoort hij er niet bij (de leden zien hem niet): terugzetten maakt hem deel van de lijst. Alleen
+  // in een lijst van de eigenaar zelf: heet de gedeelde lijst van een ander toevallig zo, dan gaat hij naar de Inbox.
+  const named = head && !head.shared_list ? await listOf(db, head.user_id, head.list) : null;
+  const join = named && named.owner_id === head!.user_id ? named : null;
+  const toInbox = !!named && !join;
   const ts = now();
   const back = (r: TaskRow) => db.prepare(
     'UPDATE tasks SET deleted_at = NULL, notified = CASE WHEN remind_at IS NOT NULL AND remind_at <= ? THEN 1 ELSE notified END, updated_at = ? ' +
@@ -1189,6 +1195,7 @@ app.post('/api/tasks/:id/restore', async (c) => {
     ...(parent ? [back(parent)] : []), back(t),
     ...(orphan ? detachStmts(db, head!, userId, 'Inbox', ((await topMin(db, userId)) ?? 0) - STEP) : []),
     ...(join ? await attachStmts(db, head!, join, head!.user_id, head!.position) : []),
+    ...(toInbox ? [db.prepare("UPDATE tasks SET list = 'Inbox' WHERE (id = ?1 OR parent_id = ?1) AND user_id = ?2").bind(head!.id, head!.user_id)] : []),
     // Nog in een bestaande gedeelde lijst: wie intussen lid werd of zijn prullenbak leegde, krijgt zijn deelrij terug.
     ...(head?.shared_list && !orphan ? [rejoinStmt(db, head.id, head.shared_list)] : []),
   ]);

@@ -342,7 +342,8 @@ async function unfire(env: Env, taskIds: string[], at: string): Promise<void> {
 
 /**
  * HA meldt dat een trigger afging. Mijn taken die erop wachten, en die van wie ik hem deel, krijgen elk één melding
- * (aan de eigenaar van de taak en wie die taak gedeeld kreeg); daarna zijn ze gemeld.
+ * (aan de eigenaar van de taak en wie die taak gedeeld kreeg); daarna zijn ze gemeld. De naam van de trigger zien
+ * alleen wie hem van mij kreeg; bij de taak van een ander hoort wie met mij een blokkade heeft niets.
  */
 haTriggerApi.post('/fire', async (c) => {
   const userId = c.get('auth').userId;
@@ -368,16 +369,24 @@ haTriggerApi.post('/fire', async (c) => {
     const shares = (await c.env.DB.prepare(
       "SELECT task_id, to_user FROM task_shares WHERE status = 'accepted' AND mode = 'shared' AND task_id IN (SELECT value FROM json_each(?))",
     ).bind(JSON.stringify(fired.map((t) => t.id))).all<{ task_id: string; to_user: string }>()).results;
-    const make = (t: FireRow) => (locale: Locale) => ({
+    // Een gedeelde trigger bij de taak van een ander: wie de taak deelt maar de trigger niet van mij kreeg, hoort over de
+    // taak zonder de naam van de trigger; wie met mij een blokkade heeft (in welke richting ook), hoort niets.
+    const mayKnow = new Set([userId, ...others]);
+    const blocked = new Set(results.some((r) => r.who !== userId && r.fire.length)
+      ? (await c.env.DB.prepare('SELECT blocked_id AS id FROM blocks WHERE user_id = ?1 UNION SELECT user_id FROM blocks WHERE blocked_id = ?1')
+        .bind(userId).all<{ id: string }>()).results.map((b) => b.id)
+      : []);
+    const make = (t: FireRow, named: boolean) => (locale: Locale) => ({
       ...reminderPayload(t, locale),
       remindAt: undefined, // een trigger is geen herinnering op een tijd: de controle vlak voor het tonen kijkt alleen of de taak nog open is
-      body: translate(locale, 'hatrigger.push_body', { name: trigger.name }),
+      ...(named ? { body: translate(locale, 'hatrigger.push_body', { name: trigger.name }) } : {}),
       tag: `hatrigger-${t.id}`,
     });
     // Per taak iedereen die hem krijgt. Nam niemand hem aan terwijl er wel een adres was, dan weer klaarzetten.
     const sending = Promise.all(results.flatMap((r) => r.fire.map(async (t) => {
-      const to = [...new Set([r.who, ...shares.filter((s) => s.task_id === t.id).map((s) => s.to_user)])];
-      const got = await Promise.all(to.map((who) => notifyUser(c.env, who, make(t), prefs.defaultLocale, sendToAll, { ttl: HA_TTL })));
+      const own = r.who === userId;
+      const to = [...new Set([r.who, ...shares.filter((s) => s.task_id === t.id).map((s) => s.to_user)])].filter((who) => own || !blocked.has(who));
+      const got = await Promise.all(to.map((who) => notifyUser(c.env, who, make(t, own || mayKnow.has(who)), prefs.defaultLocale, sendToAll, { ttl: HA_TTL })));
       return { taskId: t.id, lost: !got.includes('ok') && got.includes('failed') };
     }))).then((done) => unfire(c.env, done.filter((x) => x.lost).map((x) => x.taskId), now));
     await inBackground(c, sending, 'hatrigger');

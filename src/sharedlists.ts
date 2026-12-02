@@ -80,8 +80,9 @@ export async function attachStmts(db: D1Database, task: Pick<TaskRow, 'id'>, lis
       'WHERE id = ?5 OR parent_id = ?5').bind(list.owner_id, list.id, list.name, ts, task.id),
     // added_by: wie hem in de lijst zette (voor melden; de taak zelf staat op naam van de eigenaar).
     db.prepare('UPDATE tasks SET shared_list = ?, position = ?, added_by = ? WHERE id = ?').bind(list.id, ownerPosition, actorId, task.id),
-    // De eigenaar heeft de taak nu zelf; een deelrij voor hem zou hem dubbel geven.
-    db.prepare('DELETE FROM task_shares WHERE task_id = ? AND to_user = ?').bind(task.id, list.owner_id),
+    // De eigenaar heeft de taak nu zelf; een deelrij voor hem zou hem dubbel geven. Een open uitnodiging van de vorige
+    // eigenaar geldt niet voor de nieuwe (een lid van de lijst krijgt hieronder gewoon zijn deelrij).
+    db.prepare("DELETE FROM task_shares WHERE task_id = ?1 AND (to_user = ?2 OR (status = 'pending' AND from_user != ?2))").bind(task.id, list.owner_id),
     db.prepare(
       'INSERT INTO task_shares (id, task_id, from_user, to_user, mode, status, list, position, created_at, responded_at) ' +
       `SELECT lower(hex(randomblob(16))), ?1, ?2, m.user_id, 'shared', 'accepted', m.name, CASE WHEN m.user_id = ?4 THEN ?5 ELSE ${topSql('m.user_id', '?6')} END, ?7, ?7 ` +
@@ -106,34 +107,43 @@ export function rejoinStmt(db: D1Database, taskId: string, listId: string): D1Pr
 }
 
 /**
- * Maakt een hoofdtaak uit een gedeelde lijst een persoonlijke taak van `actorId` in `list`, met zijn subtaken. Alle
- * deelrijen gaan weg, en de meldrijen van de anderen (`task_watch`, `reminder_sent`). Zonder melding.
+ * Maakt een hoofdtaak uit een gedeelde lijst een persoonlijke taak van `actorId` in `list`, met zijn subtaken. De
+ * deelrijen gaan weg, en de meldrijen van wie geen deelrij meer heeft (`task_watch`, `reminder_sent`). Zonder melding.
+ * `keepOutsiders`: de eigenaar houdt de taak (en de lijst bestaat nog), dan gaan alleen de deelrijen van de leden weg;
+ * wie de taak per taak gedeeld kreeg zonder lid te zijn, houdt hem. De deletes staan vóór de updates: ze lezen de lijst
+ * van de taak nog.
  */
-export function detachStmts(db: D1Database, task: Pick<TaskRow, 'id'>, actorId: string, list: string, position: number): D1PreparedStatement[] {
+export function detachStmts(db: D1Database, task: Pick<TaskRow, 'id'>, actorId: string, list: string, position: number, keepOutsiders = false): D1PreparedStatement[] {
   const family = '(task_id = ?2 OR task_id IN (SELECT id FROM tasks WHERE parent_id = ?2))';
+  const members = "SELECT user_id FROM list_members WHERE status = 'accepted' AND list_id = (SELECT shared_list FROM tasks WHERE id = ?1)";
   return [
-    db.prepare('UPDATE tasks SET user_id = ?1, list = ?2, updated_at = ?3 WHERE id = ?4 OR parent_id = ?4').bind(actorId, list, now(), task.id),
-    db.prepare('UPDATE tasks SET position = ?, shared_list = NULL, claimed_by = NULL WHERE id = ?').bind(position, task.id),
-    db.prepare('DELETE FROM task_shares WHERE task_id = ?').bind(task.id),
+    keepOutsiders
+      ? db.prepare(`DELETE FROM task_shares WHERE task_id = ?1 AND to_user IN (${members})`).bind(task.id)
+      : db.prepare('DELETE FROM task_shares WHERE task_id = ?').bind(task.id),
     // Uitnodigingen aan adressen van de vorige eigenaar gelden niet voor de nieuwe.
     db.prepare('DELETE FROM email_invites WHERE task_id = ? AND from_user != ?').bind(task.id, actorId),
     db.prepare(`DELETE FROM task_watch WHERE user_id != ?1 AND ${family}`).bind(actorId, task.id),
-    db.prepare(`DELETE FROM reminder_sent WHERE user_id != ?1 AND ${family}`).bind(actorId, task.id),
+    db.prepare(`DELETE FROM reminder_sent WHERE user_id != ?1 AND user_id NOT IN (SELECT to_user FROM task_shares WHERE task_id = ?2) AND ${family}`)
+      .bind(actorId, task.id),
+    db.prepare('UPDATE tasks SET user_id = ?1, list = ?2, updated_at = ?3 WHERE id = ?4 OR parent_id = ?4').bind(actorId, list, now(), task.id),
+    db.prepare('UPDATE tasks SET position = ?, shared_list = NULL, claimed_by = NULL WHERE id = ?').bind(position, task.id),
   ];
 }
 
 /**
- * De eigenaar heft de lijst op en houdt de taken: zoals `detachStmts` naar de eigenaar voor elke hoofdtaak van de
- * lijst (ook in de prullenbak), maar in een vast aantal statements, want D1 telt elk statement van een batch als
- * query. De lijstnaam verandert hier niet (dat doet de route); het lidmaatschap gaat weg met de cascade.
+ * De eigenaar heft de lijst op en houdt de taken: zoals `detachStmts` naar de eigenaar (met `keepOutsiders`) voor elke
+ * hoofdtaak van de lijst (ook in de prullenbak), maar in een vast aantal statements, want D1 telt elk statement van een
+ * batch als query. De leden zijn de taken kwijt; wie een taak per taak gedeeld kreeg zonder lid te zijn, houdt hem. De
+ * lijstnaam verandert hier niet (dat doet de route); het lidmaatschap gaat weg met de cascade.
  */
 export function dissolveStmts(db: D1Database, listId: string, ownerId: string): D1PreparedStatement[] {
   const inList = 'SELECT id FROM tasks WHERE shared_list = ?1';
   const family = `(task_id IN (${inList}) OR task_id IN (SELECT id FROM tasks WHERE parent_id IN (${inList})))`;
+  const members = "SELECT user_id FROM list_members WHERE list_id = ?1 AND status = 'accepted' AND user_id != ?2";
   return [
-    db.prepare(`DELETE FROM task_shares WHERE task_id IN (${inList})`).bind(listId),
+    db.prepare(`DELETE FROM task_shares WHERE task_id IN (${inList}) AND to_user IN (${members})`).bind(listId, ownerId),
     db.prepare(`DELETE FROM task_watch WHERE user_id != ?2 AND ${family}`).bind(listId, ownerId),
-    db.prepare(`DELETE FROM reminder_sent WHERE user_id != ?2 AND ${family}`).bind(listId, ownerId),
+    db.prepare(`DELETE FROM reminder_sent WHERE user_id IN (${members}) AND ${family}`).bind(listId, ownerId),
     db.prepare('UPDATE tasks SET shared_list = NULL, claimed_by = NULL, updated_at = ?2 WHERE shared_list = ?1').bind(listId, now()),
     db.prepare('DELETE FROM shared_lists WHERE id = ?').bind(listId),
   ];
