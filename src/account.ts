@@ -29,6 +29,20 @@ export function revokeAccessStmts(db: D1Database, userId: string): D1PreparedSta
   ];
 }
 
+/**
+ * Na een herstel via de mail van een nog onbevestigd adres: iemand anders kan dit account met dat adres gemaakt hebben.
+ * Dan vervalt ook wat zonder wachtwoord of sessie blijft werken: sleutels (met de status van gekoppelde telefoons),
+ * pushabonnementen en koppelcodes. Alleen als het adres nog onbevestigd is en nog `email` is; vóór het bevestigen in
+ * dezelfde batch zetten.
+ */
+export function revokeDevicesIfUnverifiedStmts(db: D1Database, userId: string, email: string | null): D1PreparedStatement[] {
+  const unverified = 'EXISTS (SELECT 1 FROM users WHERE id = ?1 AND email_verified_at IS NULL AND (?2 IS NULL OR email = ?2))';
+  return [
+    db.prepare(`DELETE FROM devices WHERE key_id IN (SELECT id FROM api_keys WHERE user_id = ?1) AND ${unverified}`).bind(userId, email),
+    ...['api_keys', 'push_subscriptions', 'pair_codes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND ${unverified}`).bind(userId, email)),
+  ];
+}
+
 /** Zelfde rem als /login, voor elke route die een wachtwoord controleert. */
 async function limitAttempts(c: Context<AppEnv>): Promise<void> {
   const { success } = await c.env.LOGIN_LIMITER.limit({ key: c.req.header('cf-connecting-ip') ?? 'onbekend' });
@@ -113,11 +127,11 @@ accountApi.patch('/', async (c) => {
   }
   const id = c.get('user').id;
   // Op een openbare Tick is een nieuw adres pas bevestigd na de mail; dezelfde in andere hoofdletters blijft bevestigd.
-  let reverify = false;
+  let changed = false;
   if (body.email !== undefined) {
     const email = cleanEmail(body.email);
     const user = c.get('user');
-    const changed = email.toLowerCase() !== (user.email ?? '').toLowerCase();
+    changed = email.toLowerCase() !== (user.email ?? '').toLowerCase();
     // Een ander adres (niet alleen andere hoofdletters) vraagt het huidige wachtwoord: wie een open sessie in handen
     // krijgt, mag het account niet via "wachtwoord vergeten" naar een eigen adres overnemen.
     if (changed) {
@@ -126,24 +140,22 @@ accountApi.patch('/', async (c) => {
       if (!(await passwordOk(c.env, user, password))) throw new HttpError(403, 'err.wrong_password'); // 403: bij 401 gaat de app naar /login
     }
     sets.push('email = ?'); vals.push(email);
-    if (openSignup(c.env) && changed) {
-      sets.push('email_verified_at = NULL');
-      reverify = true;
-    }
+    if (openSignup(c.env) && changed) sets.push('email_verified_at = NULL');
   }
   if (sets.length) {
+    const db = c.env.DB;
+    const stmts = [db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id)];
+    // Een ander adres: open bevestigings- en herstellinks vervallen, in dezelfde batch (ook op een Tick zonder openbare
+    // aanmelding). Ze hoorden bij het oude adres; ook een link die nog onderweg was, werkt al niet meer (zie createLink).
+    if (changed) stmts.push(db.prepare("DELETE FROM account_links WHERE user_id = ? AND kind IN ('verify', 'reset') AND used_at IS NULL").bind(id));
     try {
-      await c.env.DB.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
+      await db.batch(stmts);
     } catch (e) {
       if (/UNIQUE constraint failed/.test((e as Error).message)) throw new HttpError(409, 'err.email_taken');
       throw e;
     }
   }
-  if (reverify) {
-    // Een bevestigings- of herstellink van vóór de wijziging mag het nieuwe adres niet bevestigen.
-    await c.env.DB.prepare("DELETE FROM account_links WHERE user_id = ? AND kind IN ('verify', 'reset') AND used_at IS NULL").bind(id).run();
-    await inBackground(c, sendVerifyMail(c.env, id, new URL(c.req.url).origin, c.get('lang')), 'bevestigingsmail');
-  }
+  if (openSignup(c.env) && changed) await inBackground(c, sendVerifyMail(c.env, id, new URL(c.req.url).origin, c.get('lang')), 'bevestigingsmail');
   const { name, email, role } = (await getUser(c.env.DB, id))!;
   return c.json({ id, name, email, role });
 });

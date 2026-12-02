@@ -2,7 +2,7 @@ import type { Env } from './index';
 import { hashKey } from './keys';
 import { hashPassword, verifyPassword } from './password';
 import { setSetting, type InstallPrefs } from './prefs';
-import { ADMIN_ID, getUser, type User } from './users';
+import { ADMIN_ID, type User } from './users';
 
 const enc = new TextEncoder();
 const DAY_MS = 86_400_000;
@@ -58,39 +58,93 @@ export async function bumpSessionVersion(db: D1Database, userId: string): Promis
   await bumpSessionVersionStmt(db, userId).run();
 }
 
-/** Sessiecookie `exp.userId.version.hmac`; `version` is `users.session_version`. */
-export async function sessionCookie(env: Env, user: Pick<User, 'id' | 'session_version'>): Promise<string> {
-  const payload = `${Date.now() + SESSION_DAYS * DAY_MS}.${user.id}.${user.session_version}`;
+/** Nieuw sessie-id: 16 willekeurige bytes als hex. */
+function newSid(): string {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Sessiecookie `exp.userId.version.sid.hmac`; `version` is `users.session_version`, `sid` het sessie-id. Inloggen geeft
+ * een nieuw id; verlengen houdt het id (`sid`), zodat "Uitloggen" ook een verlenging die nog onderweg was beëindigt.
+ */
+export async function sessionCookie(env: Env, user: Pick<User, 'id' | 'session_version'>, sid = newSid()): Promise<string> {
+  const payload = `${Date.now() + SESSION_DAYS * DAY_MS}.${user.id}.${user.session_version}.${sid}`;
   const token = `${payload}.${await hmac(env.SESSION_SECRET, payload)}`;
   return `${COOKIE}=${token}; Path=/; Max-Age=${SESSION_DAYS * 86_400}; HttpOnly; Secure; SameSite=Lax`;
 }
 
 export const clearCookie = `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 
-/** Wie de request doet. `inbox` mag alleen POST /api/inbox; `renew` vraagt om een verse sessiecookie. */
+/** Wie de request doet. `inbox` mag alleen POST /api/inbox; `renew` vraagt om een verse sessiecookie (met hetzelfde `sid`). */
 export type Auth =
   | { kind: 'dev'; userId: string }
   | { kind: 'token'; keyId: string; userId: string }
   | { kind: 'inbox'; keyId: string; userId: string }
-  | { kind: 'session'; userId: string; renew: boolean };
+  | { kind: 'session'; userId: string; renew: boolean; sid: string };
 
 /** Uitkomst van `authorize`; bij een sessie zit de al gelezen gebruiker erbij, zodat de middleware niet opnieuw leest. */
 export type Authorized = Auth & { user?: User };
 
-async function session(req: Request, env: Env): Promise<Authorized | null> {
+type Cookie = { exp: number; userId: string; version: string; sid: string };
+
+/**
+ * De sessiecookie uit het verzoek, als hij goed ondertekend en niet verlopen is (nog zonder databasecontrole). Cookies
+ * van vóór het sessie-id (`exp.userId.version.hmac`) gelden nog; hun id is een stuk van de handtekening, en een
+ * verlenging neemt dat over.
+ */
+async function readCookie(req: Request, env: Env): Promise<Cookie | null> {
   if (!env.SESSION_SECRET) return null;
   const token = req.headers.get('cookie')?.match(new RegExp(`(?:^|; )${COOKIE}=([^;]+)`))?.[1];
   if (!token) return null;
-  // Oude cookies (`exp.version.hmac`, zonder gebruiker) hebben een deel te weinig en zijn ongeldig.
-  const [exp, userId, version, sig, ...rest] = token.split('.');
-  if (!exp || !userId || !version || !sig || rest.length) return null;
-  const left = Number(exp) - Date.now();
-  if (!(left > 0)) return null;
-  if (!safeEqual(sig, await hmac(env.SESSION_SECRET, `${exp}.${userId}.${version}`))) return null;
-  const user = await getUser(env.DB, userId);
-  if (!user || String(user.session_version) !== version) return null;
+  // Nog oudere cookies (`exp.version.hmac`, zonder gebruiker) hebben een deel te weinig en zijn ongeldig.
+  const parts = token.split('.');
+  if (parts.length !== 4 && parts.length !== 5) return null;
+  const sig = parts.pop()!;
+  const [exp, userId, version, sid] = parts;
+  if (!exp || !userId || !version || !sig || (parts.length === 4 && !sid)) return null;
+  if (!(Number(exp) - Date.now() > 0)) return null;
+  if (!safeEqual(sig, await hmac(env.SESSION_SECRET, parts.join('.')))) return null;
+  return { exp: Number(exp), userId, version, sid: sid ?? `v0${sig.slice(0, 30)}` };
+}
+
+/** Is dit sessie-id uitgelogd? Als subquery naast de gebruiker, zodat het geen extra ronde naar D1 kost. */
+const ENDED = 'EXISTS (SELECT 1 FROM ended_sessions WHERE sid = ?2) AS session_ended';
+
+async function session(req: Request, env: Env): Promise<Authorized | null> {
+  const cookie = await readCookie(req, env);
+  if (!cookie) return null;
+  const row = await env.DB.prepare(`SELECT *, ${ENDED} FROM users WHERE id = ?1`).bind(cookie.userId, cookie.sid)
+    .first<User & { session_ended: number }>();
+  if (!row || row.session_ended || String(row.session_version) !== cookie.version) return null;
+  const { session_ended: _, ...user } = row;
   // Sliding renewal: na de helft van de looptijd krijgt de browser een nieuwe cookie.
-  return { kind: 'session', userId, renew: left < (SESSION_DAYS * DAY_MS) / 2, user };
+  return { kind: 'session', userId: cookie.userId, renew: cookie.exp - Date.now() < (SESSION_DAYS * DAY_MS) / 2, sid: cookie.sid, user };
+}
+
+/**
+ * Mag een sessie nog verlengd worden? Vlak vóór het verlengen opnieuw gelezen: is intussen het wachtwoord gewijzigd
+ * (andere sessieversie) of is er uitgelogd, dan geen nieuwe cookie (die zou een uitlog ongedaan maken of de verse
+ * cookie overschrijven met een oude).
+ */
+export async function sessionStillCurrent(db: D1Database, userId: string, version: number, sid: string): Promise<boolean> {
+  const row = await db.prepare(`SELECT session_version, ${ENDED} FROM users WHERE id = ?1`).bind(userId, sid)
+    .first<{ session_version: number; session_ended: number }>();
+  return !!row && !row.session_ended && row.session_version === version;
+}
+
+/**
+ * "Uitloggen" op de server: het sessie-id van de cookie in het verzoek vervalt (ook voor een verlenging die nog onderweg
+ * is), tot de langst mogelijke looptijd voorbij is. Andere apparaten blijven ingelogd (geen nieuwe sessieversie).
+ */
+export async function endSession(req: Request, env: Env): Promise<void> {
+  const cookie = await readCookie(req, env);
+  if (!cookie) return;
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM ended_sessions WHERE expires_at < ?').bind(new Date(now).toISOString()),
+    env.DB.prepare('INSERT INTO ended_sessions (sid, user_id, expires_at) VALUES (?, ?, ?) ON CONFLICT (sid) DO UPDATE SET expires_at = excluded.expires_at')
+      .bind(cookie.sid, cookie.userId, new Date(now + (SESSION_DAYS + 1) * DAY_MS).toISOString()), // ruim: ook een verlenging van vlak erna
+  ]);
 }
 
 const USED_EVERY_MS = 3_600_000;

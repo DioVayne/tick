@@ -282,6 +282,24 @@ export function forgotPage(locale: string | undefined): string {
 <script type="module" src="/forgot.js"></script></body></html>`;
 }
 
+/**
+ * Pagina achter een geldige bevestigingslink (GET /verify/:code): nog niet bevestigd, alleen een knop. Een gewoon
+ * formulier (geen script, CSP) dat naar dezelfde link post; pas die POST bevestigt (zie src/signup.ts).
+ */
+export function verifyConfirmPage(locale: string | undefined, code: string): string {
+  const lang = normLocale(locale);
+  const t = (key: string) => translate(lang, key);
+  return `<!doctype html>
+<html lang="${lang}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${t('verify.confirm_title')}</title><meta name="theme-color" content="#ffffff">
+<script src="/theme.js"></script><link rel="stylesheet" href="/login.css">
+</head><body><form method="post" action="/verify/${escapeHtml(encodeURIComponent(code))}" id="f"><img class="logo" src="/icon.svg" alt="" width="64" height="64"><h1>${t('verify.confirm_title')}</h1>
+<p class="intro">${t('verify.confirm_body')}</p>
+<button>${t('verify.confirm_button')}</button></form></body></html>`;
+}
+
 /** Pagina achter de bevestigingslink (/verify/:code): bevestigd, of de link werkt niet (meer). */
 export function verifyPage(locale: string | undefined, done: boolean): string {
   const lang = normLocale(locale);

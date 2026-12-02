@@ -147,7 +147,7 @@ export async function buildQueued(env: Env, row: QueueRow, now = Date.now()): Pr
       const user = await db.prepare('SELECT email FROM users WHERE id = ? AND email IS NOT NULL AND email_verified_at IS NULL')
         .bind(row.user_id).first<{ email: string }>();
       if (!user) return null;
-      const { code } = await createLink(db, 'verify', row.user_id, row.user_id);
+      const { code } = await createLink(db, 'verify', row.user_id, row.user_id, user.email); // werkt alleen voor dit adres
       const body = mailLayout(lang, {
         heading: t('mail.verify_heading'), intro: t('mail.verify_intro'),
         button: { label: t('mail.verify_button'), url: `${origin}/verify/${code}` }, outro: t('mail.verify_outro'),
@@ -159,7 +159,7 @@ export async function buildQueued(env: Env, row: QueueRow, now = Date.now()): Pr
       const user = await db.prepare("SELECT email FROM users WHERE id = ? AND role = 'member' AND email IS NOT NULL")
         .bind(row.user_id).first<{ email: string }>();
       if (!user) return null;
-      const { code } = await createLink(db, 'reset', row.user_id, row.user_id);
+      const { code } = await createLink(db, 'reset', row.user_id, row.user_id, user.email); // werkt alleen voor dit adres
       const body = mailLayout(lang, {
         heading: t('mail.reset_heading'), intro: t('mail.reset_intro'),
         button: { label: t('mail.reset_button'), url: `${origin}/reset/${code}` }, outro: t('mail.reset_outro'),

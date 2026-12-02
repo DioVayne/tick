@@ -5,7 +5,7 @@ import { Hono, type Context } from 'hono';
 import { keysApi } from './keys';
 import { pairApi, redeem } from './pair';
 import { moveApi, moveInApi, moveOut } from './move';
-import { authorize, type Auth, clearCookie, COOKIE, dummyVerify, passwordOk, sessionCookie } from './auth';
+import { authorize, type Auth, clearCookie, COOKIE, dummyVerify, endSession, passwordOk, sessionCookie, sessionStillCurrent } from './auth';
 import { assetLinks } from './assetlinks';
 import { contactEmail, deleteAccountPage, loginAssets, loginPage, privacyPage, termsPage } from './login';
 import { badRequest, errorBody, HttpError } from './errors';
@@ -265,7 +265,10 @@ app.post('/api/pair/redeem', redeem);
 // Zonder inlog: een andere Tick haalt met een verhuiscode je gegevens op (src/move.ts).
 app.route('/api/move/out', moveOut);
 
-app.post('/logout', (c) => {
+app.post('/logout', async (c) => {
+  // Ook op de server: deze sessie (en een verlenging die nog onderweg is) vervalt; andere apparaten blijven ingelogd.
+  // Lukt dat niet, dan toch de cookie wissen: uitloggen moet altijd werken.
+  await endSession(c.req.raw, c.env).catch((e) => console.error('uitloggen: sessie beëindigen mislukt', (e as Error)?.name));
   c.header('Set-Cookie', clearCookie);
   return c.json({ ok: true });
 });
@@ -311,7 +314,10 @@ app.use('*', async (c, next) => {
     // Geen verlenging als de route zelf al een sessiecookie zet (wachtwoord wijzigen, elders uitloggen): die heeft
     // de nieuwe versie, en een verlenging met de oude gebruiker zou hem overschrijven.
     const fresh = c.res.headers.getSetCookie().some((h) => h.startsWith(`${COOKIE}=`));
-    if (auth.kind === 'session' && auth.renew && !fresh) c.res.headers.append('Set-Cookie', await sessionCookie(c.env, user));
+    // Vlak ervoor opnieuw kijken: is intussen uitgelogd of het wachtwoord gewijzigd, dan niet verlengen.
+    if (auth.kind === 'session' && auth.renew && !fresh && await sessionStillCurrent(c.env.DB, user.id, user.session_version, auth.sid).catch(() => false)) {
+      c.res.headers.append('Set-Cookie', await sessionCookie(c.env, user, auth.sid));
+    }
     return;
   }
   const wantsPage = c.req.method === 'GET' && !c.req.path.startsWith('/api/') && c.req.header('accept')?.includes('text/html');

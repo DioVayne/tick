@@ -48,7 +48,7 @@ describe('review: openbare Tick', () => {
     const old = linkIn(sent().at(-1)!.text, 'verify');
     const victim = `slachtoffer-${uniq()}@ex.test`;
     expect((await as(s, '/api/account', { method: 'PATCH', json: { email: victim, password: s.password } })).status).toBe(200);
-    await callWith(openEnv, old, { accept: 'text/html' });
+    await callWith(openEnv, old, { method: 'POST', accept: 'text/html' });
     expect(await verified(s.id)).toBeNull();
   });
 
@@ -89,7 +89,7 @@ describe('review: openbare Tick', () => {
     await share(a, t.id, email);
     const before = ((await (await as(a, '/api/tasks')).json()) as { id: string; share: { members: Member[] } }[]).find((x) => x.id === t.id)!.share.members[0];
     await signUp(email);
-    await callWith(openEnv, linkIn(sent().at(-1)!.text, 'verify'), { accept: 'text/html' });
+    await callWith(openEnv, linkIn(sent().at(-1)!.text, 'verify'), { method: 'POST', accept: 'text/html' });
     const after = ((await (await as(a, '/api/tasks')).json()) as { id: string; share: { members: Member[] } }[]).find((x) => x.id === t.id)!.share.members[0];
     expect(after.share_id).toBe(before.share_id);
     expect(after.user_id).toBe(before.user_id);

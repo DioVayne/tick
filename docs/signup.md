@@ -17,13 +17,13 @@ The button in an invitation email opens the sign-up screen with your address alr
 - Each link works once and for 30 days.
 
 ## Confirming your email address
-Right after you sign up, Tick sends you an email with a link. Tap it to confirm that the address is yours. When it is very busy, an email can take a while to arrive.
+Right after you sign up, Tick sends you an email with a link. Tap it, then tap **Confirm** on the page that opens: that confirms the address is yours. (Opening the link alone confirms nothing, so a mail program that checks links in advance can't confirm it for you.) When it is very busy, an email can take a while to arrive.
 
 - You can use Tick before you confirm. Only **sharing** waits: you can't share tasks or lists, and invitations from others don't reach you yet.
 - Until you confirm, a bar at the top of Tick says so, with **Send email again** (up to 3 emails to the same address in 24 hours). The link works for 7 days; a new email gives a new link.
 - An account that is not confirmed within **30 days** is deleted, with everything in it. The bar shows the date.
-- Choosing a new password through **Forgot password?** also confirms your address, because that email reached you too.
-- If you change your email address under **⚙ Settings → Account** (this asks for your current password), you confirm the new one the same way.
+- Choosing a new password through **Forgot password?** also confirms your address, because that email reached you too. If the address was not confirmed yet, this also removes the account's keys, linked phones, browser notifications and pairing codes (someone else may have made the account with your address); link your phone again afterwards.
+- If you change your email address under **⚙ Settings → Account** (this asks for your current password), you confirm the new one the same way. A confirmation or password link sent to your old address stops working.
 
 ## Nobody sees who else is on this Tick
 On an open Tick, people can't see each other's names or addresses. You share by typing someone's full email address (see [Sharing](sharing.md#on-an-open-tick)). People you already share a task or list with appear as a button in the share dialog, so you don't have to type them again. With the free version you share with up to 3 people (see [Sharing](sharing.md#on-an-open-tick)).

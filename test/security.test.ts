@@ -30,10 +30,10 @@ describe('rate limit op /login', () => {
 });
 
 describe('sessies', () => {
-  it('geeft een cookie van 30 dagen met versie in de payload', async () => {
+  it('geeft een cookie van 30 dagen met versie en sessie-id in de payload', async () => {
     const cookie = (await login('test-wachtwoord')).headers.get('set-cookie')!;
     expect(cookie).toContain(`Max-Age=${SESSION_DAYS * 86_400}`);
-    expect(cookie).toMatch(new RegExp(String.raw`^tick_session=\d+\.${ADMIN_ID}\.1\.[0-9a-f]{64};`));
+    expect(cookie).toMatch(new RegExp(String.raw`^tick_session=\d+\.${ADMIN_ID}\.1\.[0-9a-f]{32}\.[0-9a-f]{64};`));
   });
 
   it('logt alle sessies uit als session_version omhoog gaat', async () => {

@@ -1,13 +1,14 @@
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from './index';
 import { HttpError } from './errors';
-import { cleanEmail, cleanName, MIN_PASSWORD, revokeAccessStmts } from './account';
+import { cleanEmail, cleanName, MIN_PASSWORD, revokeAccessStmts, revokeDevicesIfUnverifiedStmts } from './account';
 import { sessionCookie } from './auth';
 import { linkPage } from './login';
 import { hashPassword } from './password';
 import { getUser } from './users';
 import { tryWelcomeTask } from './welcome';
-import { markVerified } from './signup';
+import { markVerifiedStmt } from './signup';
+import { claimEmailInvites } from './invites';
 import { hashKey, newKey } from './keys';
 
 export const INVITE_TTL_MS = 7 * 86_400_000;
@@ -17,29 +18,36 @@ export const VERIFY_TTL_MS = 7 * 86_400_000;
 
 export type LinkKind = 'invite' | 'reset' | 'verify';
 
-/** Maakt een eenmalige link-code; alleen de hash komt in de database. Ruimt eerst verlopen en gebruikte links op. */
-export async function createLink(db: D1Database, kind: LinkKind, createdBy: string, userId: string | null): Promise<{ code: string; expires_at: string }> {
+/**
+ * Maakt een eenmalige link-code; alleen de hash komt in de database. Ruimt eerst verlopen en gebruikte links op.
+ * `email`: het adres waar de link heen gemaild wordt. Dan werkt hij alleen zolang dat nog het adres van het account is
+ * (een link die naar een oud adres ging, bevestigt of herstelt het nieuwe nooit). Links van de beheerder: null.
+ */
+export async function createLink(db: D1Database, kind: LinkKind, createdBy: string, userId: string | null, email: string | null = null): Promise<{ code: string; expires_at: string }> {
   const now = Date.now();
   const code = newKey().slice('tick_'.length);
   const expires_at = new Date(now + (kind === 'invite' ? INVITE_TTL_MS : kind === 'verify' ? VERIFY_TTL_MS : RESET_TTL_MS)).toISOString();
   await db.prepare('DELETE FROM account_links WHERE expires_at < ? OR used_at IS NOT NULL').bind(new Date(now).toISOString()).run();
-  await db.prepare('INSERT INTO account_links (id, hash, kind, user_id, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), await hashKey(code), kind, userId, createdBy, expires_at).run();
+  await db.prepare('INSERT INTO account_links (id, hash, kind, user_id, created_by, expires_at, email) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), await hashKey(code), kind, userId, createdBy, expires_at, email).run();
   return { code, expires_at };
 }
 
-/** Is de link nog te gebruiken (bestaat, juiste soort, niet verlopen, niet gebruikt)? Verbruikt hem niet. */
+/** Voor de WHERE van een link: geen adres (beheerder, uitnodiging), of nog steeds het adres van het account (NOCASE). */
+const SAME_ADDRESS = '(email IS NULL OR email = (SELECT u.email FROM users u WHERE u.id = account_links.user_id))';
+
+/** Is de link nog te gebruiken (bestaat, juiste soort, niet verlopen, niet gebruikt, zelfde adres)? Verbruikt hem niet. */
 export async function linkValid(db: D1Database, kind: LinkKind, code: string): Promise<boolean> {
-  const row = await db.prepare('SELECT 1 AS ok FROM account_links WHERE hash = ? AND kind = ? AND used_at IS NULL AND expires_at > ?')
+  const row = await db.prepare(`SELECT 1 AS ok FROM account_links WHERE hash = ? AND kind = ? AND used_at IS NULL AND expires_at > ? AND ${SAME_ADDRESS}`)
     .bind(await hashKey(code), kind, new Date().toISOString()).first();
   return !!row;
 }
 
-/** Verbruikt de link in één statement; null als hij onbekend, verlopen of al gebruikt is. */
-export async function consumeLink(db: D1Database, kind: LinkKind, code: string): Promise<{ user_id: string | null; created_by: string } | null> {
+/** Verbruikt de link in één statement; null als hij onbekend, verlopen, al gebruikt of voor een ander adres is. */
+export async function consumeLink(db: D1Database, kind: LinkKind, code: string): Promise<{ user_id: string | null; created_by: string; email: string | null } | null> {
   const now = new Date().toISOString();
-  return db.prepare('UPDATE account_links SET used_at = ? WHERE hash = ? AND kind = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id, created_by')
-    .bind(now, await hashKey(code), kind, now).first<{ user_id: string | null; created_by: string }>();
+  return db.prepare(`UPDATE account_links SET used_at = ? WHERE hash = ? AND kind = ? AND used_at IS NULL AND expires_at > ? AND ${SAME_ADDRESS} RETURNING user_id, created_by, email`)
+    .bind(now, await hashKey(code), kind, now).first<{ user_id: string | null; created_by: string; email: string | null }>();
 }
 
 /** De publieke pagina's /invite/:code en /reset/:code (vóór de auth-middleware gemonteerd). */
@@ -99,16 +107,25 @@ linkPages.post('/reset/:code', async (c) => {
   const db = c.env.DB;
   const link = await consumeLink(db, 'reset', c.req.param('code'));
   if (!link?.user_id) throw new HttpError(400, 'err.link_invalid');
-  // Nieuw wachtwoord en intrekken samen: sessies, verhuiscodes en de andere herstellinks vervallen.
-  await db.batch([
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(password), link.user_id),
-    ...revokeAccessStmts(db, link.user_id),
-  ]);
+  const id = link.user_id;
   // Een link uit "Wachtwoord vergeten?" (/forgot, door het account zelf aangevraagd) is per mail gekomen: wie hem
   // opent, heeft het adres in handen. Dat bevestigt het adres (en zet uitnodigingen om); een link van de beheerder niet.
-  if (link.created_by === link.user_id) await markVerified(c.env, link.user_id);
-  const user = await getUser(db, link.user_id);
+  const fromMail = link.created_by === id;
+  // Nieuw wachtwoord en intrekken samen: sessies, verhuiscodes en de andere herstellinks vervallen. Het wachtwoord
+  // alleen als het adres nog dat van de link is (consumeLink keek al; dit sluit ook het moment daarna uit).
+  const stmts = [
+    db.prepare('UPDATE users SET password_hash = ?1 WHERE id = ?2 AND (?3 IS NULL OR email = ?3)').bind(await hashPassword(password), id, link.email),
+    ...revokeAccessStmts(db, id),
+  ];
+  // Was het adres nog niet bevestigd, dan had iemand anders het account met dit adres kunnen maken: diens sleutels,
+  // gekoppelde telefoons, pushmeldingen en koppelcodes vervallen ook (vóór het bevestigen, in dezelfde batch).
+  if (fromMail) stmts.push(...revokeDevicesIfUnverifiedStmts(db, id, link.email), markVerifiedStmt(db, id, link.email));
+  const done = await db.batch(stmts);
+  if (!done[0].meta.changes) throw new HttpError(400, 'err.link_invalid'); // account weg of adres intussen gewijzigd
+  if (fromMail && done.at(-1)!.meta.changes) await claimEmailInvites(c.env, id);
+  const user = await getUser(db, id);
   if (!user) throw new HttpError(400, 'err.link_invalid'); // account intussen verwijderd
-  c.header('Set-Cookie', await sessionCookie(c.env, user));
+  // Geschorst: het wachtwoord is gewijzigd, maar geen sessie (inloggen zegt dan dat het account geschorst is).
+  if (!user.suspended_at) c.header('Set-Cookie', await sessionCookie(c.env, user));
   return c.json({ ok: true });
 });

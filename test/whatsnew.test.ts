@@ -28,15 +28,16 @@ describe('Wat is er nieuw: de lijst (public/news.js)', () => {
   });
 
   it('een zin met `when` alleen waar die functie aan staat; hooguit SHOWN versies', () => {
-    const off = visibleNews({ calendarFeeds: false }).flatMap((v) => v.items);
-    const on = visibleNews({ calendarFeeds: true }).flatMap((v) => v.items);
+    const off = visibleNews({ calendarFeeds: false, openSignup: false }).flatMap((v) => v.items);
+    const on = visibleNews({ calendarFeeds: true, openSignup: true }).flatMap((v) => v.items);
     // De zinnen met `when` in de versies die nu in beeld zijn: alleen waar de functie aan staat.
     const conditional = NEWS.slice(0, SHOWN).flatMap((v) => v.items).filter((i) => typeof i !== 'string').map((i) => (i as { key: string }).key);
     for (const key of conditional) {
       expect(off).not.toContain(key);
       expect(on).toContain(key);
     }
-    expect(off.length + conditional.length).toBe(on.length);
+    // De gewone zinnen staan er in beide gevallen (een versie met alleen zinnen met `when` valt weg waar die uit staan).
+    expect(on.filter((k) => !conditional.includes(k)).every((k) => off.includes(k))).toBe(true);
     expect(visibleNews({}).length).toBeLessThanOrEqual(SHOWN);
   });
 

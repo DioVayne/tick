@@ -71,7 +71,7 @@ describe('uitnodigingsmail', () => {
     const verify = /https:\/\/tick\.test(\/verify\/[A-Za-z0-9_-]+)/.exec(sent().at(-1)!.text)![1];
     // Vóór bevestigen staat er niets klaar.
     expect(await (await callWith(openEnv, '/api/shares/incoming', { cookie })).json()).toEqual([]);
-    expect((await callWith(openEnv, verify, { accept: 'text/html' })).status).toBe(200);
+    expect((await callWith(openEnv, verify, { method: 'POST', accept: 'text/html' })).status).toBe(200);
     const incoming = (await (await callWith(openEnv, '/api/shares/incoming', { cookie })).json()) as { task: { title: string } }[];
     expect(incoming.map((i) => i.task.title)).toContain(t.title);
     const lists = (await (await callWith(openEnv, '/api/shared-lists/incoming', { cookie })).json()) as { name: string }[];
@@ -90,7 +90,7 @@ describe('uitnodigingsmail', () => {
     const res = await callWith(openEnv, '/signup', { method: 'POST', json: { name: 'Nieuw', email, password: 'lang-genoeg-1' } });
     const cookie = res.headers.get('set-cookie')!.split(';')[0];
     const verify = /https:\/\/tick\.test(\/verify\/[A-Za-z0-9_-]+)/.exec(sent().at(-1)!.text)![1];
-    await callWith(openEnv, verify, { accept: 'text/html' });
+    await callWith(openEnv, verify, { method: 'POST', accept: 'text/html' });
     expect(await (await callWith(openEnv, '/api/shares/incoming', { cookie })).json()).toEqual([]);
   });
 
@@ -103,7 +103,7 @@ describe('uitnodigingsmail', () => {
     const res = await callWith(openEnv, '/signup', { method: 'POST', json: { name: 'Nieuw', email, password: 'lang-genoeg-1' } });
     const cookie = res.headers.get('set-cookie')!.split(';')[0];
     const verify = /https:\/\/tick\.test(\/verify\/[A-Za-z0-9_-]+)/.exec(sent().at(-1)!.text)![1];
-    expect((await callWith(openEnv, verify, { accept: 'text/html' })).status).toBe(200);
+    expect((await callWith(openEnv, verify, { method: 'POST', accept: 'text/html' })).status).toBe(200);
     expect(await (await callWith(openEnv, '/api/shares/incoming', { cookie })).json()).toEqual([]);
   });
 });

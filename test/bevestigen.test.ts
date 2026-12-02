@@ -39,10 +39,11 @@ describe('bevestigen', () => {
     expect(linkIn(mails[0].text, 'verify')).toBeTruthy();
   });
 
-  it('de link werkt zonder inlog; een tweede keer of een onzincode geeft een nette melding', async () => {
+  it('de link werkt zonder inlog (openen, dan de knop); een tweede keer of een onzincode geeft een nette melding', async () => {
     const { sent, id } = await signUp();
     const path = linkIn(sent()[0].text, 'verify')!;
-    const first = await callWith(openEnv, path, html);
+    expect(await (await callWith(openEnv, path, html)).text()).toContain(translate('en', 'verify.confirm_button'));
+    const first = await callWith(openEnv, path, { method: 'POST', ...html });
     expect(first.status).toBe(200);
     expect(await first.text()).toContain(translate('en', 'verify.done_title'));
     expect(await verifiedAt(id)).toBeTruthy();

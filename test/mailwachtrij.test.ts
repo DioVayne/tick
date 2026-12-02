@@ -70,7 +70,7 @@ describe('mailwachtrij', () => {
     expect(sent).toHaveLength(1);
     const path = /https:\/\/tick\.test(\/verify\/[A-Za-z0-9_-]+)/.exec(sent[0].text)?.[1];
     expect(path).toBeTruthy();
-    expect((await callWith(e, path!, { accept: 'text/html' })).status).toBe(200);
+    expect((await callWith(e, path!, { method: 'POST', accept: 'text/html' })).status).toBe(200);
     const u = await env.DB.prepare('SELECT email_verified_at FROM users WHERE email = ?').bind(email).first<{ email_verified_at: string | null }>();
     expect(u!.email_verified_at).not.toBeNull();
   });

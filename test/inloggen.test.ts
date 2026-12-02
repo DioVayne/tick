@@ -65,7 +65,7 @@ describe('inloggen met e-mailadres', () => {
   });
 
   it('de cookie bevat de gebruiker; een oude cookie zonder gebruiker is ongeldig', async () => {
-    expect((await login('test-wachtwoord')).headers.get('set-cookie')).toMatch(/^tick_session=\d+\.[0-9a-f-]{36}\.\d+\.[0-9a-f]{64};/);
+    expect((await login('test-wachtwoord')).headers.get('set-cookie')).toMatch(/^tick_session=\d+\.[0-9a-f-]{36}\.\d+\.[0-9a-f]{32}\.[0-9a-f]{64};/);
     const exp = Date.now() + 86_400_000;
     // Controle: dezelfde opbouw met gebruiker werkt wel.
     expect((await callAs(await signed(`${exp}.${ADMIN_ID}.1`), '/api/tasks')).status).toBe(200);

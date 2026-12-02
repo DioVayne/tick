@@ -1,10 +1,10 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { AppEnv, Env } from './index';
 import { cleanEmail, cleanName } from './account';
 import { sessionCookie } from './auth';
 import { HttpError } from './errors';
-import { checkPassword, consumeLink } from './links';
-import { joinInvalidPage, signupPage, verifyPage } from './login';
+import { checkPassword, consumeLink, linkValid } from './links';
+import { joinInvalidPage, signupPage, verifyConfirmPage, verifyPage } from './login';
 import { mailEnabled, recordSignup, releaseMail, reserveMail } from './mail';
 import { deliverQueued, enqueueMail } from './mailqueue';
 import { claimEmailInvites, claimInvites, inviteByCode } from './invites';
@@ -55,6 +55,8 @@ signupPages.get('/join/:code', async (c) => {
   if (!join) return c.html(joinInvalidPage(c.get('lang')));
   const auth = await authorize(c.req.raw, c.env, await loadInstallPrefs(c.env));
   if (auth && auth.kind === 'session') {
+    // Geschorst: geen uitnodigingen; inloggen zegt dat het account geschorst is.
+    if (auth.user?.suspended_at) return c.redirect('/login', 302);
     await claimInvites(c.env, auth.userId, { inviteId: join.id });
     return c.redirect('/', 302);
   }
@@ -131,11 +133,21 @@ export async function sendVerifyMail(env: Env, userId: string, origin: string, l
   await deliverQueued(env, now, { id });
 }
 
-/** Zet het e-mailadres op bevestigd (als dat nog niet zo was) en zet uitnodigingen aan dat adres om. */
-export async function markVerified(env: Env, userId: string): Promise<void> {
-  await env.DB.prepare('UPDATE users SET email_verified_at = ?, verify_deadline = NULL WHERE id = ? AND email_verified_at IS NULL')
-    .bind(new Date().toISOString(), userId).run();
+/**
+ * Statement dat het e-mailadres op bevestigd zet, als dat nog niet zo was en (met `email`) het adres nog `email` is: een
+ * link die naar een oud adres ging, bevestigt het nieuwe nooit. Voor een batch; daarna `claimEmailInvites`.
+ */
+export function markVerifiedStmt(db: D1Database, userId: string, email: string | null): D1PreparedStatement {
+  return db.prepare('UPDATE users SET email_verified_at = ?1, verify_deadline = NULL WHERE id = ?2 AND email_verified_at IS NULL AND (?3 IS NULL OR email = ?3)')
+    .bind(new Date().toISOString(), userId, email);
+}
+
+/** Zet het e-mailadres op bevestigd (zie markVerifiedStmt) en zet uitnodigingen aan dat adres om; false als er niets veranderde. */
+export async function markVerified(env: Env, userId: string, email: string | null): Promise<boolean> {
+  const r = await markVerifiedStmt(env.DB, userId, email).run();
+  if (!r.meta.changes) return false;
   await claimEmailInvites(env, userId);
+  return true;
 }
 
 signupPages.use('/verify/*', async (c, next) => {
@@ -143,13 +155,28 @@ signupPages.use('/verify/*', async (c, next) => {
   await next();
 });
 
-/** De link uit de bevestigingsmail; werkt zonder inlog. Een gebruikte of onbekende link geeft een nette melding. */
-signupPages.get('/verify/:code', async (c) => {
+async function limitLink(c: Context<AppEnv>): Promise<void> {
   const { success } = await c.env.LOGIN_LIMITER.limit({ key: 'link:' + (c.req.header('cf-connecting-ip') ?? 'onbekend') });
   if (!success) throw new HttpError(429, 'err.too_many_attempts');
+}
+
+/**
+ * De link uit de bevestigingsmail; werkt zonder inlog. Openen (GET) bevestigt nog niets: een mailscanner of linkvoorbeeld
+ * opent links ook. De pagina heeft een knop (een gewoon formulier, geen script) die met POST bevestigt. Een gebruikte,
+ * onbekende of voor een ander adres bedoelde link geeft meteen een nette melding.
+ */
+signupPages.get('/verify/:code', async (c) => {
+  await limitLink(c);
+  const code = c.req.param('code');
+  if (!(await linkValid(c.env.DB, 'verify', code))) return c.html(verifyPage(c.get('lang'), false));
+  return c.html(verifyConfirmPage(c.get('lang'), code));
+});
+
+signupPages.post('/verify/:code', async (c) => {
+  await limitLink(c);
   const link = await consumeLink(c.env.DB, 'verify', c.req.param('code'));
-  if (link?.user_id) await markVerified(c.env, link.user_id);
-  return c.html(verifyPage(c.get('lang'), !!link?.user_id));
+  const done = !!link?.user_id && await markVerified(c.env, link.user_id, link.email);
+  return c.html(verifyPage(c.get('lang'), done));
 });
 
 /**
