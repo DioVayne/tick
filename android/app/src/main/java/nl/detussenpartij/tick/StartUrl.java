@@ -24,15 +24,34 @@ final class StartUrl {
 
     /**
      * Het adres uit een intent (een taak uit Launch.task of een link naar je Tick): alleen als het op base ligt, anders de
-     * gewone start. De app opent zo nooit een andere site schermvullend. Zonder sleutel komt er pair=1 bij.
+     * gewone start. De app opent zo nooit een andere site schermvullend. Zonder sleutel komt er pair=1 bij, met het
+     * koppelgeheim van de app (pairnonce, zie PairNonce). Een pairnonce uit het intent zelf gaat er altijd uit: alleen
+     * de app kiest dat geheim.
      */
-    static String fromIntent(String base, String url, boolean needsPair) {
-        if (!TickAddress.sameOrigin(base, url)) return launch(base, needsPair);
-        if (!needsPair || url.matches(".*[?&]pair=[^&#]*.*")) return url;
-        int hash = url.indexOf('#');
-        String head = hash < 0 ? url : url.substring(0, hash);
-        String tail = hash < 0 ? "" : url.substring(hash);
-        return head + (head.contains("?") ? "&" : "?") + "pair=1" + tail;
+    static String fromIntent(String base, String url, boolean needsPair, String nonce) {
+        String start = TickAddress.sameOrigin(base, url) ? url : launch(base, false);
+        int hash = start.indexOf('#');
+        String head = without(hash < 0 ? start : start.substring(0, hash), "pairnonce");
+        String tail = hash < 0 ? "" : start.substring(hash);
+        if (!needsPair) return head + tail;
+        if (!head.matches(".*[?&]pair=[^&#]*.*")) head += (head.contains("?") ? "&" : "?") + "pair=1";
+        if (nonce != null && !nonce.isEmpty()) {
+            head += "&pairnonce=" + URLEncoder.encode(nonce, StandardCharsets.UTF_8);
+        }
+        return head + tail;
+    }
+
+    /** head (zonder #…) zonder de parameter name; de rest blijft zoals hij was. */
+    private static String without(String head, String name) {
+        int q = head.indexOf('?');
+        if (q < 0) return head;
+        StringBuilder kept = new StringBuilder();
+        for (String part : head.substring(q + 1).split("&", -1)) {
+            if (part.equals(name) || part.startsWith(name + "=")) continue;
+            if (kept.length() > 0) kept.append('&');
+            kept.append(part);
+        }
+        return kept.length() == 0 ? head.substring(0, q) : head.substring(0, q + 1) + kept;
     }
 
     private static String pair(boolean needsPair) {

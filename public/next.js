@@ -32,6 +32,50 @@ export async function forgetCachedConfig() {
   } catch { /* geen Cache Storage */ }
 }
 
+const NONCE_KEY = 'tick.pairNonce';
+const NONCE_RE = /^[A-Za-z0-9_-]{8,128}$/;
+
+/**
+ * Het koppelgeheim van de Android-app (pairnonce=…, zie PairNonce.java) uit een query, of uit het next-pad erin (de
+ * loginpagina na een start zonder sessie). Null als er geen geldig is.
+ * @param {string} search
+ */
+export function pairNonceFrom(search) {
+  const params = new URLSearchParams(search);
+  let value = params.get('pairnonce');
+  const next = params.get('next');
+  if (value === null && next) {
+    try { value = new URL(safeNext(next), 'https://x.invalid').searchParams.get('pairnonce'); } catch { value = null; }
+  }
+  return value && NONCE_RE.test(value) ? value : null;
+}
+
+/**
+ * Onthoudt het koppelgeheim voor dit tabblad (de app). Nodig omdat aanmelden of inloggen het pad niet altijd
+ * meeneemt: na een nieuw account komt de app op /?app=android&pair=1 zonder pairnonce.
+ * @param {string} search
+ */
+export function rememberPairNonce(search) {
+  const value = pairNonceFrom(search);
+  if (!value) return;
+  try { sessionStorage.setItem(NONCE_KEY, value); } catch { /* geen opslag: dan vraagt de app het even */ }
+}
+
+/** Het onthouden koppelgeheim, of null. */
+export function pairNonce() {
+  try {
+    const value = sessionStorage.getItem(NONCE_KEY);
+    return value && NONCE_RE.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Na het koppelen: het geheim is gebruikt. */
+export function forgetPairNonce() {
+  try { sessionStorage.removeItem(NONCE_KEY); } catch { /* geen opslag */ }
+}
+
 /** Draait deze pagina in de Android-app? Dezelfde test als androidapp.js. */
 export function inAndroidApp() {
   try {

@@ -22,4 +22,10 @@ public class PairLinkTest {
         assertNull(PairLink.base("tick://pair?code=abc&base=http%3A%2F%2Ft.example"));
         assertNull(PairLink.base("tick://sync?base=https%3A%2F%2Ft.example"));
     }
+    @Test public void leestGeheim() {
+        assertEquals("0a1b", PairLink.nonce("tick://pair?code=abc&base=https%3A%2F%2Ft.example&nonce=0a1b"));
+        assertNull(PairLink.nonce("tick://pair?code=abc&base=https%3A%2F%2Ft.example"));
+        assertNull(PairLink.nonce("tick://pair?code=abc&nonce="));
+        assertNull(PairLink.nonce("tick://sync?nonce=0a1b"));
+    }
 }

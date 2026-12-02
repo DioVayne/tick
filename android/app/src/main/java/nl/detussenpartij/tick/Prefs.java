@@ -64,6 +64,29 @@ final class Prefs {
         sp(c).edit().putString("userId", id == null ? "" : id).apply();
     }
 
+    /** Het koppelgeheim dat de app meegaf bij het openen van Tick (zie PairNonce), of leeg. */
+    static synchronized String pairNonce(Context c) {
+        return sp(c).getString("pairNonce", "");
+    }
+
+    static synchronized long pairNonceAt(Context c) {
+        return sp(c).getLong("pairNonceAt", 0);
+    }
+
+    /** Het geheim voor deze start: het bewaarde zolang PairNonce.reusable, anders een nieuw. */
+    static synchronized String pairNonceForLaunch(Context c, long now) {
+        String stored = pairNonce(c);
+        if (PairNonce.reusable(stored, pairNonceAt(c), now)) return stored;
+        String fresh = PairNonce.create();
+        sp(c).edit().putString("pairNonce", fresh).putLong("pairNonceAt", now).commit();
+        return fresh;
+    }
+
+    /** Na het koppelen: het geheim is gebruikt. */
+    static synchronized void clearPairNonce(Context c) {
+        sp(c).edit().remove("pairNonce").remove("pairNonceAt").apply();
+    }
+
     /** Wist de gegevens van de vorige gebruiker: cache, wachtrijen, concept, getoonde locatiemeldingen en geofence-handtekening. */
     static synchronized void wipeAccountData(Context c) {
         sp(c).edit().putString("cache", "[]").remove("pending").remove("pendingRemind")

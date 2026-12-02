@@ -15,6 +15,13 @@ describe('intent-links voor de Android-app', () => {
       + `S.browser_fallback_url=${encodeURIComponent(RELEASES_URL)};end`);
   });
 
+  it('geeft het koppelgeheim van de app terug als dat er is', () => {
+    expect(pairIntent('com.example.tick', 'abc', 'https://t.example', undefined, '0a1b2c3d4e5f6a7b')).toBe(
+      'intent://pair?code=abc&base=https%3A%2F%2Ft.example&nonce=0a1b2c3d4e5f6a7b#Intent;scheme=tick;package=com.example.tick;end');
+    expect(pairIntent('com.example.tick', 'abc', 'https://t.example', undefined, null)).toBe(
+      'intent://pair?code=abc&base=https%3A%2F%2Ft.example#Intent;scheme=tick;package=com.example.tick;end');
+  });
+
   it('leest het package van de app uit de referrer van een TWA-start', () => {
     expect(packageFromReferrer('android-app://nl.detussenpartij.tick/')).toBe('nl.detussenpartij.tick');
     expect(packageFromReferrer('android-app://com.example.tick')).toBe('com.example.tick');

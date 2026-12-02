@@ -21,6 +21,11 @@ final class PairLink {
         return TickAddress.normalize(param(uri, "base"));
     }
 
+    /** Het geheim dat de app meegaf bij het openen (zie PairNonce), of null bij een oudere PWA of een link van een ander. */
+    static String nonce(String uri) {
+        return param(uri, "nonce");
+    }
+
     private static String param(String uri, String name) {
         if (uri == null) return null;
         URI u;

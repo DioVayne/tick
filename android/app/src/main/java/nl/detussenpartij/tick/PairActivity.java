@@ -13,8 +13,9 @@ import android.widget.Toast;
 import org.json.JSONArray;
 
 /**
- * tick://pair?code=…&base=…: de PWA geeft een eenmalige koppelcode en haar adres door (vanuit de app, of vanuit de
- * browser op de telefoon). Is het adres nieuw of anders, of is de app al gekoppeld, dan vraagt de app eerst of dat klopt. Doorzichtig: de app
+ * tick://pair?code=…&base=…&nonce=…: de PWA geeft een eenmalige koppelcode en haar adres door (vanuit de app, of vanuit de
+ * browser op de telefoon). Is het adres nieuw of anders, is de app al gekoppeld, of ontbreekt het koppelgeheim van de app
+ * (PairNonce), dan vraagt de app eerst of dat klopt. Doorzichtig: de app
  * wisselt de code op de achtergrond in voor een sleutel, vraagt zo nodig om locatie, meldingen en de batterij
  * (PairSteps) en sluit; daarna staat de TWA (of de browser) er weer. Mislukt het, dan toont de PWA zelf een knop om het opnieuw te proberen.
  */
@@ -38,14 +39,17 @@ public class PairActivity extends Activity {
             return;
         }
         if (TickAddress.sameOrigin(current, base)) {
-            // Nog niet gekoppeld: meteen. Al gekoppeld: eerst vragen. Een koppellink kan ook van een ander komen (een
+            // Meteen alleen als de app nog geen sleutel heeft én de link het koppelgeheim terugbrengt dat de app meegaf
+            // toen hij Tick opende (PairNonce). Anders eerst vragen: een koppellink kan ook van een ander komen (een
             // webpagina, een bericht) en zou de app anders stil aan diens account hangen.
-            if (Prefs.token(this).isEmpty()) {
+            boolean hasKey = !Prefs.token(this).isEmpty();
+            if (PairNonce.silent(hasKey, Prefs.pairNonce(this), Prefs.pairNonceAt(this), PairLink.nonce(data),
+                    System.currentTimeMillis())) {
                 redeem(code, base, false);
                 return;
             }
             new AlertDialog.Builder(this)
-                    .setTitle(R.string.pair_relink_title)
+                    .setTitle(hasKey ? R.string.pair_relink_title : R.string.pair_link_title)
                     .setMessage(getString(R.string.pair_relink_text, TickAddress.host(base)))
                     .setPositiveButton(R.string.pair_confirm_ok, (dlg, w) -> redeem(code, base, false))
                     .setNegativeButton(android.R.string.cancel, (dlg, w) -> finish())
@@ -82,6 +86,7 @@ public class PairActivity extends Activity {
                 }
                 Prefs.setToken(app, r.key);
                 Prefs.setUserId(app, r.userId);
+                Prefs.clearPairNonce(app);
                 TaskWidgetProvider.updateAll(app);
                 // Nieuwe sleutel: de apparaatstatus opnieuw melden, net als na "Opslaan en testen".
                 Prefs.setDeviceStatus(app, "", 0);

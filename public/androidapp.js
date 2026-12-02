@@ -5,6 +5,7 @@ import { request } from './api.js';
 import { OFFICIAL_PACKAGE, RELEASES_URL, locationProblems, packageFromReferrer, pairIntent, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction, trustedPackage } from './applink.js';
 import { t } from './i18n.js';
 import { enablePush, pushState, pushTurnedOff } from './push.js';
+import { forgetPairNonce, pairNonce, rememberPairNonce } from './next.js';
 import { wakeAndroidApp } from './places.js';
 import { el, toast } from './render.js';
 import CONFIG from './settings.js';
@@ -44,7 +45,8 @@ export function openPhoneSettings() {
 }
 
 /**
- * Leest ?app=android en ?pair=1 uit de adresbalk, haalt ze eruit en start zo nodig het koppelen.
+ * Leest ?app=android, ?pair=1 en ?pairnonce (het koppelgeheim van de app) uit de adresbalk, haalt ze eruit en start zo
+ * nodig het koppelen.
  * @param {URLSearchParams} params
  * @param {{ openDevices?: () => void }} [hooks] openDevices: opent Instellingen › Apparaten
  */
@@ -60,10 +62,12 @@ export function initAndroidApp(params, { openDevices } = {}) {
     try { localStorage.setItem(PKG_KEY, pkg); } catch { /* geen opslag */ }
   }
   const pair = params.get('pair') === '1';
-  if (params.has('app') || params.has('pair')) {
+  rememberPairNonce(params.toString());
+  if (params.has('app') || params.has('pair') || params.has('pairnonce')) {
     const url = new URL(location.href);
     url.searchParams.delete('app');
     url.searchParams.delete('pair');
+    url.searchParams.delete('pairnonce');
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   }
   if (!isInApp()) return;
@@ -98,7 +102,8 @@ function bar(text, label, onClick, kind = '') {
  */
 async function pairApp(pkg, openDevices) {
   const { id, code, expires_at: expires } = await request('POST', '/api/pair');
-  const intent = pairIntent(pkg, code, location.origin);
+  // Met het koppelgeheim van de app: dan weet hij dat het koppelen in hemzelf begon en vraagt hij niets.
+  const intent = pairIntent(pkg, code, location.origin, undefined, pairNonce());
   const notice = bar(t('app.pair_hint'), t('app.pair_button'), () => { location.href = intent; }, 'pair');
   let used;
   try {
@@ -108,6 +113,7 @@ async function pairApp(pkg, openDevices) {
     notice.remove();
   }
   if (!used) { toast(t('app.pair_failed')); return; }
+  forgetPairNonce();
   await enableAppPush();
   await hintDuplicates(openDevices);
 }
@@ -120,8 +126,9 @@ async function pairApp(pkg, openDevices) {
  */
 export async function connectApp(onDone) {
   const { id, code, expires_at: expires } = await request('POST', '/api/pair');
-  location.href = pairIntent(appPackage(), code, location.origin, RELEASES_URL);
+  location.href = pairIntent(appPackage(), code, location.origin, RELEASES_URL, pairNonce());
   if (await waitForPair(id, expires)) {
+    forgetPairNonce();
     toast(t('app.connected'));
     onDone?.();
   }

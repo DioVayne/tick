@@ -1,4 +1,7 @@
-import { afterLogin, forgetCachedConfig, inAndroidApp } from './next.js';
+import { afterLogin, forgetCachedConfig, inAndroidApp, rememberPairNonce } from './next.js';
+
+// De app opende Tick zonder sessie (/login?next=…pairnonce=…): het koppelgeheim bewaren, ook als je eerst een account maakt.
+rememberPairNonce(location.search);
 
 const form = document.getElementById('f');
 

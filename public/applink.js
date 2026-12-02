@@ -8,10 +8,12 @@ export const RELEASES_URL = 'https://github.com/DioVayne/tick/releases/latest';
 
 /**
  * Geeft de eenmalige koppelcode en het adres van deze Tick aan de app. Met fallback opent Chrome dat adres als de app
- * niet geïnstalleerd is.
+ * niet geïnstalleerd is. Met nonce gaat het koppelgeheim terug dat de app meegaf toen hij Tick opende (pairnonce):
+ * alleen dan koppelt de app zonder te vragen. Een oudere app negeert het.
  */
-export const pairIntent = (pkg, code, base, fallback) => `intent://pair?code=${encodeURIComponent(code)}`
+export const pairIntent = (pkg, code, base, fallback, nonce) => `intent://pair?code=${encodeURIComponent(code)}`
   + (base ? `&base=${encodeURIComponent(base)}` : '')
+  + (nonce ? `&nonce=${encodeURIComponent(nonce)}` : '')
   + `#Intent;scheme=tick;package=${pkg};`
   + (fallback ? `S.browser_fallback_url=${encodeURIComponent(fallback)};` : '')
   + 'end';

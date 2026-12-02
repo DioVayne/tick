@@ -12,13 +12,26 @@ public class StartUrlTest {
     @Test public void lijstZonderSleutel() { assertEquals("https://t.example/?app=android&list=Inbox&pair=1", StartUrl.list("https://t.example", "Inbox", true)); }
     @Test public void taakZonderSleutel() { assertEquals("https://t.example/?app=android&task=x&pair=1", StartUrl.task("https://t.example", "x", true)); }
     @Test public void intentOpDezeTick() {
-        assertEquals("https://t.example/?app=android&task=x", StartUrl.fromIntent("https://t.example", "https://t.example/?app=android&task=x", false));
-        assertEquals("https://t.example/?task=x&pair=1#a", StartUrl.fromIntent("https://t.example", "https://t.example/?task=x#a", true));
-        assertEquals("https://t.example/?pair=1", StartUrl.fromIntent("https://t.example", "https://t.example/?pair=1", true));
-        assertEquals("https://t.example/lijst?pair=1", StartUrl.fromIntent("https://t.example", "https://t.example/lijst", true));
+        assertEquals("https://t.example/?app=android&task=x", StartUrl.fromIntent("https://t.example", "https://t.example/?app=android&task=x", false, null));
+        assertEquals("https://t.example/?task=x&pair=1#a", StartUrl.fromIntent("https://t.example", "https://t.example/?task=x#a", true, null));
+        assertEquals("https://t.example/?pair=1", StartUrl.fromIntent("https://t.example", "https://t.example/?pair=1", true, null));
+        assertEquals("https://t.example/lijst?pair=1", StartUrl.fromIntent("https://t.example", "https://t.example/lijst", true, null));
     }
     @Test public void intentNaarAndereSiteWordtGewoneStart() {
-        assertEquals("https://t.example/?app=android", StartUrl.fromIntent("https://t.example", "https://evil.example/", false));
-        assertEquals("https://t.example/?app=android&pair=1", StartUrl.fromIntent("https://t.example", null, true));
+        assertEquals("https://t.example/?app=android", StartUrl.fromIntent("https://t.example", "https://evil.example/", false, null));
+        assertEquals("https://t.example/?app=android&pair=1", StartUrl.fromIntent("https://t.example", null, true, null));
+    }
+    @Test public void koppelgeheimGaatMee() {
+        assertEquals("https://t.example/?app=android&pair=1&pairnonce=abc", StartUrl.fromIntent("https://t.example", null, true, "abc"));
+        assertEquals("https://t.example/?task=x&pair=1&pairnonce=abc#a", StartUrl.fromIntent("https://t.example", "https://t.example/?task=x#a", true, "abc"));
+        assertEquals("https://t.example/?app=android&task=x&pair=1&pairnonce=abc",
+                StartUrl.fromIntent("https://t.example", "https://t.example/?app=android&task=x&pair=1", true, "abc"));
+        assertEquals("https://t.example/?app=android&pair=1&pairnonce=abc", StartUrl.fromIntent("https://t.example", "https://evil.example/", true, "abc"));
+    }
+    @Test public void koppelgeheimUitHetIntentTeltNooit() {
+        // Een link van buiten met een eigen pairnonce: die gaat eruit, alleen het geheim van de app gaat mee.
+        assertEquals("https://t.example/?pair=1&pairnonce=abc", StartUrl.fromIntent("https://t.example", "https://t.example/?pairnonce=evil&pair=1", true, "abc"));
+        assertEquals("https://t.example/?task=x", StartUrl.fromIntent("https://t.example", "https://t.example/?task=x&pairnonce=evil", false, null));
+        assertEquals("https://t.example/lijst?pair=1", StartUrl.fromIntent("https://t.example", "https://t.example/lijst?pairnonce=evil", true, null));
     }
 }
