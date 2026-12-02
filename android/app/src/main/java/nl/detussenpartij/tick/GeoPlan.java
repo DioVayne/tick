@@ -1,12 +1,14 @@
 package nl.detussenpartij.tick;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,8 +44,14 @@ final class GeoPlan {
         final boolean exit;
         /** "car" of "bike" als de cirkel onderweg vergroot is, anders "". */
         final String mode;
-        /** testfeature condall: een aankomst na de poort van "Pas als alles klopt", met initial trigger (je bent er al). */
+        /**
+         * testfeature condall: een aankomst na de poort van "Pas als alles klopt", met initial trigger (je bent er al).
+         * Alleen de eerste keer na de poort (zie dropUsedInitial): bij opnieuw zetten (melding weggeveegd, dagelijkse
+         * volledige aanmelding, herstart) niet, anders gaat hij meteen weer af terwijl je er nog bent.
+         */
         boolean initial;
+        /** testfeature condall: key van de plek plus de poort (ms) zolang de poort open is, anders null. */
+        String gateMark;
 
         Fence(String id, String title, String name, String key, double lat, double lng, float radius, boolean exit, String mode) {
             this(id, 0, title, name, key, lat, lng, radius, exit, mode);
@@ -185,10 +193,45 @@ final class GeoPlan {
                 Fence f = new Fence(id, idx, t.optString("title"), pl.optString("name"), key, pl.optDouble("lat"),
                         pl.optDouble("lng"), bigger ? road : radius, exit, bigger ? mode : "");
                 f.initial = !exit && CondAll.open(t, now); // testfeature condall
+                f.gateMark = f.initial ? key + "|" + CondAll.gate(t) : null; // testfeature condall
                 out.add(f);
             }
         }
         return p;
+    }
+
+    /**
+     * testfeature condall: zet initial uit voor de geofences van een taak waarvoor de initial trigger al gebruikt is,
+     * voor dezelfde plek en dezelfde poort. used: taak-id -> gateMark (Prefs.condInitial). Een nieuwe poort (een
+     * herhaling, een nieuwe trigger) of een andere plek krijgt hem weer.
+     */
+    static void dropUsedInitial(List<Fence> fences, JSONObject used) {
+        for (Fence f : fences) {
+            if (f.initial && f.gateMark != null && f.gateMark.equals(used.optString(f.id, null))) f.initial = false;
+        }
+    }
+
+    /**
+     * testfeature condall: used plus de geofences die net met initial trigger geregistreerd zijn. Taken die niet meer
+     * in de lijst staan gaan eruit (bij een lege lijst niet: dat kan een kapotte cache zijn).
+     */
+    static JSONObject markInitial(JSONObject used, Collection<Fence> registered, JSONArray tasks) {
+        Set<String> present = new HashSet<>();
+        for (int i = 0; i < tasks.length(); i++) {
+            JSONObject t = tasks.optJSONObject(i);
+            if (t != null) present.add(t.optString("id"));
+        }
+        JSONObject out = new JSONObject();
+        try {
+            for (Iterator<String> it = used.keys(); it.hasNext(); ) {
+                String id = it.next();
+                if (present.isEmpty() || present.contains(id)) out.put(id, used.optString(id));
+            }
+            for (Fence f : registered) if (f.initial && f.gateMark != null) out.put(f.id, f.gateMark);
+        } catch (JSONException e) {
+            // put met een String-sleutel en -waarde gooit niet
+        }
+        return out;
     }
 
     /** Gelijk voor dezelfde set geofences, ongeacht de volgorde; anders moet er opnieuw geregistreerd worden. */

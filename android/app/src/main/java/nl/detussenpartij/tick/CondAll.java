@@ -11,7 +11,8 @@ import java.time.Instant;
  * - vóór de tijd zet de app geen geofence voor de taak (GeoPlan slaat hem over) en meldt een late gebeurtenis niets
  *   (NotifyDecision.TE_VROEG);
  * - op de tijd (CondAllAlarm, een onnauwkeurige wekker, of de sync van elke 15 minuten) komt de geofence erbij; bij
- *   aankomst met initial trigger, zodat "je bent er al" ook meldt; bij vertrek zonder, dus alleen een echt vertrek.
+ *   aankomst met initial trigger, zodat "je bent er al" ook meldt (alleen de eerste keer na de poort, zie
+ *   GeoPlan.dropUsedInitial); bij vertrek zonder, dus alleen een echt vertrek.
  * Met een Home Assistant-trigger erbij (sinds 1.15.8) staat ook "trigger_at" in de taak: wanneer de trigger deze keer
  * afging, of null als nog niet. De poort is dan de laatste van tijd en trigger (een taak zonder tijd: alleen de
  * trigger); nog geen trigger = de poort is dicht. De server kan de app niet wekken: de app hoort van de trigger bij de

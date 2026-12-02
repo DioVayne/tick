@@ -160,4 +160,74 @@ public class CondAllTest {
         JSONObject kapot = metTrigger("b", EARLIER, "onzin", "enter");
         assertTrue(CondAll.waiting(kapot, NOW)); // onleesbare trigger: niet melden
     }
+
+    /** Zoals Geo.apply: plannen en een al gebruikte initial trigger uitzetten. */
+    private static List<GeoPlan.Fence> fences(JSONArray tasks, JSONObject used) {
+        List<GeoPlan.Fence> f = fences(tasks);
+        GeoPlan.dropUsedInitial(f, used);
+        return f;
+    }
+
+    @Test
+    public void weggeveegdNaAankomstGaatNietMeteenWeerAf() throws Exception {
+        // Alex: "na 17:00 én thuis", is thuis. De poort gaat open: geofence met initial trigger.
+        JSONArray tasks = new JSONArray().put(taak("a", EARLIER, "all", "enter"));
+        List<GeoPlan.Fence> eerst = fences(tasks, new JSONObject());
+        assertTrue(eerst.get(0).initial);
+        GeoPlan.Diff d1 = GeoPlan.diff(Collections.emptySet(), eerst);
+        assertEquals(1, d1.addArrived.size());
+        JSONObject used = GeoPlan.markInitial(new JSONObject(), d1.addArrived, tasks);
+
+        // Melding kwam, geofence weggehaald, Alex veegt hem weg: opnieuw zetten gaat zonder initial trigger.
+        List<GeoPlan.Fence> opnieuw = fences(tasks, used);
+        assertFalse(opnieuw.get(0).initial);
+        GeoPlan.Diff d2 = GeoPlan.diff(Collections.emptySet(), opnieuw);
+        assertEquals(0, d2.addArrived.size());
+        assertEquals(1, d2.add.size());
+    }
+
+    @Test
+    public void volledigOpnieuwAanmeldenOfHerstartZonderInitialTrigger() throws Exception {
+        JSONArray tasks = new JSONArray().put(taak("a", EARLIER, "all", "enter"));
+        JSONObject used = GeoPlan.markInitial(new JSONObject(), fences(tasks, new JSONObject()), tasks);
+        // Geo.apply met force zet initial-fences apart; die lijst moet nu leeg zijn.
+        for (GeoPlan.Fence f : fences(tasks, used)) assertFalse(f.initial);
+    }
+
+    @Test
+    public void nieuwePoortOfAnderePlekWeerMetInitialTrigger() throws Exception {
+        JSONArray tasks = new JSONArray().put(taak("a", EARLIER, "all", "enter"));
+        JSONObject used = GeoPlan.markInitial(new JSONObject(), fences(tasks, new JSONObject()), tasks);
+
+        // Herhaling: een nieuwe tijd (ook voorbij) is een nieuwe poort.
+        JSONArray herhaald = new JSONArray().put(taak("a", "2026-11-28T15:30:00.000Z", "all", "enter"));
+        assertTrue(fences(herhaald, used).get(0).initial);
+
+        // Een andere plek voor dezelfde taak.
+        JSONObject t = taak("a", EARLIER, "all", "enter");
+        t.getJSONObject("location").put("lat", 52.2);
+        assertTrue(fences(new JSONArray().put(t), used).get(0).initial);
+
+        // Een nieuwe trigger bij een taak met trigger.
+        JSONArray metT = new JSONArray().put(metTrigger("b", EARLIER, "2026-11-28T15:30:00.000Z", "enter"));
+        JSONObject usedT = GeoPlan.markInitial(new JSONObject(), fences(metT, new JSONObject()), metT);
+        assertFalse(fences(metT, usedT).get(0).initial);
+        JSONArray nieuweT = new JSONArray().put(metTrigger("b", EARLIER, "2026-11-28T15:45:00.000Z", "enter"));
+        assertTrue(fences(nieuweT, usedT).get(0).initial);
+    }
+
+    @Test
+    public void onthoudenAlleenVoorInitialEnRuimtOp() throws Exception {
+        JSONArray tasks = new JSONArray().put(taak("a", EARLIER, "all", "enter")).put(taak("b", EARLIER, null, "enter"))
+                .put(taak("c", EARLIER, "all", "exit"));
+        JSONObject used = GeoPlan.markInitial(new JSONObject().put("weg", "x").put("b", "oud"), fences(tasks, new JSONObject()), tasks);
+        assertTrue(used.has("a"));
+        assertEquals("oud", used.getString("b")); // b staat nog in de lijst, gewone taak: niet aangepast
+        assertFalse(used.has("c")); // vertrek: nooit initial
+        assertFalse(used.has("weg")); // taak staat niet meer in de lijst
+
+        // Lege lijst (kapotte cache): niets weggooien.
+        JSONObject leeg = GeoPlan.markInitial(used, Collections.emptyList(), new JSONArray());
+        assertTrue(leeg.has("a"));
+    }
 }

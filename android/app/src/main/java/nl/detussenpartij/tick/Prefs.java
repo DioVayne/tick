@@ -67,7 +67,7 @@ final class Prefs {
     /** Wist de gegevens van de vorige gebruiker: cache, wachtrijen, concept, getoonde locatiemeldingen en geofence-handtekening. */
     static synchronized void wipeAccountData(Context c) {
         sp(c).edit().putString("cache", "[]").remove("pending").remove("pendingRemind")
-                .remove("locFired").remove("locSynced").remove("locRearm").remove("geoSig").remove("geoIds")
+                .remove("locFired").remove("locSynced").remove("locRearm").remove("geoSig").remove("geoIds").remove("condInitial")
                 .remove("roadMode").remove("roadModeAt").remove("roadRadii")
                 .remove("geoLog").remove("netOutside").remove("geoFullAt")
                 .remove("outbox").remove("outboxNote").remove("outboxNoteAt").remove("quickDraft").commit();
@@ -239,6 +239,22 @@ final class Prefs {
 
     static synchronized void setLocFired(Context c, JSONObject fired) {
         sp(c).edit().putString("locFired", fired.toString()).commit();
+    }
+
+    /**
+     * testfeature condall: aankomst-geofences die hun initial trigger al kregen: taak-id -> GeoPlan.Fence.gateMark.
+     * Zo gaat een opnieuw gezette geofence (melding weggeveegd, herstart) niet meteen weer af.
+     */
+    static synchronized JSONObject condInitial(Context c) {
+        try {
+            return new JSONObject(sp(c).getString("condInitial", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    static synchronized void setCondInitial(Context c, JSONObject used) {
+        sp(c).edit().putString("condInitial", used.toString()).commit();
     }
 
     /**
