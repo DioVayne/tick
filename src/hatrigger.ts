@@ -32,8 +32,8 @@ import { clearHeldStmt, forgetCleared, holdEarly, on as condAllOn } from './cond
  */
 const ROW_TRIGGERS = 'hatrigger:triggers';
 const ROW_TASKS = 'hatrigger:tasks';
-const ROW_SEEN = 'hatrigger:seen';
-const ROW_SHARE = 'hatrigger:share';
+export const ROW_SEEN = 'hatrigger:seen';
+export const ROW_SHARE = 'hatrigger:share';
 export const STALE_DAYS = 21;
 /** Zo vaak hoogstens `seen` bijwerken: elke aanroep schrijven is zonde. */
 const SEEN_EVERY_MS = 60 * 60_000;
@@ -162,7 +162,7 @@ export async function partners(env: Env, userId: string): Promise<Person[]> {
 }
 
 /** Wie deze trigger krijgt: iedereen (alles gedeeld) of de gekozen mensen, altijd binnen de huidige partners. */
-const recipients = (share: HaShare, triggerId: string, ok: Set<string>) =>
+export const recipients = (share: HaShare, triggerId: string, ok: Set<string>) =>
   (share.all ? [...ok] : (share.per[triggerId] ?? []).filter((id) => ok.has(id)));
 
 export type SharedTrigger = { id: string; name: string; entity: null; last: null; owner: Person };

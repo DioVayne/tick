@@ -3,8 +3,8 @@ import type { AppEnv, Env } from './index';
 import { HttpError } from './errors';
 import { testFeature } from './features';
 import { userSettingStmt } from './prefs';
-import { notifyUser, reminderPayload, stillDue, type Locale, type Sender } from './push';
-import { HA_TTL, type HaTrigger } from './hatrigger';
+import { notifyUser, reminderPayload, RETRY_WINDOW_MS, stillDue, type Locale, type Sender } from './push';
+import { armed, HA_TTL, partners, recipients, ROW_SEEN, ROW_SHARE, stale, type HaShare, type HaTrigger } from './hatrigger';
 import { translate } from '../public/i18n.js';
 
 /**
@@ -159,6 +159,31 @@ export function truthOf(ids: string[], owner: string, trigs: Map<string, HaTrigg
   return null;
 }
 
+/**
+ * Welke triggers mogen nu meetellen voor wie (Q-17)? Een trigger telt alleen zolang de HA van zijn eigenaar leeft (niet
+ * langer dan STALE_DAYS stil), en een gedeelde (`<eigenaar>.<id>`) alleen zolang de eigenaar hem nog met de eigenaar van
+ * de taak deelt (binnen de huidige partners: wie blokkeert, valt af). Zo telt een "zolang"-trigger die niet meer
+ * gedeeld is, of waarvan HA weg is en die dus nooit meer uit gaat, niet eeuwig door.
+ */
+async function allowedFor(env: Env, links: { owner: string; linkId: string }[]): Promise<(owner: string, linkId: string) => boolean> {
+  const sources = [...new Set(links.map((l) => splitLink(l.linkId, l.owner)[0]))];
+  const rows = sources.length ? (await env.DB.prepare('SELECT user_id, key, value FROM user_settings WHERE key IN (?, ?) AND user_id IN (SELECT value FROM json_each(?))')
+    .bind(ROW_SEEN, ROW_SHARE, JSON.stringify(sources)).all<{ user_id: string; key: string; value: string }>()).results : [];
+  const get = <T>(who: string, key: string, empty: T): T => {
+    const r = rows.find((x) => x.user_id === who && x.key === key);
+    try { return r ? JSON.parse(r.value) as T : empty; } catch { return empty; }
+  };
+  // De partners alleen van wie echt iets deelt met een ander (meestal niemand).
+  const sharers = [...new Set(links.map((l) => splitLink(l.linkId, l.owner)[0]).filter((who, i) => who !== links[i].owner))];
+  const ok = new Map(await Promise.all(sharers.map(async (who) => [who, new Set((await partners(env, who)).map((p) => p.id))] as const)));
+  return (owner, linkId) => {
+    const [who, id] = splitLink(linkId, owner);
+    if (stale(get<string | null>(who, ROW_SEEN, null))) return false;
+    if (who === owner) return true;
+    return recipients(get<HaShare>(who, ROW_SHARE, { all: false, per: {} }), id, ok.get(who) ?? new Set()).includes(owner);
+  };
+}
+
 /** Per taak (met trigger) of zijn trigger nu klopt; leest de onthouden triggers en de lijstjes van alle eigenaren in één keer. */
 async function truths(env: Env, tasks: { id: string; user_id: string; repeat_at: string | null }[], eff: Map<string, Eff>): Promise<Map<string, Truth | null>> {
   const out = new Map<string, Truth | null>();
@@ -166,7 +191,12 @@ async function truths(env: Env, tasks: { id: string; user_id: string; repeat_at:
   if (!mine.length) return out;
   const owners = mine.flatMap((t) => [t.user_id, ...eff.get(t.id)!.ids.map((id) => splitLink(id, t.user_id)[0])]);
   const [held, trigs] = await Promise.all([rowsOf<Held>(env, ROW_HELD, mine.map((t) => t.user_id)), triggersOf(env, owners)]);
-  for (const t of mine) out.set(t.id, truthOf(eff.get(t.id)!.ids, t.user_id, trigs, heldNow(held.get(t.user_id)?.[t.id], t.repeat_at)));
+  const heldOf = (t: (typeof mine)[number]) => heldNow(held.get(t.user_id)?.[t.id], t.repeat_at);
+  const allowed = await allowedFor(env, mine.flatMap((t) => [...eff.get(t.id)!.ids, ...(heldOf(t) ? [heldOf(t)!.by] : [])].map((linkId) => ({ owner: t.user_id, linkId }))));
+  for (const t of mine) {
+    const h = heldOf(t);
+    out.set(t.id, truthOf(eff.get(t.id)!.ids.filter((id) => allowed(t.user_id, id)), t.user_id, trigs, h && allowed(t.user_id, h.by) ? h : null));
+  }
   return out;
 }
 
@@ -192,6 +222,8 @@ export async function markConditions<T extends { id: string; user_id: string; pa
  * Cron (runReminders, marked "condall" in src/push.ts): taken in de stand "alles" krijgen op de tijd geen gewone
  * herinnering. Is er een trigger die vóór de tijd afging, dan nu zijn melding; de tijd telt daarna als gemeld
  * (`notified`), zodat een trigger na de tijd meteen meldt. Geeft de taken die de gewone ronde moet overslaan.
+ * Q-17: meldde de taak deze keer al (daarna gesnoozed of verzet), dan is de tijd geen poort meer; kwam de melding nergens
+ * aan, dan probeert de volgende ronde het opnieuw, binnen hetzelfde retry-venster als een gewone herinnering.
  */
 export async function gateReminders(env: Env, due: { id: string; user_id: string; parent_id: string | null; title: string; description: string; remind_at: string; repeat_at: string | null }[],
   defaultLocale: Locale, send: Sender): Promise<Set<string>> {
@@ -200,6 +232,15 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
   const locs = new Map((await env.DB.prepare('SELECT id, loc_lat FROM tasks WHERE id IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(ids)).all<{ id: string; loc_lat: number | null }>()).results.map((r) => [r.id, r.loc_lat]));
   const eff = await effective(env, due.map((t) => ({ ...t, loc_lat: locs.get(t.id) ?? null })));
+  // Q-17: tijd + trigger die deze keer al meldde (op de tijd, of een trigger daarna) en daarna gesnoozed, naar morgen of
+  // op een andere tijd gezet werd: dan is de nieuwe tijd een gewone herinnering (de gewone ronde stuurt hem), geen poort.
+  const fired = new Map((await env.DB.prepare('SELECT task_id, fired, rep FROM hatrigger_fired WHERE task_id IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(due.filter((t) => eff.get(t.id)?.kind === 'ha').map((t) => t.id))).all<{ task_id: string; fired: string; rep: string | null }>()).results
+    .map((r) => [r.task_id, r]));
+  for (const t of due) {
+    const f = fired.get(t.id);
+    if (f && !armed({ ids: [], fired: f.fired, rep: f.rep }, t.repeat_at)) eff.delete(t.id);
+  }
   if (!eff.size) return new Set();
   const ha = await truths(env, due.filter((t) => eff.get(t.id)?.kind === 'ha'), eff);
   const now = new Date().toISOString();
@@ -222,8 +263,15 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
           .bind(t.id).all<{ to_user: string }>()).results;
         // Geen remindAt: de controle vlak voor het tonen kijkt alleen of de taak nog open is.
         const make = (locale: Locale) => ({ ...reminderPayload(t, locale), remindAt: undefined, body: translate(locale, 'hatrigger.push_body', { name: h.name }), tag: `hatrigger-${t.id}` });
-        await Promise.all([...new Set([t.user_id, ...shares.map((s) => s.to_user)])]
+        const got = await Promise.all([...new Set([t.user_id, ...shares.map((s) => s.to_user)])]
           .map((who) => notifyUser(env, who, make, defaultLocale, send, { ttl: HA_TTL })));
+        // Q-17: nam niemand hem aan terwijl er wel een adres was, dan staat de taak weer klaar (zoals unfire in
+        // hatrigger). Binnen het retry-venster blijft alles verder staan, zodat de volgende ronde het opnieuw probeert;
+        // daarna geven we het op zoals een gewone herinnering, en meldt een trigger die nog komt meteen.
+        if (!got.includes('ok') && got.includes('failed')) {
+          await env.DB.prepare('DELETE FROM hatrigger_fired WHERE task_id = ? AND fired = ?').bind(t.id, now).run();
+          if (Date.now() - Date.parse(t.remind_at) <= RETRY_WINDOW_MS) continue;
+        }
       }
     }
     // Met een plek erbij ('both') blijft de trigger onthouden: de telefoon wacht er nog op.

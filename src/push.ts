@@ -233,7 +233,7 @@ export async function stillDue(env: Env, id: string, remindAt?: string | null): 
   return !!row && (remindAt === undefined || row.remind_at === remindAt);
 }
 
-const RETRY_WINDOW_MS = 15 * 60_000;
+export const RETRY_WINDOW_MS = 15 * 60_000;
 
 /** Verstuurt naar de abonnementen van één gebruiker; in de tests te vervangen. */
 export type Sender = typeof sendToAll;

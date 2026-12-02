@@ -424,3 +424,168 @@ describe('condall: API en meldingen', () => {
     expect((await row(p))!.loc_notified).toBe(0);
   });
 });
+
+// Q-17: drie fouten in tijd + trigger ("Pas als alles klopt"), gevonden in een review (Q-16).
+describe('condall: tijd + trigger na de melding, delen en een mislukte push (Q-17)', () => {
+  let sam: User;
+  let alex: User;
+  const TRIGGERS = [
+    { id: 'post', name: 'Post bezorgd', counts: 'once' },
+    { id: 'thuis', name: 'Sam thuis', counts: 'while', on: false },
+  ];
+  beforeAll(async () => {
+    sam = await createUser({ name: 'Sam' });
+    alex = await createUser({ name: 'Alex' });
+    await req(sam, '/api/hatrigger/triggers', 'PUT', { triggers: TRIGGERS });
+  });
+  const setThuis = (on: boolean) => req(sam, '/api/hatrigger/triggers', 'PUT', { triggers: TRIGGERS.map((t) => (t.id === 'thuis' ? { ...t, on } : t)) });
+  const timeAndTrigger = async (u: User, title: string, trigger: string) => {
+    const id = await task(u, { title, description: 'Even doen', remind_at: minutes(60) });
+    await req(u, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: [trigger] });
+    await setAll(u, id, true);
+    return id;
+  };
+  const cron = async (id: string, send = fakeSender()) => {
+    await runReminders(env, await loadInstallPrefs(env), send.send);
+    return send.calls.filter((c) => c.taskId === id);
+  };
+  /** De nieuwe tijd van snoozen/morgen/wijzigen is aangebroken (remind_at in het verleden, notified blijft zoals het is). */
+  const reached = (id: string) => env.DB.prepare('UPDATE tasks SET remind_at = ? WHERE id = ?').bind(minutes(-1), id).run();
+  const heldOf = async (u: User, id: string) => ((await (await req(u, '/api/condall')).json()) as { held: Record<string, { now: boolean }> }).held[id];
+
+  describe('1. snoozen, morgen of een andere tijd na de melding: gewoon weer een herinnering', () => {
+    it('"als het gebeurd is", trigger vóór de tijd: na snoozen een herinnering op de nieuwe tijd', async () => {
+      const id = await timeAndTrigger(sam, 'Post uitzoeken', 'post');
+      await req(sam, '/api/hatrigger/fire', 'POST', { id: 'post' });
+      await due(id);
+      expect(await cron(id)).toHaveLength(1);
+      expect((await req(sam, `/api/tasks/${id}/snooze`, 'POST', { minutes: 60 })).status).toBe(200);
+      expect(await cron(id)).toEqual([]); // nog niet zover
+      await reached(id);
+      const again = await cron(id);
+      expect(again).toHaveLength(1);
+      expect(again[0].body).toBe('Even doen'); // een gewone herinnering
+      expect((await row(id))!.notified).toBe(1);
+      expect(await cron(id)).toEqual([]);
+    });
+
+    it('"zolang het zo is", nog aan: na "Morgen" een herinnering (de claim mislukte eerst)', async () => {
+      await setThuis(true);
+      const id = await timeAndTrigger(sam, 'Samen eten', 'thuis');
+      await due(id);
+      expect(await cron(id)).toHaveLength(1);
+      expect((await req(sam, `/api/tasks/${id}/tomorrow`, 'POST')).status).toBe(200);
+      await reached(id);
+      expect(await cron(id)).toHaveLength(1);
+      await setThuis(false);
+    });
+
+    it('trigger ná de tijd meldde: een andere tijd kiezen geeft op die tijd een herinnering', async () => {
+      const id = await timeAndTrigger(sam, 'Post later', 'post');
+      await due(id);
+      expect(await cron(id)).toEqual([]);
+      expect(((await (await req(sam, '/api/hatrigger/fire', 'POST', { id: 'post' })).json()) as { notified: string[] }).notified).toContain(id);
+      expect((await req(sam, `/api/tasks/${id}`, 'PATCH', { remind_at: minutes(30) })).status).toBe(200);
+      await reached(id);
+      expect(await cron(id)).toHaveLength(1);
+    });
+
+    it('nog niet gemeld: een andere tijd blijft een poort (geen melding zonder trigger)', async () => {
+      const id = await timeAndTrigger(sam, 'Post nog niet', 'post');
+      await req(sam, `/api/tasks/${id}`, 'PATCH', { remind_at: minutes(30) });
+      await reached(id);
+      expect(await cron(id)).toEqual([]);
+    });
+  });
+
+  describe('2. een gedeelde "zolang"-trigger telt alleen zolang hij gedeeld is en HA leeft', () => {
+    let shared: string;
+    beforeAll(async () => {
+      const t = await task(sam, { title: 'Samen' });
+      await env.DB.prepare("INSERT INTO task_shares (id, task_id, from_user, to_user, mode, status, created_at) VALUES (?, ?, ?, ?, 'shared', 'accepted', ?)")
+        .bind(crypto.randomUUID(), t, sam.id, alex.id, new Date().toISOString()).run();
+      shared = `${sam.id}.thuis`;
+    });
+    const share = (on: boolean) => req(sam, '/api/hatrigger/share', 'PUT', { per: { thuis: on ? [alex.id] : [] } });
+
+    it('gedeeld en aan: telt; niet meer gedeeld: telt niet, ook niet in de cron', async () => {
+      expect((await share(true)).status).toBe(200);
+      await setThuis(true);
+      const id = await timeAndTrigger(alex, 'Sam helpen', shared);
+      expect(await heldOf(alex, id)).toMatchObject({ now: true });
+      await share(false);
+      expect(await heldOf(alex, id)).toBeUndefined();
+      await due(id);
+      expect(await cron(id)).toEqual([]);
+      await setThuis(false);
+    });
+
+    it('geblokkeerd: telt niet', async () => {
+      await share(true);
+      await setThuis(true);
+      const id = await timeAndTrigger(alex, 'Sam bellen', shared);
+      expect(await heldOf(alex, id)).toMatchObject({ now: true });
+      await env.DB.prepare('INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(alex.id, sam.id, new Date().toISOString()).run();
+      expect(await heldOf(alex, id)).toBeUndefined();
+      await due(id);
+      expect(await cron(id)).toEqual([]);
+      await env.DB.prepare('DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?').bind(alex.id, sam.id).run();
+      await setThuis(false);
+    });
+
+    it('HA van Sam al weken stil: telt niet, ook niet bij Sam zelf', async () => {
+      await share(true);
+      await setThuis(true);
+      const forAlex = await timeAndTrigger(alex, 'Sam vragen', shared);
+      const forSam = await timeAndTrigger(sam, 'Zelf thuis', 'thuis');
+      expect(await heldOf(alex, forAlex)).toMatchObject({ now: true });
+      expect(await heldOf(sam, forSam)).toMatchObject({ now: true });
+      const old = JSON.stringify(new Date(Date.now() - 30 * 86_400_000).toISOString());
+      await env.DB.prepare("INSERT INTO user_settings (user_id, key, value) VALUES (?, 'hatrigger:seen', ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value").bind(sam.id, old).run();
+      expect(await heldOf(alex, forAlex)).toBeUndefined();
+      expect(await heldOf(sam, forSam)).toBeUndefined();
+      await due(forAlex);
+      await due(forSam);
+      expect(await cron(forAlex)).toEqual([]);
+      expect(await cron(forSam)).toEqual([]);
+      await env.DB.prepare("DELETE FROM user_settings WHERE user_id = ? AND key = 'hatrigger:seen'").bind(sam.id).run();
+      await setThuis(false);
+      await share(false);
+    });
+  });
+
+  describe('3. kwam de melding nergens aan, dan probeert de cron het opnieuw', () => {
+    const failing = () => {
+      const calls: { userId: string; taskId?: string; body: string }[] = [];
+      const send: Sender = async (_env, userId, make) => {
+        const p = make('nl');
+        calls.push({ userId, taskId: p.taskId, body: p.body });
+        return { ok: 0, total: 1 };
+      };
+      return { send, calls };
+    };
+
+    it('mislukt: niet gemeld, de trigger blijft onthouden; de volgende ronde meldt alsnog', async () => {
+      const id = await timeAndTrigger(sam, 'Post wegbrengen', 'post');
+      await req(sam, '/api/hatrigger/fire', 'POST', { id: 'post' });
+      await due(id);
+      expect(await cron(id, failing())).toHaveLength(1);
+      expect((await row(id))!.notified).toBe(0);
+      expect(await heldOf(sam, id)).toBeDefined();
+      const again = await cron(id);
+      expect(again).toHaveLength(1);
+      expect(again[0].body).toContain('Post bezorgd');
+      expect((await row(id))!.notified).toBe(1);
+    });
+
+    it('na 15 minuten nog steeds mislukt: opgeven (niet eindeloos), en een trigger daarna meldt weer', async () => {
+      const id = await timeAndTrigger(sam, 'Post laat', 'post');
+      await req(sam, '/api/hatrigger/fire', 'POST', { id: 'post' });
+      await env.DB.prepare('UPDATE tasks SET remind_at = ?, notified = 0 WHERE id = ?').bind(minutes(-20), id).run();
+      expect(await cron(id, failing())).toHaveLength(1);
+      expect((await row(id))!.notified).toBe(1);
+      expect(await cron(id, failing())).toEqual([]);
+      expect(((await (await req(sam, '/api/hatrigger/fire', 'POST', { id: 'post' })).json()) as { notified: string[] }).notified).toContain(id);
+    });
+  });
+});
