@@ -53,6 +53,10 @@ PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 # A sign of life every few hours keeps them visible while this integration runs.
 HEARTBEAT = timedelta(hours=6)
 
+# When telling Tick that a trigger went off or is over failed, send the list (with what is true now) after this delay,
+# so Tick does not keep a "while" trigger on (or off) until the next heartbeat.
+RESYNC_DELAY = timedelta(minutes=2)
+
 # One lock per config entry, across reloads: sending the list never overlaps, so an older list can never arrive last.
 _SYNC_LOCKS: dict[str, asyncio.Lock] = {}
 
@@ -109,12 +113,39 @@ class TickData:
     # Does this Tick combine a time with a trigger ("only when all match")? Only then it hears whether a "while"
     # trigger is true now and when it is over again.
     combine: bool = False
+    _resync: CALLBACK_TYPE | None = None
 
     async def async_sync(self) -> None:
         """Send the current list of triggers to Tick (read at the moment of sending, never overlapping)."""
         lock = _SYNC_LOCKS.setdefault(self.entry.entry_id, asyncio.Lock())
         async with lock:
             await self.client.async_put_triggers([_item(self.hass, sub, self.combine) for sub in _triggers(self.entry)])
+
+    @callback
+    def schedule_resync(self) -> None:
+        """A fire or clear did not reach Tick: on a Tick that combines, send the list (with whether each "while"
+        trigger is true now) a little later, once. Other Ticks only need the fire, which cannot be resent later."""
+        if not self.combine or self._resync is not None:
+            return
+
+        @callback
+        def _run(_now: datetime) -> None:
+            self._resync = None
+            self.hass.async_create_task(self._async_resync())
+
+        self._resync = async_call_later(self.hass, RESYNC_DELAY, _run)
+
+    async def _async_resync(self) -> None:
+        try:
+            await self.async_sync()
+        except TickError as err:
+            _LOGGER.debug("Tick: list not sent again (the heartbeat tries later): %s", err)
+
+    @callback
+    def cancel_resync(self) -> None:
+        if self._resync is not None:
+            self._resync()
+            self._resync = None
 
     async def async_fire(self, subentry_id: str) -> None:
         """Tell Tick that this trigger went off. Tick does not know it yet: send the list once and try again."""
@@ -127,6 +158,7 @@ class TickData:
                 result = await self.client.async_fire(subentry_id)
         except TickError as err:
             _LOGGER.warning("Tick: trigger %s could not be sent: %s", name, err)
+            self.schedule_resync()
             return
         self.last[subentry_id] = dt_util.utcnow()
         notified = result.get("notified", [])
@@ -138,11 +170,13 @@ class TickData:
 
     async def async_clear(self, subentry_id: str) -> None:
         """Tell Tick that the state of this "while" trigger is over. A task that waits for a time AND this trigger
-        then no longer counts it as true. An older Tick does not know this request: that is fine."""
+        then no longer counts it as true. An older Tick does not know this request: that is fine. Did it not arrive,
+        then the list goes again a little later, saying it is off now."""
         try:
             await self.client.async_clear(subentry_id)
         except TickError as err:
             _LOGGER.debug("Tick: end of trigger %s not sent: %s", subentry_id, err)
+            self.schedule_resync()
 
 
 type TickConfigEntry = ConfigEntry[TickData]
@@ -228,14 +262,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: TickConfigEntry) -> bool
         # A trigger without an entity goes off with its button (for example from your own automation).
 
     async def _heartbeat(_now: datetime) -> None:
+        # The sign of life. On a Tick that combines, it is the list itself, with whether each "while" trigger is true
+        # now: if a fire or clear got lost (or two crossed), Tick has the right state again within the heartbeat.
         try:
-            await client.async_state()
+            if data.combine:
+                await data.async_sync()
+            else:
+                await client.async_state()
         except TickAuthError:
             entry.async_start_reauth(hass)
         except TickError as err:
             _LOGGER.debug("Tick: no sign of life sent: %s", err)
 
     entry.async_on_unload(async_track_time_interval(hass, _heartbeat, HEARTBEAT))
+    entry.async_on_unload(data.cancel_resync)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Adding, changing or removing a trigger: set up again, so Tick gets the new list and the new watchers run.

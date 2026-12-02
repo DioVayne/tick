@@ -26,7 +26,11 @@ import { clearHeldStmt, forgetCleared, holdEarly, on as condAllOn } from './cond
  *   nooit dubbel. Kwam de melding nergens aan, dan gaat de rij weer weg;
  * - `hatrigger:share`: { all, per: { triggerId: [userId] } } met wie je je triggers deelt; de ontvanger ziet ze zonder
  *   "laatst afgegaan" (dat zou verraden wanneer iemand thuiskomt);
- * - `hatrigger:seen`: wanneer HA (een full-sleutel) laatst iets liet horen. De integratie meldt zich elke 6 uur. Is dat
+ * - het lijstje wordt per trigger bijgewerkt (POST /fire en /clear, `patchTrigger`) of als geheel alleen als het intussen
+ *   niet veranderde (PUT /triggers), zodat verzoeken die tegelijk lopen elkaars stand niet overschrijven (Q-18);
+ * - `hatrigger:seen`: wanneer HA (een full-sleutel) laatst iets liet horen. De integratie meldt zich elke 6 uur (met
+ *   GET; vanaf 0.3.1 op een Tick met "Pas als alles klopt" met PUT /triggers, met de stand van elke "zolang"-trigger,
+ *   zodat een gemiste /clear of /fire binnen 6 uur rechtgezet wordt). Is dat
  *   langer dan STALE_DAYS geleden (integratie weg, sleutel ingetrokken), dan toont Tick de triggers niet meer; de rijen
  *   blijven staan, dus komt HA terug, dan is alles er weer.
  */
@@ -64,7 +68,35 @@ async function readRow<T>(env: Env, userId: string, key: string, empty: T): Prom
 const readTriggers = (env: Env, userId: string) => readRow<HaTrigger[]>(env, userId, ROW_TRIGGERS, []);
 const readIds = (env: Env, userId: string) => readRow<Record<string, { ids: string[] }>>(env, userId, ROW_TASKS, {});
 const readShare = (env: Env, userId: string) => readRow<HaShare>(env, userId, ROW_SHARE, { all: false, per: {} });
-const writeTriggers = (env: Env, userId: string, list: HaTrigger[]) => userSettingStmt(env.DB, userId, ROW_TRIGGERS, list.length ? JSON.stringify(list) : null);
+
+/**
+ * Q-18: één trigger in het lijstje bijwerken, in één SQL-stap, zonder de rest te lezen en terug te schrijven. Zo kunnen
+ * verzoeken die tegelijk lopen (HA stuurt bij één entiteit `/clear` voor "Sam thuis" en `/fire` voor "Sam weg") elkaars
+ * stand niet overschrijven. `mark` krijgt `j` (het element uit json_each(value), met `j.key` = zijn plek) en geeft de
+ * nieuwe waarde van de hele rij; `when` beperkt welke trigger meedoet. Geeft het nieuwe lijstje, of null als die trigger
+ * er niet is (of niet aan `when` voldoet).
+ */
+async function patchTrigger(env: Env, userId: string, id: string, mark: string, when = '1', bind: unknown[] = []): Promise<HaTrigger[] | null> {
+  const match = `json_extract(j.value, '$.id') = ?3 AND (${when})`;
+  const row = (await env.DB.prepare(
+    `UPDATE user_settings SET value = (SELECT ${mark} FROM json_each(user_settings.value) j WHERE ${match} LIMIT 1)
+     WHERE user_id = ?1 AND key = ?2 AND json_valid(value) AND json_type(value) = 'array'
+       AND EXISTS (SELECT 1 FROM json_each(user_settings.value) j WHERE ${match})
+     RETURNING value`,
+  ).bind(userId, ROW_TRIGGERS, id, ...bind).all<{ value: string }>()).results[0];
+  if (!row) return null;
+  try { return JSON.parse(row.value) as HaTrigger[]; } catch { return null; }
+}
+const at = (field: string) => `'$[' || j.key || '].${field}'`;
+/** Afgegaan: `last` = nu; een "zolang"-trigger die nog niet aan stond, staat nu aan, sinds nu (?4 = nu). */
+const fireTrigger = (env: Env, userId: string, id: string, now: string) => patchTrigger(env, userId, id,
+  `CASE WHEN json_extract(j.value, '$.counts') = 'while' AND json_extract(j.value, '$.on') IS NOT 1
+     THEN json_set(user_settings.value, ${at('last')}, ?4, ${at('on')}, json('true'), ${at('since')}, ?4)
+     ELSE json_set(user_settings.value, ${at('last')}, ?4) END`, '1', [now]);
+/** Voorbij: een "zolang"-trigger die niet al uit stond, staat uit. */
+const clearTrigger = (env: Env, userId: string, id: string) => patchTrigger(env, userId, id,
+  `json_set(user_settings.value, ${at('on')}, json('false'), ${at('since')}, NULL)`,
+  `json_extract(j.value, '$.counts') = 'while' AND json_extract(j.value, '$.on') IS NOT 0`);
 
 /** De keuzes per taak met hun meldstand uit `hatrigger_fired`. */
 async function readLinks(env: Env, userId: string): Promise<Links> {
@@ -226,10 +258,30 @@ haTriggerApi.get('/', async (c) => {
 haTriggerApi.put('/triggers', async (c) => {
   const userId = c.get('auth').userId;
   const body = await c.req.json<{ triggers?: unknown }>().catch(() => ({} as { triggers?: unknown }));
-  const triggers = cleanTriggers(body.triggers, await readTriggers(c.env, userId));
-  await writeTriggers(c.env, userId, triggers).run();
-  return c.json({ triggers });
+  return c.json({ triggers: await replaceTriggers(c.env, userId, body.triggers) });
 });
+
+/**
+ * Het nieuwe lijstje opslaan, met `last` (en zonder `on` van HA de stand) uit het oude. Q-18: alleen als het oude
+ * intussen niet veranderde (een /fire of /clear tegelijk); anders opnieuw lezen en samenvoegen, zodat zo'n stand niet
+ * verloren gaat. Na een paar pogingen wint dit lijstje (het is toch het nieuwste).
+ */
+async function replaceTriggers(env: Env, userId: string, raw: unknown): Promise<HaTrigger[]> {
+  for (let attempt = 0; ; attempt++) {
+    const row = await env.DB.prepare('SELECT value FROM user_settings WHERE user_id = ? AND key = ?').bind(userId, ROW_TRIGGERS).first<{ value: string }>();
+    let old: HaTrigger[] = [];
+    try { if (row) old = JSON.parse(row.value) as HaTrigger[]; } catch { /* kapot: als leeg */ }
+    const triggers = cleanTriggers(raw, Array.isArray(old) ? old : []);
+    const value = triggers.length ? JSON.stringify(triggers) : null;
+    if (attempt >= 4) { await userSettingStmt(env.DB, userId, ROW_TRIGGERS, value).run(); return triggers; }
+    const stmt = !row
+      ? (value ? env.DB.prepare('INSERT INTO user_settings (user_id, key, value) VALUES (?1, ?2, ?3) ON CONFLICT(user_id, key) DO NOTHING').bind(userId, ROW_TRIGGERS, value) : null)
+      : value
+        ? env.DB.prepare('UPDATE user_settings SET value = ?3 WHERE user_id = ?1 AND key = ?2 AND value = ?4').bind(userId, ROW_TRIGGERS, value, row.value)
+        : env.DB.prepare('DELETE FROM user_settings WHERE user_id = ?1 AND key = ?2 AND value = ?3').bind(userId, ROW_TRIGGERS, row.value);
+    if (!stmt || (await stmt.run()).meta.changes) return triggers;
+  }
+}
 
 /** Triggers bij een eigen taak kiezen (een lege lijst haalt ze weg). Zet de taak altijd weer klaar ("Opnieuw melden"). */
 haTriggerApi.put('/tasks/:id', async (c) => {
@@ -297,12 +349,11 @@ haTriggerApi.post('/fire', async (c) => {
   const body = await c.req.json<{ id?: unknown }>().catch(() => ({} as { id?: unknown }));
   if (!validId(body.id)) throw new HttpError(400, 'err.hatrigger_invalid');
   const id = body.id;
-  const [triggers, share] = await Promise.all([readTriggers(c.env, userId), readShare(c.env, userId)]);
-  const trigger = triggers.find((t) => t.id === id);
-  if (!trigger) throw new HttpError(404, 'err.hatrigger_unknown');
   const now = new Date().toISOString();
-  trigger.last = now;
-  if (trigger.counts === 'while' && trigger.on !== true) Object.assign(trigger, { on: true, since: now });
+  // Q-18: eerst alleen deze trigger bijwerken (laatst afgegaan; een "zolang"-trigger staat aan), in één stap.
+  const [triggers, share] = await Promise.all([fireTrigger(c.env, userId, id, now), readShare(c.env, userId)]);
+  const trigger = triggers?.find((t) => t.id === id);
+  if (!trigger) throw new HttpError(404, 'err.hatrigger_unknown');
 
   const others = share.all || Object.keys(share.per).length
     ? recipients(share, id, new Set((await partners(c.env, userId)).map((p) => p.id))) : [];
@@ -310,7 +361,6 @@ haTriggerApi.post('/fire', async (c) => {
     fireFor(c.env, userId, id, now, trigger.name).then((fire) => ({ who: userId, fire })), // trigger.name: voor condall
     ...others.map((who) => fireFor(c.env, who, sharedId(userId, id), now, trigger.name).then((fire) => ({ who, fire }))),
   ]);
-  await writeTriggers(c.env, userId, triggers).run();
 
   const fired = results.flatMap((r) => r.fire);
   if (fired.length) {
@@ -345,13 +395,10 @@ haTriggerApi.post('/clear', async (c) => {
   const body = await c.req.json<{ id?: unknown }>().catch(() => ({} as { id?: unknown }));
   if (!validId(body.id)) throw new HttpError(400, 'err.hatrigger_invalid');
   const id = body.id;
-  const triggers = await readTriggers(c.env, userId);
-  const trigger = triggers.find((t) => t.id === id);
+  const trigger = (await readTriggers(c.env, userId)).find((t) => t.id === id);
   if (trigger?.counts === 'once') return c.json({ cleared: 0 });
-  if (trigger?.counts === 'while' && trigger.on !== false) {
-    Object.assign(trigger, { on: false, since: null });
-    await writeTriggers(c.env, userId, triggers).run();
-  }
+  // Q-18: alleen deze trigger uit zetten, in één stap (een /fire van een andere trigger tegelijk zet hem niet terug).
+  if (trigger?.counts === 'while') await clearTrigger(c.env, userId, id);
   const cleared = condAllOn(c.env) ? await forgetCleared(c.env, userId, id) : 0; // testfeature condall
   return c.json({ cleared });
 });
