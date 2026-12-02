@@ -5,7 +5,7 @@ import { sessionOnly } from './guards';
 import { userSettingStmt } from './prefs';
 import { inBackground, notifyUser, reminderPayload, sendToAll, type Locale } from './push';
 import { translate } from '../public/i18n.js';
-import { clearHeldStmt, holdEarly, on as condAllOn } from './condall'; // testfeature condall
+import { clearHeldStmt, forgetCleared, holdEarly, on as condAllOn } from './condall'; // testfeature condall
 
 /**
  * Home Assistant-triggers (eerst testfeature "hatrigger", sinds 2026-11-24 voor iedereen). De HA-integratie (home-assistant/custom_components/tick) stuurt
@@ -314,6 +314,18 @@ haTriggerApi.post('/fire', async (c) => {
     await inBackground(c, sending, 'hatrigger');
   }
   return c.json({ trigger: trigger.name, notified: results[0].fire.map((t) => t.id), shared: fired.length - results[0].fire.length });
+});
+
+/**
+ * HA meldt dat de toestand van een trigger weer voorbij is (de entiteit verliet de gekozen toestand). Gewone triggers
+ * merken daar niets van: een melding blijft een melding. Alleen een trigger die wacht (condall) wordt vergeten.
+ */
+haTriggerApi.post('/clear', async (c) => {
+  const userId = c.get('auth').userId;
+  const body = await c.req.json<{ id?: unknown }>().catch(() => ({} as { id?: unknown }));
+  if (!validId(body.id)) throw new HttpError(400, 'err.hatrigger_invalid');
+  const cleared = condAllOn(c.env) ? await forgetCleared(c.env, userId, body.id) : 0; // testfeature condall
+  return c.json({ cleared });
 });
 
 // ---------- instellingen (alleen met een sessie) ----------

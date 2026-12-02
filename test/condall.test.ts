@@ -256,6 +256,72 @@ describe('condall: API en meldingen', () => {
     expect(fired.notified).toContain(id);
   });
 
+  // Q-15: "vanaf 9:00 én als Sam en Alex samen zijn". De trigger ging gisteren af, vandaag om 9:00 waren ze niet samen:
+  // toch kwam er een melding, omdat Tick de trigger van gisteren onthield. Nu vergeet Tick hem als HA meldt dat het voorbij is.
+  it('tijd + trigger: een trigger die vóór de tijd weer voorbij is, meldt niet op de tijd; pas als hij weer afgaat', async () => {
+    await req(a, '/api/hatrigger/triggers', 'PUT', { triggers: [{ id: 'post', name: 'Post bezorgd' }, { id: 'was', name: 'Wasmachine klaar' }, { id: 'samen', name: 'Sam en Alex samen' }] });
+    const id = await task(a, { title: 'Samen boodschappen', remind_at: minutes(60), repeat: 'FREQ=DAILY' });
+    await req(a, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: ['samen'] });
+    await setAll(a, id, true);
+    const held = async () => ((await (await req(a, '/api/condall')).json()) as { held: Record<string, unknown> }).held[id];
+    expect(((await (await req(a, '/api/hatrigger/fire', 'POST', { id: 'samen' })).json()) as { notified: string[] }).notified).not.toContain(id);
+    expect(await held()).toBeDefined();
+    // Weer uit elkaar: Tick vergeet de trigger.
+    expect(((await (await req(a, '/api/hatrigger/clear', 'POST', { id: 'samen' })).json()) as { cleared: number }).cleared).toBeGreaterThan(0);
+    expect(await held()).toBeUndefined();
+    // De tijd is daar, de trigger is niet waar: geen melding (geen herinnering en geen triggermelding).
+    await due(id);
+    const { send, calls } = fakeSender();
+    await runReminders(env, await loadInstallPrefs(env), send);
+    expect(calls.filter((c) => c.taskId === id)).toEqual([]);
+    // Pas als ze weer samen zijn: één melding, met de trigger.
+    expect(((await (await req(a, '/api/hatrigger/fire', 'POST', { id: 'samen' })).json()) as { notified: string[] }).notified).toContain(id);
+  });
+
+  it('tijd + trigger: een trigger die nog waar is, meldt wel op de tijd (ook na een clear van een andere trigger)', async () => {
+    const id = await task(a, { title: 'Samen koken', remind_at: minutes(60) });
+    await req(a, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: ['samen'] });
+    await setAll(a, id, true);
+    await req(a, '/api/hatrigger/fire', 'POST', { id: 'samen' });
+    await req(a, '/api/hatrigger/clear', 'POST', { id: 'post' });
+    expect(((await (await req(a, '/api/condall')).json()) as { held: Record<string, unknown> }).held[id]).toBeDefined();
+    await due(id);
+    const { send, calls } = fakeSender();
+    await runReminders(env, await loadInstallPrefs(env), send);
+    const mine = calls.filter((c) => c.taskId === id);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].body).toContain('Sam en Alex samen');
+  });
+
+  it('plek + trigger: een clear zet trigger_at terug op null (de telefoon wacht weer)', async () => {
+    const id = await task(a, { title: 'Samen naar AH', remind_at: minutes(60), location: PLACE });
+    await req(a, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: ['samen'] });
+    await setAll(a, id, true);
+    await req(a, '/api/hatrigger/fire', 'POST', { id: 'samen' });
+    expect(typeof (await listed(a, id)).trigger_at).toBe('string');
+    await req(a, '/api/hatrigger/clear', 'POST', { id: 'samen' });
+    expect((await listed(a, id)).trigger_at).toBeNull();
+  });
+
+  it('clear: alleen mijn trigger, ook bij wie hem gedeeld kreeg; niet de trigger van een ander met dezelfde id', async () => {
+    const mine = await task(a, { title: 'Wacht op samen', remind_at: minutes(60) });
+    await req(a, `/api/hatrigger/tasks/${mine}`, 'PUT', { ids: ['samen'] });
+    await setAll(a, mine, true);
+    await req(a, '/api/hatrigger/fire', 'POST', { id: 'samen' });
+    // Bij b: een wachtende trigger van a (gedeeld) en een eigen trigger met dezelfde id.
+    const fromA = { by: `${a.id}.samen`, name: 'Sam en Alex samen', rep: null, at: new Date().toISOString() };
+    const own = { by: 'samen', name: 'Eigen trigger', rep: null, at: new Date().toISOString() };
+    await env.DB.prepare("INSERT INTO user_settings (user_id, key, value) VALUES (?, 'condall:held', json_object('t-gedeeld', json(?), 't-eigen', json(?)))")
+      .bind(b.id, JSON.stringify(fromA), JSON.stringify(own)).run();
+    expect(((await (await req(a, '/api/hatrigger/clear', 'POST', { id: 'samen' })).json()) as { cleared: number }).cleared).toBe(2); // a en b
+    const bHeld = JSON.parse((await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'condall:held'").bind(b.id).first<{ value: string }>())!.value);
+    expect(Object.keys(bHeld)).toEqual(['t-eigen']);
+    expect(((await (await req(a, '/api/condall')).json()) as { held: Record<string, unknown> }).held[mine]).toBeUndefined();
+    // Een ongeldige id: 400; zonder de testfeature doet clear niets.
+    expect((await req(a, '/api/hatrigger/clear', 'POST', { id: '' })).status).toBe(400);
+    expect(((await (await callWith(off, '/api/hatrigger/clear', { method: 'POST', json: { id: 'samen' }, cookie: b.cookie })).json()) as { cleared: number }).cleared).toBe(0);
+  });
+
   it('de keuze wijzigen zet alles weer klaar en vergeet een wachtende trigger', async () => {
     const id = await task(a, { title: 'Was ophangen 3', remind_at: minutes(60) });
     await req(a, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: ['was'] });

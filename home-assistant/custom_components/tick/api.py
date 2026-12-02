@@ -78,3 +78,7 @@ class TickClient:
     async def async_fire(self, trigger_id: str) -> dict[str, Any]:
         """A trigger went off: Tick notifies each open task that waits for it (once)."""
         return await self._request("POST", "/api/hatrigger/fire", {"id": trigger_id})
+
+    async def async_clear(self, trigger_id: str) -> dict[str, Any]:
+        """The state of a trigger is over again: Tick forgets it where a task still waits for it (time AND trigger)."""
+        return await self._request("POST", "/api/hatrigger/clear", {"id": trigger_id})

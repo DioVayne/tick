@@ -113,6 +113,14 @@ class TickData:
         )
         async_dispatcher_send(self.hass, signal_fired(self.entry.entry_id), subentry_id)
 
+    async def async_clear(self, subentry_id: str) -> None:
+        """Tell Tick that the state of this trigger is over. A task that waits for a time AND this trigger then
+        no longer counts it as true. An older Tick does not know this request: that is fine."""
+        try:
+            await self.client.async_clear(subentry_id)
+        except TickError as err:
+            _LOGGER.debug("Tick: end of trigger %s not sent: %s", subentry_id, err)
+
 
 type TickConfigEntry = ConfigEntry[TickData]
 
@@ -146,6 +154,9 @@ def _watch(hass: HomeAssistant, entry: TickConfigEntry, data: TickData, sub: Con
         old, new = event.data["old_state"], event.data["new_state"]
         if new is None or new.state != to:
             _cancel()  # left the state: a running "for" wait stops
+            # Really left it (not just unavailable for a moment): Tick may stop counting it as true.
+            if old is not None and old.state == to and new is not None and new.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+                hass.async_create_task(data.async_clear(sub.subentry_id))
             return
         # Only a real change to the chosen state; not after a restart (unknown/unavailable) or an attribute change.
         if old is None or old.state == to or old.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
@@ -158,6 +169,11 @@ def _watch(hass: HomeAssistant, entry: TickConfigEntry, data: TickData, sub: Con
 
     entry.async_on_unload(async_track_state_change_event(hass, [entity_id], _changed))
     entry.async_on_unload(_cancel)
+
+    # At the start: not in the state now (it may have ended while Home Assistant was off)? Then tell Tick.
+    current = hass.states.get(entity_id)
+    if current is not None and current.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE, to):
+        hass.async_create_task(data.async_clear(sub.subentry_id))
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: TickConfigEntry) -> bool:

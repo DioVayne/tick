@@ -16,7 +16,9 @@ import { translate } from '../public/i18n.js';
  *   een (bij aankomst met initial trigger, zodat "je bent er al" ook meldt; bij vertrek alleen een echt vertrek).
  *   De server stuurt de telefoon `conditions: "all"` in GET /api/tasks, en stuurt zelf geen tijdmelding.
  * - Tijd + trigger beslist de server: een trigger vóór de tijd wordt onthouden (`condall:held`) en op de tijd gestuurd
- *   door de cron; een trigger na de tijd meldt meteen (gewoon hatrigger).
+ *   door de cron; een trigger na de tijd meldt meteen (gewoon hatrigger). Onthouden geldt alleen zolang de trigger
+ *   waar is: meldt Home Assistant dat zijn toestand voorbij is (POST /api/hatrigger/clear, integratie ≥ 0.3.0), dan
+ *   vergeet Tick hem (`forgetCleared`; Q-15).
  * - Plek + trigger (met of zonder tijd; Q-9, app ≥ MIN_APP_BOTH) beslist de telefoon, want alleen die weet waar je
  *   bent. De server onthoudt de trigger (`condall:held`, elke keer, ook na de tijd) en stuurt zelf niets; in
  *   GET /api/tasks krijgt de taak `conditions: "all"` en `trigger_at` (wanneer de trigger afging, of null). De app
@@ -193,6 +195,22 @@ export async function holdEarly(env: Env, userId: string, rows: { id: string; re
        ELSE json_set(CASE WHEN json_valid(value) THEN value ELSE '{}' END, '$."' || ?3 || '"', json(?4)) END`,
   ).bind(userId, ROW_HELD, r.id, JSON.stringify({ by: linkId, name, rep: r.repeat_at, at: now } satisfies Held), r.repeat_at)));
   return new Set(hold.map((r) => r.id));
+}
+
+/**
+ * POST /api/hatrigger/clear (marked "condall" in src/hatrigger.ts): de toestand van een trigger is weer voorbij ("Sam en
+ * Alex samen" werd uit). Een onthouden trigger telt alleen zolang hij nog waar is; anders zou een trigger van gisteren
+ * vandaag op de tijd melden terwijl hij al lang niet meer klopt (Q-15). Vergeet hem bij de eigen taken van `owner` en
+ * bij die van wie hem gedeeld kreeg (`<owner>.<trigger>`). Geeft het aantal personen bij wie iets vergeten werd.
+ */
+export async function forgetCleared(env: Env, owner: string, triggerId: string): Promise<number> {
+  const match = `json_extract(j.value, '$.by') = ?3 OR (user_settings.user_id = ?1 AND json_extract(j.value, '$.by') = ?2)`;
+  const { results } = await env.DB.prepare(
+    `UPDATE user_settings SET value = (SELECT json_group_object(j.key, json(j.value)) FROM json_each(user_settings.value) j WHERE NOT (${match}))
+     WHERE key = '${ROW_HELD}' AND json_valid(value) AND EXISTS (SELECT 1 FROM json_each(user_settings.value) j WHERE ${match})
+     RETURNING user_id`,
+  ).bind(owner, triggerId, `${owner}.${triggerId}`).all();
+  return results.length;
 }
 
 /** Een onthouden trigger van een taak vergeten (bij een andere keuze, Opnieuw melden of de cron). */
