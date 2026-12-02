@@ -67,13 +67,15 @@
             "to_state": "Wordt",
             "for": "Pas als het zo blijft gedurende",
             "after": "Alleen vanaf",
-            "before": "Alleen tot"
+            "before": "Alleen tot",
+            "counts": "Telt bij een taak met een tijd"
           },
           "data_description": {
             "to_state": "Tick hoort het op het moment dat hij in deze toestand komt.",
             "for": "Mag leeg. Bijvoorbeeld 5 minuten: een kort bezoek of een lamp die even aan is, telt niet.",
             "after": "Mag leeg. Vóór deze tijd gaat hij niet af.",
-            "before": "Mag leeg. Vanaf deze tijd gaat hij niet af. Van 22:00 tot 06:00 werkt over middernacht."
+            "before": "Mag leeg. Vanaf deze tijd gaat hij niet af. Van 22:00 tot 06:00 werkt over middernacht.",
+            "counts": "Alleen van belang als een taak in Tick wacht op een tijd ÉN deze trigger. \"Zolang het zo is\": hij telt alleen zolang de toestand duurt, dus \"Sam en Alex samen\" van gisteren telt niet voor vanochtend. \"Als het gebeurd is\": hij blijft tellen tot de tijd, zoals \"Post bezorgd\"."
           }
         },
         "reconfigure": {
@@ -95,13 +97,15 @@
             "to_state": "Wordt",
             "for": "Pas als het zo blijft gedurende",
             "after": "Alleen vanaf",
-            "before": "Alleen tot"
+            "before": "Alleen tot",
+            "counts": "Telt bij een taak met een tijd"
           },
           "data_description": {
             "to_state": "Tick hoort het op het moment dat hij in deze toestand komt.",
             "for": "Mag leeg. Bijvoorbeeld 5 minuten: een kort bezoek of een lamp die even aan is, telt niet.",
             "after": "Mag leeg. Vóór deze tijd gaat hij niet af.",
-            "before": "Mag leeg. Vanaf deze tijd gaat hij niet af. Van 22:00 tot 06:00 werkt over middernacht."
+            "before": "Mag leeg. Vanaf deze tijd gaat hij niet af. Van 22:00 tot 06:00 werkt over middernacht.",
+            "counts": "Alleen van belang als een taak in Tick wacht op een tijd ÉN deze trigger. \"Zolang het zo is\": hij telt alleen zolang de toestand duurt, dus \"Sam en Alex samen\" van gisteren telt niet voor vanochtend. \"Als het gebeurd is\": hij blijft tellen tot de tijd, zoals \"Post bezorgd\"."
           }
         }
       },
@@ -123,6 +127,14 @@
     "sensor": {
       "last_fired": {
         "name": "Laatst afgegaan"
+      }
+    }
+  },
+  "selector": {
+    "counts": {
+      "options": {
+        "while": "Zolang het zo is (bijvoorbeeld: Sam en Alex samen)",
+        "once": "Als het gebeurd is (bijvoorbeeld: post bezorgd)"
       }
     }
   }

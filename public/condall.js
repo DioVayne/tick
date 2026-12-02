@@ -16,7 +16,7 @@ export const condAllOn = () => Array.isArray(CONFIG.testFeatures) && CONFIG.test
 
 /**
  * `app`: een telefoon kent tijd + plek (≥ 1.15.7); `appBoth`: ook plek + trigger (≥ 1.15.8).
- * @type {{ tasks: string[], held: Record<string, { name: string, at: string, rep?: string | null }>, app: boolean, appBoth?: boolean }}
+ * @type {{ tasks: string[], held: Record<string, { name: string, at: string, rep?: string | null, now?: boolean }>, app: boolean, appBoth?: boolean }}
  */
 let data = { tasks: [], held: {}, app: false, appBoth: false };
 let loading = null;
@@ -212,7 +212,9 @@ export function chain(props, task, st, { remindAt, onChange }) {
       'aria-label': t('condall.conn_label', { word }), onclick: () => chooseMode(task, st, remindAt, onChange),
     }, word));
   }
-  const held = st.held ? ' ' + t(st.kind === 'both' ? 'condall.held_place' : 'condall.held', { trigger: st.held.name, at: fmt(st.held.at) }) : '';
+  // Een "zolang"-trigger die nu aan staat (`now`), of een trigger die deze keer al afging.
+  const heldKey = `condall.held${st.held?.now ? '_now' : ''}${st.kind === 'both' ? '_place' : ''}`;
+  const held = st.held ? ' ' + t(heldKey, { trigger: st.held.name, at: fmt(st.held.at) }) : '';
   const sum = el('div', { class: 'condall-sum' }, icon('bell'), el('span', {}, st.summary, held));
   // Ook een lege stap ("Herinner me bij een plek" naast een trigger, of andersom, of een lege tijd): geen voorwaarde.
   const empty = (s) => !on(s) && (is(s, 'place') || is(s, 'hatrigger') || is(s, 'when'));

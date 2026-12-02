@@ -4,7 +4,7 @@ import { HttpError } from './errors';
 import { testFeature } from './features';
 import { userSettingStmt } from './prefs';
 import { notifyUser, reminderPayload, stillDue, type Locale, type Sender } from './push';
-import { HA_TTL } from './hatrigger';
+import { HA_TTL, type HaTrigger } from './hatrigger';
 import { translate } from '../public/i18n.js';
 
 /**
@@ -16,9 +16,9 @@ import { translate } from '../public/i18n.js';
  *   een (bij aankomst met initial trigger, zodat "je bent er al" ook meldt; bij vertrek alleen een echt vertrek).
  *   De server stuurt de telefoon `conditions: "all"` in GET /api/tasks, en stuurt zelf geen tijdmelding.
  * - Tijd + trigger beslist de server: een trigger vóór de tijd wordt onthouden (`condall:held`) en op de tijd gestuurd
- *   door de cron; een trigger na de tijd meldt meteen (gewoon hatrigger). Onthouden geldt alleen zolang de trigger
- *   waar is: meldt Home Assistant dat zijn toestand voorbij is (POST /api/hatrigger/clear, integratie ≥ 0.3.0), dan
- *   vergeet Tick hem (`forgetCleared`; Q-15).
+ *   door de cron; een trigger na de tijd meldt meteen (gewoon hatrigger). Per trigger kies je in Home Assistant
+ *   (integratie ≥ 0.3.0) hoe hij telt: "zolang het zo is" (telt alleen als hij op de tijd aan staat) of "als het
+ *   gebeurd is" (telt als hij deze keer al afging); zie `truthOf` (Q-15).
  * - Plek + trigger (met of zonder tijd; Q-9, app ≥ MIN_APP_BOTH) beslist de telefoon, want alleen die weet waar je
  *   bent. De server onthoudt de trigger (`condall:held`, elke keer, ook na de tijd) en stuurt zelf niets; in
  *   GET /api/tasks krijgt de taak `conditions: "all"` en `trigger_at` (wanneer de trigger afging, of null). De app
@@ -88,29 +88,87 @@ async function rowsOf<T>(env: Env, key: string, userIds: string[]): Promise<Map<
   return out;
 }
 
-/** Heeft de taak Home Assistant-triggers (de keuze van de eigenaar in `hatrigger:tasks`)? */
-const haOf = (links: Map<string, Record<string, { ids?: unknown }>>, owner: string, taskId: string) => {
+/** De Home Assistant-triggers van de taak (de keuze van de eigenaar in `hatrigger:tasks`): eigen id's en `<eigenaar>.<id>`. */
+const haOf = (links: Map<string, Record<string, { ids?: unknown }>>, owner: string, taskId: string): string[] => {
   const ids = links.get(owner)?.[taskId]?.ids;
-  return Array.isArray(ids) && ids.length > 0;
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
 };
 
-/** Per taak de soort waarmee "alles" echt geldt (keuze aan, en een toegestane combinatie). */
+type Eff = { kind: Kind; ids: string[] };
+
+/** Per taak de soort waarmee "alles" echt geldt (keuze aan, en een toegestane combinatie), met zijn trigger-id's. */
 async function effective(env: Env, tasks: { id: string; user_id: string; parent_id: string | null; remind_at: string | null; loc_lat?: number | null; location?: unknown }[]) {
-  const out = new Map<string, Kind>();
+  const out = new Map<string, Eff>();
   const top = tasks.filter((t) => !t.parent_id && (t.remind_at || (t.location !== undefined ? !!t.location : t.loc_lat != null)));
   if (!top.length) return out;
   const owners = top.map((t) => t.user_id);
   const [flags, links] = await Promise.all([rowsOf<boolean>(env, ROW_TASKS, owners), rowsOf<{ ids?: unknown }>(env, 'hatrigger:tasks', owners)]);
   for (const t of top) {
     if (flags.get(t.user_id)?.[t.id] !== true) continue;
-    const kind = combo(t, haOf(links, t.user_id, t.id));
-    if (kind) out.set(t.id, kind);
+    const ids = haOf(links, t.user_id, t.id);
+    const kind = combo(t, ids.length > 0);
+    if (kind) out.set(t.id, { kind, ids });
   }
   return out;
 }
 
 /** De onthouden trigger van deze keer van de taak (`rep` = repeat_at), of null: een vorige keer telt niet meer. */
 const heldNow = (h: Held | undefined, rep: string | null | undefined) => (h && (h.rep ?? null) === (rep ?? null) ? h : null);
+
+/** De triggerlijstjes (`hatrigger:triggers`) van deze mensen. */
+async function triggersOf(env: Env, userIds: string[]): Promise<Map<string, HaTrigger[]>> {
+  const out = new Map<string, HaTrigger[]>();
+  if (!userIds.length) return out;
+  const { results } = await env.DB.prepare("SELECT user_id, value FROM user_settings WHERE key = 'hatrigger:triggers' AND user_id IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify([...new Set(userIds)])).all<{ user_id: string; value: string }>();
+  for (const r of results) {
+    try {
+      const v = JSON.parse(r.value);
+      if (Array.isArray(v)) out.set(r.user_id, v as HaTrigger[]);
+    } catch { /* leeg */ }
+  }
+  return out;
+}
+
+/** Eigen trigger-id of `<eigenaar>.<id>` (de eigenaar is een uuid, zonder punt): van wie, en welke. */
+const splitLink = (linkId: string, owner: string): [string, string] => {
+  const dot = linkId.indexOf('.');
+  return dot > 0 ? [linkId.slice(0, dot), linkId.slice(dot + 1)] : [owner, linkId];
+};
+
+/** Klopt de trigger nu: wie (`by`, zoals in de taak), de naam, sinds wanneer, en of het een "zolang"-trigger is die aan staat. */
+export type Truth = { by: string; name: string; at: string; now: boolean };
+
+/**
+ * Klopt de trigger-voorwaarde van een taak (Q-15)? Elke trigger kiest in Home Assistant hoe hij telt:
+ * - "zolang het zo is" (`counts: 'while'`, bijvoorbeeld "Sam en Alex samen"): alleen als hij nu aan staat, ook als hij
+ *   al aan ging vóór deze keer van de taak; een onthouden trigger van zo'n trigger telt niet meer als hij uit is;
+ * - "als het gebeurd is" (`once`, en elke trigger van een oudere integratie): als hij deze keer van de taak al afging
+ *   (de onthouden trigger, `held`).
+ */
+export function truthOf(ids: string[], owner: string, trigs: Map<string, HaTrigger[]>, held: Held | null): Truth | null {
+  const find = (linkId: string) => {
+    const [who, id] = splitLink(linkId, owner);
+    return trigs.get(who)?.find((t) => t.id === id);
+  };
+  for (const linkId of ids) {
+    const t = find(linkId);
+    if (t?.counts === 'while' && t.on === true) return { by: linkId, name: t.name, at: t.since ?? t.last ?? held?.at ?? new Date().toISOString(), now: true };
+  }
+  if (held && find(held.by)?.counts !== 'while') return { by: held.by, name: held.name, at: held.at, now: false };
+  return null;
+}
+
+/** Per taak (met trigger) of zijn trigger nu klopt; leest de onthouden triggers en de lijstjes van alle eigenaren in één keer. */
+async function truths(env: Env, tasks: { id: string; user_id: string; repeat_at: string | null }[], eff: Map<string, Eff>): Promise<Map<string, Truth | null>> {
+  const out = new Map<string, Truth | null>();
+  const mine = tasks.filter((t) => eff.get(t.id)?.ids.length);
+  if (!mine.length) return out;
+  const owners = mine.flatMap((t) => [t.user_id, ...eff.get(t.id)!.ids.map((id) => splitLink(id, t.user_id)[0])]);
+  const [held, trigs] = await Promise.all([rowsOf<Held>(env, ROW_HELD, mine.map((t) => t.user_id)), triggersOf(env, owners)]);
+  for (const t of mine) out.set(t.id, truthOf(eff.get(t.id)!.ids, t.user_id, trigs, heldNow(held.get(t.user_id)?.[t.id], t.repeat_at)));
+  return out;
+}
 
 /**
  * GET /api/tasks (marked "condall" in src/index.ts): `conditions: "all"` bij taken met een plek in de stand "alles",
@@ -119,14 +177,14 @@ const heldNow = (h: Held | undefined, rep: string | null | undefined) => (h && (
  */
 export async function markConditions<T extends { id: string; user_id: string; parent_id: string | null; remind_at: string | null; location: unknown; repeat?: { at: string } | null }>(env: Env, tasks: T[]): Promise<void> {
   const eff = await effective(env, tasks);
-  const both = tasks.filter((t) => eff.get(t.id) === 'both');
-  const held = both.length ? await rowsOf<Held>(env, ROW_HELD, both.map((t) => t.user_id)) : new Map<string, Record<string, Held>>();
+  const both = tasks.filter((t) => eff.get(t.id)?.kind === 'both');
+  const now = await truths(env, both.map((t) => ({ id: t.id, user_id: t.user_id, repeat_at: t.repeat?.at ?? null })), eff);
   for (const t of tasks) {
-    const kind = eff.get(t.id);
+    const kind = eff.get(t.id)?.kind;
     if (kind !== 'place' && kind !== 'both') continue;
     const out = t as T & { conditions?: string; trigger_at?: string | null };
     out.conditions = 'all';
-    if (kind === 'both') out.trigger_at = heldNow(held.get(t.user_id)?.[t.id], t.repeat?.at)?.at ?? null;
+    if (kind === 'both') out.trigger_at = now.get(t.id)?.at ?? null;
   }
 }
 
@@ -143,14 +201,15 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
     .bind(JSON.stringify(ids)).all<{ id: string; loc_lat: number | null }>()).results.map((r) => [r.id, r.loc_lat]));
   const eff = await effective(env, due.map((t) => ({ ...t, loc_lat: locs.get(t.id) ?? null })));
   if (!eff.size) return new Set();
-  const held = await rowsOf<Held>(env, ROW_HELD, due.filter((t) => eff.has(t.id)).map((t) => t.user_id));
+  const ha = await truths(env, due.filter((t) => eff.get(t.id)?.kind === 'ha'), eff);
   const now = new Date().toISOString();
   for (const t of due) {
     if (!eff.has(t.id)) continue;
-    const h = heldNow(held.get(t.user_id)?.[t.id], t.repeat_at);
+    // Klopt de trigger nu (Q-15: een "zolang"-trigger die al uit is, telt niet; een die al aan stond wel)?
+    const h = ha.get(t.id) ?? null;
     // Intussen afgevinkt, weg of verzet: niets melden en niets vastleggen (een nieuwe tijd komt in een volgende ronde).
     if (!(await stillDue(env, t.id, t.remind_at))) continue;
-    if (eff.get(t.id) === 'ha' && h) {
+    if (eff.get(t.id)?.kind === 'ha' && h) {
       // Claimen zoals hatrigger (één keer, ook als een tweede cron tegelijk loopt): wie de rij krijgt, stuurt.
       const claim = await env.DB.prepare(
         `INSERT INTO hatrigger_fired (task_id, user_id, fired, rep, fired_by) VALUES (?1, ?2, ?3, ?4, ?5)
@@ -170,7 +229,7 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
     // Met een plek erbij ('both') blijft de trigger onthouden: de telefoon wacht er nog op.
     await env.DB.batch([
       env.DB.prepare('UPDATE tasks SET notified = 1 WHERE id = ? AND remind_at = ?').bind(t.id, t.remind_at),
-      ...(eff.get(t.id) === 'both' ? [] : [clearHeldStmt(env, t.user_id, t.id)]),
+      ...(eff.get(t.id)?.kind === 'both' ? [] : [clearHeldStmt(env, t.user_id, t.id)]),
     ]);
   }
   return new Set(eff.keys());
@@ -186,7 +245,7 @@ export async function holdEarly(env: Env, userId: string, rows: { id: string; re
   linkId: string, name: string, now: string): Promise<Set<string>> {
   if (!rows.length) return new Set();
   const eff = await effective(env, rows.map((r) => ({ ...r, user_id: userId, parent_id: null, remind_at: r.remind_at ?? null })));
-  const hold = rows.filter((r) => eff.get(r.id) === 'both' || (eff.get(r.id) === 'ha' && !!r.remind_at && r.remind_at > now));
+  const hold = rows.filter((r) => eff.get(r.id)?.kind === 'both' || (eff.get(r.id)?.kind === 'ha' && !!r.remind_at && r.remind_at > now));
   if (!hold.length) return new Set();
   await env.DB.batch(hold.map((r) => env.DB.prepare(
     `INSERT INTO user_settings (user_id, key, value) VALUES (?1, ?2, json_object(?3, json(?4)))
@@ -241,9 +300,18 @@ async function appVersions(env: Env, userId: string): Promise<(string | null)[]>
  */
 condAllApi.get('/', async (c) => {
   const userId = c.get('auth').userId;
-  const [flags, held, versions] = await Promise.all([rowsOf<boolean>(c.env, ROW_TASKS, [userId]), rowsOf<Held>(c.env, ROW_HELD, [userId]), appVersions(c.env, userId)]);
+  const [flags, versions] = await Promise.all([rowsOf<boolean>(c.env, ROW_TASKS, [userId]), appVersions(c.env, userId)]);
   const tasks = Object.entries(flags.get(userId) ?? {}).filter(([, v]) => v === true).map(([id]) => id);
-  const waiting = Object.fromEntries(Object.entries(held.get(userId) ?? {}).map(([id, h]) => [id, { name: h.name, at: h.at, rep: h.rep ?? null }]));
+  // Per taak wat er nu klopt (Q-15): een "zolang"-trigger die aan staat (`now`), of een trigger die deze keer al afging.
+  const rows = tasks.length ? (await c.env.DB.prepare('SELECT id, user_id, parent_id, remind_at, loc_lat, repeat_at FROM tasks WHERE user_id = ? AND done = 0 AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))')
+    .bind(userId, JSON.stringify(tasks)).all<{ id: string; user_id: string; parent_id: string | null; remind_at: string | null; loc_lat: number | null; repeat_at: string | null }>()).results : [];
+  const eff = await effective(c.env, rows);
+  const now = await truths(c.env, rows.filter((r) => eff.get(r.id)?.kind !== 'place'), eff);
+  const waiting: Record<string, { name: string; at: string; rep: string | null; now: boolean }> = {};
+  for (const r of rows) {
+    const h = now.get(r.id);
+    if (h) waiting[r.id] = { name: h.name, at: h.at, rep: r.repeat_at, now: h.now };
+  }
   return c.json({
     tasks, held: waiting,
     app: versions.some((v) => versionAtLeast(v, MIN_APP)), appBoth: versions.some((v) => versionAtLeast(v, MIN_APP_BOTH)),

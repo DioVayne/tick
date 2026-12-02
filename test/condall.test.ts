@@ -258,7 +258,7 @@ describe('condall: API en meldingen', () => {
 
   // Q-15: "vanaf 9:00 én als Sam en Alex samen zijn". De trigger ging gisteren af, vandaag om 9:00 waren ze niet samen:
   // toch kwam er een melding, omdat Tick de trigger van gisteren onthield. Nu vergeet Tick hem als HA meldt dat het voorbij is.
-  it('tijd + trigger: een trigger die vóór de tijd weer voorbij is, meldt niet op de tijd; pas als hij weer afgaat', async () => {
+  it('tijd + trigger (trigger zonder keuze): een clear vóór de tijd vergeet hem; pas als hij weer afgaat een melding', async () => {
     await req(a, '/api/hatrigger/triggers', 'PUT', { triggers: [{ id: 'post', name: 'Post bezorgd' }, { id: 'was', name: 'Wasmachine klaar' }, { id: 'samen', name: 'Sam en Alex samen' }] });
     const id = await task(a, { title: 'Samen boodschappen', remind_at: minutes(60), repeat: 'FREQ=DAILY' });
     await req(a, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: ['samen'] });
@@ -320,6 +320,92 @@ describe('condall: API en meldingen', () => {
     // Een ongeldige id: 400; zonder de testfeature doet clear niets.
     expect((await req(a, '/api/hatrigger/clear', 'POST', { id: '' })).status).toBe(400);
     expect(((await (await callWith(off, '/api/hatrigger/clear', { method: 'POST', json: { id: 'samen' }, cookie: b.cookie })).json()) as { cleared: number }).cleared).toBe(0);
+  });
+
+  // Q-15, de keuze per trigger in Home Assistant (integratie 0.3.0): "zolang het zo is" of "als het gebeurd is".
+  describe('zolang het zo is / als het gebeurd is', () => {
+    const list = (thuis: Record<string, unknown> = {}) => req(a, '/api/hatrigger/triggers', 'PUT', { triggers: [
+      { id: 'post', name: 'Post bezorgd' }, { id: 'was', name: 'Wasmachine klaar' }, { id: 'samen', name: 'Sam en Alex samen' },
+      { id: 'thuis', name: 'Sam en Alex thuis', entity: 'binary_sensor.samen_thuis', counts: 'while', ...thuis },
+      { id: 'pakket', name: 'Pakket bezorgd', entity: 'binary_sensor.pakket', counts: 'once' },
+    ] });
+    const ha = async () => ((await (await req(a, '/api/hatrigger')).json()) as { triggers: { id: string; counts?: string; on?: boolean | null; since?: string | null }[] }).triggers;
+    const thuis = async () => (await ha()).find((t) => t.id === 'thuis')!;
+    const cron = async (id: string) => {
+      const { send, calls } = fakeSender();
+      await runReminders(env, await loadInstallPrefs(env), send);
+      return calls.filter((c) => c.taskId === id);
+    };
+    const timeAndTrigger = async (title: string, trigger: string) => {
+      const id = await task(a, { title, remind_at: minutes(60) });
+      await req(a, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: [trigger] });
+      await setAll(a, id, true);
+      return id;
+    };
+
+    it('HA geeft de keuze en de stand door; aan blijft aan met dezelfde "sinds"', async () => {
+      await list({ on: false });
+      expect(await thuis()).toMatchObject({ counts: 'while', on: false, since: null });
+      expect((await ha()).find((t) => t.id === 'pakket')).toMatchObject({ counts: 'once' });
+      await list({ on: true });
+      const since = (await thuis()).since;
+      expect(typeof since).toBe('string');
+      await list({ on: true });
+      expect((await thuis()).since).toBe(since);
+      await list({ on: null }); // onbekend (HA start nog): de oude stand blijft
+      expect(await thuis()).toMatchObject({ on: true, since });
+      await req(a, '/api/hatrigger/clear', 'POST', { id: 'thuis' });
+      expect(await thuis()).toMatchObject({ on: false, since: null });
+      await req(a, '/api/hatrigger/fire', 'POST', { id: 'thuis' });
+      expect((await thuis()).on).toBe(true);
+      await req(a, '/api/hatrigger/clear', 'POST', { id: 'thuis' });
+    });
+
+    it('zolang: ging af, weer uit vóór de tijd → geen melding op de tijd; weer aan → melding', async () => {
+      const id = await timeAndTrigger('Samen thuis 1', 'thuis');
+      await req(a, '/api/hatrigger/fire', 'POST', { id: 'thuis' });
+      await req(a, '/api/hatrigger/clear', 'POST', { id: 'thuis' });
+      await due(id);
+      expect(await cron(id)).toEqual([]);
+      expect(((await (await req(a, '/api/hatrigger/fire', 'POST', { id: 'thuis' })).json()) as { notified: string[] }).notified).toContain(id);
+      await req(a, '/api/hatrigger/clear', 'POST', { id: 'thuis' });
+    });
+
+    it('zolang: stond al aan (ook vóór deze keer van de taak) → melding op de tijd, met de trigger', async () => {
+      const id = await timeAndTrigger('Samen thuis 2', 'thuis');
+      await list({ on: true }); // HA meldt bij het opstarten dat het nu zo is, zonder dat de trigger afgaat
+      const st = (await (await req(a, '/api/condall')).json()) as { held: Record<string, { now: boolean; name: string }> };
+      expect(st.held[id]).toMatchObject({ now: true, name: 'Sam en Alex thuis' });
+      await due(id);
+      const mine = await cron(id);
+      expect(mine).toHaveLength(1);
+      expect(mine[0].body).toContain('Sam en Alex thuis');
+      expect(await cron(id)).toEqual([]); // één keer
+      await req(a, '/api/hatrigger/clear', 'POST', { id: 'thuis' });
+    });
+
+    it('als het gebeurd is: blijft tellen, ook na een clear → melding op de tijd', async () => {
+      const id = await timeAndTrigger('Pakket ophalen', 'pakket');
+      await req(a, '/api/hatrigger/fire', 'POST', { id: 'pakket' });
+      expect(((await (await req(a, '/api/hatrigger/clear', 'POST', { id: 'pakket' })).json()) as { cleared: number }).cleared).toBe(0);
+      const st = (await (await req(a, '/api/condall')).json()) as { held: Record<string, { now: boolean }> };
+      expect(st.held[id]).toMatchObject({ now: false });
+      await due(id);
+      const mine = await cron(id);
+      expect(mine).toHaveLength(1);
+      expect(mine[0].body).toContain('Pakket bezorgd');
+    });
+
+    it('plek + zolang-trigger: trigger_at zolang hij aan staat, null als hij uit is', async () => {
+      const id = await task(a, { title: 'Samen naar AH 2', remind_at: minutes(60), location: PLACE });
+      await req(a, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: ['thuis'] });
+      await setAll(a, id, true);
+      expect((await listed(a, id)).trigger_at).toBeNull();
+      await list({ on: true });
+      expect((await listed(a, id)).trigger_at).toBe((await thuis()).since);
+      await req(a, '/api/hatrigger/clear', 'POST', { id: 'thuis' });
+      expect((await listed(a, id)).trigger_at).toBeNull();
+    });
   });
 
   it('de keuze wijzigen zet alles weer klaar en vergeet een wachtende trigger', async () => {

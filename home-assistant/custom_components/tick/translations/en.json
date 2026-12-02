@@ -67,13 +67,15 @@
             "to_state": "Changes to",
             "for": "Only after it stayed so for",
             "after": "Only from",
-            "before": "Only until"
+            "before": "Only until",
+            "counts": "Counts for a task with a time"
           },
           "data_description": {
             "to_state": "Tick is told the moment it changes to this state.",
             "for": "Optional. For example 5 minutes: a short visit or a light that is on for a moment does not count.",
             "after": "Optional. Before this time it does not go off.",
-            "before": "Optional. From this time it does not go off. From 22:00 until 06:00 works over midnight."
+            "before": "Optional. From this time it does not go off. From 22:00 until 06:00 works over midnight.",
+            "counts": "Only matters when a task in Tick waits for a time AND this trigger. \"While it is so\": it counts only as long as the state lasts, so \"Sam and Alex together\" yesterday does not count for this morning. \"Once it happened\": it keeps counting until the time, like \"Post delivered\"."
           }
         },
         "reconfigure": {
@@ -95,13 +97,15 @@
             "to_state": "Changes to",
             "for": "Only after it stayed so for",
             "after": "Only from",
-            "before": "Only until"
+            "before": "Only until",
+            "counts": "Counts for a task with a time"
           },
           "data_description": {
             "to_state": "Tick is told the moment it changes to this state.",
             "for": "Optional. For example 5 minutes: a short visit or a light that is on for a moment does not count.",
             "after": "Optional. Before this time it does not go off.",
-            "before": "Optional. From this time it does not go off. From 22:00 until 06:00 works over midnight."
+            "before": "Optional. From this time it does not go off. From 22:00 until 06:00 works over midnight.",
+            "counts": "Only matters when a task in Tick waits for a time AND this trigger. \"While it is so\": it counts only as long as the state lasts, so \"Sam and Alex together\" yesterday does not count for this morning. \"Once it happened\": it keeps counting until the time, like \"Post delivered\"."
           }
         }
       },
@@ -123,6 +127,14 @@
     "sensor": {
       "last_fired": {
         "name": "Last fired"
+      }
+    }
+  },
+  "selector": {
+    "counts": {
+      "options": {
+        "while": "While it is so (for example: Sam and Alex together)",
+        "once": "Once it happened (for example: post delivered)"
       }
     }
   }

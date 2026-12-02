@@ -51,5 +51,5 @@ They can then pick your trigger on their own tasks. In their list it says *from*
 - Renaming a trigger in Home Assistant keeps it on your tasks. Deleting it there hides it on your tasks; it no longer goes off.
 - At most 50 triggers per account.
 - When you [move to another Tick](moving.md), your triggers don't come along. Connect Home Assistant to the new Tick with a new key.
-- Tick only learns the trigger names, when each went off and (since integration 0.3.0) when its state is over again, nothing else about your home.
+- Tick only learns the trigger names and when each went off, nothing else about your home.
 - A trigger only notifies about tasks you already have. To **add** tasks from Home Assistant (for example when the washing machine is done), use the YAML package or the inbox API: see [Integrations](integrations.md).

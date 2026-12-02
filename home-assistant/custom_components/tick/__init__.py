@@ -32,10 +32,13 @@ from .const import (
     CONF_AFTER,
     CONF_API_KEY,
     CONF_BEFORE,
+    CONF_COUNTS,
     CONF_ENTITY_ID,
     CONF_FOR,
     CONF_TO_STATE,
     CONF_URL,
+    COUNTS_ONCE,
+    COUNTS_WHILE,
     DOMAIN,
     EVENT_TRIGGER_FIRED,
     SUBENTRY_TRIGGER,
@@ -56,6 +59,28 @@ _SYNC_LOCKS: dict[str, asyncio.Lock] = {}
 
 def _triggers(entry: ConfigEntry) -> list[ConfigSubentry]:
     return list(entry.get_subentries_of_type(SUBENTRY_TRIGGER))
+
+
+def _counts(sub: ConfigSubentry) -> str:
+    """How the trigger counts for "time AND trigger" in Tick. Without an entity it can only have happened ("once");
+    with one the choice, and "while" for a trigger made before there was a choice."""
+    if not sub.data.get(CONF_ENTITY_ID):
+        return COUNTS_ONCE
+    counts = sub.data.get(CONF_COUNTS)
+    return counts if counts in (COUNTS_WHILE, COUNTS_ONCE) else COUNTS_WHILE
+
+
+def _item(hass: HomeAssistant, sub: ConfigSubentry, combine: bool) -> dict[str, Any]:
+    """One trigger as Tick gets it. On a Tick that combines a time with a trigger (`combine`), a "while" trigger also
+    says whether it is true right now (None: not known yet), so Tick knows it at start, also when it changed while
+    Home Assistant was off. Other Ticks never learn more than when a trigger went off."""
+    entity_id = sub.data.get(CONF_ENTITY_ID)
+    item: dict[str, Any] = {"id": sub.subentry_id, "name": sub.title, "entity": entity_id, "counts": _counts(sub)}
+    if combine and item["counts"] == COUNTS_WHILE:
+        current = hass.states.get(entity_id)
+        on = None if current is None or current.state in (STATE_UNKNOWN, STATE_UNAVAILABLE) else current.state == str(sub.data.get(CONF_TO_STATE))
+        item["on"] = on
+    return item
 
 
 def _parse_time(value: Any) -> time | None:
@@ -81,17 +106,15 @@ class TickData:
     entry: ConfigEntry
     client: TickClient
     last: dict[str, datetime | None] = field(default_factory=dict)
+    # Does this Tick combine a time with a trigger ("only when all match")? Only then it hears whether a "while"
+    # trigger is true now and when it is over again.
+    combine: bool = False
 
     async def async_sync(self) -> None:
         """Send the current list of triggers to Tick (read at the moment of sending, never overlapping)."""
         lock = _SYNC_LOCKS.setdefault(self.entry.entry_id, asyncio.Lock())
         async with lock:
-            await self.client.async_put_triggers(
-                [
-                    {"id": sub.subentry_id, "name": sub.title, "entity": sub.data.get(CONF_ENTITY_ID)}
-                    for sub in _triggers(self.entry)
-                ]
-            )
+            await self.client.async_put_triggers([_item(self.hass, sub, self.combine) for sub in _triggers(self.entry)])
 
     async def async_fire(self, subentry_id: str) -> None:
         """Tell Tick that this trigger went off. Tick does not know it yet: send the list once and try again."""
@@ -114,8 +137,8 @@ class TickData:
         async_dispatcher_send(self.hass, signal_fired(self.entry.entry_id), subentry_id)
 
     async def async_clear(self, subentry_id: str) -> None:
-        """Tell Tick that the state of this trigger is over. A task that waits for a time AND this trigger then
-        no longer counts it as true. An older Tick does not know this request: that is fine."""
+        """Tell Tick that the state of this "while" trigger is over. A task that waits for a time AND this trigger
+        then no longer counts it as true. An older Tick does not know this request: that is fine."""
         try:
             await self.client.async_clear(subentry_id)
         except TickError as err:
@@ -149,17 +172,24 @@ def _watch(hass: HomeAssistant, entry: TickConfigEntry, data: TickData, sub: Con
             return
         hass.async_create_task(data.async_fire(sub.subentry_id))
 
+    counts_while = _counts(sub) == COUNTS_WHILE
+    unsure = (STATE_UNKNOWN, STATE_UNAVAILABLE)
+
     @callback
     def _changed(event: Event[EventStateChangedData]) -> None:
         old, new = event.data["old_state"], event.data["new_state"]
         if new is None or new.state != to:
             _cancel()  # left the state: a running "for" wait stops
-            # Really left it (not just unavailable for a moment): Tick may stop counting it as true.
-            if old is not None and old.state == to and new is not None and new.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            # "While" trigger, and it really is not in the state (not just unavailable for a moment): Tick stops
+            # counting it as true. Also after a restart (unknown → another state).
+            if data.combine and counts_while and new is not None and new.state not in unsure and (old is None or old.state == to or old.state in unsure):
                 hass.async_create_task(data.async_clear(sub.subentry_id))
             return
         # Only a real change to the chosen state; not after a restart (unknown/unavailable) or an attribute change.
-        if old is None or old.state == to or old.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+        if old is None or old.state == to or old.state in unsure:
+            # After a restart it is in the state again: it does not go off, but Tick may know it is true now.
+            if data.combine and counts_while and old is not None and old.state in unsure:
+                hass.async_create_task(data.async_sync())
             return
         _cancel()
         if hold:
@@ -170,19 +200,16 @@ def _watch(hass: HomeAssistant, entry: TickConfigEntry, data: TickData, sub: Con
     entry.async_on_unload(async_track_state_change_event(hass, [entity_id], _changed))
     entry.async_on_unload(_cancel)
 
-    # At the start: not in the state now (it may have ended while Home Assistant was off)? Then tell Tick.
-    current = hass.states.get(entity_id)
-    if current is not None and current.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE, to):
-        hass.async_create_task(data.async_clear(sub.subentry_id))
-
 
 async def async_setup_entry(hass: HomeAssistant, entry: TickConfigEntry) -> bool:
     """Connect to Tick, send the trigger names, and start watching the chosen entities."""
     client = TickClient(async_get_clientsession(hass), entry.data[CONF_URL], entry.data[CONF_API_KEY])
     data = TickData(hass, entry, client)
     try:
-        await data.async_sync()
+        # First what this Tick can (combine), then the list: with "while" triggers true now when it combines.
         state = await client.async_state()
+        data.combine = bool(state.get("combine"))
+        await data.async_sync()
     except TickAuthError as err:
         raise ConfigEntryAuthFailed(str(err)) from err
     except TickNotEnabled as err:

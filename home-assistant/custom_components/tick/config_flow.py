@@ -22,6 +22,9 @@ from homeassistant.helpers.selector import (
     DurationSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     StateSelector,
     StateSelectorConfig,
     TextSelector,
@@ -35,16 +38,22 @@ from .const import (
     CONF_AFTER,
     CONF_API_KEY,
     CONF_BEFORE,
+    CONF_COUNTS,
     CONF_ENTITY_ID,
     CONF_FOR,
     CONF_NAME,
     CONF_TO_STATE,
     CONF_URL,
+    COUNTS_ONCE,
+    COUNTS_WHILE,
     DOMAIN,
     SUBENTRY_TRIGGER,
 )
 
 KEY_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+COUNTS_SELECTOR = SelectSelector(
+    SelectSelectorConfig(options=[COUNTS_WHILE, COUNTS_ONCE], translation_key=CONF_COUNTS, mode=SelectSelectorMode.LIST)
+)
 
 
 def _seconds(duration: Any) -> int:
@@ -61,9 +70,13 @@ def _duration(seconds: Any) -> dict[str, int] | None:
     return {"hours": s // 3600, "minutes": s % 3600 // 60, "seconds": s % 60}
 
 
-def _conditions(user_input: dict[str, Any]) -> dict[str, Any]:
-    """The optional conditions of the state step, without the empty ones."""
+def _conditions(user_input: dict[str, Any], current: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The optional conditions of the state step, without the empty ones. How it counts: the choice on the form, or
+    (when the form did not ask) what it was."""
     out: dict[str, Any] = {}
+    counts = user_input.get(CONF_COUNTS) or (current or {}).get(CONF_COUNTS)
+    if counts in (COUNTS_WHILE, COUNTS_ONCE):
+        out[CONF_COUNTS] = counts
     if hold := _seconds(user_input.get(CONF_FOR)):
         out[CONF_FOR] = hold
     for key in (CONF_AFTER, CONF_BEFORE):
@@ -175,6 +188,18 @@ class TriggerFlow(ConfigSubentryFlow):
     def __init__(self) -> None:
         self._name = ""
         self._entity_id: str | None = None
+        self._combine: bool | None = None
+
+    async def _asks_counts(self) -> bool:
+        """Does this Tick combine a time with a trigger ("only when all match")? Only then the choice how a trigger
+        counts makes a difference, so only then the form asks it."""
+        if self._combine is None:
+            data = getattr(self._get_entry(), "runtime_data", None)
+            try:
+                self._combine = bool(data and (await data.client.async_state()).get("combine"))
+            except TickError:
+                self._combine = False
+        return self._combine
 
     def _names_in_use(self, skip: str | None = None) -> set[str]:
         return {
@@ -204,12 +229,18 @@ class TriggerFlow(ConfigSubentryFlow):
         self._entity_id = user_input.get(CONF_ENTITY_ID) or None
         return {}
 
-    def _state_schema(self, current: dict[str, Any]) -> vol.Schema:
+    def _state_schema(self, current: dict[str, Any], counts: bool) -> vol.Schema:
+        ask = (
+            {vol.Required(CONF_COUNTS, default=current.get(CONF_COUNTS, COUNTS_WHILE)): COUNTS_SELECTOR}
+            if counts
+            else {}
+        )
         return vol.Schema(
             {
                 vol.Required(CONF_TO_STATE, description={"suggested_value": current.get(CONF_TO_STATE)}): StateSelector(
                     StateSelectorConfig(entity_id=self._entity_id)
                 ),
+                **ask,
                 vol.Optional(CONF_FOR, description={"suggested_value": _duration(current.get(CONF_FOR))}): DurationSelector(
                     DurationSelectorConfig(enable_day=False)
                 ),
@@ -241,7 +272,7 @@ class TriggerFlow(ConfigSubentryFlow):
             )
         return self.async_show_form(
             step_id="state",
-            data_schema=self._state_schema({}),
+            data_schema=self._state_schema({}, await self._asks_counts()),
             description_placeholders={"name": self._name, "entity": self._entity_id or ""},
         )
 
@@ -268,13 +299,13 @@ class TriggerFlow(ConfigSubentryFlow):
                 self._get_entry(),
                 sub,
                 title=self._name,
-                data={CONF_ENTITY_ID: self._entity_id, CONF_TO_STATE: str(user_input[CONF_TO_STATE]), **_conditions(user_input)},
+                data={CONF_ENTITY_ID: self._entity_id, CONF_TO_STATE: str(user_input[CONF_TO_STATE]), **_conditions(user_input, dict(sub.data))},
             )
         # Same entity: everything as it was; another entity: its states differ, the conditions stay.
         same = sub.data.get(CONF_ENTITY_ID) == self._entity_id
-        current = dict(sub.data) if same else {k: v for k, v in sub.data.items() if k in (CONF_FOR, CONF_AFTER, CONF_BEFORE)}
+        current = dict(sub.data) if same else {k: v for k, v in sub.data.items() if k in (CONF_FOR, CONF_AFTER, CONF_BEFORE, CONF_COUNTS)}
         return self.async_show_form(
             step_id="reconfigure_state",
-            data_schema=self._state_schema(current),
+            data_schema=self._state_schema(current, await self._asks_counts()),
             description_placeholders={"name": self._name, "entity": self._entity_id or ""},
         )

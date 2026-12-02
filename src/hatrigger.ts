@@ -43,7 +43,13 @@ export const MAX_TASKS = 300;
 export const HA_TTL = 6 * 3600;
 const MAX_NAME = 60;
 
-export type HaTrigger = { id: string; name: string; entity: string | null; last: string | null };
+/**
+ * `counts` (integratie ≥ 0.3.0): telt de trigger "zolang het zo is" (`while`, bijvoorbeeld "Sam en Alex samen") of "als
+ * het gebeurd is" (`once`, bijvoorbeeld "Post bezorgd")? Bij `while` ook `on` (staat hij nu aan; null = onbekend) en
+ * `since` (sinds wanneer). Alleen van belang bij "Pas als alles klopt" (testfeature condall); zonder `counts` (oudere
+ * integratie) telt een trigger als gebeurd.
+ */
+export type HaTrigger = { id: string; name: string; entity: string | null; last: string | null; counts?: 'while' | 'once'; on?: boolean | null; since?: string | null };
 export type HaTaskLink = { ids: string[]; fired: string | null; rep: string | null; by?: string | null };
 type Links = Record<string, HaTaskLink>;
 /** Per trigger met wie hij gedeeld is, of alles met iedereen (`all`). Los van het lijstje, dat HA telkens overschrijft. */
@@ -102,8 +108,11 @@ const validId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0
 const validLinkId = (v: unknown): v is string => typeof v === 'string' && /^([0-9a-f-]{36}\.)?[A-Za-z0-9_-]{1,64}$/.test(v);
 const sharedId = (owner: string, triggerId: string) => `${owner}.${triggerId}`;
 
-/** Het lijstje van HA, schoon: geldige id's, een naam van 1 tot 60 tekens, elke id één keer, hoogstens 50. */
-export function cleanTriggers(raw: unknown, old: HaTrigger[]): HaTrigger[] {
+/**
+ * Het lijstje van HA, schoon: geldige id's, een naam van 1 tot 60 tekens, elke id één keer, hoogstens 50. Een
+ * "zolang"-trigger neemt `on` mee als HA het weet (anders blijft de oude stand); `since` blijft staan zolang hij aan blijft.
+ */
+export function cleanTriggers(raw: unknown, old: HaTrigger[], now = new Date().toISOString()): HaTrigger[] {
   if (!Array.isArray(raw) || raw.length > MAX_TRIGGERS) throw new HttpError(400, 'err.hatrigger_invalid');
   const seen = new Set<string>();
   const out: HaTrigger[] = [];
@@ -114,7 +123,16 @@ export function cleanTriggers(raw: unknown, old: HaTrigger[]): HaTrigger[] {
     if (seen.has(r.id)) continue;
     seen.add(r.id);
     const entity = typeof r.entity === 'string' && r.entity.length <= 255 ? r.entity : null;
-    out.push({ id: r.id, name, entity, last: old.find((o) => o.id === r.id)?.last ?? null });
+    const was = old.find((o) => o.id === r.id);
+    const t: HaTrigger = { id: r.id, name, entity, last: was?.last ?? null };
+    if (r.counts === 'once') t.counts = 'once';
+    if (r.counts === 'while') {
+      t.counts = 'while';
+      const on = typeof r.on === 'boolean' ? r.on : was?.counts === 'while' ? was.on ?? null : null;
+      t.on = on;
+      t.since = on ? (was?.on === true && was.since ? was.since : now) : null;
+    }
+    out.push(t);
   }
   return out;
 }
@@ -193,8 +211,8 @@ haTriggerApi.get('/', async (c) => {
   const auth = c.get('auth');
   const userId = auth.userId;
   const [triggers, tasks, seen] = await Promise.all([readTriggers(c.env, userId), readLinks(c.env, userId), readRow<string | null>(c.env, userId, ROW_SEEN, null)]);
-  // HA zelf krijgt alleen zijn eigen lijstje.
-  if (auth.kind === 'token') return c.json({ triggers, tasks, seen, stale: false });
+  // HA zelf krijgt alleen zijn eigen lijstje, en of "zolang of gebeurd" hier iets doet (dan vraagt HA het bij een trigger).
+  if (auth.kind === 'token') return c.json({ triggers, tasks, seen, stale: false, combine: condAllOn(c.env) }); // combine: testfeature condall
   // Mijn HA is al weken stil: mijn eigen triggers niet meer tonen (ze gaan toch niet af). Gedeelde wel.
   const own = stale(seen) ? [] : triggers;
   return c.json({ triggers: [...own, ...await sharedWithMe(c.env, userId)], tasks, seen, stale: stale(seen) });
@@ -284,6 +302,7 @@ haTriggerApi.post('/fire', async (c) => {
   if (!trigger) throw new HttpError(404, 'err.hatrigger_unknown');
   const now = new Date().toISOString();
   trigger.last = now;
+  if (trigger.counts === 'while' && trigger.on !== true) Object.assign(trigger, { on: true, since: now });
 
   const others = share.all || Object.keys(share.per).length
     ? recipients(share, id, new Set((await partners(c.env, userId)).map((p) => p.id))) : [];
@@ -317,14 +336,23 @@ haTriggerApi.post('/fire', async (c) => {
 });
 
 /**
- * HA meldt dat de toestand van een trigger weer voorbij is (de entiteit verliet de gekozen toestand). Gewone triggers
- * merken daar niets van: een melding blijft een melding. Alleen een trigger die wacht (condall) wordt vergeten.
+ * HA meldt dat de toestand van een "zolang"-trigger weer voorbij is (de entiteit verliet de gekozen toestand): hij
+ * staat uit. Een gewone melding blijft een melding; alleen "Pas als alles klopt" (condall) telt hem dan niet meer, en
+ * een trigger die daar wachtte, wordt vergeten. Een "als het gebeurd is"-trigger blijft gebeurd: dan doet dit niets.
  */
 haTriggerApi.post('/clear', async (c) => {
   const userId = c.get('auth').userId;
   const body = await c.req.json<{ id?: unknown }>().catch(() => ({} as { id?: unknown }));
   if (!validId(body.id)) throw new HttpError(400, 'err.hatrigger_invalid');
-  const cleared = condAllOn(c.env) ? await forgetCleared(c.env, userId, body.id) : 0; // testfeature condall
+  const id = body.id;
+  const triggers = await readTriggers(c.env, userId);
+  const trigger = triggers.find((t) => t.id === id);
+  if (trigger?.counts === 'once') return c.json({ cleared: 0 });
+  if (trigger?.counts === 'while' && trigger.on !== false) {
+    Object.assign(trigger, { on: false, since: null });
+    await writeTriggers(c.env, userId, triggers).run();
+  }
+  const cleared = condAllOn(c.env) ? await forgetCleared(c.env, userId, id) : 0; // testfeature condall
   return c.json({ cleared });
 });
 
