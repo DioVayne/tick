@@ -155,7 +155,7 @@ Een taak inplannen gaat makkelijker als je weet wanneer je kunt. Koppel je onlin
 **Kop:** Oude taken krijgen een tweede kans
 
 **Tekst:**
-Elke lijst heeft ze: taken die maanden geleden naar beneden zakten. De Tickmanager haalt ze een voor een terug, de oudste eerst. Per taak kies je: **Inplannen**, **Bovenaan zetten**, **Laten staan** of **Verwijderen**. Eén tik, en door naar de volgende. Een oranje knop laat zien hoeveel er wachten. Zo ruim je je lijst op in een paar minuten, zonder dat je alles tegelijk hoeft te overzien.
+Elke lijst heeft ze: taken die maanden geleden naar beneden zakten. De Tickmanager haalt ze een voor een terug, de oudste eerst. Per taak kies je: **Inplannen**, **Bovenaan zetten**, **Laten staan** of **Verwijderen**. Eén tik, en door naar de volgende. Een getal bij **Opruimen** laat zien hoeveel er wachten. Zo ruim je je lijst op in een paar minuten, zonder dat je alles tegelijk hoeft te overzien.
 
 **Details:**
 - Een nieuwe taak is oud na 14 dagen. Een taak die je al bekeek in de Tickmanager is weer oud na 30 dagen. Beide stel je zelf in.
@@ -170,6 +170,16 @@ Elke lijst heeft ze: taken die maanden geleden naar beneden zakten. De Tickmanag
 ## 4. Alle functies
 
 <!-- Per functie: tegel (titel + één regel), een uitklapbaar "Lees meer"-verhaal en een anker. Knoptekst onder elke tegel: "Lees meer". -->
+
+### Balk onderin
+- **Anker:** `#balk-onderin` (eerste tegel onder Meer functies)
+- **Tegel:** 👍 Balk onderin · Alles binnen bereik van je duim op de telefoon.
+- **Lees meer:**
+Op je telefoon (rechtop) staat onderin een balk met alles wat je vaak doet, precies waar je duim al is: **Taken**, **Agenda**, een **+** in het midden voor een nieuwe taak, **Opruimen** (de Tickmanager, met het aantal oude taken) en **Meer** voor je lijsten, Afgerond, de prullenbak, Instellingen en Help.
+
+De knop van waar je bent, is gekleurd. Typ je, of heb je een taak open, dan gaat de balk even opzij. Met de terugknop van Android kom je netjes terug bij je lijst.
+
+In de Android-app en als app op je iPhone ook. Op een tablet of computer blijft alles zoals het was.
 
 ### Invoerkaart
 - **Anker:** `#invoerkaart`
@@ -227,7 +237,7 @@ Niets voor vandaag? Dan is de balk weg. Liever geen getal? Zet de teller per app
 - **Anker:** `#kalender`
 - **Tegel:** Kalender · Een maandoverzicht en een agenda van wat er komt.
 - **Lees meer:**
-**Kalender** in de zijbalk laat je open taken met een datum zien. Op twee manieren: als maandoverzicht, met streepjes op de dagen waar iets staat, en als agenda, dag na dag. Wat te laat is, staat bovenaan.
+**Kalender** in de zijbalk (op de telefoon: **Agenda** in de balk onderin) laat je open taken met een datum zien. Op twee manieren: als maandoverzicht, met streepjes op de dagen waar iets staat, en als agenda, dag na dag. Wat te laat is, staat bovenaan.
 
 Herhalende taken staan er met hun komende keren in. Zo zie je ook de vuilnisbak van over drie weken.
 
@@ -384,7 +394,7 @@ Deze functie zit alleen in de Android-app van GitHub, niet in de versie uit Goog
 - **Anker:** `#tickmanager`
 - **Tegel:** Tickmanager · Oude taken komen een voor een terug.
 - **Lees meer:**
-Taken waar je lang niet naar keek, zakken weg onderaan een lijst. De Tickmanager haalt ze terug. Een oranje bliksemknop (op een breed scherm: *Tickmanager* onder Inbox) laat zien hoeveel er wachten.
+Taken waar je lang niet naar keek, zakken weg onderaan een lijst. De Tickmanager haalt ze terug. **Opruimen** in de balk onderin je telefoon (op een tablet een oranje bliksemknop, op een breed scherm *Tickmanager* onder Inbox) laat zien hoeveel er wachten.
 
 Tik op **Opruimen starten** en je ziet één taak tegelijk, de oudste eerst, met hoe lang je er niet naar keek. Per taak kies je: **Inplannen**, **Bovenaan zetten**, **Laten staan** of **Verwijderen**. Bovenaan staat hoe ver je bent, en met **Stoppen** ga je later verder.
 
@@ -809,7 +819,7 @@ Planning a task is easier when you know when you can. Link your online calendar 
 **Heading:** Old tasks get a second chance
 
 **Text:**
-Every list has them: tasks that sank to the bottom months ago. The Tickmanager brings them back one by one, oldest first. For each task you choose: **Schedule**, **Move to top**, **Leave it** or **Delete**. One tap, and on to the next. An orange button shows how many are waiting. So you tidy your list in a few minutes, without having to take in everything at once.
+Every list has them: tasks that sank to the bottom months ago. The Tickmanager brings them back one by one, oldest first. For each task you choose: **Schedule**, **Move to top**, **Leave it** or **Delete**. One tap, and on to the next. A number on **Tidy up** shows how many are waiting. So you tidy your list in a few minutes, without having to take in everything at once.
 
 **Details:**
 - A new task is old after 14 days. A task you already looked at in the Tickmanager is old again after 30 days. You can change both.
@@ -822,6 +832,16 @@ Every list has them: tasks that sank to the bottom months ago. The Tickmanager b
 ---
 
 ## 4. All features
+
+### Bottom bar
+- **Anchor:** `#bottom-bar` (first tile under More features)
+- **Tile:** 👍 Bottom bar · Everything within reach of your thumb on your phone.
+- **Read more:**
+On your phone (held upright) a bar at the bottom holds what you do most, right where your thumb already is: **Tasks**, **Calendar**, a **+** in the middle for a new task, **Tidy up** (the Tickmanager, with the number of old tasks) and **More** for your lists, Completed, the trash, Settings and Help.
+
+The button of where you are is coloured. While you type, or have a task open, the bar steps aside. Android's back button takes you neatly back to your list.
+
+In the Android app and as an app on your iPhone too. On a tablet or a computer everything stays as it was.
 
 ### Entry card
 - **Anchor:** `#entry-card`
@@ -879,7 +899,7 @@ Nothing due today? Then the bar is gone. Rather not see a number? Turn the count
 - **Anchor:** `#calendar`
 - **Tile:** Calendar · A month view and an agenda of what's coming.
 - **Read more:**
-**Calendar** in the sidebar shows your open tasks with a date. In two ways: as a month grid, with bars on the days that have something, and as an agenda, day by day. What's overdue is at the top.
+**Calendar** in the sidebar (on a phone: **Calendar** in the bar at the bottom) shows your open tasks with a date. In two ways: as a month grid, with bars on the days that have something, and as an agenda, day by day. What's overdue is at the top.
 
 Repeating tasks show with their coming times. So you also see the bins three weeks from now.
 
@@ -1023,7 +1043,7 @@ This is only in the Android app from GitHub, not in the Google Play version.
 - **Anchor:** `#tickmanager`
 - **Tile:** Tickmanager · Old tasks come back one by one.
 - **Read more:**
-Tasks you haven't looked at in a long time sink to the bottom of a list. The Tickmanager brings them back. An orange lightning button (on a wide screen: *Tickmanager* under Inbox) shows how many are waiting.
+Tasks you haven't looked at in a long time sink to the bottom of a list. The Tickmanager brings them back. **Tidy up** in the bar at the bottom of your phone (on a tablet an orange lightning button, on a wide screen *Tickmanager* under Inbox) shows how many are waiting.
 
 Tap **Start tidying up** and you see one task at a time, oldest first, with how long you haven't looked at it. For each task you choose: **Schedule**, **Move to top**, **Leave it** or **Delete**. At the top you see how far you are, and **Stop** lets you continue later.
 
