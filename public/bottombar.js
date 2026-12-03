@@ -15,6 +15,9 @@ import { closeManager, isManagerOpen } from './manager.js';
 // + en de oranje knop verdwijnen zolang de balk er is. Alles wat de balk zichtbaar maakt of verbergt, staat in
 // bottombar.css onder html[data-bottombar]; de knoppen klikken de bestaande knoppen aan, zodat de geschiedenis (en de
 // Android-terugknop) precies zo blijft als bij het menu en de ronde knoppen.
+// Q-34: de balk verdwijnt op het toetsenbord (html[data-keyboard]), niet op de focus: na terug (Android) is het toetsenbord
+// dicht maar staat de cursor nog in het invoerveld, en dan hoort de balk er weer te zijn. En het invoerveld krijgt een
+// eigen stap in de geschiedenis ({ compose }), zodat terug daarna naar de lijst gaat en niet de app uit.
 
 export const bottomBarOn = () => Array.isArray(CONFIG.testFeatures) && CONFIG.testFeatures.includes('bottombar');
 
@@ -54,10 +57,95 @@ function toTasks() {
 function newTask() {
   const search = /** @type {HTMLInputElement} */ ($('#search'));
   if (!search.hidden) $('#btn-search').click(); // zoeken sluiten, anders is het invoerveld verborgen
+  const input = /** @type {HTMLInputElement} */ ($('#add-title'));
+  // Na terug (Android) staat de cursor er nog, maar is het toetsenbord dicht: eerst los, anders komt het niet terug.
+  if (document.activeElement === input) input.blur();
   const add = () => /** @type {HTMLButtonElement} */ ($('#fab')).click();
   if (closePage()) afterBack(add);
   else if (state.showDone || state.showTrash) { afterBack(add); history.back(); }
   else add();
+}
+
+/**
+ * Staat het toetsenbord open? Het zichtbare deel van het scherm is dan flink lager dan het hoogste dat het in deze stand
+ * was (de adresbalk scheelt maar zo'n 60 pixels). Puur.
+ * @param {number} visible hoogte van visualViewport (maal de zoom)
+ * @param {number} full de grootste hoogte die het scherm in deze stand had
+ */
+export const keyboardOpen = (visible, full) => full - visible > 120;
+
+const TYPING = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
+/** @param {Element | null} e */
+const editable = (e) => e instanceof HTMLElement && (e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !TYPING.has(/** @type {HTMLInputElement} */ (e).type)));
+
+/** Zet html[data-keyboard] zolang het toetsenbord open is (en er in een veld getypt wordt). */
+function watchKeyboard() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  let full = 0;
+  let width = 0;
+  const check = () => {
+    if (innerWidth !== width) { width = innerWidth; full = 0; } // gedraaid: opnieuw meten
+    const visible = vv.height * vv.scale;
+    full = Math.max(full, innerHeight, visible);
+    const open = editable(document.activeElement) && keyboardOpen(visible, full);
+    document.documentElement.toggleAttribute('data-keyboard', open);
+  };
+  vv.addEventListener('resize', check);
+  window.addEventListener('resize', check);
+  document.addEventListener('focusin', check);
+  document.addEventListener('focusout', () => setTimeout(check));
+  check();
+}
+
+/**
+ * Het invoerveld bovenaan de lijst als eigen stap: { ...stap, compose: true }. Terug (ook nadat de eerste terug alleen
+ * het toetsenbord sloot) haalt de cursor uit het veld en laat je op de lijst. Ga je zelf weg uit het veld (ergens anders
+ * tikken, ✕), dan wordt de stap { compose: 'left' } en gaat hij weg zodra je klik klaar is; kom je er later met terug
+ * weer op uit, dan slaan we hem over.
+ * @param {MediaQueryList} phone
+ */
+function composeStep(phone) {
+  const form = $('#add');
+  const composing = () => form.contains(document.activeElement);
+  const busy = () => document.body.matches('.sheet-open, .map-open');
+  const onList = () => !state.showDone && !state.showTrash
+    && !document.body.matches('.task-open, .map-open, .sheet-open, .drawer-open, .calendar-open, .settings-open, .help-open, .manager-open');
+  const step = () => history.state?.compose;
+  const mark = (/** @type {true | 'left'} */ v) => history.replaceState({ ...history.state, compose: v }, '');
+  // Weg is weg als je klik (of veeg) klaar is: wat die klik met de geschiedenis doet (een taak, de agenda), gaat voor.
+  let down = 0;
+  window.addEventListener('pointerdown', () => { down++; }, true);
+  const up = () => { down = Math.max(0, down - 1); };
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', up, true);
+  const drop = (tries = 0) => {
+    if (down && tries < 20) { setTimeout(() => drop(tries + 1), 150); return; } // na 3 seconden niet langer wachten
+    if (step() === 'left' && !composing() && !busy()) history.back();
+  };
+
+  form.addEventListener('focusin', () => {
+    if (!phone.matches) return;
+    if (step()) { if (step() !== true) mark(true); return; }
+    if (onList()) history.pushState({ ...history.state, compose: true }, '');
+  });
+  form.addEventListener('focusout', (e) => {
+    if (step() !== true) return;
+    const to = /** @type {Element | null} */ (e.relatedTarget);
+    if (to && (form.contains(to) || to.closest('.menu, dialog, .mapscreen'))) return; // binnen de kaart of naar een kiezer
+    if (busy() || document.querySelector('.menu, dialog[open]')) return;
+    mark('left');
+    setTimeout(() => drop(), 300);
+  });
+  // ✕ zet de cursor op zichzelf (binnen de kaart); na het wissen is de kaart echt dicht.
+  $('#add-cancel').addEventListener('click', () => setTimeout(() => {
+    if (composing()) /** @type {HTMLElement} */ (document.activeElement).blur();
+  }));
+  window.addEventListener('popstate', () => {
+    if (busy()) return; // de stap van een kiezer of de kaart
+    if (!step() && composing()) /** @type {HTMLElement} */ (document.activeElement).blur(); // terug uit het invoerveld
+    else if (step() === 'left') setTimeout(() => { if (step() === 'left' && !composing() && !busy()) history.back(); });
+  });
 }
 
 /** @param {string} key @param {string} ico @param {string} label @param {() => void} act */
@@ -82,6 +170,8 @@ export function initBottomBar() {
     mgr,
     item('more', 'menu', t('bb.more'), () => /** @type {HTMLButtonElement} */ ($('#btn-menu')).click()));
   $('#app').append(nav); // na #main en het paneel: eerst de inhoud, dan de balk (tabvolgorde)
+  watchKeyboard();
+  composeStep(matchMedia('(max-width: 599.98px) and (orientation: portrait)'));
 
   const update = () => {
     const cur = activeItem({

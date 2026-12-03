@@ -43,6 +43,22 @@ describe('testfeature bottombar', () => {
     }
   });
 
+  // Q-34: na terug (Android) is het toetsenbord dicht maar staat de cursor nog in het veld; dan hoort de balk terug.
+  it('verdwijnt op het toetsenbord, niet op de focus, en het invoerveld is een eigen stap', async () => {
+    const css = await (await call('/bottombar.css')).text();
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(rules).toContain('html[data-bottombar][data-keyboard] #bottombar');
+    expect(rules).not.toMatch(/:focus/);
+    // Een eigen vlak met een lijn, ook in het donker (daar liep de balk in de taken over).
+    expect(rules).toContain('html[data-bottombar][data-theme="dark"] #bottombar { --bb-surface');
+    const js = await (await call('/bottombar.js')).text();
+    expect(js).toContain("toggleAttribute('data-keyboard'");
+    expect(js).toContain('history.pushState({ ...history.state, compose: true }');
+    expect(js).toContain("addEventListener('popstate'");
+    const html = await (await call('/')).text();
+    for (const id of ['add', 'add-title', 'add-cancel']) expect(html, id).toContain(`id="${id}"`);
+  });
+
   it('module en opmaak zitten in de shell van de service worker', async () => {
     const sw = await (await call('/sw.js')).text();
     expect(sw).toContain("'/bottombar.js'");

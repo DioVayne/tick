@@ -1,14 +1,22 @@
 /* Testfeature "bottombar" (Q-31, public/bottombar.js): op de telefoon in de staande stand een balk onderin met Taken,
    Agenda, een + in het midden, Opruimen (Tickmanager) en Meer (het uitschuifmenu). Alleen met html[data-bottombar], dat
    bottombar.js zet als de testfeature aanstaat. Zolang de balk er is, vallen de ronde + en de oranje knop weg, en ☰
-   bovenin (die zit nu onder Meer). Weg tijdens typen, met een taak of de kaart open, in de rijmodus en tijdens een
-   Tickmanager-ronde. Toast, de ongedaan-maken-rij en de balk van de Android-app schuiven erboven. */
+   bovenin (die zit nu onder Meer). Weg zolang het toetsenbord open is (html[data-keyboard], zie bottombar.js), met een
+   taak of de kaart open, in de rijmodus en tijdens een Tickmanager-ronde. Toast, de ongedaan-maken-rij en de balk van de
+   Android-app schuiven erboven. */
 #bottombar { display: none; }
 @media (max-width: 599.98px) and (orientation: portrait) {
   html[data-bottombar] #bottombar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: 1fr 1fr 72px 1fr 1fr; align-items: end;
-    padding: 2px 4px env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
+    padding: 0 4px env(safe-area-inset-bottom); background: var(--bb-surface); border-top: 1px solid var(--bb-edge); box-shadow: 0 -2px 12px var(--bb-lift); }
+  /* Q-34: een eigen vlak, los van de taken (die staan op --fill): licht wit, donker dieper dan de pagina, met een lijn
+     en een schaduw naar boven. */
+  html[data-bottombar] #bottombar { --bb-surface: var(--bg); --bb-edge: color-mix(in srgb, var(--text) 13%, transparent); --bb-lift: rgba(0,0,0,.07); }
+  @media (prefers-color-scheme: dark) {
+    html[data-bottombar]:not([data-theme="light"]) #bottombar { --bb-surface: var(--side); --bb-edge: color-mix(in srgb, var(--text) 17%, transparent); --bb-lift: rgba(0,0,0,.45); }
+  }
+  html[data-bottombar][data-theme="dark"] #bottombar { --bb-surface: var(--side); --bb-edge: color-mix(in srgb, var(--text) 17%, transparent); --bb-lift: rgba(0,0,0,.45); }
   html[data-bottombar] #bottombar [hidden] { display: none; }
-  #bottombar .bb-item { position: relative; grid-row: 1; min-width: 0; min-height: 56px; padding: 6px 2px 4px; border-radius: 8px; background: transparent; color: var(--muted);
+  #bottombar .bb-item { position: relative; grid-row: 1; min-width: 0; min-height: 58px; padding: 6px 2px; border-radius: 8px; background: transparent; color: var(--muted);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: .75rem; line-height: 1.2; }
   #bottombar .bb-item .ico { width: 24px; height: 24px; }
   #bottombar .bb-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -22,13 +30,13 @@
   #bottombar .bb-badge { position: absolute; top: 2px; left: calc(50% + 4px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
     background: var(--manager); color: var(--manager-text); font-size: .6875rem; font-weight: 700; line-height: 18px; text-align: center; }
   #bottombar .bb-new { grid-column: 3; grid-row: 1; justify-self: center; align-self: start; width: 60px; height: 60px; min-height: 0; margin-top: -22px; padding: 0;
-    border: 4px solid var(--card); border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; box-shadow: 0 4px 14px var(--shadow); }
+    border: 4px solid var(--bb-surface); border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; box-shadow: 0 4px 14px var(--shadow); }
   #bottombar .bb-new .ico { width: 26px; height: 26px; stroke-width: 2.2; }
 
-  /* Weg tijdens typen (het toetsenbord), met een taak of de kaart open, tijdens een Tickmanager-ronde en in de rijmodus. */
+  /* Weg met het toetsenbord open, met een taak of de kaart open, tijdens een Tickmanager-ronde en in de rijmodus. Niet op
+     de focus: na terug (Android) is het toetsenbord dicht maar staat de cursor nog in het veld, en dan hoort de balk er weer. */
   html[data-bottombar] body.task-open #bottombar, html[data-bottombar] body.map-open #bottombar, html[data-bottombar] body:has(.mgr-round) #bottombar,
-  html[data-bottombar][data-drive] #bottombar,
-  html[data-bottombar] body:has(input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="range"]):not([type="color"]):not([type="file"]):focus, textarea:focus, [contenteditable]:focus) #bottombar { display: none; }
+  html[data-bottombar][data-drive] #bottombar, html[data-bottombar][data-keyboard] #bottombar { display: none; }
 
   /* De balk vervangt de ronde knoppen en ☰ (niet in de rijmodus: die heeft geen balk). */
   html[data-bottombar] #fab, html[data-bottombar] #mgr-fab, html[data-bottombar]:not([data-drive]) #btn-menu { display: none !important; }
