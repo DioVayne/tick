@@ -62,7 +62,7 @@ await task({ title: 'Pay the rent', list: 'Home', remind_at: '2026-12-01T09:00',
 
 // Attachment: a colour card for the bathroom, made here so it contains nothing personal
 const { chromium } = await import('playwright');
-const br = await chromium.launch();
+const br = await chromium.launch(process.env.TICK_CHANNEL ? { channel: process.env.TICK_CHANNEL } : {});
 const pg = await br.newPage({ viewport: { width: 600, height: 400 } });
 await pg.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(3,1fr);height:400px;font:600 22px Segoe UI,sans-serif">
   ${[['#cfe0d8', 'Sage mist'], ['#e9dcc7', 'Oat'], ['#9db7c9', 'Harbour blue']].map(([c, n]) => `<div style="background:${c};display:flex;align-items:flex-end;padding:20px;color:#334">${n}</div>`).join('')}</body>`);

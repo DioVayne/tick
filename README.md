@@ -17,7 +17,7 @@
 > - 📲 **Already have a Tick address?** [Download the Android app](https://github.com/DioVayne/tick/releases/latest/download/Tick.apk), open it and type that address.
 
 <p align="center">
-  <img src="docs/screenshots/hero.png" width="880" alt="Three phones with Tick in dark mode on a slate blue card: the Home list, the task Buy groceries with a reminder at 17:30, a place reminder at the supermarket, shared with Sanne and a shopping checklist, and the shared list Weekend in the Ardennes with who is on what"><br>
+  <img src="docs/screenshots/hero.png" width="880" alt="Three phones with Tick in dark mode on a slate blue card: the Home list, the task Buy groceries with a reminder at 17:30, a place reminder at the supermarket and shared with Sanne, and the shared list Weekend in the Ardennes with who is on what"><br>
   <sub>Your lists, a task with a time <i>and</i> a place, and a list you share with friends.</sub>
 </p>
 
@@ -53,7 +53,7 @@ A button shows how many are waiting (**Tidy up** at the bottom of your phone). P
   <tr>
     <td width="33%" valign="top"><img src="docs/screenshots/tile-calendar.png" width="260" alt="The calendar: a month grid of November 2026 with bars on the days that have reminders"><br><b>📅 <a href="docs/reminders.md">Calendar</a></b><br>A month grid with your reminders.</td>
     <td width="33%" valign="top"><img src="docs/screenshots/tile-agenda.png" width="260" alt="The agenda: an overdue task, then today with times"><br><b>🗓️ <a href="docs/reminders.md">Agenda</a></b><br>Everything ahead, day by day.</td>
-    <td width="33%" valign="top"><img src="docs/screenshots/tile-reminders.png" width="260" alt="The reminder picker: Today, Tomorrow, Next week, or another day and time"><br><b>🔔 <a href="docs/reminders.md">Reminders</a></b><br>Today, tomorrow or next week in one tap.</td>
+    <td width="33%" valign="top"><img src="docs/screenshots/tile-reminders.png" width="260" alt="The reminder picker: Pick day and time, or quickly Today 17:00, Tomorrow 09:00 or Monday"><br><b>🔔 <a href="docs/reminders.md">Reminders</a></b><br>Today, tomorrow or next week in one tap.</td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/screenshots/tile-repeat.png" width="260" alt="The repeat picker with Every week on Wednesday selected"><br><b>🔁 <a href="docs/reminders.md">Repeating</a></b><br>Every week on Wednesday, until a date if you like.</td>

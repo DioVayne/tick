@@ -44,7 +44,9 @@ for (const scheme of ['light', 'dark']) {
   scene({ name: 'm-shared-list', kind: 'm', scheme, dpr: 3, hash: () => '#/list/' + listId('Weekend in the Ardennes') });
   scene({ name: 'm-manager', kind: 'm', scheme, hash: '#/manager' });
   scene({ name: 'm-calendar', kind: 'm', scheme, hash: '#/calendar' });
-  scene({ name: 'm-bathroom', kind: 'm', scheme, hash: () => '#/task/' + taskId('Paint the bathroom') });
+  // The task screen is longer than the phone: scroll down to the attachments
+  scene({ name: 'm-bathroom', kind: 'm', scheme, hash: () => '#/task/' + taskId('Paint the bathroom'),
+    go: async (page) => { await page.evaluate(() => document.querySelector('.dfiles').scrollIntoView({ block: 'end' })); } });
   scene({ name: 'm-potluck', kind: 'm', scheme, hash: () => '#/task/' + taskId('Bring something for the potluck') });
   scene({ name: 'd-all', kind: 'd', scheme, hash: '#/all' });
   scene({ name: 'd-shared-list', kind: 'd', scheme, hash: () => '#/list/' + listId('Weekend in the Ardennes') });
@@ -102,7 +104,7 @@ for (const scheme of ['light', 'dark']) {
   })()`, go: async (page) => { await page.clock.runFor(60_000); await page.waitForTimeout(1500); } });
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.TICK_CHANNEL ? { channel: process.env.TICK_CHANNEL } : {});
 for (const s of SCENES) {
   if (only.length && !only.includes(s.name) && !only.includes(`${s.name}-${s.scheme}`)) continue;
   const mobile = s.kind === 'm';

@@ -16,6 +16,9 @@
   .phone { --w: 200px; width: var(--w); aspect-ratio: 390 / 844; flex: none; position: relative;
     background: #0d0f14; border-radius: calc(var(--w) * .16); padding: calc(var(--w) * .035);
     box-shadow: inset 0 0 0 2px #4b5563, 0 10px 24px rgb(0 0 0 / .22), 0 2px 6px rgb(0 0 0 / .12); }
+  /* A single phone shows the whole screen, with the bar at the bottom: the frame grows by the height of the status bar */
+  .phone.tall { aspect-ratio: auto; }
+  .phone.tall .scr { height: auto; }
   .phone .scr { width: 100%; height: 100%; border-radius: calc(var(--w) * .125); overflow: hidden; background: #fff; }
   /* A status bar above the app, so the notch does not cover its header */
   .phone .bar { height: calc(var(--w) * .12); display: flex; align-items: center; justify-content: space-between;
@@ -42,18 +45,18 @@
 
   // bar=<hex>,<hex>,…: the colour of the status bar per phone (compose.mjs takes it from the top of each screen)
   const bars = (q.get('bar') || '').split(',');
-  function phone(name, w, i) {
+  function phone(name, w, i, tall) {
     const p = document.createElement('div');
     const bg = bars[i] || 'ffffff';
     const dark = parseInt(bg.slice(0, 2), 16) < 0x60;
-    p.className = 'phone' + (dark ? ' dark' : '');
+    p.className = 'phone' + (dark ? ' dark' : '') + (tall ? ' tall' : '');
     p.style.setProperty('--w', w + 'px');
     p.innerHTML = `<div class="scr" style="background:#${bg}"><div class="bar"><span>16:20</span><i></i></div><img src="${src(name)}"></div>`;
     return p;
   }
 
   const type = q.get('type');
-  if (type === 'phone') stage.append(phone(q.get('img'), num('w', 200), 0));
+  if (type === 'phone') stage.append(phone(q.get('img'), num('w', 200), 0, true));
   if (type === 'hero') stage.append(phone(q.get('img'), 170, 0), phone(q.get('img2'), 200, 1), phone(q.get('img3'), 170, 2));
   if (type === 'crop') {
     const w = num('w', 360), cw = num('cw', 390), ch = num('ch', 300), zoom = w / cw;

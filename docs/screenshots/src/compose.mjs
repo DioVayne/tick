@@ -21,21 +21,21 @@ export const IMAGES = {
   'hero.png': 'type=banner&bg=1e293b&img=m-home-dark&img2=m-groceries-dark&img3=m-shared-list-dark',
 
   'feature-places.png': card('m-location-dark', '0f3633', '5eead4', 'Android app', '122,217,145,145,round', '45,180,300,224'),
-  'feature-sharing.png': card('m-shared-list-dark', '1f2352', 'a5b4fc', 'Web and Android', '8,140,282,150', '2,134,294,156', '&flip=1'),
+  'feature-sharing.png': card('m-shared-list-dark', '1f2352', 'a5b4fc', 'Web and Android', '8,178,282,150', '2,172,294,156', '&flip=1'),
   'feature-tickmanager.png': card('m-manager-round-dark', '3b2a12', 'fbbf24', 'Web and Android', '8,118,374,186', '2,112,386,198', '&h=340'),
 
-  'tile-attachments.png': tile('m-bathroom-dark', 0, 690, 300, 180),
-  'tile-group-tasks.png': tile('m-potluck-dark', 0, 318, 390, 234),
-  'tile-subtasks.png': tile('m-home-dark', 60, 548),
+  'tile-attachments.png': tile('m-bathroom-dark', 0, 636, 240, 144),
+  'tile-group-tasks.png': tile('m-potluck-dark', 18, 494, 350, 210),
+  'tile-subtasks.png': tile('m-home-dark', 60, 594, 330, 170),
   'tile-reminders.png': tile('m-remind-dark', 0, 597, 390, 234),
   'tile-repeat.png': tile('m-repeat-dark', 0, 425),
-  'tile-swipe.png': tile('m-swipe-dark', 0, 130),
+  'tile-swipe.png': tile('m-swipe-dark', 0, 270),
   'tile-drag.png': tile('m-drag-dark', 0, 412),
   'tile-calendar.png': tile('m-calendar-dark', 0, 150),
   'tile-agenda.png': tile('m-agenda-dark', 0, 150),
   'tile-driving.png': tile('m-driving-dark', 0, 62, 390, 234),
-  'tile-offline.png': tile('m-offline-dark', 0, 55),
-  'tile-light-mode.png': tile('m-home-light', 0, 0),
+  'tile-offline.png': tile('m-offline-dark', 0, 55, 390, 234),
+  'tile-light-mode.png': tile('m-home-light', 0, 0, 390, 234),
 
   // For docs/sharing.md
   'shared-list.png': 'type=phone&img=m-shared-list-dark&w=250',
@@ -48,7 +48,7 @@ async function topColour(shot) {
   return [...data].slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.TICK_CHANNEL ? { channel: process.env.TICK_CHANNEL } : {});
 const ctx = await browser.newContext({ viewport: { width: 1000, height: 1200 }, deviceScaleFactor: 2 });
 const p = await ctx.newPage();
 for (const [name, query] of Object.entries(IMAGES)) {

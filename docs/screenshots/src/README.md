@@ -14,4 +14,6 @@ Two folders are involved: **the repo** (a copy outside any synced drive, for exa
 4. **Raw screens.** Restart Tick with the bypass on (without `--var`), so the browser is Robin. In the scripts folder: `node shots.mjs <repo>/docs/screenshots/src/raw [scene ...]` takes the scenes listed in `shots.mjs` (phone 390×844 and desktop 1280×800, both at 2×, clock fixed at 3 November 2026, 16:20, Europe/Amsterdam).
 5. **Framing.** In the scripts folder: `node compose.mjs <repo>/docs/screenshots [name ...]` renders `compose.html` (phone frames, close-ups, tiles) to the transparent PNGs in `docs/screenshots/`, compressed to palette PNGs with `sharp`.
 
+On a machine without the Playwright browsers, set `TICK_CHANNEL=chrome` to use the installed Chrome for `seed.mjs`, `shots.mjs` and `compose.mjs`. After a change to the app, look at every raw screen before framing: the crops in `compose.mjs` are in CSS pixels of the screen and move when the layout does (for example the bar at the bottom, or a block above the list).
+
 The Android widget is not in the images: the app only talks to Tick over HTTPS, and the local Tick is HTTP.
