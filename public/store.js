@@ -257,7 +257,9 @@ export function toHttp(op) {
   if (op.type === 'list-create') return ['POST', '/api/lists', { name: op.name }];
   if (op.type === 'list-rename') return ['POST', '/api/lists/rename', { from: op.from, to: op.to }];
   if (op.type === 'list-delete') return ['POST', '/api/lists/delete', { name: op.name, tasks: op.tasks }];
-  return ['PATCH', `/api/tasks/${op.id}`, op.body];
+  // `at`: wanneer de wijziging hier gemaakt werd. Komt hij pas later aan (offline), dan slaat de server de velden over
+  // die elders na dat moment veranderden: de nieuwste wint (src/fieldtime.ts). Een afvinktik heeft zijn eigen `at`.
+  return ['PATCH', `/api/tasks/${op.id}`, op.at ? { ...op.body, at: op.body.at ?? op.at } : op.body];
 }
 
 async function mutate(op) {
@@ -381,9 +383,13 @@ async function deviceId() {
   return id;
 }
 
-/** Het verzoek voor een wijziging uit de outbox; een PATCH draagt x-tick-op, zodat de server verouderde herkent. */
+/**
+ * Het verzoek voor een wijziging uit de outbox; een PATCH draagt x-tick-op, zodat de server verouderde herkent, en
+ * `sent` (de klok hier bij versturen), zodat de server `at` kan omrekenen als de klok van dit apparaat ernaast zit.
+ */
 function sendOp(op, device) {
-  const [method, path, body] = toHttp(op);
+  const [method, path, raw] = toHttp(op);
+  const body = method === 'PATCH' && raw?.at ? { ...raw, sent: new Date().toISOString() } : raw;
   return method === 'PATCH' && op.seq !== undefined
     ? request(method, path, body, { 'x-tick-op': `${device}:${op.seq}` })
     : request(method, path, body);

@@ -137,7 +137,7 @@ public class ActionReceiver extends BroadcastReceiver {
             } catch (Exception ignored) {
                 // geen titel; alleen voor een eventuele melding
             }
-            Sync.enqueue(app, Outbox.op(Outbox.REOPEN, id, TickBody.reopen(tickedAt), tickedAt, now,
+            Sync.enqueue(app, Outbox.op(Outbox.REOPEN, id, TickBody.reopen(tickedAt, now), tickedAt, now,
                     task == null ? "" : task.optString("title"), null));
         }
         TaskWidgetProvider.updateAll(app); // direct weer open, zonder netwerk

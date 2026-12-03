@@ -215,6 +215,28 @@ describe('store: verversen', () => {
   };
   afterEach(() => vi.restoreAllMocks());
 
+  it('een wijziging uit de outbox draagt at (gemaakt) en sent (verstuurd): de nieuwste wint op de server', async () => {
+    await db.clearAll(); await ensureOwner('user-load');
+    state.open = [{ id: 'n1', title: 'n1', list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null }] as any;
+    const bodies: any[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input: any, opts: any) => {
+      if (opts?.method === 'PATCH') bodies.push(JSON.parse(opts.body));
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const before = Date.now();
+    await update('n1', { remind_at: '2099-10-23T08:00:00.000Z' });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].remind_at).toBe('2099-10-23T08:00:00.000Z');
+    expect(Date.parse(bodies[0].at)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(bodies[0].sent)).toBeGreaterThanOrEqual(Date.parse(bodies[0].at));
+    // De outbox bewaart alleen de wijziging; at komt uit op.at, een eigen at (afvinktik) gaat voor.
+    expect(toHttp({ type: 'update', id: 'n1', body: { title: 'x' }, at: '2026-12-03T10:00:00.000Z' }))
+      .toEqual(['PATCH', '/api/tasks/n1', { title: 'x', at: '2026-12-03T10:00:00.000Z' }]);
+    expect(toHttp({ type: 'update', id: 'n1', body: { done: true, at: '2026-12-03T09:00:00.000Z' }, at: '2026-12-03T10:00:00.000Z' })[2])
+      .toEqual({ done: true, at: '2026-12-03T09:00:00.000Z' });
+    state.open = [];
+  });
+
   it('drie snelle zware wijzigingen geven hoogstens twee keer GET /api/tasks, en alle PATCHes gaan mee', async () => {
     await db.clearAll(); await ensureOwner('user-load');
     state.open = ['l1', 'l2', 'l3'].map((id, i) => ({ id, title: id, list: 'Inbox', parent_id: null, position: i, done: false, done_at: null })) as any;

@@ -84,9 +84,13 @@ Deleting a task moves it to **Trash**, together with its subtasks. Tasks stay th
 Tick works without a connection once you have opened it online and logged in. Changes are saved on the device and sent, in order, when you are back online. While something is waiting, the list says *Saving…*. Sharing, the trash, attachments and the map need a connection.
 
 ### Editing on several devices
-Tick does not merge edits. Each change you make is sent as "set this field to this value", and the change that **reaches your Tick last** wins, per field:
+Tick does not merge edits. Each change you make is sent as "set this field to this value", per field, and the **newest change wins**: the one you made last, not the one that reaches your Tick last.
 - Edit the title on your phone while it is offline, and the reminder on your laptop: both stick, because they are different fields.
-- Edit the **same** field on both (for example the title, or the description), and the device that comes back online last overwrites the other, even if its edit was made earlier. The description is one field: the other device's text is replaced, not combined.
+- Edit the **same** field on both, and the change you made last stays. For example: your laptop is offline and you set "Call dentist" to 10:00 today; later you move it to Friday on your phone. When the laptop comes back online, the task stays on Friday.
+- This works for the title, the description, the time (and repeat), the place, and ticking off. For the list, the order and pinning, the change that reaches your Tick last still wins.
+- The description is one field: the other device's text is replaced, not combined.
+- A change made more than a week before it reaches your Tick counts as a week old. If a device's clock is wrong, Tick corrects for that when the change arrives.
+- Older versions of the apps do not say when a change was made; their changes win when they arrive, as before.
 - The other device shows the result the next time it refreshes (on opening Tick, or when it comes back online).
 
 Some things are protected:

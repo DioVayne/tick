@@ -145,7 +145,8 @@ final class Sync {
                 String res = null;
                 int code;
                 try {
-                    res = Api.call(c, "POST", Outbox.path(op, Uri.encode(id)), op.optString("body"));
+                    // `sent`: de klok nu, zodat de server `at` kan omrekenen als die ernaast zit (nieuwste wint).
+                    res = Api.call(c, "POST", Outbox.path(op, Uri.encode(id)), TickBody.withSent(op.optString("body"), System.currentTimeMillis()));
                     code = 200;
                 } catch (IOException e) {
                     code = Outbox.httpCode(e.getMessage());

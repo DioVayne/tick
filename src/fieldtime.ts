@@ -1,0 +1,94 @@
+/**
+ * Nieuwste wijziging wint. Een wijziging uit een offline wachtrij (PWA-outbox, Android-outbox) draagt `at`: het moment
+ * waarop hij op het apparaat gemaakt werd, en `sent`: de klok van het apparaat bij versturen. De server bewaart per taak
+ * wanneer elk veld het laatst veranderde (`tasks.field_at`, JSON). Was een veld op de server nieuwer dan `at`, dan slaat
+ * de wijziging dat veld over: een oude offline wijziging zet een taak die intussen elders verzet is niet terug.
+ *
+ * Velden (groepen): title, description, remind (remind_at en repeat samen), location, done (met occurrence/action/undo).
+ * Zonder `at` (oudere clients) gaat alles door zoals altijd; de server zet de tijd dan op nu.
+ */
+
+/** Zo ver terug mag `at` liggen; ouder telt als zo lang geleden (ook voor tickBase in index.ts). */
+export const CLIENT_AT_MAX_AGE_MS = 7 * 86_400_000;
+/** Loopt de klok van het apparaat (volgens `sent`) meer dan dit voor of achter, dan rekent de server `at` om. */
+export const SKEW_FIX_MS = 60_000;
+/** Pas zoveel nieuwer telt een veld op de server als echt nieuwer (schommelingen van klok en netwerk). */
+export const NEWER_BY_MS = 2_000;
+
+export type FieldGroup = 'title' | 'description' | 'remind' | 'location' | 'done';
+
+/** Welke sleutels van een PATCH-body bij welke groep horen. */
+const KEYS: Record<FieldGroup, string[]> = {
+  title: ['title'],
+  description: ['description'],
+  remind: ['remind_at', 'repeat'],
+  location: ['location'],
+  done: ['done', 'occurrence', 'action', 'undo'],
+};
+
+/** Sleutels die alleen iets over de wijziging zeggen, geen veld zijn. */
+const META = new Set(['at', 'sent', 'occurrence', 'action', 'undo']);
+
+const parseMs = (v: unknown): number => (typeof v === 'string' ? Date.parse(v) : NaN);
+
+/**
+ * Het moment van de wijziging in servertijd (ms), of null zonder (geldige) `at`. Loopt de klok van het apparaat volgens
+ * `sent` meer dan SKEW_FIX_MS ernaast, dan schuift `at` mee met dat verschil. Daarna begrensd: nooit in de toekomst,
+ * hooguit CLIENT_AT_MAX_AGE_MS terug. Zo kan een verkeerde klok geen kwaad.
+ */
+export function clientTime(b: Record<string, unknown>, now = Date.now()): number | null {
+  let at = parseMs(b.at);
+  if (!Number.isFinite(at)) return null;
+  const sent = parseMs(b.sent);
+  if (Number.isFinite(sent) && Math.abs(now - sent) > SKEW_FIX_MS) at += now - sent;
+  return Math.min(now, Math.max(at, now - CLIENT_AT_MAX_AGE_MS));
+}
+
+/** De veldtijden van een taak (`field_at`), leeg bij NULL of onleesbare JSON. */
+export function fieldTimes(raw: string | null | undefined): Partial<Record<FieldGroup, string>> {
+  if (!raw) return {};
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? v as Partial<Record<FieldGroup, string>> : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * De body zonder de velden die op de server nieuwer zijn dan `edit` (minstens NEWER_BY_MS), en of er daarna nog iets
+ * te wijzigen overblijft. `skipped` noemt de overgeslagen groepen.
+ */
+export function dropOlder(b: Record<string, unknown>, raw: string | null | undefined, edit: number):
+  { body: Record<string, unknown>; skipped: FieldGroup[]; left: boolean } {
+  const times = fieldTimes(raw);
+  const skipped = (Object.keys(KEYS) as FieldGroup[]).filter((g) =>
+    KEYS[g].some((k) => k in b) && parseMs(times[g]) > edit + NEWER_BY_MS);
+  if (!skipped.length) return { body: b, skipped, left: true };
+  const drop = new Set(skipped.flatMap((g) => KEYS[g]));
+  const body = Object.fromEntries(Object.entries(b).filter(([k]) => !drop.has(k)));
+  return { body, skipped, left: Object.keys(body).some((k) => !META.has(k)) };
+}
+
+/** De groepen die deze body wijzigt (voor het bijwerken van de veldtijden). */
+export function groupsIn(b: Record<string, unknown>, ...exclude: FieldGroup[]): FieldGroup[] {
+  return (Object.keys(KEYS) as FieldGroup[]).filter((g) => !exclude.includes(g) && KEYS[g].some((k) => k in b && !META.has(k)));
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+/**
+ * SQL-stuk voor in een `UPDATE tasks SET …`: zet de veldtijd van `groups` op `at`, of laat een latere staan (een
+ * wijziging binnen NEWER_BY_MS mag nog door, maar zet de tijd niet terug). ISO-tijden in hetzelfde formaat sorteren als
+ * tekst goed. `at` komt van toISOString (en wordt gecontroleerd), dus het mag letterlijk in de SQL; zo hoeven de
+ * bind-plaatsen van de bestaande statements niet te schuiven. Met een voorloopkomma, of leeg zonder groepen.
+ */
+export function stampSql(groups: FieldGroup[], at: string): string {
+  if (!ISO.test(at)) throw new Error(`stampSql: geen ISO-tijd: ${at}`);
+  if (!groups.length) return '';
+  const pairs = groups.map((g) => `'$.${g}', MAX(COALESCE(json_extract(field_at, '$.${g}'), ''), '${at}')`);
+  return `, field_at = json_set(COALESCE(field_at, '{}'), ${pairs.join(', ')})`;
+}
+
+/** Het moment om een wijziging mee te stempelen: dat van de client (clientTime) of nu, als ISO. */
+export const stampTime = (b: Record<string, unknown>): string => new Date(clientTime(b) ?? Date.now()).toISOString();

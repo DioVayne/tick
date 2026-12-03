@@ -16,13 +16,15 @@ public class TickBodyTest {
     }
 
     @Test
-    public void herhalendeTaakStuurtHetMomentVanDeTikMee() throws Exception {
-        // Komt de tik pas later aan (offline), dan schuift de server vanaf dit moment door, niet vanaf aankomst.
+    public void afvinkenStuurtHetMomentVanDeTikMee() throws Exception {
+        // Komt de tik pas later aan (offline), dan schuift de server vanaf dit moment door en wint een nieuwere
+        // wijziging van elders; ook bij een gewone taak.
         JSONObject task = new JSONObject("{\"id\":\"a\",\"parent_id\":null,\"repeat\":{\"rule\":\"FREQ=DAILY\",\"start\":\"2026-11-01T08:00:00.000Z\",\"at\":\"2026-11-16T08:00:00.000Z\"}}");
         long tick = java.time.Instant.parse("2026-11-16T22:00:00.250Z").toEpochMilli();
         JSONObject b = new JSONObject(TickBody.done(task, tick));
         assertEquals(tick, java.time.Instant.parse(b.getString("at")).toEpochMilli());
-        assertFalse(new JSONObject(TickBody.done(new JSONObject("{\"id\":\"a\",\"repeat\":null}"), tick)).has("at"));
+        JSONObject plain = new JSONObject(TickBody.done(new JSONObject("{\"id\":\"a\",\"repeat\":null}"), tick));
+        assertEquals(tick, java.time.Instant.parse(plain.getString("at")).toEpochMilli());
     }
 
     @Test
@@ -34,8 +36,19 @@ public class TickBodyTest {
     }
 
     @Test
-    public void ongedaanMakenNoemtDezelfdeActie() throws Exception {
-        assertEquals("android-1234", new JSONObject(TickBody.reopen(1234L)).getString("undo"));
-        assertEquals("{}", TickBody.reopen(0L));
+    public void ongedaanMakenNoemtDezelfdeActieEnHetMomentVanOngedaanMaken() throws Exception {
+        JSONObject b = new JSONObject(TickBody.reopen(1234L, 5678L));
+        assertEquals("android-1234", b.getString("undo"));
+        assertEquals(5678L, java.time.Instant.parse(b.getString("at")).toEpochMilli());
+        assertEquals("{}", TickBody.reopen(0L, 0L));
+    }
+
+    @Test
+    public void bijVersturenGaatDeKlokVanDeTelefoonMee() throws Exception {
+        JSONObject b = new JSONObject(TickBody.withSent(TickBody.done(null, 1000L), 9000L));
+        assertEquals(9000L, java.time.Instant.parse(b.getString("sent")).toEpochMilli());
+        assertEquals(1000L, java.time.Instant.parse(b.getString("at")).toEpochMilli());
+        // Zonder `at` (bijvoorbeeld toevoegen) blijft de body zoals hij is.
+        assertEquals("{\"title\":\"x\"}", TickBody.withSent("{\"title\":\"x\"}", 9000L));
     }
 }

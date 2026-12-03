@@ -104,7 +104,7 @@ public class OutboxTest {
         JSONArray ops = new JSONArray();
         JSONObject a = done("a", T);
         Outbox.add(ops, a);
-        Outbox.add(ops, Outbox.op(Outbox.REOPEN, "a", TickBody.reopen(T), T, T, "", null));
+        Outbox.add(ops, Outbox.op(Outbox.REOPEN, "a", TickBody.reopen(T, T), T, T, "", null));
         Outbox.settle(ops, a.optString("k"), Outbox.Outcome.RETRY, T);
         assertNull(Outbox.next(ops, T + 1000, false, NONE)); // ook de reopen van a wacht
         assertEquals(Outbox.DONE, Outbox.next(ops, T + 1000, true, NONE).optString("op"));
@@ -191,7 +191,7 @@ public class OutboxTest {
         assertEquals(-1, Outbox.nextDue(ops));
         JSONObject a = done("a", T);
         Outbox.add(ops, a);
-        Outbox.add(ops, Outbox.op(Outbox.REOPEN, "a", TickBody.reopen(T), T, T, "", null)); // next 0, maar wacht op a
+        Outbox.add(ops, Outbox.op(Outbox.REOPEN, "a", TickBody.reopen(T, T), T, T, "", null)); // next 0, maar wacht op a
         Outbox.settle(ops, a.optString("k"), Outbox.Outcome.RETRY, T);
         assertEquals(T + Outbox.BACKOFF_MS, Outbox.nextDue(ops));
         Outbox.add(ops, done("b", T));

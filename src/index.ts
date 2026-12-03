@@ -16,6 +16,7 @@ import { nextOccurrence } from '../public/repeat.js';
 import { installPrefsFrom, loadInstallPrefs, loadUserPrefs, requestLocale, type InstallPrefs, type Prefs, userSettingRows } from './prefs';
 import { findLoginUser, getUser, touchLastSeen, type User } from './users';
 import { inZone, localToUtcIso, type Zone } from './time';
+import { clientTime, dropOlder, groupsIn, stampSql, stampTime } from './fieldtime';
 import { MAX_PUSH_SUBS, inBackground, runReminders, sendToAll, validPushEndpoint } from './push';
 import { localNow, runOverdue } from './overdue';
 import { settingsApi } from './settings-api';
@@ -127,6 +128,8 @@ export type TaskRow = {
   loc_more: string | null;
   repeat_rule: string | null; repeat_start: string | null; repeat_at: string | null; repeat_prev: string | null;
   deleted_at: string | null; copy_group: string | null; pinned: number;
+  /** Wanneer elk veld het laatst veranderde, als JSON (src/fieldtime.ts); blijft op de server. */
+  field_at?: string | null;
   /** Wie deze kopie stuurde (alleen op de hoofdtaak van een geaccepteerde kopie); blijft op de server, de app krijgt `copies.from`. */
   copied_from: string | null;
   /** Wanneer de taak voor het laatst in de Tickmanager bekeken is (null = nooit). */
@@ -597,19 +600,13 @@ function undoable(t: TaskRow, undo?: string): RepeatPrev | null {
   return Date.now() - Date.parse(prev.at) <= UNDO_LIMIT_MS ? prev : null;
 }
 
-/** Zo ver terug mag het moment van een afvinktik (`at`) liggen; ouder telt als zo lang geleden. */
-const TICK_AT_MAX_AGE_MS = 7 * 86_400_000;
-
 /**
  * Vanaf welk moment een herhalende taak doorschuift: nu, of het moment van de tik (`at`, van de client) als die
  * eerder was. Een offline afgevinkte taak die pas later aankomt, slaat zo de keer erna niet over (de client rekende
- * lokaal ook vanaf de tik). Nooit in de toekomst, hooguit TICK_AT_MAX_AGE_MS terug; zonder (geldige) `at`: nu.
+ * lokaal ook vanaf de tik). Begrensd door clientTime (src/fieldtime.ts): nooit in de toekomst, hooguit 7 dagen terug;
+ * zonder (geldige) `at`: nu.
  */
-function tickBase(at: unknown): number {
-  const now = Date.now();
-  const ms = typeof at === 'string' ? Date.parse(at) : NaN;
-  return Number.isFinite(ms) ? Math.min(now, Math.max(ms, now - TICK_AT_MAX_AGE_MS)) : now;
-}
+const tickBase = (b: Record<string, unknown>): number => clientTime(b) ?? Date.now();
 
 /**
  * Herhalende taak afvinken: naar de volgende keer na nu (of na de tik, `b.at`: tickBase) én na de huidige keer, met de
@@ -619,10 +616,13 @@ function tickBase(at: unknown): number {
  */
 async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<boolean> {
   const ts = now();
+  // Doorschuiven verandert de tijd en het afvinken: allebei nieuwer dan een offline wijziging van vóór deze tik.
+  const both = stampSql(['remind', 'done'], stampTime(b));
+  const kidDone = stampSql(['done'], stampTime(b));
   if (done) {
     const action = actionId(b.action);
-    const next = inZone(z, () => nextOccurrence(t.repeat_rule!, t.repeat_start!, Math.max(tickBase(b.at), Date.parse(t.repeat_at!))));
-    if (next === null) return plainDone(db, t, true, actorId); // voorbij de einddatum: de laatste keer rondt de taak gewoon af
+    const next = inZone(z, () => nextOccurrence(t.repeat_rule!, t.repeat_start!, Math.max(tickBase(b), Date.parse(t.repeat_at!))));
+    if (next === null) return plainDone(db, t, true, actorId, stampTime(b)); // voorbij de einddatum: de laatste keer rondt de taak gewoon af
     const { results: kids } = await db.prepare('SELECT id, done_at, done_by FROM tasks WHERE parent_id = ? AND user_id = ? AND done = 1 AND deleted_at IS NULL')
       .bind(t.id, t.user_id).all<{ id: string; done_at: string | null; done_by: string | null }>();
     const { results: sharesLoc } = await db.prepare('SELECT id FROM task_shares WHERE task_id = ? AND loc_notified = 1').bind(t.id).all<{ id: string }>();
@@ -633,9 +633,9 @@ async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, ac
     } satisfies RepeatPrev);
     const [res] = await db.batch([
       db.prepare('UPDATE tasks SET remind_at = ?, repeat_at = ?, notified = 0, loc_notified = CASE WHEN loc_lat IS NULL THEN loc_notified ELSE 0 END, ' +
-        'repeat_prev = ?, updated_at = ? WHERE id = ? AND done = 0 AND repeat_at = ?').bind(next, next, prev, ts, t.id, t.repeat_at),
+        `repeat_prev = ?, updated_at = ?${both} WHERE id = ? AND done = 0 AND repeat_at = ?`).bind(next, next, prev, ts, t.id, t.repeat_at),
       // Alleen als de parent hierboven echt is doorgeschoven (repeat_at en updated_at van deze stap).
-      db.prepare('UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ? WHERE parent_id = ? AND user_id = ? AND done = 1 AND id IN (SELECT value FROM json_each(?)) ' +
+      db.prepare(`UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ?${kidDone} WHERE parent_id = ? AND user_id = ? AND done = 1 AND id IN (SELECT value FROM json_each(?)) ` +
         'AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND repeat_at = ? AND updated_at = ?)').bind(ts, t.id, t.user_id, JSON.stringify(kids.map((k) => k.id)), t.id, next, ts),
       // De volgende keer meldt de plek weer bij iedereen die de taak deelt.
       db.prepare('UPDATE task_shares SET loc_notified = 0 WHERE task_id = ? AND loc_notified = 1 ' +
@@ -647,11 +647,11 @@ async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, ac
   if (!prev) return false;
   await db.batch([
     // Eerst de subtaken, zolang repeat_prev nog als bewijs in de parent staat.
-    ...prev.kids.map((k) => db.prepare('UPDATE tasks SET done = 1, done_at = ?, done_by = ?, updated_at = ? WHERE id = ? AND parent_id = ? AND user_id = ? AND done = 0 ' +
+    ...prev.kids.map((k) => db.prepare(`UPDATE tasks SET done = 1, done_at = ?, done_by = ?, updated_at = ?${kidDone} WHERE id = ? AND parent_id = ? AND user_id = ? AND done = 0 ` +
       'AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND repeat_prev = ?)').bind(k.done_at, k.done_by ?? null, ts, k.id, t.id, t.user_id, t.id, t.repeat_prev)),
     db.prepare('UPDATE task_shares SET loc_notified = 1 WHERE task_id = ? AND id IN (SELECT value FROM json_each(?)) ' +
       'AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND repeat_prev = ?)').bind(t.id, JSON.stringify(prev.shares_loc ?? []), t.id, t.repeat_prev),
-    db.prepare('UPDATE tasks SET remind_at = ?, repeat_at = ?, notified = ?, loc_notified = ?, repeat_prev = NULL, updated_at = ? WHERE id = ? AND repeat_prev = ?')
+    db.prepare(`UPDATE tasks SET remind_at = ?, repeat_at = ?, notified = ?, loc_notified = ?, repeat_prev = NULL, updated_at = ?${both} WHERE id = ? AND repeat_prev = ?`)
       .bind(prev.remind_at, prev.repeat_at, prev.notified, prev.loc_notified, ts, t.id, t.repeat_prev),
   ]);
   return false;
@@ -665,7 +665,7 @@ async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, ac
  * het verzoek.
  */
 async function setDone(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<boolean> {
-  return rolls(t) ? rollRepeat(db, t, done, z, actorId, b) : plainDone(db, t, done, actorId);
+  return rolls(t) ? rollRepeat(db, t, done, z, actorId, b) : plainDone(db, t, done, actorId, stampTime(b));
 }
 
 /**
@@ -679,20 +679,22 @@ async function kidOfCurrent(db: D1Database, t: TaskRow, b: Record<string, unknow
   return !p?.repeat_at || Date.parse(String(b.occurrence)) === Date.parse(p.repeat_at);
 }
 
-async function plainDone(db: D1Database, t: TaskRow, done: boolean, actorId: string): Promise<boolean> {
+/** `at`: het moment van deze wijziging (stampTime), voor de veldtijd `done` van de taak en de subtaken die meegaan. */
+async function plainDone(db: D1Database, t: TaskRow, done: boolean, actorId: string, at: string): Promise<boolean> {
   const ts = now();
-  const stmts = [db.prepare(`UPDATE tasks SET done = ?, done_at = ?, done_by = ?, updated_at = ? WHERE id = ?${done ? ' AND done = 0' : ''}`)
+  const st = stampSql(['done'], at);
+  const stmts = [db.prepare(`UPDATE tasks SET done = ?, done_at = ?, done_by = ?, updated_at = ?${st} WHERE id = ?${done ? ' AND done = 0' : ''}`)
     .bind(done ? 1 : 0, done ? ts : null, done ? actorId : null, ts, t.id)];
   if (done) {
-    stmts.push(db.prepare('UPDATE tasks SET done = 1, done_at = ?, done_by = ?, updated_at = ? WHERE parent_id = ? AND done = 0 AND user_id = ? AND deleted_at IS NULL')
+    stmts.push(db.prepare(`UPDATE tasks SET done = 1, done_at = ?, done_by = ?, updated_at = ?${st} WHERE parent_id = ? AND done = 0 AND user_id = ? AND deleted_at IS NULL`)
       .bind(ts, actorId, ts, t.id, t.user_id));
   } else {
     if (t.done && t.done_at) {
-      stmts.push(db.prepare('UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ? WHERE parent_id = ? AND done = 1 AND done_at = ? AND user_id = ? AND deleted_at IS NULL')
+      stmts.push(db.prepare(`UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ?${st} WHERE parent_id = ? AND done = 1 AND done_at = ? AND user_id = ? AND deleted_at IS NULL`)
         .bind(ts, t.id, t.done_at, t.user_id));
     }
     if (t.parent_id) {
-      stmts.push(db.prepare('UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ? WHERE id = ? AND done = 1 AND user_id = ?').bind(ts, t.parent_id, t.user_id));
+      stmts.push(db.prepare(`UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ?${st} WHERE id = ? AND done = 1 AND user_id = ?`).bind(ts, t.parent_id, t.user_id));
     }
   }
   const [res] = await db.batch(stmts);
@@ -999,6 +1001,14 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
   const z = c.get('prefs');
   const t = await getTask(db, userId, id);
   if (!t) throw new HttpError(404, 'err.not_found');
+  // Nieuwste wint (src/fieldtime.ts): een wijziging met `at` (uit een offline wachtrij) slaat de velden over die op de
+  // server na dat moment veranderden. Blijft er niets over, dan de taak zoals hij is (de outbox gaat gewoon door).
+  const edit = clientTime(b);
+  if (edit !== null) {
+    const older = dropOlder(b, t.field_at, edit);
+    if (!older.left) return c.json(await presentOne(c.env, userId, id, t));
+    b = older.body;
+  }
   // Al per taak gedeeld voordat de lijst gedeeld werd, maar geen lid: voor hem is het een gewone gedeelde taak.
   const outsider = !!t.shared_list && !!t.share_id && !(await listById(db, userId, t.shared_list));
   const sets: string[] = [];
@@ -1122,7 +1132,9 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
   }
   if (sets.length) {
     set('updated_at', now());
-    await db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ? AND user_id = ?`).bind(...vals, id, t.user_id).run();
+    // De veldtijden van wat deze wijziging zet (afvinken stempelt setDone zelf).
+    const st = stampSql(groupsIn(b, 'done'), stampTime(b));
+    await db.prepare(`UPDATE tasks SET ${sets.join(', ')}${st} WHERE id = ? AND user_id = ?`).bind(...vals, id, t.user_id).run();
   }
   // Subtaken verhuizen mee naar de nieuwe lijst van hun parent.
   if (list !== null && list !== t.list) {
@@ -1372,6 +1384,9 @@ for (const [path, done] of [['done', true], ['reopen', false]] as const) {
     const t = await getTask(c.env.DB, c.get('auth').userId, c.req.param('id'));
     if (!t) throw new HttpError(404, 'err.not_found');
     await assertMayTick(c.env.DB, t, c.get('auth').userId);
+    // Nieuwste wint (src/fieldtime.ts): een tik uit de wachtrij van vóór een nieuwere afvink/heropen elders doet niets.
+    const edit = clientTime(b);
+    if (edit !== null && !dropOlder({ ...b, done }, t.field_at, edit).left) return c.json({ ok: true });
     // Een herhalende taak staat altijd open: rollAllowed beslist of dit verzoek over de huidige stap gaat.
     const act = rolls(t) ? rollAllowed(t, b, done) : !!t.done !== done && await kidOfCurrent(c.env.DB, t, b);
     if (act && await setDone(c.env.DB, t, done, await ownerZone(c, t), c.get('auth').userId, b)) await copyDone(c, t);
@@ -1398,7 +1413,7 @@ app.post('/api/tasks/:id/snooze', async (c) => {
   // Bij een gedeelde taak verzet het de herinnering voor iedereen.
   const t = await getTask(c.env.DB, c.get('auth').userId, c.req.param('id'));
   if (!t) throw new HttpError(404, 'err.not_found');
-  await c.env.DB.prepare('UPDATE tasks SET remind_at = ?, notified = 0, repeat_prev = NULL, updated_at = ? WHERE id = ?').bind(at, now(), t.id).run();
+  await c.env.DB.prepare(`UPDATE tasks SET remind_at = ?, notified = 0, repeat_prev = NULL, updated_at = ?${stampSql(['remind'], now())} WHERE id = ?`).bind(at, now(), t.id).run();
   return c.json({ ok: true, remind_at: at });
 });
 
@@ -1413,7 +1428,7 @@ app.post('/api/tasks/:id/free', async (c) => {
   const free = firstFree(await futureBusy(c.env.DB, userId, ms), t.remind_at ? Date.parse(t.remind_at) : ms, ms, c.get('prefs'));
   if (free === null) throw new HttpError(409, 'err.calendar_no_free');
   const at = new Date(free).toISOString();
-  await c.env.DB.prepare('UPDATE tasks SET remind_at = ?, notified = 0, repeat_prev = NULL, updated_at = ? WHERE id = ?').bind(at, now(), t.id).run();
+  await c.env.DB.prepare(`UPDATE tasks SET remind_at = ?, notified = 0, repeat_prev = NULL, updated_at = ?${stampSql(['remind'], now())} WHERE id = ?`).bind(at, now(), t.id).run();
   return c.json({ ok: true, remind_at: at });
 });
 
@@ -1424,7 +1439,7 @@ app.post('/api/tasks/:id/tomorrow', async (c) => {
   if (!t) throw new HttpError(404, 'err.not_found');
   const z = await ownerZone(c, t);
   const at = localToUtcIso(localNow(z, Date.now()).tomorrow, z);
-  await c.env.DB.prepare('UPDATE tasks SET remind_at = ?, notified = 0, repeat_prev = NULL, updated_at = ? WHERE id = ?').bind(at, now(), t.id).run();
+  await c.env.DB.prepare(`UPDATE tasks SET remind_at = ?, notified = 0, repeat_prev = NULL, updated_at = ?${stampSql(['remind'], now())} WHERE id = ?`).bind(at, now(), t.id).run();
   return c.json({ ok: true, remind_at: at });
 });
 
