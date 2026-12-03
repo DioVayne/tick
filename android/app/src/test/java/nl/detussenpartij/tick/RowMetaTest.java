@@ -29,18 +29,39 @@ public class RowMetaTest {
 
     @Test
     public void lijstnaamNaastTitelOfInMetaregel() throws Exception {
-        RowMeta wide = RowMeta.plan(task(), false, true, true, false, "me", 0, false);
+        JSONObject werk = task().put("list", "Werk");
+        RowMeta wide = RowMeta.plan(werk, false, true, true, false, "me", 0, false);
         assertTrue(wide.pill);
         assertFalse(wide.listInMeta);
-        RowMeta narrow = RowMeta.plan(task(), false, true, true, true, "me", 0, false);
+        RowMeta narrow = RowMeta.plan(werk, false, true, true, true, "me", 0, false);
         assertFalse(narrow.pill);
         assertTrue(narrow.listInMeta);
         assertTrue(narrow.any());
         // Widget op één lijst: geen lijstnaam.
-        RowMeta one = RowMeta.plan(task(), false, false, true, true, "me", 0, false);
+        RowMeta one = RowMeta.plan(werk, false, false, true, true, "me", 0, false);
         assertFalse(one.pill);
         assertFalse(one.listInMeta);
         assertFalse(one.any());
+    }
+
+    @Test
+    public void inboxZonderLijstnaam() throws Exception {
+        // Zonder lijstnaam (of "Inbox"): geen pil en geen naam in de metaregel, ook niet in Alles of Vandaag.
+        for (JSONObject t : new JSONObject[] {task(), task().put("list", "Inbox"), task().put("list", " ")}) {
+            RowMeta wide = RowMeta.plan(t, false, true, true, false, "me", 0, false);
+            assertFalse(wide.pill);
+            RowMeta narrow = RowMeta.plan(t, false, true, true, true, "me", 0, false);
+            assertFalse(narrow.listInMeta);
+            assertFalse(narrow.any());
+        }
+    }
+
+    @Test
+    public void tijdStaatOpDeTitelregelNietInDeMetaregel() throws Exception {
+        RowMeta m = RowMeta.plan(task(), false, false, false, false, "me", 0, true);
+        assertTrue(m.time);
+        assertFalse(m.any());
+        assertFalse(RowMeta.plan(task(), true, false, false, false, "me", 0, true).time);
     }
 
     @Test

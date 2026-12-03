@@ -3,11 +3,6 @@ package nl.detussenpartij.tick;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Typeface;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
 
@@ -40,6 +35,8 @@ public class TaskListService extends RemoteViewsService {
         /** De rijen na de melding: taken en (Ruim) kopjes; zie WidgetSections. */
         private List<WidgetSections.Entry> entries = new ArrayList<>();
         private WidgetRows rows;
+        /** Uiterlijk van deze widget bij de laatste opbouw (voor de achtergrond van de melding). */
+        private WidgetLook look;
 
         Factory(Context ctx, int widgetId) {
             this.ctx = ctx;
@@ -93,7 +90,7 @@ public class TaskListService extends RemoteViewsService {
                 // lege lijst
             }
             // Uiterlijk van deze widget: zijn eigen instellingen, Compact of Ruim naar keuze of naar zijn maat.
-            WidgetLook look = WidgetRows.lookOf(ctx, widgetId);
+            look = WidgetRows.lookOf(ctx, widgetId);
             Instant at = Instant.ofEpochMilli(now);
             entries = WidgetSections.plan(items, view, at, look.sections());
             rows = new WidgetRows(ctx, look, view, subtasks, listNames, at, Prefs.userId(ctx));
@@ -128,6 +125,8 @@ public class TaskListService extends RemoteViewsService {
                 return rv;
             }
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_status);
+            WidgetLook l = look != null ? look : WidgetRows.lookOf(ctx, widgetId);
+            rv.setInt(R.id.status_row, "setBackgroundResource", WidgetRows.statusBackground(l));
             String text;
             String action = null;
             switch (status.kind) {
@@ -148,19 +147,13 @@ public class TaskListService extends RemoteViewsService {
                     action = ctx.getString(R.string.status_add);
                 }
             }
-            int tone = ctx.getColor(status.alert() ? R.color.overdue
-                    : status.kind == WidgetStatus.Kind.PAIR ? R.color.accent : R.color.widget_muted);
-            SpannableStringBuilder sb = new SpannableStringBuilder(text);
-            sb.setSpan(new ForegroundColorSpan(tone), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            if (action != null) {
-                sb.append(" · ");
-                int from = sb.length();
-                sb.append(action);
-                sb.setSpan(new ForegroundColorSpan(ctx.getColor(R.color.accent)), from, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                sb.setSpan(new StyleSpan(Typeface.BOLD), from, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            rv.setTextViewText(R.id.status_text, sb);
-            rv.setContentDescription(R.id.status_text, sb.toString());
+            // Kleuren als resource (setColor), zodat ze meewisselen met licht en donker; de actie staat er rechts naast.
+            rv.setTextViewText(R.id.status_text, text);
+            rv.setColor(R.id.status_text, "setTextColor", status.alert() ? R.color.overdue
+                    : status.kind == WidgetStatus.Kind.PAIR ? R.color.widget_accent : R.color.widget_muted);
+            rv.setViewVisibility(R.id.status_action, action != null ? android.view.View.VISIBLE : android.view.View.GONE);
+            rv.setTextViewText(R.id.status_action, action != null ? action : "");
+            rv.setContentDescription(R.id.status_row, action != null ? text + " · " + action : text);
             String click;
             switch (status.action) {
                 case RETRY: click = WidgetClickActivity.ACTION_RETRY; break;
@@ -169,7 +162,7 @@ public class TaskListService extends RemoteViewsService {
                 default: click = WidgetClickActivity.ACTION_NONE;
             }
             // Altijd een fill-in intent (de lijst hergebruikt rijen); zonder actie doet de tik niets.
-            rv.setOnClickFillInIntent(R.id.status_text, new Intent()
+            rv.setOnClickFillInIntent(R.id.status_row, new Intent()
                     .putExtra(WidgetClickActivity.EXTRA_ACTION, click)
                     .putExtra(QuickAddActivity.EXTRA_VIEW, view));
             return rv;
@@ -183,7 +176,7 @@ public class TaskListService extends RemoteViewsService {
                 if (rows == null || position < 0 || position >= entries.size()) return blank();
                 WidgetSections.Entry e = entries.get(position);
                 if (e.header) return rows.section(e.section);
-                return rows.task(items.get(e.task), tickedAt.get(e.task), e.groupEnd);
+                return rows.task(items.get(e.task), tickedAt.get(e.task), e.groupEnd, e.first);
             } catch (RuntimeException e) {
                 // Een fout in één rij mag de lijst (en het proces) niet laten vastlopen.
                 android.util.Log.w("Tick", "Widgetrij " + position + " mislukt", e);

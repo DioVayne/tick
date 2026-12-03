@@ -200,6 +200,10 @@
     <string name="widget_section_overdue">Overdue</string>
     <string name="widget_section_today">Today</string>
     <string name="widget_section_pinned">Pinned</string>
+    <!-- Tijd van de herinnering rechts op de titelregel (ShortTime), en voluit voor een schermlezer -->
+    <string name="widget_time_yesterday">yesterday</string>
+    <string name="widget_time_tomorrow">tomorrow</string>
+    <string name="widget_time_desc">Reminder %s</string>
     <string name="widget_section_other">Other tasks</string>
     <string name="settings_layout_label">Layout</string>
     <string name="settings_layout_auto">Automatic, by size (now %s)</string>

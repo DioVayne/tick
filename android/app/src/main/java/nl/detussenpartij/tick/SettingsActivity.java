@@ -344,6 +344,7 @@ public class SettingsActivity extends Activity {
 
         String view = Prefs.widgetView(this, widgetId);
         previewTitle.setText(TaskWidgetProvider.title(this, view));
+        preview.setBackgroundResource(WidgetRows.background(look));
         previewTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, look.headerSp());
 
         Instant now = Instant.now();
@@ -355,7 +356,7 @@ public class SettingsActivity extends Activity {
         WidgetRows rows = new WidgetRows(this, look, view, subs, lists, now, PREVIEW_ME);
         previewRows.removeAllViews();
         for (WidgetSections.Entry e : WidgetSections.plan(tasks, view, now, look.sections())) {
-            android.widget.RemoteViews rv = e.header ? rows.section(e.section) : rows.task(tasks.get(e.task), 0, e.groupEnd);
+            android.widget.RemoteViews rv = e.header ? rows.section(e.section) : rows.task(tasks.get(e.task), 0, e.groupEnd, e.first);
             View row = rv.apply(this, previewRows);
             previewRows.addView(row);
         }

@@ -9,4 +9,12 @@
     <color name="widget_tile">#F2F4F7</color>
     <color name="widget_pill">#E3E7EC</color>
     <color name="overdue">#D1242F</color>
+    <!-- Alleen de widget (snel toevoegen gebruikt widget_bg, widget_tile en widget_pill en blijft zo). Ruim: witte
+         kaartjes (widget_card) op een getinte widget (widget_tint); Compact: vlak (widget_bg) met dunne lijntjes
+         (widget_rule). widget_tag is de lijstpil, widget_accent het blauw van Ongedaan maken, plus en vinkje. -->
+    <color name="widget_tint">#E7EBF1</color>
+    <color name="widget_card">#FFFFFF</color>
+    <color name="widget_tag">#EEF1F5</color>
+    <color name="widget_rule">#E3E7EC</color>
+    <color name="widget_accent">#1F6FEB</color>
 </resources>

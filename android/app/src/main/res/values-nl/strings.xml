@@ -200,6 +200,10 @@
     <string name="widget_section_overdue">Te laat</string>
     <string name="widget_section_today">Vandaag</string>
     <string name="widget_section_pinned">Vastgezet</string>
+    <!-- Tijd van de herinnering rechts op de titelregel (ShortTime), en voluit voor een schermlezer -->
+    <string name="widget_time_yesterday">gisteren</string>
+    <string name="widget_time_tomorrow">morgen</string>
+    <string name="widget_time_desc">Herinnering %s</string>
     <string name="widget_section_other">Overige taken</string>
     <string name="settings_layout_label">Weergave</string>
     <string name="settings_layout_auto">Automatisch, naar de grootte (nu %s)</string>

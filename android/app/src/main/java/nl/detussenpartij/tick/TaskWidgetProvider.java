@@ -216,7 +216,10 @@ public class TaskWidgetProvider extends AppWidgetProvider {
         RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_tasks);
         String view = Prefs.widgetView(c, widgetId);
         rv.setTextViewText(R.id.header_title, title(c, view));
-        rv.setTextViewTextSize(R.id.header_title, TypedValue.COMPLEX_UNIT_SP, WidgetRows.lookOf(c, widgetId).headerSp());
+        WidgetLook look = WidgetRows.lookOf(c, widgetId);
+        rv.setTextViewTextSize(R.id.header_title, TypedValue.COMPLEX_UNIT_SP, look.headerSp());
+        // Getint onder de kaartjes (Ruim), vlak met lijntjes (Compact).
+        rv.setInt(R.id.widget_root, "setBackgroundResource", WidgetRows.background(look));
 
         Intent svc = new Intent(c, TaskListService.class);
         svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);

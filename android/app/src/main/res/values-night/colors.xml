@@ -8,4 +8,11 @@
     <!-- Tegeltje per taak: net iets lichter dan widget_bg. -->
     <color name="widget_tile">#20252D</color>
     <color name="overdue">#FF7B72</color>
+    <!-- Widget (zie values/colors.xml): kaartjes duidelijk lichter dan de widget, en een lichter blauw, zodat Ongedaan
+         maken en de plus op donker leesbaar zijn (contrast minstens 4,5:1). -->
+    <color name="widget_tint">#0F1216</color>
+    <color name="widget_card">#242B35</color>
+    <color name="widget_tag">#12161B</color>
+    <color name="widget_rule">#2A313B</color>
+    <color name="widget_accent">#6CB0FF</color>
 </resources>

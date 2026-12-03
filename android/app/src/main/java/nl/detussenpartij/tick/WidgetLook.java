@@ -166,6 +166,21 @@ final class WidgetLook {
         return roomy;
     }
 
+    /** Dun lijntje tussen de taken: in Compact, dat geen tegeltjes heeft. */
+    boolean rules() {
+        return !tiles();
+    }
+
+    /** Hoogste breedte van de lijstpil (dp): de tijd staat ook op de titelregel, dus smaller in Compact. */
+    int pillMaxDp() {
+        return roomy ? 84 : 60;
+    }
+
+    /** Ongedaan maken als pijltje (smalle widget, anders duwt het woord de titel weg) of als woord. */
+    boolean undoIcon() {
+        return narrow;
+    }
+
     // --- Opslag per widget ---
 
     static String fontKey(int widgetId) {

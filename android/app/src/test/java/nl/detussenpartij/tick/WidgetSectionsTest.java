@@ -99,4 +99,22 @@ public class WidgetSectionsTest {
         assertEquals(WidgetSections.TODAY, WidgetSections.sectionOf(task("a", "gisteren", false), WidgetFilter.TODAY, NU));
         assertEquals(WidgetSections.TODAY, WidgetSections.sectionOf(task("a", null, false), WidgetFilter.TODAY, NU));
     }
+
+    private static String firsts(List<WidgetSections.Entry> entries) {
+        List<String> s = new ArrayList<>();
+        for (WidgetSections.Entry e : entries) if (!e.header) s.add(e.first ? "1" : "0");
+        return String.join(" ", s);
+    }
+
+    @Test
+    public void eersteVanEenBlokKrijgtGeenLijntje() throws Exception {
+        // Met kopjes: de eerste na elk kopje.
+        List<JSONObject> tasks = Arrays.asList(task("a", null, true), task("b", null, true), task("c", null, false));
+        assertEquals("1 0 1", firsts(WidgetSections.plan(tasks, "", NU, true)));
+        // Zonder kopjes: bovenaan, en na de grotere ruimte na de vastgezette taken.
+        assertEquals("1 0 1", firsts(WidgetSections.plan(tasks, "", NU, false)));
+        // Eén groep: alleen de bovenste.
+        List<JSONObject> plain = Arrays.asList(task("a", null, false), task("b", null, false), task("c", null, false));
+        assertEquals("1 0 0", firsts(WidgetSections.plan(plain, "", NU, false)));
+    }
 }

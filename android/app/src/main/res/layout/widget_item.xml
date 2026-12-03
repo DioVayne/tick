@@ -4,8 +4,22 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <!-- Elke taak is een eigen tegeltje (tile_bg) met wat ruimte eronder; die ruimte (en de grotere na de laatste
-         vastgezette taak) en de binnenruimte boven en onder zet TaskListService. -->
+    <!-- Dun lijntje boven de taak (Compact, niet boven de eerste van een blok). Het begint bij de tekst, niet onder het
+         bolletje: de inspringing zet WidgetRows. Een ImageView met een kleur, want een gewone View mag niet in een
+         widget. -->
+    <ImageView
+        android:id="@+id/rule"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="44dp"
+        android:layout_marginEnd="4dp"
+        android:background="@color/widget_rule"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <!-- Elke taak is een eigen kaartje (tile_bg, Ruim) met wat ruimte eronder; die ruimte (en de grotere na de laatste
+         vastgezette taak) en de binnenruimte boven en onder zet WidgetRows. -->
     <LinearLayout
         android:id="@+id/row"
         android:layout_width="match_parent"
@@ -18,8 +32,8 @@
         android:orientation="horizontal"
         android:paddingStart="0dp">
 
-        <!-- Het bolletje: zichtbaar klein, maar het tikvlak is minstens 48 x 48 dp (de rest is binnenruimte). Grootte
-             en binnenruimte zet TaskListService, die het bolletje laat meeschalen met de tekstgrootte. -->
+        <!-- Het bolletje: zichtbaar klein, het tikvlak is het rondje plus een smalle rand. Grootte en binnenruimte zet
+             WidgetRows, die het bolletje laat meeschalen met de tekstgrootte. -->
         <ImageView
             android:id="@+id/check"
             android:layout_width="48dp"
@@ -38,9 +52,9 @@
             android:paddingTop="1dp"
             android:paddingBottom="1dp">
 
-            <!-- Titelregel: titel en, in Alle taken en Vandaag op een brede widget, rechts de lijstpil. Zo staat de
-                 lijstnaam steeds op dezelfde plek. Op een smalle widget staat de lijstnaam in de metaregel (RowMeta). De
-                 uitlijning op de basislijn (standaard) zet de pil op de eerste regel van de titel. -->
+            <!-- Titelregel: de titel, dan rechts de lijstpil (in Alles en Vandaag op een brede widget, niet voor Inbox) en
+                 de tijd van de herinnering, kort (ShortTime). Zo staan lijstnaam en tijd steeds op dezelfde plek. De
+                 uitlijning op de basislijn (standaard) zet pil en tijd op de eerste regel van de titel. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -50,6 +64,7 @@
                     android:id="@+id/title"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:maxLines="2"
@@ -60,12 +75,11 @@
                     android:id="@+id/title_pill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
                     android:layout_marginEnd="8dp"
                     android:background="@drawable/pill_bg"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:maxWidth="96dp"
+                    android:maxWidth="84dp"
                     android:paddingStart="6dp"
                     android:paddingTop="1dp"
                     android:paddingEnd="6dp"
@@ -73,11 +87,23 @@
                     android:textColor="@color/widget_muted"
                     android:textSize="11sp"
                     android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/when"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
+                    android:textColor="@color/widget_muted"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
             </LinearLayout>
 
-            <!-- Metaregel, links onder de titel: alleen als er iets is dat helpt kiezen (RowMeta). Eerst het belletje, dan
-                 de tekst (tijd · lijst · wie het doet · subtaken · gedeeld), dan herhaling en plaats als icoontje. Is de
-                 tekst te lang, dan valt eerst het eind weg (de icoontjes), zo blijft het belangrijkste staan. -->
+            <!-- Metaregel, links onder de titel: alleen als er iets is dat helpt kiezen (RowMeta). De tekst (lijst op een
+                 smalle widget · wie het doet · subtaken · gedeeld), dan herhaling en plaats als icoontje. Is de tekst te
+                 lang, dan valt eerst het eind weg (de icoontjes), zo blijft het belangrijkste staan. Bij een net
+                 afgevinkte taak onzichtbaar maar op zijn plek, zodat de rij even hoog blijft. -->
             <LinearLayout
                 android:id="@+id/meta"
                 android:layout_width="match_parent"
@@ -86,15 +112,6 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:visibility="gone">
-
-                <ImageView
-                    android:id="@+id/bell"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:layout_marginEnd="3dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_bell"
-                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/meta_text"
@@ -127,22 +144,32 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Net afgevinkt: Ongedaan maken, rechts in de rij (minstens 48 dp hoog en breed). Alleen zichtbaar binnen het
-             venster van UndoPlan; dan zijn de lijstpil en de metaregel weg. -->
+        <!-- Net afgevinkt: Ongedaan maken, rechts in de rij en zo hoog als de rij (dus de rij wordt er niet hoger van).
+             Alleen zichtbaar binnen het venster van UndoPlan; dan zijn lijstpil en tijd weg. Op een brede widget het
+             woord, op een smalle (WidgetLook.undoIcon) het pijltje, anders blijft er van de titel niets over. -->
         <TextView
             android:id="@+id/undo"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:gravity="center"
             android:maxLines="1"
             android:minWidth="48dp"
-            android:minHeight="48dp"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:text="@string/undo"
-            android:textColor="@color/accent"
+            android:textColor="@color/widget_accent"
             android:textSize="14sp"
             android:textStyle="bold"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/undo_icon"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:paddingStart="13dp"
+            android:paddingEnd="13dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_undo"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

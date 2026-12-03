@@ -10,23 +10,25 @@ import java.util.List;
  * Wat een taakrij in de widget toont naast de titel. Zonder Android, zodat het testbaar is; WidgetRows zet het om in
  * views.
  *
- * De titel is het belangrijkst. De metaregel eronder toont alleen wat helpt kiezen, in deze volgorde (wat vooraan staat,
- * valt als laatste weg als de regel te lang is):
+ * De titel is het belangrijkst. Rechts op de titelregel staan de lijstnaam (als pil, op een brede widget die meer lijsten
+ * toont; niet voor Inbox) en de tijd van de herinnering, kort (ShortTime) en rood als hij voorbij is. De metaregel eronder
+ * toont alleen wat helpt kiezen, in deze volgorde (wat vooraan staat, valt als laatste weg als de regel te lang is):
  * <ol>
- * <li>tijd van de herinnering (rood als hij voorbij is), altijd;</li>
  * <li>herhaling en plaats als icoontje, alleen in Ruim op een brede widget;</li>
- * <li>de lijst, als de widget meerdere lijsten toont en te smal is voor de pil naast de titel;</li>
+ * <li>de lijst, als de widget meerdere lijsten toont en te smal is voor de pil naast de titel (niet voor Inbox);</li>
  * <li>wie het doet ("Sanne doet dit"), als iemand anders de taak in een gedeelde lijst op zijn naam heeft;</li>
  * <li>open subtaken ("3 subtaken open"), alleen in Ruim;</li>
  * <li>met wie hij gedeeld is ("Gedeeld met Sanne"), alleen in Ruim en als niet al iemand hem doet.</li>
  * </ol>
- * Een kopie (ieder een eigen exemplaar) toont de widget niet: dat zie je in de taak zelf.
+ * Zonder een van die dingen is er geen metaregel. Een kopie (ieder een eigen exemplaar) toont de widget niet: dat zie je
+ * in de taak zelf.
  */
 final class RowMeta {
     /** De lijstnaam als pil rechts naast de titel. */
     final boolean pill;
     /** De lijstnaam in de metaregel (smalle widget). */
     final boolean listInMeta;
+    /** De tijd van de herinnering, rechts op de titelregel (niet in de metaregel). */
     final boolean time;
     final boolean repeat;
     final boolean place;
@@ -55,9 +57,12 @@ final class RowMeta {
         this.sharedPlain = sharedPlain;
     }
 
-    /** Staat er iets in de metaregel? Anders blijft die weg en is de rij één (of twee) titelregels hoog. */
+    /**
+     * Staat er iets in de metaregel? Anders blijft die weg en is de rij één (of twee) titelregels hoog. De tijd telt niet
+     * mee: die staat op de titelregel.
+     */
     boolean any() {
-        return time || repeat || place || listInMeta || doer != null || subtasks > 0 || sharedWith != null || sharedPlain;
+        return repeat || place || listInMeta || doer != null || subtasks > 0 || sharedWith != null || sharedPlain;
     }
 
     /**
@@ -89,7 +94,9 @@ final class RowMeta {
                 others = names.size() - 1;
             }
         }
-        return new RowMeta(mixed && !narrow, mixed && narrow, hasTime, repeat, place, doer, subs, sharedWith, others, plain);
+        // Inbox is de lijst zonder naam: geen pil en geen naam in de metaregel (een taak zonder lijstnaam staat in Inbox).
+        boolean named = mixed && !WidgetFilter.INBOX.equals(WidgetFilter.normName(t.isNull("list") ? null : t.optString("list")));
+        return new RowMeta(named && !narrow, named && narrow, hasTime, repeat, place, doer, subs, sharedWith, others, plain);
     }
 
     /**

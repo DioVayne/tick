@@ -149,4 +149,25 @@ public class WidgetLookTest {
         assertEquals(Integer.valueOf(WidgetLook.FONT_MAX), put.get("widget_1_font"));
         assertEquals(Integer.valueOf(WidgetLook.SPACING_MAX), put.get("widget_1_spacing"));
     }
+
+    @Test
+    public void kaartjesOfLijntjesEnDeLijstpil() {
+        WidgetLook compact = new WidgetLook(15, 0, false);
+        WidgetLook roomy = new WidgetLook(15, 0, true);
+        // Ruim: kaartjes, geen lijntjes. Compact: lijntjes, geen kaartjes.
+        assertTrue(compact.rules());
+        assertFalse(roomy.rules());
+        // De pil is smaller dan vroeger (96 dp), want de tijd staat er nu naast; in Compact het smalst.
+        assertEquals(84, roomy.pillMaxDp());
+        assertEquals(60, compact.pillMaxDp());
+    }
+
+    @Test
+    public void ongedaanMakenAlsPijltjeOpEenSmalleWidget() {
+        assertTrue(new WidgetLook(15, 0, false, 203, 203).undoIcon());
+        assertTrue(new WidgetLook(15, 0, true, 180, 300).undoIcon());
+        assertFalse(new WidgetLook(15, 0, true, 276, 203).undoIcon());
+        // Onbekende maat: de standaardmaat (4 x 3), dus het woord.
+        assertFalse(new WidgetLook(15, 0, true).undoIcon());
+    }
 }

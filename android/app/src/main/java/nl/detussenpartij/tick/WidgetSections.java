@@ -25,20 +25,25 @@ final class WidgetSections {
         final int task;
         /** Na deze taak de grotere ruimte (einde van de vastgezette taken, als er geen kopjes zijn). */
         final boolean groupEnd;
+        /**
+         * Eerste taak van een blok: bovenaan, na een kopje of na de grotere ruimte. Daar geen lijntje erboven (Compact).
+         */
+        final boolean first;
 
-        private Entry(boolean header, int section, int task, boolean groupEnd) {
+        private Entry(boolean header, int section, int task, boolean groupEnd, boolean first) {
             this.header = header;
             this.section = section;
             this.task = task;
             this.groupEnd = groupEnd;
+            this.first = first;
         }
 
         static Entry header(int section) {
-            return new Entry(true, section, -1, false);
+            return new Entry(true, section, -1, false, false);
         }
 
-        static Entry task(int section, int index, boolean groupEnd) {
-            return new Entry(false, section, index, groupEnd);
+        static Entry task(int section, int index, boolean groupEnd, boolean first) {
+            return new Entry(false, section, index, groupEnd, first);
         }
     }
 
@@ -77,12 +82,17 @@ final class WidgetSections {
         boolean headers = withHeaders && contiguous && groups >= 2;
 
         List<Entry> out = new ArrayList<>();
+        boolean first = true;
         for (int i = 0; i < n; i++) {
-            if (headers && (i == 0 || sec[i] != sec[i - 1])) out.add(Entry.header(sec[i]));
+            if (headers && (i == 0 || sec[i] != sec[i - 1])) {
+                out.add(Entry.header(sec[i]));
+                first = true;
+            }
             // Zonder kopjes markeert extra ruimte het einde van de vastgezette taken (niet in Vandaag: daar telt de tijd).
             boolean groupEnd = !headers && !WidgetFilter.TODAY.equals(v) && sec[i] == PINNED
                     && i + 1 < n && sec[i + 1] != PINNED;
-            out.add(Entry.task(sec[i], i, groupEnd));
+            out.add(Entry.task(sec[i], i, groupEnd, first));
+            first = groupEnd;
         }
         return out;
     }

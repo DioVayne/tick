@@ -38,5 +38,5 @@
         android:layout_height="48dp"
         android:contentDescription="@string/add"
         android:padding="12dp"
-        android:src="@drawable/ic_add" />
+        android:src="@drawable/ic_widget_add" />
 </LinearLayout>
