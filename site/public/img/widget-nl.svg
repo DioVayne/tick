@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 1039" width="480" height="1039" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
-  <!-- Drawing of an Android home screen with the Tick widget (one list: Thuis), after widget_tasks.xml / widget_item.xml. -->
-  <rect width="480" height="1039" fill="#dfe6ee"/>
-  <circle cx="430" cy="930" r="250" fill="#cfd9e5"/>
+  <!-- Drawing of an Android home screen with the Tick widget (view Vandaag, weergave Ruim), after widget_tasks.xml / widget_item.xml as of app 1.15.9. -->
+  <rect width="480" height="1039" fill="#c5d1e2"/>
+  <circle cx="430" cy="930" r="250" fill="#b4c3d8"/>
   <circle cx="40" cy="880" r="120" fill="#fcd34d" fill-opacity=".45"/>
-  <circle cx="470" cy="80" r="90" fill="#cfd9e5"/>
+  <circle cx="470" cy="80" r="90" fill="#b4c3d8"/>
 
   <!-- status bar -->
   <text x="28" y="38" font-size="20" font-weight="600" fill="#1e293b">9:41</text>
@@ -50,61 +50,65 @@
   </g>
 
   <!-- the widget -->
-  <rect x="24" y="224" width="432" height="588" rx="38" fill="#0f172a" fill-opacity=".08"/>
-  <rect x="24" y="220" width="432" height="588" rx="38" fill="#ffffff"/>
-  <text x="44" y="266" font-size="29" font-weight="700" fill="#1b1f24">Thuis</text>
-  <g transform="translate(351 240) scale(1.2)">
-    <path fill="#6b7280" d="M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"/>
-  </g>
-  <g transform="translate(405 236) scale(1.58)">
-    <path fill="#1f6feb" d="M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
-  </g>
-  <text x="436" y="300" text-anchor="end" font-size="19" fill="#6b7280">Bijgewerkt 09:41</text>
+  <rect x="24" y="224" width="432" height="596" rx="38" fill="#0f172a" fill-opacity=".08"/>
+  <rect x="24" y="220" width="432" height="596" rx="38" fill="#e7ebf1"/>
+  <text x="43" y="275" font-size="29" font-weight="700" fill="#1b1f24">Vandaag</text>
+  <g transform="translate(323 250) scale(1.2)"><path fill="#6b7280" d="M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"/></g>
+  <g transform="translate(395.5 245.5) scale(1.6)"><path fill="#1f6feb" d="M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></g>
 
-  <!-- task 1: pinned, reminder, place, shared -->
-  <rect x="33" y="312" width="414" height="84" rx="19" fill="#f2f4f7"/>
-  <circle cx="62" cy="354" r="18" fill="none" stroke="#6b7280" stroke-width="3.4"/>
-  <text x="90" y="343" font-size="25" fill="#1b1f24">Boodschappen doen</text>
-  <g transform="translate(90 355) scale(0.875)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></g>
-  <text x="116" y="373" font-size="20" fill="#6b7280" textLength="128" lengthAdjust="spacingAndGlyphs">di 3 nov. 17:30</text>
-  <g transform="translate(253 355) scale(0.875)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></g>
-  <g transform="translate(282 355) scale(0.875)" fill="none" stroke="#1f6feb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.6"/></g>
+  <!-- TE LAAT: overdue, time short and red -->
+  <text x="47" y="337" font-size="19" font-weight="700" letter-spacing="1" fill="#d1242f">TE LAAT</text>
+  <rect x="34" y="348" width="412" height="50" rx="19" fill="#ffffff"/>
+  <circle cx="62" cy="373" r="13" fill="none" stroke="#6b7280" stroke-width="2.9"/>
+  <text x="89" y="383" font-size="24" fill="#1b1f24">Oma bellen</text>
+  <rect x="274" y="364" width="66" height="25" rx="12.5" fill="#eef1f5"/>
+  <text x="284" y="382" font-size="18" fill="#b42d84" textLength="46" lengthAdjust="spacingAndGlyphs">Gezin</text>
+  <text x="430" y="383" text-anchor="end" font-size="19" font-weight="700" fill="#d1242f" textLength="80" lengthAdjust="spacingAndGlyphs">gisteren</text>
 
-  <!-- task 2 -->
-  <rect x="33" y="412" width="414" height="58" rx="19" fill="#f2f4f7"/>
-  <circle cx="62" cy="441" r="18" fill="none" stroke="#6b7280" stroke-width="3.4"/>
-  <text x="90" y="450" font-size="25" fill="#1b1f24">Schuur opruimen</text>
+  <!-- VANDAAG -->
+  <text x="47" y="438" font-size="19" font-weight="700" letter-spacing="1" fill="#6b7280">VANDAAG</text>
 
-  <!-- task 3: just ticked off, still visible for undo -->
-  <rect x="33" y="475" width="414" height="58" rx="19" fill="#f2f4f7"/>
-  <circle cx="62" cy="504" r="20" fill="#1f6feb"/>
-  <path d="M53.5 505l6.4 6.4 12.8-13.8" fill="none" stroke="#ffffff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="90" y="513" font-size="25" fill="#6b7280" text-decoration="line-through">Fietslampje maken</text>
+  <!-- just ticked off: stays in place at the same height, struck through, with undo -->
+  <rect x="34" y="449" width="412" height="50" rx="19" fill="#ffffff"/>
+  <circle cx="62" cy="474" r="14.3" fill="#1f6feb"/>
+  <path d="M55.55 474.7l4.3 4.3 8.6-9.3" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="89" y="484" font-size="24" fill="#6b7280" textLength="122" lengthAdjust="spacingAndGlyphs">Afwas doen</text>
+  <path d="M89 476h122" stroke="#6b7280" stroke-width="2"/>
+  <text x="427" y="482" text-anchor="end" font-size="22" font-weight="700" fill="#1f6feb" textLength="166" lengthAdjust="spacingAndGlyphs">Ongedaan maken</text>
 
-  <!-- task 4: reminder, repeat -->
-  <rect x="33" y="538" width="414" height="84" rx="19" fill="#f2f4f7"/>
-  <circle cx="62" cy="580" r="18" fill="none" stroke="#6b7280" stroke-width="3.4"/>
-  <text x="90" y="569" font-size="25" fill="#1b1f24">Huur betalen</text>
-  <g transform="translate(90 581) scale(0.875)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></g>
-  <text x="116" y="599" font-size="20" fill="#6b7280" textLength="127" lengthAdjust="spacingAndGlyphs">di 1 dec. 09:00</text>
-  <g transform="translate(252 581) scale(0.875)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></g>
+  <!-- list as a pill and the time on the title line; below: who does it, place -->
+  <rect x="34" y="505" width="412" height="77" rx="19" fill="#ffffff"/>
+  <circle cx="62" cy="543.5" r="13" fill="none" stroke="#6b7280" stroke-width="2.9"/>
+  <text x="89" y="539" font-size="24" fill="#1b1f24">Brood kopen</text>
+  <rect x="309" y="520" width="64" height="25" rx="12.5" fill="#eef1f5"/>
+  <text x="319" y="538" font-size="18" fill="#5151c9" textLength="44" lengthAdjust="spacingAndGlyphs">Thuis</text>
+  <text x="430" y="539" text-anchor="end" font-size="19" fill="#6b7280" textLength="47" lengthAdjust="spacingAndGlyphs">12:30</text>
+  <text x="89" y="568.5" font-size="19" fill="#6b7280" textLength="128" lengthAdjust="spacingAndGlyphs">Sanne doet dit</text>
+  <g transform="translate(227 550) scale(0.917)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></g>
 
-  <!-- task 5: reminder, open subtasks -->
-  <rect x="33" y="627" width="414" height="84" rx="19" fill="#f2f4f7"/>
-  <circle cx="62" cy="669" r="18" fill="none" stroke="#6b7280" stroke-width="3.4"/>
-  <text x="90" y="658" font-size="25" fill="#1b1f24">Badkamer schilderen</text>
-  <g transform="translate(90 670) scale(0.875)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></g>
-  <text x="116" y="688" font-size="20" fill="#6b7280" textLength="130" lengthAdjust="spacingAndGlyphs">za 7 nov. 10:00</text>
-  <g transform="translate(255 670) scale(0.875)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11"/></g>
-  <text x="279" y="688" font-size="20" fill="#6b7280">2</text>
+  <!-- open subtasks and shared -->
+  <rect x="34" y="588" width="412" height="77" rx="19" fill="#ffffff"/>
+  <circle cx="62" cy="626.5" r="13" fill="none" stroke="#6b7280" stroke-width="2.9"/>
+  <text x="89" y="622" font-size="24" fill="#1b1f24">Offerte sturen</text>
+  <rect x="311" y="603" width="62" height="25" rx="12.5" fill="#eef1f5"/>
+  <text x="321" y="621" font-size="18" fill="#0b7f72" textLength="42" lengthAdjust="spacingAndGlyphs">Werk</text>
+  <text x="430" y="622" text-anchor="end" font-size="19" fill="#6b7280" textLength="47" lengthAdjust="spacingAndGlyphs">14:00</text>
+  <text x="89" y="651.5" font-size="19" fill="#6b7280">3 subtaken open · Gedeeld met Alex</text>
 
-  <!-- task 6: reminder, repeat -->
-  <rect x="33" y="716" width="414" height="84" rx="19" fill="#f2f4f7"/>
-  <circle cx="62" cy="758" r="18" fill="none" stroke="#6b7280" stroke-width="3.4"/>
-  <text x="90" y="747" font-size="25" fill="#1b1f24">Planten water geven</text>
-  <g transform="translate(90 759) scale(0.875)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></g>
-  <text x="116" y="777" font-size="20" fill="#6b7280" textLength="149" lengthAdjust="spacingAndGlyphs">wo 11 nov. 09:00</text>
-  <g transform="translate(274 759) scale(0.875)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></g>
+  <!-- Inbox: no pill; repeats -->
+  <rect x="34" y="671" width="412" height="77" rx="19" fill="#ffffff"/>
+  <circle cx="62" cy="709.5" r="13" fill="none" stroke="#6b7280" stroke-width="2.9"/>
+  <text x="89" y="705" font-size="24" fill="#1b1f24">Hardlopen</text>
+  <text x="430" y="705" text-anchor="end" font-size="19" fill="#6b7280" textLength="47" lengthAdjust="spacingAndGlyphs">19:00</text>
+  <g transform="translate(89 716) scale(0.917)" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></g>
+
+  <!-- one line -->
+  <rect x="34" y="754" width="412" height="50" rx="19" fill="#ffffff"/>
+  <circle cx="62" cy="779" r="13" fill="none" stroke="#6b7280" stroke-width="2.9"/>
+  <text x="89" y="789" font-size="24" fill="#1b1f24">Huur betalen</text>
+  <rect x="309" y="770" width="64" height="25" rx="12.5" fill="#eef1f5"/>
+  <text x="319" y="788" font-size="18" fill="#5151c9" textLength="44" lengthAdjust="spacingAndGlyphs">Thuis</text>
+  <text x="430" y="789" text-anchor="end" font-size="19" fill="#6b7280" textLength="47" lengthAdjust="spacingAndGlyphs">20:00</text>
 
   <!-- dock -->
   <rect x="24" y="898" width="432" height="96" rx="36" fill="#ffffff" fill-opacity=".55"/>
