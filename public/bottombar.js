@@ -10,7 +10,7 @@ import { closeSettings, isSettingsOpen } from './settingsview.js';
 import { closeHelp, isHelpOpen } from './help.js';
 import { closeManager, isManagerOpen } from './manager.js';
 
-// Testfeature "bottombar" (Q-31): op de telefoon (staand) een balk onderin met Taken, Agenda, een + in het midden,
+// De balk onderin (Q-31, sinds Q-36 voor iedereen): op de telefoon (staand) een balk onderin met Taken, Agenda, een + in het midden,
 // Opruimen (de Tickmanager, met het aantal oude taken) en Meer (het uitschuifmenu, dat bovenin dan wegvalt). De losse
 // + en de oranje knop verdwijnen zolang de balk er is. Alles wat de balk zichtbaar maakt of verbergt, staat in
 // bottombar.css onder html[data-bottombar]; de knoppen klikken de bestaande knoppen aan, zodat de geschiedenis (en de
@@ -18,8 +18,6 @@ import { closeManager, isManagerOpen } from './manager.js';
 // Q-34: de balk verdwijnt op het toetsenbord (html[data-keyboard]), niet op de focus: na terug (Android) is het toetsenbord
 // dicht maar staat de cursor nog in het invoerveld, en dan hoort de balk er weer te zijn. En het invoerveld krijgt een
 // eigen stap in de geschiedenis ({ compose }), zodat terug daarna naar de lijst gaat en niet de app uit.
-
-export const bottomBarOn = () => Array.isArray(CONFIG.testFeatures) && CONFIG.testFeatures.includes('bottombar');
 
 /**
  * Welke knop van de balk hoort bij wat er nu in beeld is. Puur, voor de tests.
@@ -156,7 +154,6 @@ function item(key, ico, label, act) {
 }
 
 export function initBottomBar() {
-  if (!bottomBarOn()) return;
   document.documentElement.dataset.bottombar = '';
   const badge = el('span', { class: 'bb-badge', 'aria-hidden': 'true' });
   const mgr = item('manager', 'bolt', t('bb.manager'), () => /** @type {HTMLButtonElement} */ ($('#mgr-fab')).click());

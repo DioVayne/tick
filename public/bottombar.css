@@ -1,6 +1,6 @@
-/* Testfeature "bottombar" (Q-31, public/bottombar.js): op de telefoon in de staande stand een balk onderin met Taken,
+/* De balk onderin (Q-31, sinds Q-36 voor iedereen; public/bottombar.js): op de telefoon in de staande stand een balk onderin met Taken,
    Agenda, een + in het midden, Opruimen (Tickmanager) en Meer (het uitschuifmenu). Alleen met html[data-bottombar], dat
-   bottombar.js zet als de testfeature aanstaat. Zolang de balk er is, vallen de ronde + en de oranje knop weg, en ☰
+   bottombar.js zet zodra de balk er is. Zolang de balk er is, vallen de ronde + en de oranje knop weg, en ☰
    bovenin (die zit nu onder Meer). Weg zolang het toetsenbord open is (html[data-keyboard], zie bottombar.js), met een
    taak of de kaart open, in de rijmodus en tijdens een Tickmanager-ronde. Toast, de ongedaan-maken-rij en de balk van de
    Android-app schuiven erboven. */

@@ -20,7 +20,7 @@ import { startDriveMode } from './driveview.js';
 import { startVerifyBar } from './verifybar.js';
 import { startDemoBar } from './demobar.js';
 import { onAgenda, startAgenda } from './agenda.js';
-import { initBottomBar } from './bottombar.js'; // testfeature bottombar
+import { initBottomBar } from './bottombar.js';
 
 on('change', () => { render(); refreshCalendar(); updateBadge(); });
 // Gekoppelde agenda's: ophalen bij het openen (en na een kwartier weg), en de kalender toont de afspraken.
@@ -160,7 +160,7 @@ startVerifyBar();
 startDemoBar();
 startPushNudge();
 startDriveMode();
-initBottomBar(); // testfeature bottombar: doet niets zonder de schakelaar
+initBottomBar(); // de balk onderin; alleen zichtbaar op de telefoon, staand (bottombar.css)
 if (params.has('add')) $('#add-title').focus();
 // Gedeeld vanuit een andere app (share_target in manifest.webmanifest): de invoerkaart ingevuld, opslaan doe je zelf.
 const shared = fromShare(params);

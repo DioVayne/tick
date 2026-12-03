@@ -3,21 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { call, callWith, createUser } from './helpers';
 import { testFeature } from '../src/features';
 
-// Testfeature "bottombar" (Q-31): de balk onderin op de telefoon. Alleen in de PWA; deze tests bewaken de bedrading:
-// de schakelaar, de bestanden in de shell en dat de knoppen van de balk naar knoppen wijzen die er echt zijn.
-describe('testfeature bottombar', () => {
-  it('staat alleen aan met zijn naam, en /config.js geeft het door', async () => {
-    expect(testFeature({ TEST_FEATURES: '' }, 'bottombar')).toBe(false);
-    expect(testFeature({ TEST_FEATURES: 'condall, BottomBar' }, 'bottombar')).toBe(true);
+// De balk onderin op de telefoon (Q-31, sinds Q-36 een gewone functie). Alleen in de PWA; deze tests bewaken de bedrading:
+// geen schakelaar meer, de bestanden in de shell en dat de knoppen van de balk naar knoppen wijzen die er echt zijn.
+describe('balk onderin (bottombar)', () => {
+  it('is geen testfeature meer: de naam zet niets aan en de module kijkt niet naar een schakelaar', async () => {
+    expect(testFeature({ TEST_FEATURES: 'bottombar' }, 'bottombar')).toBe(false);
     const u = await createUser();
     const cfg = await (await callWith({ ...env, TEST_FEATURES: 'bottombar' }, '/config.js', { cookie: u.cookie })).text();
-    expect(cfg).toContain('"testFeatures":["bottombar"]');
-  });
-
-  it('de module kijkt naar de schakelaar en zet alleen dan iets aan', async () => {
+    expect(cfg).toContain('"testFeatures":[]');
     const js = await (await call('/bottombar.js')).text();
-    expect(js).toContain("CONFIG.testFeatures.includes('bottombar')");
-    expect(js).toMatch(/if \(!bottomBarOn\(\)\) return;/);
+    expect(js).not.toContain('testFeatures');
+    expect(js).toMatch(/export function initBottomBar\(\) \{\r?\n\s+document\.documentElement\.dataset\.bottombar = '';/);
+    const app = await (await call('/app.js')).text();
+    expect(app).toMatch(/^initBottomBar\(\);/m);
   });
 
   it('elke knop van de balk wijst naar een knop die in index.html staat', async () => {
