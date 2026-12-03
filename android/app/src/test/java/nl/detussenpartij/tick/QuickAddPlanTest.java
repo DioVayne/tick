@@ -232,7 +232,10 @@ public class QuickAddPlanTest {
         assertEquals("AH", t.getJSONObject("location").getString("name"));
         assertTrue(t.getBoolean("local"));
         // Zonder ritme geen occurrence bij afvinken (de server kent de eerste keer).
-        assertEquals("{\"action\":\"android-1\"}", TickBody.done(t, 1));
+        JSONObject done = new JSONObject(TickBody.done(t, 1));
+        assertFalse(done.has("occurrence"));
+        assertEquals("android-1", done.getString("action"));
+        assertEquals("1970-01-01T00:00:00.001Z", done.getString("at")); // moment van de tik (Q-27)
     }
 
     @Test
