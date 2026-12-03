@@ -16,6 +16,11 @@ describe('testfeatures (TEST_FEATURES)', () => {
     expect(await (await callWith({ ...env, TEST_FEATURES: 'freetime' }, '/config.js', { cookie: u.cookie })).text()).toContain('"testFeatures":[]');
   });
 
+  it('bottombar staat alleen aan met zijn naam (alleen de PWA, zie bottombar.test.ts)', () => {
+    expect(testFeature({ TEST_FEATURES: 'bottombar' }, 'bottombar')).toBe(true);
+    expect(testFeature({ TEST_FEATURES: 'placecheck' }, 'bottombar')).toBe(false);
+  });
+
   it('placecheck staat alleen aan met zijn naam', async () => {
     expect(testFeature({ TEST_FEATURES: 'PlaceCheck' }, 'placecheck')).toBe(true);
     const u = await createUser();
