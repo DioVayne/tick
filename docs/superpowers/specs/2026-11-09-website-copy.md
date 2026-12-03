@@ -332,7 +332,7 @@ Thema, kleurthema en tekstgrootte gelden per apparaat. Zo kan je telefoon donker
 - **Lees meer:**
 Zet de Tick-widget op het beginscherm van je Android-telefoon. Je kiest wat hij laat zien: alle taken, *Vandaag en te laat*, of één lijst. Tekstgrootte en regelafstand stel je zelf in, en je maakt hem zo groot als je wilt.
 
-Vink taken direct op de widget af. Je hebt drie seconden om het ongedaan te maken. Tik op een taak om hem te openen, of op de kop om de app te openen op die lijst. Elke regel laat zien wat erbij hoort: herinnering, lijst, plek, herhalen, delen en open subtaken.
+Vink taken direct op de widget af. Je hebt zes seconden om het ongedaan te maken. Tik op een taak om hem te openen, of op de kop om de app te openen op die lijst. Elke regel laat zien wat erbij hoort: herinnering, lijst, plek, herhalen, delen en open subtaken.
 
 Met **➕** op de widget, de snelkoppeling *Nieuwe taak* op het app-icoon, of *Delen* vanuit een andere app, opent een paneel onderaan. Typ de titel en kies eventueel een lijst, een herinnering, een plek of herhalen. Zet *nog een toevoegen* aan om meerdere taken achter elkaar te typen.
 
@@ -971,7 +971,7 @@ Theme, colour theme and text size are per device. So your phone can be dark and 
 - **Read more:**
 Put the Tick widget on your Android home screen. You choose what it shows: all tasks, *Today and overdue*, or one list. You set the text size and line spacing, and make it as big as you like.
 
-Tick tasks off right on the widget. You get three seconds to undo. Tap a task to open it, or the header to open the app on that list. Each row shows what belongs with it: reminder, list, place, repeat, sharing and open subtasks.
+Tick tasks off right on the widget. You get six seconds to undo. Tap a task to open it, or the header to open the app on that list. Each row shows what belongs with it: reminder, list, place, repeat, sharing and open subtasks.
 
 With **➕** on the widget, the *New task* shortcut on the app icon, or *Share* from another app, a panel opens at the bottom. Type the title and pick a list, a reminder, a place or a repeat if you like. Turn on *Add another one after this* to type several tasks in a row.
 
