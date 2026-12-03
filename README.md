@@ -45,7 +45,7 @@ Your partner, friends or family each get their own account on your Tick. **Share
 
 Every list has them: tasks that sank to the bottom months ago. The **Tickmanager** brings them back one at a time, oldest first, and you decide in one tap: **schedule** it, **move it to the top**, **leave it** or **delete** it.
 
-An orange button shows how many are waiting. Pinned, repeating and planned tasks stay out of it, and you choose which lists take part. More in [Tickmanager](docs/tickmanager.md).
+A button shows how many are waiting (**Tidy up** at the bottom of your phone). Pinned, repeating and planned tasks stay out of it, and you choose which lists take part. More in [Tickmanager](docs/tickmanager.md).
 
 ## Also in the box
 

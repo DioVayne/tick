@@ -21,10 +21,11 @@ The oldest task comes first.
 
 ## Where you find it
 A number shows how many old tasks there are; at 0 there is no number.
-- **Phone or narrow window:** an orange lightning button at the bottom left, opposite the **+**. It hides while a task is open, on the map, while you type a new task or search, and on the Tickmanager page itself. The same item is also in the drawer (☰).
+- **Phone held upright:** **Tidy up** in the bar at the bottom, with the number on it. The bar steps aside while a task is open, on the map and while you type. The same item is also under **More**.
+- **Tablet or phone on its side:** an orange lightning button at the bottom left, opposite the **+**. It hides while a task is open, on the map, while you type a new task or search, and on the Tickmanager page itself. The same item is also in the drawer (☰).
 - **Wide screen:** an orange **Tickmanager** item in the sidebar under Inbox, always there, also while a task is open. When no task is selected, the empty panel on the right shows a card with a short explanation, the number of old tasks and the button **Start tidying up**. With nothing old it says that you are all caught up.
 
-Tap the button or the item to open the Tickmanager page.
+Tap it to open the Tickmanager page.
 
 ## The page
 - **N tasks have not been looked at in a while** and the button **Start tidying up**. With nothing old: *All caught up*.
@@ -49,7 +50,7 @@ Except for Delete (which the task leaves for the trash) and a cancelled Schedule
 Whether a task was looked at belongs to the task, not to you: when someone in a shared list marks a task as looked at, it counts for everyone in that list. Which lists you skip is your own.
 
 ## Turning it off
-**Settings → Display → Show Tickmanager** (on by default, for you on all your devices). Off removes the orange button, the sidebar item and the card; the address of the page then opens your normal list. The terms and skipped lists are kept for when you turn it back on. There is also a line about it on the **ⓘ Help** page.
+**Settings → Display → Show Tickmanager** (on by default, for you on all your devices). Off removes Tidy up from the bar at the bottom, the orange button, the sidebar item and the card; the address of the page then opens your normal list. The terms and skipped lists are kept for when you turn it back on. There is also a line about it on the **ⓘ Help** page.
 
 ## Offline
 The number and the round come from the tasks already on your device, and your choices are sent when you are back online. Changing the terms, the skipped lists and the Show Tickmanager switch need a connection.

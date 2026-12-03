@@ -1,7 +1,17 @@
 # Tasks and lists
 
+## Getting around on a phone
+On a phone held upright, a bar at the bottom of the screen takes you everywhere, within reach of your thumb:
+- **Tasks**: back to your list (from Calendar, Settings, Completed or Trash); tapped on the list itself, it scrolls to the top.
+- **Calendar**: your tasks by date, see [Reminders](reminders.md#the-calendar).
+- **+** in the middle: a new task. It opens the field at the top of the list, also from another page.
+- **Tidy up**: the [Tickmanager](tickmanager.md), with the number of old tasks. Not there when you turned the Tickmanager off.
+- **More**: your lists, Completed, Trash, Settings and Help (the drawer that ☰ opens on a tablet).
+
+The button of the page you are on is coloured. The bar steps aside while you type (the keyboard is open), while a task or the map is open, during a Tickmanager round and in driving mode. On a tablet, a phone on its side or a computer there is no bar: there you have ☰ (or the sidebar), a round **+** at the bottom right and the orange Tickmanager button at the bottom left.
+
 ## Adding a task
-Type in the field at the top of a list (or press **N**) and press Enter. A new task goes into the list you are looking at; in *All* it goes into the Inbox.
+Type in the field at the top of a list (or press **N**, or tap **+** in the bar at the bottom of your phone) and press Enter. A new task goes into the list you are looking at; in *All* it goes into the Inbox.
 
 When you tap the field, a row of small colored icons shows under it (reminder, repeat, place, list, share, more). Tap one to set that first and type the title after. As soon as you type (or pick something), the field opens into a card with a short line for each thing you can add straight away:
 - **Remind me…** opens with **Pick day and time** (the full date and time picker), with quick choices for today, tomorrow and next week below it. Days and times are those of the time zone set in [Settings](settings.md#language-and-time), even when your device is in another zone.

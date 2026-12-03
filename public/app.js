@@ -36,7 +36,7 @@ initComposer();
 on('change', refreshComposer);
 // Tickmanager: de pagina telt mee met elke wijziging (niet een lopende kaart, zie refreshManager).
 on('change', refreshManager);
-// De ronde +-knop (mobiel): naar het invoerveld bovenaan en daar typen. Focus meteen in de klik, anders geen toetsenbord op iOS.
+// De ronde +-knop (smal scherm; op de telefoon staand zit hij in de balk onderin, zie bottombar.js): naar het invoerveld bovenaan en daar typen. Focus meteen in de klik, anders geen toetsenbord op iOS.
 $('#fab').addEventListener('click', () => {
   $('#add-title').focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -77,7 +77,7 @@ $('#btn-help').addEventListener('click', () => {
   hideManager();
   openHelp({ push });
 });
-// Tickmanager: de oranje knop (mobiel), het item onder Inbox in de zijbalk en Opruimen starten in het lege paneel.
+// Tickmanager: de oranje knop (smal scherm; op de telefoon staand Opruimen in de balk onderin), het item onder Inbox in de zijbalk en Opruimen starten in het lege paneel.
 // openManager verbergt de andere pagina's niet zelf (zoals help.js), dus dat eerst.
 function showManager(start = false) {
   const push = pageStep('manager');

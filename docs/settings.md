@@ -1,6 +1,6 @@
 # Settings
 
-Everything is under **⚙ Settings** in the sidebar. Your name at the top of the sidebar is a shortcut to **Account**: tap it and Settings opens with that part already open. Some settings belong to **this device** only, some to **you** (all your devices), and a few to the **whole Tick** (administrator only). Offline, the settings page opens but shows the last known values for what can only change online.
+Everything is under **⚙ Settings** in the sidebar (on a phone: **More** in the bar at the bottom, then **⚙ Settings**). Your name at the top of the sidebar is a shortcut to **Account**: tap it and Settings opens with that part already open. Some settings belong to **this device** only, some to **you** (all your devices), and a few to the **whole Tick** (administrator only). Offline, the settings page opens but shows the last known values for what can only change online.
 
 ## What's new
 At the top of Settings: what changed in Tick recently, per version (named after the day it went live), in a few short sentences, so you don't have to visit the website. While there is something you haven't seen yet, a dot shows next to **Settings** in the sidebar (on a phone: on the menu button) and next to **What's new**. Opening it removes the dot on all your devices. A new account starts without a dot: only versions after you signed up count as new.
@@ -12,7 +12,7 @@ At the top of Settings: what changed in Tick recently, per version (named after 
 - **Text size** and **space between tasks.** An example task changes along.
 - **Background photo** (when attachments are set up): one photo for all your devices; another device picks it up after you open Settings there.
 - **Driving mode** (you, on all your devices): on by default. See [Driving mode](driving-mode.md).
-- **Show Tickmanager** (you, on all your devices): on by default. Off hides the orange button, the sidebar item and the card next to your list. See [Tickmanager](tickmanager.md).
+- **Show Tickmanager** (you, on all your devices): on by default. Off hides Tidy up in the bar at the bottom of your phone, the orange button, the sidebar item and the card next to your list. See [Tickmanager](tickmanager.md).
 
 ## Places
 Your favorite places: add, edit, delete. See [Places](places.md#favorite-places).

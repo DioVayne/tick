@@ -4,8 +4,8 @@ How to use Tick, one page per topic. Installing Tick is in [SETUP.md](../SETUP.m
 
 | Page | What it covers |
 |---|---|
-| [Tasks and lists](tasks-and-lists.md) | Adding tasks, a date in your text, sharing a web page to Tick, subtasks, lists, pinning, dragging and swiping, search, notes, attachments, the trash |
-| [Tickmanager](tickmanager.md) | The round along old tasks: what counts as old, the orange button, the four choices, skipping lists, the settings |
+| [Tasks and lists](tasks-and-lists.md) | The bar at the bottom of your phone, adding tasks, a date in your text, sharing a web page to Tick, subtasks, lists, pinning, dragging and swiping, search, notes, attachments, the trash |
+| [Tickmanager](tickmanager.md) | The round along old tasks: what counts as old, where to find it, the four choices, skipping lists, the settings |
 | [Reminders](reminders.md) | Reminders by time, repeating, the overdue nudge, the calendar, notifications on each device |
 | [Linking your calendar](calendar.md) | Linking Google, Outlook or iCloud with a secret iCal address, free moments in the reminder menu and the Tickmanager, Pick in your calendar (your days side by side, tap a half hour), busy blocks in the calendar, a notification when a new appointment clashes with a task, Add to calendar |
 | [Places](places.md) | Reminders on arrival or on leaving, more than one place per task, favorite places, the radius, notifying again, on time on the road, the safety net and the log |
@@ -24,4 +24,4 @@ How to use Tick, one page per topic. Installing Tick is in [SETUP.md](../SETUP.m
 | [Home Assistant triggers](home-assistant.md) | A notification when something happens at home (someone comes home, sunset, a light): setting up the integration, picking a trigger on a task, sharing triggers with your household |
 | [Integrations](integrations.md) | Claude (MCP), the inbox API for automations, Home Assistant, the fallback webhook |
 
-The app itself has a short **ⓘ Help** page in the sidebar: one sentence per button, grouped into Basics, Organising, Time (including places, and that only the Android app notifies you there), Together (sharing a list and Take it) and Getting it back, the keyboard shortcuts (on a computer), and a link to this guide.
+The app itself has a short **ⓘ Help** page in the sidebar (on a phone under **More**): one sentence per button, grouped into Basics, Organising, Time (including places, and that only the Android app notifies you there), Together (sharing a list and Take it) and Getting it back, the keyboard shortcuts (on a computer), and a link to this guide.
