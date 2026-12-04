@@ -20,6 +20,9 @@ export const calendarOn = () => CONFIG.calendarFeeds === true;
 /** De afspraken die er nu zijn (null zonder agenda), zonder te laden. */
 export const busyNow = () => S.events;
 
+/** Heeft de server al eens geantwoord? Pas dan betekent busyNow() === null echt "geen agenda gekoppeld". */
+export const busyLoaded = () => S.at > 0;
+
 /** Afroepen als de afspraken veranderen (de kalender tekent dan opnieuw). @param {() => void} fn */
 export const onAgenda = (fn) => { S.listeners.add(fn); };
 

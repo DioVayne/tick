@@ -8,12 +8,27 @@ vi.mock('../public/detail.js', () => ({ selectTask() {} }));
 vi.mock('../public/render.js', () => ({ $() {}, el() {}, render() {} }));
 vi.mock('../public/sidebar.js', () => ({ closeDrawer() {} }));
 vi.mock('../public/store.js', () => ({ state: {} }));
-vi.mock('../public/agenda.js', () => ({ busyNow: () => null }));
+vi.mock('../public/agenda.js', () => ({ busyNow: () => null, busyLoaded: () => true, calendarOn: () => true }));
+vi.mock('../public/icons.js', () => ({ icon() {} }));
 let busyByDay: typeof import('../public/calendarview.js').busyByDay;
+let linkTipShown: typeof import('../public/calendarview.js').linkTipShown;
 beforeAll(async () => {
   vi.stubGlobal('document', { addEventListener() {} });
-  ({ busyByDay } = await import('../public/calendarview.js'));
+  ({ busyByDay, linkTipShown } = await import('../public/calendarview.js'));
   vi.unstubAllGlobals();
+});
+
+describe('kalender: tip "Koppel je agenda" (Q-39)', () => {
+  const base = { on: true, loaded: true, linked: false, dismissed: false };
+  it('staat er als de functie aan is, de server antwoordde en er nog geen agenda gekoppeld is', () => {
+    expect(linkTipShown(base)).toBe(true);
+  });
+  it('weg zodra er een agenda gekoppeld is, na ✕, zonder de functie, of zolang de server nog niet antwoordde', () => {
+    expect(linkTipShown({ ...base, linked: true })).toBe(false);
+    expect(linkTipShown({ ...base, dismissed: true })).toBe(false);
+    expect(linkTipShown({ ...base, on: false })).toBe(false);
+    expect(linkTipShown({ ...base, loaded: false })).toBe(false); // offline bij het openen: niet zeuren op een gok
+  });
 });
 
 const H = 3_600_000;

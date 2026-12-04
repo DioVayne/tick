@@ -7,11 +7,26 @@ Tick can read your online calendar (Google, Outlook, iCloud or any other calenda
 2. In Tick, open **Settings › Calendars**, paste the address, give it a name if you like (for example *Work* or *Home*) and tap **Link calendar**.
 3. Tick fetches it right away. Under the name you see how many appointments it found in the next 6 weeks and when it last updated, or why it could not fetch it.
 
+As long as you haven't linked a calendar, the 📅 **Calendar** (the *Calendar* tab in the bar at the bottom of your phone) shows a line at the top: **Link your calendar (Google, Outlook, iCloud)**. Tap it to go straight to *Settings › Calendars*, with the help on finding the address already open. Don't need it? Tap **✕** next to it and it stays away on that device; you can always link a calendar in *Settings › Calendars*. Once a calendar is linked, the line disappears by itself.
+
 You can link up to 10 calendars, for example your work and your private calendar. **Unlink** removes the calendar and everything Tick fetched from it.
 
 ### Where to find the address
-- **Google Calendar:** on a computer, open Settings (the gear), choose your calendar under *Settings for my calendars*, then *Integrate calendar* › **Secret address in iCal format**. (Not the public address: that one only works for a public calendar.)
-- **Outlook.com or Microsoft 365:** Settings › Calendar › *Shared calendars* › **Publish a calendar**. Choose the calendar and *Can view all details* (or *Can view when I'm busy* if you don't want Tick to see even the titles: it then only gets busy times), click **Publish** and copy the **ICS** link.
+*Settings › Calendars › Where do I find the address?* has the same help, per calendar, with the links below to tap.
+
+- **Google Calendar:** this doesn't work in the Google Calendar app; use a browser, preferably on a computer. Open the [Google Calendar settings](https://calendar.google.com/calendar/r/settings), choose your calendar under *Settings for my calendars*, then *Integrate calendar* › **Secret address in iCal format**. (Not the public address: that one only works for a public calendar.)
+- **Outlook (Outlook.com, Hotmail, Microsoft 365):** this does **not** work in the Outlook app, and on a phone the normal Outlook menus don't show it either. Open the page directly in your browser (Chrome or Safari) and sign in:
+  - personal account (Outlook.com, Hotmail, Live): <https://outlook.live.com/calendar/0/options/calendar/SharedCalendars>
+  - work or school account (Microsoft 365): <https://outlook.office.com/calendar/options/calendar/SharedCalendars>
+
+  Then:
+  1. Go to **Publish a calendar** (at the bottom).
+  2. Choose your calendar.
+  3. Choose **Can view all details** (or *Can view when I'm busy* if you don't want Tick to see even the titles: it then only gets busy times).
+  4. Tap **Publish**.
+  5. Copy the **ICS** link (not the HTML link) and paste it in Tick.
+
+  Does the link open the Outlook app instead of the browser? Use **Copy link** in Tick and paste it into the browser's address bar. With a work or school account, your administrator may have turned publishing off; then *Publish a calendar* is missing.
 - **iCloud:** in the Calendar app on your iPhone, tap ⓘ next to the calendar, turn on **Public Calendar** and tap *Share Link*. Note that this link is public rather than secret: anyone who has it can see the calendar.
 - **Other calendars:** look for "iCal", "ICS", "subscribe" or "publish". Addresses starting with `webcal://` work too.
 

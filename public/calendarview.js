@@ -6,9 +6,11 @@ import { chipDays, getTimeZone, zonedParts } from './repeat.js';
 import { $, el, render } from './render.js';
 import { closeDrawer } from './sidebar.js';
 import { state } from './store.js';
-import { busyNow } from './agenda.js';
+import { busyLoaded, busyNow, calendarOn } from './agenda.js';
+import { icon } from './icons.js';
 
 const MODE_KEY = 'tick.calMode';
+const TIP_KEY = 'tick.calLinkTipOff';
 const MAX_CHIPS = 3;
 const AGENDA_STEP = 30;
 
@@ -143,6 +145,30 @@ function agendaView() {
   return root;
 }
 
+// Tip "Koppel je agenda" (Q-39): bovenaan de kalender zolang er geen agenda gekoppeld is. Tikken opent Instellingen ›
+// Agenda's (app.js geeft door hoe, met dezelfde stap als de knop Instellingen); ✕ verbergt de tip op dit apparaat.
+let linkCalendar = () => {};
+/** @param {() => void} fn */
+export const onLinkCalendar = (fn) => { linkCalendar = fn; };
+
+/**
+ * Hoort de tip er te staan? Alleen als de functie aan is, de server al antwoordde (anders weten we het niet) en er
+ * geen agenda gekoppeld is, en niet als je hem wegtikte. Puur, voor de tests.
+ * @param {{ on: boolean, loaded: boolean, linked: boolean, dismissed: boolean }} s
+ */
+export const linkTipShown = (s) => s.on && s.loaded && !s.linked && !s.dismissed;
+
+function linkTip() {
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(TIP_KEY) === '1'; } catch { /* geen opslag */ }
+  if (!linkTipShown({ on: calendarOn(), loaded: busyLoaded(), linked: busyNow() !== null, dismissed })) return null;
+  return el('div', { class: 'cal-tip' },
+    el('button', { class: 'cal-tip-link', type: 'button', onclick: () => linkCalendar() },
+      icon('calendar'), el('span', {}, t('cal.link_tip')), el('span', { class: 'cal-tip-go', 'aria-hidden': 'true' }, '›')),
+    el('button', { class: 'cal-tip-close', type: 'button', 'aria-label': t('cal.link_tip_hide'), title: t('cal.link_tip_hide'),
+      onclick: () => { try { localStorage.setItem(TIP_KEY, '1'); } catch { /* geen opslag */ } paint(); } }, '✕'));
+}
+
 function paint() {
   if (!S.root) return;
   const month = S.mode === 'month';
@@ -154,6 +180,7 @@ function paint() {
       el('button', { class: 'cal-nav cal-today', type: 'button', onclick: () => { goToday(); paint(); } }, t('cal.today')),
       el('h2', { class: 'cal-heading', 'aria-live': 'polite' }, month ? monthTitle() : dayText(S.from)),
       el('div', { class: 'cal-modes', role: 'group' }, mode('month', t('cal.month')), mode('agenda', t('cal.agenda')))),
+    linkTip() ?? '',
     month ? monthView() : agendaView());
 }
 

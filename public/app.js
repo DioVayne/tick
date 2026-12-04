@@ -6,7 +6,7 @@ import { openListMenu } from './listmenu.js';
 import { initComposer, prefillComposer, refreshComposer } from './composer.js';
 import { clearShareParams, fromShare } from './sharein.js';
 import { $, el, render, status, toast } from './render.js';
-import { closeCalendar, hideCalendar, isCalendarOpen, openCalendar, refreshCalendar } from './calendarview.js';
+import { closeCalendar, hideCalendar, isCalendarOpen, onLinkCalendar, openCalendar, refreshCalendar } from './calendarview.js';
 import { closeSettings, hideSettings, isSettingsOpen, openSettings, paintMe } from './settingsview.js';
 import { closeHelp, hideHelp, isHelpOpen, openHelp } from './help.js';
 import { closeManager, hideManager, isManagerOpen, openManager, refreshManager } from './manager.js';
@@ -59,6 +59,8 @@ $('#btn-settings').addEventListener('click', () => { const push = pageStep('sett
 // Je naam bovenaan de zijbalk: opent Instellingen met het blok Account open.
 paintMe(CONFIG.userName);
 $('#btn-account').addEventListener('click', () => { const push = pageStep('settings'); hideCalendar(); hideHelp(); hideManager(); openSettings({ push, section: 'account' }); });
+// De tip "Koppel je agenda" in de kalender: Instellingen met het blok Agenda's open.
+onLinkCalendar(() => { const push = pageStep('settings'); hideCalendar(); hideHelp(); hideManager(); openSettings({ push, section: 'calendar' }); });
 // Kalender: maandraster en agenda van taken met een datum.
 $('#btn-calendar').addEventListener('click', () => {
   if (isCalendarOpen()) { closeDrawer(); return; }

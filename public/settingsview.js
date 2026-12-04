@@ -523,8 +523,43 @@ async function paintCalendar() {
       [f.name ? f.host : null, feedStatus(f)].filter(Boolean).join(' · '))) : note(t('set.cal_none')),
     el('div', { class: 'set-cal-form' }, url, name, add),
     note(t('set.cal_secret_note')),
-    el('details', { class: 'set-cal-help' }, el('summary', {}, t('set.cal_help')),
-      el('p', {}, t('set.cal_google')), el('p', {}, t('set.cal_outlook')), el('p', {}, t('set.cal_icloud'))));
+    calHelp(!feeds.length));
+}
+
+// Q-39: de hulp per aanbieder. Outlook geeft het ICS-adres alleen in de browser, niet in de app; deze directe links
+// openen "Gedeelde agenda's" ook op een telefoon (de gewone menu's van mobiel Outlook tonen dat blok niet).
+const OUTLOOK_LINKS = [
+  ['set.cal_outlook_personal', 'https://outlook.live.com/calendar/0/options/calendar/SharedCalendars'],
+  ['set.cal_outlook_work', 'https://outlook.office.com/calendar/options/calendar/SharedCalendars'],
+];
+const GOOGLE_SETTINGS = 'https://calendar.google.com/calendar/r/settings';
+
+/** Een link die in de browser opengaat, met Kopieer ernaast (opent hij toch een app, dan plak je hem in de browser). */
+function outLink(label, href) {
+  const a = el('a', { href, target: '_blank', rel: 'noopener' }, label);
+  return el('li', { class: 'set-cal-link' }, a,
+    el('button', { type: 'button', class: 'set-btn ghost', onclick: () => copy(href, a) }, t('set.cal_copy_link')));
+}
+
+/** Een aanbieder: een uitklapbaar blokje in de hulp. */
+const provider = (title, ...body) => el('details', { class: 'set-cal-prov' }, el('summary', {}, title), ...body.flat().filter(Boolean));
+const steps = (...keys) => el('ol', { class: 'set-cal-steps' }, ...keys.map((k) => el('li', {}, t(k))));
+
+/** "Waar vind ik het adres?": open als er nog geen agenda gekoppeld is (zo kom je er ook vanaf de tip in de kalender). */
+function calHelp(open) {
+  return el('details', { class: 'set-cal-help', open },
+    el('summary', {}, t('set.cal_help')),
+    provider(t('set.cal_google_title'),
+      el('p', {}, t('set.cal_google')),
+      el('ul', { class: 'set-cal-links' }, outLink(t('set.cal_google_open'), GOOGLE_SETTINGS))),
+    provider(t('set.cal_outlook_title'),
+      el('p', { class: 'set-cal-warn' }, t('set.cal_outlook_browser')),
+      el('ul', { class: 'set-cal-links' }, ...OUTLOOK_LINKS.map(([key, href]) => outLink(t(key), href))),
+      steps('set.cal_outlook_s1', 'set.cal_outlook_s2', 'set.cal_outlook_s3', 'set.cal_outlook_s4', 'set.cal_outlook_s5'),
+      el('p', {}, t('set.cal_outlook_busy')),
+      el('p', {}, t('set.cal_outlook_admin'))),
+    provider(t('set.cal_icloud_title'), el('p', {}, t('set.cal_icloud'))),
+    provider(t('set.cal_other_title'), el('p', {}, t('set.cal_other'))));
 }
 
 // ---------- 🌍 Tijd (de taalkeuze staat bij Weergave) ----------
