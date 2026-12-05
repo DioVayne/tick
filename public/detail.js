@@ -254,7 +254,7 @@ export function closeTask() {
   else selectTask(null);
 }
 
-const listTitle = () => (state.showDone ? tr('ui.completed') : state.list ?? tr('ui.all'));
+const listTitle = () => (state.showToday ? tr('today.title') : state.showDone ? tr('ui.completed') : state.list ?? tr('ui.all'));
 
 // ---------- weergave ----------
 

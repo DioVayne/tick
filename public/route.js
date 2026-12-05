@@ -2,21 +2,22 @@
 // app.js leest het adres bij het starten en bij een bladwijzer, render.js schrijft het na elke render.
 
 /**
- * @typedef {{ page: 'all' | 'inbox' | 'done' | 'trash' | 'calendar' | 'settings' | 'accounts' | 'help' | 'manager' }
+ * @typedef {{ page: 'all' | 'inbox' | 'today' | 'done' | 'trash' | 'calendar' | 'settings' | 'accounts' | 'help' | 'manager' }
  *   | { page: 'list', id: string } | { page: 'task', id: string }} Route
  */
 
-const PAGES = ['all', 'inbox', 'done', 'trash', 'calendar', 'settings', 'accounts', 'help', 'manager'];
+const PAGES = ['all', 'inbox', 'today', 'done', 'trash', 'calendar', 'settings', 'accounts', 'help', 'manager'];
 
 /**
  * Het adres voor wat er in beeld is. Een pagina gaat voor een taak, een taak voor de lijst eronder. Een lijst zonder
  * id (net aangemaakt, nog niet terug van de server) heeft nog geen adres: dan ''.
- * @param {{ page: string | null, task: string | null, showDone: boolean, showTrash: boolean, list: string | null, listId?: string }} v
+ * @param {{ page: string | null, task: string | null, showDone: boolean, showTrash: boolean, showToday?: boolean, list: string | null, listId?: string }} v
  */
 export function toHash(v) {
   if (v.page === 'settings' || v.page === 'accounts' || v.page === 'help' || v.page === 'manager') return '#/' + v.page;
   if (v.task) return '#/task/' + encodeURIComponent(v.task);
   if (v.page === 'calendar') return '#/calendar';
+  if (v.showToday) return '#/today';
   if (v.showTrash) return '#/trash';
   if (v.showDone) return '#/done';
   if (v.list === null) return '#/all';

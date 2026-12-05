@@ -9,7 +9,7 @@ import { state } from './store.js';
 
 /** Per groep de onderwerpen met hun icoon; --c (zie style.css) geeft een paar iconen de kleur die ze in de app hebben. */
 const GROUPS = [
-  ['basic', [['bar', 'plus'], ['menu', 'menu'], ['search', 'search'], ['check', 'checkbox'], ['list', 'folder']]],
+  ['basic', [['bar', 'plus'], ['menu', 'menu'], ['today', 'sun'], ['search', 'search'], ['check', 'checkbox'], ['list', 'folder']]],
   ['order', [['drag', 'move'], ['swipe', 'swipe'], ['manager', 'bolt']]],
   ['time', [['remind', 'bell'], ['quickdate', 'calendar'], ['repeat', 'repeat'], ['place', 'place']]],
   ['together', [['sharelist', 'users'], ['take', 'user']]],

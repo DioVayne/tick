@@ -11,6 +11,8 @@ describe('adres (route.js)', () => {
     expect(toHash({ ...view, list: 'Werk' })).toBe(''); // nog geen id
     expect(toHash({ ...view, showDone: true, list: 'Werk', listId: 'ab12' })).toBe('#/done');
     expect(toHash({ ...view, showTrash: true })).toBe('#/trash');
+    expect(toHash({ ...view, showToday: true, list: 'Werk', listId: 'ab12' })).toBe('#/today'); // Q-41: de lijst eronder blijft
+    expect(toHash({ ...view, showToday: true, task: 'x' })).toBe('#/task/x');
     expect(toHash({ ...view, task: 't 1', list: 'Werk', listId: 'ab12' })).toBe('#/task/t%201');
     expect(toHash({ ...view, page: 'calendar' })).toBe('#/calendar');
     expect(toHash({ ...view, page: 'calendar', task: 'x' })).toBe('#/task/x');
@@ -20,7 +22,7 @@ describe('adres (route.js)', () => {
     expect(toHash({ ...view, page: 'manager', task: 'x' })).toBe('#/manager');
   });
   it('parseHash leest terug wat toHash schrijft', () => {
-    for (const hash of ['#/all', '#/inbox', '#/done', '#/trash', '#/calendar', '#/settings', '#/accounts', '#/help', '#/manager'])
+    for (const hash of ['#/all', '#/inbox', '#/today', '#/done', '#/trash', '#/calendar', '#/settings', '#/accounts', '#/help', '#/manager'])
       expect(parseHash(hash)).toEqual({ page: hash.slice(2) });
     expect(parseHash('#/list/ab12')).toEqual({ page: 'list', id: 'ab12' });
     expect(parseHash('#/task/t%201')).toEqual({ page: 'task', id: 't 1' });

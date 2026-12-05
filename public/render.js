@@ -12,7 +12,8 @@ import { renderTrash, shareLabel, shareNames } from './trash.js';
 import { renderInvites } from './share.js';
 import { claimControl, doneBlock } from './sharedlist.js';
 import { deleteWithUndo, enableSwipe, swipedAway } from './swipe.js';
-import { dueStrip } from './duestrip.js';
+import { dueTasks } from './badge.js';
+import { todaySections } from './today.js';
 import { fromWallInput, getTimeZone, toWallInput, zonedFormat } from './repeat.js';
 
 export const $ = (s) => document.querySelector(s);
@@ -79,6 +80,17 @@ export const fmt = (iso) => {
   }
   return /** @type {Intl.DateTimeFormat} */ (fmtCache.f).format(new Date(iso));
 };
+// Alleen de tijd (Vandaag: de dag staat er al boven) en de hele datum (bovenaan Vandaag).
+let timeCache = { key: '', f: /** @type {Intl.DateTimeFormat | null} */ (null), day: /** @type {Intl.DateTimeFormat | null} */ (null) };
+const fmts = () => {
+  const key = `${dateLocale()}|${getTimeZone()}`;
+  if (timeCache.key !== key) {
+    timeCache = { key, f: zonedFormat(dateLocale(), { hour: '2-digit', minute: '2-digit' }), day: zonedFormat(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' }) };
+  }
+  return /** @type {{ f: Intl.DateTimeFormat, day: Intl.DateTimeFormat }} */ (timeCache);
+};
+const fmtTime = (iso) => fmts().f.format(new Date(iso));
+const fmtDay = (ms) => fmts().day.format(new Date(ms));
 
 // ---------- zoeken ----------
 const norm = (s) => s.toLowerCase();
@@ -207,7 +219,7 @@ function taskItem(t, children) {
   const locked = claimedByOther(t);
   const lockedBy = locked ? (t.claimed_by ?? taskById(t.parent_id)?.claimed_by) : null;
   const row = el('div', { class: 'row' },
-    done || state.query.trim() ? null : el('span', { class: 'grip', 'aria-hidden': 'true', title: tr('render.drag'), 'aria-label': tr('render.drag') }, '⋮⋮'),
+    done || state.query.trim() || state.showToday ? null : el('span', { class: 'grip', 'aria-hidden': 'true', title: tr('render.drag'), 'aria-label': tr('render.drag') }, '⋮⋮'),
     el('button', {
       class: 'check', role: 'checkbox', 'aria-checked': String(done), disabled: locked,
       'aria-label': lockedBy ? tr('slist.claimed_by', { name: lockedBy.name })
@@ -215,11 +227,13 @@ function taskItem(t, children) {
       title: lockedBy ? tr('slist.claimed_by', { name: lockedBy.name }) : false,
       onclick: (e) => { if (!done) confetti(e.currentTarget, isCouple(t.share ?? state.open.find((p) => p.id === t.parent_id)?.share)); checkOff(t); },
     }),
+    // Q-41: in de takenlijst een sterretje bij een taak die vandaag af moet (die staat ook in Vandaag; nooit twee keer op één scherm).
+    !done && !state.showToday && !state.showDone && dueInfo().ids.has(t.id) ? starMark() : null,
     selected && !done && wide.matches ? titleField(t)
       : el('button', { class: 'title', 'aria-current': selected ? 'true' : false, onclick: (e) => openTask(e, t.id) }, ...highlight(t.title)),
     done ? null : subCount(t),
     // Waar taken uit meer lijsten samen staan (Alle, Afgerond): de lijst als pilletje in zijn kleur. Subtaken volgen hun hoofdtaak.
-    !t.parent_id && (!state.list || state.showDone) ? listPill(t.list, pillNames ??= listNames()) : null,
+    !t.parent_id && (!state.list || state.showDone || state.showToday) ? listPill(t.list, pillNames ??= listNames()) : null,
     // Rechts in de rij; een klik maakt de taak los.
     t.pinned && !t.parent_id && !done
       ? el('button', { class: 'pinned', type: 'button', title: tr('render.pinned'), 'aria-label': tr('render.pinned'), onclick: () => update(t.id, { pinned: false }) }, icon('pin', 'sm'))
@@ -244,8 +258,13 @@ function taskItem(t, children) {
   if (t.shared_list && sharedOf(t.list) && !t.parent_id && !done) meta.push(claimControl(t));
   // Een doorgeschoven herhaling (net afgevinkt, nog open) toont meteen de volgende keer; de rij houdt zo ook zijn hoogte.
   if (t.remind_at && (!done || !t.done)) {
-    const past = new Date(t.remind_at) < new Date();
-    meta.push(el('span', { class: 'bell' + (past ? ' past' : '') }, icon('bell', 'sm'), fmt(t.remind_at), t.repeat ? icon('repeat', 'sm') : null));
+    const at = Date.parse(t.remind_at);
+    const past = at < Date.now();
+    // Vóór vandaag: te laat (rood). In Vandaag staat dat al in het kopje, en bij een taak van vandaag alleen de tijd.
+    const late = !done && !t.parent_id && at < dueInfo().start;
+    const when = state.showToday && !late && at >= dueInfo().start ? fmtTime(t.remind_at) : fmt(t.remind_at);
+    meta.push(el('span', { class: 'bell' + (past ? ' past' : '') + (late ? ' late' : '') }, icon('bell', 'sm'), when,
+      late && !state.showToday ? ` · ${tr('today.late_short')}` : null, t.repeat ? icon('repeat', 'sm') : null));
   }
   if (t.location && !t.location_notified && !done) meta.push(el('span', { class: 'loc' }, icon('place', 'sm'),
     t.location.more?.length ? tr('places.and_more', { name: t.location.name, n: String(t.location.more.length) }) : t.location.name));
@@ -278,6 +297,21 @@ function taskItem(t, children) {
 
 // De lijstnamen voor de kleuren: één keer per render, niet per taak.
 let pillNames = null;
+// De taken voor vandaag (sterretje) en het begin van vandaag (te laat): ook één keer per render.
+let dueNow = /** @type {{ ids: Set<string>, start: number } | null} */ (null);
+const dueInfo = () => {
+  if (!dueNow) {
+    const { tasks, today } = dueTasks(state.open, Date.now());
+    dueNow = { ids: new Set(tasks.map((x) => x.id)), start: today };
+  }
+  return dueNow;
+};
+
+/** Het sterretje voor een taak die vandaag af moet. */
+function starMark() {
+  const label = tr('today.star');
+  return el('span', { class: 'star', role: 'img', 'aria-label': label, title: label }, icon('star', 'sm'));
+}
 
 /** De taken zonder parent in de lijst zelf: een subtaak zonder haar parent staat los. */
 function topTasks(tasks) {
@@ -351,10 +385,10 @@ function renderNow() {
   const focus = !typing && a instanceof HTMLElement && root.contains(a) ? focusKey(root, a) : null;
   // Dezelfde weergave als de vorige keer en in beeld (verborgen, zoals achter de instellingen, staat alles op 0): wat
   // verschuift, glijdt (zie glide).
-  const view = JSON.stringify([state.list, state.showDone, state.showTrash, state.query]);
+  const view = JSON.stringify([state.list, state.showDone, state.showTrash, state.showToday, state.query]);
   const before = view === lastView && root.checkVisibility() ? rowTops(root) : null;
   rebuilding = true;
-  try { renderList(root); } finally { rebuilding = false; pillNames = null; }
+  try { renderList(root); } finally { rebuilding = false; pillNames = null; dueNow = null; }
   alignBranches(root);
   const shown = root.checkVisibility();
   const after = shown ? rowTops(root) : new Map(); // nieuwe rijen: nog zonder animatie
@@ -430,7 +464,7 @@ function writeHash() {
   const on = (c) => document.body.classList.contains(c);
   const page = on('accounts-open') ? 'accounts' : on('settings-open') ? 'settings' : on('help-open') ? 'help' : on('calendar-open') ? 'calendar' : on('manager-open') ? 'manager' : null;
   const listId = state.list ? lists().find((l) => l.name === state.list)?.id : undefined;
-  const hash = toHash({ page, task: state.selected, showDone: state.showDone, showTrash: state.showTrash, list: state.list, listId });
+  const hash = toHash({ page, task: state.selected, showDone: state.showDone, showTrash: state.showTrash, showToday: state.showToday, list: state.list, listId });
   if (hash === location.hash && history.state?.hash === hash) return;
   history.replaceState({ ...history.state, hash }, '', hash || location.pathname + location.search);
 }
@@ -439,6 +473,7 @@ function renderList(root) {
   root.replaceChildren();
   if (state.showTrash) { renderTrash(root); return; }
   if (!state.showDone) renderInvites(root);
+  if (state.showToday) { renderToday(root); return; }
   // Afgerond toont alle lijsten; de zijbalk markeert dan alleen "Afgerond".
   let visible = state.showDone ? state.done : openTasks().filter((t) => !state.list || t.list === state.list);
   const q = norm(state.query.trim());
@@ -447,9 +482,6 @@ function renderList(root) {
     const hit = new Set(visible.filter((t) => matches(t, q)).flatMap((t) => (t.parent_id ? [t.id, t.parent_id] : [t.id])));
     visible = visible.filter((t) => hit.has(t.id));
   }
-  // Bovenaan: de taken achter de teller op het icoon, uit alle lijsten (niet in Afgerond of bij zoeken).
-  const due = state.showDone || q ? null : dueStrip();
-  if (due) root.append(due);
   const ids = new Set(visible.map((t) => t.id));
   // Zoeken buiten Afgerond: daaronder de afgeronde treffers van de server (alleen als ze bij deze zoekterm horen;
   // offline of mislukt: geen). Wat al bij de open taken staat, zoals een net afgevinkte taak, niet nog eens.
@@ -472,6 +504,28 @@ function renderList(root) {
   // Na enableSorting: het bakje en het blok sorteren niet mee.
   if (tray.length || hidden) root.append(trayList(tray, hidden));
   if (block) root.append(block);
+}
+
+/**
+ * Het scherm Vandaag (Q-41, today.js): de datum, dan Te laat en Vandaag, uit alle lijsten, vroegste eerst. Zoeken zoekt
+ * alleen hierin. Geen slepen: de volgorde is die van de tijd. Afgevinkt zakt naar het bakje, net als in de lijst.
+ */
+function renderToday(root) {
+  const q = norm(state.query.trim());
+  const { late, today } = todaySections(openTasks(), state.justDone, Date.now());
+  const hit = (/** @type {any[]} */ list) => (q ? list.filter((x) => matches(x, q)) : list);
+  const { main, tray, hidden } = splitTray([...hit(late), ...hit(today)]);
+  const keep = new Set(main.map((x) => x.id));
+  const L = late.filter((x) => keep.has(x.id));
+  const T = today.filter((x) => keep.has(x.id));
+  const head = (/** @type {string} */ label, /** @type {number} */ n, cls = '') =>
+    el('h2', { class: 'list-head today-head' + cls }, label, el('small', {}, String(n)));
+  root.append(el('p', { class: 'today-date' }, fmtDay(Date.now())));
+  if (!L.length && !T.length) root.append(el('p', { class: 'empty' }, q ? t('render.nothing_found') : t('today.empty')));
+  if (L.length) root.append(head(t('today.late'), L.length, ' late'), taskList(L));
+  if (T.length) root.append(head(t('today.title'), T.length), taskList(T));
+  if (!q && (L.length || T.length)) root.append(el('p', { class: 'today-hint' }, t('today.hint')));
+  if (tray.length || hidden) root.append(trayList(tray, hidden));
 }
 
 // ---------- net afgevinkt ----------

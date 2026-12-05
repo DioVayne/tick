@@ -23,7 +23,7 @@ Shown when linked calendars are switched on for your Tick. See [Linking your cal
 ## Notifications
 - **Notifications on this device** (this device): on or off for this browser, with **Send test notification**. While notifications are off here, the button reads **Turn on and send test notification**: it turns them on first. If they are blocked, a hint says where to allow them. In the Android app the phone gives the permission: when notifications for the Tick app are off, a hint says where to turn them on: your phone's Settings › Apps › Tick › Notifications, with *Allow notifications* and every category below it on. Come back and tap the button again. On an iPhone, add Tick to your home screen first (see [iPhone and iPad](iphone.md)).
 - **Daily reminder for overdue tasks** (you, on all your devices): on or off, and its time. See [Reminders](reminders.md#overdue-tasks).
-- **Counter on the icon** (this device): the number of tasks due today, overdue included; red when something is overdue.
+- **Counter on the icon** (this device): the number of tasks due today, overdue included; red when something is overdue. The same number is on the **Today** button in the bar at the bottom of your phone; off removes both, the [Today](tasks-and-lists.md#today) screen stays.
 
 ## Time
 - **Time zone** (you), with a button to take the zone of this device. Changing it keeps your reminders at the same clock time in the new zone. All times in Tick are shown and picked in this zone, also when your device is set to another one (when you travel, for instance): *Today*, *Tomorrow*, overdue and the calendar follow it too. Travelling for a while? Change the zone here, or use the button.

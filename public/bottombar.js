@@ -5,12 +5,14 @@ import { icon } from './icons.js';
 import { reviewPrefsOf } from './review.js';
 import { staleCount } from './sidebar.js';
 import { on, state } from './store.js';
+import { badgeOff, dueCount } from './badge.js';
+import { slotTarget } from './today.js';
 import { closeCalendar, isCalendarOpen } from './calendarview.js';
 import { closeSettings, isSettingsOpen } from './settingsview.js';
 import { closeHelp, isHelpOpen } from './help.js';
 import { closeManager, isManagerOpen } from './manager.js';
 
-// De balk onderin (Q-31, sinds Q-36 voor iedereen): op de telefoon (staand) een balk onderin met Taken, Agenda, een + in het midden,
+// De balk onderin (Q-31, sinds Q-36 voor iedereen): op de telefoon (staand) een balk onderin met Vandaag/Taken, Agenda, een + in het midden,
 // Opruimen (de Tickmanager, met het aantal oude taken) en Meer (het uitschuifmenu, dat bovenin dan wegvalt). De losse
 // + en de oranje knop verdwijnen zolang de balk er is. Alles wat de balk zichtbaar maakt of verbergt, staat in
 // bottombar.css onder html[data-bottombar]; de knoppen klikken de bestaande knoppen aan, zodat de geschiedenis (en de
@@ -18,17 +20,20 @@ import { closeManager, isManagerOpen } from './manager.js';
 // Q-34: de balk verdwijnt op het toetsenbord (html[data-keyboard]), niet op de focus: na terug (Android) is het toetsenbord
 // dicht maar staat de cursor nog in het invoerveld, en dan hoort de balk er weer te zijn. En het invoerveld krijgt een
 // eigen stap in de geschiedenis ({ compose }), zodat terug daarna naar de lijst gaat en niet de app uit.
+// Q-41: het eerste vak wisselt. Op de takenlijst staat er Vandaag (met het getal van het icoon, rood als er iets te laat
+// is), op het scherm Vandaag staat er Taken: ze sluiten elkaar uit, dus de balk houdt evenveel knoppen (zie slotTarget).
 
 /**
- * Welke knop van de balk hoort bij wat er nu in beeld is. Puur, voor de tests.
+ * Welke knop van de balk hoort bij wat er nu in beeld is; null op de takenlijst en Vandaag (de wisselknop wijst daar naar
+ * het andere scherm, dus die is nooit "hier").
  * @param {{ calendar?: boolean, manager?: boolean, settings?: boolean, help?: boolean, done?: boolean, trash?: boolean }} v
- * @returns {'tasks' | 'calendar' | 'manager' | 'more'}
+ * @returns {'calendar' | 'manager' | 'more' | null}
  */
-export function activeItem(v) {
+function activeItem(v) {
   if (v.calendar) return 'calendar';
   if (v.manager) return 'manager';
   if (v.settings || v.help || v.done || v.trash) return 'more';
-  return 'tasks';
+  return null;
 }
 
 const body = () => document.body.classList;
@@ -44,12 +49,24 @@ function closePage() {
 /** Na de popstate van een pagina die dichtging (zie app.js): dan pas staat de lijst er weer. */
 const afterBack = (fn) => window.addEventListener('popstate', () => setTimeout(fn), { once: true });
 
-/** Terug naar de takenlijst: een open pagina dicht, uit Afgerond of de prullenbak terug, anders naar boven. */
-function toTasks() {
+/**
+ * De wisselknop: een open pagina dicht (terug naar het scherm eronder), anders naar Vandaag of naar de lijst die je had.
+ * Via de knoppen in de zijbalk, zodat de geschiedenis (en de Android-terugknop) gaat zoals daar (zie app.js).
+ */
+function toggleSlot() {
   if (closePage()) return;
-  if (state.showDone || state.showTrash) { history.back(); return; }
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  // #btn-today staat niet in index.html: sidebar.js bouwt hem bij elke render.
+  if (slotTarget(slotView()) === 'today') { document.getElementById('btn-today')?.click(); return; }
+  const list = [...document.querySelectorAll('#side-lists button[data-list]')];
+  const back = list.find((b) => /** @type {HTMLElement} */ (b).dataset.list === (state.list ?? '')) ?? list.find((b) => !(/** @type {HTMLElement} */ (b).dataset.list));
+  /** @type {HTMLButtonElement | undefined} */ (back)?.click();
+  window.scrollTo({ top: 0 });
 }
+/** Wat de wisselknop moet weten: staat er een pagina (of Afgerond, de prullenbak) voor, en is Vandaag het takenscherm. */
+const slotView = () => ({
+  page: state.showDone || state.showTrash || ['calendar-open', 'manager-open', 'settings-open', 'help-open'].some((c) => body().contains(c)),
+  today: state.showToday,
+});
 
 /** Nieuwe taak: naar het invoerveld (via de ronde knop, die de focus binnen de klik zet), zo nodig eerst terug naar de lijst. */
 function newTask() {
@@ -157,11 +174,15 @@ export function initBottomBar() {
   document.documentElement.dataset.bottombar = '';
   const badge = el('span', { class: 'bb-badge', 'aria-hidden': 'true' });
   const mgr = item('manager', 'bolt', t('bb.manager'), () => /** @type {HTMLButtonElement} */ ($('#mgr-fab')).click());
+  // De wisselknop: icoon, tekst en getal zet update() hieronder.
+  const dueBadge = el('span', { class: 'bb-badge bb-due', 'aria-hidden': 'true' });
+  const slot = el('button', { type: 'button', class: 'bb-item bb-slot', 'data-bb': 'slot' }, icon('sun'), el('span', { class: 'bb-label' }), dueBadge);
+  slot.addEventListener('click', toggleSlot);
   mgr.append(badge);
   const plus = el('button', { type: 'button', class: 'bb-new', 'aria-label': t('ui.new_task'), title: t('ui.new_task') }, icon('plus'));
   plus.addEventListener('click', newTask);
   const nav = el('nav', { id: 'bottombar', 'aria-label': t('bb.nav') },
-    item('tasks', 'checkbox', t('bb.tasks'), toTasks),
+    slot,
     item('calendar', 'calendar', t('bb.calendar'), () => /** @type {HTMLButtonElement} */ ($('#btn-calendar')).click()),
     plus,
     mgr,
@@ -180,6 +201,19 @@ export function initBottomBar() {
       if (/** @type {HTMLElement} */ (b).dataset.bb === cur) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     }
+    // De wisselknop: naar Vandaag (met het getal, tenzij de teller uit staat) of naar Taken.
+    const to = slotTarget(slotView());
+    if (slot.dataset.to !== to) {
+      slot.dataset.to = to;
+      slot.querySelector('svg')?.replaceWith(icon(to === 'today' ? 'sun' : 'checkbox'));
+      /** @type {HTMLElement} */ (slot.querySelector('.bb-label')).textContent = t(to === 'today' ? 'bb.today' : 'bb.tasks');
+    }
+    const due = to === 'today' && !badgeOff() ? dueCount(state.open, Date.now()) : { count: 0, overdue: 0 };
+    dueBadge.textContent = due.count ? (due.count > 99 ? '99+' : String(due.count)) : '';
+    dueBadge.hidden = !due.count;
+    dueBadge.classList.toggle('late', due.overdue > 0);
+    slot.setAttribute('aria-label', to === 'tasks' ? t('bb.tasks') : due.count
+      ? t(due.overdue ? 'today.open_count_late' : 'today.open_count', { n: due.count, late: due.overdue }) : t('bb.today'));
     mgr.hidden = !reviewPrefsOf(CONFIG).on;
     const n = mgr.hidden ? 0 : staleCount();
     badge.textContent = n ? String(n) : '';
@@ -192,5 +226,7 @@ export function initBottomBar() {
   new MutationObserver(update).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   // Afgerond, de prullenbak en een lijst kiezen veranderen geen klasse op body, wel de titel bovenin (updateHeader in sidebar.js).
   new MutationObserver(update).observe($('#title'), { childList: true, characterData: true, subtree: true });
+  // Het getal van Vandaag verandert ook zonder wijziging in de taken (om middernacht, teller aan of uit): render() bouwt dan de lijst opnieuw.
+  new MutationObserver(update).observe($('#list'), { childList: true });
   update();
 }

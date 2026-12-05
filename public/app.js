@@ -11,7 +11,7 @@ import { closeSettings, hideSettings, isSettingsOpen, openSettings, paintMe } fr
 import { closeHelp, hideHelp, isHelpOpen, openHelp } from './help.js';
 import { closeManager, hideManager, isManagerOpen, openManager, refreshManager } from './manager.js';
 import { startPushNudge } from './pushnudge.js';
-import { closeDrawer, jumps, onListContext, selectDone, selectList, selectTrash, setupSidebar } from './sidebar.js';
+import { closeDrawer, jumps, onListContext, selectDone, selectList, selectToday, selectTrash, setupSidebar } from './sidebar.js';
 import { init, lists, load, on, refreshInvites, state } from './store.js';
 import { parseHash } from './route.js';
 import { normName } from './lists.js';
@@ -228,7 +228,8 @@ function goTo(route, { push = false } = {}) {
     const name = lists().find((l) => l.id === route.id)?.name;
     if (!name && !ready) pendingList = route.id;
     selectList(name ?? null); // weg of niet van jou: Alle
-  } else if (route.page === 'done') selectDone();
+  } else if (route.page === 'today') selectToday();
+  else if (route.page === 'done') selectDone();
   else if (route.page === 'trash') selectTrash();
   else if (route.page === 'calendar') openCalendar({ push });
   else if (route.page === 'settings' || route.page === 'accounts') openSettings({ push, view: route.page === 'accounts' ? 'accounts' : 'main' });
@@ -237,8 +238,8 @@ function goTo(route, { push = false } = {}) {
   else if (route.page === 'task') selectTask(route.id, { push });
 }
 
-// Afgerond en de prullenbak als eigen stap in de geschiedenis (zie de klik op #side hieronder).
-let viewStep = false; // er staat een stap { view: true } voor Afgerond of de prullenbak
+// Vandaag, Afgerond en de prullenbak als eigen stap in de geschiedenis (zie de klik op #side hieronder).
+let viewStep = false; // er staat een stap { view: true } voor Vandaag, Afgerond of de prullenbak
 let viewFrom = /** @type {string | null} */ (null); // de lijst waar terug naartoe gaat
 let leavingView = false; // de volgende popstate komt van onze eigen history.go bij het kiezen van een lijst
 let afterPop = /** @type {(() => void) | null} */ (null); // wacht op de popstate van een pagina die net dichtging
@@ -264,15 +265,17 @@ window.addEventListener('popstate', (e) => {
     while (jumps.length > (e.state?.jump ?? 0)) from = /** @type {typeof from} */ (jumps.pop());
     hideSettings(); hideCalendar(); hideHelp(); hideManager();
     selectTask(e.state?.task ?? null, { push: false });
-    if (from.showDone) selectDone();
+    const known = from.list === null || from.list === 'Inbox' || lists().some((l) => l.name === from.list);
+    if (from.showToday) { state.list = known ? from.list : null; selectToday(); } // de lijst eronder ook terug
+    else if (from.showDone) selectDone();
     else if (from.showTrash) selectTrash();
-    else selectList(from.list === null || from.list === 'Inbox' || lists().some((l) => l.name === from.list) ? from.list : null);
+    else selectList(known ? from.list : null);
     return;
   }
   // Een bladwijzer of getypt adres in de open app: een nieuwe stap met een adres dat render.js niet schreef.
   const route = location.hash && e.state?.hash !== location.hash ? parseHash(location.hash) : null;
   if (route) { viewStep = false; goTo(route); return; }
-  // Terug vanuit Afgerond of de prullenbak: naar de lijst waar je vandaan kwam.
+  // Terug vanuit Vandaag, Afgerond of de prullenbak: naar de lijst waar je vandaan kwam.
   if (viewStep && !e.state?.view && !e.state?.task) {
     viewStep = false;
     hideSettings(); hideCalendar(); hideHelp(); hideManager();
@@ -323,7 +326,7 @@ document.addEventListener('keydown', (e) => {
 // Een andere lijst (of Afgerond) kiezen sluit het paneel en de instellingen. Capture: vóór de zijbalk zelf rendert.
 $('#side').addEventListener('click', (e) => {
   if (!(e.target instanceof Element)) return;
-  const b = e.target.closest('button[data-list], #btn-done, #btn-trash');
+  const b = e.target.closest('button[data-list], #btn-today, #btn-done, #btn-trash');
   if (!b) return;
   // Een open pagina met een eigen stap gaat hieronder met terug dicht; wat de weergave met de geschiedenis doet, wacht daarop.
   const hs = history.state;
@@ -332,7 +335,7 @@ $('#side').addEventListener('click', (e) => {
   if (isCalendarOpen()) closeCalendar();
   if (isHelpOpen()) closeHelp();
   if (isManagerOpen()) closeManager();
-  const toView = b.id === 'btn-trash' || b.id === 'btn-done';
+  const toView = b.id === 'btn-trash' || b.id === 'btn-done' || b.id === 'btn-today';
   // Na een sprong via een lijstpilletje: de sprongstappen gaan mee terug, zodat terug daarna niet in een oude weergave belandt.
   const jumped = jumps.length;
   jumps.length = 0;
@@ -350,7 +353,7 @@ $('#side').addEventListener('click', (e) => {
     history.go(-steps);
     return;
   }
-  // Afgerond en de prullenbak zijn een eigen stap: terug (ook de Android-terugknop) gaat naar de lijst ervoor, niet de app uit.
+  // Vandaag, Afgerond en de prullenbak zijn een eigen stap: terug (ook de Android-terugknop) gaat naar de lijst ervoor, niet de app uit.
   if (toView && !viewStep) {
     viewFrom = state.list;
     viewStep = true;
@@ -371,7 +374,8 @@ $('#side').addEventListener('click', (e) => {
     else leave();
     return;
   }
-  const other = b.id === 'btn-trash' || (b.id === 'btn-done' ? !state.showDone : state.showDone || (b.dataset.list || null) !== state.list);
+  const other = b.id === 'btn-trash' || (b.id === 'btn-done' ? !state.showDone : b.id === 'btn-today' ? !state.showToday
+    : state.showDone || state.showToday || (b.dataset.list || null) !== state.list);
   if (state.selected && other) closeTask();
 }, true);
 $('#newlist-input').addEventListener('keydown', (e) => {

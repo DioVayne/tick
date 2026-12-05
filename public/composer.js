@@ -13,6 +13,7 @@ import { closeTask, selectTask } from './detail.js';
 import { narrow } from './popover.js';
 import { addSubtask, addTask, load, sharedOf, state } from './store.js';
 import { findDate } from './quickdate.js';
+import { todayDefault } from './today.js';
 import { haChoices, haNames, linkTriggers, pickTriggers, refreshHa } from './hatrigger.js';
 
 // De invoerkaart bovenaan de lijst. In rust de blauwe balk; na de eerste letter klapt eronder een tijdlijn open met per
@@ -41,13 +42,18 @@ let peek = false; // het veld heeft de focus: de rij icoontjes staat (zolang de 
 // Datum uit de tekst (quickdate.js): een datum in de getypte titel wordt een voorstel, zolang je zelf geen tijd kiest.
 // `ignored`: de woorden van een voorstel dat je met Negeren wegtikte.
 let ignored = '';
+// In Vandaag (Q-41) is "vandaag, het volgende hele uur" het voorstel als de tekst geen datum heeft; anders zou de taak
+// meteen uit beeld verdwijnen. Ook weg te tikken met Negeren.
+const TODAY = 'vandaag:auto'; // geen echte woorden uit de tekst: Negeren onthoudt dit
 const guess = (text = input.value) => {
   if (v.remind) return null;
   const g = findDate(text);
-  return g && g.match !== ignored && g.title ? g : null;
+  if (g && g.match !== ignored && g.title) return g;
+  if (state.showToday && text.trim() && ignored !== TODAY) return { value: todayDefault(Date.now()), match: TODAY, title: text.trim() };
+  return null;
 };
 
-const defaultList = () => (!state.showDone && !state.showTrash && state.list) || 'Inbox';
+const defaultList = () => (!state.showDone && !state.showTrash && !state.showToday && state.list) || 'Inbox';
 const listOf = () => v.list ?? defaultList();
 const remindIso = () => fromLocalInput(v.remind);
 const filled = () => !!(v.remind || v.repeat || v.location || v.list || v.share || v.ha.length || v.description.trim() || v.subtasks.length || v.files.length);
@@ -181,7 +187,7 @@ function draw() {
   const list = listOf();
   const g = guess(); // datum uit de tekst
   const steps = [
-    g ? railStep({ kind: 'when', icon: 'bell', on: true, lead: t('add.when_set'), value: fmt(/** @type {string} */ (fromLocalInput(g.value))), note: t('quickdate.note'), open: pickWhen,
+    g ? railStep({ kind: 'when', icon: 'bell', on: true, lead: t('add.when_set'), value: fmt(/** @type {string} */ (fromLocalInput(g.value))), note: t(g.match === TODAY ? 'today.add_note' : 'quickdate.note'), open: pickWhen,
       actions: [{ label: t('quickdate.ignore'), run: () => { ignored = g.match; done(); } }] }) :
     step('when', 'bell', !!v.remind, t(v.remind ? 'add.when_set' : 'add.when'), v.remind ? fmt(remindIso()) : null, pickWhen, () => { v.remind = ''; }, null, duringNote(v.remind)),
     step('repeat', 'repeat', !!v.repeat, v.repeat ? '' : t('add.repeat'), v.repeat ? describeRule(v.repeat, remindIso() ?? new Date().toISOString()) : null, pickRepeat, () => { v.repeat = null; }),

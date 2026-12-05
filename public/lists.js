@@ -22,12 +22,12 @@ export const findList = (names, name) => names.find((n) => sameName(n, name));
  * Alleen een lijst die de gebruiker zelf in de zijbalk heeft (eigen of gedeeld met hem), en niet de lijst waar hij al staat.
  * @param {string} name de lijst van de taak
  * @param {string[]} names de lijsten van de gebruiker
- * @param {{ list: string | null, showDone?: boolean, showTrash?: boolean }} view
+ * @param {{ list: string | null, showDone?: boolean, showTrash?: boolean, showToday?: boolean }} view
  */
 export function pillTarget(name, names, view) {
   const known = findList(names, name);
   if (!known) return null;
-  if (!view.showDone && !view.showTrash && view.list != null && sameName(view.list, known)) return null;
+  if (!view.showDone && !view.showTrash && !view.showToday && view.list != null && sameName(view.list, known)) return null;
   return known;
 }
 

@@ -20,6 +20,8 @@ export const state = {
   doneHits: /** @type {{ q: string, tasks: any[] } | null} */ (null),
   // Prullenbak: alleen online opgehaald (null = nog niet geladen of offline).
   showTrash: false, trash: /** @type {any[] | null} */ (null),
+  // Het scherm Vandaag (Q-41, today.js): de taken voor vandaag uit alle lijsten. `list` blijft staan: terug gaat daarheen.
+  showToday: false,
   // Openstaande uitnodigingen om een taak te delen (alleen online opgehaald).
   invites: /** @type {any[]} */ ([]),
   // Afgevinkte hoofdtaken in je gedeelde lijsten (van iedereen, met jouw lijstnaam), nieuwste eerst; ook offline uit de cache.

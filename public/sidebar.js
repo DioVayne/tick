@@ -7,6 +7,7 @@ import { listColor, pillTarget } from './lists.js';
 import { reviewPrefsOf } from './review.js';
 import { createList, listNames, lists, load, loadTrash, staleNow, state } from './store.js';
 import { swipedAway } from './swipe.js';
+import { dueCount } from './badge.js';
 
 /** Tickmanager: aantal oude taken nu (0 als hij uit staat), zonder een taak die net weggeveegd is (zoals de pagina). */
 export const staleCount = () => staleNow(reviewPrefsOf(CONFIG)).filter((x) => !swipedAway(x)).length;
@@ -37,6 +38,7 @@ export function selectList(name) {
   state.list = name;
   state.showDone = false;
   state.showTrash = false;
+  state.showToday = false;
   closeDrawer();
   render();
 }
@@ -45,13 +47,13 @@ export function selectList(name) {
  * Sprongen via een lijstpilletje, oudste eerst: de weergave waar je vandaan kwam. Elke sprong is een eigen stap in de
  * geschiedenis ({ jump: n }), zodat terug (ook de Android-terugknop) naar Alle, Afgerond of de vorige lijst gaat in
  * plaats van de app te sluiten. app.js zet bij terug de weergave terug en ruimt de stappen op bij een klik in de zijbalk.
- * @type {{ list: string | null, showDone: boolean, showTrash: boolean }[]}
+ * @type {{ list: string | null, showDone: boolean, showTrash: boolean, showToday: boolean }[]}
  */
 export const jumps = [];
 
 /** Naar de lijst van een pilletje, met een stap in de geschiedenis terug naar waar je was. */
 export function jumpToList(name) {
-  jumps.push({ list: state.list, showDone: state.showDone, showTrash: state.showTrash });
+  jumps.push({ list: state.list, showDone: state.showDone, showTrash: state.showTrash, showToday: state.showToday });
   if (state.selected) selectTask(null, { push: false }); // net als een lijst kiezen in de zijbalk: het paneel gaat dicht
   history.pushState({ jump: jumps.length }, '');
   selectList(name);
@@ -81,6 +83,7 @@ export function selectDone() {
   state.showDone = true;
   state.doneLoading = true;
   state.showTrash = false;
+  state.showToday = false;
   closeDrawer();
   render();
   load();
@@ -89,10 +92,20 @@ export function selectDone() {
 export function selectTrash() {
   state.showTrash = true;
   state.showDone = false;
+  state.showToday = false;
   state.trash = null;
   closeDrawer();
   render();
   loadTrash();
+}
+
+/** Het scherm Vandaag (today.js). De gekozen lijst blijft staan: Taken (de balk onderin) en terug gaan daarheen. */
+export function selectToday() {
+  state.showToday = true;
+  state.showDone = false;
+  state.showTrash = false;
+  closeDrawer();
+  render();
 }
 
 /** Zijbalk (en uitschuifmenu), mobiele titel en het invoerveld, passend bij de gekozen lijst. */
@@ -102,7 +115,7 @@ export function renderSidebar() {
   if ($('#side-lists .rename-input')) { updateHeader(); return; }
   const all = lists();
   // Met de instellingen open is geen lijst gekozen in de zijbalk; ⚙ Instellingen is dan gemarkeerd.
-  const current = (name) => !settingsOpen() && !calendarOpen() && !helpOpen() && !managerOpen() && !state.showDone && !state.showTrash && state.list === name;
+  const current = (name) => !settingsOpen() && !calendarOpen() && !helpOpen() && !managerOpen() && !state.showDone && !state.showTrash && !state.showToday && state.list === name;
   const item = (name, label, count, lead, shared = false) =>
     el('button', {
       class: 'item' + (current(name) ? ' on' : ''),
@@ -123,6 +136,7 @@ export function renderSidebar() {
   // Blokken: Alle en Inbox, dan de eigen lijsten (met Nieuwe lijst eronder, in #side-new), elk met een vaste kleur.
   side.replaceChildren(
     el('div', { class: 'side-grp' },
+      todayItem(),
       item(null, t('ui.all'), total, icon('all')),
       inbox ? item(inbox.name, inbox.name, inbox.open, icon('inbox')) : null,
       managerItem()),
@@ -135,6 +149,18 @@ export function renderSidebar() {
     (back ?? side.querySelector('button.item.on') ?? items[0])?.focus({ preventScroll: true });
   }
   updateHeader();
+}
+
+/**
+ * Vandaag (Q-41): een vast item boven Alle, geen lijst (geen data-list). Het getal is dat van het icoon, rood als er iets
+ * te laat is. De klik zit in setupSidebar (en de geschiedenis in app.js, net als Afgerond).
+ */
+function todayItem() {
+  const on = state.showToday && !settingsOpen() && !calendarOpen() && !helpOpen() && !managerOpen();
+  const { count, overdue } = dueCount(state.open, Date.now());
+  return el('button', { type: 'button', id: 'btn-today', class: 'item' + (on ? ' on' : ''), 'aria-current': on ? 'true' : false },
+    icon('sun'), el('span', { class: 'name' }, t('today.title')),
+    el('span', { class: 'count' + (overdue ? ' late' : '') }, count ? String(count) : ''));
 }
 
 /**
@@ -172,11 +198,13 @@ function updateHeader() {
   $('#btn-help')?.setAttribute('aria-pressed', String(help));
   $('#btn-settings')?.setAttribute('aria-pressed', String(open));
   $('#title').textContent = open ? (document.body.classList.contains('accounts-open') ? t('acc.title') : t('set.title')) : cal ? t('cal.title') : help ? t('help.title') : mgr ? t('mgr.title')
-    : state.showTrash ? t('ui.trash') : state.showDone ? t('ui.completed') : state.list ?? t('ui.all');
+    : state.showToday ? t('today.title') : state.showTrash ? t('ui.trash') : state.showDone ? t('ui.completed') : state.list ?? t('ui.all');
   // Alleen een eigen lijst heeft een menu achter de titel; Alle, Inbox en de andere weergaven niet.
-  /** @type {HTMLButtonElement} */ ($('#title')).disabled = open || cal || help || mgr || state.showTrash || state.showDone || !state.list || state.list === 'Inbox';
+  /** @type {HTMLButtonElement} */ ($('#title')).disabled = open || cal || help || mgr || state.showToday || state.showTrash || state.showDone || !state.list || state.list === 'Inbox';
   // Afgerond toont alle lijsten; een nieuwe taak gaat daar naar Inbox, net als bij Alle.
-  $('#add-title').placeholder = state.list && !state.showDone && !state.showTrash ? t('sidebar.add_to_list', { list: state.list }) : t('ui.new_task_placeholder');
+  // In Vandaag krijgt een nieuwe taak zonder eigen tijd een tijd vandaag (zie composer.js) en gaat hij naar Inbox.
+  $('#add-title').placeholder = state.showToday ? t('today.add_placeholder')
+    : state.list && !state.showDone && !state.showTrash ? t('sidebar.add_to_list', { list: state.list }) : t('ui.new_task_placeholder');
   // Geen nieuwe taak in Afgerond, de prullenbak, de help of de Tickmanager, en niet tijdens zoeken (de lijst toont dan alleen treffers).
   $('#add').hidden = help || mgr || state.showDone || state.showTrash || !!state.query.trim();
   // De ronde +-knop (mobiel) onder dezelfde voorwaarde, en ook niet in de instellingen of de kalender (daar is geen invoerveld).
@@ -234,6 +262,7 @@ export function setupSidebar() {
   const side = $('#side-lists');
   side.addEventListener('click', (e) => {
     if (pressed) { pressed = false; return; }
+    if (e.target instanceof Element && e.target.closest('#btn-today')) { selectToday(); return; }
     const b = listButton(e);
     if (b) selectList(b.dataset.list || null);
   });
@@ -298,6 +327,7 @@ export function setupSidebar() {
     state.list = createList(value);
     state.showDone = false;
     state.showTrash = false;
+    state.showToday = false;
     closeDrawer();
     render();
     $('#add-title').focus();

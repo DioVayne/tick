@@ -2,16 +2,25 @@
 
 ## Getting around on a phone
 On a phone held upright, a bar at the bottom of the screen takes you everywhere, within reach of your thumb:
-- **Tasks**: back to your list (from Calendar, Settings, Completed or Trash); tapped on the list itself, it scrolls to the top.
+- **Today** or **Tasks**: one button that swaps. On your list it says **Today**, with the number of tasks due today (red when something is overdue), and takes you to [Today](#today). On Today it says **Tasks** and takes you back to your list. From Calendar, Settings, Completed or Trash it takes you back to the one you came from.
 - **Calendar**: your tasks by date, see [Reminders](reminders.md#the-calendar).
 - **+** in the middle: a new task. It opens the field at the top of the list, also from another page.
 - **Tidy up**: the [Tickmanager](tickmanager.md), with the number of old tasks. Not there when you turned the Tickmanager off.
 - **More**: your lists, Completed, Trash, Settings and Help (the drawer that ☰ opens on a tablet).
 
-The button of the page you are on is coloured. The bar steps aside while you type (the keyboard is open), while a task or the map is open, during a Tickmanager round and in driving mode. On a tablet, a phone on its side or a computer there is no bar: there you have ☰ (or the sidebar), a round **+** at the bottom right and the orange Tickmanager button at the bottom left.
+The button of the page you are on is coloured (Today and Tasks never are: that button always shows where it goes). The bar steps aside while you type (the keyboard is open), while a task or the map is open, during a Tickmanager round and in driving mode. On a tablet, a phone on its side or a computer there is no bar: there you have ☰ (or the sidebar), a round **+** at the bottom right and the orange Tickmanager button at the bottom left.
+
+## Today
+**Today** (at the top of the sidebar, or in the bar at the bottom of your phone) is a screen of its own with everything that is due today, from all your lists (shared ones too): first **Overdue** (in red), then **Today**, the earliest first. Each task carries its list as a small pill; tap the pill to open that list. Tick tasks off right there, or tap one to open it. These are the same tasks as the number on the [app icon](reminders.md#the-counter-on-the-icon).
+
+In your lists (*All*, *Inbox* or your own) a task that is due today or overdue has a small **star** in front of its title, so you can see it without the task showing twice. Overdue tasks also say *overdue* after their time.
+
+A task you add on Today gets a reminder today at the next whole hour (for example 15:00 when you add it at 14:20; after 23:00 it is 23:59), so it stays on Today. You see it in the card as *for today*: tap the time to pick another one, or **Ignore** to add the task without a reminder. Type a date in the title (such as *tomorrow 9:00*) and that date wins. New tasks from Today go into the Inbox.
+
+Searching on Today looks only at the tasks on Today. Drag to sort does not work there: Today is in time order.
 
 ## Adding a task
-Type in the field at the top of a list (or press **N**, or tap **+** in the bar at the bottom of your phone) and press Enter. A new task goes into the list you are looking at; in *All* it goes into the Inbox.
+Type in the field at the top of a list (or press **N**, or tap **+** in the bar at the bottom of your phone) and press Enter. A new task goes into the list you are looking at; in *All* and *Today* it goes into the Inbox.
 
 When you tap the field, a row of small colored icons shows under it (reminder, repeat, place, list, share, more). Tap one to set that first and type the title after. As soon as you type (or pick something), the field opens into a card with a short line for each thing you can add straight away:
 - **Remind me…** opens with **Pick day and time** (the full date and time picker), with quick choices for today, tomorrow and next week below it. Days and times are those of the time zone set in [Settings](settings.md#language-and-time), even when your device is in another zone.
@@ -64,7 +73,7 @@ A task can have one level of subtasks. A subtask follows its parent: same list, 
 - **+ New list** in the sidebar makes a list; it stays even while empty.
 - Rename, merge or delete a list with right-click, a long press, **⋯**, or (on a phone) by tapping the list name at the top. Renaming to a name that already exists merges the two lists. Deleting asks whether the tasks go to the Inbox or to the trash.
 - Every list has its own colour, shown in the sidebar and on the list pill of a task.
-- **All** shows the open tasks of every list together. Each task there carries its list as a small pill; tap the pill to open that list. The same works in **Completed** and in the **Due today** strip.
+- **All** shows the open tasks of every list together. Each task there carries its list as a small pill; tap the pill to open that list. The same works in **Completed** and on **Today**.
 - A list can be shared with others, so you all work in the same list: see [Sharing a list](sharing.md#sharing-a-list).
 
 ## Order, pinning, dragging and swiping
