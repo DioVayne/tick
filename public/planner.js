@@ -7,7 +7,7 @@ import { chipDays, getDefaultTime, getTimeZone, zonedParts, zonedToUtc } from '.
 import { dateLocale, t } from './i18n.js';
 
 /** @typedef {{ at: string, label: string, source: string, busy?: string | null }} Slot */
-/** @typedef {{ start: number, end: number, title: string, allDay: boolean }} Busy */
+/** @typedef {{ start: number, end: number, title: string, allDay: boolean, free?: boolean }} Busy free: telt niet als bezet ("vrij" in de agenda of in Tick) */
 
 /** Een voorstel uit de agenda duurt een halfuur. */
 export const BLOCK_MS = 30 * 60_000;
@@ -78,7 +78,7 @@ function fixedSlots(now) {
  * @returns {Busy | null}
  */
 export function busyAt(at, busy, len = BLOCK_MS) {
-  return (busy ?? []).find((b) => !b.allDay && b.start < at + len && b.end > at) ?? null;
+  return (busy ?? []).find((b) => !b.allDay && !b.free && b.start < at + len && b.end > at) ?? null;
 }
 
 /**
@@ -175,7 +175,7 @@ export function whenText(ms, now) {
  * @returns {Slot[]}
  */
 export function calendarSlots(busy, now) {
-  const timed = busy.filter((b) => !b.allDay).sort((a, b) => a.start - b.start);
+  const timed = busy.filter((b) => !b.allDay && !b.free).sort((a, b) => a.start - b.start);
   const first = Math.ceil((now + LEAD_MS) / BLOCK_MS) * BLOCK_MS;
   /** @type {Map<string, number>} */
   const picks = new Map();

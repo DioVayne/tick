@@ -13,11 +13,13 @@ const icsTime = (ms: number) => {
   const d = new Date(ms);
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00Z`;
 };
-const ics = (events: { title: string; start: number; end: number }[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0',
-  ...events.flatMap((e, i) => ['BEGIN:VEVENT', `UID:${i}`, `SUMMARY:${e.title}`, `DTSTART:${icsTime(e.start)}`, `DTEND:${icsTime(e.end)}`, 'END:VEVENT']),
+type Ev = { title: string; start: number; end: number; free?: boolean };
+const ics = (events: Ev[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0',
+  ...events.flatMap((e, i) => ['BEGIN:VEVENT', `UID:${i}`, `SUMMARY:${e.title}`, `DTSTART:${icsTime(e.start)}`, `DTEND:${icsTime(e.end)}`,
+    ...(e.free ? ['TRANSP:TRANSPARENT'] : []), 'END:VEVENT']),
   'END:VCALENDAR'].join('\r\n');
 
-let calendar: { title: string; start: number; end: number }[] = [];
+let calendar: Ev[] = [];
 beforeEach(() => {
   calendar = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -139,5 +141,54 @@ describe('POST /api/tasks/:id/free', () => {
     expect(res.status).toBe(200);
     expect((await json<{ remind_at: string }>(res)).remind_at).toBe(new Date(at + H).toISOString());
     expect((await callAs(u.cookie, '/api/tasks/bestaat-niet/free', { method: 'POST', json: {} })).status).toBe(404);
+  });
+});
+
+describe('niet bezet (Q-40)', () => {
+  type Events = { events: { title: string; free: boolean }[]; freeTitles: string[] };
+  const setFree = (cookie: string, title: unknown, free: unknown) => callAs(cookie, '/api/calendar/free', { method: 'PUT', json: { title, free } });
+
+  it('een titel op niet bezet zetten en terug; zonder titel niet', async () => {
+    const u = await createUser();
+    const at = hourFromNow(30);
+    calendar = [{ title: 'Weekend weg', start: at, end: at + 40 * H }, { title: 'Google vrij', start: at, end: at + H, free: true }];
+    expect((await callAs(u.cookie, '/api/calendar/feeds', { method: 'POST', json: { url: SECRET } })).status).toBe(201);
+    let ev = await json<Events>(await callAs(u.cookie, '/api/calendar/events'));
+    expect(ev.events.map((e) => [e.title, e.free]).sort()).toEqual([['Google vrij', true], ['Weekend weg', false]]);
+    expect(ev.freeTitles).toEqual([]);
+    const res = await setFree(u.cookie, 'Weekend weg', true);
+    expect(res.status).toBe(200);
+    expect((await json<Events>(res)).freeTitles).toEqual(['Weekend weg']);
+    // Nog een keer: geen dubbele rij. Een ander account ziet er niets van.
+    expect((await setFree(u.cookie, 'Weekend weg', true)).status).toBe(200);
+    const other = await createUser();
+    expect((await json<Events>(await callAs(other.cookie, '/api/calendar/events'))).freeTitles).toEqual([]);
+    ev = await json<Events>(await setFree(u.cookie, 'Weekend weg', false));
+    expect(ev.freeTitles).toEqual([]);
+    expect((await setFree(u.cookie, '  ', true)).status).toBe(400);
+    expect((await setFree(u.cookie, 'x', 'ja')).status).toBe(400);
+    expect((await setFree(u.cookie, 'x'.repeat(201), true)).status).toBe(400);
+  });
+
+  it('Naar vrij moment en de botsingsmelding slaan afspraken over die niet als bezet tellen', async () => {
+    const u = await createUser();
+    const d = new Date(Date.now() + 24 * H);
+    const at = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 11);
+    calendar = [{ title: 'Weekend weg', start: at - H, end: at + 30 * H }, { title: 'Vrij blok', start: at - H, end: at + 30 * H, free: true }];
+    expect((await callAs(u.cookie, '/api/calendar/feeds', { method: 'POST', json: { url: SECRET } })).status).toBe(201);
+    expect((await setFree(u.cookie, 'Weekend weg', true)).status).toBe(200);
+    const task = await json<{ id: string }>(await callAs(u.cookie, '/api/tasks', { method: 'POST', json: { title: 'Bellen', remind_at: new Date(at).toISOString() } }));
+    // Geen echte afspraak op dat moment: het eerste vrije halfuur is de herinnering zelf.
+    const res = await callAs(u.cookie, `/api/tasks/${task.id}/free`, { method: 'POST', json: {} });
+    expect((await json<{ remind_at: string }>(res)).remind_at).toBe(new Date(at).toISOString());
+    // Een nieuwe afspraak met een vrije titel, of vrij in de agenda, over een taak heen: geen melding; een gewone wel.
+    const later = hourFromNow(50);
+    const t2 = await json<{ id: string }>(await callAs(u.cookie, '/api/tasks', { method: 'POST', json: { title: 'Sporten', remind_at: new Date(later).toISOString() } }));
+    calendar.push({ title: 'Weekend weg', start: later - H, end: later + H }, { title: 'Ook vrij', start: later - H, end: later + 2 * H, free: true });
+    await refresh(u.cookie);
+    expect(await clashRows(u.id)).toEqual([]);
+    calendar.push({ title: 'Tandarts', start: later - H, end: later + 3 * H });
+    await refresh(u.cookie);
+    expect(await clashRows(u.id)).toEqual([{ task_id: t2.id, remind_at: new Date(later).toISOString() }]);
   });
 });

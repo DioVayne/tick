@@ -3,10 +3,12 @@ import { agenda, dayKey, monthGrid, startOfDay, tasksByDay } from './calendar.js
 import { selectTask } from './detail.js';
 import { dateLocale, t } from './i18n.js';
 import { chipDays, getTimeZone, zonedParts } from './repeat.js';
-import { $, el, render } from './render.js';
+import { $, el, render, toast } from './render.js';
 import { closeDrawer } from './sidebar.js';
 import { state } from './store.js';
-import { busyLoaded, busyNow, calendarOn } from './agenda.js';
+import { busyLoaded, busyNow, calendarOn, setFreeTitle } from './agenda.js';
+import { Offline } from './api.js';
+import { ask } from './dialog.js';
 import { icon } from './icons.js';
 
 const MODE_KEY = 'tick.calMode';
@@ -83,10 +85,52 @@ export function busyByDay(events, from, to) {
 }
 
 const busyTitle = (ev) => ev.title || t('cal.busy');
-/** Een afspraak als regel of blokje: geen knop, want Tick kan hem niet openen. */
-const busyItem = (b, cls) => el('div', { class: `${cls} cal-busy`, title: t('cal.from_calendar') },
-  b.ev.allDay ? null : el('span', { class: 'cal-time' }, `${timeText(b.ev.start)}–${timeText(b.ev.end)}`), b.ev.allDay ? null : ' ',
-  el('span', { class: 'cal-name' }, busyTitle(b.ev)));
+
+/**
+ * Wat tikken op een afspraak laat kiezen (Q-40): 'info' als de agenda zelf al "vrij" zegt, 'unmark' als je hem in Tick op
+ * "telt niet als bezet" zette, anders 'mark'. Zonder titel niets: dat zou voor alle afspraken zonder titel gelden.
+ * @param {import('./agenda.js').CalBusy} ev
+ * @returns {'info' | 'unmark' | 'mark' | null}
+ */
+export function busyChoice(ev) {
+  if (!ev.title) return null;
+  if (ev.marked) return 'unmark';
+  return ev.free ? 'info' : 'mark';
+}
+
+/** @param {import('./agenda.js').CalBusy} ev */
+async function openBusy(ev) {
+  const kind = busyChoice(ev);
+  if (!kind) return;
+  const close = { label: t('cal.close'), value: null, kind: /** @type {'ghost'} */ ('ghost') };
+  const buttons = kind === 'mark' ? [{ label: t('cal.mark_free'), value: 'free' }, close]
+    : kind === 'unmark' ? [{ label: t('cal.unmark_free'), value: 'busy' }, close]
+      : [{ label: t('cal.close'), value: null }];
+  const choice = await ask({ title: ev.title, text: t(`cal.${kind}_text`), buttons });
+  if (!choice) return;
+  try {
+    await setFreeTitle(ev.title, choice === 'free');
+    toast(t(choice === 'free' ? 'cal.marked_free' : 'cal.marked_busy', { title: ev.title }), 'ok');
+  } catch (e) {
+    toast(e instanceof Offline ? t('set.online_only') : /** @type {Error} */ (e).message, 'error');
+  }
+}
+
+/** Een afspraak als regel of blokje. Tikken (met een titel): kiezen of hij als bezet telt. */
+function busyItem(b, cls) {
+  const choice = busyChoice(b.ev);
+  const kids = [
+    b.ev.allDay ? null : el('span', { class: 'cal-time' }, `${timeText(b.ev.start)}–${timeText(b.ev.end)}`), b.ev.allDay ? null : ' ',
+    el('span', { class: 'cal-name' }, busyTitle(b.ev)),
+    b.ev.free ? el('span', { class: 'cal-freelabel' }, t('cal.not_busy')) : null,
+  ];
+  const c = `${cls} cal-busy${b.ev.free ? ' cal-free' : ''}`;
+  // Op een telefoon is een blokje in de maand alleen een streepje: de naam staat dan in aria-label.
+  const label = b.ev.free ? `${busyTitle(b.ev)}, ${t('cal.not_busy')}` : busyTitle(b.ev);
+  return choice
+    ? el('button', { class: c, type: 'button', title: t('cal.from_calendar'), 'aria-label': label, onclick: () => openBusy(b.ev) }, ...kids)
+    : el('div', { class: c, title: t('cal.from_calendar') }, ...kids);
+}
 
 function monthTitle() {
   return new Date(Date.UTC(S.y, S.m - 1, 1)).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });

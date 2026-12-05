@@ -66,7 +66,7 @@ export function daySlots(day, { busy, tasks = [], now, tips = new Set() }) {
  * @returns {GridEvent[]}
  */
 export function dayEvents(day, busy) {
-  const evs = (busy ?? []).filter((b) => !b.allDay && b.start < day.end && b.end > day.start)
+  const evs = (busy ?? []).filter((b) => !b.allDay && !b.free && b.start < day.end && b.end > day.start)
     .map((b) => ({ title: b.title, start: b.start, end: b.end, s: Math.max(b.start, day.start), e: Math.min(b.end, day.end) }))
     .sort((a, b) => a.s - b.s || b.e - a.e);
   /** @type {GridEvent[]} */
@@ -91,13 +91,14 @@ export function dayEvents(day, busy) {
 }
 
 /**
- * Titels van afspraken van een hele dag op deze dag (die blokkeren niets; ze staan als strookje boven de dag).
+ * Titels van afspraken van een hele dag op deze dag, en van afspraken die niet als bezet tellen (die blokkeren niets;
+ * ze staan als strookje boven de dag).
  * @param {GridDay} day
  * @param {Busy[] | null | undefined} busy
  * @returns {string[]}
  */
 export function allDayTitles(day, busy) {
-  return (busy ?? []).filter((b) => b.allDay && b.start < day.end && b.end > day.start).map((b) => b.title);
+  return (busy ?? []).filter((b) => (b.allDay || b.free) && b.start < day.end && b.end > day.start).map((b) => b.title);
 }
 
 /**

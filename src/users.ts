@@ -90,6 +90,7 @@ export function deleteUserStmts(db: D1Database, id: string): D1PreparedStatement
     db.prepare('DELETE FROM calendar_events WHERE user_id = ?').bind(id),
     db.prepare('DELETE FROM calendar_feeds WHERE user_id = ?').bind(id),
     db.prepare('DELETE FROM calendar_clashes WHERE user_id = ?').bind(id),
+    db.prepare('DELETE FROM calendar_free_titles WHERE user_id = ?').bind(id),
     ...['api_keys', 'pair_codes', 'move_codes', 'push_subscriptions', 'tasks', 'places', 'user_settings', 'lists', 'review_skip_lists', 'list_ids', 'op_seen', 'ended_sessions']
       .map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(id)),
     // Ook links die deze gebruiker zelf aanmaakte (created_by verwijst naar users).

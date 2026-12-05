@@ -110,3 +110,13 @@ describe('agenda-kiezer: waar hij opent', () => {
     expect(openHour(null, ams('2026-11-23T02:10:00'))).toBe(2);
   });
 });
+
+describe('agenda-kiezer: niet bezet (Q-40)', () => {
+  it('een afspraak die niet als bezet telt, is een strookje boven de dag en geen blok', () => {
+    const [day] = gridDays(NOW, 1);
+    const ev = { start: ams('2026-11-23T11:00:00'), end: ams('2026-11-23T14:00:00'), title: 'Thuiswerken', allDay: false, free: true };
+    expect(dayEvents(day, [ev])).toEqual([]);
+    expect(allDayTitles(day, [ev])).toEqual(['Thuiswerken']);
+    expect(daySlots(day, { busy: [ev], now: NOW }).every((s) => s.busy === null)).toBe(true);
+  });
+});

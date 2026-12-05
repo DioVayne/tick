@@ -67,6 +67,12 @@ describe('agenda als bron', () => {
     expect(calendarSlots(gap, Z('2026-11-10T07:00:00Z'))[0].at).toBe('2026-11-10T11:00:00.000Z');
   });
 
+  it('niet bezet (Q-40): busyAt en calendarSlots slaan een vrije afspraak over', () => {
+    const free = [{ start: Z('2026-11-10T07:00:00Z'), end: Z('2026-11-12T19:00:00Z'), title: 'Weekend weg', allDay: false, free: true }];
+    expect(busyAt(Z('2026-11-10T11:45:00Z'), free)).toBeNull();
+    expect(calendarSlots(free, Z('2026-11-10T08:00:00Z'))).toEqual(calendarSlots([], Z('2026-11-10T08:00:00Z')));
+  });
+
   it('busyAt: het event dat het halfuur raakt, hele dagen niet', () => {
     expect(busyAt(Z('2026-11-10T11:45:00Z'), busy)?.title).toBe('Werk');
     expect(busyAt(Z('2026-11-10T12:00:00Z'), busy)).toBeNull();

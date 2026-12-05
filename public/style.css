@@ -970,6 +970,10 @@ body.calendar-open #main > :not(#calendar):not(#net) { display: none; }
 .cal-busy { color: var(--muted); font-style: italic; cursor: default; }
 .cal-chip.cal-busy { background: transparent; border: 1px dashed var(--line); }
 .cal-item.cal-busy { display: block; }
+button.cal-busy { cursor: pointer; }
+.cal-freelabel { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--fill); font-size: .75rem; font-style: normal; }
+.cal-chip .cal-freelabel { display: none; }
+.cal-chip.cal-free { opacity: .6; }
 .cal-item .cal-time, .cal-when { color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .cal-empty { color: var(--muted); }
 /* Tip "Koppel je agenda" (Q-39): één rustige regel onder de knoppen, met ✕ om hem weg te halen. */
@@ -981,7 +985,7 @@ body.calendar-open #main > :not(#calendar):not(#net) { display: none; }
 .cal-tip-link:focus-visible, .cal-tip-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cal-morebtn { justify-self: start; min-height: 36px; margin-top: 8px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
 .cal-nav:focus-visible, .cal-mode:focus-visible, .cal-chip:focus-visible, .cal-num:focus-visible, .cal-item:focus-visible, .cal-more:focus-visible, .cal-morebtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-@media (max-width: 600px) { .cal-cell { min-height: 4rem; } .cal-chip .cal-name { display: none; } .cal-chip { height: 6px; min-height: 0; padding: 0; background: var(--accent); } .cal-chip .cal-time { display: none; } .cal-chip.cal-busy { border: 0; background: var(--muted); opacity: .45; } }
+@media (max-width: 600px) { .cal-cell { min-height: 4rem; } .cal-chip .cal-name { display: none; } .cal-chip { height: 6px; min-height: 0; padding: 0; background: var(--accent); } .cal-chip .cal-time { display: none; } .cal-chip.cal-busy { border: 0; background: var(--muted); opacity: .45; } .cal-chip.cal-busy.cal-free { opacity: .18; } }
 /* Groepen (klein kopje) met daaronder één lijst van uitklapbare blokken; een open blok krijgt een lichte tint. */
 /* Smal gehouden (max-width), zodat omschrijving en bediening dicht bij elkaar staan. --div: scheidingslijnen, --edge: randen
    van knoppen en keuzes; allebei uit --muted, zodat ze ook in donker en retro zichtbaar zijn (--line valt daar weg). */

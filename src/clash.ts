@@ -68,10 +68,12 @@ export function clashPayload(task: { id: string; title: string }, event: Busy, l
 const toBusy = (r: { title: string; start_at: string; end_at: string; all_day: number }): Busy =>
   ({ title: r.title, start: Date.parse(r.start_at), end: Date.parse(r.end_at), allDay: !!r.all_day });
 
-/** Alle afspraken van een persoon die nog niet voorbij zijn (tot het eind van het venster). */
+/** Alle afspraken van een persoon die nog niet voorbij zijn (tot het eind van het venster) en als bezet tellen. */
 export async function futureBusy(db: D1Database, userId: string, now: number): Promise<Busy[]> {
+  // Zonder de afspraken die niet als bezet tellen: "vrij" in de agenda, of in Tick op "telt niet als bezet" gezet.
   const { results } = await db.prepare(`SELECT title, start_at, end_at, all_day FROM calendar_events
-    WHERE user_id = ? AND end_at > ? AND start_at < ? ORDER BY start_at LIMIT 5000`)
+    WHERE user_id = ?1 AND end_at > ?2 AND start_at < ?3 AND free = 0
+      AND title NOT IN (SELECT title FROM calendar_free_titles WHERE user_id = ?1) ORDER BY start_at LIMIT 5000`)
     .bind(userId, new Date(now).toISOString(), new Date(now + WINDOW_MS + DAY).toISOString())
     .all<{ title: string; start_at: string; end_at: string; all_day: number }>();
   return results.map(toBusy);

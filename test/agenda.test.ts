@@ -120,8 +120,9 @@ describe('agenda koppelen', () => {
   it('account verwijderen wist alles van de agenda', async () => {
     const u = await createUser();
     await add(u.cookie, { url: SECRET });
+    expect((await callAs(u.cookie, '/api/calendar/free', { method: 'PUT', json: { title: 'Overleg', free: true } })).status).toBe(200);
     expect((await callAs(u.cookie, '/api/account/delete', { method: 'POST', json: { password: u.password } })).status).toBe(200);
-    for (const t of ['calendar_feeds', 'calendar_events']) {
+    for (const t of ['calendar_feeds', 'calendar_events', 'calendar_free_titles']) {
       expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`).bind(u.id).first('n')).toBe(0);
     }
   });

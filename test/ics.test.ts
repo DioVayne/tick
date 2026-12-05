@@ -16,8 +16,8 @@ describe('parseIcs', () => {
   it('een los event in UTC, alleen titel en tijden', () => {
     const out = parseIcs(cal(['UID:a', 'SUMMARY:Overleg', 'DTSTART:20261110T130000Z', 'DTEND:20261110T140000Z',
       'DESCRIPTION:geheim', 'LOCATION:kantoor', 'ATTENDEE:mailto:x@example.com']), opts);
-    expect(out).toEqual([{ title: 'Overleg', start: Date.parse('2026-11-10T13:00:00Z'), end: Date.parse('2026-11-10T14:00:00Z'), allDay: false }]);
-    expect(Object.keys(out[0]).sort()).toEqual(['allDay', 'end', 'start', 'title']);
+    expect(out).toEqual([{ title: 'Overleg', start: Date.parse('2026-11-10T13:00:00Z'), end: Date.parse('2026-11-10T14:00:00Z'), allDay: false, free: false }]);
+    expect(Object.keys(out[0]).sort()).toEqual(['allDay', 'end', 'free', 'start', 'title']);
   });
 
   it('TZID en een zwevende tijd (zone van de gebruiker)', () => {
@@ -90,11 +90,42 @@ describe('parseIcs', () => {
     const out = parseIcs(cal(
       ['UID:a', 'SUMMARY:Raar', 'DTSTART:20261110T090000Z', 'DURATION:PT1H', 'RRULE:FREQ=HOURLY;INTERVAL=3'],
       ['UID:b', 'SUMMARY:Kapot', 'DTSTART:gisteren'],
-      ['UID:c', 'SUMMARY:Vrij blok', 'TRANSP:TRANSPARENT', 'DTSTART:20261110T090000Z', 'DURATION:PT1H'],
       ['UID:d', 'SUMMARY:Afgezegd', 'STATUS:CANCELLED', 'DTSTART:20261110T090000Z', 'DURATION:PT1H'],
       ['UID:e', 'SUMMARY:Goed', 'DTSTART:20261110T090000Z', 'DURATION:PT1H'],
     ), opts);
     expect(out.map((e) => e.title)).toEqual(['Goed']);
+  });
+
+  it('vrij (TRANSP of Outlooks BUSYSTATUS) blijft staan met free; BUSYSTATUS wint van TRANSP (Q-40)', () => {
+    const out = parseIcs(cal(
+      ['UID:a', 'SUMMARY:Google vrij', 'TRANSP:TRANSPARENT', 'DTSTART:20261110T090000Z', 'DURATION:PT1H'],
+      ['UID:b', 'SUMMARY:Outlook vrij', 'TRANSP:OPAQUE', 'X-MICROSOFT-CDO-BUSYSTATUS:FREE', 'DTSTART:20261110T100000Z', 'DURATION:PT1H'],
+      ['UID:c', 'SUMMARY:Outlook bezet', 'TRANSP:TRANSPARENT', 'X-MICROSOFT-CDO-BUSYSTATUS:BUSY', 'DTSTART:20261110T110000Z', 'DURATION:PT1H'],
+      ['UID:d', 'SUMMARY:Gewoon', 'DTSTART:20261110T120000Z', 'DURATION:PT1H'],
+      ['UID:e', 'SUMMARY:Vrije reeks', 'TRANSP:TRANSPARENT', 'DTSTART:20261111T090000Z', 'DURATION:PT1H', 'RRULE:FREQ=DAILY;COUNT=2'],
+    ), opts);
+    expect(out.map((e) => [e.title, e.free])).toEqual([
+      ['Google vrij', true], ['Outlook vrij', true], ['Outlook bezet', false], ['Gewoon', false], ['Vrije reeks', true], ['Vrije reeks', true]]);
+  });
+
+  it('Outlook: een hele dag als middernacht tot middernacht met TZID en ALLDAYEVENT wordt een hele dag (Q-40)', () => {
+    const out = parseIcs(cal(
+      ['UID:a', 'SUMMARY:Vrije dag', 'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE',
+        'DTSTART;TZID=W. Europe Standard Time:20261112T000000', 'DTEND;TZID=W. Europe Standard Time:20261114T000000'],
+      // Zelfde tijden zonder de vlag: gewoon 48 uur.
+      ['UID:b', 'SUMMARY:Zonder vlag', 'DTSTART;TZID=W. Europe Standard Time:20261112T000000', 'DTEND;TZID=W. Europe Standard Time:20261113T000000'],
+      // Vlag maar geen middernacht: blijft een afspraak met tijden.
+      ['UID:c', 'SUMMARY:Rare vlag', 'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE', 'DTSTART;TZID=W. Europe Standard Time:20261112T090000',
+        'DTEND;TZID=W. Europe Standard Time:20261112T100000'],
+      // In een andere zone: de datum telt, in de zone van de gebruiker (zoals VALUE=DATE).
+      ['UID:d', 'SUMMARY:New York', 'X-MICROSOFT-MSNCALENDAR-ALLDAYEVENT:TRUE', 'DTSTART;TZID=America/New_York:20261115T000000',
+        'DTEND;TZID=America/New_York:20261116T000000'],
+    ), opts);
+    const by = Object.fromEntries(out.map((e) => [e.title, e]));
+    expect(by['Vrije dag']).toMatchObject({ allDay: true, start: Date.parse('2026-11-11T23:00:00Z'), end: Date.parse('2026-11-13T23:00:00Z') });
+    expect(by['Zonder vlag'].allDay).toBe(false);
+    expect(by['Rare vlag'].allDay).toBe(false);
+    expect(by['New York']).toMatchObject({ allDay: true, start: Date.parse('2026-11-14T23:00:00Z'), end: Date.parse('2026-11-15T23:00:00Z') });
   });
 
   it('gevouwen regels, escapes en een alarm in het event', () => {

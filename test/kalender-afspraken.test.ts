@@ -5,17 +5,28 @@ import { setTimeZone } from '../public/repeat.js';
 // calendarview.js is een pagina van de app: de modules met DOM en opslag vallen hier weg (alleen busyByDay telt), en
 // hij hangt bij het laden een toetsluisteraar aan document, dat de Workers-runtime niet heeft.
 vi.mock('../public/detail.js', () => ({ selectTask() {} }));
-vi.mock('../public/render.js', () => ({ $() {}, el() {}, render() {} }));
+vi.mock('../public/render.js', () => ({ $() {}, el() {}, render() {}, toast() {} }));
+vi.mock('../public/api.js', () => ({ Offline: class extends Error {} }));
+vi.mock('../public/dialog.js', () => ({ ask: async () => null }));
 vi.mock('../public/sidebar.js', () => ({ closeDrawer() {} }));
 vi.mock('../public/store.js', () => ({ state: {} }));
-vi.mock('../public/agenda.js', () => ({ busyNow: () => null, busyLoaded: () => true, calendarOn: () => true }));
+vi.mock('../public/agenda.js', () => ({ busyNow: () => null, busyLoaded: () => true, calendarOn: () => true, setFreeTitle: async () => {} }));
 vi.mock('../public/icons.js', () => ({ icon() {} }));
 let busyByDay: typeof import('../public/calendarview.js').busyByDay;
 let linkTipShown: typeof import('../public/calendarview.js').linkTipShown;
+let busyChoice: typeof import('../public/calendarview.js').busyChoice;
 beforeAll(async () => {
   vi.stubGlobal('document', { addEventListener() {} });
-  ({ busyByDay, linkTipShown } = await import('../public/calendarview.js'));
+  ({ busyByDay, linkTipShown, busyChoice } = await import('../public/calendarview.js'));
   vi.unstubAllGlobals();
+});
+
+describe('kalender: tikken op een afspraak (Q-40)', () => {
+  const ev = { feed: 'f', title: 'Weekend weg', start: 0, end: 1, allDay: false };
+  it('bezet: kies "telt niet als bezet"', () => expect(busyChoice(ev)).toBe('mark'));
+  it('in Tick op niet bezet gezet: terugzetten', () => expect(busyChoice({ ...ev, free: true, marked: true })).toBe('unmark'));
+  it('de agenda zegt zelf vrij: alleen uitleg', () => expect(busyChoice({ ...ev, free: true })).toBe('info'));
+  it('zonder titel niets (dat zou voor alle afspraken zonder titel gelden)', () => expect(busyChoice({ ...ev, title: '' })).toBeNull());
 });
 
 describe('kalender: tip "Koppel je agenda" (Q-39)', () => {

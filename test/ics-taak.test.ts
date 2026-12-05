@@ -22,7 +22,7 @@ describe('Zet in je agenda', () => {
     expect(text).toContain('DTEND:20261110T093000Z');
     expect(text.split('\r\n').every((l) => l.length <= 75)).toBe(true);
     const [e] = parseIcs(text, { from: Date.parse('2026-11-09T00:00:00Z'), to: Date.parse('2026-11-20T00:00:00Z'), zone: 'UTC' });
-    expect(e).toEqual({ title: 'Belastingaangifte, deel 1; met \\ en regel', start: Date.parse(task.remind_at), end: Date.parse(task.remind_at) + 1_800_000, allDay: false });
+    expect(e).toEqual({ title: 'Belastingaangifte, deel 1; met \\ en regel', start: Date.parse(task.remind_at), end: Date.parse(task.remind_at) + 1_800_000, allDay: false, free: false });
   });
 
   it('GET /api/tasks/:id/calendar.ics als download; zonder herinnering 404', async () => {

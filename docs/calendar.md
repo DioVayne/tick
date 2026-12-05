@@ -34,7 +34,7 @@ You can link up to 10 calendars, for example your work and your private calendar
 Anyone who has the address can see your calendar, so treat it like a password. Tick stores it encrypted, never shows it again (only the name and the website it comes from) and never writes it to a log. Don't share it with others.
 
 ## What Tick fetches
-- Only the **title**, **start** and **end** of each appointment (and whether it lasts all day), for **today and the next 6 weeks**. Descriptions, locations and attendees are not read or kept.
+- Only the **title**, **start** and **end** of each appointment (and whether it lasts all day, and whether your calendar marks it as *Free*), for **today and the next 6 weeks**. Descriptions, locations and attendees are not read or kept.
 - Tick fetches each calendar about **once an hour**, and when you open the app if the last time was more than 15 minutes ago. Every fetch replaces the previous copy. If a fetch fails, the previous copy stays and the settings show the error.
 - Appointments marked as *free* (in Outlook: *Show as: Free*) and cancelled appointments are skipped. Repeating appointments work, including exceptions; a repeat pattern Tick doesn't understand is skipped.
 - Unlinking a calendar, or deleting your account, removes everything Tick fetched at once. Calendar appointments are not part of the backup download.
@@ -45,13 +45,21 @@ With a calendar linked, Tick suggests up to three free half hours in the next 14
 - the first free **evening** (from 18:00 on a weekday),
 - the first free moment in the **weekend**.
 
-Free moments fall between 08:00 and 22:00 in your time zone, on any day: Tick doesn't assume office hours. All-day appointments (a birthday, a holiday) don't count as busy.
+Free moments fall between 08:00 and 22:00 in your time zone, on any day: Tick doesn't assume office hours. All-day appointments (a birthday, a holiday) don't count as busy, and neither do the appointments in [Appointments that don't count as busy](#appointments-that-dont-count-as-busy).
 
 Where you see them:
 - **The reminder menu** (tap *Remind me* on a task): the quick choices (today, tomorrow, next week) move to the first free moment that day, so they never land on an appointment. A day without any free moment until 22:00 is left out. The menu then says *Suggestions based on your calendar*.
 - **Tickmanager › Schedule:** the free moments come first; *Tomorrow* and *Next week* show **Busy: …** when they clash.
 - **Pick in your calendar** (below): the same suggestions as yellow half hours with a ★ among your days.
-- **📅 Calendar:** your appointments appear as grey, slanted rows (in the agenda, with their times) and grey bars (in the month view), next to your tasks. An appointment that runs over several days, or past midnight, shows on every day it covers. You can't open them in Tick.
+- **📅 Calendar:** your appointments appear as grey, slanted rows (in the agenda, with their times) and grey bars (in the month view), next to your tasks. An appointment that runs over several days, or past midnight, shows on every day it covers. Tap an appointment to choose whether it counts as busy (see below).
+
+## Appointments that don't count as busy
+Some appointments don't really take your time: a weekend at a friend's place, working from home, your partner's shift. They shouldn't stop Tick from suggesting free moments. Tick doesn't count these as busy:
+- **All-day appointments**, also the ones Outlook sends as running from 00:00 to 00:00.
+- **Appointments marked *Free* in your calendar** (Google: *Available*; Outlook: *Show as: Free*).
+- **Appointments you choose in Tick:** in the 📅 Calendar, tap the appointment and choose **Doesn't count as busy**. This applies to every appointment with the same name, so also to the next times it repeats. Tap it again and choose **Counts as busy again** to undo it. This needs an internet connection.
+
+These appointments stay visible: in the Calendar with the label *not busy*, and in *Pick in your calendar* as a strip above the day. Tick suggests free moments during them, and a new one doesn't send a clash notification. An appointment without a title (when your calendar only shares busy times) can't be chosen this way.
 
 ## Pick in your calendar
 With a calendar linked, the reminder menu has a second line under *Pick day and time*: **Pick in your calendar**. The Tickmanager's **Schedule** has the same button. It opens your days side by side:
@@ -71,7 +79,7 @@ When a **new** appointment shows up in a linked calendar at the moment of one of
 
 What counts:
 - Only appointments that are new since Tick last fetched your calendars. Linking a calendar does not notify about appointments that were already there, and a task you put on top of an existing appointment yourself is not reported.
-- Only reminders still to come, for your own tasks and tasks shared with you. A reminder exactly at the end of an appointment, and all-day appointments, don't count.
+- Only reminders still to come, for your own tasks and tasks shared with you. A reminder exactly at the end of an appointment, all-day appointments and [appointments that don't count as busy](#appointments-that-dont-count-as-busy) don't count.
 - One notification per task and reminder time: if the appointment disappears and comes back, you don't get it again. Change the reminder and a new clash notifies again.
 - It arrives when Tick fetches your calendar (about once an hour, or when you open the app), so not the second you add the appointment.
 

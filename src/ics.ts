@@ -3,12 +3,17 @@
 // Beschrijving, deelnemers, locatie en de rest worden nooit gelezen of bewaard.
 import { getTimeZone, normalizeRule, occurrencesBetween, setTimeZone, zonedParts, zonedToUtc } from '../public/repeat.js';
 
-export type CalEvent = { title: string; start: number; end: number; allDay: boolean };
+/** `free`: de agenda zegt zelf dat deze afspraak geen tijd kost (TRANSP:TRANSPARENT, of "Vrij" in Outlook). */
+export type CalEvent = { title: string; start: number; end: number; allDay: boolean; free: boolean };
 
 type Prop = { value: string; params: Record<string, string> };
 type Raw = {
   uid: string; summary: string; start?: Prop; end?: Prop; duration?: string; rrule?: string;
-  exdates: Prop[]; recurrenceId?: Prop; cancelled: boolean; free: boolean;
+  exdates: Prop[]; recurrenceId?: Prop; cancelled: boolean;
+  /** TRANSP:TRANSPARENT; `busyStatus` is Outlooks X-MICROSOFT-CDO-BUSYSTATUS (wint als hij er is). */
+  transparent: boolean; busyStatus?: string;
+  /** Outlook: X-MICROSOFT-CDO-ALLDAYEVENT:TRUE (een hele dag als 00:00 tot 00:00 met een tijdzone). */
+  allDayFlag: boolean;
 };
 type When = { ms: number; allDay: boolean; zone: string };
 
@@ -158,7 +163,7 @@ function readEvents(text: string): Raw[] {
   let nested = 0;
   for (const line of lines) {
     if (line.startsWith('BEGIN:')) {
-      if (line === 'BEGIN:VEVENT' && !cur) cur = { uid: '', summary: '', exdates: [], cancelled: false, free: false };
+      if (line === 'BEGIN:VEVENT' && !cur) cur = { uid: '', summary: '', exdates: [], cancelled: false, transparent: false, allDayFlag: false };
       else if (cur) nested++;
       continue;
     }
@@ -181,22 +186,38 @@ function readEvents(text: string): Raw[] {
       case 'EXDATE': cur.exdates.push(prop); break;
       case 'RECURRENCE-ID': cur.recurrenceId = prop; break;
       case 'STATUS': cur.cancelled = prop.value.toUpperCase() === 'CANCELLED'; break;
-      case 'TRANSP': cur.free = prop.value.toUpperCase() === 'TRANSPARENT'; break;
+      case 'TRANSP': cur.transparent = prop.value.toUpperCase() === 'TRANSPARENT'; break;
+      case 'X-MICROSOFT-CDO-BUSYSTATUS': cur.busyStatus = prop.value.toUpperCase(); break;
+      case 'X-MICROSOFT-CDO-ALLDAYEVENT':
+      case 'X-MICROSOFT-MSNCALENDAR-ALLDAYEVENT': cur.allDayFlag = prop.value.toUpperCase() === 'TRUE'; break;
       default: break; // DESCRIPTION, ATTENDEE, LOCATION en de rest: nooit gelezen
     }
   }
   return out;
 }
 
+/** Een tijd die op middernacht valt (in zijn eigen zone) als die dag om 00:00 in `zone`, zoals VALUE=DATE; anders null. */
+function asDate(w: When, zone: string): When | null {
+  const p = inTz(w.zone, () => zonedParts(w.ms));
+  if (p.h !== 0 || p.mi !== 0 || w.ms % 60_000 !== 0) return null;
+  return { ms: inTz(zone, () => zonedToUtc(p.y, p.m, p.d, 0, 0)), allDay: true, zone };
+}
+
 /** Begin en duur van een event, of null als het begin onleesbaar is. */
 function timing(r: Raw, zone: string): { start: When; dur: number } | null {
   if (!r.start) return null;
-  const start = parseWhen(r.start.value, r.start.params, zone);
+  let start = parseWhen(r.start.value, r.start.params, zone);
   if (!start) return null;
+  let end = r.end ? parseWhen(r.end.value, r.end.params, zone) : null;
+  // Outlook schrijft een hele dag soms als middernacht tot middernacht in zijn eigen zone: dan net als VALUE=DATE.
+  if (r.allDayFlag && !start.allDay) {
+    const s = asDate(start, zone);
+    const e = end ? asDate(end, zone) : null;
+    if (s && (!end || e)) { start = s; end = e; }
+  }
   let dur = start.allDay ? DAY : 0;
-  if (r.end) {
-    const end = parseWhen(r.end.value, r.end.params, zone);
-    if (end && end.ms >= start.ms) dur = end.ms - start.ms;
+  if (end) {
+    if (end.ms >= start.ms) dur = end.ms - start.ms;
   } else if (r.duration) {
     const d = parseDuration(r.duration);
     if (d !== null && d >= 0) dur = d;
@@ -213,7 +234,8 @@ const MAX_SEARCH_DUR = 31 * 86_400_000;
 
 /**
  * De events die [from, to) raken, gesorteerd op begin, hoogstens `max`. `zone` is de zone van de gebruiker, voor hele
- * dagen en tijden zonder zone. Geannuleerde en "vrij"-events (TRANSP:TRANSPARENT) tellen niet. De agenda komt van
+ * dagen en tijden zonder zone. Geannuleerde events tellen niet; "vrij"-events (TRANSP:TRANSPARENT, of Outlooks
+ * BUSYSTATUS FREE) komen mee met `free`. De agenda komt van
  * buiten (en de cron deelt de rekentijd met iedereen): hoogstens MAX_RAW_EVENTS events en MAX_REPEAT_STEPS herhalingen.
  */
 export function parseIcs(text: string, o: { from: number; to: number; zone: string; max?: number }): CalEvent[] {
@@ -231,11 +253,13 @@ export function parseIcs(text: string, o: { from: number; to: number; zone: stri
     set.add(w.ms);
   }
   const out: CalEvent[] = [];
+  let free = false;
   const add = (title: string, start: number, dur: number, allDay: boolean) => {
-    if (start < o.to && start + Math.max(dur, 1) > o.from) out.push({ title, start, end: start + dur, allDay });
+    if (start < o.to && start + Math.max(dur, 1) > o.from) out.push({ title, start, end: start + dur, allDay, free });
   };
   for (const r of raws) {
-    if (r.cancelled || r.free) continue;
+    if (r.cancelled) continue;
+    free = r.busyStatus ? r.busyStatus === 'FREE' : r.transparent;
     const tm = timing(r, zone);
     if (!tm) continue;
     const { start, dur } = tm;

@@ -5,7 +5,7 @@ import CONFIG from './settings.js';
 import { request } from './api.js';
 import { setBusySource } from './planner.js';
 
-/** @typedef {import('./planner.js').Busy & { feed: string }} CalBusy */
+/** @typedef {import('./planner.js').Busy & { feed: string, marked?: boolean }} CalBusy marked: in Tick op "telt niet als bezet" gezet */
 
 const STALE_MS = 15 * 60_000;
 const S = {
@@ -26,10 +26,17 @@ export const busyLoaded = () => S.at > 0;
 /** Afroepen als de afspraken veranderen (de kalender tekent dan opnieuw). @param {() => void} fn */
 export const onAgenda = (fn) => { S.listeners.add(fn); };
 
-/** @param {{ feeds: unknown[], events: { feed: string, title: string, start: string, end: string, allDay: boolean }[] }} r */
+/**
+ * `free`: de agenda zegt zelf "vrij"; `freeTitles`: de titels die je in Tick op "telt niet als bezet" zette.
+ * @param {{ feeds: unknown[], events: { feed: string, title: string, start: string, end: string, allDay: boolean, free?: boolean }[], freeTitles?: string[] }} r
+ */
 function take(r) {
+  const marked = new Set(r.freeTitles ?? []);
   S.events = r.feeds.length
-    ? r.events.map((e) => ({ feed: e.feed, title: e.title, start: Date.parse(e.start), end: Date.parse(e.end), allDay: e.allDay }))
+    ? r.events.map((e) => {
+      const mine = !!e.title && marked.has(e.title);
+      return { feed: e.feed, title: e.title, start: Date.parse(e.start), end: Date.parse(e.end), allDay: e.allDay, free: !!e.free || mine, marked: mine };
+    })
     : null;
   S.at = Date.now();
   for (const fn of S.listeners) fn();
@@ -49,6 +56,14 @@ export function loadBusy({ refresh = false, force = false } = {}) {
     .then(take, () => S.events)
     .finally(() => { S.loading = null; });
   return S.loading;
+}
+
+/**
+ * Afspraken met deze titel tellen niet (`free`) of weer wel als bezet, ook alle herhalingen. Gooit bij een fout.
+ * @param {string} title @param {boolean} free
+ */
+export async function setFreeTitle(title, free) {
+  take(await request('PUT', '/api/calendar/free', { title, free }));
 }
 
 /** Na koppelen of ontkoppelen in de instellingen: meteen opnieuw. */

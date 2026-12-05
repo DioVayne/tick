@@ -148,19 +148,21 @@ export async function refreshFeed(env: Env, feed: FeedRow, timeZone: string, now
     const text = await download(url);
     const from = now - DAY;
     const events = parseIcs(text, { from, to: now + WINDOW_DAYS * DAY, zone: timeZone, max: MAX_EVENTS });
-    const rows = JSON.stringify(events.map((e) => [e.title, new Date(e.start).toISOString(), new Date(e.end).toISOString(), e.allDay ? 1 : 0]));
+    const rows = JSON.stringify(events.map((e) => [e.title, new Date(e.start).toISOString(), new Date(e.end).toISOString(), e.allDay ? 1 : 0, e.free ? 1 : 0]));
     // Voor de melding bij een nieuwe afspraak op het moment van een taak: wat er eerst stond (alle agenda's van deze persoon).
     const before = feed.ok_at ? await futureBusy(env.DB, feed.user_id, now) : [];
     await env.DB.batch([
       env.DB.prepare('DELETE FROM calendar_events WHERE feed_id = ?').bind(feed.id),
       // Alleen als de feed er nog is (tegelijk ontkoppeld: niets achterlaten).
-      env.DB.prepare(`INSERT INTO calendar_events (feed_id, user_id, title, start_at, end_at, all_day)
-        SELECT ?1, ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]')
+      env.DB.prepare(`INSERT INTO calendar_events (feed_id, user_id, title, start_at, end_at, all_day, free)
+        SELECT ?1, ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]')
         FROM json_each(?3) WHERE EXISTS (SELECT 1 FROM calendar_feeds WHERE id = ?1)`).bind(feed.id, feed.user_id, rows),
       env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, ok_at = ?, status = 'ok', error = NULL, events = ? WHERE id = ?").bind(at, at, events.length, feed.id),
     ]);
-    // Een mislukte melding laat de nieuwe afspraken staan.
-    await notifyClashes(env, feed.user_id, feed.ok_at ?? null, before, events.map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: !!e.allDay })), timeZone, now)
+    // Een mislukte melding laat de nieuwe afspraken staan. Afspraken die niet als bezet tellen, botsen nergens mee.
+    const marked = feed.ok_at ? await freeTitles(env.DB, feed.user_id) : new Set<string>();
+    const busy = events.filter((e) => !e.free && !marked.has(e.title)).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: !!e.allDay }));
+    await notifyClashes(env, feed.user_id, feed.ok_at ?? null, before, busy, timeZone, now)
       .catch((e) => console.warn(`agenda ${feed.id}: botsing melden mislukt`, (e as Error).message));
     return { ...feed, fetched_at: at, ok_at: at, status: 'ok', error: null, events: events.length };
   } catch (e) {
@@ -175,16 +177,34 @@ export async function refreshFeed(env: Env, feed: FeedRow, timeZone: string, now
 const feedsOf = async (db: D1Database, userId: string) =>
   (await db.prepare('SELECT * FROM calendar_feeds WHERE user_id = ? ORDER BY created_at, id').bind(userId).all<FeedRow>()).results;
 
-/** De afspraken van vandaag (in UTC min een dag) tot WINDOW_DAYS vooruit, met de namen van de feeds. */
+/** Hoogstens zoveel titels die je in Tick op "telt niet als bezet" zet. */
+export const MAX_FREE_TITLES = 200;
+const MAX_FREE_TITLE = 200;
+
+/** De titels die deze persoon in Tick op "telt niet als bezet" zette. */
+export async function freeTitles(db: D1Database, userId: string): Promise<Set<string>> {
+  const { results } = await db.prepare('SELECT title FROM calendar_free_titles WHERE user_id = ? LIMIT ?')
+    .bind(userId, MAX_FREE_TITLES).all<{ title: string }>();
+  return new Set(results.map((r) => r.title));
+}
+
+/**
+ * De afspraken van vandaag (in UTC min een dag) tot WINDOW_DAYS vooruit, met de namen van de feeds. `free`: de agenda
+ * zegt zelf "vrij"; `freeTitles`: de titels die je in Tick op "telt niet als bezet" zette.
+ */
 async function eventsOf(db: D1Database, userId: string, feeds: FeedRow[], now = Date.now()) {
   const from = new Date(now - DAY).toISOString();
   const to = new Date(now + WINDOW_DAYS * DAY).toISOString();
-  const { results } = await db.prepare(`SELECT feed_id, title, start_at, end_at, all_day FROM calendar_events
-    WHERE user_id = ? AND end_at > ? AND start_at < ? ORDER BY start_at LIMIT 2000`).bind(userId, from, to)
-    .all<{ feed_id: string; title: string; start_at: string; end_at: string; all_day: number }>();
+  const [{ results }, marked] = await Promise.all([
+    db.prepare(`SELECT feed_id, title, start_at, end_at, all_day, free FROM calendar_events
+      WHERE user_id = ? AND end_at > ? AND start_at < ? ORDER BY start_at LIMIT 2000`).bind(userId, from, to)
+      .all<{ feed_id: string; title: string; start_at: string; end_at: string; all_day: number; free: number }>(),
+    freeTitles(db, userId),
+  ]);
   return {
     feeds: feeds.map((f) => ({ id: f.id, name: f.name })),
-    events: results.map((r) => ({ feed: r.feed_id, title: r.title, start: r.start_at, end: r.end_at, allDay: !!r.all_day })),
+    events: results.map((r) => ({ feed: r.feed_id, title: r.title, start: r.start_at, end: r.end_at, allDay: !!r.all_day, free: !!r.free })),
+    freeTitles: [...marked],
   };
 }
 
@@ -264,6 +284,26 @@ calendarApi.post('/refresh', async (c) => {
   const fresh = await Promise.all(feeds.map((f) => (!f.fetched_at || Date.parse(f.fetched_at) < now - OPEN_STALE_MS
     ? refreshFeed(c.env, f, c.get('prefs').timeZone, now) : f)));
   return c.json({ list: fresh.map(view), ...await eventsOf(c.env.DB, user.id, fresh, now) });
+});
+
+/** Afspraken met deze titel tellen (`free: true`) of niet meer (`free: false`) als bezet. Geeft de afspraken terug. */
+calendarApi.put('/free', async (c) => {
+  const body = await c.req.json<{ title?: unknown; free?: unknown }>().catch(() => null);
+  if (!body || typeof body !== 'object' || typeof body.free !== 'boolean') throw new HttpError(400, 'err.invalid_json');
+  const title = typeof body.title === 'string' ? body.title : '';
+  // Zonder titel ("Bezet", als je agenda alleen tijden deelt) zou het voor alles gelden.
+  if (!title.trim()) throw new HttpError(400, 'err.required', { field: 'title' });
+  if (title.length > MAX_FREE_TITLE) throw new HttpError(400, 'err.too_long', { field: 'title', max: MAX_FREE_TITLE });
+  const user = c.get('user');
+  if (body.free) {
+    const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM calendar_free_titles WHERE user_id = ?').bind(user.id).first<number>('n');
+    if ((count ?? 0) >= MAX_FREE_TITLES) throw new HttpError(400, 'err.calendar_free_too_many', { max: MAX_FREE_TITLES });
+    await c.env.DB.prepare('INSERT OR IGNORE INTO calendar_free_titles (user_id, title, created_at) VALUES (?, ?, ?)')
+      .bind(user.id, title, new Date().toISOString()).run();
+  } else {
+    await c.env.DB.prepare('DELETE FROM calendar_free_titles WHERE user_id = ? AND title = ?').bind(user.id, title).run();
+  }
+  return c.json(await eventsOf(c.env.DB, user.id, await feedsOf(c.env.DB, user.id)));
 });
 
 calendarApi.get('/events', async (c) => {
