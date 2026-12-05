@@ -54,7 +54,7 @@ HERINNERD OP TIJD
 
 OVERZICHT ZONDER GEDOE
 • Lijsten, subtaken, notities en vastgezette taken
-• "Voor vandaag": in één oogopslag wat er vandaag moet
+• "Vandaag": een eigen scherm met in één oogopslag wat er vandaag moet
 • De Tickmanager loopt met je langs oude taken, zodat je lijst niet dichtslibt
 • Rijmodus: een grotere, rustige weergave als je onderweg bent
 
@@ -121,7 +121,7 @@ REMINDED ON TIME
 
 OVERVIEW WITHOUT THE FUSS
 • Lists, subtasks, notes and pinned tasks
-• "For today": what needs doing today at a glance
+• "Today": a screen of its own with what needs doing today at a glance
 • The Tickmanager walks you through old tasks, so your list does not silt up
 • Driving mode: a bigger, calmer view when you are on the road
 
