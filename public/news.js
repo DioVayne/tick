@@ -8,6 +8,7 @@
 
 /** Nieuwste eerst; hooguit MAX_ITEMS zinnen per versie (test/whatsnew.test.ts controleert dat). @type {{ date: string, items: NewsItem[] }[]} */
 export const NEWS = [
+  { date: '2026-12-06', items: ['news.20261206.stale'] },
   { date: '2026-12-05', items: ['news.20261205.today', { key: 'news.20261205.not_busy', when: (c) => !!c.calendarFeeds }] },
   { date: '2026-12-04', items: [{ key: 'news.20261204.calendar_tip', when: (c) => !!c.calendarFeeds }] },
   { date: '2026-12-03', items: ['news.20261203.bottombar', 'news.20261203.newest', { key: 'news.20261203.confirm', when: (c) => !!c.openSignup }] },

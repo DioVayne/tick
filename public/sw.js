@@ -2,7 +2,7 @@
 
 // App-shell voor offline gebruik. Network-first: online krijg je altijd de nieuwste versie (geen mix van oude en
 // nieuwe modules na een deploy), offline de laatst bewaarde. Verhoog de versie als de lijst hieronder verandert.
-const CACHE = 'tick-shell-v128';
+const CACHE = 'tick-shell-v129';
 const SHELL = [
   '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/style.css', '/sortable.min.js',
   '/markdown.js', '/lists.js', '/editor.js', '/sidebar.js', '/detail.js', '/listpicker.js', '/listmenu.js', '/dialog.js',
@@ -63,27 +63,32 @@ self.addEventListener('push', (event) => {
     .then((wins) => wins.forEach((w) => w.postMessage({ type: 'refresh' })))
     .catch(() => {});
   const tag = data.tag || data.taskId || (data.shareId ? 'share-' + data.shareId : data.listInviteId ? 'slist-' + data.listInviteId : 'tick');
-  // Een herinnering (data.check): eerst kort navragen of de taak nog open is en op deze tijd staat. Zo niet (elders
-  // afgevinkt, verwijderd of verzet terwijl de push onderweg was), dan niet tonen en een oude melding ervan weghalen.
-  // Lukt navragen niet, dan tonen zoals altijd.
-  const show = async () => {
-    if (data.check && data.taskId && self.tickStale(data, await self.tickTaskState(data.taskId))) {
-      const old = await self.registration.getNotifications({ tag }).catch(() => []);
-      old.forEach((n) => n.close());
-      return;
-    }
-    return self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: '/icon-192.png',
-      badge: '/badge-96.png', // wit op transparant: Android tekent de badge als silhouet
-      tag,
-      renotify: !!data.tag, // een groepsmelding vervangt de vorige onder dezelfde tag, maar moet wel opnieuw afgaan
-      data,
-      // De server stuurt de knoppen vertaald mee; zonder taak geen knoppen.
-      actions: data.taskId || data.shareId || data.listInviteId ? (data.actions ?? (data.taskId ? [{ action: 'done', title: '✓' }, { action: 'snooze', title: 'In 1 hour' }] : [])) : [],
-    });
+  const display = () => self.registration.showNotification(data.title, {
+    body: data.body,
+    icon: '/icon-192.png',
+    badge: '/badge-96.png', // wit op transparant: Android tekent de badge als silhouet
+    tag,
+    renotify: !!data.tag, // een groepsmelding vervangt de vorige onder dezelfde tag, maar moet wel opnieuw afgaan
+    data,
+    // De server stuurt de knoppen vertaald mee; zonder taak geen knoppen.
+    actions: data.taskId || data.shareId || data.listInviteId ? (data.actions ?? (data.taskId ? [{ action: 'done', title: '✓' }, { action: 'snooze', title: 'In 1 hour' }] : [])) : [],
+  });
+  // Een herinnering (data.check): eerst navragen of de taak nog open is en op deze tijd staat, ook als het netwerk er
+  // net na het opstarten of uit de slaap nog niet is (swcheck.js, tickReminder). Zo niet (elders afgevinkt, verwijderd
+  // of verzet terwijl de push onderweg was of bij de pushdienst bewaard werd), dan niet tonen en een oude melding
+  // ervan weghalen.
+  const close = async () => {
+    const old = await self.registration.getNotifications({ tag }).catch(() => []);
+    old.forEach((n) => n.close());
   };
-  event.waitUntil(Promise.all([refresh, show()]));
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const state = (id) => self.tickTaskState(id);
+  const show = data.check && data.taskId ? self.tickReminder(data, { state, sleep, show: display, close }) : display();
+  // Andere herinneringen die hier nog staan maar intussen elders zijn afgevinkt of verzet: weghalen.
+  const sweep = self.registration.getNotifications()
+    .then((notes) => self.tickSweep(notes.filter((n) => n.tag !== tag), state))
+    .catch(() => {});
+  event.waitUntil(Promise.all([refresh, show, sweep]));
 });
 
 self.addEventListener('notificationclick', (event) => {

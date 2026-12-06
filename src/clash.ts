@@ -46,8 +46,11 @@ export function newClashes<T extends { remind_at: string }>(tasks: T[], before: 
 
 const dateLocale = (locale: Locale) => (locale === 'nl' ? 'nl-NL' : 'en-GB');
 
-/** De melding: de taak, de nieuwe afspraak met dag en tijd, en de twee knoppen. Tikken is Opnieuw inplannen. */
-export function clashPayload(task: { id: string; title: string }, event: Busy, locale: Locale, timeZone: string): Payload {
+/**
+ * De melding: de taak, de nieuwe afspraak met dag en tijd, en de twee knoppen. Tikken is Opnieuw inplannen. Met de
+ * controle vlak voor het tonen (Payload.check): is de taak intussen elders afgevinkt of verzet, dan komt hij niet.
+ */
+export function clashPayload(task: { id: string; title: string; remind_at?: string | null }, event: Busy, locale: Locale, timeZone: string): Payload {
   const when = new Intl.DateTimeFormat(dateLocale(locale), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone })
     .format(event.start);
   return {
@@ -62,6 +65,8 @@ export function clashPayload(task: { id: string; title: string }, event: Busy, l
     ],
     // Na "Naar vrij moment" zegt de service worker waarheen; hij kent taal en zone niet zelf.
     moved: { text: translate(locale, 'clash.moved'), locale: dateLocale(locale), timeZone },
+    check: true,
+    ...(task.remind_at ? { remindAt: task.remind_at } : {}),
   };
 }
 

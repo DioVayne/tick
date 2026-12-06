@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadInstallPrefs, userSettingStmt } from '../src/prefs';
 import { overduePayload, reminderPayload, runReminders, stillDue, type Sender } from '../src/push';
 import { runOverdue } from '../src/overdue';
+import { clashPayload } from '../src/clash';
 import { staleNote } from '../public/push.js';
 import { ADMIN_ID, call, callAs, callWith, createTask, createUser, json } from './helpers';
 
@@ -86,6 +87,10 @@ describe('payloads', () => {
     expect(reminderPayload({ id: 'a', title: 'x', description: '' })).not.toHaveProperty('remindAt');
     expect(overduePayload({ id: 'a', title: 'x', description: '', remind_at: '2026-11-01T10:00:00.000Z' })).toMatchObject({ check: true, remindAt: '2026-11-01T10:00:00.000Z' });
   });
+  it('ook de melding over een botsing met de agenda (Q-42)', () => {
+    const event = { title: 'Tandarts', start: Date.parse('2026-12-01T09:30:00.000Z'), end: Date.parse('2026-12-01T10:30:00.000Z'), allDay: false };
+    expect(clashPayload({ id: 'a', title: 'x', remind_at: '2026-12-01T10:00:00.000Z' }, event, 'nl', 'UTC')).toMatchObject({ check: true, remindAt: '2026-12-01T10:00:00.000Z', taskId: 'a' });
+  });
 });
 
 describe('GET /api/tasks/:id/state', () => {
@@ -126,6 +131,103 @@ describe('swcheck.js: achterhaalde herinnering niet tonen', () => {
     const trig = { check: true, taskId: 't1', to: 'u1' };
     expect(stale(trig, { user: 'u1', open: true, remind_at: '2026-12-02T10:00:00.000Z' })).toBe(false);
     expect(stale(trig, { user: 'u1', open: false, remind_at: null })).toBe(true);
+  });
+});
+
+// Q-42: op de telefoon afgevinkt, een uur later de pc aan: de pushdienst bewaarde de herinnering en levert hem bij het
+// opstarten af, als het netwerk er nog niet helemaal is. Dan niet meteen tonen, maar opnieuw vragen.
+describe('swcheck.js: herinnering die pas bij het opstarten binnenkomt', () => {
+  type State = { user: string; open: boolean; remind_at: string | null } | null | false;
+  let sw: Record<string, any>;
+  let fetches: (() => Promise<Response>)[] = [];
+  beforeAll(async () => {
+    sw = {};
+    const fakeFetch = () => { const next = fetches.shift(); return next ? next() : Promise.reject(new TypeError('offline')); };
+    new Function('self', 'fetch', await (await call('/swcheck.js')).text())(sw, fakeFetch);
+  });
+  const data = { check: true, taskId: 't1', remindAt: '2026-12-01T10:00:00.000Z', to: 'u1' };
+  const doneState: State = { user: 'u1', open: false, remind_at: null };
+  const openState: State = { user: 'u1', open: true, remind_at: '2026-12-01T10:00:00.000Z' };
+  /** Nep-io: de standen komen na elkaar uit `answers` (daarna steeds de laatste); houdt bij wat er gebeurde. */
+  function io(answers: State[]) {
+    const log: string[] = [];
+    let i = 0;
+    return {
+      log,
+      state: async () => {
+        const s = answers[Math.min(i++, answers.length - 1)];
+        log.push(`state:${s === null ? 'null' : s === false ? 'false' : s.open ? 'open' : 'done'}`);
+        return s;
+      },
+      sleep: async (ms: number) => { log.push(`sleep:${ms}`); },
+      show: async () => { log.push('show'); },
+      close: async () => { log.push('close'); },
+    };
+  }
+
+  it('eerst geen netwerk, daarna blijkt hij afgevinkt: niet tonen', async () => {
+    const x = io([null, null, doneState]);
+    expect(await sw.tickReminder(data, x)).toBe('skipped');
+    expect(x.log).not.toContain('show');
+    expect(x.log.filter((l) => l.startsWith('state'))).toHaveLength(3);
+  });
+
+  it('eerst geen netwerk, daarna nog open: tonen', async () => {
+    const x = io([null, openState]);
+    expect(await sw.tickReminder(data, x)).toBe('shown');
+    expect(x.log.at(-1)).toBe('show');
+  });
+
+  it('herhalende taak die op de telefoon is doorgeschoven: deze keer niet, de volgende wel', async () => {
+    const moved: State = { user: 'u1', open: true, remind_at: '2026-12-02T10:00:00.000Z' };
+    expect(await sw.tickReminder(data, io([moved]))).toBe('skipped');
+    expect(await sw.tickReminder({ ...data, remindAt: '2026-12-02T10:00:00.000Z' }, io([moved]))).toBe('shown');
+  });
+
+  it('vóór het tonen ruim binnen een halve minuut (Firefox geeft een push zo lang)', () => {
+    const waits = (sw.tickBeforeShow as number[]).reduce((a, b) => a + b, 0);
+    expect(waits + (sw.tickBeforeShow.length + 1) * 3000).toBeLessThanOrEqual(25_000);
+  });
+
+  it('niet te bereiken: toch tonen, en weghalen zodra blijkt dat hij afgevinkt is', async () => {
+    const x = io([...Array(sw.tickBeforeShow.length + 1).fill(null), null, doneState]);
+    expect(await sw.tickReminder(data, x)).toBe('closed');
+    expect(x.log.indexOf('show')).toBeGreaterThan(-1);
+    expect(x.log.indexOf('show')).toBeLessThan(x.log.indexOf('close'));
+  });
+
+  it('nooit te bereiken: tonen en laten staan', async () => {
+    const x = io([null]);
+    expect(await sw.tickReminder(data, x)).toBe('shown');
+    expect(x.log).toContain('show');
+    expect(x.log).not.toContain('close');
+  });
+
+  it('uitgelogd (antwoord zonder stand): meteen tonen, niet blijven vragen', async () => {
+    const x = io([false]);
+    expect(await sw.tickReminder(data, x)).toBe('shown');
+    expect(x.log).toEqual(['state:false', 'show']);
+  });
+
+  it('tickTaskState: geen netwerk of serverfout = null (opnieuw), uitgelogd = false, anders de stand', async () => {
+    fetches = [() => Promise.reject(new TypeError('Failed to fetch'))];
+    expect(await sw.tickTaskState('t1')).toBeNull();
+    fetches = [async () => new Response('', { status: 503 })];
+    expect(await sw.tickTaskState('t1')).toBeNull();
+    fetches = [async () => new Response('', { status: 401 })];
+    expect(await sw.tickTaskState('t1')).toBe(false);
+    fetches = [async () => Response.json(openState)];
+    expect(await sw.tickTaskState('t1')).toEqual(openState);
+  });
+
+  it('tickSweep: andere getoonde herinneringen die elders zijn afgevinkt, gaan weg', async () => {
+    const note = (data: Record<string, unknown>) => ({ data, closed: false, close() { this.closed = true; } });
+    const af = note({ check: true, taskId: 'af', to: 'u1' });
+    const open = note({ check: true, taskId: 'open', to: 'u1' });
+    const uitnodiging = note({ shareId: 's1' });
+    const states: Record<string, State> = { af: doneState, open: openState };
+    expect(await sw.tickSweep([af, open, uitnodiging], async (id: string) => states[id] ?? null)).toBe(1);
+    expect([af.closed, open.closed, uitnodiging.closed]).toEqual([true, false, false]);
   });
 });
 
