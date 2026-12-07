@@ -41,6 +41,10 @@
   html[data-bottombar] body.task-open #bottombar, html[data-bottombar] body.map-open #bottombar, html[data-bottombar] body:has(.mgr-round) #bottombar,
   html[data-bottombar][data-drive] #bottombar, html[data-bottombar][data-keyboard] #bottombar { display: none; }
 
+  /* Q-43: de wisselknop Vandaag | Taken staat hier al in de balk; in het uitschuifmenu blijft de regel Vandaag van Q-41. */
+  html[data-bottombar] #top-switch, html[data-bottombar] #side-switch { display: none; }
+  html[data-bottombar] #side .item.side-today-row { display: flex; }
+
   /* De balk vervangt de ronde knoppen en ☰ (niet in de rijmodus: die heeft geen balk). */
   html[data-bottombar] #fab, html[data-bottombar] #mgr-fab, html[data-bottombar]:not([data-drive]) #btn-menu { display: none !important; }
   html[data-bottombar]:not([data-drive]) #topbar { padding-left: 16px; }

@@ -72,6 +72,9 @@ With a calendar linked, the reminder menu has a second line under *Pick day and 
 - You can also pick a half hour **during an appointment** (hover or focus shows it). Tick never blocks it; the reminder then says *during …* with the appointment's title.
 - Half hours that have already started can't be picked. **Other day or time…** at the bottom opens the normal date picker.
 
+## Calendar today next to Today
+On a computer (a wide window), the **Today** screen shows your appointments of today in the column on the right, as long as no task is open: a strip from 8:00 to 18:00 with a red line at the current time. Only appointments, no tasks. See [Today on a computer or tablet](tasks-and-lists.md#on-a-computer-or-tablet).
+
 ## When a new appointment clashes with a task
 When a **new** appointment shows up in a linked calendar at the moment of one of your reminders, Tick sends a notification: *Calendar clash: <task>*, with the appointment and its time. It has two buttons:
 - **Reschedule** (or tap the notification): opens the task with the reminder menu already open, so you pick a new moment yourself.

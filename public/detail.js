@@ -21,6 +21,7 @@ import { fillShareBox, openShareDialog, shareNames } from './share.js';
 import { duringNote, openMenu, openWhenMenu, step } from './steps.js';
 import { googleCalendarUrl } from './ics.js';
 import { haKey, haStep, refreshHa } from './hatrigger.js';
+import { hasTodayAgenda, renderTodayAgenda } from './todayagenda.js';
 import { chain, condKey, condState, refreshCond } from './condall.js'; // testfeature condall
 
 // Detailpaneel (desktop) en taakscherm (mobiel): één opbouw per gekozen taak, daarna alleen bijwerken.
@@ -323,8 +324,10 @@ export function renderDetail() {
       view.titleSize.disconnect();
       view = null;
     }
-    // Geen taak gekozen en de Tickmanager aan: de kaart (elke render bijgewerkt). Anders het oude Kies een taak.
-    if (!state.selected && reviewPrefsOf(CONFIG).on && !document.body.classList.contains('manager-open')) managerCard(root);
+    // Geen taak gekozen: op Vandaag met een gekoppelde agenda de afspraken van vandaag (Q-43); anders met de Tickmanager
+    // aan de kaart (elke render bijgewerkt); anders het oude Kies een taak.
+    if (!state.selected && state.showToday && hasTodayAgenda() && !document.body.classList.contains('manager-open')) renderTodayAgenda(root);
+    else if (!state.selected && reviewPrefsOf(CONFIG).on && !document.body.classList.contains('manager-open')) managerCard(root);
     else {
       const text = state.selected ? '' : tr('ui.pick_task');
       if (root.querySelector(':scope > .detail-empty')?.textContent !== text) root.replaceChildren(el('p', { class: 'detail-empty' }, text));

@@ -21,10 +21,14 @@ import { startVerifyBar } from './verifybar.js';
 import { startDemoBar } from './demobar.js';
 import { onAgenda, startAgenda } from './agenda.js';
 import { initBottomBar } from './bottombar.js';
+import { onAgendaOpen } from './todayagenda.js';
 
 on('change', () => { render(); refreshCalendar(); updateBadge(); });
 // Gekoppelde agenda's: ophalen bij het openen (en na een kwartier weg), en de kalender toont de afspraken.
 onAgenda(refreshCalendar);
+// Agenda van vandaag (Q-43): rechts naast Vandaag opnieuw tekenen als de afspraken binnen zijn; de knop Kalender opent de kalender.
+onAgenda(() => { if (state.showToday) render(); });
+onAgendaOpen(() => /** @type {HTMLButtonElement} */ ($('#btn-calendar')).click());
 startAgenda();
 startBadge(() => state.open, render);
 on('error', toast);

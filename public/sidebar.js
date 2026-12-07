@@ -134,9 +134,12 @@ export function renderSidebar() {
   const a = document.activeElement;
   const had = a instanceof HTMLElement && side.contains(a) ? (a.id ? { id: a.id } : { list: a.closest('[data-list]')?.getAttribute('data-list') ?? null }) : null;
   // Blokken: Alle en Inbox, dan de eigen lijsten (met Nieuwe lijst eronder, in #side-new), elk met een vaste kleur.
+  // Bovenaan de wisselknop Vandaag | Taken (Q-43); op de telefoon met de balk onderin is dat de oude regel Vandaag
+  // in het eerste blok (Q-41, zie .side-today-row in bottombar.css).
   side.replaceChildren(
+    viewSwitch(),
     el('div', { class: 'side-grp' },
-      todayItem(),
+      todayRow(),
       item(null, t('ui.all'), total, icon('all')),
       inbox ? item(inbox.name, inbox.name, inbox.open, icon('inbox')) : null,
       managerItem()),
@@ -151,16 +154,45 @@ export function renderSidebar() {
   updateHeader();
 }
 
+/** Staat er een pagina voor (Instellingen, Kalender, Help, Tickmanager)? Dan is geen van beide vakken gekozen. */
+const pageOpen = () => settingsOpen() || calendarOpen() || helpOpen() || managerOpen();
+
 /**
- * Vandaag (Q-41): een vast item boven Alle, geen lijst (geen data-list). Het getal is dat van het icoon, rood als er iets
- * te laat is. De klik zit in setupSidebar (en de geschiedenis in app.js, net als Afgerond).
+ * Wisselknop Vandaag | Taken (Q-43), zoals het eerste vak van de balk onderin op de telefoon. Vandaag is geen lijst (geen
+ * data-list); het getal is dat van het icoon, rood als er iets te laat is. Taken gaat naar de lijst die je had (Alle als
+ * je er geen had). De klikken zitten in setupSidebar (en de geschiedenis in app.js, net als Afgerond).
  */
-function todayItem() {
-  const on = state.showToday && !settingsOpen() && !calendarOpen() && !helpOpen() && !managerOpen();
+function viewSwitch() {
+  const today = state.showToday && !pageOpen();
+  const tasks = !state.showToday && !state.showDone && !state.showTrash && !pageOpen();
   const { count, overdue } = dueCount(state.open, Date.now());
-  return el('button', { type: 'button', id: 'btn-today', class: 'item' + (on ? ' on' : ''), 'aria-current': on ? 'true' : false },
+  return el('div', { id: 'side-switch', class: 'vswitch', role: 'group', 'aria-label': t('today.switch') },
+    el('button', { type: 'button', id: 'btn-today', class: 'vs-btn' + (today ? ' on' : ''), 'aria-current': today ? 'true' : false },
+      icon('sun'), el('span', { class: 'name' }, t('today.title')),
+      count ? el('span', { class: 'vs-count' + (overdue ? ' late' : '') }, String(count)) : null),
+    el('button', { type: 'button', id: 'btn-tasks', class: 'vs-btn' + (tasks ? ' on' : ''), 'aria-current': tasks ? 'true' : false },
+      icon('checkbox'), el('span', { class: 'name' }, t('bb.tasks'))));
+}
+
+/**
+ * Vandaag als regel boven Alle, zoals in Q-41: alleen te zien op de telefoon met de balk onderin (daar staat de
+ * wisselknop al onderin). Klikt #btn-today aan, zodat de geschiedenis hetzelfde gaat.
+ */
+function todayRow() {
+  const on = state.showToday && !pageOpen();
+  const { count, overdue } = dueCount(state.open, Date.now());
+  return el('button', { type: 'button', class: 'item side-today-row' + (on ? ' on' : ''), 'aria-current': on ? 'true' : false },
     icon('sun'), el('span', { class: 'name' }, t('today.title')),
     el('span', { class: 'count' + (overdue ? ' late' : '') }, count ? String(count) : ''));
+}
+
+/**
+ * Naar het takenscherm: de lijst die je had (of Alle), via de knop van die lijst in de zijbalk, zodat de geschiedenis
+ * gaat zoals daar (app.js). Ook voor de wisselknop in de kopregel (tablet, smal venster).
+ */
+export function showTasks() {
+  const list = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#side-lists button[data-list]')]);
+  (list.find((b) => b.dataset.list === (state.list ?? '')) ?? list.find((b) => !b.dataset.list))?.click();
 }
 
 /**
@@ -192,6 +224,18 @@ function updateHeader() {
   const cal = calendarOpen();
   const help = helpOpen();
   const mgr = managerOpen();
+  // De wisselknop in de kopregel (tablet, smal venster): dezelfde stand en hetzelfde getal als die in de zijbalk.
+  const onToday = state.showToday && !pageOpen();
+  const onTasks = !state.showToday && !state.showDone && !state.showTrash && !pageOpen();
+  $('#top-today').classList.toggle('on', onToday);
+  $('#top-today').setAttribute('aria-current', String(onToday));
+  $('#top-tasks').classList.toggle('on', onTasks);
+  $('#top-tasks').setAttribute('aria-current', String(onTasks));
+  const due = dueCount(state.open, Date.now());
+  const dueEl = /** @type {HTMLElement} */ ($('#top-today .vs-count'));
+  dueEl.textContent = due.count ? String(due.count) : '';
+  dueEl.hidden = !due.count;
+  dueEl.classList.toggle('late', !!due.overdue);
   $('#btn-done').setAttribute('aria-pressed', String(state.showDone && !open && !cal && !help && !mgr));
   $('#btn-trash').setAttribute('aria-pressed', String(state.showTrash && !open && !cal && !help && !mgr));
   $('#btn-calendar').setAttribute('aria-pressed', String(cal));
@@ -263,6 +307,8 @@ export function setupSidebar() {
   side.addEventListener('click', (e) => {
     if (pressed) { pressed = false; return; }
     if (e.target instanceof Element && e.target.closest('#btn-today')) { selectToday(); return; }
+    if (e.target instanceof Element && e.target.closest('.side-today-row')) { $('#btn-today').click(); return; }
+    if (e.target instanceof Element && e.target.closest('#btn-tasks')) { showTasks(); return; }
     const b = listButton(e);
     if (b) selectList(b.dataset.list || null);
   });
@@ -305,6 +351,8 @@ export function setupSidebar() {
   $('.scrim').addEventListener('click', closeDrawer);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
 
+  $('#top-today').addEventListener('click', () => $('#btn-today').click());
+  $('#top-tasks').addEventListener('click', showTasks);
   $('#btn-done').addEventListener('click', selectDone);
   $('#btn-trash').addEventListener('click', selectTrash);
 

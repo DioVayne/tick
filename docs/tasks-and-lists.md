@@ -8,16 +8,21 @@ On a phone held upright, a bar at the bottom of the screen takes you everywhere,
 - **Tidy up**: the [Tickmanager](tickmanager.md), with the number of old tasks. Not there when you turned the Tickmanager off.
 - **More**: your lists, Completed, Trash, Settings and Help (the drawer that ☰ opens on a tablet).
 
-The button of the page you are on is coloured (Today and Tasks never are: that button always shows where it goes). The bar steps aside while you type (the keyboard is open), while a task or the map is open, during a Tickmanager round and in driving mode. On a tablet, a phone on its side or a computer there is no bar: there you have ☰ (or the sidebar), a round **+** at the bottom right and the orange Tickmanager button at the bottom left.
+The button of the page you are on is coloured (Today and Tasks never are: that button always shows where it goes). The bar steps aside while you type (the keyboard is open), while a task or the map is open, during a Tickmanager round and in driving mode. On a tablet, a phone on its side or a computer there is no bar: there you have ☰ (or the sidebar), a round **+** at the bottom right and the orange Tickmanager button at the bottom left. The same **Today | Tasks** switch is there too, see [On a computer or tablet](#on-a-computer-or-tablet).
 
 ## Today
-**Today** (at the top of the sidebar, or in the bar at the bottom of your phone) is a screen of its own with everything that is due today, from all your lists (shared ones too): first **Overdue** (in red), then **Today**, the earliest first. Each task carries its list as a small pill; tap the pill to open that list. Tick tasks off right there, or tap one to open it. These are the same tasks as the number on the [app icon](reminders.md#the-counter-on-the-icon).
+**Today** (the switch at the top of the sidebar, or in the bar at the bottom of your phone) is a screen of its own with everything that is due today, from all your lists (shared ones too): first **Overdue** (in red), then **Today**, the earliest first. Each task carries its list as a small pill; tap the pill to open that list. Tick tasks off right there, or tap one to open it. These are the same tasks as the number on the [app icon](reminders.md#the-counter-on-the-icon).
 
 In your lists (*All*, *Inbox* or your own) a task that is due today or overdue has a small **star** in front of its title, so you can see it without the task showing twice. Overdue tasks also say *overdue* after their time.
 
 A task you add on Today gets a reminder today at the next whole hour (for example 15:00 when you add it at 14:20; after 23:00 it is 23:59), so it stays on Today. You see it in the card as *for today*: tap the time to pick another one, or **Ignore** to add the task without a reminder. Type a date in the title (such as *tomorrow 9:00*) and that date wins. New tasks from Today go into the Inbox.
 
 Searching on Today looks only at the tasks on Today. Drag to sort does not work there: Today is in time order.
+
+### On a computer or tablet
+At the top of the sidebar is a switch with two halves: **Today**, with the number of tasks due today (red when something is overdue), and **Tasks**. **Tasks** takes you back to the list you had open (*All* if you had none); clicking *All* or a list also switches to **Tasks**. The half you are on is white. On a tablet or in a narrow window, where the sidebar hides behind ☰, the same switch sits at the top next to the search button.
+
+On a wide screen, with no task open, the column on the right of **Today** shows **Calendar today**: the appointments of today from your [linked calendar](calendar.md), on a strip from 8:00 to 18:00 (longer when an appointment is earlier or later), with a red line at the current time. Past appointments are faded; all-day appointments and those set to *does not count as busy* are listed above the strip. Only appointments are shown there, not tasks, so nothing appears twice. **Calendar** at the top opens the full calendar. Without a linked calendar the column stays as it was.
 
 ## Adding a task
 Type in the field at the top of a list (or press **N**, or tap **+** in the bar at the bottom of your phone) and press Enter. A new task goes into the list you are looking at; in *All* and *Today* it goes into the Inbox.

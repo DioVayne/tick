@@ -123,3 +123,28 @@ export function openHour(picked, now) {
   const h = zonedParts(now).h;
   return h < OPEN_HOUR ? h : Math.max(h - 1, OPEN_HOUR);
 }
+
+// Agenda van vandaag (Q-43, todayagenda.js): de dagstrook rechts naast het scherm Vandaag.
+/** Zo vroeg en zo laat loopt de strook minstens (uren); een afspraak erbuiten rekt hem op. */
+export const DAY_FROM = 8;
+export const DAY_TO = 18;
+/**
+ * Wat de strook toont, zonder DOM: de afspraken van vandaag (met baan, zoals de agenda-kiezer), de titels van hele-dag-
+ * en "telt niet als bezet"-afspraken, het bereik in uren en waar "nu" staat (in halve uren vanaf middernacht, of null
+ * buiten het bereik). `past`: de afspraak is voorbij.
+ * @param {import('./planner.js').Busy[] | null | undefined} busy
+ * @param {number} now
+ */
+export function todayAgenda(busy, now) {
+  const [day] = gridDays(now, 1);
+  const events = dayEvents(day, busy).map((e) => ({ ...e, past: e.end <= now }));
+  const notes = [...new Set(allDayTitles(day, busy))];
+  let from = DAY_FROM, to = DAY_TO;
+  for (const e of events) {
+    from = Math.min(from, Math.floor(e.top / 2));
+    to = Math.max(to, Math.ceil((e.top + e.len) / 2));
+  }
+  const at = (now - day.start) / (30 * 60_000);
+  const nowAt = at >= from * 2 && at <= to * 2 ? at : null;
+  return { day, events, notes, from, to: Math.min(to, 24), nowAt };
+}

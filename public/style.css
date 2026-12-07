@@ -286,6 +286,30 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .row .star { flex: none; display: grid; place-items: center; margin-right: -2px; color: var(--bell); }
 .row .star .ico { fill: currentColor; stroke: none; }
 #side .item .count.late { color: var(--danger); font-weight: 600; }
+/* Wisselknop Vandaag | Taken (Q-43; sidebar.js): bovenin de zijbalk en, op een tablet of in een smal venster, in de kopregel.
+   Twee vakken in een grijs bakje; het gekozen vak is wit met de accentkleur. Het getal van Vandaag is blauw, rood als er iets
+   te laat is (zoals het getal in de balk onderin op de telefoon). */
+.vswitch { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--side-blk, var(--fill)); }
+#side .vswitch { margin-bottom: 8px; }
+.vs-btn { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 4px 6px; border-radius: 8px;
+  background: transparent; color: var(--text); font-size: .875rem; white-space: nowrap; }
+.vs-btn .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vs-btn .ico { flex: none; width: 16px; height: 16px; stroke: var(--muted); }
+.vs-btn:hover { background: color-mix(in srgb, var(--side-blk, var(--fill)), var(--text) 7%); }
+.vs-btn.on { background: var(--bg); color: var(--link); font-weight: 600; box-shadow: 0 1px 3px var(--shadow); }
+.vs-btn.on .ico { stroke: var(--link); }
+.vs-count { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-text);
+  font-size: .6875rem; font-weight: 700; line-height: 18px; text-align: center; }
+.vs-count.late { background: var(--danger); color: var(--bg); }
+.vs-count[hidden] { display: none; }
+@media (pointer: coarse) { .vs-btn { min-height: 38px; } }
+/* In de kopregel alleen zolang de zijbalk een uitschuifmenu is; niet tijdens zoeken (dan krijgt het veld de ruimte). */
+#top-switch { display: none; flex: none; background: var(--fill); }
+#top-switch .vs-btn { flex: none; padding: 4px 10px; }
+@media (max-width: 1023.98px) { #top-switch { display: flex; } }
+body.search-open #top-switch { display: none; }
+/* De oude regel Vandaag (Q-41) alleen op de telefoon met de balk onderin; zie bottombar.css. */
+#side .item.side-today-row { display: none; }
 /* Vandaag sorteert op tijd: geen greepje, dus de tijdregel lijnt uit zoals met een muis. */
 .today-date ~ ul.tasks > li.task > .meta { padding-left: 40px; }
 /* Prullenbak: uitleg en legen bovenaan, per taak terugzetten of definitief verwijderen */
@@ -917,6 +941,24 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
 .mgr-summary p { margin: 0 0 16px; line-height: 1.45; }
 /* De kaart in het lege detailpaneel (detail.js): uitleg, aantal en Opruimen starten; Kies een taak klein eronder. */
 .mgr-empty { margin: 24px 0 0; text-align: center; }
+/* Agenda van vandaag (Q-43; todayagenda.js): rechts naast Vandaag, met een gekoppelde agenda en geen taak open. */
+.tagenda { padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.tagenda-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tagenda-head h3 { margin: 0; font-size: 1rem; }
+.tagenda-open { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 8px; background: transparent; color: var(--link); font-size: .8125rem; }
+.tagenda-open .ico { stroke: currentColor; }
+.tagenda-sub { margin: 2px 0 10px; color: var(--muted); font-size: .8125rem; }
+.tagenda-note { margin: 0 0 4px; padding: 4px 8px; border-radius: 6px; background: var(--fill); color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tagenda-empty { margin: 10px 0 0; color: var(--muted); font-size: .875rem; }
+.tagenda-grid { position: relative; margin-top: 8px; }
+.tagenda-hour { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); color: var(--muted); font-size: .6875rem; line-height: 1; padding-top: 3px; }
+.tagenda-ev { --gut: 46px; position: absolute; left: calc(var(--gut) + (100% - var(--gut)) * var(--lane) / var(--lanes)); width: calc((100% - var(--gut)) / var(--lanes) - 3px);
+  padding: 2px 6px; overflow: hidden; border-left: 3px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 14%, var(--card));
+  color: var(--text); font-size: .8125rem; line-height: 1.3; }
+.tagenda-ev.past { opacity: .55; }
+.tagenda-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tagenda-now { position: absolute; left: 40px; right: 0; height: 0; border-top: 2px solid var(--danger); z-index: 1; }
+.tagenda-now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 .mgr-empty .mgr-ico { width: 28px; height: 28px; color: var(--manager); }
 .mgr-empty p { margin: 8px 0 0; line-height: 1.45; }
 .mgr-empty .mgr-start { margin-top: 14px; }
