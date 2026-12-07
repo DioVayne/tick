@@ -1,8 +1,9 @@
 // Genereert de PNG-iconen van Tick (geen dependencies). public/icon.svg (het favicon) is dezelfde speld,
 // maar groter, zonder achtergrond en met een dikker vinkje, zodat hij op 16 px nog leesbaar is.
-// public/badge-96.png (wit vinkje op transparant, voor meldingen) maakt dit script niet. Wel het meldingsicoon van de
-// Android-app als PNG per dichtheid (ic_notify_bitmap): Chrome valt daarop terug als de badge van de site niet laadt,
-// en Browser Helper geeft Chrome alleen een bitmap door, geen vector.
+// Ook het meldingsicoon, overal dezelfde witte speld met vinkje: public/badge-pin-96.png (de badge van web push;
+// Android tekent hem als klein icoon) en voor de Android-app een PNG per dichtheid (ic_notify_bitmap): Chrome valt
+// daarop terug als de badge van de site niet laadt, en Browser Helper geeft Chrome alleen een bitmap door, geen vector.
+// De eigen meldingen van de app gebruiken drawable/ic_notify.xml, dezelfde vorm als vector.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
@@ -108,6 +109,7 @@ const notifyPng = (size) =>
 for (const [name, size] of [['icon-192.png', 192], ['icon-512.png', 512], ['apple-touch-icon.png', 180]]) {
   fs.writeFileSync(new URL(`../public/${name}`, import.meta.url), png(size));
 }
+fs.writeFileSync(new URL('../public/badge-pin-96.png', import.meta.url), notifyPng(96));
 for (const [density, size] of [['mdpi', 24], ['hdpi', 36], ['xhdpi', 48], ['xxhdpi', 72], ['xxxhdpi', 96]]) {
   const dir = new URL(`../android/app/src/main/res/drawable-${density}/`, import.meta.url);
   fs.mkdirSync(dir, { recursive: true });

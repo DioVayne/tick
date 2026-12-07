@@ -21,7 +21,7 @@ afterEach(() => { vi.restoreAllMocks(); shown.length = 0; });
 async function click(action: string, data: Record<string, unknown>) {
   const waits: Promise<unknown>[] = [];
   const notification = {
-    title: 'Plant water', body: 'Om 9:00', icon: '/icon-192.png', badge: '/badge-96.png', tag: 't1', data,
+    title: 'Plant water', body: 'Om 9:00', icon: '/icon-192.png', badge: '/badge-pin-96.png', tag: 't1', data,
     actions: [{ action: 'done', title: '✓' }, { action: 'snooze', title: 'In 1 hour' }], close: vi.fn(),
   };
   handlers.get('notificationclick')!({ action, notification, waitUntil: (p: Promise<unknown>) => waits.push(p) });

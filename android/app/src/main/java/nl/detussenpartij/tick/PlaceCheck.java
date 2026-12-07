@@ -134,7 +134,7 @@ final class PlaceCheck {
                 PendingIntent open = PendingIntent.getActivity(c, NOTIFICATION_ID, new Intent(c, MainActivity.class),
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 Notification n = new Notification.Builder(c, Notify.CHANNEL)
-                        .setSmallIcon(R.drawable.ic_notify_place)
+                        .setSmallIcon(R.drawable.ic_notify)
                         .setContentTitle(c.getString(R.string.placecheck_notification_title))
                         .setContentText(c.getString(R.string.placecheck_notification_text))
                         .setStyle(new Notification.BigTextStyle().bigText(c.getString(R.string.placecheck_notification_text)))

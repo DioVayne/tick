@@ -96,7 +96,7 @@ final class Notify {
         return new Notification.Builder(c, CHANNEL)
                 .addExtras(extras)
                 .setDeleteIntent(dismissed)
-                .setSmallIcon(R.drawable.ic_notify_place)
+                .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
