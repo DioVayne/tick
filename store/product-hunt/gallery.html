@@ -24,6 +24,9 @@
   .front{left:640px;top:56px;z-index:2}
   .back{left:880px;top:130px;transform:scale(.86);transform-origin:top left}
   .one{left:760px;top:64px}
+  /* slide 1: three phones, the share dialog in front */
+  .t1,.t2,.t3{transform:scale(.64);transform-origin:top left}
+  .t1{left:612px;top:160px;z-index:1}.t2{left:806px;top:104px;z-index:3}.t3{left:1000px;top:160px;z-index:2}
   /* browser window */
   .browser{position:absolute;left:650px;top:110px;width:860px;border-radius:14px;overflow:hidden;
     background:#1f1f1f;box-shadow:0 30px 80px #000a;border:2px solid #3b4559}
@@ -46,7 +49,7 @@ const slides={
  1:`<div class="text"><div class="logo"><img src="${ICON}"><span>Tick</span></div>
     <h1>One task together, or <em>a copy for each</em></h1>
     <p>A free to-do app for the things you sort out with others.</p></div>
-    ${ph('m-potluck-dark.png','back')}${ph('m-share-dark.png','front')}`,
+    ${ph('m-all-dark.png','t1')}${ph('m-shared-list-dark.png','t3')}${ph('m-share-dark.png','t2')}`,
  2:`<div class="text"><h1>Share a list, see who takes what</h1>
     <p>Tap <b>Take it</b> and the others see you're on it. Ticked-off tasks show who did it, and when.</p>
     <p class="fine">Free: share with up to 3 people, as many tasks and lists as you like.</p></div>

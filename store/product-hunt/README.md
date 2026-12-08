@@ -2,7 +2,7 @@
 
 Everything needed to put Tick on [Product Hunt](https://www.producthunt.com). Product Hunt is English-only, so the copy below is English. Facts come from the website copy (`docs/superpowers/specs/2026-11-09-website-copy.md`); don't promise more than the app does.
 
-Limits (Product Hunt help, checked 2026-11-19): name ≤ 40 characters, tagline ≤ 60, description ≤ 260 (check the live form), up to 3 launch tags, thumbnail 240×240, gallery images 1270×760 and under 3 MB, at least 2 gallery images.
+Limits (Product Hunt help, checked 2026-11-19): name ≤ 40 characters, tagline ≤ 60, description ≤ 500 (live form, 2026-12-08), up to 3 launch tags, thumbnail 240×240, gallery images 1270×760 and under 3 MB, at least 2 gallery images.
 
 ## Positioning
 
@@ -44,7 +44,7 @@ Plan:
 
 > Tick is a free to-do app for the things you sort out with others. Share one task, or give each person their own copy and see their progress. On Android, Tick also reminds you when you reach the shop. No ads, no tracking, and open source: host your own.
 
-**Launch tags:** Productivity · Task Management · Open Source
+**Launch tags:** Productivity · Task Management · Open Source (the form takes at most 3)
 
 **Links** (extra links field):
 - Web app: https://app.ticktodo.nl/signup
@@ -64,6 +64,7 @@ Plan:
 > 🙋 **Shared lists with "Take it".** Tap it and the others see you're on it. Ticked-off tasks show who did it and when.
 > 📍 **Place reminders in the Android app.** A notification when you arrive at or leave a place. On iPhone you get reminders at a time, not at a place (Apple doesn't let a home-screen app do that).
 > ⚡ **Tickmanager.** Old tasks come back one at a time: schedule, move to top, leave it or delete.
+> 🏠 **Today and Home Assistant.** The Today screen shows what's on for today. And if you run Home Assistant, install Tick from HACS and a task can remind you when someone comes home or the bathroom light turns on.
 >
 > It's free, without ads or tracking. The free version lets you share with up to 3 people, as many tasks and lists as you like.
 >
@@ -80,7 +81,7 @@ Ask for feedback, never for upvotes (that's against Product Hunt's rules), also 
 Ready to upload, in this folder:
 - **Thumbnail:** `thumbnail-240.png` (the app icon).
 - **Gallery** (1270×760, in this order; the first is also the preview when the link is shared):
-  1. `gallery-1.png` — "One task together, or a copy for each" (share dialog + copy progress)
+  1. `gallery-1.png` — "One task together, or a copy for each" (three phones: all tasks, the share dialog in front, a shared list)
   2. `gallery-2.png` — "Share a list, see who takes what" (shared list, up to 3 people free)
   3. `gallery-3.png` — "Reminds you when you reach the shop", badge "In the Android app", with the iPhone note
   4. `gallery-4.png` — "On your phone and in your browser" (desktop web app)
