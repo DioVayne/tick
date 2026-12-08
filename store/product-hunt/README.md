@@ -80,14 +80,15 @@ Ready to upload, in this folder:
 - **Thumbnail:** `thumbnail-240.png` (the app icon).
 - **Gallery** (1270×760, in this order; the first is also the preview when the link is shared):
   1. `gallery-1.png` — "Reminds you at the right moment": the place reminder in front (the main feature), the Home Assistant trigger list on the left and a time reminder on the right; badges At a time · At a place · Android · At any Home Assistant trigger. The Home Assistant screen is the website's light `site/public/img/app/en-ha.webp`, shown dark with a CSS filter (there is no dark raw screen of it yet).
-  2. `gallery-2.png` — "Finds a free moment in your calendar" (task with *Pick in your calendar* and suggestions in front, the week picker behind; website demo screens shown dark with the same filter)
-  3. `gallery-3.png` — "One task together, or a copy for each" (all tasks, share dialog in front, shared list with *Take it*)
-  4. `gallery-4.png` — "Reminds you when you reach the shop", badge "In the Android app", with the iPhone note
-  5. `gallery-5.png` — "On your phone and in your browser" (desktop web app)
-  6. `gallery-6.png` — "Old tasks get a second chance" (Tickmanager)
-  7. `gallery-7.png` — "Open source. Host your own." (Cloudflare, Claude Code, MCP, MIT)
-  8. `gallery-8.png` — "How Tick compares": the website's comparison table without Microsoft To Do (its apps retire on 30 June 2027). Checked online on 2026-12-08: Todoist place reminders Pro only, Tasks.org place reminders free, TickTick free lists 2 members. TickTick "place reminders Premium only": not on TickTick's pricing page, but the owner used the free plan and never found it there.
-- Optional: a short video or GIF of a place notification arriving.
+  2. `video/tick-in-action.gif` — "See it in action": a 22 s recording of the live demo, ending with an illustrated Android notification (see `video/README.md`)
+  3. `gallery-2.png` — "Finds a free moment in your calendar" (task with *Pick in your calendar* and suggestions in front, the week picker behind; website demo screens shown dark with the same filter)
+  4. `gallery-3.png` — "One task together, or a copy for each" (all tasks, share dialog in front, shared list with *Take it*)
+  5. `gallery-4.png` — "Reminds you when you reach the shop", badge "In the Android app", with the iPhone note
+  6. `gallery-5.png` — "On your phone and in your browser" (desktop web app)
+  7. `gallery-6.png` — "Old tasks get a second chance" (Tickmanager)
+  8. `gallery-7.png` — "Open source. Host your own." (Cloudflare, Claude Code, MCP, MIT)
+  9. `gallery-8.png` — "How Tick compares": the website's comparison table without Microsoft To Do (its apps retire on 30 June 2027). Checked online on 2026-12-08: Todoist place reminders Pro only, Tasks.org place reminders free, TickTick free lists 2 members. TickTick "place reminders Premium only": not on TickTick's pricing page, but the owner used the free plan and never found it there.
+- `video/tick-in-action.mp4` is the same recording, for a YouTube link if wanted.
 
 To change them: edit `gallery.html` (it uses the raw app screens in `docs/screenshots/src/raw/`) and render each slide with headless Chrome, e.g. `chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 --allow-file-access-from-files --virtual-time-budget=6000 --window-size=1270,760 --screenshot=gallery-1.png "file:///…/store/product-hunt/gallery.html#1"` (`#1` to `#8`).
 
