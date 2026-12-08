@@ -43,6 +43,7 @@
   .r1,.r2,.r3{transform:scale(.64);transform-origin:top left}
   .r1{left:600px;top:160px;z-index:1}.r2{left:790px;top:96px;z-index:3;transform:scale(.7)}.r3{left:1012px;top:160px;z-index:2}
   .dim{filter:invert(.92) hue-rotate(180deg)}
+  .c1{left:640px;top:56px;z-index:2}.c2{left:900px;top:130px;transform:scale(.86);transform-origin:top left}
   /* comparison slide */
   .cmp{position:absolute;left:60px;right:60px;top:44px}
   .cmp h1{font-size:46px;margin:0 0 6px}
@@ -67,7 +68,7 @@ const slides={
  1:`<div class="text"><div class="logo"><img src="${ICON}"><span>Tick</span></div>
     <h1>Reminds you at <em>the right moment</em></h1>
     <p>Not just at a time: also when you reach the shop, or when something happens at home.</p>
-    <div class="tags"><b>⏰ At a time</b><b>📍 At a place · Android</b><b>🏠 Home Assistant</b></div></div>
+    <div class="tags"><b>⏰ At a time</b><b>📍 At a place · Android</b><b>🏠 At any Home Assistant trigger</b></div></div>
     <div class="phone r1"><img class="dim" src="../../site/public/img/app/en-ha.webp"></div>${ph('m-remind-dark.png','r3')}${ph('m-location-dark.png','r2')}`,
  2:`<div class="text"><div class="logo"><img src="${ICON}"><span>Tick</span></div>
     <h1>One task together, or <em>a copy for each</em></h1>
@@ -98,7 +99,11 @@ const slides={
     <p class="sub">On the points that mattered to us. Todoist and TickTick do much more with priorities, labels and filters.</p>
     <table><thead><tr><th></th><th class="tk">Tick</th><th>Google Tasks</th><th>TickTick</th><th>Todoist</th><th>Tasks.org</th></tr></thead>
     <tbody><tr><th>Reminder at a place, free</th><td class="tk"><b>✓</b>Android app</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b>Premium</td><td class="n"><b>✗</b>Pro</td><td class="y"><b>✓</b></td></tr><tr><th>Reminder when something happens at home (Home Assistant)</th><td class="tk"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td></tr><tr><th>Share a list, free</th><td class="tk"><b>✓</b>up to 3 people</td><td class="p"><b>~</b>via Google Chat</td><td class="y"><b>✓</b>with 1 person</td><td class="y"><b>✓</b>up to 5 people</td><td class="n"><b>✗</b>subscription</td></tr><tr><th>Android and iPhone together</th><td class="tk"><b>✓</b>iPhone via browser</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>~</b>Android only</td></tr><tr><th>Works in the browser</th><td class="tk"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td></tr><tr><th>Open source</th><td class="tk"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td></tr><tr><th>Self-hostable</th><td class="tk"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>~</b>sync only</td></tr></tbody></table>
-    <p class="foot">Free plans, checked December 2026. Names are trademarks of their owners; Tick has nothing to do with them.</p></div>`
+    <p class="foot">Free plans, checked December 2026. Names are trademarks of their owners; Tick has nothing to do with them.</p></div>`,
+ 8:`<div class="text"><h1>Finds a <em>free moment</em> in your calendar</h1>
+    <p>Link your Google, Outlook or iCloud calendar. Tick suggests times when you're free, or lets you tap a half hour between your appointments.</p>
+    <p class="fine">Tick only reads your calendar; it never changes it.</p></div>
+    <div class="phone c2"><img class="dim" src="../../site/public/img/app/en-remind.webp"></div><div class="phone c1"><img class="dim" src="../../site/public/img/app/en-pick-calendar.webp"></div>`
 };
 document.getElementById('s').innerHTML=slides[location.hash.slice(1)||1];
 </script></body></html>
