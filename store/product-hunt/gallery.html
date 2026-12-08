@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<!-- Product Hunt gallery, 1270×760. Render each slide with headless Chrome: gallery.html#1 … #6 (see README.md). -->
+<!-- Product Hunt gallery, 1270×760. Render each slide with headless Chrome: gallery.html#1 … #7 (see README.md). -->
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=block" rel="stylesheet">
 <style>
   html,body{margin:0;width:1270px;height:760px;overflow:hidden}
@@ -24,9 +24,6 @@
   .front{left:640px;top:56px;z-index:2}
   .back{left:880px;top:130px;transform:scale(.86);transform-origin:top left}
   .one{left:760px;top:64px}
-  /* slide 1: three phones, the share dialog in front */
-  .t1,.t2,.t3{transform:scale(.64);transform-origin:top left}
-  .t1{left:612px;top:160px;z-index:1}.t2{left:806px;top:104px;z-index:3}.t3{left:1000px;top:160px;z-index:2}
   /* browser window */
   .browser{position:absolute;left:650px;top:110px;width:860px;border-radius:14px;overflow:hidden;
     background:#1f1f1f;box-shadow:0 30px 80px #000a;border:2px solid #3b4559}
@@ -40,6 +37,24 @@
   .card b{font-size:34px;width:44px;text-align:center}
   .card div{font-size:22px;line-height:1.3;color:#e2e8f0}
   .card small{display:block;font-size:17px;color:#94a3b8;margin-top:3px}
+.t1,.t2,.t3{transform:scale(.64);transform-origin:top left}
+  .t1{left:612px;top:160px;z-index:1}.t2{left:806px;top:104px;z-index:3}.t3{left:1000px;top:160px;z-index:2}
+  .t2.big{transform:scale(.74);left:792px;top:70px}
+  /* comparison slide */
+  .cmp{position:absolute;left:60px;right:60px;top:44px}
+  .cmp h1{font-size:46px;margin:0 0 6px}
+  .cmp .sub{font-size:20px;color:#94a3b8;margin:0 0 18px}
+  .cmp table{width:100%;border-collapse:separate;border-spacing:0;font-size:19px}
+  .cmp th,.cmp td{padding:11px 12px;text-align:center;border-bottom:1px solid #2b364b}
+  .cmp thead th{font-size:19px;color:#cbd5e1;font-weight:700}
+  .cmp tbody th{text-align:left;font-weight:500;color:#e2e8f0;width:300px}
+  .cmp .tk{background:#fcd34d1f}
+  .cmp thead .tk{color:#fcd34d;border-radius:12px 12px 0 0}
+  .cmp td{color:#94a3b8;font-size:16px;line-height:1.25}
+  .cmp td b{display:block;font-size:22px}
+  .cmp .y b{color:#4ade80}.cmp .n b{color:#f87171}.cmp .p b{color:#fbbf24}
+  .cmp .tk b{color:#fcd34d}
+  .cmp .foot{font-size:14px;color:#64748b;margin-top:12px}
 </style></head><body>
 <div id="s"></div>
 <script>
@@ -47,13 +62,14 @@ const RAW='../../docs/screenshots/src/raw/', ICON='../google-play/icon-512.png';
 const ph=(f,c)=>`<div class="phone ${c}"><img src="${RAW}${f}"></div>`;
 const slides={
  1:`<div class="text"><div class="logo"><img src="${ICON}"><span>Tick</span></div>
+    <h1>Reminds you at <em>the right moment</em></h1>
+    <p>Not just at a time: also when you reach the shop, or when something happens at home.</p>
+    <div class="tags"><b>⏰ At a time</b><b>📍 At a place · Android</b><b>🏠 Home Assistant</b></div></div>
+    ${ph('m-location-dark.png','t1')}${ph('m-remind-dark.png','t3')}<div class="phone t2 big"><img src="../../site/public/img/app/en-ha.webp"></div>`,
+ 2:`<div class="text"><div class="logo"><img src="${ICON}"><span>Tick</span></div>
     <h1>One task together, or <em>a copy for each</em></h1>
     <p>A free to-do app for the things you sort out with others.</p></div>
     ${ph('m-all-dark.png','t1')}${ph('m-shared-list-dark.png','t3')}${ph('m-share-dark.png','t2')}`,
- 2:`<div class="text"><h1>Share a list, see who takes what</h1>
-    <p>Tap <b>Take it</b> and the others see you're on it. Ticked-off tasks show who did it, and when.</p>
-    <p class="fine">Free: share with up to 3 people, as many tasks and lists as you like.</p></div>
-    ${ph('m-shared-list-dark.png','one')}`,
  3:`<div class="text"><span class="badge">In the Android app</span>
     <h1>Reminds you when you reach the shop</h1>
     <p>Give a task a place and get a nudge when you arrive or leave. Your location stays on your phone.</p>
@@ -74,7 +90,12 @@ const slides={
      <div class="card"><b>⚡</b><div>Set up in about 15 minutes<small>Claude Code does the steps for you</small></div></div>
      <div class="card"><b>🤖</b><div>Let Claude manage your tasks<small>Built-in MCP server, with a key you can revoke</small></div></div>
      <div class="card"><b>📖</b><div>MIT licence<small>github.com/DioVayne/tick</small></div></div>
-    </div>`
+    </div>`,
+ 7:`<div class="cmp"><h1>How Tick <em style="font-style:normal;color:#fcd34d">compares</em></h1>
+    <p class="sub">On the points that mattered to us. Todoist and TickTick do much more with priorities, labels and filters.</p>
+    <table><thead><tr><th></th><th class="tk">Tick</th><th>Google Tasks</th><th>TickTick</th><th>Todoist</th><th>Tasks.org</th></tr></thead>
+    <tbody><tr><th>Reminder at a place, free</th><td class="tk"><b>✓</b>Android app</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b>Premium</td><td class="n"><b>✗</b>Pro</td><td class="y"><b>✓</b></td></tr><tr><th>Reminder when something happens at home (Home Assistant)</th><td class="tk"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td></tr><tr><th>Share a list, free</th><td class="tk"><b>✓</b>up to 3 people</td><td class="p"><b>~</b>via Google Chat</td><td class="y"><b>✓</b>with 1 person</td><td class="y"><b>✓</b>up to 5 people</td><td class="n"><b>✗</b>subscription</td></tr><tr><th>Android and iPhone together</th><td class="tk"><b>✓</b>iPhone via browser</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>~</b>Android only</td></tr><tr><th>Works in the browser</th><td class="tk"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td></tr><tr><th>Open source</th><td class="tk"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td></tr><tr><th>Self-hostable</th><td class="tk"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>~</b>sync only</td></tr></tbody></table>
+    <p class="foot">Free plans, checked December 2026. Names are trademarks of their owners; Tick has nothing to do with them.</p></div>`
 };
 document.getElementById('s').innerHTML=slides[location.hash.slice(1)||1];
 </script></body></html>

@@ -6,11 +6,11 @@ Limits (Product Hunt help, checked 2026-11-19): name ≤ 40 characters, tagline 
 
 ## Positioning
 
-Product Hunt visitors are early adopters who compare every to-do app with Todoist, TickTick and Apple Reminders. "A reminder when you reach the shop" alone won't stand out there (other apps have it, and on iPhone Tick can't do it). So:
+Changed on launch day (2026-12-08). Sharing alone is a weak opener: someone on Product Hunt tries Tick on their own, and sharing only pays off once a partner uses it too. "A to-do app with extras" doesn't stand out either. So:
 
-1. **Lead with sharing** (what is really different): one task together, or a copy for each with visible progress; shared lists with *Take it*.
-2. **Place reminders as the Android bonus**, named honestly as Android-only (not "free on Android": that sounds as if iPhone pays).
-3. **A touch of open source** for the tech crowd: host your own on a free Cloudflare account, set up with Claude Code, MCP server for Claude.
+1. **Lead with the right moment** (what someone notices on their own): reminders at a time, at a place (Android app, named honestly as Android-only) or when something happens at home (Home Assistant).
+2. **Sharing second:** one task together, or a copy for each; shared lists with *Take it*.
+3. **Made for the two of us**, and glad if it helps others; open source for the tech crowd.
 
 ## 1. Before launch day
 
@@ -36,15 +36,13 @@ Plan:
 
 **Website:** https://ticktodo.nl/en/ (it opens with a demo you can try without an account)
 
-**Tagline** (pick one):
-1. `Shared to-do lists, with reminders at the right place` (53)
-2. `Share to-dos your way: one task together, or a copy each` (56)
+**Tagline** (50): `The to-do app that reminds you at the right moment`
 
-**Description** (252 characters):
+**Description** (260 characters; the live form allows 500):
 
-> Tick is a free to-do app for the things you sort out with others. Share one task, or give each person their own copy and see their progress. On Android, Tick also reminds you when you reach the shop. No ads, no tracking, and open source: host your own.
+> Most to-do apps remind you at a time. Tick reminds you at the right moment: at a time, when you reach the shop (Android app), or when something happens at home (Home Assistant). Share tasks with the people you live with. Free, no ads, no tracking, open source.
 
-**Launch tags:** Productivity · Task Management · Open Source (the form takes at most 3)
+**Launch tags:** Productivity · Task Management · Android (the form takes at most 3)
 
 **Links** (extra links field):
 - Web app: https://app.ticktodo.nl/signup
@@ -53,26 +51,26 @@ Plan:
 
 **Pricing:** Free
 
-## 3. Maker comment (saved in the draft; Product Hunt posts it when the launch is submitted)
+## 3. Maker comment (saved in the launch; Product Hunt posts and pins it when the launch goes live)
 
-> Hi Product Hunt 👋 I'm Dio. I made Tick because I needed an app that reminds me of things. One that just does what I want, and doesn't suddenly disappear or start costing money.
+Problem first, short pieces, key words in bold so it scans.
+
+> Hi Product Hunt 👋 I'm Dio.
 >
-> My girlfriend (an ADD-powergirl) needed reminders at the right moment, not just at the right time: when she's at the shop, that's when she has to remember what to buy. That's where it started. Now we both use it every day, and she loves that I can send her a task and she can send me one. Things we sort out together don't get lost between us anymore.
+> **I built Tick for two people: me and my girlfriend.** She's an ADD-powergirl, and a reminder at 17:30 is no use when she's at the shop at 18:10. She needs it **at the right moment**, not just at the right time. And I wanted an app that **just does what I want**, and doesn't disappear or start costing money one day.
 >
-> That's where Tick is different from most to-do apps:
-> 👥 **Shared or copy.** Share a task as one task for both of you (done is done for everyone), or give the other person their own copy and see how far they are. Handy when you both have to do the same thing, like your tax return.
-> 🙋 **Shared lists with "Take it".** Tap it and the others see you're on it. Ticked-off tasks show who did it and when.
-> 📍 **Place reminders in the Android app.** A notification when you arrive at or leave a place. On iPhone you get reminders at a time, not at a place (Apple doesn't let a home-screen app do that).
-> ⚡ **Tickmanager.** Old tasks come back one at a time: schedule, move to top, leave it or delete.
-> 🏠 **Today and Home Assistant.** The Today screen shows what's on for today. And if you run Home Assistant, install Tick from HACS and a task can remind you when someone comes home or the bathroom light turns on.
+> Here's what it fixes for us:
+> - 🛒 **"I was at the shop and forgot the milk."** In the Android app, a task reminds you **when you arrive at or leave a place**. (On iPhone you get reminders at a time: Apple doesn't let a home-screen app do place reminders.)
+> - 🏠 **"Remind me when I'm home, not at 18:00."** Run **Home Assistant**? Install Tick from HACS and a task reminds you when someone comes home or the bathroom light turns on.
+> - 💬 **"I thought you were doing that."** **Send a task** to someone: one task for both of you (done is done), or **a copy each**, so you see how far the other is. In a shared list, **Take it** shows who's on what.
+> - 🗂️ **"My list is full of things from three months ago."** The **Tickmanager** brings old tasks back one at a time: schedule, move up, leave it or delete. **Link your calendar** and Tick suggests a free moment.
+> - ☀️ **"What do I actually have to do today?"** The **Today** screen shows just that.
 >
-> It's free, without ads or tracking. The free version lets you share with up to 3 people, as many tasks and lists as you like.
+> **Free, no ads, no tracking.** Share with up to 3 people, as many tasks and lists as you like. To be honest about money: I don't want to make a business of it, but it shouldn't cost me money either. If hosting and mail get too expensive, I'll add paid extras. **Nothing that's free when you sign up becomes paid without notice.**
 >
-> To be honest about money: I don't want to make a business out of Tick, but it shouldn't cost me money in the long run either. If hosting and sending mail get too expensive, I'll add paid extras to cover that. Nothing that's free when you sign up becomes paid without notice.
+> **Or never pay me at all:** Tick is **open source (MIT)**. Put your own Tick on Cloudflare's free plan in about 15 minutes with Claude Code. Mail is optional, through Resend's free plan. The built-in **MCP server** lets Claude manage your tasks too.
 >
-> And you never have to pay me: Tick is open source (MIT), and you can put your own Tick on Cloudflare's free plan in about 15 minutes with Claude Code. Want your Tick to send mail too (password resets, invites)? That's a Resend account, free up to 100 mails a day, plenty for a household. The built-in MCP server lets Claude manage your tasks too.
->
-> It started as a little list for the two of us, and got a bit out of hand. I'd love to hear how you share to-dos with the people around you, and what you'd miss in Tick.
+> We use it every day, and **it would honestly make my day if it's useful to you too.** How do you make sure you remember things at the right moment? And what would you miss in Tick?
 
 Ask for feedback, never for upvotes (that's against Product Hunt's rules), also not in messages to friends: share the link and say "I launched today, curious what you think".
 
@@ -81,21 +79,22 @@ Ask for feedback, never for upvotes (that's against Product Hunt's rules), also 
 Ready to upload, in this folder:
 - **Thumbnail:** `thumbnail-240.png` (the app icon).
 - **Gallery** (1270×760, in this order; the first is also the preview when the link is shared):
-  1. `gallery-1.png` — "One task together, or a copy for each" (three phones: all tasks, the share dialog in front, a shared list)
-  2. `gallery-2.png` — "Share a list, see who takes what" (shared list, up to 3 people free)
+  1. `gallery-1.png` — "Reminds you at the right moment" (place, Home Assistant trigger in front, time; badges At a time · At a place · Android · Home Assistant). The Home Assistant screen is the website's `site/public/img/app/en-ha.webp` (light; there is no dark raw screen of it yet).
+  2. `gallery-2.png` — "One task together, or a copy for each" (all tasks, share dialog in front, shared list with *Take it*)
   3. `gallery-3.png` — "Reminds you when you reach the shop", badge "In the Android app", with the iPhone note
   4. `gallery-4.png` — "On your phone and in your browser" (desktop web app)
   5. `gallery-5.png` — "Old tasks get a second chance" (Tickmanager)
   6. `gallery-6.png` — "Open source. Host your own." (Cloudflare, Claude Code, MCP, MIT)
+  7. `gallery-7.png` — "How Tick compares": the website's comparison table without Microsoft To Do (its apps retire on 30 June 2027). Checked online on 2026-12-08: Todoist place reminders Pro only, Tasks.org place reminders free, TickTick free lists 2 members. TickTick "place reminders Premium only" comes from the website table and was not confirmed on TickTick's own pricing page.
 - Optional: a short video or GIF of a place notification arriving.
 
-To change them: edit `gallery.html` (it uses the raw app screens in `docs/screenshots/src/raw/`) and render each slide with headless Chrome, e.g. `chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 --allow-file-access-from-files --virtual-time-budget=6000 --window-size=1270,760 --screenshot=gallery-1.png "file:///…/store/product-hunt/gallery.html#1"` (`#1` to `#6`).
+To change them: edit `gallery.html` (it uses the raw app screens in `docs/screenshots/src/raw/`) and render each slide with headless Chrome, e.g. `chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 --allow-file-access-from-files --virtual-time-budget=6000 --window-size=1270,760 --screenshot=gallery-1.png "file:///…/store/product-hunt/gallery.html#1"` (`#1` to `#7`).
 
 ## 5. On launch day
 
 1. Post the maker comment as soon as the launch is live.
 2. Share the link (LinkedIn, friends, the people already using Tick). Reply to every comment the same day.
-3. Expect "how is this different from Apple Reminders / Todoist?": answer with shared vs copy and *Take it*, not with place reminders.
+3. Expect "how is this different from Apple Reminders / Todoist?": answer with the right moment (place on Android, Home Assistant) and with shared vs copy and *Take it*; point to the comparison image.
 4. Expect "is self-hosting really free forever?". Answer:
    > It runs on Cloudflare's free plan (Workers + D1), and a household stays far below its limits. Mail is optional: without it, you invite people with a link; with it, Resend is free up to 100 mails a day. I can't promise what Cloudflare or Resend do in ten years, but the code is MIT and yours: nothing in it depends on my servers or needs a licence.
 5. After launch: a Product Hunt badge on ticktodo.nl (NL + EN) is optional; it goes through the normal website rules in `CLAUDE.md`.
