@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<!-- Product Hunt gallery, 1270×760. Render each slide with headless Chrome: gallery.html#1 … #7 (see README.md). -->
+<!-- Product Hunt gallery, 1270×760. Render each slide with headless Chrome: gallery.html#1 … #8 (see README.md). -->
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=block" rel="stylesheet">
 <style>
   html,body{margin:0;width:1270px;height:760px;overflow:hidden}
@@ -70,24 +70,28 @@ const slides={
     <p>Not just at a time: also when you reach the shop, or when something happens at home.</p>
     <div class="tags"><b>⏰ At a time</b><b>📍 At a place · Android</b><b>🏠 At any Home Assistant trigger</b></div></div>
     <div class="phone r1"><img class="dim" src="../../site/public/img/app/en-ha.webp"></div>${ph('m-remind-dark.png','r3')}${ph('m-location-dark.png','r2')}`,
- 2:`<div class="text"><div class="logo"><img src="${ICON}"><span>Tick</span></div>
+ 2:`<div class="text"><h1>Finds a <em>free moment</em> in your calendar</h1>
+    <p>Link your Google, Outlook or iCloud calendar. Tick suggests times when you're free, or lets you tap a half hour between your appointments.</p>
+    <p class="fine">Tick only reads your calendar; it never changes it.</p></div>
+    <div class="phone c2"><img class="dim" src="../../site/public/img/app/en-pick-calendar.webp"></div><div class="phone c1"><img class="dim" src="../../site/public/img/app/en-remind.webp"></div>`,
+ 3:`<div class="text"><div class="logo"><img src="${ICON}"><span>Tick</span></div>
     <h1>One task together, or <em>a copy for each</em></h1>
     <p>A free to-do app for the things you sort out with others.</p></div>
     ${ph('m-all-dark.png','t1')}${ph('m-shared-list-dark.png','t3')}${ph('m-share-dark.png','t2')}`,
- 3:`<div class="text"><span class="badge">In the Android app</span>
+ 4:`<div class="text"><span class="badge">In the Android app</span>
     <h1>Reminds you when you reach the shop</h1>
     <p>Give a task a place and get a nudge when you arrive or leave. Your location stays on your phone.</p>
     <p class="fine">On iPhone you get reminders at a time; place reminders need the Android app.</p></div>
     ${ph('m-driving-dark.png','back')}${ph('m-location-dark.png','front')}`,
- 4:`<div class="text"><h1>On your phone and in&nbsp;your browser</h1>
+ 5:`<div class="text"><h1>On your phone and in&nbsp;your browser</h1>
     <p>Android app, any browser, and iPhone from the home screen. Works offline too.</p>
     <div class="tags"><b>Web</b><b>Android</b><b>iPhone</b><b>Offline</b></div></div>
     <div class="browser"><div class="bar"><i></i><i></i><i></i><span>app.ticktodo.nl</span></div>
     <img src="${RAW}d-all-dark.png"></div>`,
- 5:`<div class="text"><h1>Old tasks get a second chance</h1>
+ 6:`<div class="text"><h1>Old tasks get a second chance</h1>
     <p>The Tickmanager brings forgotten tasks back one at a time: schedule, move to top, leave it, or delete.</p></div>
     ${ph('m-manager-dark.png','one')}`,
- 6:`<div class="text"><h1>Open source. <em>Host your own.</em></h1>
+ 7:`<div class="text"><h1>Open source. <em>Host your own.</em></h1>
     <p>No ads, no tracking. The code is on GitHub, so you can see what Tick does, or run it yourself.</p></div>
     <div class="cards">
      <div class="card"><b>☁️</b><div>Runs on a free Cloudflare account<small>Your Tick, your data, no limit on people</small></div></div>
@@ -95,15 +99,11 @@ const slides={
      <div class="card"><b>🤖</b><div>Let Claude manage your tasks<small>Built-in MCP server, with a key you can revoke</small></div></div>
      <div class="card"><b>📖</b><div>MIT licence<small>github.com/DioVayne/tick</small></div></div>
     </div>`,
- 7:`<div class="cmp"><h1>How Tick <em style="font-style:normal;color:#fcd34d">compares</em></h1>
+ 8:`<div class="cmp"><h1>How Tick <em style="font-style:normal;color:#fcd34d">compares</em></h1>
     <p class="sub">On the points that mattered to us. Todoist and TickTick do much more with priorities, labels and filters.</p>
     <table><thead><tr><th></th><th class="tk">Tick</th><th>Google Tasks</th><th>TickTick</th><th>Todoist</th><th>Tasks.org</th></tr></thead>
     <tbody><tr><th>Reminder at a place, free</th><td class="tk"><b>✓</b>Android app</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b>Premium</td><td class="n"><b>✗</b>Pro</td><td class="y"><b>✓</b></td></tr><tr><th>Reminder when something happens at home (Home Assistant)</th><td class="tk"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td></tr><tr><th>Share a list, free</th><td class="tk"><b>✓</b>up to 3 people</td><td class="p"><b>~</b>via Google Chat</td><td class="y"><b>✓</b>with 1 person</td><td class="y"><b>✓</b>up to 5 people</td><td class="n"><b>✗</b>subscription</td></tr><tr><th>Android and iPhone together</th><td class="tk"><b>✓</b>iPhone via browser</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="p"><b>~</b>Android only</td></tr><tr><th>Works in the browser</th><td class="tk"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td></tr><tr><th>Open source</th><td class="tk"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td></tr><tr><th>Self-hostable</th><td class="tk"><b>✓</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>~</b>sync only</td></tr></tbody></table>
-    <p class="foot">Free plans, checked December 2026. Names are trademarks of their owners; Tick has nothing to do with them.</p></div>`,
- 8:`<div class="text"><h1>Finds a <em>free moment</em> in your calendar</h1>
-    <p>Link your Google, Outlook or iCloud calendar. Tick suggests times when you're free, or lets you tap a half hour between your appointments.</p>
-    <p class="fine">Tick only reads your calendar; it never changes it.</p></div>
-    <div class="phone c2"><img class="dim" src="../../site/public/img/app/en-remind.webp"></div><div class="phone c1"><img class="dim" src="../../site/public/img/app/en-pick-calendar.webp"></div>`
+    <p class="foot">Free plans, checked December 2026. Names are trademarks of their owners; Tick has nothing to do with them.</p></div>`
 };
 document.getElementById('s').innerHTML=slides[location.hash.slice(1)||1];
 </script></body></html>
