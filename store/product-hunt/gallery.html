@@ -39,7 +39,10 @@
   .card small{display:block;font-size:17px;color:#94a3b8;margin-top:3px}
 .t1,.t2,.t3{transform:scale(.64);transform-origin:top left}
   .t1{left:612px;top:160px;z-index:1}.t2{left:806px;top:104px;z-index:3}.t3{left:1000px;top:160px;z-index:2}
-  .t2.big{transform:scale(.74);left:792px;top:70px}
+  /* slide 1: place reminder in front, time and Home Assistant beside it */
+  .r1,.r2,.r3{transform:scale(.64);transform-origin:top left}
+  .r1{left:600px;top:160px;z-index:1}.r2{left:790px;top:96px;z-index:3;transform:scale(.7)}.r3{left:1012px;top:160px;z-index:2}
+  .dim{filter:invert(.92) hue-rotate(180deg)}
   /* comparison slide */
   .cmp{position:absolute;left:60px;right:60px;top:44px}
   .cmp h1{font-size:46px;margin:0 0 6px}
@@ -65,7 +68,7 @@ const slides={
     <h1>Reminds you at <em>the right moment</em></h1>
     <p>Not just at a time: also when you reach the shop, or when something happens at home.</p>
     <div class="tags"><b>⏰ At a time</b><b>📍 At a place · Android</b><b>🏠 Home Assistant</b></div></div>
-    ${ph('m-location-dark.png','t1')}${ph('m-remind-dark.png','t3')}<div class="phone t2 big"><img src="../../site/public/img/app/en-ha.webp"></div>`,
+    <div class="phone r1"><img class="dim" src="../../site/public/img/app/en-ha.webp"></div>${ph('m-remind-dark.png','r3')}${ph('m-location-dark.png','r2')}`,
  2:`<div class="text"><div class="logo"><img src="${ICON}"><span>Tick</span></div>
     <h1>One task together, or <em>a copy for each</em></h1>
     <p>A free to-do app for the things you sort out with others.</p></div>
