@@ -45,15 +45,15 @@ Er zijn genoeg to-do-apps. Dit is hoe Tick zich verhoudt tot de bekendste op And
 
 ### Tabel
 
-| | Tick | Google Tasks | Microsoft To Do | TickTick | Todoist | Tasks.org |
-|---|---|---|---|---|---|---|
-| Gratis te gebruiken | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Melding op een plek, gratis | ✓ ¹ | ✗ | ✗ | Alleen Premium | Alleen Pro | ✓ |
-| Een lijst delen, gratis | ✓ tot 3 mensen ² | Beperkt ³ | ✓ | ✓ met 1 persoon | ✓ tot 5 mensen | Betaald ⁴ |
-| Android en iPhone samen | ✓ ⁵ | ✓ | ✓ | ✓ | ✓ | Betaald ⁶ |
-| Werkt in de browser | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
-| Open source | ✓ | ✗ | ✗ | ✗ | ✗ | ✓ |
-| Zelf te hosten | ✓ | ✗ | ✗ | ✗ | ✗ | Deels ⁷ |
+| | Tick | Google Tasks | TickTick | Todoist | Tasks.org |
+|---|---|---|---|---|---|
+| Gratis te gebruiken | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Melding op een plek, gratis | ✓ ¹ | ✗ | Alleen Premium | Alleen Pro | ✓ |
+| Een lijst delen, gratis | ✓ tot 3 mensen ² | Beperkt ³ | ✓ met 1 persoon | ✓ tot 5 mensen | Betaald ⁴ |
+| Android en iPhone samen | ✓ ⁵ | ✓ | ✓ | ✓ | Betaald ⁶ |
+| Werkt in de browser | ✓ | ✓ | ✓ | ✓ | ✗ |
+| Open source | ✓ | ✗ | ✗ | ✗ | ✓ |
+| Zelf te hosten | ✓ | ✗ | ✗ | ✗ | Deels ⁷ |
 
 ### Voetnoten
 1. In de Android-app. Op een iPhone kan Tick geen plek-meldingen geven.
@@ -71,7 +71,7 @@ Er zijn genoeg to-do-apps. Dit is hoe Tick zich verhoudt tot de bekendste op And
 - Op een iPhone geen meldingen op een plek, geen widget en geen snel toevoegen.
 
 ### Kleine regel onder de tabel
-Bijgewerkt november 2026. Apple, Google, Microsoft, TickTick, Todoist en Tasks.org zijn merken van hun eigenaars. Tick heeft niets met hen te maken.
+Bijgewerkt december 2026. Apple, Google, Microsoft, TickTick, Todoist en Tasks.org zijn merken van hun eigenaars. Tick heeft niets met hen te maken.
 
 ---
 
@@ -116,15 +116,15 @@ There are plenty of to-do apps. This is how Tick compares to the best-known ones
 
 ### Table
 
-| | Tick | Google Tasks | Microsoft To Do | TickTick | Todoist | Tasks.org |
-|---|---|---|---|---|---|---|
-| Free to use | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Reminder at a place, free | ✓ ¹ | ✗ | ✗ | Premium only | Pro only | ✓ |
-| Share a list, free | ✓ up to 3 people ² | Limited ³ | ✓ | ✓ with 1 person | ✓ up to 5 people | Paid ⁴ |
-| Android and iPhone together | ✓ ⁵ | ✓ | ✓ | ✓ | ✓ | Paid ⁶ |
-| Works in the browser | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
-| Open source | ✓ | ✗ | ✗ | ✗ | ✗ | ✓ |
-| Self-hostable | ✓ | ✗ | ✗ | ✗ | ✗ | Partly ⁷ |
+| | Tick | Google Tasks | TickTick | Todoist | Tasks.org |
+|---|---|---|---|---|---|
+| Free to use | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Reminder at a place, free | ✓ ¹ | ✗ | Premium only | Pro only | ✓ |
+| Share a list, free | ✓ up to 3 people ² | Limited ³ | ✓ with 1 person | ✓ up to 5 people | Paid ⁴ |
+| Android and iPhone together | ✓ ⁵ | ✓ | ✓ | ✓ | Paid ⁶ |
+| Works in the browser | ✓ | ✓ | ✓ | ✓ | ✗ |
+| Open source | ✓ | ✗ | ✗ | ✗ | ✓ |
+| Self-hostable | ✓ | ✗ | ✗ | ✗ | Partly ⁷ |
 
 ### Footnotes
 1. In the Android app. On an iPhone, Tick can't give reminders at a place.
@@ -142,7 +142,7 @@ There are plenty of to-do apps. This is how Tick compares to the best-known ones
 - On an iPhone: no reminders at a place, no widget and no quick add.
 
 ### Small line under the table
-Updated November 2026. Apple, Google, Microsoft, TickTick, Todoist and Tasks.org are trademarks of their owners. Tick has nothing to do with them.
+Updated December 2026. Apple, Google, Microsoft, TickTick, Todoist and Tasks.org are trademarks of their owners. Tick has nothing to do with them.
 
 ---
 
@@ -158,7 +158,7 @@ Updated November 2026. Apple, Google, Microsoft, TickTick, Todoist and Tasks.org
 - Todoist: gratis = herinneringen, maar geen "custom" (o.a. plek) herinneringen; 5 mensen per persoonlijk project; Pro US$5/maand per jaar. todoist.com/pricing.
 - Tasks.org: gratis = plek-herinneringen, onbeperkt; Tasks.org Cloud US$29,99/jaar = lijsten delen met familie en koppeling met Apple Herinneringen op iOS; eigen sync via CalDAV/DAVx⁵ (name-your-price). tasks.org/pricing.
 - Google Tasks: delen alleen via Google Chat-ruimtes (support.google.com/tasks/answer/11549608); plek-herinneringen van Google Keep zijn verdwenen bij de overstap naar Tasks (2025).
-- Microsoft To Do: geen plek-herinneringen (nog steeds een open verzoek op het Microsoft-forum); gedeelde lijsten gratis.
+- Microsoft To Do weggehaald op 2026-12-08: Microsoft stopt de To Do-apps op 30 juni 2027. Eerder genoteerd: geen plek-herinneringen (nog steeds een open verzoek op het Microsoft-forum); gedeelde lijsten gratis.
 
 # Twijfels om te checken vóór publicatie
 - Google Tasks in de browser: werkt via Gmail/Agenda, niet als losse site. ✓ laten staan of "via Gmail" erbij?
