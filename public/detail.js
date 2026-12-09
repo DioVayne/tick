@@ -23,6 +23,7 @@ import { googleCalendarUrl } from './ics.js';
 import { haKey, haStep, refreshHa } from './hatrigger.js';
 import { hasTodayAgenda, renderTodayAgenda } from './todayagenda.js';
 import { chain, condKey, condState, refreshCond } from './condall.js'; // testfeature condall
+import { waits } from './condwait.js'; // testfeature condall
 
 // Detailpaneel (desktop) en taakscherm (mobiel): één opbouw per gekozen taak, daarna alleen bijwerken.
 // Zo overschrijft een verversing nooit het veld waarin je typt.
@@ -692,7 +693,7 @@ function drawRail(t) {
   const props = [
     // Afgerond: alleen wat er was, geen lege zinnen.
     done && !remindAt ? null : step({
-      kind: 'when', icon: 'bell', on: !!remindAt, past, lead: tr(remindAt ? (cond?.all ? 'condall.from' : 'add.when_set') : 'add.when'), value: remindAt ? fmt(remindAt) : null,
+      kind: 'when', icon: 'bell', on: !!remindAt, past: past && !waits(t, Date.now()) /* testfeature condall (Q-48) */, lead: tr(remindAt ? (cond?.all ? 'condall.from' : 'add.when_set') : 'add.when'), value: remindAt ? fmt(remindAt) : null,
       note: remindAt && !done && !past ? duringNote(remindAt) : null,
       open: opener('when', v.pickWhen), stack: true,
       // Wissen rechts in de rij; "Herinner me over 1 uur" alleen als de tijd voorbij is, op een eigen regel eronder, als pil-knop (steps.js).

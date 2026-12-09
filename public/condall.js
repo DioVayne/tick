@@ -5,6 +5,7 @@ import { el, fmt, toast } from './render.js';
 import { icon } from './icons.js';
 import { placesOf, wakeAndroidApp } from './places.js';
 import { haLinkedNames } from './hatrigger.js';
+import { waits } from './condwait.js';
 
 // Testfeature "condall" (src/condall.ts): bij een taak met voorwaarden van twee of drie soorten (tijd, plek, Home
 // Assistant-trigger) kiest de eigenaar "Elke apart" (zoals altijd) of "Pas als alles klopt" (één melding: pas als het
@@ -61,7 +62,7 @@ function heldFor(task) {
 }
 
 /** Wat de stand toont; verandert dit, dan tekent het paneel de tijdlijn opnieuw. @param {any} task */
-export const condKey = (task) => (condAllOn() ? JSON.stringify([data.tasks.includes(task.id), heldFor(task), data.app, !!data.appBoth]) : '');
+export const condKey = (task) => (condAllOn() ? JSON.stringify([data.tasks.includes(task.id), heldFor(task), data.app, !!data.appBoth, waits(task, Date.now())]) : '');
 
 /** "AH Centrum" of "AH Centrum of een van de 2 andere plekken". @param {any} loc */
 function placeText(loc) {
@@ -215,7 +216,9 @@ export function chain(props, task, st, { remindAt, onChange }) {
   // Een "zolang"-trigger die nu aan staat (`now`), of een trigger die deze keer al afging.
   const heldKey = `condall.held${st.held?.now ? '_now' : ''}${st.kind === 'both' ? '_place' : ''}`;
   const held = st.held ? ' ' + t(heldKey, { trigger: st.held.name, at: fmt(st.held.at) }) : '';
-  const sum = el('div', { class: 'condall-sum' }, icon('bell'), el('span', {}, st.summary, held));
+  // Q-48: de tijd is voorbij, maar de rest nog niet: niet te laat, Tick wacht nog.
+  const wait = st.all && waits(task, Date.now()) ? ' ' + t('condall.waiting') : '';
+  const sum = el('div', { class: 'condall-sum' }, icon('bell'), el('span', {}, st.summary, held, wait));
   // Ook een lege stap ("Herinner me bij een plek" naast een trigger, of andersom, of een lege tijd): geen voorwaarde.
   const empty = (s) => !on(s) && (is(s, 'place') || is(s, 'hatrigger') || is(s, 'when'));
   const moved = props.filter((s) => is(s, 'addcal') || is(s, 'repeat') || empty(s));

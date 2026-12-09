@@ -1,5 +1,6 @@
 // Kalenderberekeningen: puur, zonder DOM. Dagen volgen de ingestelde tijdzone (zonedParts), nooit die van de browser.
 import { nextOccurrence, occurrencesBetween, parseRule, weekdayOrder, zonedParts, zonedToUtc } from './repeat.js';
+import { waits } from './condwait.js'; // testfeature condall
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -162,14 +163,16 @@ export function agenda(tasks, nowMs, days) {
   const today = startOfDay(t.y, t.m, t.d);
   const end = startOfDay(t.y, t.m, t.d + days);
   const overdue = [];
+  const waiting = []; // testfeature condall (Q-48): wacht na zijn tijd nog op een plek of trigger; staat bij vandaag
   for (const task of tasks) {
     if (!task.remind_at || task.done || task.deleted_at) continue;
     const at = Date.parse(task.remind_at);
-    if (at < today) overdue.push({ task, ms: at });
+    if (at < today) (waits(task, nowMs) ? waiting : overdue).push({ task, ms: at });
   }
   overdue.sort((a, b) => a.ms - b.ms);
   const map = tasksByDay(tasks, today, end);
-  const list = [...map.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, items]) => ({ key, ms: items[0].ms, items }));
+  if (waiting.length) map.set(dayKey(today), [...waiting.sort((a, b) => a.ms - b.ms), ...(map.get(dayKey(today)) ?? [])]);
+  const list = [...map.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, items]) => ({ key, ms: Math.max(items[0].ms, today), items }));
   return { overdue, days: list };
 }
 

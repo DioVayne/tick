@@ -3,6 +3,7 @@ import { loadUserPrefs, userSettingStmt, type InstallPrefs } from './prefs';
 import { overduePayload, postWebhook, pushRound, stillDue, type Sender } from './push';
 import { inZone, type Zone } from './time';
 import { zonedParts, zonedToUtc } from '../public/repeat.js';
+import { on as condAllOn, waitingTasks } from './condall'; // testfeature condall
 
 /** Hoogstens zoveel meldingen per persoon per dag; de oudste verlopen taken eerst. */
 export const MAX_OVERDUE = 10;
@@ -35,7 +36,7 @@ export function localNow(z: Zone, ms: number): { day: string; tomorrow: string; 
   });
 }
 
-type Row = { id: string; title: string; description: string; repeat_at: string | null; remind_at: string };
+type Row = { id: string; title: string; description: string; repeat_at: string | null; remind_at: string; user_id: string; parent_id: string | null; loc_lat: number | null; loc_notified: number };
 
 /** Waarde van `overdue_next` voor iemand die de ronde uit heeft: komt nooit aan de beurt (tot hij hem weer aanzet). */
 export const NEVER = '9999';
@@ -97,11 +98,13 @@ export async function runOverdue(env: Env, install: InstallPrefs, send: Sender =
     if (handled >= MAX_OVERDUE_USERS) break;
     handled++;
     const { results: tasks } = await env.DB.prepare(
-      'SELECT id, title, description, repeat_at, remind_at FROM tasks WHERE done = 0 AND deleted_at IS NULL AND remind_at IS NOT NULL AND remind_at < ? ' +
+      'SELECT id, title, description, repeat_at, remind_at, user_id, parent_id, loc_lat, loc_notified FROM tasks WHERE done = 0 AND deleted_at IS NULL AND remind_at IS NOT NULL AND remind_at < ? ' +
       "AND (user_id = ? OR COALESCE(parent_id, id) IN (SELECT task_id FROM task_shares WHERE to_user = ? AND status = 'accepted')) " +
       'ORDER BY remind_at LIMIT ?',
     ).bind(local.startOfDay, user.id, user.id, MAX_OVERDUE).all<Row>();
+    const waiting = condAllOn(env) ? await waitingTasks(env, tasks) : new Set<string>(); // testfeature condall: wacht nog (Q-48)
     for (const t of tasks) {
+      if (waiting.has(t.id)) continue; // testfeature condall
       // Intussen afgevinkt, weg of verzet (een vorige melding van deze ronde kan even duren): overslaan.
       if (!(await stillDue(env, t.id, t.remind_at))) continue;
       const { ok } = await send(env, user.id, (locale) => overduePayload(t, locale), install.defaultLocale);

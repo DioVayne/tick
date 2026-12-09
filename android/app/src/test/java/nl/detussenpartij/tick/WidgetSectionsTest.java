@@ -38,6 +38,18 @@ public class WidgetSectionsTest {
         assertEquals("H0 T0 T1 H1 T2", shape(WidgetSections.plan(tasks, WidgetFilter.TODAY, NU, true)));
     }
 
+    /** Q-48 (testfeature condall): wacht een taak na zijn tijd nog op een plek of trigger, dan is hij niet te laat. */
+    @Test
+    public void wachtendeTaakIsNietTeLaat() throws Exception {
+        List<JSONObject> tasks = Arrays.asList(
+                task("a", "2026-11-10T09:00:00Z", false),
+                task("w", "2026-11-11T08:00:00Z", false).put("cond_wait", true),
+                task("c", "2026-11-11T15:00:00Z", false));
+        assertEquals(WidgetSections.OVERDUE, WidgetSections.sectionOf(tasks.get(0), WidgetFilter.TODAY, NU));
+        assertEquals(WidgetSections.TODAY, WidgetSections.sectionOf(tasks.get(1), WidgetFilter.TODAY, NU));
+        assertEquals("H0 T0 H1 T1 T2", shape(WidgetSections.plan(tasks, WidgetFilter.TODAY, NU, true)));
+    }
+
     @Test
     public void eenGroepGeeftGeenKopje() throws Exception {
         List<JSONObject> tasks = Arrays.asList(

@@ -2,6 +2,7 @@
 // browser die heeft), in het favicon en in de titel van het tabblad. Rood als er iets te laat is. Per apparaat uit te zetten.
 import { zonedParts } from './repeat.js';
 import { startOfDay } from './calendar.js';
+import { waits } from './condwait.js'; // testfeature condall
 
 export const BADGE_OFF_KEY = 'tick.badgeOff';
 const TITLE = 'Tick';
@@ -16,7 +17,8 @@ const DARK = '#1e293b';
  */
 export function dueCount(tasks, nowMs) {
   const { tasks: due, today } = dueTasks(tasks, nowMs);
-  return { count: due.length, overdue: due.filter((t) => Date.parse(t.remind_at) < today).length };
+  // Testfeature condall (Q-48): wacht een taak na zijn tijd nog op een plek of trigger, dan telt hij mee maar is hij niet te laat.
+  return { count: due.length, overdue: due.filter((t) => Date.parse(t.remind_at) < today && !waits(t, nowMs)).length };
 }
 
 /**

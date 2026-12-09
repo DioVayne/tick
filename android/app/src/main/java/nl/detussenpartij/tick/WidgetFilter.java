@@ -60,7 +60,15 @@ final class WidgetFilter {
             }
             out.add(t);
         }
-        if (TODAY.equals(v)) out.sort((a, b) -> remindAt(a).compareTo(remindAt(b))); // stabiel: gelijke tijd houdt servervolgorde
+        // Te laat eerst (een taak die nog wacht, testfeature condall, staat bij Vandaag), dan op tijd; stabiel: gelijke
+        // tijd houdt servervolgorde. Zonder wachtende taken is dat gewoon op tijd.
+        if (TODAY.equals(v)) {
+            Instant at = now.toInstant();
+            out.sort((a, b) -> {
+                int c = Integer.compare(WidgetSections.sectionOf(a, TODAY, at), WidgetSections.sectionOf(b, TODAY, at));
+                return c != 0 ? c : remindAt(a).compareTo(remindAt(b));
+            });
+        }
         return out;
     }
 

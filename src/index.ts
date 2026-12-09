@@ -441,7 +441,9 @@ async function presentOne(env: Env, userId: string, id: string, row?: Access | n
     personNames(db, [t]),
     watchedBy(db, userId, [t]),
   ]);
-  return present([t], userId, info, copies, files, names, watched)[0];
+  const out = present([t], userId, info, copies, files, names, watched)[0];
+  if (condAllOn(env)) await markConditions(env, [out]); // testfeature condall: ook na een wijziging (Q-48: cond_wait)
+  return out;
 }
 
 const MAX_TITLE = 500;

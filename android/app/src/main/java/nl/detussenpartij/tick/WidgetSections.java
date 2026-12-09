@@ -52,7 +52,8 @@ final class WidgetSections {
         if (WidgetFilter.TODAY.equals(view)) {
             String r = t.isNull("remind_at") ? "" : t.optString("remind_at", ""); // als Sync.remindAt
             try {
-                return !r.isEmpty() && Instant.parse(r).isBefore(now) ? OVERDUE : TODAY;
+                // CondAll.waits: testfeature condall (Q-48), wacht nog op plek of trigger, dus niet te laat.
+                return !r.isEmpty() && Instant.parse(r).isBefore(now) && !CondAll.waits(t) ? OVERDUE : TODAY;
             } catch (Exception e) {
                 return TODAY;
             }

@@ -73,6 +73,17 @@ public class WidgetFilterTest {
         assertEquals(Arrays.asList("c", "e", "b"), ids(WidgetFilter.select(voorbeeld(), WidgetFilter.TODAY, NU)));
     }
 
+    /** Q-48 (testfeature condall): een taak die na zijn tijd nog op een plek wacht, staat na de te late taken. */
+    @Test
+    public void wachtendeTaakNaTeLaat() throws Exception {
+        JSONArray tasks = new JSONArray()
+                .put(task("wacht", "Inbox", "2026-10-19T06:00:00Z", null).put("cond_wait", true)) // eergisteren, wacht
+                .put(task("laat", "Inbox", "2026-10-20T07:00:00Z", null)) // gisteren, te laat
+                .put(task("ochtend", "Inbox", "2026-10-21T08:00:00Z", null)) // vanochtend, voorbij: ook te laat
+                .put(task("avond", "Inbox", "2026-10-21T18:00:00Z", null));
+        assertEquals(Arrays.asList("laat", "ochtend", "wacht", "avond"), ids(WidgetFilter.select(tasks, WidgetFilter.TODAY, NU)));
+    }
+
     @Test
     public void subtakenTellen() throws Exception {
         Map<String, Integer> n = WidgetFilter.openSubtasks(voorbeeld());

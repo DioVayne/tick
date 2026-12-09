@@ -203,19 +203,59 @@ async function truths(env: Env, tasks: { id: string; user_id: string; repeat_at:
 /**
  * GET /api/tasks (marked "condall" in src/index.ts): `conditions: "all"` bij taken met een plek in de stand "alles",
  * zodat de Android-app de plek pas na de tijd bewaakt; met een trigger erbij ook `trigger_at` (wanneer hij deze keer
- * afging, of null), zodat de app de plek pas daarna bewaakt.
+ * afging, of null), zodat de app de plek pas daarna bewaakt. Q-48: ook `cond_wait: true` bij elke taak in de stand
+ * "alles" (ook tijd + trigger) die deze keer nog niet meldde; ook na een wijziging (presentOne).
  */
-export async function markConditions<T extends { id: string; user_id: string; parent_id: string | null; remind_at: string | null; location: unknown; repeat?: { at: string } | null }>(env: Env, tasks: T[]): Promise<void> {
+export async function markConditions<T extends { id: string; user_id: string; parent_id: string | null; remind_at: string | null; location: unknown; location_notified?: boolean; repeat?: { at: string } | null }>(env: Env, tasks: T[]): Promise<void> {
   const eff = await effective(env, tasks);
   const both = tasks.filter((t) => eff.get(t.id)?.kind === 'both');
-  const now = await truths(env, both.map((t) => ({ id: t.id, user_id: t.user_id, repeat_at: t.repeat?.at ?? null })), eff);
+  const [now, wait] = await Promise.all([
+    truths(env, both.map((t) => ({ id: t.id, user_id: t.user_id, repeat_at: t.repeat?.at ?? null })), eff),
+    waitingOf(env, tasks.map((t) => ({ id: t.id, placeDone: !!t.location_notified, repeat_at: t.repeat?.at ?? null })), eff),
+  ]);
   for (const t of tasks) {
     const kind = eff.get(t.id)?.kind;
+    const out = t as T & { conditions?: string; trigger_at?: string | null; cond_wait?: boolean };
+    // Q-48: nog geen melding van "alles" deze keer; is de tijd voorbij, dan is de taak niet te laat maar wacht hij.
+    if (wait.has(t.id)) out.cond_wait = true;
     if (kind !== 'place' && kind !== 'both') continue;
-    const out = t as T & { conditions?: string; trigger_at?: string | null };
     out.conditions = 'all';
     if (kind === 'both') out.trigger_at = now.get(t.id)?.at ?? null;
   }
+}
+
+/**
+ * Q-48: welke taken in de stand "alles" wachten deze keer nog op hun melding? Met een plek (tijd + plek, plek +
+ * trigger): tot de telefoon meldde (`loc_notified`). Tijd + trigger: tot de trigger deze keer meldde (`hatrigger_fired`
+ * met dezelfde `rep`; ook na snoozen of verzetten telt hij dan als gemeld, zoals in gateReminders). Zo'n taak is na zijn
+ * tijd niet te laat: de tijd betekent "vanaf".
+ */
+async function waitingOf(env: Env, tasks: { id: string; placeDone: boolean; repeat_at: string | null }[], eff: Map<string, Eff>): Promise<Set<string>> {
+  const out = new Set<string>();
+  const ha = tasks.filter((t) => eff.get(t.id)?.kind === 'ha');
+  const fired = new Map(ha.length ? (await env.DB.prepare('SELECT task_id, fired, rep FROM hatrigger_fired WHERE task_id IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(ha.map((t) => t.id))).all<{ task_id: string; fired: string; rep: string | null }>()).results.map((r) => [r.task_id, r]) : []);
+  for (const t of tasks) {
+    const kind = eff.get(t.id)?.kind;
+    if (!kind) continue;
+    if (kind !== 'ha') {
+      if (!t.placeDone) out.add(t.id);
+      continue;
+    }
+    const f = fired.get(t.id);
+    if (!f || armed({ ids: [], fired: f.fired, rep: f.rep }, t.repeat_at)) out.add(t.id);
+  }
+  return out;
+}
+
+/**
+ * Ochtendronde "Verlopen" (runOverdue, marked "condall" in src/overdue.ts): de taken die nog wachten (Q-48) zijn niet
+ * verlopen en krijgen die melding niet.
+ */
+export async function waitingTasks(env: Env, tasks: { id: string; user_id: string; parent_id: string | null; remind_at: string | null; loc_lat: number | null; loc_notified: number; repeat_at: string | null }[]): Promise<Set<string>> {
+  if (!tasks.length) return new Set();
+  const eff = await effective(env, tasks);
+  return waitingOf(env, tasks.map((t) => ({ id: t.id, placeDone: !!t.loc_notified, repeat_at: t.repeat_at })), eff);
 }
 
 /**

@@ -25,6 +25,14 @@ final class CondAll {
         return task != null && "all".equals(task.optString("conditions"));
     }
 
+    /**
+     * Q-48: wacht de taak nog op de melding van "alles" (de server zet "cond_wait", ook bij tijd + trigger)? Dan is hij
+     * na zijn tijd niet te laat: de widget toont de tijd niet rood en zet hem niet bij Te laat.
+     */
+    static boolean waits(JSONObject task) {
+        return task != null && task.optBoolean("cond_wait");
+    }
+
     /** Poort die nooit opengaat: plek + trigger en de trigger ging (nog) niet af. */
     static final long NEVER = Long.MAX_VALUE;
 

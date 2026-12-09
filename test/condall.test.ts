@@ -1,8 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { callWith, createUser } from './helpers';
-import { loadInstallPrefs } from '../src/prefs';
+import { loadInstallPrefs, userSettingStmt } from '../src/prefs';
 import { runReminders, type Sender } from '../src/push';
+import { runOverdue } from '../src/overdue';
 import { combo, MIN_APP, MIN_APP_BOTH, versionAtLeast } from '../src/condall';
 
 // Testfeature "condall" (src/condall.ts): "Pas als alles klopt" voor tijd + plek en tijd + Home Assistant-trigger.
@@ -422,6 +423,48 @@ describe('condall: API en meldingen', () => {
     await req(a, `/api/tasks/${p}`, 'PATCH', { location_notified: true });
     await setAll(a, p, true);
     expect((await row(p))!.loc_notified).toBe(0);
+  });
+
+  // Q-48: de tijd is voorbij maar de plek of trigger nog niet: niet te laat, de taak wacht (cond_wait).
+  describe('Q-48: wacht nog op de rest', () => {
+    type Listed = { id: string; cond_wait?: boolean };
+    const waits = async (u: User, id: string) => ((await (await req(u, '/api/tasks')).json()) as Listed[]).find((t) => t.id === id)!.cond_wait;
+
+    it('tijd + plek: cond_wait tot de telefoon meldde; ook in het antwoord op een wijziging; niet bij "Elke apart" of zonder testfeature', async () => {
+      const id = await task(a, { title: 'Pakket ophalen', remind_at: minutes(-30), location: PLACE });
+      expect(await waits(a, id)).toBeUndefined(); // "Elke apart"
+      await setAll(a, id, true);
+      expect(await waits(a, id)).toBe(true);
+      const patched = (await (await req(a, `/api/tasks/${id}`, 'PATCH', { title: 'Pakket ophalen bij DHL' })).json()) as Listed;
+      expect(patched.cond_wait).toBe(true);
+      expect(((await callWith(off, '/api/tasks', { cookie: a.cookie }).then((r) => r.json())) as Listed[]).find((t) => t.id === id)!.cond_wait).toBeUndefined();
+      await req(a, `/api/tasks/${id}`, 'PATCH', { location_notified: true });
+      expect(await waits(a, id)).toBeUndefined();
+    });
+
+    it('tijd + trigger: cond_wait tot de trigger meldde', async () => {
+      const id = await task(a, { title: 'Was ophangen Q-48', remind_at: minutes(60) });
+      await req(a, `/api/hatrigger/tasks/${id}`, 'PUT', { ids: ['was'] });
+      await setAll(a, id, true);
+      await due(id);
+      expect(await waits(a, id)).toBe(true);
+      expect(((await (await req(a, '/api/hatrigger/fire', 'POST', { id: 'was' })).json()) as { notified: string[] }).notified).toContain(id);
+      expect(await waits(a, id)).toBeUndefined();
+    });
+
+    it('ochtendronde "Verlopen": een wachtende taak krijgt geen melding, een gewone wel', async () => {
+      const u = await createUser({ name: 'Cas' });
+      const days = (d: number) => minutes(-d * 24 * 60);
+      const wait = await task(u, { title: 'Lampje kopen', remind_at: days(2), location: PLACE });
+      await setAll(u, wait, true);
+      const plain = await task(u, { title: 'Rekening betalen', remind_at: days(2) });
+      await env.DB.batch([userSettingStmt(env.DB, u.id, 'overdue_time', '00:00'), userSettingStmt(env.DB, u.id, 'overdue_next', '')]);
+      const { send, calls } = fakeSender();
+      await runOverdue(env, await loadInstallPrefs(env), send);
+      const mine = calls.filter((c) => c.userId === u.id).map((c) => c.taskId);
+      expect(mine).toContain(plain);
+      expect(mine).not.toContain(wait);
+    });
   });
 });
 
