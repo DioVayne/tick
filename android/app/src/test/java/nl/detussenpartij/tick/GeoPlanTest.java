@@ -204,11 +204,12 @@ public class GeoPlanTest {
         List<GeoPlan.Fence> onderweg = GeoPlan.select(tasks, new JSONObject(), GeoPlan.MAX, radii, "car");
 
         // Gaan rijden: alleen a wisselt; b (vertrek) blijft staan, zodat een nog niet afgeleverd vertrek niet verdwijnt.
+        // De vergrote cirkel van dezelfde plek met directe trigger: sta je er al binnen, dan meldt Android het meteen.
         GeoPlan.Diff in = GeoPlan.diff(ids(gewoon), onderweg);
         assertEquals(Collections.singletonList(GeoPlan.requestId(gewoon.get(0))), in.remove);
-        assertEquals(1, in.add.size());
-        assertEquals("a", in.add.get(0).id);
-        assertTrue(in.addArrived.isEmpty());
+        assertTrue(in.add.isEmpty());
+        assertEquals(1, in.addArrived.size());
+        assertEquals("a", in.addArrived.get(0).id);
 
         // Uitgestapt: a terug naar normaal, en dan met directe trigger als je er al binnen staat (aangekomen).
         GeoPlan.Diff uit = GeoPlan.diff(ids(onderweg), gewoon);
@@ -397,5 +398,56 @@ public class GeoPlanTest {
         assertFalse(GeoPlan.fullDue(1_000_000L, 1_000_000L + dag - 1));
         assertTrue(GeoPlan.fullDue(1_000_000L, 1_000_000L + dag));
         assertTrue(GeoPlan.fullDue(5_000_000L, 1_000_000L)); // klok teruggezet
+    }
+
+    @Test
+    public void onderwegOpnieuwGemetenMetDirecteTrigger() throws Exception {
+        // Q-47: tijdens de rit wordt de cirkel opnieuw gemeten (bijv. na opnieuw abonneren) en vlak bij de plek kleiner.
+        // Sta je dan al binnen de nieuwe cirkel, dan moet Android dat meteen melden, anders komt er nooit een aankomst.
+        JSONArray tasks = new JSONArray().put(taak("a", plek(51.0, 6.0, 500, "enter"), false, false));
+        Map<String, Float> ver = new HashMap<>();
+        ver.put("a", 1500f);
+        Map<String, Float> dichtbij = new HashMap<>();
+        dichtbij.put("a", 650f);
+        List<GeoPlan.Fence> eerst = GeoPlan.select(tasks, new JSONObject(), GeoPlan.MAX, ver, "car");
+        List<GeoPlan.Fence> daarna = GeoPlan.select(tasks, new JSONObject(), GeoPlan.MAX, dichtbij, "car");
+
+        GeoPlan.Diff d = GeoPlan.diff(ids(eerst), daarna);
+        assertEquals(Collections.singletonList(GeoPlan.requestId(eerst.get(0))), d.remove);
+        assertTrue(d.add.isEmpty());
+        assertEquals(1, d.addArrived.size());
+        assertEquals(650f, d.addArrived.get(0).radius, 1e-6);
+
+        // Van auto naar fiets (andere stand, zelfde plek): ook.
+        GeoPlan.Diff fiets = GeoPlan.diff(ids(eerst), GeoPlan.select(tasks, new JSONObject(), GeoPlan.MAX, dichtbij, "bike"));
+        assertEquals(1, fiets.addArrived.size());
+    }
+
+    @Test
+    public void nieuweOfVerplaatstePlekZonderDirecteTrigger() throws Exception {
+        // Een nieuwe taak, of een taak waarvan de plek veranderde: zoals altijd pas bij de volgende aankomst.
+        JSONArray oud = new JSONArray().put(taak("a", plek(51.0, 6.0, 500, "enter"), false, false));
+        JSONArray nieuw = new JSONArray().put(taak("a", plek(51.1, 6.0, 500, "enter"), false, false))
+                .put(taak("n", plek(52.0, 5.0, 300, "enter"), false, false));
+        Map<String, Float> radii = new HashMap<>();
+        radii.put("a", 900f);
+        GeoPlan.Diff d = GeoPlan.diff(ids(GeoPlan.select(oud, new JSONObject(), GeoPlan.MAX)),
+                GeoPlan.select(nieuw, new JSONObject(), GeoPlan.MAX, radii, "car"));
+        assertEquals(2, d.add.size());
+        assertTrue(d.addArrived.isEmpty());
+
+        // Een vertrekcirkel nooit met directe trigger.
+        JSONArray weg = new JSONArray().put(taak("w", plek(51.0, 6.0, 200, "exit"), false, false));
+        JSONArray wegGroter = new JSONArray().put(taak("w", plek(51.0, 6.0, 300, "exit"), false, false));
+        GeoPlan.Diff v = GeoPlan.diff(ids(GeoPlan.select(weg, new JSONObject(), GeoPlan.MAX)),
+                GeoPlan.select(wegGroter, new JSONObject(), GeoPlan.MAX));
+        assertTrue(v.addArrived.isEmpty());
+    }
+
+    @Test
+    public void placeIdZonderOnderwegDeel() {
+        assertEquals("a#k/2", GeoPlan.placeId("a#k/2@car:900.0"));
+        assertEquals("a#k", GeoPlan.placeId("a#k"));
+        assertEquals("oud", GeoPlan.placeId("oud"));
     }
 }

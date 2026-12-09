@@ -318,6 +318,13 @@ final class GeoPlan {
         }
     }
 
+    /** De request-id zonder het onderweg-deel ("@soort:straal"): taak, plek en key, los van de straal. */
+    static String placeId(String requestId) {
+        int i = requestId.lastIndexOf('#');
+        int at = i < 0 ? -1 : requestId.indexOf('@', i);
+        return at < 0 ? requestId : requestId.substring(0, at);
+    }
+
     private static String roadPart(String requestId) {
         int i = requestId.lastIndexOf('#');
         int at = i < 0 ? -1 : requestId.indexOf('@', i);
@@ -331,8 +338,10 @@ final class GeoPlan {
         /** Nieuwe geofences, zonder initiële trigger (sta je er al, dan pas bij de volgende keer). */
         final List<Fence> add = new ArrayList<>();
         /**
-         * Aankomstcirkels die van onderweg-vergroot terug naar normaal gaan (uitgestapt). Met initiële trigger: sta je
-         * er nu binnen, dan ben je net aangekomen, en een nog niet afgeleverde melding van de grote cirkel is weg.
+         * Aankomstcirkels die een geregistreerde cirkel van dezelfde plek vervangen, met een andere straal: terug naar
+         * normaal (uitgestapt), groter (gaan rijden) of opnieuw gemeten onderweg. Met initiële trigger: sta je er al
+         * binnen, dan meldt Android dat meteen. Zonder zou er nooit een aankomst komen (een geofence meldt alleen een
+         * overgang), en een nog niet afgeleverde melding van de oude cirkel is met het weghalen ook weg.
          */
         final List<Fence> addArrived = new ArrayList<>();
     }
@@ -346,13 +355,18 @@ final class GeoPlan {
         Set<String> wanted = new HashSet<>();
         for (Fence f : fences) wanted.add(requestId(f));
         Set<String> wasRoad = new HashSet<>();
+        Set<String> wasPlace = new HashSet<>();
         for (String rid : registered) {
             if (!wanted.contains(rid)) d.remove.add(rid);
             if (!roadMode(rid).isEmpty()) wasRoad.add(taskId(rid));
+            wasPlace.add(placeId(rid));
         }
         for (Fence f : fences) {
-            if (registered.contains(requestId(f))) continue;
-            if (!f.exit && f.mode.isEmpty() && wasRoad.contains(f.id) || f.initial) d.addArrived.add(f); // f.initial: testfeature condall
+            String rid = requestId(f);
+            if (registered.contains(rid)) continue;
+            // Zelfde plek, andere straal (onderweg vergroot, opnieuw gemeten of weer normaal): met initiële trigger.
+            boolean resized = !f.exit && wasPlace.contains(placeId(rid));
+            if (!f.exit && f.mode.isEmpty() && wasRoad.contains(f.id) || resized || f.initial) d.addArrived.add(f); // f.initial: testfeature condall
             else d.add.add(f);
         }
         return d;
