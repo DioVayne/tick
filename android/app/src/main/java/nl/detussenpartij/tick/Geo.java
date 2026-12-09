@@ -110,8 +110,9 @@ final class Geo {
                         Prefs.setCondInitial(app, GeoPlan.markInitial(Prefs.condInitial(app), arrived, tasks));
                         long now = System.currentTimeMillis();
                         if (fullWhy != null) Prefs.setGeoFullAt(app, now);
+                        // Per aangemelde plek de straal die Android kreeg (en of die onderweg vergroot was).
                         Prefs.log(app, GeoLog.reg(now, ids.size(), added, fullWhy != null,
-                                fullWhy == null ? GeoLog.Why.CHANGED : fullWhy));
+                                fullWhy == null ? GeoLog.Why.CHANGED : fullWhy, fresh, arrived));
                     })
                     .addOnFailureListener(e -> {
                         Log.w("Tick", "Geofences zetten mislukt", e);

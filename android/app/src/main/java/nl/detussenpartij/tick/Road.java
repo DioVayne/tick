@@ -144,6 +144,11 @@ final class Road {
         Prefs.setRoad(c, mode, startedAt, radii.toString());
         Log.i("Tick", "Onderweg (" + mode + "): " + radii.length() + " cirkels groter, marge " + Math.round(margin) + " m"
                 + (here == null ? ", geen locatie" : ""));
+        // Logboek: de stand, en hoe oud en nauwkeurig de locatie was waarmee de stralen berekend zijn.
+        long ageMs = here == null ? -1
+                : Math.max(0, (SystemClock.elapsedRealtimeNanos() - here.getElapsedRealtimeNanos()) / 1_000_000);
+        double acc = here != null && here.hasAccuracy() ? here.getAccuracy() : Double.NaN;
+        Prefs.log(c, GeoLog.road(System.currentTimeMillis(), mode, startedAt, radii.length(), margin, acc, ageMs));
         Geo.applyFromCache(c, false);
     }
 
@@ -152,6 +157,7 @@ final class Road {
         if (!mode.equals(Prefs.roadMode(c))) return;
         Prefs.clearRoad(c);
         Log.i("Tick", "Onderweg (" + mode + ") voorbij: cirkels normaal");
+        Prefs.log(c, GeoLog.roadEnd(System.currentTimeMillis(), mode));
         Geo.applyFromCache(c, false);
     }
 

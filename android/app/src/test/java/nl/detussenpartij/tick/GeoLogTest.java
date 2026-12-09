@@ -110,4 +110,91 @@ public class GeoLogTest {
         String out = GeoLog.title(e.toString());
         assertFalse(Character.isHighSurrogate(out.charAt(out.length() - 2)));
     }
+
+    private static GeoPlan.Fence fence(String id, int idx, String title, String name, float radius, boolean exit, String mode) {
+        return new GeoPlan.Fence(id, idx, title, name, "k", 51.0, 6.0, radius, exit, mode);
+    }
+
+    @Test
+    public void aanmeldingNoemtPerPlekDeStraal() throws Exception {
+        List<GeoPlan.Fence> plain = java.util.Arrays.asList(
+                fence("a", 0, "Dhl", "Depot", 912.4f, false, "car"),
+                fence("b", 0, "Werk", "Kantoor", 200f, true, ""),
+                fence("c", 1, "Boodschappen", "Markt", 150f, false, ""));
+        List<GeoPlan.Fence> initial = java.util.Collections.singletonList(fence("d", 0, "Thuis", "Huis", 500f, false, ""));
+        JSONObject r = GeoLog.reg(1, 4, 4, true, GeoLog.Why.START, plain, initial);
+        JSONArray places = r.getJSONArray("places");
+        assertEquals(4, places.length());
+        JSONObject dhl = places.getJSONObject(0);
+        assertEquals("Dhl", dhl.getString("t"));
+        assertEquals(912, dhl.getInt("r"));
+        assertEquals("car", dhl.getString("m"));
+        assertFalse(dhl.has("p")); // eerste plek: de taaktitel is genoeg
+        assertFalse(dhl.has("i"));
+        assertTrue(places.getJSONObject(1).getBoolean("x"));
+        assertFalse(places.getJSONObject(1).has("m"));
+        assertEquals("Markt", places.getJSONObject(2).getString("p")); // extra plek: met naam
+        assertTrue(places.getJSONObject(3).getBoolean("i"));
+        assertFalse(r.has("more"));
+        // Zonder plekken (zoals vroeger) geen lege lijst.
+        assertFalse(GeoLog.reg(1, 0, 0, false, GeoLog.Why.CHANGED).has("places"));
+    }
+
+    @Test
+    public void aanmeldingMetVeelPlekkenBlijftKort() throws Exception {
+        List<GeoPlan.Fence> plain = new java.util.ArrayList<>();
+        for (int i = 0; i < GeoLog.PLACES_MAX + 5; i++) plain.add(fence("t" + i, 0, "Taak " + i, "", 100f, false, ""));
+        JSONObject r = GeoLog.reg(1, plain.size(), plain.size(), true, GeoLog.Why.DAILY, plain,
+                java.util.Collections.<GeoPlan.Fence>emptyList());
+        assertEquals(GeoLog.PLACES_MAX, r.getJSONArray("places").length());
+        assertEquals(5, r.getInt("more"));
+    }
+
+    @Test
+    public void onderwegStand() throws Exception {
+        JSONObject in = GeoLog.road(100, "car", 40, 3, 912.6, 18.4, 45_400);
+        assertEquals(GeoLog.ROAD, in.getString("kind"));
+        assertEquals("car", in.getString("mode"));
+        assertEquals(40, in.getLong("start"));
+        assertEquals(3, in.getInt("bigger"));
+        assertEquals(913, in.getInt("margin"));
+        assertEquals(18, in.getInt("acc"));
+        assertEquals(45, in.getInt("age"));
+        assertFalse(in.has("nofix"));
+        assertFalse(in.optBoolean("end"));
+
+        JSONObject zonder = GeoLog.road(100, "bike", 40, 0, 300, Double.NaN, -1);
+        assertTrue(zonder.getBoolean("nofix"));
+        assertFalse(zonder.has("acc") || zonder.has("age"));
+
+        JSONObject uit = GeoLog.roadEnd(200, "car");
+        assertEquals(GeoLog.ROAD, uit.getString("kind"));
+        assertTrue(uit.getBoolean("end"));
+        assertEquals("car", uit.getString("mode"));
+
+        // Een wissel tussen twee rustige vangnetregels breekt het samenvoegen.
+        String json = GeoLog.add("[]", GeoLog.net(10, 1, 30, 0));
+        json = GeoLog.add(json, uit);
+        json = GeoLog.add(json, GeoLog.net(20, 1, 30, 0));
+        assertEquals(3, new JSONArray(json).length());
+    }
+
+    @Test
+    public void vangnetNoemtDeDichtstbijzijndePlek() throws Exception {
+        JSONObject e = GeoLog.net(1, 2, 25, 0, fence("a", 0, "Dhl", "Depot", 500f, false, ""), 1234.6);
+        assertEquals(1235, e.getInt("near"));
+        assertEquals("Dhl", e.getString("nt"));
+        assertEquals(500, e.getInt("nr"));
+        assertFalse(e.has("np"));
+        assertEquals("Markt", GeoLog.net(1, 2, 25, 0, fence("a", 1, "Dhl", "Markt", 500f, false, ""), 10).getString("np"));
+        assertFalse(GeoLog.net(1, 0, 25, 0, null, Double.NaN).has("near"));
+
+        // Rustige vangnetregels met een andere afstand worden nog steeds samengevoegd; de nieuwste afstand blijft.
+        String json = GeoLog.add("[]", e);
+        json = GeoLog.add(json, GeoLog.net(2, 2, 25, 0, fence("a", 0, "Dhl", "Depot", 500f, false, ""), 800));
+        JSONArray arr = new JSONArray(json);
+        assertEquals(1, arr.length());
+        assertEquals(800, arr.getJSONObject(0).getInt("near"));
+        assertEquals(2, arr.getJSONObject(0).getInt("times"));
+    }
 }

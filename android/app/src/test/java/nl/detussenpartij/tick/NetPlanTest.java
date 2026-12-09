@@ -145,4 +145,19 @@ public class NetPlanTest {
         assertEquals("a", GeoPlan.taskId(thuis.arrived.get(0)));
         assertTrue(thuis.outside.has("b"));
     }
+
+    @Test
+    public void dichtstbijzijndePlekVoorHetLogboek() throws Exception {
+        List<GeoPlan.Fence> f = fences(taak("a", plek(LAT, LNG, 500, "enter")),
+                taak("b", plek(LAT + 3_000 * M, LNG, 200, "enter")),
+                taak("c", plek(LAT + 1_900 * M, LNG, 200, "exit")));
+        // 2 km ten noorden van a: b ligt op 1 km, a op 2 km; de vertrekplek c (op 100 m) telt niet mee.
+        NetPlan.Result r = kijk(f, new JSONObject(), 2_000, 20);
+        assertEquals("b", r.nearest.id);
+        assertEquals(1_000, r.nearestDist, 2);
+
+        NetPlan.Result leeg = NetPlan.check(fences(taak("c", plek(LAT, LNG, 200, "exit"))), new JSONObject(), LAT, LNG, 20);
+        assertEquals(null, leeg.nearest);
+        assertTrue(Double.isNaN(leeg.nearestDist));
+    }
 }

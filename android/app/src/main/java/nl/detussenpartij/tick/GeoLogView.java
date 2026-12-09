@@ -13,6 +13,7 @@ import android.widget.Toast;
 
 import com.google.android.gms.location.GeofenceStatusCodes;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
@@ -102,9 +103,11 @@ final class GeoLogView {
     /** De tekst van één regel. */
     static String text(Context c, JSONObject e) {
         switch (e.optString("kind")) {
-            case GeoLog.REG:
-                if (!e.optBoolean("full")) return c.getString(R.string.geolog_reg, e.optInt("n"), e.optInt("added"));
-                return c.getString(R.string.geolog_reg_full, e.optInt("n"), why(c, e.optString("why")));
+            case GeoLog.REG: {
+                String head = !e.optBoolean("full") ? c.getString(R.string.geolog_reg, e.optInt("n"), e.optInt("added"))
+                        : c.getString(R.string.geolog_reg_full, e.optInt("n"), why(c, e.optString("why")));
+                return head + places(c, e);
+            }
             case GeoLog.REG_FAILED:
                 return c.getString(R.string.geolog_reg_failed, e.optString("why"));
             case GeoLog.EVENT:
@@ -121,14 +124,73 @@ final class GeoLogView {
                 }
                 return c.getString(net ? R.string.geolog_net_skipped : R.string.geolog_skipped, title, reason(c, result));
             }
-            case GeoLog.NET:
-                if (!e.has("acc")) return c.getString(R.string.geolog_net_no_acc, e.optInt("tasks"));
-                return c.getString(R.string.geolog_net, e.optInt("acc"), e.optInt("tasks"));
+            case GeoLog.NET: {
+                String head = !e.has("acc") ? c.getString(R.string.geolog_net_no_acc, e.optInt("tasks"))
+                        : c.getString(R.string.geolog_net, e.optInt("acc"), e.optInt("tasks"));
+                if (!e.has("near")) return head;
+                return head + c.getString(R.string.geolog_net_near, name(c, e.optString("nt"), e.optString("np")),
+                        distance(c, e.optLong("near")), distance(c, e.optLong("nr")));
+            }
+            case GeoLog.ROAD:
+                return road(c, e);
             case GeoLog.NET_NO_FIX:
                 return c.getString(R.string.geolog_net_no_fix);
             default:
                 return e.optString("kind");
         }
+    }
+
+    /** De aangemelde plekken met hun straal: " — Dhl: 900 m, auto; Werk: 200 m". Leeg als er geen bij staan. */
+    private static String places(Context c, JSONObject e) {
+        JSONArray places = e.optJSONArray("places");
+        if (places == null || places.length() == 0) return "";
+        StringBuilder sb = new StringBuilder(" — ");
+        for (int i = 0; i < places.length(); i++) {
+            JSONObject p = places.optJSONObject(i);
+            if (p == null) continue;
+            if (i > 0) sb.append("; ");
+            sb.append(name(c, p.optString("t"), p.optString("p"))).append(": ").append(distance(c, p.optLong("r")));
+            String mode = p.optString("m");
+            if (!mode.isEmpty()) sb.append(", ").append(mode(c, mode));
+            if (p.optBoolean("x")) sb.append(", ").append(c.getString(R.string.geolog_place_exit));
+            if (p.optBoolean("i")) sb.append(", ").append(c.getString(R.string.geolog_place_initial));
+        }
+        int more = e.optInt("more");
+        if (more > 0) sb.append(c.getString(R.string.geolog_places_more, more));
+        return sb.toString();
+    }
+
+    /** Een wissel van de onderweg-stand. */
+    private static String road(Context c, JSONObject e) {
+        String mode = mode(c, e.optString("mode"));
+        if (e.optBoolean("end")) return c.getString(R.string.geolog_road_end, mode);
+        SimpleDateFormat time = new SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), "HHmm"),
+                Locale.getDefault());
+        String out = c.getString(R.string.geolog_road, mode, time.format(new Date(e.optLong("start"))),
+                e.optInt("bigger"), distance(c, e.optLong("margin")));
+        if (e.optBoolean("nofix")) return out + c.getString(R.string.geolog_road_no_fix);
+        if (!e.has("acc")) return out + c.getString(R.string.geolog_road_fix_no_acc, e.optInt("age"));
+        return out + c.getString(R.string.geolog_road_fix, e.optInt("age"), e.optInt("acc"));
+    }
+
+    private static String mode(Context c, String mode) {
+        switch (mode) {
+            case "car": return c.getString(R.string.geolog_mode_car);
+            case "bike": return c.getString(R.string.geolog_mode_bike);
+            default: return mode;
+        }
+    }
+
+    /** Taaktitel, met de plekkennaam erachter bij een extra plek. */
+    private static String name(Context c, String title, String place) {
+        String t = title.isEmpty() ? c.getString(R.string.geolog_untitled) : title;
+        return place.isEmpty() ? t : t + " (" + place + ")";
+    }
+
+    /** 900 m, of 1,2 km vanaf een kilometer. */
+    private static String distance(Context c, long meters) {
+        if (meters < 1000) return c.getString(R.string.geolog_m, meters);
+        return c.getString(R.string.geolog_km, meters / 1000.0);
     }
 
     private static String why(Context c, String why) {

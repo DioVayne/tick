@@ -2,7 +2,7 @@
 <!-- Logboek van de locatiemeldingen (GeoLog, GeoLogView) in "Tick op deze telefoon". -->
 <resources>
     <string name="geolog_title">Logboek locatiemeldingen</string>
-    <string name="geolog_help">Wat Tick met je plekken deed: aanmelden bij Android, wat Android meldde, wat het vangnet zag en of er een melding kwam. Kwam een melding niet, dan staat hier meestal waarom. Alles blijft op deze telefoon.</string>
+    <string name="geolog_help">Wat Tick met je plekken deed: aanmelden bij Android (met hoe groot elke cirkel was), wanneer je onderweg was, wat Android meldde, wat het vangnet zag en of er een melding kwam. Kwam een melding niet, dan staat hier meestal waarom. Alles blijft op deze telefoon.</string>
     <string name="geolog_empty">Er is nog niets gebeurd.</string>
     <string name="geolog_copy">Kopiëren</string>
     <string name="geolog_copied">Logboek gekopieerd</string>
@@ -32,4 +32,17 @@
     <string name="geolog_net">Vangnet keek waar je bent (nauwkeurig op %1$d m). Bewaakte aankomsttaken: %2$d</string>
     <string name="geolog_net_no_acc">Vangnet keek waar je bent. Bewaakte aankomsttaken: %d</string>
     <string name="geolog_net_no_fix">Vangnet: geen locatie gevonden</string>
+    <string name="geolog_place_exit">vertrek</string>
+    <string name="geolog_place_initial">meldt ook als je er al bent</string>
+    <string name="geolog_places_more">"; en nog %d"</string>
+    <string name="geolog_mode_car">auto</string>
+    <string name="geolog_mode_bike">fiets</string>
+    <string name="geolog_m">%d m</string>
+    <string name="geolog_km">%.1f km</string>
+    <string name="geolog_road">Onderweg: %1$s (volgens Android sinds %2$s). Cirkels groter: %3$d (marge %4$s).</string>
+    <string name="geolog_road_fix">" Locatie %1$d s oud, nauwkeurig op %2$d m."</string>
+    <string name="geolog_road_fix_no_acc">" Locatie %d s oud."</string>
+    <string name="geolog_road_no_fix">" Geen locatie: cirkels blijven normaal."</string>
+    <string name="geolog_road_end">Onderweg: %s voorbij, weer te voet; cirkels normaal</string>
+    <string name="geolog_net_near">". Dichtstbij: %1$s op %2$s (cirkel %3$s)"</string>
 </resources>

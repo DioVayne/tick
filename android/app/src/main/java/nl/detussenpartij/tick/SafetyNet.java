@@ -51,7 +51,7 @@ final class SafetyNet {
         double acc = here.hasAccuracy() ? here.getAccuracy() : Double.NaN;
         NetPlan.Result r = NetPlan.check(fences, Prefs.netOutside(app), here.getLatitude(), here.getLongitude(), acc);
         Prefs.setNetOutside(app, r.outside);
-        Prefs.log(app, GeoLog.net(now, r.tasks, acc, r.arrived.size()));
+        Prefs.log(app, GeoLog.net(now, r.tasks, acc, r.arrived.size(), r.nearest, r.nearestDist));
         if (r.arrived.isEmpty()) return;
         int shown = GeofenceReceiver.handle(app, r.arrived, false, null, true);
         if (shown > 0) {

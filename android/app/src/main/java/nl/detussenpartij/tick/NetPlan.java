@@ -27,6 +27,10 @@ final class NetPlan {
         final JSONObject outside = new JSONObject();
         /** Aantal bewaakte taken (met een aankomstplek). */
         int tasks;
+        /** De bewaakte aankomstplek het dichtst bij (voor het logboek), of null als er geen is. */
+        GeoPlan.Fence nearest;
+        /** Afstand (m) tot het midden van nearest, of NaN. */
+        double nearestDist = Double.NaN;
     }
 
     /**
@@ -54,6 +58,10 @@ final class NetPlan {
             boolean farFromAll = true;
             for (GeoPlan.Fence f : e.getValue()) {
                 double dist = ArrivalStats.distanceM(f.lat, f.lng, lat, lng);
+                if (Double.isNaN(r.nearestDist) || dist < r.nearestDist) {
+                    r.nearest = f;
+                    r.nearestDist = dist;
+                }
                 if (accurate && dist <= f.radius && inside == null) inside = f;
                 if (!(dist > f.radius + slack)) farFromAll = false;
             }

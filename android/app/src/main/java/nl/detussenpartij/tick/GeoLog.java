@@ -4,13 +4,17 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
  * Logboek van de locatiemeldingen op dit toestel: wanneer Tick plekken bij Android aanmeldde, wat Android meldde, wat
  * het vangnet zag en of er een melding kwam (en zo niet, waarom). Zo is een melding die uitblijft na te gaan in
- * "Tick op deze telefoon". Alleen tijden, aantallen, taaktitels, nauwkeurigheid en redenen; nooit coördinaten of
- * afstanden tot een plek. Puur Java, zodat het zonder toestel te testen is; de teksten maakt MainActivity.
+ * "Tick op deze telefoon". Tijden, aantallen, taaktitels en plekkennamen, stralen, de onderweg-stand, nauwkeurigheid,
+ * redenen, en bij het vangnet de afstand tot de dichtstbijzijnde bewaakte plek (afgerond op hele meters); nooit
+ * coördinaten. Alles blijft op dit toestel (Kopiëren is een keuze van de gebruiker). Puur Java, zodat het zonder
+ * toestel te testen is; de teksten maakt GeoLogView.
  */
 final class GeoLog {
     /** Zoveel regels blijven bewaard; oudere vallen eraf. */
@@ -18,7 +22,10 @@ final class GeoLog {
     /** Langere taaktitels worden ingekort. */
     static final int TITLE_MAX = 60;
 
-    /** Plekken aangemeld bij Android. Velden: n (totaal), added (nieuw), full (alles opnieuw), why (Why.*). */
+    /**
+     * Plekken aangemeld bij Android. Velden: n (totaal), added (nieuw), full (alles opnieuw), why (Why.*), places (de
+     * aangemelde plekken met hun straal, zie place) en more (zoveel plekken pasten niet meer in places).
+     */
     static final String REG = "reg";
     /** Aanmelden mislukt. Veld: why (korte foutnaam). */
     static final String REG_FAILED = "regfail";
@@ -28,10 +35,23 @@ final class GeoLog {
     static final String EVENT_ERROR = "eventerr";
     /** Melding wel of niet getoond. Velden: title, result (NotifyDecision.Result-naam, SHOWN of OFF), net. */
     static final String DECIDE = "decide";
-    /** Het vangnet keek waar je bent. Velden: tasks (bewaakte taken), acc (nauwkeurigheid, m), caught. */
+    /**
+     * Het vangnet keek waar je bent. Velden: tasks (bewaakte taken), acc (nauwkeurigheid, m), caught, en van de
+     * dichtstbijzijnde bewaakte aankomstplek: near (afstand tot het midden, m), nt (taaktitel), np (plekkennaam bij
+     * een extra plek), nr (straal, m).
+     */
     static final String NET = "net";
     /** Het vangnet vond geen locatie. */
     static final String NET_NO_FIX = "netnofix";
+    /**
+     * De onderweg-stand veranderde ("Op tijd melden onderweg"). Velden: mode ("car" of "bike"), end (true: die stand
+     * is voorbij, je bent weer te voet), start (volgens Android begonnen om, ms), bigger (zoveel cirkels groter),
+     * margin (m), en van de locatie waarmee de stralen berekend zijn: acc (m) en age (s), of nofix als er geen was.
+     */
+    static final String ROAD = "road";
+
+    /** Zoveel plekken krijgen bij een aanmelding hun straal in het logboek; de rest telt alleen mee in more. */
+    static final int PLACES_MAX = 20;
 
     /** Uitkomst van DECIDE naast de namen van NotifyDecision.Result. */
     static final String SHOWN = "SHOWN";
@@ -54,9 +74,70 @@ final class GeoLog {
     }
 
     static JSONObject reg(long at, int total, int added, boolean full, String why) {
+        return reg(at, total, added, full, why, Collections.<GeoPlan.Fence>emptyList(), Collections.<GeoPlan.Fence>emptyList());
+    }
+
+    /**
+     * Zie reg; plain en initial zijn de plekken die nu aangemeld zijn (initial: met directe melding als je er al
+     * binnen bent). Per plek de straal die Android kreeg en of die onderweg vergroot was.
+     */
+    static JSONObject reg(long at, int total, int added, boolean full, String why,
+                          List<GeoPlan.Fence> plain, List<GeoPlan.Fence> initial) {
         JSONObject e = entry(at, REG);
         try {
             e.put("n", total).put("added", added).put("full", full).put("why", why == null ? "" : why);
+            JSONArray places = new JSONArray();
+            int more = 0;
+            for (List<GeoPlan.Fence> list : Arrays.asList(plain, initial)) {
+                for (GeoPlan.Fence f : list) {
+                    if (places.length() < PLACES_MAX) places.put(place(f, list == initial));
+                    else more++;
+                }
+            }
+            if (places.length() > 0) e.put("places", places);
+            if (more > 0) e.put("more", more);
+        } catch (Exception ignored) {
+        }
+        return e;
+    }
+
+    /** Eén aangemelde plek: t (taaktitel), p (plekkennaam, alleen bij een extra plek), r (straal, m), m, i. */
+    static JSONObject place(GeoPlan.Fence f, boolean initial) {
+        JSONObject p = new JSONObject();
+        try {
+            p.put("t", title(f.title)).put("r", Math.round(f.radius));
+            if (f.idx > 0 && f.name != null && !f.name.trim().isEmpty()) p.put("p", title(f.name));
+            if (f.mode != null && !f.mode.isEmpty()) p.put("m", f.mode);
+            if (f.exit) p.put("x", true);
+            if (initial) p.put("i", true);
+        } catch (Exception ignored) {
+        }
+        return p;
+    }
+
+    /**
+     * Begin van een onderweg-stand. startedAt: volgens Android (ms); bigger: zoveel aankomstcirkels groter; margin in
+     * m; accuracy (m) en ageMs van de gebruikte locatie, of NaN en -1 als er geen locatie was.
+     */
+    static JSONObject road(long at, String mode, long startedAt, int bigger, double margin, double accuracy, long ageMs) {
+        JSONObject e = entry(at, ROAD);
+        try {
+            e.put("mode", mode).put("start", startedAt).put("bigger", bigger).put("margin", Math.round(margin));
+            if (ageMs < 0) e.put("nofix", true);
+            else {
+                e.put("age", Math.round(ageMs / 1000.0));
+                if (!Double.isNaN(accuracy)) e.put("acc", Math.round(accuracy));
+            }
+        } catch (Exception ignored) {
+        }
+        return e;
+    }
+
+    /** Einde van een onderweg-stand (mode: welke): weer te voet, cirkels normaal. */
+    static JSONObject roadEnd(long at, String mode) {
+        JSONObject e = entry(at, ROAD);
+        try {
+            e.put("mode", mode).put("end", true);
         } catch (Exception ignored) {
         }
         return e;
@@ -100,6 +181,21 @@ final class GeoLog {
         try {
             e.put("tasks", tasks).put("caught", caught);
             if (!Double.isNaN(accuracy)) e.put("acc", Math.round(accuracy));
+        } catch (Exception ignored) {
+        }
+        return e;
+    }
+
+    /**
+     * Zie net, plus de dichtstbijzijnde bewaakte aankomstplek (nearest, null als er geen is) op distance m van het
+     * midden.
+     */
+    static JSONObject net(long at, int tasks, double accuracy, int caught, GeoPlan.Fence nearest, double distance) {
+        JSONObject e = net(at, tasks, accuracy, caught);
+        if (nearest == null || Double.isNaN(distance)) return e;
+        try {
+            e.put("near", Math.round(distance)).put("nt", title(nearest.title)).put("nr", Math.round(nearest.radius));
+            if (nearest.idx > 0 && nearest.name != null && !nearest.name.trim().isEmpty()) e.put("np", title(nearest.name));
         } catch (Exception ignored) {
         }
         return e;
