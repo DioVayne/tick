@@ -90,7 +90,7 @@ final class WidgetRows {
         // en de taken eronder niet verschuiven.
         RowMeta open = done ? RowMeta.plan(t, false, isMixed(), look.roomy, look.narrow, me, openSubs, at != null) : plan;
         bindMeta(rv, t, open, done);
-        bindTime(rv, plan, at, CondAll.waits(t)); // waits: testfeature condall (Q-48)
+        bindTime(rv, plan, at, CondAll.waits(t)); // waits: condall (Q-48)
         bindPill(rv, t, plan.pill, plan.time);
         bindClicks(rv, t, doneAt);
         return rv;
@@ -165,7 +165,7 @@ final class WidgetRows {
         ZonedDateTime zoned = now.atZone(ZoneId.systemDefault());
         String text = ShortTime.format(at, zoned, locale, ctx.getString(R.string.widget_time_yesterday),
                 ctx.getString(R.string.widget_time_tomorrow));
-        boolean late = at.isBefore(now) && !waits; // waits: wacht nog op plek of trigger (testfeature condall)
+        boolean late = at.isBefore(now) && !waits; // waits: wacht nog op plek of trigger (condall)
         SpannableString s = new SpannableString(text);
         if (late) s.setSpan(new StyleSpan(Typeface.BOLD), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         rv.setTextViewText(R.id.when, s);

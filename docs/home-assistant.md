@@ -46,6 +46,7 @@ They can then pick your trigger on their own tasks. In their list it says *from*
 
 ## Good to know
 
+- A task with a trigger and a time (or a place) can also notify only when everything matches, for example when the post is delivered **and** it is after 17:00. See [Combining time, place and trigger](combining-conditions.md).
 - Revoking the key in Tick disconnects Home Assistant at once.
 - Home Assistant checks in with Tick every 6 hours. If Tick hears nothing for 3 weeks (the integration was removed or the key revoked), the triggers disappear from the app. Your choices are kept and come back as soon as Home Assistant checks in again.
 - Renaming a trigger in Home Assistant keeps it on your tasks. Deleting it there hides it on your tasks; it no longer goes off.

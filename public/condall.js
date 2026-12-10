@@ -1,4 +1,3 @@
-import CONFIG from './settings.js';
 import { request } from './api.js';
 import { t } from './i18n.js';
 import { el, fmt, toast } from './render.js';
@@ -7,13 +6,11 @@ import { placesOf, wakeAndroidApp } from './places.js';
 import { haLinkedNames } from './hatrigger.js';
 import { waits } from './condwait.js';
 
-// Testfeature "condall" (src/condall.ts): bij een taak met voorwaarden van twee of drie soorten (tijd, plek, Home
+// Voorwaarden combineren ("condall", src/condall.ts; eerst een testfeature, sinds 2026-12-10 voor iedereen): bij een taak met voorwaarden van twee of drie soorten (tijd, plek, Home
 // Assistant-trigger) kiest de eigenaar "Elke apart" (zoals altijd) of "Pas als alles klopt" (één melding: pas als het
 // laatste gebeurt terwijl de rest klopt; de tijd wordt "vanaf"). Hier alleen de stand en de zin wat er gebeurt; de
 // bediening (verbindingswoord "of"/"én" tussen de stappen, een venster, en de uitlegzin) staat onderaan. Alleen online (de keuze gaat direct
 // naar de server, niet via de outbox), zoals de Home Assistant-stap.
-
-export const condAllOn = () => Array.isArray(CONFIG.testFeatures) && CONFIG.testFeatures.includes('condall');
 
 /**
  * `app`: een telefoon kent tijd + plek (≥ 1.15.7); `appBoth`: ook plek + trigger (≥ 1.15.8).
@@ -29,7 +26,6 @@ const waiting = new Set();
  * @param {() => void} done
  */
 export function refreshCond(done) {
-  if (!condAllOn()) return;
   waiting.add(done);
   if (loading) return;
   loading = request('GET', '/api/condall')
@@ -62,7 +58,7 @@ function heldFor(task) {
 }
 
 /** Wat de stand toont; verandert dit, dan tekent het paneel de tijdlijn opnieuw. @param {any} task */
-export const condKey = (task) => (condAllOn() ? JSON.stringify([data.tasks.includes(task.id), heldFor(task), data.app, !!data.appBoth, waits(task, Date.now())]) : '');
+export const condKey = (task) => JSON.stringify([data.tasks.includes(task.id), heldFor(task), data.app, !!data.appBoth, waits(task, Date.now())]);
 
 /** "AH Centrum" of "AH Centrum of een van de 2 andere plekken". @param {any} loc */
 function placeText(loc) {
@@ -111,7 +107,7 @@ export async function setAll(task, all, done) {
 }
 
 /**
- * Wat de bediening nodig heeft voor een taak, of null als er niets te kiezen valt (testfeature uit, subtaak, niet je
+ * Wat de bediening nodig heeft voor een taak, of null als er niets te kiezen valt (subtaak, niet je
  * eigen taak, afgerond, of maar één soort voorwaarde).
  * - `blocked`: met een plek beslist de telefoon; zonder Android-app die het kent (1.15.7 voor tijd + plek, 1.15.8 voor
  *   plek + trigger) is "alles" niet te kiezen (`condall.need_app`), wel terug te zetten;
@@ -121,7 +117,7 @@ export async function setAll(task, all, done) {
  * @param {{ done: boolean, owner: boolean, remindAt: string | null }} o
  */
 export function condState(task, { done, owner, remindAt }) {
-  if (!condAllOn() || task.parent_id || !owner || done) return null;
+  if (task.parent_id || !owner || done) return null;
   const ha = haLinkedNames(task.id);
   const kind = comboOf(task, remindAt, ha);
   if (!kind) return null;

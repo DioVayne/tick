@@ -1,6 +1,6 @@
 // Kalenderberekeningen: puur, zonder DOM. Dagen volgen de ingestelde tijdzone (zonedParts), nooit die van de browser.
 import { nextOccurrence, occurrencesBetween, parseRule, weekdayOrder, zonedParts, zonedToUtc } from './repeat.js';
-import { waits } from './condwait.js'; // testfeature condall
+import { waits } from './condwait.js'; // condall
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -163,7 +163,7 @@ export function agenda(tasks, nowMs, days) {
   const today = startOfDay(t.y, t.m, t.d);
   const end = startOfDay(t.y, t.m, t.d + days);
   const overdue = [];
-  const waiting = []; // testfeature condall (Q-48): wacht na zijn tijd nog op een plek of trigger; staat bij vandaag
+  const waiting = []; // condall (Q-48): wacht na zijn tijd nog op een plek of trigger; staat bij vandaag
   for (const task of tasks) {
     if (!task.remind_at || task.done || task.deleted_at) continue;
     const at = Date.parse(task.remind_at);

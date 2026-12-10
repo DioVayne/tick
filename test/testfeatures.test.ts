@@ -7,7 +7,7 @@ import { testFeature, testFeatures } from '../src/features';
 describe('testfeatures (TEST_FEATURES)', () => {
   it('onbekende namen zetten niets aan', () => {
     expect(testFeatures({})).toEqual([]);
-    expect(testFeatures({ TEST_FEATURES: ' freetime , quickdate, hatrigger, bottombar, iets-anders' })).toEqual([]); // quickdate, hatrigger en bottombar zijn nu gewoon aan
+    expect(testFeatures({ TEST_FEATURES: ' freetime , quickdate, hatrigger, bottombar, condall, iets-anders' })).toEqual([]); // quickdate, hatrigger, bottombar en condall zijn nu gewoon aan
     expect(testFeature({ TEST_FEATURES: 'freetime' }, 'freetime')).toBe(false);
   });
 

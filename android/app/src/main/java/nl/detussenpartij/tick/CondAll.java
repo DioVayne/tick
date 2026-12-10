@@ -6,7 +6,7 @@ import org.json.JSONObject;
 import java.time.Instant;
 
 /**
- * Testfeature "condall" (src/condall.ts): een taak met een tijd en een plek in de stand "Pas als alles klopt"
+ * "condall" (voorwaarden combineren) (src/condall.ts): een taak met een tijd en een plek in de stand "Pas als alles klopt"
  * (conditions = "all" in GET /api/tasks) meldt pas als je na de tijd op de plek bent. De tijd is dan een poort:
  * - vóór de tijd zet de app geen geofence voor de taak (GeoPlan slaat hem over) en meldt een late gebeurtenis niets
  *   (NotifyDecision.TE_VROEG);
@@ -17,7 +17,7 @@ import java.time.Instant;
  * afging, of null als nog niet. De poort is dan de laatste van tijd en trigger (een taak zonder tijd: alleen de
  * trigger); nog geen trigger = de poort is dicht. De server kan de app niet wekken: de app hoort van de trigger bij de
  * volgende sync (elke ~15 minuten, of bij openen); daarna zet Geo de geofence (aankomst met initial trigger).
- * Puur Java, zodat het zonder toestel te testen is. De server stuurt "all" alleen als de testfeature aanstaat.
+ * Puur Java, zodat het zonder toestel te testen is. De server stuurt "all" bij een taak in die stand.
  */
 final class CondAll {
     /** Staat de taak op "Pas als alles klopt"? */

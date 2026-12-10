@@ -14,7 +14,7 @@ import { claimControl, doneBlock } from './sharedlist.js';
 import { deleteWithUndo, enableSwipe, swipedAway } from './swipe.js';
 import { dueTasks } from './badge.js';
 import { todaySections } from './today.js';
-import { waits } from './condwait.js'; // testfeature condall
+import { waits } from './condwait.js'; // condall
 import { fromWallInput, getTimeZone, toWallInput, zonedFormat } from './repeat.js';
 
 export const $ = (s) => document.querySelector(s);
@@ -258,7 +258,7 @@ function taskItem(t, children) {
   // deelt zonder lid te zijn, heeft hem in een eigen lijst (geen sharedOf) en neemt hem niet mee.
   if (t.shared_list && sharedOf(t.list) && !t.parent_id && !done) meta.push(claimControl(t));
   // Een doorgeschoven herhaling (net afgevinkt, nog open) toont meteen de volgende keer; de rij houdt zo ook zijn hoogte.
-  // Testfeature condall (Q-48): na de tijd nog wachten op een plek of trigger is niet te laat: grijs "vanaf …".
+  // Condall (Q-48): na de tijd nog wachten op een plek of trigger is niet te laat: grijs "vanaf …".
   const wait = !done && waits(t, Date.now());
   if (t.remind_at && (!done || !t.done)) {
     const at = Date.parse(t.remind_at);
@@ -266,14 +266,14 @@ function taskItem(t, children) {
     // Vóór vandaag: te laat (rood). In Vandaag staat dat al in het kopje, en bij een taak van vandaag alleen de tijd.
     const late = !done && !t.parent_id && at < dueInfo().start && !wait;
     const time = state.showToday && !late && at >= dueInfo().start ? fmtTime(t.remind_at) : fmt(t.remind_at);
-    const when = wait ? tr('condall.wait_from', { when: time }) : time; // testfeature condall
+    const when = wait ? tr('condall.wait_from', { when: time }) : time; // condall
     meta.push(el('span', { class: 'bell' + (past ? ' past' : '') + (late ? ' late' : '') }, icon('bell', 'sm'), when,
       late && !state.showToday ? ` · ${tr('today.late_short')}` : null, t.repeat ? icon('repeat', 'sm') : null));
   }
   if (t.location && !t.location_notified && !done) {
     const place = t.location.more?.length ? tr('places.and_more', { name: t.location.name, n: String(t.location.more.length) }) : t.location.name;
-    meta.push(el('span', { class: 'loc' + (wait ? ' wait' : '') }, icon('place', 'sm'), wait ? tr('condall.wait_place', { place }) : place)); // wait: testfeature condall
-  } else if (wait && !t.location) meta.push(el('span', { class: 'loc wait' }, icon('bolt', 'sm'), tr('condall.wait_trigger'))); // testfeature condall
+    meta.push(el('span', { class: 'loc' + (wait ? ' wait' : '') }, icon('place', 'sm'), wait ? tr('condall.wait_place', { place }) : place)); // wait: condall
+  } else if (wait && !t.location) meta.push(el('span', { class: 'loc wait' }, icon('bolt', 'sm'), tr('condall.wait_trigger'))); // condall
   // In een gedeelde lijst is elke taak gedeeld met de leden; dat staat al bij de lijst.
   if (t.share && !t.shared_list) {
     const label = shareLabel(t);

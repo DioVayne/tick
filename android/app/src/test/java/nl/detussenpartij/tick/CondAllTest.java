@@ -12,7 +12,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 
-/** Testfeature condall: "Pas als alles klopt" bij tijd + plek (CondAll, en de condall-regels in GeoPlan en NotifyDecision). */
+/** Condall: "Pas als alles klopt" bij tijd + plek (CondAll, en de condall-regels in GeoPlan en NotifyDecision). */
 public class CondAllTest {
     private static final long NOW = Instant.parse("2026-11-28T16:00:00Z").toEpochMilli();
     private static final String LATER = "2026-11-28T17:00:00.000Z";

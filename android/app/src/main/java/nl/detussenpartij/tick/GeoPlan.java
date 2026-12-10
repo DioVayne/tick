@@ -45,12 +45,12 @@ final class GeoPlan {
         /** "car" of "bike" als de cirkel onderweg vergroot is, anders "". */
         final String mode;
         /**
-         * testfeature condall: een aankomst na de poort van "Pas als alles klopt", met initial trigger (je bent er al).
+         * condall: een aankomst na de poort van "Pas als alles klopt", met initial trigger (je bent er al).
          * Alleen de eerste keer na de poort (zie dropUsedInitial): bij opnieuw zetten (melding weggeveegd, dagelijkse
          * volledige aanmelding, herstart) niet, anders gaat hij meteen weer af terwijl je er nog bent.
          */
         boolean initial;
-        /** testfeature condall: key van de plek plus de poort (ms) zolang de poort open is, anders null. */
+        /** condall: key van de plek plus de poort (ms) zolang de poort open is, anders null. */
         String gateMark;
 
         Fence(String id, String title, String name, String key, double lat, double lng, float radius, boolean exit, String mode) {
@@ -166,7 +166,7 @@ final class GeoPlan {
         return plan(tasks, fired, max, roadRadii, mode, System.currentTimeMillis());
     }
 
-    /** Zie plan; now is voor de testfeature condall (de poort van "Pas als alles klopt"). */
+    /** Zie plan; now is voor de condall (de poort van "Pas als alles klopt"). */
     static Plan plan(JSONArray tasks, JSONObject fired, int max, Map<String, Float> roadRadii, String mode, long now) {
         Plan p = new Plan();
         List<Fence> out = p.fences;
@@ -175,7 +175,7 @@ final class GeoPlan {
             if (t == null || t.optBoolean("done") || t.optBoolean("location_notified")) continue;
             JSONObject loc = t.optJSONObject("location");
             if (loc == null) continue;
-            if (CondAll.waiting(t, now)) continue; // testfeature condall: de plek pas na de tijd bewaken
+            if (CondAll.waiting(t, now)) continue; // condall: de plek pas na de tijd bewaken
             String id = t.optString("id");
             String key = key(loc);
             if (id.isEmpty() || key.equals(fired.optString(id, null))) continue;
@@ -192,8 +192,8 @@ final class GeoPlan {
                 boolean bigger = road != null && road > radius && mode != null && !mode.isEmpty();
                 Fence f = new Fence(id, idx, t.optString("title"), pl.optString("name"), key, pl.optDouble("lat"),
                         pl.optDouble("lng"), bigger ? road : radius, exit, bigger ? mode : "");
-                f.initial = !exit && CondAll.open(t, now); // testfeature condall
-                f.gateMark = f.initial ? key + "|" + CondAll.gate(t) : null; // testfeature condall
+                f.initial = !exit && CondAll.open(t, now); // condall
+                f.gateMark = f.initial ? key + "|" + CondAll.gate(t) : null; // condall
                 out.add(f);
             }
         }
@@ -201,7 +201,7 @@ final class GeoPlan {
     }
 
     /**
-     * testfeature condall: zet initial uit voor de geofences van een taak waarvoor de initial trigger al gebruikt is,
+     * condall: zet initial uit voor de geofences van een taak waarvoor de initial trigger al gebruikt is,
      * voor dezelfde plek en dezelfde poort. used: taak-id -> gateMark (Prefs.condInitial). Een nieuwe poort (een
      * herhaling, een nieuwe trigger) of een andere plek krijgt hem weer.
      */
@@ -212,7 +212,7 @@ final class GeoPlan {
     }
 
     /**
-     * testfeature condall: used plus de geofences die net met initial trigger geregistreerd zijn. Taken die niet meer
+     * condall: used plus de geofences die net met initial trigger geregistreerd zijn. Taken die niet meer
      * in de lijst staan gaan eruit (bij een lege lijst niet: dat kan een kapotte cache zijn).
      */
     static JSONObject markInitial(JSONObject used, Collection<Fence> registered, JSONArray tasks) {
@@ -366,7 +366,7 @@ final class GeoPlan {
             if (registered.contains(rid)) continue;
             // Zelfde plek, andere straal (onderweg vergroot, opnieuw gemeten of weer normaal): met initiële trigger.
             boolean resized = !f.exit && wasPlace.contains(placeId(rid));
-            if (!f.exit && f.mode.isEmpty() && wasRoad.contains(f.id) || resized || f.initial) d.addArrived.add(f); // f.initial: testfeature condall
+            if (!f.exit && f.mode.isEmpty() && wasRoad.contains(f.id) || resized || f.initial) d.addArrived.add(f); // f.initial: condall
             else d.add.add(f);
         }
         return d;

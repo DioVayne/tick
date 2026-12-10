@@ -7,7 +7,7 @@ import { loadInstallPrefs } from '../src/prefs';
 import { runReminders, type Sender } from '../src/push';
 
 // Q-18: verzoeken van Home Assistant die tegelijk lopen, mogen elkaars triggerstand niet overschrijven, en de
-// hartslag van de integratie (≥ 0.3.1) zet een verkeerde stand recht. Met de testfeature condall aan (vitest.config).
+// hartslag van de integratie (≥ 0.3.1) zet een verkeerde stand recht. Met condall (voorwaarden combineren), sinds Q-49 altijd aan.
 type User = Awaited<ReturnType<typeof createUser>>;
 type Trig = { id: string; last: string | null; on?: boolean | null; since?: string | null };
 const req = (e: Env, u: User, path: string, method = 'GET', json?: unknown) => callWith(e, path, { method, json, cookie: u.cookie });

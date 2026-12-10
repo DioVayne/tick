@@ -7,7 +7,7 @@ The reminder is also the task's deadline: there is no separate due date.
 
 Times are shown and picked in the time zone set in [Settings](settings.md#language-and-time), also when your device is in another zone. If you pick Monday 20:00, it is Monday 20:00 in that zone, in the list, the repeat menu and the calendar alike.
 
-In the list the time is shown in grey under the task, so it does not stand out. Once the time has passed it turns red.
+In the list the time is shown in grey under the task, so it does not stand out. Once the time has passed it turns red (unless the task still waits for a place or trigger with **and**, see [Combining time, place and trigger](combining-conditions.md)).
 
 A notification has two buttons: **Done** ticks the task off, **In 1 hour** moves the reminder an hour later. If the button doesn't work, the notification comes back and says why: no connection or a server error (the buttons stay, so you can try again), or you're not logged in (no buttons; tap it to open Tick and log in). Tapping the notification opens the task.
 

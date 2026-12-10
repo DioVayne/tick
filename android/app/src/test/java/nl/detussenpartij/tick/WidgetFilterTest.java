@@ -73,7 +73,7 @@ public class WidgetFilterTest {
         assertEquals(Arrays.asList("c", "e", "b"), ids(WidgetFilter.select(voorbeeld(), WidgetFilter.TODAY, NU)));
     }
 
-    /** Q-48 (testfeature condall): een taak die na zijn tijd nog op een plek wacht, staat na de te late taken. */
+    /** Q-48 (condall): een taak die na zijn tijd nog op een plek wacht, staat na de te late taken. */
     @Test
     public void wachtendeTaakNaTeLaat() throws Exception {
         JSONArray tasks = new JSONArray()

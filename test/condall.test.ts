@@ -5,10 +5,12 @@ import { loadInstallPrefs, userSettingStmt } from '../src/prefs';
 import { runReminders, type Sender } from '../src/push';
 import { runOverdue } from '../src/overdue';
 import { combo, MIN_APP, MIN_APP_BOTH, versionAtLeast } from '../src/condall';
+import { TEST_FEATURES, testFeature } from '../src/features';
 
-// Testfeature "condall" (src/condall.ts): "Pas als alles klopt" voor tijd + plek en tijd + Home Assistant-trigger.
+// Voorwaarden combineren, "condall" (src/condall.ts): "Pas als alles klopt" voor tijd + plek en tijd + Home Assistant-trigger.
+// Eerst een testfeature, sinds 2026-12-10 (Q-49) voor iedereen: `bare` is een Tick zonder enige testfeature.
 type User = Awaited<ReturnType<typeof createUser>>;
-const off = { ...env, TEST_FEATURES: '' };
+const bare = { ...env, TEST_FEATURES: '' };
 const req = (u: User, path: string, method = 'GET', json?: unknown) => callWith(env, path, { method, json, cookie: u.cookie });
 const minutes = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
 const PLACE = { name: 'AH Centrum', lat: 52.09, lng: 5.12, radius: 500 };
@@ -62,8 +64,10 @@ describe('condall: API en meldingen', () => {
     b = await createUser({ name: 'Bo' });
   });
 
-  it('bestaat niet zonder de testfeature', async () => {
-    expect((await callWith(off, '/api/condall', { cookie: a.cookie })).status).toBe(404);
+  it('is geen testfeature meer: werkt zonder TEST_FEATURES, de naam zet niets aan', async () => {
+    expect(TEST_FEATURES).not.toContain('condall');
+    expect(testFeature({ TEST_FEATURES: 'condall' }, 'condall')).toBe(false);
+    expect((await callWith(bare, '/api/condall', { cookie: a.cookie })).status).toBe(200);
   });
 
   it('keuze opslaan, alleen bij je eigen hoofdtaak', async () => {
@@ -103,10 +107,10 @@ describe('condall: API en meldingen', () => {
     // Zonder tijd geen combinatie meer: de keuze blijft staan, maar geldt niet.
     await req(a, `/api/tasks/${id}`, 'PATCH', { remind_at: null });
     expect((await listed(a, id)).conditions).toBeUndefined();
-    // Uit: niets.
+    // Weer een tijd: de keuze geldt weer, ook op een Tick zonder testfeatures.
     await req(a, `/api/tasks/${id}`, 'PATCH', { remind_at: minutes(60) });
-    expect((await callWith(off, '/api/tasks', { cookie: a.cookie }).then((r) => r.json()) as { id: string; conditions?: string }[])
-      .find((t) => t.id === id)!.conditions).toBeUndefined();
+    expect((await callWith(bare, '/api/tasks', { cookie: a.cookie }).then((r) => r.json()) as { id: string; conditions?: string }[])
+      .find((t) => t.id === id)!.conditions).toBe('all');
   });
 
   it('cron: tijd + plek in de stand alles stuurt geen tijdmelding (de telefoon beslist)', async () => {
@@ -318,9 +322,11 @@ describe('condall: API en meldingen', () => {
     const bHeld = JSON.parse((await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'condall:held'").bind(b.id).first<{ value: string }>())!.value);
     expect(Object.keys(bHeld)).toEqual(['t-eigen']);
     expect(((await (await req(a, '/api/condall')).json()) as { held: Record<string, unknown> }).held[mine]).toBeUndefined();
-    // Een ongeldige id: 400; zonder de testfeature doet clear niets.
+    // Een ongeldige id: 400; b's eigen trigger "samen" voorbij: zijn eigen onthouden trigger gaat ook weg (zonder testfeatures).
     expect((await req(a, '/api/hatrigger/clear', 'POST', { id: '' })).status).toBe(400);
-    expect(((await (await callWith(off, '/api/hatrigger/clear', { method: 'POST', json: { id: 'samen' }, cookie: b.cookie })).json()) as { cleared: number }).cleared).toBe(0);
+    expect(((await (await callWith(bare, '/api/hatrigger/clear', { method: 'POST', json: { id: 'samen' }, cookie: b.cookie })).json()) as { cleared: number }).cleared).toBe(1);
+    const bAfter = JSON.parse((await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'condall:held'").bind(b.id).first<{ value: string }>())!.value);
+    expect(Object.keys(bAfter)).toEqual([]);
   });
 
   // Q-15, de keuze per trigger in Home Assistant (integratie 0.3.0): "zolang het zo is" of "als het gebeurd is".
@@ -430,14 +436,14 @@ describe('condall: API en meldingen', () => {
     type Listed = { id: string; cond_wait?: boolean };
     const waits = async (u: User, id: string) => ((await (await req(u, '/api/tasks')).json()) as Listed[]).find((t) => t.id === id)!.cond_wait;
 
-    it('tijd + plek: cond_wait tot de telefoon meldde; ook in het antwoord op een wijziging; niet bij "Elke apart" of zonder testfeature', async () => {
+    it('tijd + plek: cond_wait tot de telefoon meldde; ook in het antwoord op een wijziging; niet bij "Elke apart"', async () => {
       const id = await task(a, { title: 'Pakket ophalen', remind_at: minutes(-30), location: PLACE });
       expect(await waits(a, id)).toBeUndefined(); // "Elke apart"
       await setAll(a, id, true);
       expect(await waits(a, id)).toBe(true);
       const patched = (await (await req(a, `/api/tasks/${id}`, 'PATCH', { title: 'Pakket ophalen bij DHL' })).json()) as Listed;
       expect(patched.cond_wait).toBe(true);
-      expect(((await callWith(off, '/api/tasks', { cookie: a.cookie }).then((r) => r.json())) as Listed[]).find((t) => t.id === id)!.cond_wait).toBeUndefined();
+      expect(((await callWith(bare, '/api/tasks', { cookie: a.cookie }).then((r) => r.json())) as Listed[]).find((t) => t.id === id)!.cond_wait).toBe(true);
       await req(a, `/api/tasks/${id}`, 'PATCH', { location_notified: true });
       expect(await waits(a, id)).toBeUndefined();
     });

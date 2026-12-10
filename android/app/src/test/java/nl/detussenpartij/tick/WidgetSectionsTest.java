@@ -38,7 +38,7 @@ public class WidgetSectionsTest {
         assertEquals("H0 T0 T1 H1 T2", shape(WidgetSections.plan(tasks, WidgetFilter.TODAY, NU, true)));
     }
 
-    /** Q-48 (testfeature condall): wacht een taak na zijn tijd nog op een plek of trigger, dan is hij niet te laat. */
+    /** Q-48 (condall): wacht een taak na zijn tijd nog op een plek of trigger, dan is hij niet te laat. */
     @Test
     public void wachtendeTaakIsNietTeLaat() throws Exception {
         List<JSONObject> tasks = Arrays.asList(

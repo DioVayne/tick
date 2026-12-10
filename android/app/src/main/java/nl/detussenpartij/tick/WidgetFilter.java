@@ -60,7 +60,7 @@ final class WidgetFilter {
             }
             out.add(t);
         }
-        // Te laat eerst (een taak die nog wacht, testfeature condall, staat bij Vandaag), dan op tijd; stabiel: gelijke
+        // Te laat eerst (een taak die nog wacht, condall, staat bij Vandaag), dan op tijd; stabiel: gelijke
         // tijd houdt servervolgorde. Zonder wachtende taken is dat gewoon op tijd.
         if (TODAY.equals(v)) {
             Instant at = now.toInstant();

@@ -262,7 +262,7 @@ textarea.title-edit { display: block; min-width: 0; min-height: 0; margin: 0; bo
 button.lpill { min-height: 0; border: 0; line-height: inherit; font-family: inherit; cursor: pointer; }
 button.lpill:hover, button.lpill:focus-visible { background: color-mix(in srgb, var(--lc, var(--muted)) 32%, transparent); color: var(--text); }
 .meta .bell.past { color: var(--danger); }
-.meta .loc.wait { color: var(--bell); font-weight: 600; } /* testfeature condall (Q-48): wacht na de tijd nog op plek of trigger */
+.meta .loc.wait { color: var(--bell); font-weight: 600; } /* condall (Q-48): wacht na de tijd nog op plek of trigger */
 .net { margin: 0 0 6px; font-size: .8125rem; color: var(--muted); text-align: center; }
 .net.offline { color: var(--bell); }
 .net[hidden] { display: none; }
@@ -549,7 +549,7 @@ textarea.dt:disabled { color: var(--muted); text-decoration: line-through; }
 /* Al gemeld: een regel onder de plek, ingesprongen tot de zin erboven; alleen "Opnieuw melden" is een knop. */
 .loc-sub { display: flex; align-items: center; min-height: 44px; margin: -10px 0 0 40px; color: var(--muted); font-size: .8125rem; }
 .loc-sub .linkbtn { min-height: 44px; }
-/* testfeature condall (public/condall.js): het verbindingswoord "of"/"én" tussen de tijd en een voorwaarde, in een eigen
+/* condall (public/condall.js): het verbindingswoord "of"/"én" tussen de tijd en een voorwaarde, in een eigen
    strook boven de voorwaarde (--cg hoog), midden onder de stippen (12 px rand + 16 px = midden van de stip), op een kort
    lijntje naar de stip (bij tijd + plek + trigger twee); de uitlegzin eronder; het venster. */
 .condall-step { --cg: 26px; position: relative; padding-top: var(--cg); }

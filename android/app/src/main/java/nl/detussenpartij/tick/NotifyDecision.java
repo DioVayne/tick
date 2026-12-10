@@ -20,7 +20,7 @@ final class NotifyDecision {
         AL_AFGEGAAN,
         /** Aankomst bij een vertrek-plek of andersom. */
         ANDERE_RICHTING,
-        /** testfeature condall: "Pas als alles klopt" en de tijd is er nog niet. */
+        /** condall: "Pas als alles klopt" en de tijd is er nog niet. */
         TE_VROEG,
     }
 
@@ -33,13 +33,13 @@ final class NotifyDecision {
         return decide(tasks, id, fenceKey, exitEvent, fired, pending, System.currentTimeMillis());
     }
 
-    /** Zie decide; now is voor de testfeature condall. */
+    /** Zie decide; now is voor de condall. */
     static Result decide(JSONArray tasks, String id, String fenceKey, boolean exitEvent, JSONObject fired, JSONObject pending, long now) {
         JSONObject task = find(tasks, id);
         if (task == null) return Result.GEEN_TAAK;
         if (task.optBoolean("done") || pending.has(id)) return Result.AF;
         if (task.optBoolean("location_notified")) return Result.AL_GEMELD;
-        if (CondAll.waiting(task, now)) return Result.TE_VROEG; // testfeature condall
+        if (CondAll.waiting(task, now)) return Result.TE_VROEG; // condall
         JSONObject loc = task.optJSONObject("location");
         if (loc == null) return Result.ANDERE_PLEK;
         String key = GeoPlan.key(loc);

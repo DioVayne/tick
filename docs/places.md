@@ -61,6 +61,7 @@ Tick also registers all places with Android again once a day, in case Android lo
 - Android reports places with a delay of a few minutes (see [On the road](#on-the-road)).
 
 ## Good to know
+- A task with a time and a place can also notify only when both match: after the time **and** at the place. See [Combining time, place and trigger](combining-conditions.md).
 - If you are already at the place when you set it, the arrival notification only comes the next time you arrive.
 - On a shared task everyone on it gets their own notification, so the first person to arrive does not use it up for the others. With more places, each person is notified at the first place *they* reach.
 - A place set on a laptop reaches your phone within about 15 minutes; set on the phone itself, within about a minute.

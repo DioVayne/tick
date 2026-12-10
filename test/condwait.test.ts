@@ -5,7 +5,7 @@ import { waits } from '../public/condwait.js';
 import { setTimeZone } from '../public/repeat.js';
 import { todaySections } from '../public/today.js';
 
-// Q-48 (testfeature condall): een taak in de stand "Pas als alles klopt" waarvan de tijd voorbij is, maar die nog op een
+// Q-48 (condall): een taak in de stand "Pas als alles klopt" waarvan de tijd voorbij is, maar die nog op een
 // plek of Home Assistant-trigger wacht (`cond_wait` van de server), is niet te laat.
 const ms = (s: string) => Date.parse(s);
 const task = (id: string, remind_at: string | null, extra: object = {}) => ({ id, title: id, remind_at, done: 0, parent_id: null, ...extra });

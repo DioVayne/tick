@@ -10,7 +10,7 @@ import android.util.Log;
 import org.json.JSONArray;
 
 /**
- * Testfeature "condall": een onnauwkeurige wekker (setAndAllowWhileIdle, geen toestemming voor exacte wekkers nodig)
+ * "condall" (voorwaarden combineren): een onnauwkeurige wekker (setAndAllowWhileIdle, geen toestemming voor exacte wekkers nodig)
  * op de eerstvolgende poort van een taak in de stand "Pas als alles klopt". Gaat hij af, dan zet de app de geofences
  * opnieuw vanuit de cache; die taak komt er dan bij (zie CondAll). Een paar minuten te laat is goed; mist hij (herstart),
  * dan doet de sync van elke 15 minuten hetzelfde.

@@ -5,7 +5,7 @@ import { sessionOnly } from './guards';
 import { userSettingStmt } from './prefs';
 import { inBackground, notifyUser, reminderPayload, sendToAll, type Locale } from './push';
 import { translate } from '../public/i18n.js';
-import { clearHeldStmt, forgetCleared, holdEarly, on as condAllOn } from './condall'; // testfeature condall
+import { clearHeldStmt, forgetCleared, holdEarly } from './condall'; // voorwaarden combineren ("én")
 
 /**
  * Home Assistant-triggers (eerst testfeature "hatrigger", sinds 2026-11-24 voor iedereen). De HA-integratie (home-assistant/custom_components/tick) stuurt
@@ -50,7 +50,7 @@ const MAX_NAME = 60;
 /**
  * `counts` (integratie ≥ 0.3.0): telt de trigger "zolang het zo is" (`while`, bijvoorbeeld "Sam en Alex samen") of "als
  * het gebeurd is" (`once`, bijvoorbeeld "Post bezorgd")? Bij `while` ook `on` (staat hij nu aan; null = onbekend) en
- * `since` (sinds wanneer). Alleen van belang bij "Pas als alles klopt" (testfeature condall); zonder `counts` (oudere
+ * `since` (sinds wanneer). Alleen van belang bij "Pas als alles klopt" (condall); zonder `counts` (oudere
  * integratie) telt een trigger als gebeurd.
  */
 export type HaTrigger = { id: string; name: string; entity: string | null; last: string | null; counts?: 'while' | 'once'; on?: boolean | null; since?: string | null };
@@ -244,7 +244,7 @@ haTriggerApi.get('/', async (c) => {
   const userId = auth.userId;
   const [triggers, tasks, seen] = await Promise.all([readTriggers(c.env, userId), readLinks(c.env, userId), readRow<string | null>(c.env, userId, ROW_SEEN, null)]);
   // HA zelf krijgt alleen zijn eigen lijstje, en of "zolang of gebeurd" hier iets doet (dan vraagt HA het bij een trigger).
-  if (auth.kind === 'token') return c.json({ triggers, tasks, seen, stale: false, combine: condAllOn(c.env) }); // combine: testfeature condall
+  if (auth.kind === 'token') return c.json({ triggers, tasks, seen, stale: false, combine: true }); // combine: condall (sinds 2026-12-10 altijd; een oudere Tick stuurt false of niets)
   // Mijn HA is al weken stil: mijn eigen triggers niet meer tonen (ze gaan toch niet af). Gedeelde wel.
   const own = stale(seen) ? [] : triggers;
   return c.json({ triggers: [...own, ...await sharedWithMe(c.env, userId)], tasks, seen, stale: stale(seen) });
@@ -299,7 +299,7 @@ haTriggerApi.put('/tasks/:id', async (c) => {
   if (ids.length && !links[taskId] && Object.keys(links).length >= MAX_TASKS) throw new HttpError(400, 'err.hatrigger_too_many', { max: MAX_TASKS });
   // Altijd weer klaar: de meldstand van deze taak gaat weg.
   await c.env.DB.batch([linkStmt(c.env, userId, taskId, ids.length ? ids : null), c.env.DB.prepare('DELETE FROM hatrigger_fired WHERE task_id = ?').bind(taskId),
-    ...(condAllOn(c.env) ? [clearHeldStmt(c.env, userId, taskId)] : [])]); // testfeature condall: een onthouden trigger vergeten
+    clearHeldStmt(c.env, userId, taskId)]); // condall: een onthouden trigger vergeten
   return c.json({ task: taskId, link: ids.length ? { ids, fired: null, rep: null, by: null } : null });
 });
 
@@ -315,10 +315,8 @@ async function fireFor(env: Env, userId: string, linkId: string, now: string, na
   if (!candidates.length) return [];
   const rows = (await env.DB.prepare('SELECT id, title, description, done, deleted_at, repeat_at, remind_at, loc_lat FROM tasks WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))')
     .bind(userId, JSON.stringify(candidates)).all<FireRow>()).results;
-  // testfeature condall: met "Pas als alles klopt" onthouden in plaats van melden (de tijd is er nog niet, of er is een plek: dan meldt de telefoon).
-  const early = condAllOn(env)
-    ? await holdEarly(env, userId, rows.filter((r) => !r.done && !r.deleted_at && armed(links[r.id], r.repeat_at)), linkId, name, now)
-    : new Set<string>();
+  // condall: met "Pas als alles klopt" onthouden in plaats van melden (de tijd is er nog niet, of er is een plek: dan meldt de telefoon).
+  const early = await holdEarly(env, userId, rows.filter((r) => !r.done && !r.deleted_at && armed(links[r.id], r.repeat_at)), linkId, name, now);
   for (const id of early) candidates.splice(candidates.indexOf(id), 1); // condall
   const byId = new Map(rows.map((r) => [r.id, r]));
   const stmts: D1PreparedStatement[] = [];
@@ -408,7 +406,7 @@ haTriggerApi.post('/clear', async (c) => {
   if (trigger?.counts === 'once') return c.json({ cleared: 0 });
   // Q-18: alleen deze trigger uit zetten, in één stap (een /fire van een andere trigger tegelijk zet hem niet terug).
   if (trigger?.counts === 'while') await clearTrigger(c.env, userId, id);
-  const cleared = condAllOn(c.env) ? await forgetCleared(c.env, userId, id) : 0; // testfeature condall
+  const cleared = await forgetCleared(c.env, userId, id); // condall
   return c.json({ cleared });
 });
 

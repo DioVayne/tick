@@ -3,7 +3,7 @@
 // sterretje (render.js). render.js tekent het scherm; dit bestand rekent (puur, voor de tests).
 import { startOfDay } from './calendar.js';
 import { zonedParts } from './repeat.js';
-import { waits } from './condwait.js'; // testfeature condall
+import { waits } from './condwait.js'; // condall
 
 // Tot Q-41 was Vandaag een strook bovenaan de lijst die je open en dicht kon klappen; die stand is niet meer nodig.
 try { localStorage.removeItem('tick.dueOpen'); } catch { /* geen opslag */ }
@@ -26,7 +26,7 @@ export function todaySections(tasks, justDone, nowMs) {
     && (justDone.has(t.id) || (t.remind_at && !t.done && at(t) < end)));
   shown.sort((a, b) => at(a) - at(b));
   // Een herhaling die net doorschoof, staat (met Annuleren) gewoon bij Vandaag.
-  // Testfeature condall (Q-48): een taak die na zijn tijd nog op een plek of trigger wacht, is niet te laat.
+  // Condall (Q-48): een taak die na zijn tijd nog op een plek of trigger wacht, is niet te laat.
   const late = (t) => at(t) < start && !waits(t, nowMs);
   return { late: shown.filter(late), today: shown.filter((t) => !late(t)), start };
 }

@@ -1,14 +1,14 @@
 import { Hono } from 'hono';
 import type { AppEnv, Env } from './index';
 import { HttpError } from './errors';
-import { testFeature } from './features';
 import { userSettingStmt } from './prefs';
 import { notifyUser, reminderPayload, RETRY_WINDOW_MS, stillDue, type Locale, type Sender } from './push';
 import { armed, HA_TTL, partners, recipients, ROW_SEEN, ROW_SHARE, stale, type HaShare, type HaTrigger } from './hatrigger';
 import { translate } from '../public/i18n.js';
 
 /**
- * Testfeature "condall": condities bij een taak combineren (plan: docs/superpowers/specs/2026-11-28-condities-en-of.md,
+ * Condities bij een taak combineren (eerst testfeature "condall", sinds 2026-12-10 voor iedereen; de naam bleef in
+ * de routes en de instellingsrijen) (plan: docs/superpowers/specs/2026-11-28-condities-en-of.md,
  * stap 1). Heeft een taak een tijd én een plek, of een tijd én een Home Assistant-trigger, dan kiest de eigenaar
  * "Elke apart" (zoals altijd: elke soort meldt los) of "Pas als alles klopt": één melding, op het moment dat het
  * laatste gebeurt terwijl de rest klopt. De tijd wordt dan "vanaf".
@@ -46,7 +46,6 @@ export type Kind = 'place' | 'ha' | 'both';
 
 type Held = { by: string; name: string; rep: string | null; at: string };
 
-export const on = (env: Pick<Env, 'TEST_FEATURES'>) => testFeature(env, 'condall');
 
 /** "1.15.7" ≥ "1.15.6"? Per getal vergeleken; iets dat geen versie is, telt als te oud. */
 export function versionAtLeast(version: string | null | undefined, min: string): boolean {
@@ -201,7 +200,7 @@ async function truths(env: Env, tasks: { id: string; user_id: string; repeat_at:
 }
 
 /**
- * GET /api/tasks (marked "condall" in src/index.ts): `conditions: "all"` bij taken met een plek in de stand "alles",
+ * GET /api/tasks (src/index.ts): `conditions: "all"` bij taken met een plek in de stand "alles",
  * zodat de Android-app de plek pas na de tijd bewaakt; met een trigger erbij ook `trigger_at` (wanneer hij deze keer
  * afging, of null), zodat de app de plek pas daarna bewaakt. Q-48: ook `cond_wait: true` bij elke taak in de stand
  * "alles" (ook tijd + trigger) die deze keer nog niet meldde; ook na een wijziging (presentOne).
@@ -249,7 +248,7 @@ async function waitingOf(env: Env, tasks: { id: string; placeDone: boolean; repe
 }
 
 /**
- * Ochtendronde "Verlopen" (runOverdue, marked "condall" in src/overdue.ts): de taken die nog wachten (Q-48) zijn niet
+ * Ochtendronde "Verlopen" (runOverdue, src/overdue.ts): de taken die nog wachten (Q-48) zijn niet
  * verlopen en krijgen die melding niet.
  */
 export async function waitingTasks(env: Env, tasks: { id: string; user_id: string; parent_id: string | null; remind_at: string | null; loc_lat: number | null; loc_notified: number; repeat_at: string | null }[]): Promise<Set<string>> {
@@ -259,7 +258,7 @@ export async function waitingTasks(env: Env, tasks: { id: string; user_id: strin
 }
 
 /**
- * Cron (runReminders, marked "condall" in src/push.ts): taken in de stand "alles" krijgen op de tijd geen gewone
+ * Cron (runReminders, src/push.ts): taken in de stand "alles" krijgen op de tijd geen gewone
  * herinnering. Is er een trigger die vóór de tijd afging, dan nu zijn melding; de tijd telt daarna als gemeld
  * (`notified`), zodat een trigger na de tijd meteen meldt. Geeft de taken die de gewone ronde moet overslaan.
  * Q-17: meldde de taak deze keer al (daarna gesnoozed of verzet), dan is de tijd geen poort meer; kwam de melding nergens
@@ -324,7 +323,7 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
 }
 
 /**
- * POST /api/hatrigger/fire (marked "condall" in src/hatrigger.ts): taken in de stand "alles" onthouden de trigger in
+ * POST /api/hatrigger/fire (src/hatrigger.ts): taken in de stand "alles" onthouden de trigger in
  * plaats van te melden: tijd + trigger als de tijd nog niet daar is (de cron meldt op de tijd), plek + trigger altijd
  * (de telefoon meldt, zie markConditions). De eerste keer telt; een onthouden trigger van een vorige keer van een
  * herhalende taak (andere `rep`) wordt overschreven. Geeft hun id's; die slaat fire over.
@@ -345,7 +344,7 @@ export async function holdEarly(env: Env, userId: string, rows: { id: string; re
 }
 
 /**
- * POST /api/hatrigger/clear (marked "condall" in src/hatrigger.ts): de toestand van een trigger is weer voorbij ("Sam en
+ * POST /api/hatrigger/clear (src/hatrigger.ts): de toestand van een trigger is weer voorbij ("Sam en
  * Alex samen" werd uit). Een onthouden trigger telt alleen zolang hij nog waar is; anders zou een trigger van gisteren
  * vandaag op de tijd melden terwijl hij al lang niet meer klopt (Q-15). Vergeet hem bij de eigen taken van `owner` en
  * bij die van wie hem gedeeld kreeg (`<owner>.<trigger>`). Geeft het aantal personen bij wie iets vergeten werd.
@@ -365,14 +364,9 @@ export const clearHeldStmt = (env: Env, userId: string, taskId: string) => env.D
   `UPDATE user_settings SET value = json_remove(value, '$."' || ?3 || '"') WHERE user_id = ?1 AND key = ?2 AND json_valid(value)`,
 ).bind(userId, ROW_HELD, taskId);
 
-// ---------- routes (alleen met de testfeature aan) ----------
+// ---------- routes ----------
 
 export const condAllApi = new Hono<AppEnv>();
-
-condAllApi.use('*', async (c, next) => {
-  if (!on(c.env)) throw new HttpError(404, 'err.not_found');
-  await next();
-});
 
 /** De laatst gemelde app-versies van de Android-telefoons van deze persoon. */
 async function appVersions(env: Env, userId: string): Promise<(string | null)[]> {

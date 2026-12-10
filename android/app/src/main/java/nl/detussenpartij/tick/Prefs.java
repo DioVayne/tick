@@ -265,7 +265,7 @@ final class Prefs {
     }
 
     /**
-     * testfeature condall: aankomst-geofences die hun initial trigger al kregen: taak-id -> GeoPlan.Fence.gateMark.
+     * condall: aankomst-geofences die hun initial trigger al kregen: taak-id -> GeoPlan.Fence.gateMark.
      * Zo gaat een opnieuw gezette geofence (melding weggeveegd, herstart) niet meteen weer af.
      */
     static synchronized JSONObject condInitial(Context c) {

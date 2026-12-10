@@ -63,10 +63,10 @@ final class Geo {
             Prefs.setGeoSig(app, null);
             return;
         }
-        CondAllAlarm.schedule(app, tasks); // testfeature condall: wekker op de eerstvolgende poort
+        CondAllAlarm.schedule(app, tasks); // condall: wekker op de eerstvolgende poort
         // Onderweg (auto of fiets) zijn aankomstcirkels groter; zie Road.
         final List<GeoPlan.Fence> fences = GeoPlan.select(tasks, Prefs.locFired(app), GeoPlan.MAX, Road.radii(app), Road.activeMode(app));
-        // testfeature condall: initial trigger alleen de eerste keer na de poort, niet bij opnieuw zetten.
+        // condall: initial trigger alleen de eerste keer na de poort, niet bij opnieuw zetten.
         GeoPlan.dropUsedInitial(fences, Prefs.condInitial(app));
         final String sig = GeoPlan.signature(fences);
         if (!force && sig.equals(Prefs.geoSig(app))) return;
@@ -83,7 +83,7 @@ final class Geo {
             return;
         }
         final String reason = force ? why : GeoLog.Why.START;
-        // testfeature condall: een aankomst net na de poort van "Pas als alles klopt" ook hier met initial trigger.
+        // condall: een aankomst net na de poort van "Pas als alles klopt" ook hier met initial trigger.
         final List<GeoPlan.Fence> plain = new ArrayList<>();
         final List<GeoPlan.Fence> initial = new ArrayList<>();
         for (GeoPlan.Fence f : fences) (f.initial ? initial : plain).add(f);
@@ -94,7 +94,7 @@ final class Geo {
      * Zet de geofences in fresh zonder initiële trigger (sta je al op de plek, dan meldt hij pas bij de volgende
      * aankomst) en die in arrived met (GeoPlan.Diff.addArrived). Bewaart daarna signature en request-ids.
      * fullWhy: waarom alles opnieuw aangemeld werd, of null als alleen het verschil. tasks: om een gebruikte initial
-     * trigger te onthouden (testfeature condall).
+     * trigger te onthouden (condall).
      */
     private static void add(Context app, GeofencingClient client, PendingIntent pi, List<GeoPlan.Fence> fresh,
                             List<GeoPlan.Fence> arrived, String sig, List<String> ids, String fullWhy, JSONArray tasks) {
@@ -106,7 +106,7 @@ final class Geo {
                         int added = fresh.size() + arrived.size();
                         Log.i("Tick", "Geofences: " + ids.size() + " (nieuw " + added + ")");
                         Prefs.setGeo(app, sig, ids);
-                        // testfeature condall: deze initial triggers zijn gebruikt; opnieuw zetten gaat zonder.
+                        // condall: deze initial triggers zijn gebruikt; opnieuw zetten gaat zonder.
                         Prefs.setCondInitial(app, GeoPlan.markInitial(Prefs.condInitial(app), arrived, tasks));
                         long now = System.currentTimeMillis();
                         if (fullWhy != null) Prefs.setGeoFullAt(app, now);

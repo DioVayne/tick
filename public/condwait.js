@@ -1,7 +1,6 @@
-// Testfeature "condall" (Q-48; src/condall.ts, public/condall.js): een taak in de stand "Pas als alles klopt" waarvan de
+// Voorwaarden combineren, "condall" (Q-48; src/condall.ts, public/condall.js): een taak in de stand "Pas als alles klopt" waarvan de
 // tijd voorbij is, maar die nog wacht op een plek of een Home Assistant-trigger. Zijn tijd betekent "vanaf": hij is niet
-// te laat. De server zet `cond_wait: true` zolang de melding van "alles" er deze keer nog niet was (alleen met de
-// testfeature aan). Zo'n taak is niet rood, staat in Vandaag bij Vandaag (niet bij Te laat) en maakt het getal niet rood.
+// te laat. De server zet `cond_wait: true` zolang de melding van "alles" er deze keer nog niet was. Zo'n taak is niet rood, staat in Vandaag bij Vandaag (niet bij Te laat) en maakt het getal niet rood.
 // Is het laatste gebeurd (de melding kwam), dan valt de vlag weg en is het een gewone taak waarvan de tijd voorbij is.
 // Puur, zodat de tests het kunnen gebruiken.
 

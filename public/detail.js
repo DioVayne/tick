@@ -22,8 +22,8 @@ import { duringNote, openMenu, openWhenMenu, step } from './steps.js';
 import { googleCalendarUrl } from './ics.js';
 import { haKey, haStep, refreshHa } from './hatrigger.js';
 import { hasTodayAgenda, renderTodayAgenda } from './todayagenda.js';
-import { chain, condKey, condState, refreshCond } from './condall.js'; // testfeature condall
-import { waits } from './condwait.js'; // testfeature condall
+import { chain, condKey, condState, refreshCond } from './condall.js'; // condall
+import { waits } from './condwait.js'; // condall
 
 // Detailpaneel (desktop) en taakscherm (mobiel): één opbouw per gekozen taak, daarna alleen bijwerken.
 // Zo overschrijft een verversing nooit het veld waarin je typt.
@@ -364,7 +364,7 @@ function build(t, readOnly) {
   const id = t.id;
   // De triggers uit Home Assistant ophalen; komt er iets nieuws, dan de tijdlijn opnieuw.
   refreshHa(() => { if (view?.id === id) { view.railKey = ''; drawRail(current(id) ?? t); } });
-  refreshCond(() => { if (view?.id === id) { view.railKey = ''; drawRail(current(id) ?? t); } }); // testfeature condall
+  refreshCond(() => { if (view?.id === id) { view.railKey = ''; drawRail(current(id) ?? t); } }); // condall
   if (view?.id !== id && !saving && !timers.size) saved = false;
   view?.editor?.destroy();
   view?.titleSize.disconnect();
@@ -677,7 +677,7 @@ function drawRail(t) {
   // In een gedeelde lijst staan de leden bij de lijst; de eigenaar kan wel een kopie geven aan iemand anders.
   const shareShown = !t.parent_id && (list ? list.mine && !done : !!t.share || !done);
   const copies = t.copies && !t.parent_id ? copyHeading(t) : null;
-  const key = JSON.stringify([done, remindAt, past, t.repeat, loc, t.list, t.parent_id, watchable, !!t.watch, shareShown, names, owner, copies, haKey(t), condKey(t)]); // haKey: Home Assistant-triggers; condKey: testfeature condall
+  const key = JSON.stringify([done, remindAt, past, t.repeat, loc, t.list, t.parent_id, watchable, !!t.watch, shareShown, names, owner, copies, haKey(t), condKey(t)]); // haKey: Home Assistant-triggers; condKey: condall
   if (v.railKey === key) return;
   v.railKey = key;
   // Na een keuze is de knop waarmee de kiezer openging vervangen: de focus gaat terug naar dezelfde stap.
@@ -688,12 +688,12 @@ function drawRail(t) {
   const opener = (kind, fn) => (done ? null : (anchor) => { v.lastKind = kind; fn(anchor); });
   const clear = (run, title) => ({ label: tr('detail.clear'), title, run });
   // Eigenschappen in één kaart (.rgroup); Samen met en Kopieën zijn elk een eigen kaart (alleen desktop, zie style.css).
-  // testfeature condall: "of"/"én" tussen de voorwaarden; bij "én" heet de tijd "Vanaf" en valt "Over 1 uur" weg.
+  // condall: "of"/"én" tussen de voorwaarden; bij "én" heet de tijd "Vanaf" en valt "Over 1 uur" weg.
   const cond = condState(t, { done, owner, remindAt });
   const props = [
     // Afgerond: alleen wat er was, geen lege zinnen.
     done && !remindAt ? null : step({
-      kind: 'when', icon: 'bell', on: !!remindAt, past: past && !waits(t, Date.now()) /* testfeature condall (Q-48) */, lead: tr(remindAt ? (cond?.all ? 'condall.from' : 'add.when_set') : 'add.when'), value: remindAt ? fmt(remindAt) : null,
+      kind: 'when', icon: 'bell', on: !!remindAt, past: past && !waits(t, Date.now()) /* condall (Q-48) */, lead: tr(remindAt ? (cond?.all ? 'condall.from' : 'add.when_set') : 'add.when'), value: remindAt ? fmt(remindAt) : null,
       note: remindAt && !done && !past ? duringNote(remindAt) : null,
       open: opener('when', v.pickWhen), stack: true,
       // Wissen rechts in de rij; "Herinner me over 1 uur" alleen als de tijd voorbij is, op een eigen regel eronder, als pil-knop (steps.js).
