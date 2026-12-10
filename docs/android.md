@@ -35,7 +35,7 @@ Tick tasks off right there: tap the circle. The task stays in its place for 6 se
 
 Under the title, the widget only shows what helps you decide what to do next; open the task for everything else:
 - who is doing it, for a task in a shared list that someone else took on, for example *Sam is doing this*;
-- in Roomy also: how many subtasks are still open (*3 subtasks open*), who a shared task is shared with (*Shared with Sam*, or *Shared with Sam and 2 others*), and on a wide widget small icons for repeat and place.
+- in Roomy also: how many subtasks are still open (*3 subtasks open*), who a shared task is shared with (*Shared with Sam*, or *Shared with Sam and 2 others*), and on a wide widget small icons for repeat, place and a [Home Assistant trigger](home-assistant.md) the task is waiting for (the lightning bolt, from the app version after 1.15.11).
 
 A task with none of these has no second line, so more tasks fit. When the line under the title is too long, the end is cut off first.
 

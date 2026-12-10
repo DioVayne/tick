@@ -5,6 +5,7 @@ If you use [Home Assistant](https://www.home-assistant.io/) at home, a task in T
 ## What it does
 
 - When you add a task (below *Remind me at a place*), or later in the task panel, tap **Notify on a Home Assistant trigger** and pick one or more triggers. The task then reads **Notify when Sam comes home**.
+- In your lists, a task that is waiting for a trigger shows a small **lightning bolt** next to its time and place (point at it on a computer: *Waits for a Home Assistant trigger*). People the task is shared with see it too. It disappears once the trigger has notified, and comes back with **Notify again** or when a repeating task moves on. The Android widget shows it as well, from the app version after 1.15.11 (in Roomy on a wide widget, next to the repeat and place icons).
 - The first chosen trigger that goes off sends **one** notification: the task's title, with *Home Assistant: Sam comes home* below it. It goes to you and to everyone the task is shared with.
 - After that the task shows when and by which trigger, for example **Notified Wed 25 Nov 18:42 · Sam comes home · Notify again**, so a light that goes on twenty times a day won't keep reminding you. Tap **Notify again** to wait for the next time.
 - If the notification couldn't be delivered anywhere (for example, all your devices turned notifications off), the task isn't marked as notified and waits for the next time the trigger goes off.

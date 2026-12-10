@@ -1,8 +1,9 @@
 import { request } from './api.js';
 import { t } from './i18n.js';
 import { icon } from './icons.js';
-import { el, fmt, toast } from './render.js';
+import { el, fmt, render, toast } from './render.js';
 import { openMenu, step } from './steps.js';
+import { taskById } from './store.js';
 
 // Home Assistant-triggers (src/hatrigger.ts): bij een taak triggers uit Home Assistant kiezen ("Meld als Sam komt thuis").
 // De eerste die afgaat, geeft één melding; daarna "Al gemeld · Opnieuw melden", net als een plek. Alleen voor je eigen
@@ -48,6 +49,16 @@ async function save(taskId, ids, done = () => {}) {
     const res = await request('PUT', `/api/hatrigger/tasks/${encodeURIComponent(taskId)}`, { ids });
     if (res.link) data.tasks[taskId] = res.link;
     else delete data.tasks[taskId];
+    // Q-51: het bliksempje in de rij meteen bij, niet pas na de volgende verversing (de server zet ha_wait net zo:
+    // een nieuwe keuze is nog niet gemeld).
+    const task = taskById(taskId);
+    if (task) {
+      const wait = !!res.link?.ids.some((/** @type {string} */ id) => data.triggers.some((x) => x.id === id));
+      if (!!task.ha_wait !== wait) {
+        task.ha_wait = wait;
+        render();
+      }
+    }
     done();
   } catch (e) {
     toast(/** @type {Error} */ (e).message, 'error');

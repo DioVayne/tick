@@ -203,10 +203,11 @@ async function truths(env: Env, tasks: { id: string; user_id: string; repeat_at:
  * GET /api/tasks (src/index.ts): `conditions: "all"` bij taken met een plek in de stand "alles",
  * zodat de Android-app de plek pas na de tijd bewaakt; met een trigger erbij ook `trigger_at` (wanneer hij deze keer
  * afging, of null), zodat de app de plek pas daarna bewaakt. Q-48: ook `cond_wait: true` bij elke taak in de stand
- * "alles" (ook tijd + trigger) die deze keer nog niet meldde; ook na een wijziging (presentOne).
+ * "alles" (ook tijd + trigger) die deze keer nog niet meldde; ook na een wijziging (presentOne). Q-51: en `ha_wait: true`
+ * bij elke hoofdtaak die op een Home Assistant-trigger wacht (ook zonder "alles"), voor het icoontje in de rij.
  */
 export async function markConditions<T extends { id: string; user_id: string; parent_id: string | null; remind_at: string | null; location: unknown; location_notified?: boolean; repeat?: { at: string } | null }>(env: Env, tasks: T[]): Promise<void> {
-  const eff = await effective(env, tasks);
+  const [eff, ha] = await Promise.all([effective(env, tasks), haWaiting(env, tasks)]);
   const both = tasks.filter((t) => eff.get(t.id)?.kind === 'both');
   const [now, wait] = await Promise.all([
     truths(env, both.map((t) => ({ id: t.id, user_id: t.user_id, repeat_at: t.repeat?.at ?? null })), eff),
@@ -214,13 +215,48 @@ export async function markConditions<T extends { id: string; user_id: string; pa
   ]);
   for (const t of tasks) {
     const kind = eff.get(t.id)?.kind;
-    const out = t as T & { conditions?: string; trigger_at?: string | null; cond_wait?: boolean };
+    const out = t as T & { conditions?: string; trigger_at?: string | null; cond_wait?: boolean; ha_wait?: boolean };
+    // Q-51: wacht op een Home Assistant-trigger (icoontje in de rij en de widget). Plek + trigger in "alles" meldt de
+    // telefoon (zonder hatrigger_fired-rij): daar is hij klaar zodra de plek meldde.
+    if (ha.has(t.id) && !(kind === 'both' && t.location_notified)) out.ha_wait = true;
     // Q-48: nog geen melding van "alles" deze keer; is de tijd voorbij, dan is de taak niet te laat maar wacht hij.
     if (wait.has(t.id)) out.cond_wait = true;
     if (kind !== 'place' && kind !== 'both') continue;
     out.conditions = 'all';
     if (kind === 'both') out.trigger_at = now.get(t.id)?.at ?? null;
   }
+}
+
+/**
+ * Q-51: welke hoofdtaken wachten op een Home Assistant-trigger? Een gekozen trigger (eigen of gedeeld) die bestaat en
+ * nog mag meetellen (HA van zijn eigenaar niet weken stil, nog gedeeld; `allowedFor`), en de taak meldde deze keer nog
+ * niet via een trigger (`armed`, zoals de stap in het paneel). Geldt ook voor wie de taak gedeeld kreeg: de keuze is
+ * die van de eigenaar. Alleen ja of nee, geen namen: een gedeelde trigger mag niet iedereen op de taak zien.
+ */
+async function haWaiting(env: Env, tasks: { id: string; user_id: string; parent_id: string | null; repeat?: { at: string } | null }[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const top = tasks.filter((t) => !t.parent_id);
+  if (!top.length) return out;
+  const links = await rowsOf<{ ids?: unknown }>(env, 'hatrigger:tasks', top.map((t) => t.user_id));
+  const linked = top.map((t) => ({ t, ids: haOf(links, t.user_id, t.id) })).filter((x) => x.ids.length);
+  if (!linked.length) return out;
+  const [fired, trigs, allowed] = await Promise.all([
+    env.DB.prepare('SELECT task_id, fired, rep FROM hatrigger_fired WHERE task_id IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(linked.map((x) => x.t.id))).all<{ task_id: string; fired: string; rep: string | null }>()
+      .then((r) => new Map(r.results.map((f) => [f.task_id, f]))),
+    triggersOf(env, linked.flatMap((x) => x.ids.map((id) => splitLink(id, x.t.user_id)[0]))),
+    allowedFor(env, linked.flatMap((x) => x.ids.map((linkId) => ({ owner: x.t.user_id, linkId })))),
+  ]);
+  const exists = (owner: string, linkId: string) => {
+    const [who, id] = splitLink(linkId, owner);
+    return !!trigs.get(who)?.some((x) => x.id === id);
+  };
+  for (const { t, ids } of linked) {
+    const f = fired.get(t.id);
+    if (f && !armed({ ids: [], fired: f.fired, rep: f.rep }, t.repeat?.at ?? null)) continue;
+    if (ids.some((id) => exists(t.user_id, id) && allowed(t.user_id, id))) out.add(t.id);
+  }
+  return out;
 }
 
 /**

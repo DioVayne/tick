@@ -141,6 +141,16 @@
                     android:contentDescription="@string/meta_place"
                     android:src="@drawable/ic_place"
                     android:visibility="gone" />
+
+                <!-- Q-51: wacht op een Home Assistant-trigger. -->
+                <ImageView
+                    android:id="@+id/trigger"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="6dp"
+                    android:contentDescription="@string/meta_trigger"
+                    android:src="@drawable/ic_bolt"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 

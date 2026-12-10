@@ -89,6 +89,21 @@ public class RowMetaTest {
     }
 
     @Test
+    public void triggerIcoontjeAlsDeTaakOpEenTriggerWacht() throws Exception {
+        JSONObject t = task().put("ha_wait", true);
+        RowMeta roomyWide = RowMeta.plan(t, false, false, true, false, "me", 0, false);
+        assertTrue(roomyWide.trigger);
+        assertTrue(roomyWide.any());
+        assertFalse(RowMeta.plan(t, false, false, true, true, "me", 0, false).trigger);
+        assertFalse(RowMeta.plan(t, false, false, false, false, "me", 0, false).trigger);
+        assertFalse(RowMeta.plan(t, true, false, true, false, "me", 0, false).trigger);
+        // Een oudere Tick stuurt ha_wait niet: geen icoontje.
+        RowMeta old = RowMeta.plan(task(), false, false, true, false, "me", 0, false);
+        assertFalse(old.trigger);
+        assertFalse(old.any());
+    }
+
+    @Test
     public void subtakenAlleenInRuim() throws Exception {
         assertEquals(3, RowMeta.plan(task(), false, false, true, true, "me", 3, false).subtasks);
         assertEquals(0, RowMeta.plan(task(), false, false, false, false, "me", 3, false).subtasks);

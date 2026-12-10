@@ -120,6 +120,7 @@
     <string name="widget_empty_today">Niets gepland voor vandaag</string>
     <string name="meta_repeat">Herhaalt</string>
     <string name="meta_place">Locatie</string>
+    <string name="meta_trigger">Wacht op een Home Assistant-trigger</string>
     <string name="meta_shared">Gedeeld</string>
     <!-- Snelle taak (QuickAddActivity) -->
     <string name="quick_notes_hint">Omschrijving</string>

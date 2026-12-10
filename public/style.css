@@ -263,6 +263,8 @@ button.lpill { min-height: 0; border: 0; line-height: inherit; font-family: inhe
 button.lpill:hover, button.lpill:focus-visible { background: color-mix(in srgb, var(--lc, var(--muted)) 32%, transparent); color: var(--text); }
 .meta .bell.past { color: var(--danger); }
 .meta .loc.wait { color: var(--bell); font-weight: 600; } /* condall (Q-48): wacht na de tijd nog op plek of trigger */
+.meta .ha { display: inline-flex; } /* Q-51: alleen de bliksem (wacht op een Home Assistant-trigger) */
+.meta .ha .ico.sm { margin-right: 0; }
 .net { margin: 0 0 6px; font-size: .8125rem; color: var(--muted); text-align: center; }
 .net.offline { color: var(--bell); }
 .net[hidden] { display: none; }

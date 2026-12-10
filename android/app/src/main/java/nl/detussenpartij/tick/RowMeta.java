@@ -14,7 +14,8 @@ import java.util.List;
  * toont; niet voor Inbox) en de tijd van de herinnering, kort (ShortTime) en rood als hij voorbij is. De metaregel eronder
  * toont alleen wat helpt kiezen, in deze volgorde (wat vooraan staat, valt als laatste weg als de regel te lang is):
  * <ol>
- * <li>herhaling en plaats als icoontje, alleen in Ruim op een brede widget;</li>
+ * <li>herhaling, plaats en Home Assistant-trigger (Q-51: {@code ha_wait} van de server) als icoontje, alleen in Ruim op
+ * een brede widget;</li>
  * <li>de lijst, als de widget meerdere lijsten toont en te smal is voor de pil naast de titel (niet voor Inbox);</li>
  * <li>wie het doet ("Sanne doet dit"), als iemand anders de taak in een gedeelde lijst op zijn naam heeft;</li>
  * <li>open subtaken ("3 subtaken open"), alleen in Ruim;</li>
@@ -32,6 +33,8 @@ final class RowMeta {
     final boolean time;
     final boolean repeat;
     final boolean place;
+    /** Q-51: de taak wacht op een Home Assistant-trigger ({@code ha_wait} in GET /api/tasks; een oudere Tick stuurt het niet). */
+    final boolean trigger;
     /** Naam van wie de taak doet (iemand anders), of null. */
     final String doer;
     /** Aantal open subtaken, of 0 als die niet getoond worden. */
@@ -43,13 +46,14 @@ final class RowMeta {
     /** Gedeeld, maar (nog) niemand anders doet mee: dan alleen "Gedeeld". */
     final boolean sharedPlain;
 
-    private RowMeta(boolean pill, boolean listInMeta, boolean time, boolean repeat, boolean place, String doer,
+    private RowMeta(boolean pill, boolean listInMeta, boolean time, boolean repeat, boolean place, boolean trigger, String doer,
                     int subtasks, String sharedWith, int sharedOthers, boolean sharedPlain) {
         this.pill = pill;
         this.listInMeta = listInMeta;
         this.time = time;
         this.repeat = repeat;
         this.place = place;
+        this.trigger = trigger;
         this.doer = doer;
         this.subtasks = subtasks;
         this.sharedWith = sharedWith;
@@ -62,7 +66,7 @@ final class RowMeta {
      * mee: die staat op de titelregel.
      */
     boolean any() {
-        return repeat || place || listInMeta || doer != null || subtasks > 0 || sharedWith != null || sharedPlain;
+        return repeat || place || trigger || listInMeta || doer != null || subtasks > 0 || sharedWith != null || sharedPlain;
     }
 
     /**
@@ -77,10 +81,11 @@ final class RowMeta {
      */
     static RowMeta plan(JSONObject t, boolean done, boolean mixed, boolean roomy, boolean narrow, String me,
                         int openSubs, boolean hasTime) {
-        if (done) return new RowMeta(false, false, false, false, false, null, 0, null, 0, false);
+        if (done) return new RowMeta(false, false, false, false, false, false, null, 0, null, 0, false);
         boolean icons = roomy && !narrow;
         boolean repeat = icons && t.optJSONObject("repeat") != null;
         boolean place = icons && t.optJSONObject("location") != null;
+        boolean trigger = icons && t.optBoolean("ha_wait", false);
         String doer = doer(t, me);
         int subs = roomy ? Math.max(0, openSubs) : 0;
         String sharedWith = null;
@@ -96,7 +101,7 @@ final class RowMeta {
         }
         // Inbox is de lijst zonder naam: geen pil en geen naam in de metaregel (een taak zonder lijstnaam staat in Inbox).
         boolean named = mixed && !WidgetFilter.INBOX.equals(WidgetFilter.normName(t.isNull("list") ? null : t.optString("list")));
-        return new RowMeta(named && !narrow, named && narrow, hasTime, repeat, place, doer, subs, sharedWith, others, plain);
+        return new RowMeta(named && !narrow, named && narrow, hasTime, repeat, place, trigger, doer, subs, sharedWith, others, plain);
     }
 
     /**

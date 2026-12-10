@@ -274,6 +274,12 @@ function taskItem(t, children) {
     const place = t.location.more?.length ? tr('places.and_more', { name: t.location.name, n: String(t.location.more.length) }) : t.location.name;
     meta.push(el('span', { class: 'loc' + (wait ? ' wait' : '') }, icon('place', 'sm'), wait ? tr('condall.wait_place', { place }) : place)); // wait: condall
   } else if (wait && !t.location) meta.push(el('span', { class: 'loc wait' }, icon('bolt', 'sm'), tr('condall.wait_trigger'))); // condall
+  // Q-51: wacht op een Home Assistant-trigger (ha_wait van de server): de bliksem, zoals de stap in het paneel. Zegt
+  // de regel hierboven al "wacht op trigger", dan niet nog eens.
+  if (t.ha_wait && !done && !(wait && !t.location)) {
+    const label = tr('render.ha_wait');
+    meta.push(el('span', { class: 'ha', role: 'img', title: label, 'aria-label': label }, icon('bolt', 'sm')));
+  }
   // In een gedeelde lijst is elke taak gedeeld met de leden; dat staat al bij de lijst.
   if (t.share && !t.shared_list) {
     const label = shareLabel(t);

@@ -120,6 +120,7 @@
     <string name="widget_empty_today">Nothing planned for today</string>
     <string name="meta_repeat">Repeats</string>
     <string name="meta_place">Location</string>
+    <string name="meta_trigger">Waits for a Home Assistant trigger</string>
     <string name="meta_shared">Shared</string>
     <!-- Snelle taak (QuickAddActivity) -->
     <string name="quick_notes_hint">Description</string>

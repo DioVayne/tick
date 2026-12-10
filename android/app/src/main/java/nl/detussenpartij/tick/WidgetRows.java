@@ -35,7 +35,7 @@ import java.util.Set;
  * lijstkleur in de metaregel is een vaste waarde (een middentint die op beide leesbaar blijft).
  */
 final class WidgetRows {
-    private static final int[] META_ICONS = {R.id.repeat, R.id.place};
+    private static final int[] META_ICONS = {R.id.repeat, R.id.place, R.id.trigger};
 
     private final Context ctx;
     private final WidgetLook look;
@@ -200,6 +200,7 @@ final class WidgetRows {
         show(rv, R.id.meta_text, sb.length() > 0);
         show(rv, R.id.repeat, plan.repeat);
         show(rv, R.id.place, plan.place);
+        show(rv, R.id.trigger, plan.trigger);
         rv.setViewVisibility(R.id.meta, !plan.any() ? View.GONE : hide ? View.INVISIBLE : View.VISIBLE);
     }
 
