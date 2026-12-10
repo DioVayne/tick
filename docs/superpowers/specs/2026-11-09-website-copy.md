@@ -1476,3 +1476,12 @@ Na de beoordeling door vier reviewers is de site inhoudelijk herschreven. De vol
 Kantlijn: *Staat je vraag er niet bij? Mail dio@ticktodo.nl.*
 
 **Voor gevorderden.** De GitHub-app in korte stukken, met *valt bij Google Play onder strengere regels*. Daaronder zelf hosten en mail (Resend, 100 mails per dag gratis).
+
+## 2026-12-10: Tijd, plek én trigger (Q-49, condall wordt een gewone functie)
+Staat zo in `site/public/index.html` en `en/index.html` (tegel na Home Assistant, in het uitklapdeel; "Meer functies (nog 21)", hero "alle 31 functies").
+- **Anker:** `#tijd-en-plek` / `#time-and-place`
+- **Tegel:** 🧩 Tijd, plek én trigger · Eén melding pas als alles klopt: na 9:00 én bij het DHL-punt. / Time, place and trigger · One notification, only when everything matches: after 9:00 and at the DHL point.
+- **Schermafbeelding:** `nl-combine.webp` / `en-combine.webp` (taakpaneel van een wachtende taak: Vanaf, het woordje én/and, de zin en "Tick wacht nu nog op de rest").
+- **Verhaal:** vier alinea's: tijd én plek (DHL-punt, "Alles tegelijk (én)"); ook met een Home Assistant-trigger of plek én trigger, "Elk apart (of)" zoals altijd; wachten is niet te laat (grijs "vanaf 09:00 · wacht op DHL-punt", bij Vandaag); met een plek de Android-app (1.15.7, plek én trigger 1.15.8), tijd én trigger overal; link naar `docs/combining-conditions.md`.
+- **Wat werkt waar:** rij "Tijd, plek en trigger combineren (én)": browser en iPhone deels (tijd én trigger; met een plek alleen instellen), Android ja.
+- **Vraag 25:** Ik krijg twee meldingen: op de tijd én bij de plek. Kan dat één worden? / I get two notifications: at the time and at the place. Can that be one?
