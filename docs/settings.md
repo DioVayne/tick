@@ -28,6 +28,7 @@ Shown when linked calendars are switched on for your Tick. See [Linking your cal
 ## Time
 - **Time zone** (you), with a button to take the zone of this device. Changing it keeps your reminders at the same clock time in the new zone. All times in Tick are shown and picked in this zone, also when your device is set to another one (when you travel, for instance): *Today*, *Tomorrow*, overdue and the calendar follow it too. Travelling for a while? Change the zone here, or use the button.
 - **Reminder without a time** (you): used when you only pick a date. 09:00 by default.
+- **When does a task expire?** (you): *After 04:00* by default. A repeating task set to **and** (for example *daily from 18:00 and when I get home*) that is still waiting at that time skips the missed time and waits for the next one. Not at midnight, so a late evening still counts. Working nights? Pick a time that fits your day. See [Combining time, place and trigger](combining-conditions.md#a-missed-day-lapses).
 - **Week starts on** Monday or Sunday (you).
 
 ## Account

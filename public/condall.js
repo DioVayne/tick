@@ -5,6 +5,8 @@ import { icon } from './icons.js';
 import { placesOf, wakeAndroidApp } from './places.js';
 import { haLinkedNames } from './hatrigger.js';
 import { waits } from './condwait.js';
+import { DAY_RESET, lapseAt } from './lapse.js';
+import CONFIG from './settings.js';
 
 // Voorwaarden combineren ("condall", src/condall.ts; eerst een testfeature, sinds 2026-12-10 voor iedereen): bij een taak met voorwaarden van twee of drie soorten (tijd, plek, Home
 // Assistant-trigger) kiest de eigenaar "Elke apart" (zoals altijd) of "Pas als alles klopt" (één melding: pas als het
@@ -214,7 +216,11 @@ export function chain(props, task, st, { remindAt, onChange }) {
   const held = st.held ? ' ' + t(heldKey, { trigger: st.held.name, at: fmt(st.held.at) }) : '';
   // Q-48: de tijd is voorbij, maar de rest nog niet: niet te laat, Tick wacht nog.
   const wait = st.all && waits(task, Date.now()) ? ' ' + t('condall.waiting') : '';
-  const sum = el('div', { class: 'condall-sum' }, icon('bell'), el('span', {}, st.summary, held, wait));
+  // Q-50: een herhalende taak die deze keer nog wacht, vervalt op de dagwissel (public/lapse.js, src/lapse.ts).
+  const occ = Math.max(...[remindAt, task.repeat?.at].map((v) => Date.parse(v ?? '')).filter(Number.isFinite));
+  const lapse = st.all && task.repeat && task.cond_wait === true && Number.isFinite(occ)
+    ? ' ' + t('condall.lapse_note', { when: fmt(new Date(lapseAt(occ, CONFIG.dayReset ?? DAY_RESET)).toISOString()) }) : '';
+  const sum = el('div', { class: 'condall-sum' }, icon('bell'), el('span', {}, st.summary, held, wait, lapse));
   // Ook een lege stap ("Herinner me bij een plek" naast een trigger, of andersom, of een lege tijd): geen voorwaarde.
   const empty = (s) => !on(s) && (is(s, 'place') || is(s, 'hatrigger') || is(s, 'when'));
   const moved = props.filter((s) => is(s, 'addcal') || is(s, 'repeat') || empty(s));

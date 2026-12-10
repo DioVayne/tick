@@ -46,7 +46,8 @@ import { firstFree, futureBusy } from './clash';
 import { testFeatures } from './features';
 import { demoAllowed, demoApi, demoGate, demoPages, purgeDemos } from './demo';
 import { haTriggerApi } from './hatrigger';
-import { condAllApi, markConditions } from './condall'; // voorwaarden combineren ("én")
+import { condAllApi, markConditions, staleLocNotified } from './condall'; // voorwaarden combineren ("én")
+import { runLapse } from './lapse'; // Q-50: gemiste keer van een wachtende herhalende "én"-taak vervalt
 import { taskIcs } from '../public/ics.js';
 
 export type Env = {
@@ -761,12 +762,12 @@ const playStoreUrl = (env: Env): string | null => {
 
 // Instellingen voor de PWA als module, zodat de service worker ze met de shell cachet (offline de juiste taal en zone).
 app.get('/config.js', async (c) => {
-  const { timeZone, reminderTime, weekStart, defaultLocale, driveMode, tickmanager, reviewNewDays, reviewSeenDays, newsSeen } = c.get('prefs');
+  const { timeZone, reminderTime, dayReset, weekStart, defaultLocale, driveMode, tickmanager, reviewNewDays, reviewSeenDays, newsSeen } = c.get('prefs');
   const user = c.get('user');
   const config = {
     // Wat is er nieuw: zonder rij telt de dag van aanmelden, zodat een nieuw account geen stipje krijgt voor oudere versies.
     newsSeen: newsSeen ?? (user.created_at ? user.created_at.slice(0, 10) : null),
-    locale: c.get('lang'), defaultLocale, timeZone, reminderTime, weekStart, driveMode, tickmanager, reviewNewDays, reviewSeenDays, androidPackage: c.env.ANDROID_PACKAGE || null,
+    locale: c.get('lang'), defaultLocale, timeZone, reminderTime, dayReset, weekStart, driveMode, tickmanager, reviewNewDays, reviewSeenDays, androidPackage: c.env.ANDROID_PACKAGE || null,
     userId: user.id, userName: user.name, isAdmin: user.role === 'admin',
     attachments: !!c.env.FILES, maxUploadMb: maxUpload(c.env) / 1024 / 1024,
     maxAccountMb: c.env.FILES && maxAccount(c.env) !== null ? maxAccount(c.env)! / 1024 / 1024 : null,
@@ -1085,10 +1086,13 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
     newPlace = cols.loc_lat !== null && (['loc_lat', 'loc_lng', 'loc_radius', 'loc_trigger'].some((col) => (t as Record<string, unknown>)[col] !== cols[col])
       || moreSpots(t.loc_more, t.loc_trigger) !== moreSpots(cols.loc_more, cols.loc_trigger));
   }
+  let staleLoc = false;
   if ('location_notified' in b) {
     if (typeof b.location_notified !== 'boolean') throw new HttpError(400, 'err.must_be_bool', { field: 'location_notified' });
+    // Q-50: een te late melding van de telefoon voor een keer die al vervallen is, geldt niet voor de nieuwe keer.
+    staleLoc = b.location_notified && !('location' in b) && await staleLocNotified(c.env, t);
     // Gemeld is per persoon: een deelnemer houdt het op een gedeelde hoofdtaak bij in zijn deelrij.
-    if (member && !t.parent_id) shareSets.push(['loc_notified', b.location_notified ? 1 : 0]);
+    if (staleLoc) { /* geen wijziging */ } else if (member && !t.parent_id) shareSets.push(['loc_notified', b.location_notified ? 1 : 0]);
     else set('loc_notified', b.location_notified ? 1 : 0);
   }
   // Op naam en een melding per taak: alleen bij een hoofdtaak in een gedeelde lijst, zoals hij na een verhuizing is,
@@ -1103,7 +1107,11 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
     if (!inSharedList) throw new HttpError(400, 'err.watch_shared_list');
   }
   if ('done' in b) await assertMayTick(db, t, userId);
-  if (!sets.length && !shareSets.length && !['done', 'claimed', 'watch'].some((k) => k in b)) throw new HttpError(400, 'err.nothing_to_change');
+  if (!sets.length && !shareSets.length && !['done', 'claimed', 'watch'].some((k) => k in b)) {
+    // Q-50: alleen een genegeerde te late plekmelding: gewoon de taak, zodat de telefoon hem als doorgegeven vergeet.
+    if (staleLoc) return c.json(await presentOne(c.env, userId, id, t));
+    throw new HttpError(400, 'err.nothing_to_change');
+  }
   if (move) {
     // Pas nu alles gecontroleerd is: eerst los uit de oude gedeelde lijst en/of vast in de nieuwe, met de positie in
     // jouw volgorde. De rest van de wijziging hoort daarna bij de taak zoals hij dan is (andere eigenaar, deelrij).
@@ -1610,6 +1618,8 @@ export function cronSteps(env: Env, install: InstallPrefs, at: number): [string,
     ['reminders', () => runReminders(env, install)],
     ['verlopen', () => runOverdue(env, install)],
   ];
+  // Q-50: elke 5 minuten de gemiste keren van wachtende herhalende "én"-taken laten vervallen (src/lapse.ts).
+  if (new Date(at).getUTCMinutes() % 5 === 0) steps.push(['dagwissel', () => runLapse(env)]);
   // Mailwachtrij: elke minuut wat klaar staat (hooguit 50, oudste eerst); zonder mail is er niets te doen.
   if (mailEnabled(env)) steps.push(['mailwachtrij', () => deliverQueued(env, Date.now())]);
   if (new Date(at).getUTCMinutes() === 0) {

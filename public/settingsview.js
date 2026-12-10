@@ -10,6 +10,7 @@ import { icon } from './icons.js';
 import { dateLocale, errorText, t } from './i18n.js';
 import { disablePush, forgetPush, pushState, resubscribeLocale, turnOnAndTest } from './push.js';
 import { getTimeZone, setDefaultTime, setTimeZone, setWeekStart } from './repeat.js';
+import { DAY_RESET } from './lapse.js';
 import { $, el, render, toast } from './render.js';
 import CONFIG, { setLanguage } from './settings.js';
 import { closeDrawer } from './sidebar.js';
@@ -35,7 +36,7 @@ const MIN_PASSWORD = 8;
 const RESCUE = `npx wrangler d1 execute DB --remote --command "UPDATE users SET password_hash = NULL WHERE role = 'admin'"`;
 const ENV_SECRET = { 'env-api': 'API_TOKEN', 'env-inbox': 'INBOX_TOKEN' };
 
-/** @typedef {{ timeZone: string, reminderTime: string, overdueTime: string | null, weekStart: 'mon' | 'sun', defaultLocale: 'en' | 'nl', fallbackWebhook: string | null, fallbackFromEnv: boolean, fallbackOverride: boolean, fallbackEnvSet: boolean, background: string | null, driveMode: boolean, tickmanager: boolean, reviewNewDays: number, reviewSeenDays: number }} Settings */
+/** @typedef {{ timeZone: string, reminderTime: string, overdueTime: string | null, dayReset: string, weekStart: 'mon' | 'sun', defaultLocale: 'en' | 'nl', fallbackWebhook: string | null, fallbackFromEnv: boolean, fallbackOverride: boolean, fallbackEnvSet: boolean, background: string | null, driveMode: boolean, tickmanager: boolean, reviewNewDays: number, reviewSeenDays: number }} Settings */
 
 const S = {
   open: false,
@@ -240,6 +241,7 @@ function setSettings(s) {
   if (typeof s.tickmanager === 'boolean') CONFIG.tickmanager = s.tickmanager;
   if (typeof s.reviewNewDays === 'number') CONFIG.reviewNewDays = s.reviewNewDays;
   if (typeof s.reviewSeenDays === 'number') CONFIG.reviewSeenDays = s.reviewSeenDays;
+  if (typeof s.dayReset === 'string') CONFIG.dayReset = s.dayReset;
   applyBackground(s.background ?? null);
   // De URL uit de installatie is een secret: die komt niet in de cache.
   storeSet(CACHE_KEY, JSON.stringify(s.fallbackFromEnv ? { ...s, fallbackWebhook: null } : s));
@@ -251,7 +253,7 @@ function cachedSettings() {
     const c = JSON.parse(storeGet(CACHE_KEY) ?? 'null');
     if (c && typeof c === 'object' && typeof c.timeZone === 'string') return c;
   } catch { /* kapotte cache */ }
-  return { timeZone: CONFIG.timeZone, reminderTime: CONFIG.reminderTime, overdueTime: '09:00', weekStart: CONFIG.weekStart, defaultLocale: CONFIG.defaultLocale, fallbackWebhook: null, fallbackFromEnv: false, fallbackOverride: false, fallbackEnvSet: false, background: null, driveMode: CONFIG.driveMode !== false, tickmanager: CONFIG.tickmanager !== false, reviewNewDays: CONFIG.reviewNewDays ?? 14, reviewSeenDays: CONFIG.reviewSeenDays ?? 30 };
+  return { timeZone: CONFIG.timeZone, reminderTime: CONFIG.reminderTime, overdueTime: '09:00', dayReset: CONFIG.dayReset ?? DAY_RESET, weekStart: CONFIG.weekStart, defaultLocale: CONFIG.defaultLocale, fallbackWebhook: null, fallbackFromEnv: false, fallbackOverride: false, fallbackEnvSet: false, background: null, driveMode: CONFIG.driveMode !== false, tickmanager: CONFIG.tickmanager !== false, reviewNewDays: CONFIG.reviewNewDays ?? 14, reviewSeenDays: CONFIG.reviewSeenDays ?? 30 };
 }
 
 async function fetchSettings() {
@@ -607,6 +609,12 @@ function paintLangTime() {
     if (!time.value) return;
     if (await save({ reminderTime: time.value }, () => { time.value = current().reminderTime; })) setDefaultTime(time.value);
   });
+  // Q-50: wanneer een wachtende herhalende "én"-taak verloopt (src/lapse.ts); standaard 04:00.
+  const reset = timeButton({ value: s.dayReset ?? DAY_RESET, label: t('set.day_reset'), disabled: off });
+  reset.addEventListener('change', async () => {
+    if (reset.value) await save({ dayReset: reset.value }, () => { reset.value = current().dayReset ?? DAY_RESET; });
+  });
+  const post = t('set.day_reset_post');
   const week = seg(t('set.week_start'), [['mon', t('set.week_mon')], ['sun', t('set.week_sun')]], s.weekStart, async (v) => {
     const revert = () => [...week.children].forEach((b, i) => b.setAttribute('aria-pressed', String((i === 1) === (current().weekStart === 'sun'))));
     if (await save({ weekStart: v }, revert)) setWeekStart(v);
@@ -614,6 +622,8 @@ function paintLangTime() {
   paint('langtime',
     row(t('set.timezone'), [tz, fromDevice], homeNote()),
     row(t('set.reminder_time'), time, homeNote(t('set.reminder_time_note'))),
+    row(t('set.day_reset'), [el('span', { class: 'set-day-reset' }, t('set.day_reset_pre')), reset, post ? el('span', { class: 'set-day-reset' }, post) : null],
+      homeNote(t('set.day_reset_note'))),
     row(t('set.week_start'), week, homeNote()));
 }
 

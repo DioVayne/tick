@@ -1,6 +1,7 @@
 import type { Env } from './index';
 import type { User } from './users';
 import { normLocale, parseAcceptLanguage, pickLocale } from '../public/i18n.js';
+import { DAY_RESET } from '../public/lapse.js';
 
 /** Instellingen van de hele installatie: een rij in `settings` gaat voor de config (wrangler.jsonc), die dient als terugval. */
 export type InstallPrefs = {
@@ -18,6 +19,11 @@ export type UserPrefs = {
   reminderTime: string;
   /** Tijd (HH:MM) voor de dagelijkse melding van verlopen taken; null = uit. */
   overdueTime: string | null;
+  /**
+   * Q-50: de dagwissel (HH:MM, standaard 04:00): een herhalende taak in de stand "alles" die nog wacht, verloopt dan en
+   * schuift door naar de volgende keer (src/lapse.ts). Rij `day_reset`.
+   */
+  dayReset: string;
   /** Lokale datum (YYYY-MM-DD) waarop de verlopen taken voor het laatst zijn gemeld. */
   overdueDay: string | null;
   weekStart: 'mon' | 'sun';
@@ -105,6 +111,7 @@ export async function loadUserPrefs(env: Env, user: Pick<User, 'id' | 'role'>, r
     timeZone: validZone(zone) ? zone : validZone(env.TIMEZONE) ? env.TIMEZONE : 'UTC',
     reminderTime: validTime(time) ? time : '09:00',
     overdueTime: overdue === 'off' ? null : validTime(overdue) ? overdue : '09:00',
+    dayReset: validTime(row.get('day_reset')) ? row.get('day_reset')! : DAY_RESET,
     overdueDay: row.get('overdue_day') || null,
     weekStart: row.get('week_start') === 'sun' ? 'sun' : 'mon',
     fallbackWebhook: (override ? row.get('fallback_webhook') : envHook) || null,

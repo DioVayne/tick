@@ -248,6 +248,18 @@ async function waitingOf(env: Env, tasks: { id: string; placeDone: boolean; repe
 }
 
 /**
+ * Q-50: PATCH `location_notified: true` (src/index.ts, patchTask) van een telefoon die nog op een vervallen keer stond.
+ * Een herhalende hoofdtaak met een plek in de stand "alles" kan vóór zijn tijd niet melden (de app zet dan geen
+ * geofence), dus staat remind_at nog in de toekomst, dan hoort de melding bij een vorige keer (de server liet die
+ * vervallen, src/lapse.ts, of hij werd elders afgevinkt) en geldt hij niet voor de nieuwe. De app (ook 1.15.11) vergeet
+ * de melding bij de volgende sync, omdat de server hem toen al aannam.
+ */
+export async function staleLocNotified(env: Env, t: { id: string; user_id: string; parent_id: string | null; remind_at: string | null; repeat_rule: string | null; loc_lat: number | null }): Promise<boolean> {
+  if (t.parent_id || !t.repeat_rule || !t.remind_at || t.loc_lat == null || Date.parse(t.remind_at) <= Date.now()) return false;
+  return (await rowsOf<boolean>(env, ROW_TASKS, [t.user_id])).get(t.user_id)?.[t.id] === true;
+}
+
+/**
  * Ochtendronde "Verlopen" (runOverdue, src/overdue.ts): de taken die nog wachten (Q-48) zijn niet
  * verlopen en krijgen die melding niet.
  */

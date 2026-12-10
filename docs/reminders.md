@@ -18,6 +18,7 @@ Under **Repeat** at a reminder you choose how often: daily, weekly, monthly or y
 
 - Ticking off a repeating task moves it on to the next time; it stays open. Subtasks reopen.
 - Missed times are skipped: the next time is always in the future.
+- A repeating task with **and** (a time and a place or trigger, see [Combining](combining-conditions.md#a-missed-day-lapses)) that is still waiting skips a missed day by itself, after 04:00 (or the time you set under **Settings → Time**). Other repeating tasks stay overdue until you tick them off.
 - Snoozing, *Tomorrow* or another date in the picker only move this one time; the date picker says so. To change all times, change the rhythm under **Repeat**.
 - Removing the reminder also removes the repeat.
 - Every so many minutes or hours counts from the reminder: every 2 hours from 10:15 is 12:15, 14:15 and so on. Like the other rhythms it moves on when you tick the task off, to the next of those times after now; it does not remind you again while the task is still open. These steps are real hours, also on the night daylight saving time changes. In the calendar such a task shows once per day.

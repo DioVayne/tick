@@ -41,6 +41,19 @@ When the time has passed but the place or trigger hasn't happened yet, the task 
 
 Once the last condition happens and the notification has gone out, it is a normal task whose time has passed. On the Android home-screen widget a waiting task is shown this way from the next app version; until then it may look overdue there.
 
+## A missed day lapses
+
+A **repeating** task with **and** waits for the rest only until the next morning. Take *daily from 18:00 and when I get home*: if you are away for three days, Tick does not notify you for Monday's 18:00 the moment you walk in on Thursday morning. After **04:00** the missed day lapses and the task moves on to the next time, so on Thursday you get it from 18:00 when you are home.
+
+- Lapsing is not ticking off: the task is not marked done, nobody gets a "ticked off" notification, and its subtasks stay as they are.
+- Which 04:00? The first one at least 4 hours after the time. A time up to midnight lapses at 04:00 the next morning; a time after midnight (say 02:00) keeps the whole next day and lapses at 04:00 the morning after.
+- You choose the time under **⚙ Settings → Time → When does a task expire?** (*After 04:00* by default; not midnight, so a late evening still counts; pick another time if you work nights). It uses your time zone.
+- Only while it waits: once it has notified, it is a normal reminder that stays overdue until you tick it off. Repeating tasks with only a time, and tasks that don't repeat, never lapse.
+- Moved the time yourself (snoozed, or another time today)? Then that later time counts.
+- In the task panel the sentence says when this time lapses: *Hasn’t it happened by Tue 04:00? Then this time lapses and Tick waits for the next one.*
+- Your phone hears about the new time at its next check (within about 15 minutes). If you arrive at the place in those minutes, you may still get one notification for the old time; it doesn't count for the new one.
+- Tick checks every 5 minutes, so it can lapse a few minutes after the time.
+
 ## What you need
 
 - **With a place** (time + place, or place + trigger), your Android phone decides, because only your phone knows where you are. You need the **Tick Android app**, linked to your account: version **1.15.7** or newer for time + place, **1.15.8** or newer for place + trigger. Without it the window says *With a place, this needs the latest Tick app on your Android phone.* and **and** can't be chosen (switching back to **or** always works).

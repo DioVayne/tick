@@ -6,6 +6,7 @@ import { settingStmt, userSettingStmt, validDay, type Prefs } from './prefs';
 import { postWebhook } from './push';
 import { shiftWallClock } from './time';
 import { translate } from '../public/i18n.js';
+import { DAY_RESET } from '../public/lapse.js';
 
 export const settingsApi = new Hono<AppEnv>();
 settingsApi.use('*', sessionOnly);
@@ -14,9 +15,9 @@ const MAX_WEBHOOK = 2000;
 
 /** Het antwoord van de API; de URL uit FALLBACK_WEBHOOK is een secret en gaat nooit mee (alleen dat hij er is). */
 function view(p: Prefs) {
-  const { timeZone, reminderTime, overdueTime, weekStart, defaultLocale, fallbackFromEnv, fallbackOverride, fallbackEnvSet, background, driveMode, tickmanager, reviewNewDays, reviewSeenDays, newsSeen } = p;
+  const { timeZone, reminderTime, overdueTime, dayReset, weekStart, defaultLocale, fallbackFromEnv, fallbackOverride, fallbackEnvSet, background, driveMode, tickmanager, reviewNewDays, reviewSeenDays, newsSeen } = p;
   const fallbackWebhook = fallbackFromEnv ? null : p.fallbackWebhook;
-  return { timeZone, reminderTime, overdueTime, weekStart, defaultLocale, fallbackWebhook, fallbackFromEnv, fallbackOverride, fallbackEnvSet, background, driveMode, tickmanager, reviewNewDays, reviewSeenDays, newsSeen };
+  return { timeZone, reminderTime, overdueTime, dayReset, weekStart, defaultLocale, fallbackWebhook, fallbackFromEnv, fallbackOverride, fallbackEnvSet, background, driveMode, tickmanager, reviewNewDays, reviewSeenDays, newsSeen };
 }
 
 const validZone = (tz: unknown): tz is string => {
@@ -92,6 +93,12 @@ settingsApi.patch('/', async (c) => {
     if (v !== null && (typeof v !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v))) throw new HttpError(400, 'err.invalid_time');
     next.overdueTime = v;
     writes.push(['overdue_time', v ?? 'off']);
+  }
+  if ('dayReset' in body) {
+    // Q-50: wanneer een wachtende herhalende "én"-taak verloopt (HH:MM in de eigen zone).
+    if (typeof body.dayReset !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.dayReset)) throw new HttpError(400, 'err.invalid_time');
+    next.dayReset = body.dayReset;
+    writes.push(['day_reset', body.dayReset === DAY_RESET ? null : body.dayReset]); // de standaard = geen rij
   }
   if ('weekStart' in body) {
     if (body.weekStart !== 'mon' && body.weekStart !== 'sun') throw new HttpError(400, 'err.invalid_week_start');

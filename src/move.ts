@@ -29,6 +29,7 @@ const SETTINGS: Record<string, (v: string) => boolean> = {
   timezone: (v) => validZone(v),
   reminder_time: (v) => validTime(v),
   overdue_time: (v) => v === 'off' || validTime(v),
+  day_reset: (v) => validTime(v),
   week_start: (v) => v === 'mon' || v === 'sun',
   drive_mode: (v) => v === 'off',
   tickmanager: (v) => v === 'off',
