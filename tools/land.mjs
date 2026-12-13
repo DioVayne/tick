@@ -5,13 +5,13 @@
 //   node tools/land.mjs <branch> [--item Q-n] [--full]   normally via: node tools/ideas.mjs land Q-n
 //   node tools/land.mjs --full-check                     full npm test on main (before an Android/Play build)
 //
-// Steps: rebase the branch onto main in a temporary worktree under C:\dev\wt\_land (news.js and a few append-only
+// Steps: rebase the branch onto main in a temporary worktree under /srv/dev/wt/_land (Windows: C:\dev\wt\_land) (news.js and a few append-only
 // files are merged automatically when that is safe) -> run the checks this change needs, in that worktree ->
-// fast-forward main in the main checkout (H:) -> git push origin main. The Stop-hook then deploys HEAD of H:.
+// fast-forward main in the main checkout (/srv/dev/tick) -> git push origin main. The Stop-hook then deploys its HEAD.
 // One landing at a time (lock in the git common dir; a second one waits up to 45 minutes).
 // Any failure prints one "STOPPED: <reason>" line, exits 1 and leaves main as it was.
 //
-// Test hooks (env): TICK_WT_ROOT (default C:\dev\wt), TICK_NODE_MODULES (default C:\dev\tick\node_modules),
+// Test hooks (env): TICK_WT_ROOT (default /srv/dev/wt), TICK_NODE_MODULES (default /srv/dev/tick/node_modules),
 // TICK_LAND_CHECKS (a command that replaces the computed checks), TICK_LAND_WAIT_MS,
 // TICK_LAND_STEP (a command run in place of each computed step, with that step's command in TICK_LAND_STEP_CMD).
 // TICK_TEST_WORKERS: vitest workers during a landing (default 2; see testWorkers).
@@ -22,8 +22,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Fail, byBranch, commonDir, find, git, gitOk, mainCheckout, read, setField, update } from './ideas.mjs';
 
-const WT_ROOT = process.env.TICK_WT_ROOT || 'C:\\dev\\wt';
-const NODE_MODULES = process.env.TICK_NODE_MODULES || 'C:\\dev\\tick\\node_modules';
+// Sinds 2026-12-12 werkt Tick op de Think (Linux, /srv/dev); de Windows-paden blijven voor een Windows-pc.
+const WIN = process.platform === 'win32';
+const WT_ROOT = process.env.TICK_WT_ROOT || (WIN ? 'C:\\dev\\wt' : '/srv/dev/wt');
+const NODE_MODULES = process.env.TICK_NODE_MODULES || (WIN ? 'C:\\dev\\tick\\node_modules' : '/srv/dev/tick/node_modules');
 const WAIT_MS = Number(process.env.TICK_LAND_WAIT_MS || 45 * 60_000);
 /** Every FULL_EVERY-th landing runs the whole test suite. */
 export const FULL_EVERY = 5;
@@ -264,7 +266,7 @@ function prepareCopy(main, wt, files) {
   const override = !!process.env.TICK_LAND_CHECKS;
   if (!override && files.includes('package-lock.json')) return 'npm ci'; // other dependencies than C:\dev\tick has
   if (fs.existsSync(NODE_MODULES)) fs.symlinkSync(NODE_MODULES, path.join(wt, 'node_modules'), 'junction');
-  else if (!override) throw new Fail(`no node_modules at ${NODE_MODULES}: run npm ci in C:\\dev\\tick first`);
+  else if (!override) throw new Fail(`no node_modules at ${NODE_MODULES}: run npm ci in ${path.dirname(NODE_MODULES)} first`);
   return null;
 }
 

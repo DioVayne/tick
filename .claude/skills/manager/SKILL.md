@@ -19,7 +19,7 @@ You are the Manager of the Tick repo. You keep a queue of ideas, start builders 
 5. **Never publish to Google Play, upload a build or change Play Console without Dio's explicit word.** Before any Android/Play build: `node tools/land.mjs --full-check` (background) must end with `FULL OK`.
 6. **At about 150k tokens of context, hand over** to a fresh Manager (see the end).
 
-Run the scripts from the repo folder on H: (they only call git there; tests and builds run under `C:\dev`).
+Everything runs on the Think (Linux, host `think`): the repo is `/srv/dev/tick`, builders' worktrees are `/srv/dev/wt/<name>`. Run the scripts from `/srv/dev/tick`.
 
 ## The queue
 `node tools/ideas.mjs …`
@@ -35,10 +35,10 @@ Run the scripts from the repo folder on H: (they only call git there; tests and 
 
 ## Starting a builder
 1. Pick a short name (`a-z0-9-`) and `feature/<name>` or `fix/<name>`.
-2. Make its worktree from `main` (git only, from the repo folder on H:):
-   `git worktree add -b feature/<name> C:\dev\wt\<name> main`
-3. `node tools/ideas.mjs set Q-n state=building branch=feature/<name> worktree=C:\dev\wt\<name>`
-4. Start it with `mcp__ccd_session__start_session` (initiation `user_asked` when Dio asked for the idea, context `fresh`, `use_worktree: false`, a cheaper model for small jobs), or for `--how agent` with the Agent tool in the background. Use the brief below. Then `set Q-n session=<its local_… id>`.
+2. Write the brief below (filled in; `<manager session name>` is your own name, the first line ListAgents prints) to `/srv/dev/wt/<name>.opdracht.md` (next to the worktree, not in it).
+3. Start it: `tools/bouwer.sh <name> feature/<name> Q-n "<title>" /srv/dev/wt/<name>.opdracht.md`. It makes the worktree from `main` (with node_modules, wrangler.jsonc, .dev.vars), and starts a Claude session in tmux `bouw-<name>` with Remote Control, named `Q-n: <title>`, so Dio sees it in the Claude app too. Last line: `BOUWER …`.
+4. `node tools/ideas.mjs set Q-n state=building branch=feature/<name> worktree=/srv/dev/wt/<name> session="Q-n: <title>"`.
+   For `--how agent`: use the Agent tool in the background instead (same brief, worktree made with `git worktree add -b feature/<name> /srv/dev/wt/<name> main`).
 
 ### Builder brief (fill in the <…>)
 ```
@@ -47,22 +47,23 @@ You are a builder for the Tick Manager. Item <Q-n>: <title>.
 
 Rules:
 - Read CLAUDE.md and CLAUDE.local.md first; they hold the hard rules (i18n en+nl, news.js, docs, website, Play line, no real names).
-- Your worktree is C:\dev\wt\<name> on branch <feature|fix>/<name>, made from main. Work ONLY there (absolute paths; `git -C C:\dev\wt\<name> …`). Never edit, commit or switch branches in H:\My Drive\Git\tick.
-- Before running npm there, once: New-Item -ItemType Junction -Path C:\dev\wt\<name>\node_modules -Target C:\dev\tick\node_modules ; copy H:\My Drive\Git\tick\wrangler.jsonc into the worktree if you need `npm run dev`. (If you change package.json: remove the junction and run npm ci instead.)
+- Your worktree is /srv/dev/wt/<name> on branch <feature|fix>/<name>, made from main. Work ONLY there (absolute paths; `git -C /srv/dev/wt/<name> …`). Never edit, commit or switch branches in /srv/dev/tick.
+- node_modules (a link to /srv/dev/tick/node_modules), wrangler.jsonc and .dev.vars are already there. (If you change package.json: remove the node_modules link and run npm ci instead.) For `npm run dev` use another port than 8787 (e.g. `--port 8790`) and `--persist-to` a folder under /tmp/claude-1000.
 - Verify: npm run typecheck and the tests that matter (npm test when unsure), in the worktree. UI changes: also check in the browser.
 - Commit on your branch (several commits are fine). Never merge, push, deploy or land: the Manager does that.
 - When done: in your worktree run
-  node "H:\My Drive\Git\tick\tools\ideas.mjs" ready --title "<one line for Dio>" --note "<what you checked; Play line>"
-  and end your last message with: READY <Q-n>
+  node /srv/dev/tick/tools/ideas.mjs ready --title "<one line for Dio>" --note "<what you checked; Play line>"
+  then tell the Manager with SendMessage (to: "<manager session name>", message: "READY <Q-n>"), and end your last message with: READY <Q-n>
 - If the Manager sends you a STOPPED line: fix it in your worktree (for a conflict: git rebase main and resolve), commit, run ready again, and end with READY <Q-n>.
-- Blocked on a choice only Dio can make: ask the Manager one short question and stop.
+- Blocked on a choice only Dio can make: ask the Manager one short question (SendMessage to "<manager session name>") and stop.
 ```
 
 ## When a builder reports READY Q-n
+A builder sends `READY Q-n` with SendMessage. When Dio talks to you, also glance at `node tools/ideas.mjs list`: an item in state `ready` whose message you missed counts too.
 1. `node tools/ideas.mjs show Q-n` (state must be `ready`), then `overlap`.
 2. Land it in the background: `node tools/ideas.mjs land Q-n`.
-3. Exit 0 (`LANDED`): tell Dio in two or three numbered lines what is now live (the Stop-hook puts it on the own Tick and app.ticktodo.nl at the end of your turn) and the Play line from the builder's note. When the builder has stopped: `tidy`.
-4. Exit 1 (`STOPPED: …`): send that one line to the builder (`SendMessage` to its session id) and wait for READY again. Don't fix it yourself. Tell Dio only if it needs a decision.
+3. Exit 0 (`LANDED`): tell Dio in two or three numbered lines what is now live (the Stop-hook puts it on the own Tick and app.ticktodo.nl at the end of your turn) and the Play line from the builder's note. Then stop the builder (`tmux kill-session -t bouw-<name>`), remove `/srv/dev/wt/<name>.opdracht.md` and run `tidy`.
+4. Exit 1 (`STOPPED: …`): send that one line to the builder (`SendMessage` to its session name, `Q-n: <title>`) and wait for READY again. Don't fix it yourself. Tell Dio only if it needs a decision.
 5. A STOPPED full run names the landings since the last good one: give that list to a builder (or a new item) to find which one broke it.
 
 ## Parked and dropped
@@ -70,6 +71,6 @@ Rules:
 - Dio says "laat maar": `set Q-n state=dropped`, stop its builder, then `tidy`.
 
 ## Handing over (about 150k tokens)
-1. Make sure no landing runs (`tick-land.lock` gone), then write a short note in the shared notes folder: open items with their builder session ids, and anything Dio is waiting for.
-2. Start a fresh session: `start_session` (initiation `user_asked`, context `fresh`, `use_worktree: false`) with the brief "Use the skill manager. Take over from the previous Manager; read <note path>."
-3. Tell Dio in one line that the new Manager has taken over, with a link to it; stop answering here.
+1. Make sure no landing runs (`tick-land.lock` gone), then write a short note in `/srv/dev/wt/manager-overdracht.md`: open items with their builder session ids, and anything Dio is waiting for.
+2. Start a fresh session in tmux: `tmux new-session -d -s manager-2 -c /srv/dev/tick "bash -lc \"CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR claude --remote-control 'Tick manager' 'Use the skill manager. Take over from the previous Manager; read <note path>.'; exec bash\""`.
+3. Tell Dio in one line that "Tick manager" in the Claude app has taken over; stop answering here.
