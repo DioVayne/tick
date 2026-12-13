@@ -86,6 +86,9 @@ A task can have one level of subtasks. A subtask follows its parent: same list, 
 - **Pin** a task to keep it at the top of its list. Only top-level tasks can be pinned.
 - **Swipe** (phone): to the left deletes the task, to the right puts it in another list. *Undo* shows for a few seconds.
 
+## Duplicating a task
+**Duplicate**, at the bottom of a task (next to Delete), makes a copy at the top of the same list and opens it. The copy is always open, also when you duplicate a completed task, and gets the same title, notes, reminder, repeat, place and subtasks (all subtasks, as open ones). A reminder that has already passed is left off, unless the task repeats. Attachments, sharing, Home Assistant triggers and combined conditions ("and") are not copied. Subtasks themselves have no Duplicate button. Duplicating works offline too.
+
 ## Search
 The magnifying glass (or **/** on a keyboard) searches titles and notes, completed tasks included. Escape clears the search. A matching subtask shows its parent.
 

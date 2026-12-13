@@ -701,13 +701,18 @@ const newTask = (fields) => ({
  * @param {{ description?: string, repeat?: string | null, location?: object | null }} [extra] wat de invoerkaart nog meer meegeeft
  */
 export function addTask(title, remind_at, list, extra = {}) {
+  return createTop(title, remind_at, list, extra).id;
+}
+
+/** Als addTask, maar geeft ook de belofte die resolvet zodra de taak in de outbox staat. */
+function createTop(title, remind_at, list, extra) {
   const tops = state.open.filter((t) => !t.done);
   const position = tops.length ? Math.min(...tops.map((t) => t.position)) - STEP : 0;
   const more = Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== null && v !== ''));
   const { repeat, ...fields } = more;
   const task = newTask({ title, remind_at, list, parent_id: null, position, ...fields });
-  mutate({ type: 'create', task, body: { id: task.id, title, remind_at, list, ...more } });
-  return task.id;
+  const queued = mutate({ type: 'create', task, body: { id: task.id, title, remind_at, list, ...more } });
+  return { id: task.id, queued };
 }
 
 /** Nieuwe subtaak onderaan, in de lijst van de parent. Werkt ook als de parent zelf nog offline is aangemaakt. */
@@ -716,6 +721,29 @@ export function addSubtask(parent, title) {
   const position = sibs.length ? Math.max(...sibs.map((t) => t.position)) + STEP : 0;
   const task = newTask({ title, list: parent.list, parent_id: parent.id, position });
   return mutate({ type: 'create', task, body: { id: task.id, title, parent_id: parent.id } });
+}
+
+/**
+ * Kopie van een hoofdtaak, bovenaan in dezelfde lijst en altijd open: titel, omschrijving, reminder, ritme, plek en
+ * de subtaken (in dezelfde volgorde). Niet mee: bijlagen, delen, Home Assistant-triggers en "én"-voorwaarden.
+ * Een reminder die al voorbij is gaat alleen mee met een ritme (de server rekent dan de volgende uit). Geeft het nieuwe id.
+ */
+export async function duplicateTask(task) {
+  const future = !!task.remind_at && new Date(task.remind_at).getTime() > Date.now();
+  const remind = task.repeat || future ? task.remind_at : null;
+  // Alle subtaken (ook afgevinkte), als open subtaak: een afgeronde taak kopiëren is "nog een keer doen".
+  const seen = new Set();
+  const kids = [...state.open, ...state.done, ...state.sharedDone]
+    .filter((k) => k.parent_id === task.id && !seen.has(k.id) && seen.add(k.id))
+    .sort((a, b) => a.position - b.position);
+  const { id, queued } = createTop(task.title, remind, task.list, {
+    description: task.description, repeat: task.repeat?.rule, location: task.location,
+  });
+  // Na elkaar: de outbox moet eerst de taak hebben en daarna de subtaken in volgorde (ook offline).
+  await queued;
+  const copy = { id, list: task.list };
+  for (const k of kids) await addSubtask(copy, k.title);
+  return id;
 }
 
 export const update = (id, body) => mutate({ type: 'update', id, body });

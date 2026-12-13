@@ -15,7 +15,7 @@ import { formatRadius, placeNames, wakeAndroidApp, watchedPlaces } from './place
 import { $, checkOff, el, fmt, fromLocalInput, render, toLocalInput, toast } from './render.js';
 import { reviewPrefsOf } from './review.js';
 import { staleCount } from './sidebar.js';
-import { addSubtask, claimedByOther, findDone, remove, sharedOf, snooze, state, sync, toggleDone, update, updateQueued, watchTask } from './store.js';
+import { addSubtask, claimedByOther, duplicateTask, findDone, remove, sharedOf, snooze, state, sync, toggleDone, update, updateQueued, watchTask } from './store.js';
 import { openReportDialog, reportableTask } from './report.js';
 import { fillShareBox, openShareDialog, shareNames } from './share.js';
 import { duringNote, openMenu, openWhenMenu, step } from './steps.js';
@@ -543,6 +543,19 @@ function build(t, readOnly) {
     },
   }, tr('detail.delete'));
 
+  // Dupliceren: alleen een hoofdtaak; de kopie gaat meteen open.
+  const dup = t.parent_id ? null : el('button', {
+    class: 'ghost', type: 'button',
+    onclick: async () => {
+      flushPending(); // net getypte titel of omschrijving gaat mee
+      const task = current(id);
+      if (!task) return;
+      const copy = await duplicateTask(task);
+      toast(tr('detail.duplicated'));
+      selectTask(copy);
+    },
+  }, tr('detail.duplicate'));
+
   // Melden (openbare Tick): een taak van een ander; zichtbaar gemaakt in fill().
   const report = el('button', {
     class: 'ghost', type: 'button', hidden: true,
@@ -572,7 +585,7 @@ function build(t, readOnly) {
     noteSect,
     subs,
     filesBox,
-    el('div', { class: 'dfoot' }, status, el('div', { class: 'actions' }, report, reopen, del)),
+    el('div', { class: 'dfoot' }, status, el('div', { class: 'actions' }, report, reopen, dup, del)),
   ].filter(Boolean));
   view = {
     id, readOnly, rail, railKey: '', lastKind: null, reopen, report, filesBox, shareBox, copiesBox, noteSect, pin, title, titleSize,
