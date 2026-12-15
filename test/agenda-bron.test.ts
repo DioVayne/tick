@@ -26,6 +26,11 @@ describe('feedSources', () => {
     ]);
   });
 
+  it('Q-56: een zelf gekozen kleur gaat voor de automatische; een ongeldige telt niet', () => {
+    const m = feedSources([{ id: 'a', name: 'Werk', color: 5 }, { id: 'b', name: '', color: null }, { id: 'c', name: 'Sam', color: 99 }]);
+    expect([...m.values()].map((s) => s.n)).toEqual([5, 1, 2]);
+  });
+
   it('na de laatste kleur beginnen de kleuren opnieuw', () => {
     const feeds = Array.from({ length: SOURCE_COLORS + 2 }, (_, i) => ({ id: `f${i}`, name: `Agenda ${i}` }));
     const m = feedSources(feeds);

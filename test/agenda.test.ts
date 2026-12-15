@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 const add = (cookie: string, body: unknown) => callAs(cookie, '/api/calendar/feeds', { method: 'POST', json: body });
-type Feed = { id: string; name: string; host: string; status: string | null; error: string | null; events: number; fetched_at: string | null };
+type Feed = { id: string; name: string; host: string; status: string | null; error: string | null; events: number; fetched_at: string | null; color?: number | null };
 type Events = { feeds: { id: string; name: string }[]; events: { feed: string; title: string; start: string; end: string; allDay: boolean }[] };
 
 describe('agenda koppelen', () => {
@@ -50,7 +50,7 @@ describe('agenda koppelen', () => {
     const row = await env.DB.prepare('SELECT * FROM calendar_feeds WHERE id = ?').bind(feed.id).first();
     expect(JSON.stringify(row)).not.toContain('geheim-token');
     const ev = await json<Events>(await callAs(u.cookie, '/api/calendar/events'));
-    expect(ev.feeds).toEqual([{ id: feed.id, name: 'Werk' }]);
+    expect(ev.feeds).toEqual([{ id: feed.id, name: 'Werk', color: null }]);
     expect(ev.events).toEqual([expect.objectContaining({ feed: feed.id, title: 'Overleg', allDay: false })]);
     // Alleen titel en tijden staan in D1.
     const stored = await env.DB.prepare('SELECT * FROM calendar_events WHERE feed_id = ?').bind(feed.id).all();
@@ -115,6 +115,20 @@ describe('agenda koppelen', () => {
     expect((await callAs(u.cookie, `/api/calendar/feeds/${feed.id}`, { method: 'DELETE' })).status).toBe(200);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM calendar_events WHERE feed_id = ?').bind(feed.id).first('n')).toBe(0);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM calendar_feeds WHERE id = ?').bind(feed.id).first('n')).toBe(0);
+  });
+
+  it('Q-56: zelf een kleur kiezen, terug naar automatisch; alleen 0..7 en alleen voor je eigen agenda', async () => {
+    const u = await createUser();
+    const other = await createUser();
+    const feed = await json<Feed>(await add(u.cookie, { url: SECRET }));
+    expect(feed).toMatchObject({ color: null });
+    const patch = (cookie: string, body: unknown) => callAs(cookie, `/api/calendar/feeds/${feed.id}`, { method: 'PATCH', json: body });
+    expect(await json(await patch(u.cookie, { color: 3 }))).toMatchObject({ id: feed.id, color: 3 });
+    expect((await json<Events>(await callAs(u.cookie, '/api/calendar/events'))).feeds).toEqual([{ id: feed.id, name: '', color: 3 }]);
+    expect((await json<Feed[]>(await callAs(u.cookie, '/api/calendar/feeds')))[0]).toMatchObject({ color: 3 });
+    for (const bad of [8, -1, 1.5, '2', undefined]) expect((await patch(u.cookie, { color: bad })).status).toBe(400);
+    expect((await patch(other.cookie, { color: 1 })).status).toBe(404);
+    expect(await json(await patch(u.cookie, { color: null }))).toMatchObject({ color: null });
   });
 
   it('account verwijderen wist alles van de agenda', async () => {

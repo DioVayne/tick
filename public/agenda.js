@@ -44,7 +44,7 @@ export const onAgenda = (fn) => { S.listeners.add(fn); };
 
 /**
  * `free`: de agenda zegt zelf "vrij"; `freeTitles`: de titels die je in Tick op "telt niet als bezet" zette.
- * @param {{ feeds: { id: string, name: string }[], events: { feed: string, title: string, start: string, end: string, allDay: boolean, free?: boolean }[], freeTitles?: string[] }} r
+ * @param {{ feeds: { id: string, name: string, color?: number | null }[], events: { feed: string, title: string, start: string, end: string, allDay: boolean, free?: boolean }[], freeTitles?: string[] }} r
  */
 function take(r) {
   S.sources = feedSources(r.feeds);

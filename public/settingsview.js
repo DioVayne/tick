@@ -25,7 +25,7 @@ import { timeButton } from './timepicker.js';
 import { badgeOff, setBadgeOff } from './badge.js';
 import { setDriveMode } from './driveview.js';
 import { reloadBusy } from './agenda.js';
-import { feedSources } from './agendagrid.js';
+import { feedSources, SOURCE_COLORS } from './agendagrid.js';
 import { summarize } from './accounts.js';
 import { accountsPage } from './accountsview.js';
 import { newsBlock } from './whatsnew.js';
@@ -486,11 +486,40 @@ async function removeFeed(f) {
   paintCalendar();
 }
 
-/** De naam van een agenda, met zijn kleur als er meer dan één is (Q-53). */
+/** Q-56: van welke agenda de kleurkeuze openstaat (één tegelijk). */
+let colorOpen = '';
+
+/** De naam van een agenda, met zijn kleur als er meer dan één is (Q-53); het blokje is een knop om de kleur te kiezen (Q-56). */
 function feedLabel(f, srcs) {
   const src = srcs.get(f.id);
   const name = f.name || f.host;
-  return src ? el('span', { class: `src-key src-${src.n}` }, el('i', { class: 'src-sw', 'aria-hidden': 'true' }), name) : name;
+  if (!src) return name;
+  return el('span', { class: `src-key src-${src.n}` },
+    el('button', {
+      type: 'button', class: 'src-sw src-swbtn', 'aria-expanded': String(colorOpen === f.id), 'aria-controls': `src-pick-${f.id}`,
+      'aria-label': t('set.cal_color', { name }), title: t('set.cal_color', { name }),
+      onclick: () => { colorOpen = colorOpen === f.id ? '' : f.id; paintCalendar(); },
+    }), name);
+}
+
+/** Q-56: de vaste kleuren om uit te kiezen, plus Automatisch (terug naar de kleur op volgorde van koppelen). */
+function colorPicker(f, src) {
+  const choose = async (color) => {
+    try {
+      await request('PATCH', `/api/calendar/feeds/${encodeURIComponent(f.id)}`, { color });
+      colorOpen = '';
+      reloadBusy();
+    } catch (e) { toast(offlineText(e)); }
+    paintCalendar();
+  };
+  const picked = typeof f.color === 'number' ? f.color : null;
+  return el('div', { class: 'src-pick', id: `src-pick-${f.id}`, role: 'group', 'aria-label': t('set.cal_color', { name: f.name || f.host }) },
+    ...Array.from({ length: SOURCE_COLORS }, (_, n) => el('button', {
+      type: 'button', class: `src-opt src-${n}`, 'aria-pressed': String(picked === n), 'aria-label': t(`set.cal_color_${n}`), title: t(`set.cal_color_${n}`),
+      onclick: () => choose(n),
+    })),
+    el('button', { type: 'button', class: 'set-btn ghost src-auto', 'aria-pressed': String(picked === null), onclick: () => choose(null) },
+      el('i', { class: `src-sw src-${src.auto}`, 'aria-hidden': 'true' }), t('set.cal_color_auto')));
 }
 
 async function paintCalendar() {
@@ -528,11 +557,15 @@ async function paintCalendar() {
     }
   }, { kind: 'primary' });
   // Q-53: met twee of meer agenda's het kleurblokje dat die agenda in de kalender en de agenda van vandaag heeft.
+  // Q-56: tik op het blokje om de kleur zelf te kiezen; `auto` is de kleur die hij zonder keuze krijgt.
   const srcs = feedSources(feeds);
+  const autos = feedSources(feeds.map((f) => ({ id: f.id })));
+  if (!srcs.has(colorOpen)) colorOpen = '';
   paint('calendar',
     note(t('set.cal_intro')),
     feeds.length ? feeds.map((f) => row(feedLabel(f, srcs), btn(t('set.cal_remove'), () => removeFeed(f), { kind: 'danger' }),
-      [f.name ? f.host : null, feedStatus(f)].filter(Boolean).join(' · '))) : note(t('set.cal_none')),
+      [f.name ? f.host : null, feedStatus(f)].filter(Boolean).join(' · '),
+      colorOpen === f.id ? colorPicker(f, { auto: autos.get(f.id)?.n ?? 0 }) : null)) : note(t('set.cal_none')),
     el('div', { class: 'set-cal-form' }, url, name, add),
     note(t('set.cal_secret_note')),
     calHelp(!feeds.length));

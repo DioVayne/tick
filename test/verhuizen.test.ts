@@ -100,7 +100,11 @@ describe('verhuizen', () => {
     expect((await callAs(a.cookie, '/api/settings', { method: 'PATCH', json: { weekStart: 'sun', reminderTime: '07:30', reviewNewDays: 21 } })).status).toBe(200);
     const huisId = (await json<{ name: string; id: string }[]>(await callAs(a.cookie, '/api/lists'))).find((l) => l.name === 'Huis')!.id;
     await env.DB.prepare('INSERT INTO review_skip_lists (user_id, list_id) VALUES (?, ?)').bind(a.id, huisId).run();
-    expect((await post(a, '/api/calendar/feeds', { url: CAL, name: 'Werk' })).status).toBe(201);
+    const cal = await post(a, '/api/calendar/feeds', { url: CAL, name: 'Werk' });
+    expect(cal.status).toBe(201);
+    // Q-56: de zelf gekozen kleur gaat mee.
+    const calId = (await json<{ id: string }>(cal)).id;
+    expect((await callAs(a.cookie, `/api/calendar/feeds/${calId}`, { method: 'PATCH', json: { color: 4 } })).status).toBe(200);
     const bytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4, 5]);
     expect((await uploadAs(a, parent.id, bytes)).status).toBe(201);
     expect((await callAs(a.cookie, '/api/background', { method: 'PUT', body: new Uint8Array([255, 216, 255, 1]), headers: { 'content-type': 'image/jpeg' } })).status).toBe(200);
@@ -142,7 +146,7 @@ describe('verhuizen', () => {
     expect(await json(await callAs(b.cookie, '/api/settings'))).toMatchObject({ weekStart: 'sun', reminderTime: '07:30', reviewNewDays: 21 });
     // Agenda: opnieuw versleuteld, het adres staat nergens leesbaar.
     const feeds = await json<{ name: string; host: string }[]>(await callAs(b.cookie, '/api/calendar/feeds'));
-    expect(feeds).toEqual([expect.objectContaining({ name: 'Werk', host: 'calendar.example.test' })]);
+    expect(feeds).toEqual([expect.objectContaining({ name: 'Werk', host: 'calendar.example.test', color: 4 })]);
     const feedRow = await env.DB.prepare('SELECT url_enc FROM calendar_feeds WHERE user_id = ?').bind(b.id).first<{ url_enc: string }>();
     expect(feedRow!.url_enc).not.toContain('geheim');
     // Bijlage: dezelfde bytes, in een eigen R2-object.

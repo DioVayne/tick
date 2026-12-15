@@ -32,12 +32,21 @@ type FeedRow = {
   fetched_at: string | null; status: string | null; error: string | null; events: number;
   /** De laatste goede ophaalronde (migratie 0030); null = nog nooit. */
   ok_at?: string | null;
+  /** Zelf gekozen kleur (migratie 0041, Q-56): 0..FEED_COLORS-1, of null = automatisch. */
+  color?: number | null;
 };
 
 /** Wat de app van een feed ziet: nooit de URL. */
 const view = (f: FeedRow) => ({
   id: f.id, name: f.name, host: f.host, created_at: f.created_at, fetched_at: f.fetched_at, status: f.status, error: f.error, events: f.events,
+  color: f.color ?? null,
 });
+
+/** Zoveel kleuren kun je kiezen voor een agenda (SOURCE_COLORS in public/agendagrid.js). */
+export const FEED_COLORS = 8;
+/** Een geldige kleur voor een agenda, null (automatisch) of undefined (ongeldig). */
+export const feedColor = (v: unknown): number | null | undefined =>
+  v === null ? null : Number.isInteger(v) && (v as number) >= 0 && (v as number) < FEED_COLORS ? (v as number) : undefined;
 
 // ---------- versleuteling ----------
 
@@ -202,7 +211,7 @@ async function eventsOf(db: D1Database, userId: string, feeds: FeedRow[], now = 
     freeTitles(db, userId),
   ]);
   return {
-    feeds: feeds.map((f) => ({ id: f.id, name: f.name })),
+    feeds: feeds.map((f) => ({ id: f.id, name: f.name, color: f.color ?? null })),
     events: results.map((r) => ({ feed: r.feed_id, title: r.title, start: r.start_at, end: r.end_at, allDay: !!r.all_day, free: !!r.free })),
     freeTitles: [...marked],
   };
@@ -274,6 +283,19 @@ calendarApi.delete('/feeds/:id', async (c) => {
   ]);
   if (!del.meta.changes) throw new HttpError(404, 'err.not_found');
   return c.json({ ok: true });
+});
+
+/** Q-56: de kleur van een agenda zelf kiezen (`color`: 0..7), of terug naar automatisch (`color: null`). */
+calendarApi.patch('/feeds/:id', async (c) => {
+  const body = await c.req.json<{ color?: unknown }>().catch(() => null);
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'err.invalid_json');
+  const color = feedColor(body.color);
+  if (color === undefined) throw new HttpError(400, 'err.invalid_json');
+  const user = c.get('user');
+  const row = await c.env.DB.prepare('UPDATE calendar_feeds SET color = ? WHERE id = ? AND user_id = ? RETURNING *')
+    .bind(color, c.req.param('id'), user.id).first<FeedRow>();
+  if (!row) throw new HttpError(404, 'err.not_found');
+  return c.json(view(row));
 });
 
 /** Bij het openen van de app: feeds die langer dan 15 minuten niet opgehaald zijn eerst verversen. */

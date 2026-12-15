@@ -971,6 +971,17 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
 .src-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 0; color: var(--muted); font-size: .75rem; }
 .src-key { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .src-sw { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--src); }
+/* Q-56: in Instellingen › Agenda's is het blokje een knop (groot genoeg om op te tikken) met de vaste kleuren eronder. */
+.src-swbtn { box-sizing: border-box; width: 30px; height: 30px; min-width: 0; min-height: 0; margin: -6px 2px -6px -6px; padding: 6px;
+  border: 0; border-radius: 9px; background: var(--src); background-clip: content-box; cursor: pointer; }
+.src-swbtn:hover, .src-swbtn[aria-expanded="true"] { padding: 4px; box-shadow: inset 0 0 0 2px var(--src); background-clip: content-box; }
+.src-pick { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0 2px; }
+.src-opt { width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--src); cursor: pointer; }
+.src-opt[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
+.src-auto { display: inline-flex; align-items: center; gap: 6px; }
+.src-auto .src-sw { box-shadow: 0 0 0 1.5px var(--card); }
+.src-auto[aria-pressed="true"] { border-color: var(--text); font-weight: 600; }
+.src-swbtn:focus-visible, .src-opt:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .cal-busy.src { border-left: 3px solid var(--src); padding-left: 6px; }
 .cal-chip.cal-busy.src { border-left: 3px solid var(--src); }
 .cal-src { margin-left: 8px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--src) 14%, var(--card)); color: var(--text); font-size: .75rem; font-style: normal; }

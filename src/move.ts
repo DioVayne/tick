@@ -11,7 +11,7 @@ import { overlay, visibleTasks } from './access';
 import { mergeTasks, ownersOf, PLACE_COLUMNS, TASK_COLUMNS, insertBatched } from './data';
 import { cleanMime, cleanName, maxAccount, maxUpload, usedBytes } from './attachments';
 import { backgroundKey } from './background';
-import { calendarOn, cleanUrl, hashUrl, MAX_FEED_NAME, MAX_FEEDS, openUrl, sealUrl } from './calendar';
+import { calendarOn, cleanUrl, feedColor, hashUrl, MAX_FEED_NAME, MAX_FEEDS, openUrl, sealUrl } from './calendar';
 import { userSettingStmt, validTime, validZone } from './prefs';
 import { validWebhook } from './settings-api';
 import { getUser } from './users';
@@ -43,7 +43,7 @@ type FileRef = { id: string; task_id: string; name: string; mime: string; size: 
 export type Bundle = {
   app: 'tick'; kind: 'move'; version: 1; exported_at: string; source: string; account: { name: string };
   tasks: Row[]; places: Row[]; lists: string[]; review_skip: string[]; settings: Record<string, string>;
-  calendars: { name: string; url: string }[]; attachments: FileRef[]; background: boolean;
+  calendars: { name: string; url: string; color?: number | null }[]; attachments: FileRef[]; background: boolean;
 };
 
 const isObj = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -120,10 +120,10 @@ export async function buildBundle(env: Env, userId: string, source: string): Pro
   ]);
   const calendars: Bundle['calendars'] = [];
   if (calendarOn(env)) {
-    const { results } = await db.prepare('SELECT id, name, url_enc FROM calendar_feeds WHERE user_id = ? ORDER BY created_at')
-      .bind(userId).all<{ id: string; name: string; url_enc: string }>();
+    const { results } = await db.prepare('SELECT id, name, url_enc, color FROM calendar_feeds WHERE user_id = ? ORDER BY created_at, id')
+      .bind(userId).all<{ id: string; name: string; url_enc: string; color: number | null }>();
     for (const f of results) {
-      try { calendars.push({ name: f.name, url: await openUrl(env, f.id, f.url_enc) }); } catch { /* sleutel gewijzigd: kan niet mee */ }
+      try { calendars.push({ name: f.name, url: await openUrl(env, f.id, f.url_enc), color: f.color ?? null }); } catch { /* sleutel gewijzigd: kan niet mee */ }
     }
   }
   let attachments: FileRef[] = [];
@@ -340,8 +340,9 @@ moveInApi.post('/import', async (c) => {
       const url = cleanUrl(f.url);
       if (!url || count >= MAX_FEEDS) continue;
       const id = crypto.randomUUID();
-      const res = await db.prepare('INSERT OR IGNORE INTO calendar_feeds (id, user_id, name, url_enc, url_hash, host, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(id, userId, f.name.trim().slice(0, MAX_FEED_NAME), await sealUrl(env, id, url.href), await hashUrl(env, userId, url.href), url.hostname, created).run();
+      const res = await db.prepare('INSERT OR IGNORE INTO calendar_feeds (id, user_id, name, url_enc, url_hash, host, created_at, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, userId, f.name.trim().slice(0, MAX_FEED_NAME), await sealUrl(env, id, url.href), await hashUrl(env, userId, url.href), url.hostname, created,
+          feedColor(f.color) ?? null).run();
       if (res.meta.changes) { calendarsAdded++; count++; }
     }
   }
