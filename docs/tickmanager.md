@@ -25,7 +25,7 @@ A number shows how many old tasks there are; at 0 there is no number.
 - **Tablet or phone on its side:** an orange lightning button at the bottom left, opposite the **+**. It hides while a task is open, on the map, while you type a new task or search, and on the Tickmanager page itself. The same item is also in the drawer (☰).
 - **Wide screen:** an orange **Tickmanager** item in the sidebar under Inbox, always there, also while a task is open. When no task is selected, the empty panel on the right shows a card with a short explanation, the number of old tasks and the button **Start tidying up**. With nothing old it says that you are all caught up. With a [linked calendar](calendar.md) the card becomes a small bar at the top of the panel, with **Calendar today** below it.
 
-Tap it to open the Tickmanager page.
+Tap it to open the Tickmanager page. The first time, the page starts with one line: you go through old tasks one by one, and you decide what happens to each. Screen readers and voice control call the button in the bar **Tidy up** too, with the number (for example *Tidy up: 3 old tasks*).
 
 ## The page
 - **N tasks have not been looked at in a while** and the button **Start tidying up**. With nothing old: *All caught up*.

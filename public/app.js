@@ -135,10 +135,10 @@ $('#btn-search').addEventListener('click', () => {
 search.addEventListener('input', () => {
   state.query = search.value;
   clearTimeout(searchTimer);
-  // Open taken filteren we direct; afgeronde zoekt de server, met een korte pauze na het typen (ook buiten Afgerond:
-  // die treffers komen onder de open taken).
+  // Open taken filteren we direct. In Afgerond zoekt de server, met een korte pauze na het typen. Buiten Afgerond vraagt
+  // render (wantDoneHits in store.js) na dezelfde pauze alleen de afgeronde treffers op, zonder hele laadronde.
   if (!state.showDone) render();
-  if (state.showDone || state.query.trim()) searchTimer = setTimeout(load, 250);
+  else searchTimer = setTimeout(load, 250);
 });
 search.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;

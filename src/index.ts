@@ -869,7 +869,12 @@ app.get('/api/tasks', async (c) => {
     return c.json(present(rows, userId, ...await extras(c.env, userId, rows)));
   }
   if (done) {
-    const rows = await visibleTasks(db, userId, `t.done = 1 AND t.deleted_at IS NULL${search.sql}`, [...search.binds, limit, offset], 'ORDER BY t.done_at DESC LIMIT ? OFFSET ?');
+    // ?list=<naam>: alleen die lijst, zoals jij hem ziet (een gedeelde taak met de lijst uit jouw deelrij), vóór de
+    // limiet; anders kunnen nieuwere treffers uit andere lijsten een oudere uit deze lijst wegdrukken.
+    const list = c.req.query('list')?.trim();
+    if (list && list.length > MAX_LIST) throw new HttpError(400, 'err.too_long', { field: 'list', max: MAX_LIST });
+    const inList = list ? { sql: ' AND COALESCE(s.list, t.list) = ?', binds: [list] } : { sql: '', binds: [] };
+    const rows = await visibleTasks(db, userId, `t.done = 1 AND t.deleted_at IS NULL${search.sql}${inList.sql}`, [...search.binds, ...inList.binds, limit, offset], 'ORDER BY t.done_at DESC LIMIT ? OFFSET ?');
     return c.json(present(rows, userId, ...await extras(c.env, userId, rows)));
   }
   // Sorteren na overlay: een deelnemer heeft zijn eigen positie in zijn deelrij.

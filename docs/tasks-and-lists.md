@@ -32,6 +32,8 @@ Without a linked calendar the column stays as it was: the Tickmanager card, or *
 ## Adding a task
 Type in the field at the top of a list (or press **N**, or tap **+** in the bar at the bottom of your phone) and press Enter. A new task goes into the list you are looking at; in *All* and *Today* it goes into the Inbox.
 
+A brand-new account with no tasks yet says *Type your first task above, for example Buy milk.* After that first task, a tip once says you can open it to set a reminder. A list you emptied yourself says *Nothing to do. 🎉*
+
 When you tap the field, a row of small colored icons shows under it (reminder, repeat, place, list, share, more). Tap one to set that first and type the title after. As soon as you type (or pick something), the field opens into a card with a short line for each thing you can add straight away:
 - **Remind me…** opens your week right away: tap a half hour and it's set. **Other date…** at the bottom opens the full date and time picker for a day further away. Days and times are those of the time zone set in [Settings](settings.md#language-and-time), even when your device is in another zone.
 - **Repeat** opens the same choices as in a task (every day, every week, and so on).
@@ -96,6 +98,8 @@ A task can have one level of subtasks. A subtask follows its parent: same list, 
 
 ## Search
 The magnifying glass (or **/** on a keyboard) searches titles and notes, completed tasks included. Escape clears the search. A matching subtask shows its parent.
+
+Open tasks are found straight away, on your device. Completed tasks come from the server a moment after you stop typing and appear under **Completed**, from the list you are in (or from all lists in *All*). While that is busy the screen says *Searching completed tasks…*; *Nothing found.* only shows once the completed tasks were searched too. Completed matches come 50 at a time: **More results** fetches the next 50. When the server does not answer, Tick says *Completed tasks could not be searched.* with **Try again**; offline it says that only open tasks were searched.
 
 ## Notes
 The notes of a task are markdown: headings, **bold**, *italics*, lists, links, quotes, code and checklists. A checklist line (`- [ ] milk`) becomes a box you can tick in the read view. Tables, images and HTML are shown as plain text.

@@ -73,13 +73,21 @@ function listRow(l, count, skipped) {
     el('label', { class: 'mgr-include-label' }, box, el('span', {}, t('mgr.include'))));
 }
 
+const INTRO_KEY = 'tick.mgr.intro';
+let introShown = false; // deze sessie al getoond: blijft staan bij het opnieuw opbouwen van de pagina
+
 function buildPage() {
   const p = prefs();
   const stale = staleShown();
   const perList = new Map();
   for (const x of staleTasks(state.open.filter((x) => !swipedAway(x)), p, new Set(), Date.now())) perList.set(x.list, (perList.get(x.list) ?? 0) + 1);
   const skipped = skippedLists();
+  // De eerste keer (Q-81): in één zin wat Opruimen doet.
+  let first = false;
+  try { first = localStorage.getItem(INTRO_KEY) !== '1'; localStorage.setItem(INTRO_KEY, '1'); } catch { /* geen opslag */ }
+  if (first) introShown = true;
   return el('div', { class: 'mgr-page' },
+    introShown ? el('p', { class: 'mgr-first' }, t('mgr.first_intro')) : null,
     el('div', { class: 'mgr-head' },
       stale.length
         ? [el('p', { class: 'mgr-count' }, plural('mgr.count', stale.length)),

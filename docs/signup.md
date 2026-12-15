@@ -1,6 +1,6 @@
 # Creating your own account
 
-Some Ticks are open to everyone, like the Tick behind the Android app in Google Play. There you make your own account. On a Tick that someone runs for their household or team, you get an invitation link instead (see [Sharing](sharing.md#accounts)).
+Some Ticks are open to everyone, like the Tick behind the Android app in Google Play. There you make your own account. On a Tick that someone runs for their household or team, you get an invitation link instead (see [Sharing](sharing.md#accounts)); its sign-in screen says *No account yet? Ask the administrator of this Tick for access.*
 
 ## Creating an account
 1. Open Tick. The welcome screen shows the Tick logo, **Sign in** and **Create account**.

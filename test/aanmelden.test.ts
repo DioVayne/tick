@@ -23,6 +23,27 @@ describe('zonder OPEN_SIGNUP', () => {
   });
 });
 
+describe('inlogpagina: zichtbare veldnamen (Q-81)', () => {
+  it('e-mail en wachtwoord hebben een gekoppeld label; besloten Tick zegt bij wie je toegang vraagt', async () => {
+    const page = await (await callWith(env, '/login', { ...html, lang: 'nl' })).text();
+    expect(page).toMatch(/<label for="email">E-mailadres<\/label><input type="email" id="email"/);
+    expect(page).toMatch(/<label for="pw">Wachtwoord<\/label><input type="password" id="pw"/);
+    expect(page).toContain('autocomplete="username"');
+    expect(page).toContain('autocomplete="current-password"');
+    expect(page).not.toContain('placeholder=');
+    expect(page).toContain(translate('nl', 'login.closed_signup'));
+    expect(page).toContain(translate('nl', 'login.empty_email_hint')); // de overgang voor een beheerder zonder adres blijft
+  });
+
+  it('openbare Tick: Account aanmaken in plaats van de besloten zin; ook de aanmeldpagina heeft labels', async () => {
+    const page = await (await callWith(openEnv, '/login', html)).text();
+    expect(page).not.toContain(translate('en', 'login.closed_signup'));
+    expect(page).toContain('<label for="email">');
+    const su = await (await callWith(openEnv, '/signup', html)).text();
+    for (const id of ['name', 'email', 'pw']) expect(su).toContain(`<label for="${id}">`);
+  });
+});
+
 describe('met OPEN_SIGNUP', () => {
   it('welkomstscherm: logo en Account aanmaken', async () => {
     const page = await (await callWith(openEnv, '/login', html)).text();

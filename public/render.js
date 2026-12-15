@@ -7,7 +7,7 @@ import { dateLocale, t, t as tr } from './i18n.js'; // tr waar t al een taak is
 import { plainText } from './markdown.js';
 import { toHash } from './route.js';
 import { listPill, renderSidebar } from './sidebar.js';
-import { UNDO_MS, claimedByOther, indexed, listNames, lists, openKids, sharedOf, state, taskById, toggleDone, update } from './store.js';
+import { UNDO_MS, claimedByOther, indexed, listNames, lists, openKids, searchDone, sharedOf, state, taskById, toggleDone, update, wantDoneHits } from './store.js';
 import { renderTrash, shareLabel, shareNames } from './trash.js';
 import { renderInvites } from './share.js';
 import { claimControl, doneBlock } from './sharedlist.js';
@@ -495,27 +495,62 @@ function renderList(root) {
     visible = visible.filter((t) => hit.has(t.id));
   }
   const ids = new Set(visible.map((t) => t.id));
-  // Zoeken buiten Afgerond: daaronder de afgeronde treffers van de server (alleen als ze bij deze zoekterm horen;
-  // offline of mislukt: geen). Wat al bij de open taken staat, zoals een net afgevinkte taak, niet nog eens.
-  const doneHits = q && !state.showDone && state.doneHits?.q === state.query.trim()
-    ? state.doneHits.tasks.filter((t) => t.done && !ids.has(t.id) && !state.justDone.has(t.id) && (!state.list || t.list === state.list))
+  // Zoeken buiten Afgerond: daaronder de afgeronde treffers van de server, alleen als ze bij deze zoekterm en lijst horen
+  // (anders vraagt wantDoneHits ze op). Wat al bij de open taken staat, zoals een net afgevinkte taak, niet nog eens.
+  const hits = q && !state.showDone ? wantDoneHits() : null;
+  const hitStatus = q && !state.showDone ? hits?.status ?? 'loading' : null;
+  const doneHits = hits
+    ? hits.tasks.filter((t) => t.done && !ids.has(t.id) && !state.justDone.has(t.id) && (!state.list || t.list === state.list))
     : [];
   const { main, tray, hidden } = state.showDone ? { main: visible, tray: [], hidden: 0 } : splitTray(visible);
   const tops = topTasks(main);
   // Een gedeelde lijst: onder de open taken het blok Afgevinkt (niet in Alle, Afgerond, zoeken of de prullenbak).
   const block = state.list && !state.showDone && !q && sharedOf(state.list) ? doneBlock(state.list) : null;
+  if (state.selected) state.tipOpenTask = false; // de tip heeft zijn werk gedaan
   if (!tops.length && !doneHits.length) {
-    const empty = q ? t('render.nothing_found')
+    // Zoeken: "Niets gevonden" alleen als ook de afgeronde taken doorzocht zijn; anders zegt searchNote wat er ontbreekt.
+    const empty = q ? (state.showDone || hitStatus === 'ok' ? t('render.nothing_found') : hitStatus === 'loading' ? t('render.searching_done') : t('render.nothing_open_found'))
       : state.showDone ? (state.offline ? t('render.done_offline') : state.doneLoading ? t('render.loading') : t('render.nothing_done'))
-      : t('render.nothing_to_do');
-    root.append(el('p', { class: 'empty' }, empty));
+      : emptyText();
+    root.append(el('p', { class: 'empty' + (!q && state.firstUse === 'beginner' && !state.list ? ' first-task' : '') }, empty));
   }
   if (tops.length) root.append(taskList(main));
+  if (tops.length && state.tipOpenTask && !q && !state.showDone) root.append(el('p', { class: 'first-tip', role: 'status' }, t('render.tip_open_task')));
   if (doneHits.length) root.append(el('h2', { class: 'list-head' }, t('ui.completed')), taskList(doneHits));
+  if (hitStatus) { const note = searchNote(hits, hitStatus, tops.length + doneHits.length > 0); if (note) root.append(note); }
   if (!state.showDone && !q) enableSorting(root); // in een gefilterde lijst zou slepen posities verkeerd berekenen
   // Na enableSorting: het bakje en het blok sorteren niet mee.
   if (tray.length || hidden) root.append(trayList(tray, hidden));
   if (block) root.append(block);
+}
+
+/**
+ * Lege lijst zonder zoeken (Q-81): een nieuw account krijgt een begintip, een leeggemaakte lijst het feestje. Nog niet
+ * geladen (of in een lijst die een beginner nog niet gebruikte): een neutrale zin.
+ */
+function emptyText() {
+  if (state.firstUse === 'beginner') return state.list ? t('render.list_empty') : t('render.first_task');
+  return state.firstUse === 'known' ? t('render.nothing_to_do') : t('render.list_empty');
+}
+
+/**
+ * Onder de zoekresultaten buiten Afgerond: wat er met de afgeronde taken is (Q-81). Bezig (alleen als er al open
+ * treffers staan; anders zegt de lege regel het), mislukt met Opnieuw proberen, offline, of Meer resultaten.
+ * @param {any} hits state.doneHits als die bij deze zoekvraag hoort @param {string} status @param {boolean} any
+ */
+function searchNote(hits, status, any) {
+  const more = hits?.page === 'more';
+  if (status === 'loading') return any ? el('p', { class: 'search-note', role: 'status' }, t(more ? 'render.loading' : 'render.searching_done')) : null;
+  if (status === 'error') {
+    return el('p', { class: 'search-note warn', role: 'alert' }, t('render.done_search_failed'), ' ',
+      el('button', { type: 'button', class: 'link-button', onclick: () => searchDone({ more }) }, t('render.retry')));
+  }
+  if (status === 'offline') return el('p', { class: 'search-note', role: 'status' }, t('render.search_offline'));
+  if (hits?.more) {
+    return el('p', { class: 'search-note' },
+      el('button', { type: 'button', class: 'link-button', onclick: () => searchDone({ more: true }) }, t('render.more_results')));
+  }
+  return null;
 }
 
 /**

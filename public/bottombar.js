@@ -218,7 +218,8 @@ export function initBottomBar() {
     const n = mgr.hidden ? 0 : staleCount();
     badge.textContent = n ? String(n) : '';
     badge.hidden = !n;
-    mgr.setAttribute('aria-label', n ? t(n === 1 ? 'mgr.open_count_one' : 'mgr.open_count', { n }) : t('mgr.open'));
+    // De naam begint met wat er staat (Opruimen), met het aantal erbij: zo vinden spraakbediening en schermlezer dezelfde knop.
+    mgr.setAttribute('aria-label', n ? t(n === 1 ? 'bb.manager_count_one' : 'bb.manager_count', { n }) : t('bb.manager'));
     // Het uitschuifmenu houdt de focus bij zich (zie openDrawer in sidebar.js); de balk doet dan ook niet mee.
     nav.inert = body().contains('drawer-open');
   };

@@ -17,11 +17,17 @@ const undoRepeat = new Map();
 export const state = {
   open: [], done: [], showDone: false, doneLoading: false, list: null, selected: null, justDone: new Map(), query: '',
   // Afgeronde treffers bij zoeken buiten Afgerond (de server zoekt): { q, tasks } voor de zoekterm q, of null.
-  doneHits: /** @type {{ q: string, tasks: any[] } | null} */ (null),
+  // Zoeken buiten Afgerond: de afgeronde treffers van de server voor zoekterm `q` in lijst `list` ('' = alle lijsten).
+  // status: 'loading' (nog geen antwoord), 'ok', 'error' (server faalde) of 'offline'; `more`: er is nog een pagina;
+  // `page`: 'more' als de laatste (mislukte) poging de volgende pagina was. Zie searchDone.
+  doneHits: /** @type {{ q: string, list: string, status: 'loading' | 'ok' | 'error' | 'offline', tasks: any[], more: boolean, page?: 'first' | 'more' } | null} */ (null),
   // Prullenbak: alleen online opgehaald (null = nog niet geladen of offline).
   showTrash: false, trash: /** @type {any[] | null} */ (null),
   // Het scherm Vandaag (Q-41, today.js): de taken voor vandaag uit alle lijsten. `list` blijft staan: terug gaat daarheen.
   showToday: false,
+  // Eerste gebruik (Q-81): 'unknown' tot een geslaagde laadronde, dan 'beginner' (nog nooit een taak) of 'known'.
+  // tipOpenTask: na de allereerste taak één keer de tip dat je hem kunt openen.
+  firstUse: /** @type {'unknown' | 'checking' | 'beginner' | 'known'} */ ('unknown'), tipOpenTask: false,
   // Openstaande uitnodigingen om een taak te delen (alleen online opgehaald).
   invites: /** @type {any[]} */ ([]),
   // Afgevinkte hoofdtaken in je gedeelde lijsten (van iedereen, met jouw lijstnaam), nieuwste eerst; ook offline uit de cache.
@@ -544,15 +550,13 @@ async function loadOnce(parts) {
   if (!parts.tasks) parts = joinParts(parts, { tasks: true, lists: true, sharedDone: true, invites: false });
   try {
     // Alles tegelijk: elk verzoek is een ronde over het netwerk. Afgeronde taken laden we maar tot 200, dus daarin zoekt de server.
+    // Zoeken buiten Afgerond vraagt zijn afgeronde treffers apart (searchDone), niet in deze ronde.
     const q = state.query.trim();
-    // Zoeken buiten Afgerond: de afgeronde treffers komen onder de open taken. Mislukt dat, dan alleen de open treffers.
-    const hitQ = !state.showDone && q ? q : '';
-    const [open, done, serverLists, invites, hits, sharedDone, listInvites] = await Promise.all([
+    const [open, done, serverLists, invites, sharedDone, listInvites] = await Promise.all([
       request('GET', '/api/tasks'),
       state.showDone ? request('GET', '/api/tasks?done=1&limit=200' + (q ? '&q=' + encodeURIComponent(q) : '')) : null,
       parts.lists ? soft(request('GET', '/api/lists')) : null,
       parts.invites ? soft(request('GET', '/api/shares/incoming')) : null,
-      hitQ ? soft(request('GET', '/api/tasks?done=1&limit=50&q=' + encodeURIComponent(hitQ))) : null,
       parts.sharedDone ? soft(request('GET', '/api/tasks?shared_done=1')) : null,
       parts.invites ? soft(request('GET', '/api/shared-lists/incoming')) : null,
     ]);
@@ -570,8 +574,8 @@ async function loadOnce(parts) {
     if (invites) state.invites = invites;
     if (sharedDone) state.sharedDone = sharedDone;
     if (listInvites) state.listInvites = listInvites;
-    // Alleen als de zoekterm intussen niet veranderd is: een trage ronde zet geen oude treffers over nieuwere heen.
-    if (hitQ && state.query.trim() === hitQ) state.doneHits = { q: hitQ, tasks: hits ? hits.map(keepDone) : [] };
+    // Een zoekopdracht die openstaat: de afgeronde treffers ook verversen (elders afgevinkt of heropend).
+    if (state.doneHits && state.query.trim() && !state.showDone) searchDone();
     state.offline = false;
     state.pending = queued.length;
     if (owned) {
@@ -580,12 +584,71 @@ async function loadOnce(parts) {
       if (sharedDone) db.kvSet('sharedDone', sharedDone).catch(() => {});
     }
     queued.forEach(applyLocal); // wat de server nog niet heeft, bijvoorbeeld na een serverfout
+    checkFirstUse();
   } catch (e) {
     if (e instanceof Offline) {
       state.offline = true;
-      state.doneHits = null; // zoeken toont offline alleen de open treffers
     } else report(tr('store.load_failed', { reason: e.message }));
     if (state.showDone) state.doneLoading = false;
+  }
+  changed();
+}
+
+export const HIT_PAGE = 50;
+let hitSeq = 0; // alleen het antwoord op de laatste zoekvraag telt
+let hitTimer = /** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined);
+let hitKey = ''; // de zoekterm en lijst waarvoor al een zoekvraag gepland of gesteld is
+
+/**
+ * Voor render: de afgeronde treffers horen bij de huidige zoekterm en lijst. Zo niet, dan na een korte pauze (typen)
+ * er gericht om vragen. Geeft de treffers terug als die erbij horen, anders null (dan wachten we nog).
+ * @param {number} [delay]
+ */
+export function wantDoneHits(delay = 250) {
+  const key = state.query.trim() && !state.showDone ? `${state.list ?? ''}\n${state.query.trim()}` : '';
+  const dh = state.doneHits;
+  const fits = dh && key && dh.q === state.query.trim() && dh.list === (state.list ?? '') ? dh : null;
+  if (key && key !== hitKey) {
+    hitKey = key;
+    clearTimeout(hitTimer);
+    hitSeq++; // een antwoord op een oudere vraag telt niet meer
+    hitTimer = setTimeout(() => searchDone(), delay);
+  }
+  if (!key) { hitKey = ''; clearTimeout(hitTimer); }
+  return fits;
+}
+
+/**
+ * Afgeronde taken doorzoeken voor de zoekbalk buiten Afgerond: alleen dit ene verzoek, niet een hele laadronde. De
+ * gekozen lijst gaat mee naar de server, zodat die vóór de limiet filtert. Een antwoord op een oudere vraag (andere
+ * zoekterm of lijst) telt niet. Mislukt het, dan blijven de treffers die er al waren staan, met status 'error' of
+ * 'offline'; de lijst zegt dan dat de afgeronde taken niet (helemaal) doorzocht zijn.
+ * @param {{ more?: boolean }} [opts] more: de volgende pagina erbij (Meer resultaten)
+ */
+export async function searchDone({ more = false } = {}) {
+  const q = state.query.trim();
+  const list = state.list ?? '';
+  if (!q || state.showDone) { state.doneHits = null; return; }
+  hitKey = `${list}\n${q}`;
+  clearTimeout(hitTimer);
+  const cur = state.doneHits?.q === q && state.doneHits.list === list ? state.doneHits : null;
+  if (more && !cur) return;
+  const seq = ++hitSeq;
+  const offset = more && cur ? cur.tasks.length : 0;
+  // Verversen van dezelfde zoekvraag houdt de treffers in beeld; een nieuwe vraag begint leeg en "bezig".
+  if (more) state.doneHits = { ...cur, status: 'loading', page: 'more' };
+  else if (!cur || cur.status !== 'ok') state.doneHits = { q, list, status: 'loading', tasks: cur?.tasks ?? [], more: cur?.more ?? false, page: 'first' };
+  changed();
+  try {
+    const page = await request('GET', `/api/tasks?done=1&limit=${HIT_PAGE}&offset=${offset}&q=${encodeURIComponent(q)}`
+      + (list ? '&list=' + encodeURIComponent(list) : ''));
+    if (seq !== hitSeq) return;
+    const tasks = page.map(keepDone);
+    state.doneHits = { q, list, status: 'ok', tasks: more && cur ? [...cur.tasks, ...tasks.filter((t) => !cur.tasks.includes(t))] : tasks, more: page.length === HIT_PAGE };
+  } catch (e) {
+    if (seq !== hitSeq) return;
+    const prev = state.doneHits ?? { q, list, tasks: [], more: false };
+    state.doneHits = { ...prev, status: e instanceof Offline ? 'offline' : 'error', page: more ? 'more' : 'first' };
   }
   changed();
 }
@@ -674,6 +737,7 @@ export async function ensureOwner(userId) {
  */
 export async function init(userId, userName) {
   me = { id: userId, name: userName ?? null };
+  state.firstUse = stored(hadKey()) ? 'known' : 'unknown';
   ownerError = null;
   ownerReady = ensureOwner(userId).then(() => true, (e) => { ownerError = e instanceof Error ? e : new Error(String(e)); return false; });
   // Fail-closed: zonder geslaagde controle geen lokale kopie en geen outbox, alleen wat de server geeft.
@@ -691,6 +755,33 @@ export async function init(userId, userName) {
   return load();
 }
 
+// ---------- eerste gebruik (Q-81) ----------
+// Een leeg account krijgt een begintip in plaats van "Niets te doen 🎉" (dat past bij een leeggemaakte lijst). Pas na
+// een geslaagde laadronde; zonder open taken vragen we één keer of er afgeronde zijn. Eenmaal een taak gezien: per
+// gebruiker onthouden in localStorage, zodat het daarna geen vraag meer kost.
+const hadKey = () => `tick.hadTask.${me.id ?? ''}`;
+const TIP_KEY = 'tick.tipOpenTask';
+const stored = (key) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+const store1 = (key) => { try { localStorage.setItem(key, '1'); } catch { /* geen opslag */ } };
+
+function markHadTask() {
+  state.firstUse = 'known';
+  store1(hadKey());
+}
+
+/** Na een geslaagde laadronde: is dit een account zonder ooit een taak? */
+function checkFirstUse() {
+  if (state.firstUse === 'known' || state.firstUse === 'checking') return;
+  if (stored(hadKey()) || state.open.length || state.sharedDone.length || state.done.length) { markHadTask(); return; }
+  if (state.firstUse === 'beginner') return;
+  state.firstUse = 'checking';
+  request('GET', '/api/tasks?done=1&limit=1').then((done) => {
+    if (done.length || state.open.length) markHadTask();
+    else state.firstUse = 'beginner';
+    changed();
+  }, () => { state.firstUse = 'unknown'; }); // volgende ronde opnieuw
+}
+
 // ---------- acties ----------
 const newTask = (fields) => ({
   id: crypto.randomUUID(), description: '', remind_at: null, notified: false, location: null, location_notified: false, pinned: false, done: false, done_at: null, source: 'app', ...fields,
@@ -701,6 +792,9 @@ const newTask = (fields) => ({
  * @param {{ description?: string, repeat?: string | null, location?: object | null }} [extra] wat de invoerkaart nog meer meegeeft
  */
 export function addTask(title, remind_at, list, extra = {}) {
+  // De allereerste taak: daarna één keer de tip dat je hem kunt openen (zie renderList).
+  if (state.firstUse === 'beginner' && !stored(TIP_KEY)) { state.tipOpenTask = true; store1(TIP_KEY); }
+  if (state.firstUse !== 'known') markHadTask();
   return createTop(title, remind_at, list, extra).id;
 }
 

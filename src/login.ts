@@ -17,9 +17,9 @@ export function loginPage(locale: string | undefined, emptyEmailHint = false, de
 <script src="/theme.js"></script><link rel="stylesheet" href="/login.css">
 </head><body data-offline="${escapeHtml(t('app.you_are_offline'))}">
 <form id="f">${signup ? '<img class="logo" src="/icon.svg" alt="" width="64" height="64">' : ''}<h1>Tick</h1>${signup ? `<p class="intro">${t('login.welcome')}</p>` : ''}${deleted ? `<p class="ok" role="status">${t('login.deleted')}</p>` : ''}
-<input type="email" id="email" placeholder="${t('login.email')}" autocomplete="username" autofocus>
-<input type="password" id="pw" placeholder="${t('login.password')}" autocomplete="current-password" required>
-<button>${t('login.submit')}</button><p id="err" role="alert"></p>${emptyEmailHint ? `<p class="hint">${t('login.empty_email_hint')}</p>` : ''}${forgot ? `<p class="link"><a href="/forgot">${t('login.forgot')}</a></p>` : ''}${signup ? `<p class="link">${t('login.no_account')} <a href="/signup">${t('login.signup')}</a></p>` : ''}</form>
+<label for="email">${t('login.email')}</label><input type="email" id="email" name="email" autocomplete="username" autofocus>
+<label for="pw">${t('login.password')}</label><input type="password" id="pw" name="password" autocomplete="current-password" required>
+<button>${t('login.submit')}</button><p id="err" role="alert"></p>${emptyEmailHint ? `<p class="hint">${t('login.empty_email_hint')}</p>` : ''}${forgot ? `<p class="link"><a href="/forgot">${t('login.forgot')}</a></p>` : ''}${signup ? `<p class="link">${t('login.no_account')} <a href="/signup">${t('login.signup')}</a></p>` : `<p class="hint">${t('login.closed_signup')}</p>`}</form>
 <script type="module" src="/login.js"></script></body></html>`;
 }
 
@@ -37,9 +37,9 @@ export function signupPage(locale: string | undefined, forgot: boolean, join?: {
 <script src="/theme.js"></script><link rel="stylesheet" href="/login.css">
 </head><body data-short="${escapeHtml(translate(lang, 'err.password_short', { min: MIN_PASSWORD }))}" data-offline="${escapeHtml(t('app.you_are_offline'))}"${join ? ` data-join="${escapeHtml(join.code)}"` : ''}>
 <form id="f"><img class="logo" src="/icon.svg" alt="" width="64" height="64"><h1>${t('signup.title')}</h1>${join ? `<p class="intro">${escapeHtml(translate(lang, 'join.intro', { name: join.name, title: join.title }))}</p>` : ''}
-<input type="text" id="name" placeholder="${t('link.name')}" autocomplete="name" maxlength="60" required autofocus>
-<input type="email" id="email" placeholder="${t('login.email')}" autocomplete="username" maxlength="254" required${join ? ` value="${escapeHtml(join.email)}"` : ''}>
-<input type="password" id="pw" placeholder="${t('login.password')}" autocomplete="new-password" minlength="${MIN_PASSWORD}" required>
+<label for="name">${t('link.name')}</label><input type="text" id="name" autocomplete="name" maxlength="60" required autofocus>
+<label for="email">${t('login.email')}</label><input type="email" id="email" autocomplete="username" maxlength="254" required${join ? ` value="${escapeHtml(join.email)}"` : ''}>
+<label for="pw">${t('login.password')}</label><input type="password" id="pw" autocomplete="new-password" minlength="${MIN_PASSWORD}" required>
 <button>${t('signup.submit')}</button><p id="err" role="alert"></p>
 ${forgot ? `<p class="link" id="taken" hidden><a href="/forgot">${t('login.forgot')}</a></p>` : ''}
 <p class="hint">${t('signup.privacy').replace('{terms}', `<a href="${termsPath(lang)}">${t('terms.link')}</a>`).replace('{link}', `<a href="/privacy">${t('priv.title')}</a>`)}</p>
@@ -70,9 +70,9 @@ export function linkPage(locale: string | undefined, kind: 'invite' | 'reset', v
   const content = !valid
     ? `<div id="f"><h1>Tick</h1><p id="err" role="alert">${t('link.invalid')}</p></div>`
     : `<form id="f"><h1>${title}</h1>
-${kind === 'invite' ? `<input type="text" id="name" placeholder="${t('link.name')}" autocomplete="name" maxlength="60" required autofocus>
-<input type="email" id="email" placeholder="${t('login.email')}" autocomplete="username" maxlength="254" required>
-` : ''}<input type="password" id="pw" placeholder="${t('login.password')}" autocomplete="new-password" required>
+${kind === 'invite' ? `<label for="name">${t('link.name')}</label><input type="text" id="name" autocomplete="name" maxlength="60" required autofocus>
+<label for="email">${t('login.email')}</label><input type="email" id="email" autocomplete="username" maxlength="254" required>
+` : ''}<label for="pw">${t('login.password')}</label><input type="password" id="pw" autocomplete="new-password" required>
 <button>${t(kind === 'invite' ? 'link.invite_submit' : 'link.reset_submit')}</button><p id="err" role="alert"></p></form>
 <script type="module" src="/accountlink.js"></script>`;
   // data-short en data-offline: meldingen voor het script in de browser, in de taal van de pagina.
@@ -277,7 +277,7 @@ export function forgotPage(locale: string | undefined): string {
 <script src="/theme.js"></script><link rel="stylesheet" href="/login.css">
 </head><body data-sent="${escapeHtml(t('forgot.sent'))}" data-delayed="${escapeHtml(t('mail.delayed'))}" data-offline="${escapeHtml(t('app.you_are_offline'))}">
 <form id="f"><h1>${t('forgot.title')}</h1><p class="intro">${t('forgot.intro')}</p>
-<input type="email" id="email" placeholder="${t('login.email')}" autocomplete="username" maxlength="254" required autofocus>
+<label for="email">${t('login.email')}</label><input type="email" id="email" autocomplete="username" maxlength="254" required autofocus>
 <button>${t('forgot.submit')}</button><p id="err" role="alert"></p>
 <p class="link"><a href="/login">${t('forgot.back')}</a></p></form>
 <script type="module" src="/forgot.js"></script></body></html>`;
