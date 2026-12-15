@@ -104,6 +104,7 @@ Tap **Remind me…** on a task and you get your days side by side right away (wi
 - A **task that already has a reminder** shows as grey text in its half hour. It doesn't block anything.
 - **Tap a half hour** and that's the time: the picker closes and the card or panel shows *Remind me …*. Tap the reminder again to pick another time; your choice is blue.
 - You can also pick a half hour **during an appointment** (hover or focus shows it). Tick never blocks it; the reminder then says *during …* with the appointment's title.
+- In the **Android app** (from 1.15.17) an appointment's title runs over two or more lines when the block is high enough, with the time short underneath (*18–19*). The half-hour times are not printed over an appointment, but tapping it still picks the half hour you tap. **Hold** an appointment, or **tap** a strip above a day, to see the whole title, the time and the calendar in a small box; tap anywhere to close it.
 - At the top it says what is set now. Half hours that have already started can't be picked. At the bottom, **Clear** removes the reminder (only when one is set) and **Other date…** opens the normal date picker for a day further away; that one doesn't lead back to the grid.
 
 ## Calendar today on a computer

@@ -167,6 +167,7 @@
     <string name="agenda_clear">Clear</string>
     <string name="agenda_busy_title">Busy</string>
     <string name="agenda_src_n">Calendar %1$d</string>
+    <string name="agenda_all_day">All day</string>
     <string name="quick_step_when">Remind me…</string>
     <string name="quick_step_when_set">Remind me</string>
     <string name="quick_step_place">Remind me at a place</string>

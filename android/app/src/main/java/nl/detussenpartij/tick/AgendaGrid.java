@@ -271,7 +271,14 @@ final class AgendaGrid {
     /** Titels van afspraken van een hele dag (en van "vrije" afspraken) op deze dag: als strookje boven de dag. */
     static List<String> allDayTitles(Day day, List<Busy> busy) {
         List<String> out = new ArrayList<>();
-        if (busy != null) for (Busy b : busy) if ((b.allDay || b.free) && b.start < day.end && b.end > day.start) out.add(b.title);
+        for (Busy b : allDay(day, busy)) out.add(b.title);
+        return out;
+    }
+
+    /** De afspraken achter die strookjes (voor de popup met de hele tekst, Q-68). */
+    static List<Busy> allDay(Day day, List<Busy> busy) {
+        List<Busy> out = new ArrayList<>();
+        if (busy != null) for (Busy b : busy) if ((b.allDay || b.free) && b.start < day.end && b.end > day.start) out.add(b);
         return out;
     }
 

@@ -6,12 +6,22 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.GestureDetector;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.OverScroller;
+import android.widget.PopupWindow;
+import android.widget.TextView;
 
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -28,7 +38,8 @@ import java.util.Set;
  * of meer agenda's in de kleur van hun agenda), de voorstellen van de planner zijn gele halve uren met een ster, een taak
  * met een herinnering staat als grijze tekst in zijn halfuur. Elk halfuur dat nog komt is te kiezen, ook tijdens een
  * afspraak. De bovenste rij (dagen) en de linker kolom (tijden) blijven staan; de rest schuift in twee richtingen.
- * Het rekenwerk staat in AgendaGrid.
+ * Lang drukken op een afspraak (of tikken op een dagstrookje) toont de hele titel, de tijd en de agenda (Q-68).
+ * Het rekenwerk staat in AgendaGrid en (tekst en plaats) AgendaLayout.
  */
 final class AgendaPickView extends View {
     interface OnPick {
@@ -58,7 +69,8 @@ final class AgendaPickView extends View {
     private List<AgendaGrid.Day> days = new ArrayList<>();
     private final List<List<AgendaGrid.Slot>> slots = new ArrayList<>();
     private final List<List<AgendaGrid.Event>> events = new ArrayList<>();
-    private final List<List<String>> allDay = new ArrayList<>();
+    private final List<List<AgendaGrid.Busy>> allDay = new ArrayList<>();
+    private PopupWindow popup;
     private int allDayRows;
     private float sx, sy;
     private boolean placed;
@@ -102,6 +114,10 @@ final class AgendaPickView extends View {
                 tap(e.getX(), e.getY());
                 return true;
             }
+
+            @Override public void onLongPress(MotionEvent e) {
+                longPress(e.getX(), e.getY());
+            }
         });
         setContentDescription(c.getString(R.string.quick_step_when_set));
     }
@@ -131,7 +147,7 @@ final class AgendaPickView extends View {
         for (AgendaGrid.Day d : days) {
             slots.add(AgendaGrid.slots(d, data.busy, tasks, now, tips, zone));
             events.add(AgendaGrid.events(d, data.busy));
-            List<String> titles = AgendaGrid.allDayTitles(d, data.busy);
+            List<AgendaGrid.Busy> titles = AgendaGrid.allDay(d, data.busy);
             allDay.add(titles);
             allDayRows = Math.max(allDayRows, Math.min(titles.size(), 2));
         }
@@ -234,7 +250,13 @@ final class AgendaPickView extends View {
             moveTo(sx + colW(), sy);
             return;
         }
-        if (y < headH() || col < 0 || col >= days.size()) return;
+        if (col < 0 || col >= days.size()) return;
+        if (y < headH()) {
+            // Een dagstrookje: de hele tekst laten zien (een tik in de kop kiest nooit een tijd).
+            AgendaGrid.Busy b = stripAt(col, y);
+            if (b != null) showInfo(b, x, y);
+            return;
+        }
         int i = (int) Math.floor((y - headH() + sy) / rowH);
         if (i < 0 || i >= AgendaGrid.SLOTS_PER_DAY) return;
         AgendaGrid.Slot s = slots.get(col).get(i);
@@ -242,6 +264,88 @@ final class AgendaPickView extends View {
         playSoundEffect(android.view.SoundEffectConstants.CLICK);
         onPick.pick(s.at);
     }
+
+    /** Lang drukken: op een afspraak of dagstrookje de hele titel, tijd en agenda; elders niets (kiezen is een tik). */
+    private void longPress(float x, float y) {
+        if (x < timeW) return;
+        int col = (int) Math.floor((x - timeW + sx) / colW());
+        if (col < 0 || col >= days.size()) return;
+        AgendaGrid.Busy b;
+        if (y < headH()) {
+            b = stripAt(col, y);
+        } else {
+            float inCol = x - timeW + sx - col * colW();
+            AgendaGrid.Event ev = AgendaLayout.eventAt(events.get(col), inCol, (y - headH() + sy) / rowH, colW(), 3 * dp);
+            b = ev == null ? null : ev.busy;
+        }
+        if (b == null) return;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        showInfo(b, x, y);
+    }
+
+    private AgendaGrid.Busy stripAt(int col, float y) {
+        List<AgendaGrid.Busy> list = allDay.get(col);
+        int k = AgendaLayout.stripAt(y, headBase, allDayH, list.size());
+        return k < 0 ? null : list.get(k);
+    }
+
+    /** Een klein venstertje bij de vinger met de hele titel, wanneer en de agenda; weg met een tik ergens. */
+    private void showInfo(AgendaGrid.Busy b, float x, float y) {
+        Context c = getContext();
+        if (popup != null) popup.dismiss();
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        String title = b.title.isEmpty() ? c.getString(R.string.agenda_busy_title) : b.title;
+        s.append(title);
+        s.setSpan(new StyleSpan(Typeface.BOLD), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int start = s.length();
+        s.append('\n').append(AgendaLayout.when(b, zone, Locale.getDefault(), c.getString(R.string.agenda_all_day)));
+        s.setSpan(new ForegroundColorSpan(muted), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        AgendaGrid.Source src = data.sources.get(b.feed);
+        if (src != null) {
+            String name = src.name.isEmpty() ? c.getString(R.string.agenda_src_n, src.index + 1) : src.name;
+            s.append('\n');
+            int ns = s.length();
+            s.append("■ ");
+            s.setSpan(new ForegroundColorSpan(colorOf(src)), ns, ns + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.append(name);
+        }
+        TextView tv = new TextView(c);
+        tv.setText(s);
+        tv.setTextColor(ink);
+        tv.setTextSize(14);
+        tv.setLineSpacing(2 * dp, 1f);
+        int pad = (int) (12 * dp);
+        tv.setPadding(pad, (int) (10 * dp), pad, (int) (10 * dp));
+        tv.setMaxWidth((int) Math.min(getWidth() - 32 * dp, 320 * dp));
+        GradientDrawable back = new GradientDrawable();
+        back.setColor(tile);
+        back.setStroke(Math.max(1, (int) dp), pill);
+        back.setCornerRadius(10 * dp);
+        tv.setBackground(back);
+        tv.measure(MeasureSpec.makeMeasureSpec((int) Math.min(getWidth() - 32 * dp, 320 * dp), MeasureSpec.AT_MOST),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        int pw = tv.getMeasuredWidth(), ph = tv.getMeasuredHeight();
+        PopupWindow p = new PopupWindow(tv, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        p.setOutsideTouchable(true);
+        p.setElevation(8 * dp);
+        tv.setOnClickListener(v -> p.dismiss());
+        int[] at = new int[2];
+        getLocationInWindow(at);
+        int px = (int) Math.max(16 * dp, Math.min(x - pw / 2f, getWidth() - pw - 16 * dp));
+        int py = (int) (y - ph - 16 * dp);
+        if (py < 0) py = (int) (y + 24 * dp);
+        popup = p;
+        p.showAtLocation(this, Gravity.NO_GRAVITY, at[0] + px, at[1] + py);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (popup != null) popup.dismiss();
+        super.onDetachedFromWindow();
+    }
+
+    /** Afspraakblok: marge boven en onder, hoogte van een titelregel en van de tijdregel (in dp). */
+    static final float EV_PAD = 3, EV_TITLE_LINE = 13, EV_TIME_LINE = 12;
 
     /** Hoeveel accent er in een vrij halfuur zit (de rest is de achtergrond). */
     private static final float FREE_FILL = 0.02f;
@@ -355,25 +459,36 @@ final class AgendaPickView extends View {
                 c.drawRect(ex, ey, ex + 3 * dp, ey + eh, fill);
                 c.save();
                 c.clipRect(ex + 5 * dp, ey, ex + laneW - 2 * dp, ey + eh);
+                // De titel over zoveel regels als er passen (Q-68), daaronder kort de tijd ("18–19").
+                String title = ev.busy.title.isEmpty() ? getContext().getString(R.string.agenda_busy_title) : ev.busy.title;
+                float avail = laneW - 9 * dp;
+                AgendaLayout.Block block = AgendaLayout.block(eh, EV_PAD * dp, EV_TITLE_LINE * dp, EV_TIME_LINE * dp);
                 text.setTextSize(11 * dp);
                 text.setTypeface(Typeface.DEFAULT_BOLD);
                 text.setColor(ink);
-                String title = ev.busy.title.isEmpty() ? getContext().getString(R.string.agenda_busy_title) : ev.busy.title;
-                float avail = laneW - 8 * dp;
-                c.drawText(TextUtils.ellipsize(title, text, avail, TextUtils.TruncateAt.END).toString(), ex + 6 * dp, ey + 13 * dp, text);
-                if (ev.len >= 2) {
+                float base = ey + EV_PAD * dp + 10 * dp;
+                for (String ln : AgendaLayout.wrap(title, text::measureText, avail, block.titleLines)) {
+                    c.drawText(ln, ex + 6 * dp, base, text);
+                    base += EV_TITLE_LINE * dp;
+                }
+                if (block.time) {
                     text.setTypeface(Typeface.DEFAULT);
+                    text.setTextSize(10 * dp);
                     text.setColor(muted);
-                    DateTimeFormatter hm = DateTimeFormatter.ofPattern("HH:mm");
-                    String span = hm.format(AgendaGrid.wallClock(ev.busy.start, zone)) + "–" + hm.format(AgendaGrid.wallClock(ev.busy.end, zone));
-                    c.drawText(TextUtils.ellipsize(span, text, avail, TextUtils.TruncateAt.END).toString(), ex + 6 * dp, ey + 26 * dp, text);
+                    String span = AgendaLayout.span(AgendaGrid.wallClock(ev.busy.start, zone), AgendaGrid.wallClock(ev.busy.end, zone));
+                    c.drawText(AgendaLayout.ellipsize(span, text::measureText, avail), ex + 6 * dp, base - 1 * dp, text);
                 }
                 c.restore();
             }
-            // Halve uren tijdens een afspraak blijven te kiezen: hun tijd rechts, klein, boven de afspraak.
+            // Halve uren tijdens een afspraak blijven te kiezen (tik), maar hun tijd staat nooit óver de afspraak (Q-68):
+            // alleen rechts ernaast als daar een vrij stuk is dat breed genoeg is (bij een smalle afspraak).
+            text.setTextSize(11 * dp);
+            text.setTypeface(Typeface.DEFAULT);
             for (int i = firstRow; i <= lastRow; i++) {
                 AgendaGrid.Slot s = slots.get(d).get(i);
                 if (s.past || s.busy == null || (picked != null && s.at == picked)) continue;
+                String tm = String.format(Locale.ROOT, "%02d:%02d", s.h, s.mi);
+                if (!AgendaLayout.showSlotLabel(events.get(d), i, cw, 3 * dp, text.measureText(tm))) continue;
                 slotText(c, s, x0, i * rowH, cw, muted, false, true);
             }
             if (d == 0) {
@@ -432,7 +547,7 @@ final class AgendaPickView extends View {
                 c.drawText(month.format(day.date), x0 + cw / 2 + nw / 2 + 3 * dp, 37 * dp, text);
             }
             text.setTextAlign(Paint.Align.LEFT);
-            List<String> titles = allDay.get(d);
+            List<AgendaGrid.Busy> titles = allDay.get(d);
             for (int k = 0; k < Math.min(titles.size(), 2); k++) {
                 float y0 = headBase + k * allDayH;
                 r.set(x0 + 3 * dp, y0, x0 + cw - 3 * dp, y0 + allDayH - 2 * dp);
@@ -440,7 +555,7 @@ final class AgendaPickView extends View {
                 c.drawRoundRect(r, 3 * dp, 3 * dp, fill);
                 text.setTextSize(10 * dp);
                 text.setColor(ink);
-                String t = titles.get(k).isEmpty() ? getContext().getString(R.string.agenda_busy_title) : titles.get(k);
+                String t = titles.get(k).title.isEmpty() ? getContext().getString(R.string.agenda_busy_title) : titles.get(k).title;
                 c.drawText(TextUtils.ellipsize(t, text, cw - 12 * dp, TextUtils.TruncateAt.END).toString(), x0 + 6 * dp, y0 + 11 * dp, text);
             }
         }
