@@ -53,8 +53,11 @@ describe('Wat is er nieuw: de lijst (public/news.js)', () => {
 describe('Wat is er nieuw: gezien per gebruiker', () => {
   it('zonder rij telt de dag van aanmelden: een nieuw account heeft geen stipje, een oud wel', async () => {
     const nieuw = await createUser();
-    expect((await configOf(nieuw.cookie)).newsSeen).toBe(new Date().toISOString().slice(0, 10));
-    expect(hasUnseen((await configOf(nieuw.cookie)).newsSeen, {})).toBe(false);
+    const today = new Date().toISOString().slice(0, 10);
+    expect((await configOf(nieuw.cookie)).newsSeen).toBe(today);
+    // Een versie kan al klaarstaan met de datum waarop hij live gaat (later dan vandaag); die telt pas vanaf die dag.
+    const seen = (await configOf(nieuw.cookie)).newsSeen;
+    expect(hasUnseen(NEWS[0].date > seen ? NEWS[0].date : seen, {})).toBe(false);
     const oud = await createUser({ createdAt: '2026-01-05T10:00:00.000Z' });
     expect((await configOf(oud.cookie)).newsSeen).toBe('2026-01-05');
     expect(hasUnseen('2026-01-05', {})).toBe(true);

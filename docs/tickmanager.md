@@ -39,12 +39,12 @@ Each task has four choices:
 
 | Choice | What happens |
 |---|---|
-| **Schedule** | Shows suggestions as buttons (*Today*, only when the default reminder time has not passed yet, *Tomorrow* and *Next week*, all at your default reminder time) and **Pick a date…** for the full picker. With a [linked calendar](calendar.md), free moments from your calendar come first (*Free today 17:00*, a free evening and a free moment in the weekend), and *Tomorrow* or *Next week* says **Busy: …** when you already have an appointment then. Choosing sets the reminder. *Cancel* (or clearing the date) leaves the card as it is. |
+| **Schedule** | Opens the same week grid as **Remind me…** (see [Calendar](calendar.md)): days side by side in half hours, with suggestions marked by a star and, with a linked calendar, your appointments in it. One tap on a half hour sets the reminder and the round moves on to the next task. At the bottom: **Other date…** for the full date picker, and **Clear** when the task already has a reminder (the reminder goes, the card stays). Closing the grid leaves the card as it is. |
 | **Move to top** | Puts the task at the top of its list, under the pinned tasks. |
 | **Leave it** | Changes nothing except that the task counts as looked at. |
 | **Delete** | Moves the task to the trash, with the usual *Undo*. |
 
-Except for Delete (which the task leaves for the trash) and a cancelled Schedule, every choice marks the task as looked at. At the end you get a summary ("2 scheduled, 1 moved to top, 1 deleted, 4 left as is") and **Back to your list**; the number on the button updates.
+Except for Delete (which the task leaves for the trash) and a closed Schedule grid, every choice marks the task as looked at. At the end you get a summary ("2 scheduled, 1 moved to top, 1 deleted, 4 left as is") and **Back to your list**; the number on the button updates.
 
 ## Shared lists
 Whether a task was looked at belongs to the task, not to you: when someone in a shared list marks a task as looked at, it counts for everyone in that list. Which lists you skip is your own.

@@ -693,7 +693,6 @@ a.menu-item { display: block; text-decoration: none; }
 .ha-person { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .dialog .ha-person input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .ha-item small { order: 2; flex-basis: 100%; padding-left: 26px; color: var(--muted); font-weight: 400; font-size: .8125rem; }
-button.ghost.mgr-agenda { display: inline-flex; align-items: center; gap: 6px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--link); font-weight: 600; }
 
 /* Agenda-kiezer (agendapick.js): breed een venster met 7 dagen, smal een sheet van onderen met 3 dagen en vegen.
    Vrij en suggestie zijn dezelfde knop (rand, tint, tijd erin), alleen de kleur verschilt; een afspraak is een donker
@@ -975,7 +974,6 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
 .mgr-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: var(--muted); font-size: .875rem; }
 .mgr-desc { margin: 10px 0 0; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 .mgr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.mgr-slot small { display: block; color: var(--bell); font-size: .75rem; font-weight: 400; }
 .mgr-summary p { margin: 0 0 16px; line-height: 1.45; }
 /* De kaart in het lege detailpaneel (detail.js): uitleg, aantal en Opruimen starten; Kies een taak klein eronder. */
 .mgr-empty { margin: 24px 0 0; text-align: center; }

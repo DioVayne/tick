@@ -3,12 +3,9 @@
 import CONFIG from './settings.js';
 import { request, Offline } from './api.js';
 import { openDatePicker } from './datepicker.js';
-import { busyNow } from './agenda.js';
 import { openAgendaPicker } from './agendapick.js';
-import { icon } from './icons.js';
 import { t } from './i18n.js';
-import { suggest } from './planner.js';
-import { $, el, fromLocalInput, render, toast } from './render.js';
+import { $, el, fromLocalInput, render, toast, toLocalInput } from './render.js';
 import { nextIndex, reviewPrefsOf, staleDays, staleTasks, topOf } from './review.js';
 import { closeDrawer } from './sidebar.js';
 import { lists, markReviewed, setListReview, skippedLists, staleNow, state, update } from './store.js';
@@ -136,30 +133,22 @@ function showCard() {
   const desc = (task.description ?? '').trim();
   const actions = el('div', { class: 'mgr-actions' });
   const done = (/** @type {'planned' | 'top' | 'deleted' | 'kept'} */ kind) => { r.n[kind]++; r.i++; r.busy = false; showCard(); };
-  const plan = async () => {
-    const slots = await suggest(task);
-    if (S.round !== r || r.ids[r.i] !== task.id) return; // intussen gestopt of verder
-    const pick = (remind_at) => { r.busy = true; update(task.id, { remind_at }); markReviewed(task.id); done('planned'); };
-    const dateBtn = el('button', { type: 'button', class: 'ghost', onclick: () => openDatePicker(dateBtn, '', (value) => {
-      if (value) pick(fromLocalInput(value)); // Wissen: niets ingepland, de kaart blijft
-    }) }, t('mgr.pick_date'));
-    // Met een gekoppelde agenda: hetzelfde rooster als bij de herinnering (agendapick.js).
-    const agendaBtn = busyNow() ? el('button', { type: 'button', class: 'ghost mgr-agenda', onclick: () => openAgendaPicker(agendaBtn, '', (value) => {
-      const iso = fromLocalInput(value);
-      if (iso) pick(iso);
-    }) }, icon('agenda'), t('when.agenda')) : null;
-    actions.replaceChildren(
-      // Uit de agenda: vrije momenten; een vast voorstel op een afspraak zegt wat er dan staat.
-      ...slots.map((s) => el('button', { type: 'button', class: 'ghost mgr-slot' + (s.busy ? ' busy' : ''), onclick: () => pick(s.at) },
-        s.label, s.busy ? el('small', {}, t('planner.busy', { title: s.busy })) : null)),
-      agendaBtn,
-      dateBtn,
-      el('button', { type: 'button', class: 'ghost', onclick: drawActions }, t('dialog.cancel')));
-    /** @type {HTMLElement | null} */ (actions.firstElementChild)?.focus();
+  // Inplannen (Q-71): meteen hetzelfde weekrooster als "Herinner me…" (agendapick.js), met of zonder gekoppelde agenda.
+  // Eén tik is ingepland en de ronde gaat door; onderaan "Andere datum…" (de gewone datumkiezer) en Wissen als er al een
+  // herinnering staat (die gaat weg, de kaart blijft). Bewaren, Bovenaan en Verwijderen blijven knoppen op de kaart.
+  const pick = (/** @type {string | null} */ remind_at) => {
+    if (!remind_at || S.round !== r || r.ids[r.i] !== task.id) return; // intussen gestopt of verder
+    r.busy = true; update(task.id, { remind_at }); markReviewed(task.id); done('planned');
   };
+  const current = task.remind_at ? toLocalInput(task.remind_at) : '';
+  const plan = (/** @type {HTMLElement} */ anchor) => openAgendaPicker(anchor, current, (value) => pick(fromLocalInput(value)), {
+    title: t('mgr.plan'),
+    onClear: () => update(task.id, { remind_at: null }),
+    onOther: () => openDatePicker(anchor, current, (value) => { if (value) pick(fromLocalInput(value)); }, { quick: false }),
+  });
   function drawActions() {
     actions.replaceChildren(
-      el('button', { type: 'button', class: 'ghost', onclick: plan }, t('mgr.plan')),
+      el('button', { type: 'button', class: 'ghost mgr-plan', onclick: (e) => plan(/** @type {HTMLElement} */ (e.currentTarget)) }, t('mgr.plan')),
       el('button', { type: 'button', class: 'ghost', onclick: () => {
         r.busy = true;
         update(task.id, { position: topOf(task, state.open) });
