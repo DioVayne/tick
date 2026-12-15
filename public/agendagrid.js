@@ -7,7 +7,7 @@ import { zonedParts, zonedToUtc } from './repeat.js';
 /** @typedef {import('./planner.js').Busy} Busy */
 /** @typedef {{ key: string, y: number, m: number, d: number, wd: number, start: number, end: number }} GridDay */
 /** @typedef {{ at: number, h: number, mi: number, past: boolean, busy: Busy | null, tip: boolean, task: string | null }} GridSlot */
-/** @typedef {{ title: string, feed?: string, start: number, end: number, top: number, len: number, lane: number, lanes: number }} GridEvent */
+/** @typedef {{ title: string, feed?: string, start: number, end: number, top: number, len: number, lane: number, lanes: number, info?: boolean }} GridEvent info: uit een informatieve agenda (Q-61): getoond, maar blokkeert niets */
 /** @typedef {{ id: string, name: string, n: number }} FeedSource n: kleurnummer (0..SOURCE_COLORS-1): zelf gekozen, anders op volgorde van koppelen */
 
 /** Halve uren per dag: de hele dag, 00:00 tot 24:00 (ook voor wie 's nachts leeft). */
@@ -62,13 +62,14 @@ export function daySlots(day, { busy, tasks = [], now, tips = new Set() }) {
 /**
  * De afspraken (geen hele dag) die op deze dag vallen, afgekapt op de dag, met hun plek in halve uren (`top`, `len`).
  * Afspraken die elkaar overlappen staan naast elkaar: `lane` van `lanes`.
+ * Q-61: afspraken uit een informatieve agenda staan er ook (met `info`), op hun tijd; ze tellen alleen niet als bezet.
  * @param {GridDay} day
  * @param {Busy[] | null | undefined} busy
  * @returns {GridEvent[]}
  */
 export function dayEvents(day, busy) {
-  const evs = (busy ?? []).filter((b) => !b.allDay && !b.free && b.start < day.end && b.end > day.start)
-    .map((b) => ({ title: b.title, feed: /** @type {{ feed?: string }} */ (b).feed, start: b.start, end: b.end, s: Math.max(b.start, day.start), e: Math.min(b.end, day.end) }))
+  const evs = (busy ?? []).filter((b) => !b.allDay && (!b.free || isInfo(b)) && b.start < day.end && b.end > day.start)
+    .map((b) => ({ title: b.title, feed: /** @type {{ feed?: string }} */ (b).feed, info: isInfo(b), start: b.start, end: b.end, s: Math.max(b.start, day.start), e: Math.min(b.end, day.end) }))
     .sort((a, b) => a.s - b.s || b.e - a.e);
   /** @type {GridEvent[]} */
   const out = [];
@@ -82,7 +83,7 @@ export function dayEvents(day, busy) {
     if (ev.s >= groupEnd) { flush(); groupEnd = -Infinity; }
     let lane = laneEnds.findIndex((end) => end <= ev.s);
     if (lane < 0) { lane = laneEnds.length; laneEnds.push(ev.e); } else laneEnds[lane] = ev.e;
-    const g = { title: ev.title, feed: ev.feed, start: ev.start, end: ev.end, top: (ev.s - day.start) / BLOCK_MS, len: Math.max((ev.e - ev.s) / BLOCK_MS, 0.5), lane, lanes: 1 };
+    const g = { title: ev.title, feed: ev.feed, ...(ev.info ? { info: true } : {}), start: ev.start, end: ev.end, top: (ev.s - day.start) / BLOCK_MS, len: Math.max((ev.e - ev.s) / BLOCK_MS, 0.5), lane, lanes: 1 };
     group.push(g);
     out.push(g);
     groupEnd = Math.max(groupEnd, ev.e);
@@ -90,6 +91,9 @@ export function dayEvents(day, busy) {
   flush();
   return out;
 }
+
+/** Komt deze afspraak uit een informatieve agenda (Q-61)? @param {Busy} b */
+export const isInfo = (b) => !!(/** @type {{ info?: boolean }} */ (b).info);
 
 /** Zoveel kleuren voor agenda's (src-0 … src-7 in style.css); daarna beginnen ze opnieuw. */
 export const SOURCE_COLORS = 8;
@@ -115,13 +119,14 @@ export function feedSources(feeds) {
 
 /**
  * Titels van afspraken van een hele dag op deze dag, en van afspraken die niet als bezet tellen (die blokkeren niets;
- * ze staan als strookje boven de dag).
+ * ze staan als strookje boven de dag). Afspraken uit een informatieve agenda (Q-61) staan op hun tijd in de dag
+ * (dayEvents), dus hier alleen als ze de hele dag duren.
  * @param {GridDay} day
  * @param {Busy[] | null | undefined} busy
  * @returns {string[]}
  */
 export function allDayTitles(day, busy) {
-  return (busy ?? []).filter((b) => (b.allDay || b.free) && b.start < day.end && b.end > day.start).map((b) => b.title);
+  return (busy ?? []).filter((b) => (b.allDay || (b.free && !isInfo(b))) && b.start < day.end && b.end > day.start).map((b) => b.title);
 }
 
 /**

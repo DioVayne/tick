@@ -8,6 +8,7 @@
 
 /** Nieuwste eerst; hooguit MAX_ITEMS zinnen per versie (test/whatsnew.test.ts controleert dat). @type {{ date: string, items: NewsItem[] }[]} */
 export const NEWS = [
+  { date: '2026-12-16', items: [{ key: 'news.20261216.info_calendar', when: (c) => !!c.calendarFeeds }] },
   { date: '2026-12-15', items: [{ key: 'news.20261215.agenda', when: (c) => !!c.calendarFeeds }, { key: 'news.20261215.sources', when: (c) => !!c.calendarFeeds }, 'news.20261215.nth_weekday', 'news.20261215.remind'] },
   { date: '2026-12-13', items: ['news.20261213.duplicate'] },
   { date: '2026-12-10', items: ['news.20261210.combine', 'news.20261210.lapse', 'news.20261210.ha_icon'] },

@@ -522,6 +522,24 @@ function colorPicker(f, src) {
       el('i', { class: `src-sw src-${src.auto}`, 'aria-hidden': 'true' }), t('set.cal_color_auto')));
 }
 
+/**
+ * Q-61: blokkerend (je eigen agenda: maakt je bezet) of informatief (bv. de agenda van je partner: wel tonen, niet bezet).
+ * Onder de regel van de agenda, met een korte zin over wat de keuze doet.
+ */
+function feedMode(f) {
+  const name = f.name || f.host;
+  const pick = async (/** @type {string} */ v) => {
+    try {
+      await request('PATCH', `/api/calendar/feeds/${encodeURIComponent(f.id)}`, { info: v === 'info' });
+      reloadBusy();
+    } catch (e) { toast(offlineText(e)); }
+    paintCalendar();
+  };
+  return el('div', { class: 'set-cal-mode' },
+    seg(t('set.cal_mode', { name }), [['busy', t('set.cal_mode_busy')], ['info', t('set.cal_mode_info')]], f.info ? 'info' : 'busy', pick),
+    el('span', { class: 'set-cal-modenote' }, t(f.info ? 'set.cal_mode_info_note' : 'set.cal_mode_busy_note')));
+}
+
 async function paintCalendar() {
   if (!S.parts.calendar) return;
   let feeds;
@@ -565,7 +583,7 @@ async function paintCalendar() {
     note(t('set.cal_intro')),
     feeds.length ? feeds.map((f) => row(feedLabel(f, srcs), btn(t('set.cal_remove'), () => removeFeed(f), { kind: 'danger' }),
       [f.name ? f.host : null, feedStatus(f)].filter(Boolean).join(' · '),
-      colorOpen === f.id ? colorPicker(f, { auto: autos.get(f.id)?.n ?? 0 }) : null)) : note(t('set.cal_none')),
+      el('div', { class: 'set-cal-below' }, colorOpen === f.id ? colorPicker(f, { auto: autos.get(f.id)?.n ?? 0 }) : null, feedMode(f)))) : note(t('set.cal_none')),
     el('div', { class: 'set-cal-form' }, url, name, add),
     note(t('set.cal_secret_note')),
     calHelp(!feeds.length));

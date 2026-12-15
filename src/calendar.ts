@@ -34,12 +34,14 @@ type FeedRow = {
   ok_at?: string | null;
   /** Zelf gekozen kleur (migratie 0041, Q-56): 0..FEED_COLORS-1, of null = automatisch. */
   color?: number | null;
+  /** Informatief (migratie 0042, Q-61): 1 = tonen, maar telt nergens als bezet; 0 = blokkerend (standaard). */
+  info?: number | null;
 };
 
 /** Wat de app van een feed ziet: nooit de URL. */
 const view = (f: FeedRow) => ({
   id: f.id, name: f.name, host: f.host, created_at: f.created_at, fetched_at: f.fetched_at, status: f.status, error: f.error, events: f.events,
-  color: f.color ?? null,
+  color: f.color ?? null, info: !!f.info,
 });
 
 /** Zoveel kleuren kun je kiezen voor een agenda (SOURCE_COLORS in public/agendagrid.js). */
@@ -169,8 +171,9 @@ export async function refreshFeed(env: Env, feed: FeedRow, timeZone: string, now
       env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, ok_at = ?, status = 'ok', error = NULL, events = ? WHERE id = ?").bind(at, at, events.length, feed.id),
     ]);
     // Een mislukte melding laat de nieuwe afspraken staan. Afspraken die niet als bezet tellen, botsen nergens mee.
-    const marked = feed.ok_at ? await freeTitles(env.DB, feed.user_id) : new Set<string>();
-    const busy = events.filter((e) => !e.free && !marked.has(e.title)).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: !!e.allDay }));
+    // Q-61: een informatieve agenda botst nergens mee.
+    const marked = feed.ok_at && !feed.info ? await freeTitles(env.DB, feed.user_id) : new Set<string>();
+    const busy = feed.info ? [] : events.filter((e) => !e.free && !marked.has(e.title)).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: !!e.allDay }));
     await notifyClashes(env, feed.user_id, feed.ok_at ?? null, before, busy, timeZone, now)
       .catch((e) => console.warn(`agenda ${feed.id}: botsing melden mislukt`, (e as Error).message));
     return { ...feed, fetched_at: at, ok_at: at, status: 'ok', error: null, events: events.length };
@@ -210,9 +213,15 @@ async function eventsOf(db: D1Database, userId: string, feeds: FeedRow[], now = 
       .all<{ feed_id: string; title: string; start_at: string; end_at: string; all_day: number; free: number }>(),
     freeTitles(db, userId),
   ]);
+  const infoFeeds = new Set(feeds.filter((f) => f.info).map((f) => f.id));
   return {
-    feeds: feeds.map((f) => ({ id: f.id, name: f.name, color: f.color ?? null })),
-    events: results.map((r) => ({ feed: r.feed_id, title: r.title, start: r.start_at, end: r.end_at, allDay: !!r.all_day, free: !!r.free })),
+    feeds: feeds.map((f) => ({ id: f.id, name: f.name, color: f.color ?? null, info: !!f.info })),
+    // Q-61: afspraken uit een informatieve agenda tellen niet als bezet (`free`, zo ziet ook een oudere Android-app ze
+    // als vrij) en dragen `info`, zodat de app ze anders kan tonen dan afspraken die de agenda zelf op Vrij zet.
+    events: results.map((r) => {
+      const info = infoFeeds.has(r.feed_id);
+      return { feed: r.feed_id, title: r.title, start: r.start_at, end: r.end_at, allDay: !!r.all_day, free: !!r.free || info, ...(info ? { info: true } : {}) };
+    }),
     freeTitles: [...marked],
   };
 }
@@ -291,15 +300,28 @@ calendarApi.delete('/feeds/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-/** Q-56: de kleur van een agenda zelf kiezen (`color`: 0..7), of terug naar automatisch (`color: null`). */
+/**
+ * Q-56: de kleur van een agenda zelf kiezen (`color`: 0..7), of terug naar automatisch (`color: null`).
+ * Q-61: `info: true` maakt hem informatief (tonen, telt niet als bezet), `info: false` weer blokkerend. Eén of beide.
+ */
 calendarApi.patch('/feeds/:id', async (c) => {
-  const body = await c.req.json<{ color?: unknown }>().catch(() => null);
+  const body = await c.req.json<{ color?: unknown; info?: unknown }>().catch(() => null);
   if (!body || typeof body !== 'object') throw new HttpError(400, 'err.invalid_json');
-  const color = feedColor(body.color);
-  if (color === undefined) throw new HttpError(400, 'err.invalid_json');
+  const sets: string[] = [];
+  const args: unknown[] = [];
+  if ('color' in body) {
+    const color = feedColor(body.color);
+    if (color === undefined) throw new HttpError(400, 'err.invalid_json');
+    sets.push('color = ?'); args.push(color);
+  }
+  if ('info' in body) {
+    if (typeof body.info !== 'boolean') throw new HttpError(400, 'err.invalid_json');
+    sets.push('info = ?'); args.push(body.info ? 1 : 0);
+  }
+  if (!sets.length) throw new HttpError(400, 'err.invalid_json');
   const user = c.get('user');
-  const row = await c.env.DB.prepare('UPDATE calendar_feeds SET color = ? WHERE id = ? AND user_id = ? RETURNING *')
-    .bind(color, c.req.param('id'), user.id).first<FeedRow>();
+  const row = await c.env.DB.prepare(`UPDATE calendar_feeds SET ${sets.join(', ')} WHERE id = ? AND user_id = ? RETURNING *`)
+    .bind(...args, c.req.param('id'), user.id).first<FeedRow>();
   if (!row) throw new HttpError(404, 'err.not_found');
   return c.json(view(row));
 });

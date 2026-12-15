@@ -990,6 +990,20 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
 #calendar > .src-legend { margin: 0; }
 .apick-ev.src { border-left-color: var(--src); background: color-mix(in srgb, var(--src) 10%, var(--fill)); }
 .apick-sw.srcsw { border-left: 3px solid var(--src); background: color-mix(in srgb, var(--src) 10%, var(--fill)); }
+/* Q-61: afspraken uit een informatieve agenda: in hun kleur, maar gestreept en doorzichtig, met een stippelrand; ze
+   blokkeren niets (de vrije halve uren eronder blijven zichtbaar en kiesbaar). */
+.apick-ev.info, .tagenda-ev.info { --ic: var(--src, var(--muted)); border-left: 3px dashed var(--ic); color: var(--muted);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ic) 16%, transparent) 0 5px, transparent 5px 10px); }
+.apick-ev.info b { font-weight: 400; font-style: italic; }
+/* Smal aan de linkerkant van zijn baan, zodat de tijd in de vrije vakjes eronder leesbaar blijft. */
+.apick-ev.info { z-index: 2; width: min(calc((100% - 6px) / var(--lanes) - 2px), 34%); padding: 2px 4px; }
+.tagenda-ev.info:hover { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ic) 28%, transparent) 0 5px, transparent 5px 10px); }
+.apick-sw.info { border-left: 3px dashed var(--muted); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 30%, transparent) 0 3px, transparent 3px 6px); }
+.cal-item.cal-info .cal-name, .cal-chip.cal-info { text-decoration: none; }
+.cal-busy.cal-info.src { border-left-style: dashed; }
+.set-cal-below { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.set-cal-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.set-cal-modenote { color: var(--muted); font-size: .8125rem; }
 .tagenda-time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .tagenda-now { position: absolute; left: 40px; right: 0; height: 0; border-top: 2px solid var(--danger); z-index: 1; }
 .tagenda-now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }

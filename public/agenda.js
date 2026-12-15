@@ -7,7 +7,7 @@ import { t } from './i18n.js';
 import { setBusySource } from './planner.js';
 import { feedSources } from './agendagrid.js';
 
-/** @typedef {import('./planner.js').Busy & { feed: string, marked?: boolean }} CalBusy marked: in Tick op "telt niet als bezet" gezet */
+/** @typedef {import('./planner.js').Busy & { feed: string, marked?: boolean, info?: boolean }} CalBusy marked: in Tick op "telt niet als bezet" gezet; info: uit een informatieve agenda (Q-61) */
 
 const STALE_MS = 15 * 60_000;
 const S = {
@@ -44,15 +44,18 @@ export const onAgenda = (fn) => { S.listeners.add(fn); };
 
 /**
  * `free`: de agenda zegt zelf "vrij"; `freeTitles`: de titels die je in Tick op "telt niet als bezet" zette.
- * @param {{ feeds: { id: string, name: string, color?: number | null }[], events: { feed: string, title: string, start: string, end: string, allDay: boolean, free?: boolean }[], freeTitles?: string[] }} r
+ * Q-61: een feed met `info` is informatief: zijn afspraken tellen nooit als bezet (ook als de server dat nog niet zegt).
+ * @param {{ feeds: { id: string, name: string, color?: number | null, info?: boolean }[], events: { feed: string, title: string, start: string, end: string, allDay: boolean, free?: boolean, info?: boolean }[], freeTitles?: string[] }} r
  */
 function take(r) {
   S.sources = feedSources(r.feeds);
   const marked = new Set(r.freeTitles ?? []);
+  const infoFeeds = new Set(r.feeds.filter((f) => f.info).map((f) => f.id));
   S.events = r.feeds.length
     ? r.events.map((e) => {
-      const mine = !!e.title && marked.has(e.title);
-      return { feed: e.feed, title: e.title, start: Date.parse(e.start), end: Date.parse(e.end), allDay: e.allDay, free: !!e.free || mine, marked: mine };
+      const info = !!e.info || infoFeeds.has(e.feed);
+      const mine = !info && !!e.title && marked.has(e.title);
+      return { feed: e.feed, title: e.title, start: Date.parse(e.start), end: Date.parse(e.end), allDay: e.allDay, free: !!e.free || mine || info, marked: mine, info };
     })
     : null;
   S.at = Date.now();

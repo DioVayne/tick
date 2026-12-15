@@ -90,10 +90,12 @@ const busyTitle = (ev) => ev.title || t('cal.busy');
 /**
  * Wat tikken op een afspraak laat kiezen (Q-40): 'info' als de agenda zelf al "vrij" zegt, 'unmark' als je hem in Tick op
  * "telt niet als bezet" zette, anders 'mark'. Zonder titel niets: dat zou voor alle afspraken zonder titel gelden.
+ * Q-61: uit een informatieve agenda altijd 'feed' (alleen uitleg: dat stel je per agenda in, in Instellingen).
  * @param {import('./agenda.js').CalBusy} ev
- * @returns {'info' | 'unmark' | 'mark' | null}
+ * @returns {'info' | 'unmark' | 'mark' | 'feed' | null}
  */
 export function busyChoice(ev) {
+  if (ev.info) return 'feed';
   if (!ev.title) return null;
   if (ev.marked) return 'unmark';
   return ev.free ? 'info' : 'mark';
@@ -107,7 +109,7 @@ async function openBusy(ev) {
   const buttons = kind === 'mark' ? [{ label: t('cal.mark_free'), value: 'free' }, close]
     : kind === 'unmark' ? [{ label: t('cal.unmark_free'), value: 'busy' }, close]
       : [{ label: t('cal.close'), value: null }];
-  const choice = await ask({ title: ev.title, text: t(`cal.${kind}_text`), buttons });
+  const choice = await ask({ title: busyTitle(ev), text: t(`cal.${kind}_text`), buttons });
   if (!choice) return;
   try {
     await setFreeTitle(ev.title, choice === 'free');
@@ -127,12 +129,12 @@ function busyItem(b, cls) {
   const kids = [
     b.ev.allDay ? null : el('span', { class: 'cal-time' }, `${timeText(b.ev.start)}–${timeText(b.ev.end)}`), b.ev.allDay ? null : ' ',
     el('span', { class: 'cal-name' }, busyTitle(b.ev)),
-    b.ev.free ? el('span', { class: 'cal-freelabel' }, t('cal.not_busy')) : null,
+    b.ev.free ? el('span', { class: 'cal-freelabel' }, t(b.ev.info ? 'cal.info_label' : 'cal.not_busy')) : null,
     src ? el('span', { class: 'cal-src' }, srcName) : null,
   ];
-  const c = `${cls} cal-busy${b.ev.free ? ' cal-free' : ''}${src ? ` src src-${src.n}` : ''}`;
+  const c = `${cls} cal-busy${b.ev.free ? ' cal-free' : ''}${b.ev.info ? ' cal-info' : ''}${src ? ` src src-${src.n}` : ''}`;
   // Op een telefoon is een blokje in de maand alleen een streepje: de naam staat dan in aria-label.
-  const label = [busyTitle(b.ev), b.ev.free ? t('cal.not_busy') : '', srcName].filter(Boolean).join(', ');
+  const label = [busyTitle(b.ev), b.ev.free ? t(b.ev.info ? 'cal.info_label' : 'cal.not_busy') : '', srcName].filter(Boolean).join(', ');
   const tip = src ? t('cal.from_calendar_name', { name: srcName }) : t('cal.from_calendar');
   const start = String(b.ev.start); // om een afspraak uit de agenda van vandaag terug te vinden (showBusy)
   return choice

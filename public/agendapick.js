@@ -69,6 +69,7 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
         el('span', { class: 'apick-lg' }, el('i', { class: 'apick-sw free' }), t('apick.free')),
         busy ? el('span', { class: 'apick-lg' }, el('i', { class: 'apick-sw busy' }), t('apick.busy')) : null,
         tips.size ? el('span', { class: 'apick-lg' }, el('i', { class: 'apick-sw tip' }), t('apick.tip')) : null,
+        busy?.some((b) => /** @type {{ info?: boolean }} */ (b).info) ? el('span', { class: 'apick-lg' }, el('i', { class: 'apick-sw info' }), t('apick.info')) : null,
         // Uit welke agenda (Q-53): met twee of meer agenda's de kleur per agenda.
         ...sourcesNow().map((src) => el('span', { class: `apick-lg src src-${src.n}` }, el('i', { class: 'apick-sw srcsw' }), sourceName(src))),
         el('span', { class: 'apick-lg' }, el('i', { class: 'apick-tk' }, '· ' + t('apick.task_word')), ' ', t('apick.task'))),
@@ -106,6 +107,9 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
     days.forEach((day, d) => {
       const col = el('div', { class: 'apick-col' + (day.wd >= 5 ? ' weekend' : ''), role: 'row' });
       col.style.setProperty('--apick-col', String(d + 2));
+      const evs = dayEvents(day, busy);
+      // Q-61: de gestreepte afspraken uit een informatieve agenda zijn alleen te zien; voor een schermlezer staan ze in het halfuur.
+      const infos = evs.filter((ev) => ev.info);
       for (const [i, s] of daySlots(day, { busy, tasks, now, tips }).entries()) {
         const hour = i % 2 ? '' : ' hour';
         const night = s.h < 6 || s.h >= 23 ? ' night' : '';
@@ -114,15 +118,18 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
         const when = whenText(s.at, now);
         const src = s.busy ? sourceOf(/** @type {{ feed?: string }} */ (s.busy).feed) : null;
         const label = s.busy ? t('apick.slot_busy', { when, title: (s.busy.title || t('cal.busy')) + (src ? ` (${sourceName(src)})` : '') }) : when;
+        const info = infos.filter((ev) => ev.start < s.at + 30 * 60_000 && ev.end > s.at).map((ev) => ev.title || t('cal.busy'));
+        const infoText = info.length ? ` · ${t('apick.slot_info', { title: info.join(', ') })}` : '';
         col.append(el('button', {
           type: 'button', class: `apick-slot ${kind}${hour}${night}`, role: 'gridcell', 'data-d': d, 'data-i': i,
-          'aria-label': label + (s.task ? ` · ${s.task}` : ''), 'aria-pressed': kind === 'picked' ? 'true' : false,
+          'aria-label': label + infoText + (s.task ? ` · ${s.task}` : ''), 'aria-pressed': kind === 'picked' ? 'true' : false,
           onclick: () => finish(s.at),
         }, el('span', { class: 'apick-tm' }, hm(s.h, s.mi)), s.task ? el('span', { class: 'apick-tk' }, '· ' + s.task) : null));
       }
-      for (const ev of dayEvents(day, busy)) {
+      for (const ev of evs) {
         const src = sourceOf(ev.feed);
-        const box = el('div', { class: 'apick-ev' + (src ? ` src src-${src.n}` : ''), 'aria-hidden': 'true' },
+        // Q-61: uit een informatieve agenda: lichter en gestreept, en de halve uren eronder blijven vrij en kiesbaar.
+        const box = el('div', { class: 'apick-ev' + (ev.info ? ' info' : '') + (src ? ` src src-${src.n}` : ''), 'aria-hidden': 'true' },
           el('b', {}, ev.title || t('cal.busy')),
           ev.len >= 2 ? el('span', {}, `${whenTime(ev.start)}–${whenTime(ev.end)}`) : null);
         box.style.setProperty('--top', String(ev.top));

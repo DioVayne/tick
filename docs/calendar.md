@@ -14,6 +14,12 @@ You can link up to 10 calendars, for example your work and your private calendar
 ### Which calendar an appointment comes from
 With **two or more** linked calendars, each calendar gets its own colour, in the order you linked them (you see the colour next to its name in *Settings › Calendars*). Appointments show that colour everywhere: in *Calendar today* on a computer, in the 📅 Calendar and in *Pick in your calendar*, with a small legend of names and colours. In the calendar's agenda view the name of the calendar is next to each appointment; in the month view and in *Calendar today* it shows when you hover over it. Handy when someone shares their calendar with you and the same meeting is in both: you see two blocks side by side, each in its own colour. A calendar without a name is called *Calendar 2*, *Calendar 3* and so on (its place in the list). With one linked calendar nothing changes.
 
+**Your own calendar or someone else's.** Under each linked calendar in *Settings › Calendars* you choose **Blocking** or **Informational**:
+- **Blocking** (the default): its appointments make you busy. Use this for your own calendars.
+- **Informational**: you see its appointments, but they never make you busy. Handy for a calendar someone shares with you, like your partner's shifts. Its appointments are striped and see-through (in their own colour) in *Pick in your calendar* and *Calendar today*, and carry the label *for info* in the 📅 Calendar. The half hours underneath stay free and can be picked, the free-moment suggestions and *Next free time* ignore them, and a new appointment in it never sends a clash notification. In the [Android app](android.md#quick-add-and-sharing-to-tick) they show as a strip above the day.
+
+The choice is saved with your account, so it is the same on every device, and it comes along when you move your account to another Tick.
+
 **Pick the colour yourself.** In *Settings › Calendars*, tap the coloured square in front of a calendar's name and pick one of eight colours; they are chosen to stay readable in light and dark. Your choice is saved with your account, so it is the same on every device. **Automatic** goes back to the colour it gets from the order you linked them. When you move your account to another Tick, the colours come along.
 
 ### Where to find the address
@@ -50,7 +56,7 @@ With a calendar linked, Tick suggests up to three free half hours in the next 14
 - the first free **evening** (from 18:00 on a weekday),
 - the first free moment in the **weekend**.
 
-Free moments fall between 08:00 and 22:00 in your time zone, on any day: Tick doesn't assume office hours. All-day appointments (a birthday, a holiday) don't count as busy, and neither do the appointments in [Appointments that don't count as busy](#appointments-that-dont-count-as-busy).
+Free moments fall between 08:00 and 22:00 in your time zone, on any day: Tick doesn't assume office hours. All-day appointments (a birthday, a holiday) don't count as busy, and neither do the appointments in [Appointments that don't count as busy](#appointments-that-dont-count-as-busy) or in a calendar you set to [Informational](#which-calendar-an-appointment-comes-from).
 
 Where you see them:
 - **Tickmanager › Schedule:** the free moments come first; *Tomorrow* and *Next week* show **Busy: …** when they clash.
@@ -61,6 +67,7 @@ Where you see them:
 Some appointments don't really take your time: a weekend at a friend's place, working from home, your partner's shift. They shouldn't stop Tick from suggesting free moments. Tick doesn't count these as busy:
 - **All-day appointments**, also the ones Outlook sends as running from 00:00 to 00:00.
 - **Appointments marked *Free* in your calendar** (Google: *Available*; Outlook: *Show as: Free*).
+- **Every appointment in a calendar you set to *Informational*** (see [Which calendar an appointment comes from](#which-calendar-an-appointment-comes-from)).
 - **Appointments you choose in Tick:** in the 📅 Calendar, tap the appointment and choose **Doesn't count as busy**. This applies to every appointment with the same name, so also to the next times it repeats. Tap it again and choose **Counts as busy again** to undo it. This needs an internet connection.
 
 These appointments stay visible: in the Calendar with the label *not busy*, and in *Pick in your calendar* as a strip above the day. Tick suggests free moments during them, and a new one doesn't send a clash notification. An appointment without a title (when your calendar only shares busy times) can't be chosen this way.

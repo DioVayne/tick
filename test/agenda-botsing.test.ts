@@ -191,4 +191,25 @@ describe('niet bezet (Q-40)', () => {
     await refresh(u.cookie);
     expect(await clashRows(u.id)).toEqual([{ task_id: t2.id, remind_at: new Date(later).toISOString() }]);
   });
+
+  it('Q-61: een informatieve agenda botst nergens mee: geen melding en Naar vrij moment slaat hem over', async () => {
+    const u = await createUser();
+    const d = new Date(Date.now() + 24 * H);
+    const at = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 11);
+    calendar = [{ title: 'Dienst Sam', start: at - H, end: at + 3 * H }];
+    const feed = await json<{ id: string }>(await callAs(u.cookie, '/api/calendar/feeds', { method: 'POST', json: { url: SECRET } }));
+    expect((await callAs(u.cookie, `/api/calendar/feeds/${feed.id}`, { method: 'PATCH', json: { info: true } })).status).toBe(200);
+    const task = await json<{ id: string }>(await callAs(u.cookie, '/api/tasks', { method: 'POST', json: { title: 'Bellen', remind_at: new Date(at).toISOString() } }));
+    const res = await callAs(u.cookie, `/api/tasks/${task.id}/free`, { method: 'POST', json: {} });
+    expect((await json<{ remind_at: string }>(res)).remind_at).toBe(new Date(at).toISOString());
+    const later = hourFromNow(50);
+    await callAs(u.cookie, '/api/tasks', { method: 'POST', json: { title: 'Sporten', remind_at: new Date(later).toISOString() } });
+    calendar.push({ title: 'Nachtdienst', start: later - H, end: later + 2 * H });
+    await refresh(u.cookie);
+    expect(await clashRows(u.id)).toEqual([]);
+    // Weer blokkerend: dan telt hij wel.
+    expect((await callAs(u.cookie, `/api/calendar/feeds/${feed.id}`, { method: 'PATCH', json: { info: false } })).status).toBe(200);
+    const res2 = await callAs(u.cookie, `/api/tasks/${task.id}/free`, { method: 'POST', json: {} });
+    expect((await json<{ remind_at: string }>(res2)).remind_at).not.toBe(new Date(at).toISOString());
+  });
 });

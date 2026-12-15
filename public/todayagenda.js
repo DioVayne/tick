@@ -71,8 +71,9 @@ export function renderTodayAgenda(root) {
       const name = e.title || t('tagenda.untitled');
       const src = sourceOf(e.feed);
       const via = src ? ` · ${sourceName(src)}` : '';
-      const box = el('button', { type: 'button', class: 'tagenda-ev' + (e.past ? ' past' : '') + (src ? ` src src-${src.n}` : ''), title: `${when} ${name}${via}`,
-        'aria-label': t('tagenda.open_event', { title: name + via, time: when }), onclick: () => openCalendar({ start: e.start, title: e.title }) },
+      const info = e.info ? ` · ${t('cal.info_label')}` : ''; // Q-61: uit een informatieve agenda
+      const box = el('button', { type: 'button', class: 'tagenda-ev' + (e.past ? ' past' : '') + (e.info ? ' info' : '') + (src ? ` src src-${src.n}` : ''), title: `${when} ${name}${via}${info}`,
+        'aria-label': t('tagenda.open_event', { title: name + via + info, time: when }), onclick: () => openCalendar({ start: e.start, title: e.title }) },
         el('span', { class: 'tagenda-time' }, timeText(e.start)), ' ', el('span', { class: 'tagenda-t' }, name));
       box.style.setProperty('top', px((e.top - from * 2) * SLOT_PX));
       box.style.setProperty('height', px(Math.max(e.len * SLOT_PX - 2, SLOT_PX - 2)));

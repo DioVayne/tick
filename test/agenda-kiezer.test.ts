@@ -120,3 +120,18 @@ describe('agenda-kiezer: niet bezet (Q-40)', () => {
     expect(daySlots(day, { busy: [ev], now: NOW }).every((s) => s.busy === null)).toBe(true);
   });
 });
+
+describe('agenda-kiezer: informatieve agenda (Q-61)', () => {
+  it('staat op zijn tijd in de dag (gemarkeerd), maar de halve uren eronder blijven vrij en de voorstellen negeren hem', () => {
+    const [day] = gridDays(NOW, 1);
+    const ev = { start: ams('2026-11-23T11:00:00'), end: ams('2026-11-23T14:00:00'), title: 'Dienst Sam', allDay: false, free: true, info: true, feed: 'f2' };
+    expect(dayEvents(day, [ev])).toEqual([expect.objectContaining({ title: 'Dienst Sam', feed: 'f2', info: true, top: 22, len: 6 })]);
+    expect(allDayTitles(day, [ev])).toEqual([]);
+    expect(daySlots(day, { busy: [ev], now: NOW }).every((s) => s.busy === null)).toBe(true);
+    // Het eerste vrije moment is gewoon het volgende halfuur, midden in de informatieve afspraak.
+    expect(tipSet([ev], ams('2026-11-23T11:10:00')).has(ams('2026-11-23T11:30:00'))).toBe(true);
+    // Een gewone afspraak ernaast deelt de ruimte; een informatieve van een hele dag blijft een strookje.
+    expect(dayEvents(day, [ev, busy[0]]).map((e) => [e.title, e.lanes])).toEqual([['Dienst Sam', 2], ['Overleg', 2]]);
+    expect(allDayTitles(day, [{ ...ev, allDay: true, start: day.start, end: day.end }])).toEqual(['Dienst Sam']);
+  });
+});
