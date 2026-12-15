@@ -88,7 +88,7 @@ final class AgendaPickView extends View {
             }
 
             @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
-                scrollTo(sx + dx, sy + dy);
+                moveTo(sx + dx, sy + dy);
                 return true;
             }
 
@@ -165,7 +165,11 @@ final class AgendaPickView extends View {
         return Math.max(AgendaGrid.SLOTS_PER_DAY * rowH - (getHeight() - headH()), 0);
     }
 
-    private void scrollTo(float x, float y) {
+    /**
+     * Het rooster verschuiven (eigen sx/sy; de View zelf schuift nooit). Bewust geen "scrollTo": met int-argumenten
+     * (OverScroller) koos Java dan View.scrollTo(int, int), die het hele beeld wegschoof (Q-66).
+     */
+    private void moveTo(float x, float y) {
         sx = Math.max(0, Math.min(x, maxX()));
         sy = Math.max(0, Math.min(y, maxY()));
         invalidate();
@@ -199,16 +203,16 @@ final class AgendaPickView extends View {
             Long ahead = AgendaGrid.ahead(picked, now, days);
             int col = 0;
             if (ahead != null) for (int i = 0; i < days.size(); i++) if (ahead >= days.get(i).start && ahead < days.get(i).end) col = i;
-            scrollTo(Math.max(col - (wide() ? 0 : 1), 0) * colW(), AgendaGrid.openHour(ahead, now, zone) * 2 * rowH);
+            moveTo(Math.max(col - (wide() ? 0 : 1), 0) * colW(), AgendaGrid.openHour(ahead, now, zone) * 2 * rowH);
         } else {
-            scrollTo(sx, sy);
+            moveTo(sx, sy);
         }
     }
 
     @Override
     public void computeScroll() {
         if (scroller.computeScrollOffset()) {
-            scrollTo(scroller.getCurrX(), scroller.getCurrY());
+            moveTo(scroller.getCurrX(), scroller.getCurrY());
             postInvalidateOnAnimation();
         }
     }
@@ -227,7 +231,7 @@ final class AgendaPickView extends View {
             // "Meer dagen": twee weken erbij, en een kolom opschuiven zodat je ziet dat er iets bij kwam.
             count = Math.min(count + AgendaGrid.PAGE_DAYS, AgendaGrid.MAX_DAYS);
             build();
-            scrollTo(sx + colW(), sy);
+            moveTo(sx + colW(), sy);
             return;
         }
         if (y < headH() || col < 0 || col >= days.size()) return;

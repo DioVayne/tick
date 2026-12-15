@@ -75,7 +75,12 @@ final class AgendaPicker {
         grid.setData(data, tasks, picked, at -> {
             dlg.dismiss();
             onPick.accept(AgendaGrid.wallClock(at, zone));
-        }, () -> range.setText(grid.range()));
+        }, () -> {
+            // Alleen bij een andere tekst: setText op een wrap_content-TextView legt het hele venster opnieuw uit, en dit
+            // loopt bij elk beeldje van het vegen (Q-66).
+            String r = grid.range();
+            if (!r.contentEquals(range.getText())) range.setText(r);
+        });
         TextView now = dlg.findViewById(R.id.agenda_current);
         if (current != null && currentText != null) {
             now.setText(a.getString(R.string.agenda_current, currentText));
