@@ -1,6 +1,6 @@
 # Linking your calendar
 
-Tick can read your online calendar (Google, Outlook, iCloud or any other calendar with an iCal address). It then knows when you're busy and suggests free moments for your tasks: in the reminder menu, in the Tickmanager's **Schedule**, and as grey blocks in the 📅 Calendar. With **Pick in your calendar** you see your days side by side and tap a half hour. Tick only reads your calendar; it never changes it. To put a task *in* your calendar, use **Add to calendar** (below).
+Tick can read your online calendar (Google, Outlook, iCloud or any other calendar with an iCal address). It then knows when you're busy and suggests free moments for your tasks: in the week grid that *Remind me…* opens, in the Tickmanager's **Schedule**, and as grey blocks in the 📅 Calendar. With **Pick in your calendar** you see your days side by side and tap a half hour. Tick only reads your calendar; it never changes it. To put a task *in* your calendar, use **Add to calendar** (below).
 
 ## Linking a calendar
 1. Find the secret iCal address of your calendar (see below) and copy it.
@@ -53,9 +53,8 @@ With a calendar linked, Tick suggests up to three free half hours in the next 14
 Free moments fall between 08:00 and 22:00 in your time zone, on any day: Tick doesn't assume office hours. All-day appointments (a birthday, a holiday) don't count as busy, and neither do the appointments in [Appointments that don't count as busy](#appointments-that-dont-count-as-busy).
 
 Where you see them:
-- **The reminder menu** (tap *Remind me* on a task): the quick choices (today, tomorrow, next week) move to the first free moment that day, so they never land on an appointment. A day without any free moment until 22:00 is left out. The menu then says *Suggestions based on your calendar*.
 - **Tickmanager › Schedule:** the free moments come first; *Tomorrow* and *Next week* show **Busy: …** when they clash.
-- **Pick in your calendar** (below): the same suggestions as yellow half hours with a ★ among your days.
+- **Pick in your calendar** (below, what *Remind me…* opens): the suggestions as yellow half hours with a ★ among your days.
 - **📅 Calendar:** your appointments appear as grey, slanted rows (in the agenda, with their times) and grey bars (in the month view), next to your tasks. An appointment that runs over several days, or past midnight, shows on every day it covers. Tap an appointment to choose whether it counts as busy (see below).
 
 ## Appointments that don't count as busy
@@ -67,15 +66,15 @@ Some appointments don't really take your time: a weekend at a friend's place, wo
 These appointments stay visible: in the Calendar with the label *not busy*, and in *Pick in your calendar* as a strip above the day. Tick suggests free moments during them, and a new one doesn't send a clash notification. An appointment without a title (when your calendar only shares busy times) can't be chosen this way.
 
 ## Pick in your calendar
-With a calendar linked, the reminder menu has a second line under *Pick day and time*: **Pick in your calendar**. The Tickmanager's **Schedule** has the same button, and so does *Remind me…* in quick add of the [Android app](android.md#quick-add-and-sharing-to-tick) (from app 1.15.12; it shows the appointments Tick had the last time it was online). It opens your days side by side:
-- On a phone you see **3 days** and swipe for more; on a computer **7 days**, with arrows for the previous and next week (in the Android app the arrows are always there). It starts with two weeks; **More days** at the end adds two weeks at a time, up to 6 weeks.
+Tap **Remind me…** on a task and you get your days side by side right away (without a linked calendar it's the same grid, just without appointments). The Tickmanager's **Schedule** has the same grid behind **Pick in your calendar**, and so does *Remind me…* in quick add of the [Android app](android.md#quick-add-and-sharing-to-tick) (from app 1.15.12; it shows the appointments Tick had the last time it was online). It opens your days side by side:
+- On a phone it fills the screen with **3 days**; swipe for more, or use the arrows at the top for the previous and next week. On a computer you see **7 days**, with the same arrows. It starts with two weeks; **More days** at the end adds two weeks at a time, up to 6 weeks.
 - Each day runs from 00:00 to 24:00 in half hours. It opens an hour before now (not before 06:00, unless it's the middle of the night), or at the time you picked before.
 - **Appointments** are grey, with their title. An all-day appointment is a small strip above the day.
-- **Free half hours** are blue buttons with the time. The **suggestions** (the first free moment, a free evening and a free weekend moment) are the same buttons in yellow with a ★.
+- **Free half hours** are quiet grey-blue buttons with the time, so appointments and suggestions stand out. The **suggestions** (the first free moment, a free evening and a free weekend moment) are the same buttons in yellow with a ★.
 - A **task that already has a reminder** shows as grey text in its half hour. It doesn't block anything.
 - **Tap a half hour** and that's the time: the picker closes and the card or panel shows *Remind me …*. Tap the reminder again to pick another time; your choice is blue.
 - You can also pick a half hour **during an appointment** (hover or focus shows it). Tick never blocks it; the reminder then says *during …* with the appointment's title.
-- Half hours that have already started can't be picked. **Other day or time…** at the bottom opens the normal date picker.
+- At the top it says what is set now. Half hours that have already started can't be picked. At the bottom, **Clear** removes the reminder (only when one is set) and **Other date…** opens the normal date picker for a day further away; that one doesn't lead back to the grid.
 
 ## Calendar today on a computer
 On a computer (a wide window), the column on the right shows your appointments of today on every list, as long as no task is open: a strip from 8:00 to 18:00 with a red line at the current time, below the Tickmanager when that is on. Only appointments, no tasks. Click an appointment to see it in the calendar. See [Today on a computer or tablet](tasks-and-lists.md#on-a-computer-or-tablet).

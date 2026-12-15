@@ -3,8 +3,7 @@ import { icon } from './icons.js';
 import { el, fromLocalInput, toLocalInput } from './render.js';
 import { openDatePicker } from './datepicker.js';
 import { showMenu } from './popover.js';
-import { busyAt, freeOfTasks, quickWhen, takenMinutes, whenText } from './planner.js';
-import { state } from './store.js';
+import { busyAt } from './planner.js';
 import { busyNow } from './agenda.js';
 import { openAgendaPicker } from './agendapick.js';
 
@@ -96,55 +95,24 @@ export const closeStepMenu = () => closeMenu?.();
 
 
 /**
- * Herinnering kiezen: bovenaan "Kies dag en tijd" (opent de volledige datumkiezer, zonder de snelknoppen die hier al
- * staan), daaronder als hulp hooguit drie snelkeuzes (vandaag, morgen, volgende week). Met een gekoppelde agenda vallen
- * die nooit op een afspraak en staat eronder dat ze op je agenda gebaseerd zijn. Een snelkeuze valt ook nooit op de
- * herinnering van een andere open taak (dezelfde minuut): dan schuift hij een kwartier op. Zelf kiezen mag wel.
- * `current` en de waarde voor `set` zijn 'YYYY-MM-DDTHH:MM' zoals de datumkiezer; leeg (of null) is wissen.
+ * Herinnering kiezen (Q-54): meteen het weekrooster (agendapick.js), met of zonder gekoppelde agenda; één tik op een
+ * halfuur is klaar. Bovenaan staat wat er nu staat, onderaan Wissen en "Andere datum…" (de gewone datumkiezer voor een dag
+ * verder weg; die leidt niet terug naar het rooster, zodat je geen rondje loopt). Geen snelkeuzes meer.
+ * `current` en de waarde voor `set` zijn 'YYYY-MM-DDTHH:MM' zoals de datumkiezer; leeg is wissen.
  * @param {HTMLElement} anchor
  * @param {string} current
  * @param {(value: string) => void} set
- * @param {{ note?: string, onDismiss?: () => void, self?: string | null }} [opts] self: de taak zelf (telt niet als bezet)
+ * @param {{ note?: string, onDismiss?: () => void }} [opts] note: bij een herhalende taak "alleen deze keer"
  */
-export function openWhenMenu(anchor, current, set, { note, onDismiss, self } = {}) {
-  // Alles in de ingestelde zone (wandklok), niet met de klok van het apparaat.
-  const now = Date.now();
-  const quick = quickWhen(now);
-  // Met een gekoppelde agenda schuift elke snelkeuze naar het eerste vrije moment die dag (of valt weg als de dag vol
-  // zit): een voorstel valt nooit op een afspraak. Zonder agenda: de vaste tijden. En nooit op een tijd die al bij een
-  // andere open taak hoort (uit wat de app al geladen heeft: je eigen taken en die met je gedeeld zijn).
-  const busy = busyNow();
-  const taken = takenMinutes(state.open, self);
-  const values = [quick.today, quick.tomorrow, quick.nextWeek].map((value) => {
-    const iso = value ? fromLocalInput(value) : null;
-    if (!iso || (!busy && !taken.size)) return value;
-    const at = freeOfTasks(Date.parse(iso), taken, busy);
-    return at == null ? null : toLocalInput(new Date(at).toISOString());
-  }).filter((v) => !!v);
-  const label = (value) => {
-    const when = whenText(Date.parse(/** @type {string} */ (fromLocalInput(value))), now);
-    return when.charAt(0).toUpperCase() + when.slice(1);
-  };
-  openMenu(anchor, t('add.when'), (choose) => [
-    el('button', {
-      class: 'menu-item when-pick', type: 'button', role: 'menuitem',
-      onclick: () => choose(null, () => openDatePicker(anchor, current, (value) => set(value ?? ''), { quick: false, note })),
-    }, icon('calendar'), el('span', {}, t('when.pick'))),
-    // Met een gekoppelde agenda: het rooster met dagkolommen (agendapick.js); "Andere dag of tijd" daar opent de datumkiezer.
-    busy ? el('button', {
-      class: 'menu-item when-agenda', type: 'button', role: 'menuitem',
-      onclick: () => choose(null, () => openAgendaPicker(anchor, current, set, {
-        onDismiss,
-        onOther: () => openDatePicker(anchor, current, (value) => set(value ?? ''), { quick: false, note }),
-      })),
-    }, icon('agenda'), el('span', {}, t('when.agenda')), el('small', {}, t('when.agenda_sub'))) : null,
-    values.length ? el('div', { class: 'when-head', role: 'presentation' }, t('when.quick')) : null,
-    values.length ? el('div', { class: 'when-chips', role: 'presentation' }, ...values.map((value) => el('button', {
-      class: 'menu-item when-chip' + (current === value ? ' on' : ''), type: 'button', role: 'menuitem',
-      onclick: () => choose(() => set(value)),
-    }, label(value)))) : null,
-    busy ? el('div', { class: 'when-note', role: 'presentation' }, t('when.from_calendar')) : null,
-  ], onDismiss);
+export function openWhenMenu(anchor, current, set, { note, onDismiss } = {}) {
+  closeStepMenu();
+  openAgendaPicker(anchor, current, set, {
+    title: t('when.title'),
+    note,
+    onDismiss,
+    onClear: () => set(''),
+    onOther: () => openDatePicker(anchor, current, (value) => set(value ?? ''), { quick: false, note }),
+  });
 }
 
 /**

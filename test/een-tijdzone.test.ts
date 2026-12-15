@@ -4,7 +4,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dayKey, pickerDefault } from '../public/calendar.js';
 import { setLocale } from '../public/i18n.js';
-import { quickWhen } from '../public/planner.js';
 import {
   fromWallInput, quickRules, describeRule, setDefaultTime, setTimeZone, setWeekStart, toWallInput, wallToUtc, zonedFormat, zonedParts,
 } from '../public/repeat.js';
@@ -107,62 +106,6 @@ describe('zomer- en wintertijd in Amsterdam', () => {
   it('een tijd tonen gebruikt de zone op dat moment, niet die van nu', () => {
     expect(zonedFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date('2026-03-29T00:30:00Z'))).toBe('01:30');
     expect(zonedFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date('2026-03-29T01:30:00Z'))).toBe('03:30');
-  });
-});
-
-describe('snelkeuzes Vandaag, Morgen, Volgende week', () => {
-  it('rekent vanaf de wandklok in de ingestelde zone', () => {
-    // dinsdag 10 nov 2026 08:15 in Amsterdam
-    expect(quickWhen(Date.parse('2026-11-10T07:15:00Z'))).toEqual({
-      today: '2026-11-10T09:00', tomorrow: '2026-11-11T09:00', nextWeek: '2026-11-16T09:00', def: '09:00',
-    });
-  });
-
-  it('na 23:00 in de zone geen Vandaag meer, ook al is het in UTC pas 22:30', () => {
-    const q = quickWhen(Date.parse('2026-11-10T22:30:00Z')); // 23:30 in Amsterdam
-    expect(q.today).toBeNull();
-    expect(q.tomorrow).toBe('2026-11-11T09:00');
-  });
-
-  it('de nacht naar zomertijd: morgen 09:00 is in UTC een uur eerder dan de dag ervoor', () => {
-    const q = quickWhen(Date.parse('2026-03-28T22:30:00Z')); // za 23:30 wintertijd
-    expect(q.today).toBeNull();
-    expect(q.tomorrow).toBe('2026-03-29T09:00');
-    expect(fromWallInput(q.tomorrow)).toBe('2026-03-29T07:00:00.000Z');
-    // zondag 01:30: het volgende hele uur (02:00) bestaat niet en wordt 03:00 zomertijd
-    const night = quickWhen(Date.parse('2026-03-29T00:30:00Z'));
-    expect(night.today).toBe('2026-03-29T02:00');
-    expect(fromWallInput(night.today)).toBe('2026-03-29T01:00:00.000Z');
-  });
-
-  it('de nacht naar wintertijd: het tweede 02:30 telt als 02:30', () => {
-    const q = quickWhen(Date.parse('2026-10-25T01:30:00Z')); // 02:30 wintertijd
-    expect(q.today).toBe('2026-10-25T03:00');
-    expect(fromWallInput(q.today)).toBe('2026-10-25T02:00:00.000Z');
-    expect(q.nextWeek).toBe('2026-10-26T09:00'); // zondag: volgende week begint morgen
-  });
-
-  it('over de datumgrens: Auckland is al dinsdag als UTC nog maandag is', () => {
-    setTimeZone('Pacific/Auckland');
-    const now = Date.parse('2026-11-09T20:00:00Z'); // ma 20:00 UTC = di 10 nov 09:00 NZDT
-    expect(quickWhen(now)).toEqual({
-      today: '2026-11-10T10:00', tomorrow: '2026-11-11T09:00', nextWeek: '2026-11-16T09:00', def: '09:00',
-    });
-    expect(fromWallInput('2026-11-10T10:00')).toBe('2026-11-09T21:00:00.000Z');
-    expect(pickerDefault(zonedParts(now), { h: 9, mi: 0 })).toEqual({ day: '2026-11-10', time: '10:00' });
-    expect(dayKey(now)).toBe('2026-11-10');
-  });
-
-  it('volgt de weekstart', () => {
-    setWeekStart('sun');
-    expect(quickWhen(Date.parse('2026-11-10T07:15:00Z')).nextWeek).toBe('2026-11-15T09:00');
-  });
-
-  it('en de standaardtijd', () => {
-    setDefaultTime('07:30');
-    const q = quickWhen(Date.parse('2026-11-10T07:15:00Z'));
-    expect(q.tomorrow).toBe('2026-11-11T07:30');
-    expect(q.def).toBe('07:30');
   });
 });
 

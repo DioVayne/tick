@@ -687,16 +687,6 @@ a.menu-item { display: block; text-decoration: none; }
 .when-pick { display: flex; align-items: center; gap: 8px; margin: 2px 2px 4px; padding: 8px 12px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
 .when-pick:hover, .when-pick:focus-visible { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
 .when-pick svg { flex: none; width: 18px; height: 18px; }
-.when-head { padding: 6px 10px 2px; color: var(--muted); font-size: .8125rem; }
-.when-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px 6px; }
-.when-chip { min-height: 30px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; }
-.when-chip.on { border-color: var(--accent); }
-.when-note { padding: 4px 10px 6px; color: var(--muted); font-size: .75rem; }
-.menu.sheet .when-chip { min-height: 44px; }
-/* Kies in je agenda: tweede regel onder Kies dag en tijd, alleen met een gekoppelde agenda */
-.when-agenda { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; margin: 0 2px 4px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--link); font-weight: 600; white-space: normal; }
-.when-agenda svg { flex: none; width: 18px; height: 18px; }
-.when-agenda small { flex-basis: 100%; padding-left: 26px; color: var(--muted); font-weight: 400; font-size: .8125rem; }
 /* Home Assistant-triggers: een trigger in het menu, met "laatst …" eronder */
 .ha-item { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; white-space: normal; }
 .ha-item svg { flex: none; width: 18px; height: 18px; color: #18bcf2; }
@@ -711,9 +701,15 @@ button.ghost.mgr-agenda { display: inline-flex; align-items: center; gap: 6px; b
 .apick { position: fixed; inset: 40px 0; display: flex; flex-direction: column; width: min(960px, calc(100vw - 32px)); max-width: none; height: auto; max-height: none; margin: 0 auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 10px 40px var(--shadow); --apick-rowh: 26px; --apick-timew: 52px; --apick-cols: 7; }
 .apick:not([open]) { display: none; }
 .apick::backdrop { background: var(--scrim); }
-.apick.sheet { inset: auto 0 0; width: 100%; max-width: 100%; margin: 0; height: 88dvh; border-width: 1px 0 0; border-radius: 16px 16px 0 0; --apick-rowh: 28px; --apick-timew: 44px; --apick-cols: 3; }
-.apick-top { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 8px 4px 16px; border-bottom: 1px solid var(--line); }
+/* Q-54: smal het hele scherm (de herinnering kiezen is hier de hoofdzaak) */
+.apick.sheet { inset: 0; width: 100%; max-width: 100%; margin: 0; height: 100dvh; border: 0; border-radius: 0; --apick-rowh: 30px; --apick-timew: 44px; --apick-cols: 3; }
+.apick-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 52px; padding: 4px 8px 4px 16px; border-bottom: 1px solid var(--line); }
+.apick.sheet .apick-top { gap: 0 2px; padding: calc(4px + env(safe-area-inset-top)) 4px 4px 12px; }
 .apick-title { flex: 1; font-size: 1rem; }
+/* Wat er nu staat (en bij een herhalende taak: alleen deze keer), op een eigen regel onder de kop */
+.apick-sub { flex-basis: 100%; padding: 0 0 6px; color: var(--muted); font-size: .8125rem; }
+.apick-sub.set { color: var(--link); font-weight: 500; }
+.apick.sheet .apick-range { font-size: .75rem; white-space: nowrap; }
 .apick-nav { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: .8125rem; }
 .apick-arrow, .apick-close { display: grid; place-items: center; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.125rem; }
 .apick-arrow:hover, .apick-close:hover { background: var(--hover); color: var(--text); }
@@ -745,8 +741,9 @@ button.ghost.mgr-agenda { display: inline-flex; align-items: center; gap: 6px; b
 .apick-slot.hour { border-top-color: var(--line); }
 .apick-slot.past { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--line) 80%, transparent) 5px 6px); }
 .apick-slot.free, .apick-slot.tip, .apick-slot.picked { position: relative; z-index: 1; margin: 1px 3px; width: calc(100% - 6px); height: calc(var(--apick-rowh) - 2px); border-radius: 6px; font-weight: 500; }
-.apick-slot.free { border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--card)); color: color-mix(in srgb, var(--link) 75%, var(--muted)); }
-.apick-slot.free.night { border-color: color-mix(in srgb, var(--accent) 18%, var(--line)); background: color-mix(in srgb, var(--accent) 3%, var(--card)); }
+/* Vrij is het gewone geval: rustig, tussen grijs en blauw in (Q-54), zodat afspraken en sterren opvallen */
+.apick-slot.free { border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--line)); background: color-mix(in srgb, var(--accent) 2%, var(--card)); color: color-mix(in srgb, var(--link) 40%, var(--muted)); font-weight: 400; }
+.apick-slot.free.night { border-color: color-mix(in srgb, var(--accent) 6%, var(--line)); background: transparent; color: color-mix(in srgb, var(--link) 25%, var(--muted)); }
 .apick-slot.free:hover, .apick-slot.free:focus-visible { z-index: 2; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--card)); color: var(--link); font-weight: 600; }
 .apick-slot.tip { border: 1px solid color-mix(in srgb, var(--bell) 60%, transparent); background: color-mix(in srgb, var(--bell) 16%, var(--card)); color: color-mix(in srgb, var(--bell) 75%, var(--text)); font-weight: 600; }
 .apick-slot.tip:hover, .apick-slot.tip:focus-visible { border-color: var(--bell); background: color-mix(in srgb, var(--bell) 26%, var(--card)); }
@@ -765,17 +762,21 @@ button.ghost.mgr-agenda { display: inline-flex; align-items: center; gap: 6px; b
 .apick-foot { display: flex; align-items: center; gap: 8px 16px; padding: 8px 12px 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: .75rem; }
 .apick.sheet .apick-foot { flex-direction: column; align-items: stretch; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .apick-legend { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
-.apick.sheet .apick-legend { flex-wrap: nowrap; justify-content: space-between; gap: 8px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.apick.sheet .apick-legend { gap: 4px 12px; }
 .apick-lg { display: inline-flex; align-items: center; gap: 5px; flex: none; }
 .apick-sw { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
-.apick-sw.free { border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--card)); }
+.apick-sw.free { border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--line)); background: color-mix(in srgb, var(--accent) 2%, var(--card)); }
 .apick-sw.busy { border-left: 3px solid color-mix(in srgb, var(--muted) 45%, transparent); background: var(--fill); }
 .apick-sw.tip { border: 1px solid color-mix(in srgb, var(--bell) 60%, transparent); background: color-mix(in srgb, var(--bell) 16%, var(--card)); }
 /* Andere dag of tijd: een echte knop (rand in de accentkleur, icoon), smal over de hele breedte */
-.apick-other { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, var(--card)); color: var(--link); font-size: .875rem; font-weight: 600; }
+.apick-other { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 16px; border: 1.5px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--card)); color: var(--link); font-size: .9375rem; font-weight: 600; }
 .apick-other svg { width: 18px; height: 18px; }
 .apick-other:hover, .apick-other:focus-visible { background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
-.apick.sheet .apick-other { min-height: 44px; }
+.apick-acts { flex: none; display: flex; gap: 8px; }
+.apick-clear { flex: none; min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-size: .875rem; }
+.apick-clear:hover, .apick-clear:focus-visible { background: var(--hover); }
+.apick.sheet .apick-other, .apick.sheet .apick-clear { min-height: 48px; }
+.apick.sheet .apick-other { flex: 1; }
 .menu-head { padding: 6px 10px 2px; color: var(--muted); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 .menu-cancel { justify-content: center; text-align: center; color: var(--muted); }
 .menu-input { margin: 2px 0; padding: 6px 8px; font-size: .875rem; }

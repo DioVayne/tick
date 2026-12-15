@@ -2,6 +2,9 @@
 // per kolom de hele dag in halve uren. Afspraken uit gekoppelde agenda's staan er gedempt in, met de titel; de voorstellen
 // van de planner zijn gele halve uren met een ster; een taak met een herinnering staat als grijze tekst in zijn halfuur.
 // Elk halfuur dat nog komt is te kiezen, ook tijdens een afspraak (eigen verantwoordelijkheid). Eén tik kiest en sluit.
+// Q-54: "Herinner me…" opent dit rooster meteen (ook zonder gekoppelde agenda: dan zonder afspraken). Bovenaan staat wat er
+// nu staat; onderaan op een vaste plek Wissen en "Andere datum…" (de gewone datumkiezer, die niet terugleidt naar hier).
+// Smal is het (bijna) volledig scherm, met dezelfde pijlen per week als breed.
 // Het rekenwerk staat in agendagrid.js; de afspraken komen uit agenda.js.
 import { allDayTitles, dayEvents, daySlots, gridDays, MAX_DAYS, openHour, PAGE_DAYS, tipSet } from './agendagrid.js';
 import { busyNow, sourceName, sourceOf, sourcesNow } from './agenda.js';
@@ -17,9 +20,11 @@ import { state } from './store.js';
  * @param {HTMLElement} anchor de knop die de kiezer opent (focus gaat daar weer heen)
  * @param {string} current 'YYYY-MM-DDTHH:MM' (de huidige keuze) of leeg
  * @param {(value: string) => void} onPick met de gekozen wandklok 'YYYY-MM-DDTHH:MM'
- * @param {{ onOther?: () => void, onDismiss?: () => void }} [opts] onOther: "Andere dag of tijd…" (de gewone datumkiezer)
+ * @param {{ onOther?: () => void, onDismiss?: () => void, onClear?: () => void, title?: string, note?: string }} [opts]
+ *   onOther: "Andere datum…" (de gewone datumkiezer); onClear: Wissen (alleen getoond als er een keuze is);
+ *   title: de kop (standaard "Kies een tijd"); note: een korte opmerking onder de kop (bij een herhalende taak: alleen deze keer)
  */
-export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss } = {}) {
+export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, onClear, title, note } = {}) {
   const now = Date.now();
   const busy = busyNow();
   const tips = tipSet(busy, now);
@@ -44,16 +49,21 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss }
     return (scroll.clientWidth - tw) / (wide ? 7 : 3);
   };
   const go = (/** @type {number} */ n) => scroll.scrollBy({ left: n * colW() * 7, behavior: 'smooth' });
-  const dialog = el('dialog', { class: 'apick' + (wide ? '' : ' sheet'), 'aria-label': t('apick.title') },
+  const heading = title ?? t('apick.title');
+  // Wat er nu staat (ook als het buiten het rooster valt: voorbij, of verder weg dan de dagen hier).
+  const nowText = picked != null ? whenText(picked, now) : null;
+  const sub = [nowText ? t('apick.current', { when: nowText }) : null, note].filter(Boolean).join(' · ');
+  const dialog = el('dialog', { class: 'apick' + (wide ? '' : ' sheet'), 'aria-label': heading },
     el('div', { class: 'apick-top' },
-      el('strong', { class: 'apick-title' }, t('apick.title')),
-      wide ? el('span', { class: 'apick-nav' },
+      el('strong', { class: 'apick-title' }, heading),
+      el('span', { class: 'apick-nav' },
         el('button', { type: 'button', class: 'apick-arrow', 'aria-label': t('apick.prev'), onclick: () => go(-1) }, '‹'),
         range,
-        el('button', { type: 'button', class: 'apick-arrow', 'aria-label': t('apick.next'), onclick: () => go(1) }, '›')) : null,
-      el('button', { type: 'button', class: 'apick-close', 'aria-label': t('apick.close'), onclick: () => finish(null) }, '✕')),
+        el('button', { type: 'button', class: 'apick-arrow', 'aria-label': t('apick.next'), onclick: () => go(1) }, '›')),
+      el('button', { type: 'button', class: 'apick-close', 'aria-label': t('apick.close'), onclick: () => finish(null) }, '✕'),
+      sub ? el('span', { class: 'apick-sub' + (nowText ? ' set' : '') }, sub) : null),
     scroll,
-    // Onderaan: een korte legenda (smal op één regel, zonder iets weg te laten) en "Andere dag of tijd" als echte knop.
+    // Onderaan: een korte legenda en op een vaste plek de knoppen Wissen (als er iets staat) en "Andere datum…".
     el('div', { class: 'apick-foot' },
       el('div', { class: 'apick-legend' },
         el('span', { class: 'apick-lg' }, el('i', { class: 'apick-sw free' }), t('apick.free')),
@@ -62,7 +72,9 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss }
         // Uit welke agenda (Q-53): met twee of meer agenda's de kleur per agenda.
         ...sourcesNow().map((src) => el('span', { class: `apick-lg src src-${src.n}` }, el('i', { class: 'apick-sw srcsw' }), sourceName(src))),
         el('span', { class: 'apick-lg' }, el('i', { class: 'apick-tk' }, '· ' + t('apick.task_word')), ' ', t('apick.task'))),
-      onOther ? el('button', { type: 'button', class: 'apick-other', onclick: () => finish(null, onOther) }, icon('calendar'), t('apick.other')) : null));
+      onClear || onOther ? el('div', { class: 'apick-acts' },
+        onClear && picked != null ? el('button', { type: 'button', class: 'apick-clear', onclick: () => finish(null, onClear) }, t('dp.clear')) : null,
+        onOther ? el('button', { type: 'button', class: 'apick-other', onclick: () => finish(null, onOther) }, icon('calendar'), t('apick.other')) : null) : null));
 
   function draw() {
     const days = gridDays(now, count);
@@ -136,10 +148,9 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss }
   function whenTime(/** @type {number} */ ms) { return fmtTime.format(ms); }
 
   function showRange() {
-    if (!wide) return;
     const days = gridDays(now, count);
     const first = Math.max(0, Math.min(Math.round(scroll.scrollLeft / colW()), days.length - 1));
-    const last = Math.min(first + 6, days.length - 1);
+    const last = Math.min(first + (wide ? 6 : 2), days.length - 1);
     const d = (/** @type {number} */ i) => new Date(Date.UTC(days[i].y, days[i].m - 1, days[i].d));
     range.textContent = `${fmtRange.format(d(first))} – ${fmtRange.format(d(last))}`;
   }
@@ -167,7 +178,7 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss }
   let release = /** @type {(() => Promise<void>) | null} */ (null);
   /**
    * @param {number | null} at gekozen moment, of null (dicht zonder keuze)
-   * @param {() => void} [then] daarna (Andere dag of tijd), pas als ook het history-item van de sheet weg is
+   * @param {() => void} [then] daarna (Andere datum, Wissen), pas als ook het history-item van de sheet weg is
    */
   function finish(at, then) {
     if (done) return;
@@ -189,10 +200,11 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss }
   dialog.showModal();
   if (!wide) release = backCloses(() => finish(null));
   grid.style.setProperty('--apick-vw', scroll.clientWidth + 'px');
-  // Open op de keuze (of vandaag), een uur ervoor.
+  // Open op de keuze (of op nu, als die voorbij is of er geen is), een uur ervoor.
   const days = gridDays(now, count);
-  const col = picked != null ? Math.max(days.findIndex((d) => picked >= d.start && picked < d.end), 0) : 0;
+  const ahead = picked != null && picked > now && picked < days.at(-1).end ? picked : null;
+  const col = ahead != null ? Math.max(days.findIndex((d) => ahead >= d.start && ahead < d.end), 0) : 0;
   const rowH = /** @type {HTMLElement | null} */ (grid.querySelector('.apick-slot'))?.offsetHeight || 28;
-  scroll.scrollTo({ top: openHour(picked, now) * 2 * rowH, left: Math.max(col - (wide ? 0 : 1), 0) * colW() });
+  scroll.scrollTo({ top: openHour(ahead, now) * 2 * rowH, left: Math.max(col - (wide ? 0 : 1), 0) * colW() });
   /** @type {HTMLElement | null} */ (grid.querySelector('.apick-slot.picked, .apick-slot.tip, .apick-slot.free'))?.focus({ preventScroll: true });
 }

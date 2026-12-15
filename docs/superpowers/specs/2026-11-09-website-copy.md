@@ -189,15 +189,15 @@ Een taak toevoegen begint met typen in het veld bovenaan je lijst. Druk op Enter
 
 Onder de zinnen staat **Omschrijving, subtaken of bijlage**. Daar schrijf je notities, zet je subtaken neer, of voeg je een foto of bestand toe. Een plaatje plakken of een bestand op de kaart slepen kan ook.
 
-Typ je er een dag of tijd bij, zoals *morgen 15:00*, dan zet Tick die herinnering alvast klaar. Zie Datum uit je tekst. Zelf kiezen kan ook, met **Kies dag en tijd** of een snelle keuze voor vandaag, morgen of volgende week.
+Typ je er een dag of tijd bij, zoals *morgen 15:00*, dan zet Tick die herinnering alvast klaar. Zie Datum uit je tekst. Zelf kiezen kan ook: **Herinner me…** opent je week, en je tikt op een halfuur.
 
 Met een toetsenbord: **N** opent het veld, **Shift+Enter** voegt de taak toe en opent hem meteen, **Esc** maakt de kaart leeg. Open je de taak later, dan zie je dezelfde zinnen terug. Wat je hebt ingevuld staat in kleur.
 
 ### Herinneringen
 - **Anker:** `#herinneringen`
-- **Tegel:** Herinneringen · Vandaag, morgen of volgende week, met één tik.
+- **Tegel:** Herinneringen · Tik op een halfuur in je week en klaar.
 - **Lees meer:**
-Tik bij een taak op **Herinner me…**. Bovenaan staat **Kies dag en tijd**. Daaronder staan snelle keuzes voor vandaag, morgen en volgende week. Een nieuwe herinnering begint op het volgende hele uur. Kies je alleen een datum, dan gebruikt Tick je standaardtijd: 09:00, tenzij je dat veranderde.
+Tik bij een taak op **Herinner me…** en je ziet meteen je week: de dagen naast elkaar, in halve uren, vanaf nu. Tik op een halfuur en klaar. Op een telefoon vult hij het hele scherm. Staat er al een herinnering, dan zie je bovenaan welke, en onderaan staat **Wissen**. Een dag verder weg kies je met **Andere datum…**. Kies je daar alleen een datum, dan gebruikt Tick je standaardtijd: 09:00, tenzij je dat veranderde.
 
 Op dat moment krijg je een melding op elk apparaat waar je meldingen aanzette. De melding heeft twee knoppen: **Klaar** vinkt de taak af, **Over 1 uur** schuift hem een uur op. Tik je op de melding zelf, dan opent de taak.
 
@@ -265,13 +265,13 @@ Andersom: **Zet in je agenda** maakt een afspraak van 30 minuten op de tijd van 
 ### Kies in je agenda
 Tegel: 🗓️ **Kies in je agenda** · geen label · "Zie je dagen naast elkaar en tik op een halfuur." (EN: *Pick in your calendar* · "See your days side by side and tap a half hour.")
 
-Heb je een agenda gekoppeld, dan staat er in het herinneringsmenu een tweede regel: **Kies in je agenda**. Je ziet je dagen naast elkaar, van boven naar beneden in halve uren. Op een telefoon drie dagen en vegen voor meer, op een computer een hele week.
+Tik bij een taak op **Herinner me…** en je ziet je dagen naast elkaar, van boven naar beneden in halve uren. Op een telefoon drie dagen over het hele scherm, op een computer een hele week. Vegen of de pijltjes bovenaan brengen je naar de volgende week.
 
-Je afspraken staan er grijs in, met hun titel. De suggesties van Tick zijn gele halve uren met een ster; de andere vrije halve uren zijn blauwe knopjes. Een taak die al een herinnering heeft, staat als grijze tekst in zijn halfuur.
+Je afspraken staan er grijs in, met hun titel. De suggesties van Tick zijn gele halve uren met een ster; de andere vrije halve uren zijn rustige grijsblauwe knopjes. Een taak die al een herinnering heeft, staat als grijze tekst in zijn halfuur.
 
 Tik op een halfuur en dat is de tijd. Ook tijdens een afspraak mag het: Tick blokkeert niets, de herinnering zegt dan *tijdens* met de naam van de afspraak. Opnieuw kiezen kan altijd. Je kijkt twee weken vooruit, met **Meer dagen** tot zes weken. Ook in de Tickmanager bij **Inplannen**.
 
-*Werkt als je een agenda gekoppeld hebt (zie Agenda koppelen).*
+*Zonder gekoppelde agenda krijg je hetzelfde rooster, alleen zonder afspraken (zie Agenda koppelen).*
 
 Schermafbeelding: `nl-pick-calendar.webp` / `en-pick-calendar.webp` (de kiezer op een telefoon, licht).
 ### Subtaken
@@ -851,15 +851,15 @@ Adding a task starts with typing in the field at the top of your list. Press Ent
 
 Under the sentences is **Description, subtasks or attachment**. There you write notes, add subtasks, or attach a photo or file. You can also paste a picture or drop a file on the card.
 
-Add a day or time as you type, such as *tomorrow 3pm*, and Tick sets up that reminder for you. See Date from your text. You can also choose yourself, with **Pick day and time** or a quick choice for today, tomorrow or next week.
+Add a day or time as you type, such as *tomorrow 3pm*, and Tick sets up that reminder for you. See Date from your text. You can also choose yourself: **Remind me…** opens your week, and you tap a half hour.
 
 With a keyboard: **N** opens the field, **Shift+Enter** adds the task and opens it right away, **Esc** empties the card. Open the task later and you see the same sentences. What you filled in shows in colour.
 
 ### Reminders
 - **Anchor:** `#reminders`
-- **Tile:** Reminders · Today, tomorrow or next week, in one tap.
+- **Tile:** Reminders · Tap a half hour in your week and you're done.
 - **Read more:**
-Tap **Remind me…** on a task. At the top is **Pick day and time**. Below it are quick choices for today, tomorrow and next week. A new reminder starts at the next whole hour. Pick only a date, and Tick uses your default time: 09:00, unless you changed it.
+Tap **Remind me…** on a task and you see your week right away: the days side by side, in half hours, from now on. Tap a half hour and you're done. On a phone it fills the whole screen. If a reminder is already set, the top says which one, and **Clear** is at the bottom. For a day further away, use **Other date…**. Pick only a date there, and Tick uses your default time: 09:00, unless you changed it.
 
 At that moment you get a notification on every device where you turned notifications on. It has two buttons: **Done** ticks the task off, **In 1 hour** moves it an hour later. Tap the notification itself to open the task.
 
