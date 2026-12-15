@@ -11,6 +11,9 @@ As long as you haven't linked a calendar, the 📅 **Calendar** (the *Calendar* 
 
 You can link up to 10 calendars, for example your work and your private calendar. **Unlink** removes the calendar and everything Tick fetched from it.
 
+### Which calendar an appointment comes from
+With **two or more** linked calendars, each calendar gets its own colour, in the order you linked them (you see the colour next to its name in *Settings › Calendars*). Appointments show that colour everywhere: in *Calendar today* on a computer, in the 📅 Calendar and in *Pick in your calendar*, with a small legend of names and colours. In the calendar's agenda view the name of the calendar is next to each appointment; in the month view and in *Calendar today* it shows when you hover over it. Handy when someone shares their calendar with you and the same meeting is in both: you see two blocks side by side, each in its own colour. A calendar without a name is called *Calendar 2*, *Calendar 3* and so on (its place in the list). With one linked calendar nothing changes.
+
 ### Where to find the address
 *Settings › Calendars › Where do I find the address?* has the same help, per calendar, with the links below to tap.
 

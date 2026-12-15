@@ -3,7 +3,9 @@
 // server de feeds te verversen. Zonder CALENDAR_FEEDS of zonder gekoppelde agenda: null, en niets verandert.
 import CONFIG from './settings.js';
 import { request } from './api.js';
+import { t } from './i18n.js';
 import { setBusySource } from './planner.js';
+import { feedSources } from './agendagrid.js';
 
 /** @typedef {import('./planner.js').Busy & { feed: string, marked?: boolean }} CalBusy marked: in Tick op "telt niet als bezet" gezet */
 
@@ -13,6 +15,7 @@ const S = {
   at: 0,
   /** @type {Promise<CalBusy[] | null> | null} */ loading: null,
   /** @type {Set<() => void>} */ listeners: new Set(),
+  /** @type {Map<string, import('./agendagrid.js').FeedSource>} uit welke agenda (Q-53); leeg met één agenda */ sources: new Map(),
 };
 
 export const calendarOn = () => CONFIG.calendarFeeds === true;
@@ -23,14 +26,28 @@ export const busyNow = () => S.events;
 /** Heeft de server al eens geantwoord? Pas dan betekent busyNow() === null echt "geen agenda gekoppeld". */
 export const busyLoaded = () => S.at > 0;
 
+/**
+ * Uit welke agenda een afspraak komt (Q-53): naam en kleurnummer, of null met maar één gekoppelde agenda (dan hoeft het
+ * niet: alles komt uit dezelfde).
+ * @param {string | undefined} feed
+ */
+export const sourceOf = (feed) => (feed && S.sources.get(feed)) || null;
+
+/** De naam van een agenda; zonder naam "Agenda 2" (zijn plek in de lijst). @param {import('./agendagrid.js').FeedSource} src */
+export const sourceName = (src) => src.name || t('cal.src_n', { n: [...S.sources.keys()].indexOf(src.id) + 1 });
+
+/** Alle agenda's met hun kleur, voor een legenda (leeg met één agenda). */
+export const sourcesNow = () => [...S.sources.values()];
+
 /** Afroepen als de afspraken veranderen (de kalender tekent dan opnieuw). @param {() => void} fn */
 export const onAgenda = (fn) => { S.listeners.add(fn); };
 
 /**
  * `free`: de agenda zegt zelf "vrij"; `freeTitles`: de titels die je in Tick op "telt niet als bezet" zette.
- * @param {{ feeds: unknown[], events: { feed: string, title: string, start: string, end: string, allDay: boolean, free?: boolean }[], freeTitles?: string[] }} r
+ * @param {{ feeds: { id: string, name: string }[], events: { feed: string, title: string, start: string, end: string, allDay: boolean, free?: boolean }[], freeTitles?: string[] }} r
  */
 function take(r) {
+  S.sources = feedSources(r.feeds);
   const marked = new Set(r.freeTitles ?? []);
   S.events = r.feeds.length
     ? r.events.map((e) => {

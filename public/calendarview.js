@@ -6,7 +6,8 @@ import { chipDays, getTimeZone, zonedParts } from './repeat.js';
 import { $, el, render, toast } from './render.js';
 import { closeDrawer } from './sidebar.js';
 import { state } from './store.js';
-import { busyLoaded, busyNow, calendarOn, setFreeTitle } from './agenda.js';
+import { busyLoaded, busyNow, calendarOn, setFreeTitle, sourceName, sourceOf } from './agenda.js';
+import { sourceLegend } from './todayagenda.js';
 import { Offline } from './api.js';
 import { ask } from './dialog.js';
 import { icon } from './icons.js';
@@ -119,18 +120,24 @@ async function openBusy(ev) {
 /** Een afspraak als regel of blokje. Tikken (met een titel): kiezen of hij als bezet telt. */
 function busyItem(b, cls) {
   const choice = busyChoice(b.ev);
+  // Uit welke agenda (Q-53): met twee of meer agenda's een kleur per agenda en de naam erachter (in de maand alleen in
+  // de tooltip; daar is geen plek).
+  const src = sourceOf(b.ev.feed);
+  const srcName = src ? sourceName(src) : '';
   const kids = [
     b.ev.allDay ? null : el('span', { class: 'cal-time' }, `${timeText(b.ev.start)}–${timeText(b.ev.end)}`), b.ev.allDay ? null : ' ',
     el('span', { class: 'cal-name' }, busyTitle(b.ev)),
     b.ev.free ? el('span', { class: 'cal-freelabel' }, t('cal.not_busy')) : null,
+    src ? el('span', { class: 'cal-src' }, srcName) : null,
   ];
-  const c = `${cls} cal-busy${b.ev.free ? ' cal-free' : ''}`;
+  const c = `${cls} cal-busy${b.ev.free ? ' cal-free' : ''}${src ? ` src src-${src.n}` : ''}`;
   // Op een telefoon is een blokje in de maand alleen een streepje: de naam staat dan in aria-label.
-  const label = b.ev.free ? `${busyTitle(b.ev)}, ${t('cal.not_busy')}` : busyTitle(b.ev);
+  const label = [busyTitle(b.ev), b.ev.free ? t('cal.not_busy') : '', srcName].filter(Boolean).join(', ');
+  const tip = src ? t('cal.from_calendar_name', { name: srcName }) : t('cal.from_calendar');
   const start = String(b.ev.start); // om een afspraak uit de agenda van vandaag terug te vinden (showBusy)
   return choice
-    ? el('button', { class: c, type: 'button', title: t('cal.from_calendar'), 'aria-label': label, 'data-start': start, onclick: () => openBusy(b.ev) }, ...kids)
-    : el('div', { class: c, title: t('cal.from_calendar'), 'data-start': start, tabindex: '-1' }, ...kids);
+    ? el('button', { class: c, type: 'button', title: tip, 'aria-label': label, 'data-start': start, onclick: () => openBusy(b.ev) }, ...kids)
+    : el('div', { class: c, title: tip, 'aria-label': label, 'data-start': start, tabindex: '-1' }, ...kids);
 }
 
 function monthTitle() {
@@ -226,7 +233,8 @@ function paint() {
       el('h2', { class: 'cal-heading', 'aria-live': 'polite' }, month ? monthTitle() : dayText(S.from)),
       el('div', { class: 'cal-modes', role: 'group' }, mode('month', t('cal.month')), mode('agenda', t('cal.agenda')))),
     linkTip() ?? '',
-    month ? monthView() : agendaView());
+    month ? monthView() : agendaView(),
+    sourceLegend() ?? '');
 }
 
 /** Tekent de kalender opnieuw als de taken veranderen. */

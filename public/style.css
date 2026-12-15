@@ -961,6 +961,23 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
   font-weight: 400; min-height: 0; cursor: pointer; }
 .tagenda-ev:hover { background: color-mix(in srgb, var(--accent) 24%, var(--card)); }
 .tagenda-ev.past { opacity: .55; }
+.tagenda-ev.src { border-left-color: var(--src); background: color-mix(in srgb, var(--src) 14%, var(--card)); }
+.tagenda-ev.src:hover { background: color-mix(in srgb, var(--src) 24%, var(--card)); }
+/* Uit welke agenda (Q-53): met twee of meer gekoppelde agenda's een kleur per agenda (agendagrid.js feedSources, op
+   volgorde van koppelen). De eerste houdt de accentkleur, zodat één agenda er net zo uitziet als vroeger. Middentinten:
+   leesbaar als streep en blokje in licht en donker. */
+.src-0 { --src: var(--accent); } .src-1 { --src: #2f9e44; } .src-2 { --src: #ae3ec9; } .src-3 { --src: #e8590c; }
+.src-4 { --src: #0c8599; } .src-5 { --src: #e64980; } .src-6 { --src: #c08a00; } .src-7 { --src: #5c7cfa; }
+.src-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 0; color: var(--muted); font-size: .75rem; }
+.src-key { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.src-sw { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--src); }
+.cal-busy.src { border-left: 3px solid var(--src); padding-left: 6px; }
+.cal-chip.cal-busy.src { border-left: 3px solid var(--src); }
+.cal-src { margin-left: 8px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--src) 14%, var(--card)); color: var(--text); font-size: .75rem; font-style: normal; }
+.cal-chip .cal-src { display: none; }
+#calendar > .src-legend { margin: 0; }
+.apick-ev.src { border-left-color: var(--src); background: color-mix(in srgb, var(--src) 10%, var(--fill)); }
+.apick-sw.srcsw { border-left: 3px solid var(--src); background: color-mix(in srgb, var(--src) 10%, var(--fill)); }
 .tagenda-time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .tagenda-now { position: absolute; left: 40px; right: 0; height: 0; border-top: 2px solid var(--danger); z-index: 1; }
 .tagenda-now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
@@ -1033,7 +1050,7 @@ button.cal-busy { cursor: pointer; }
 .cal-tip-link:focus-visible, .cal-tip-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cal-morebtn { justify-self: start; min-height: 36px; margin-top: 8px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
 .cal-nav:focus-visible, .cal-mode:focus-visible, .cal-chip:focus-visible, .cal-num:focus-visible, .cal-item:focus-visible, .cal-more:focus-visible, .cal-morebtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-@media (max-width: 600px) { .cal-cell { min-height: 4rem; } .cal-chip .cal-name { display: none; } .cal-chip { height: 6px; min-height: 0; padding: 0; background: var(--accent); } .cal-chip .cal-time { display: none; } .cal-chip.cal-busy { border: 0; background: var(--muted); opacity: .45; } .cal-chip.cal-busy.cal-free { opacity: .18; } }
+@media (max-width: 600px) { .cal-cell { min-height: 4rem; } .cal-chip .cal-name { display: none; } .cal-chip { height: 6px; min-height: 0; padding: 0; background: var(--accent); } .cal-chip .cal-time { display: none; } .cal-chip.cal-busy { border: 0; background: var(--muted); opacity: .45; } .cal-chip.cal-busy.src { border: 0; background: var(--src); } .cal-chip.cal-busy.cal-free { opacity: .18; } }
 /* Groepen (klein kopje) met daaronder één lijst van uitklapbare blokken; een open blok krijgt een lichte tint. */
 /* Smal gehouden (max-width), zodat omschrijving en bediening dicht bij elkaar staan. --div: scheidingslijnen, --edge: randen
    van knoppen en keuzes; allebei uit --muted, zodat ze ook in donker en retro zichtbaar zijn (--line valt daar weg). */

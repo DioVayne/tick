@@ -3,7 +3,7 @@
 // (detail.js). Alleen afspraken, geen taken: die staan al in het midden, dus niets dubbel. Een afspraak aanklikken opent
 // de kalender op vandaag met die afspraak in beeld. Zonder gekoppelde agenda (of voordat de server antwoordde) tekent dit
 // niets en blijft het paneel zoals het was (de kaart van de Tickmanager of "Kies een taak").
-import { busyNow, calendarOn } from './agenda.js';
+import { busyNow, calendarOn, sourceName, sourceOf, sourcesNow } from './agenda.js';
 import { todayAgenda } from './agendagrid.js';
 import { dateLocale, t } from './i18n.js';
 import { icon } from './icons.js';
@@ -12,6 +12,18 @@ import { getTimeZone } from './repeat.js';
 
 /** Hoogte van een halfuur in de strook (px). */
 const SLOT_PX = 22;
+
+/**
+ * Uit welke agenda (Q-53): een legenda met een gekleurd blokje en de naam per agenda, alleen met twee of meer agenda's.
+ * `only`: alleen deze agenda's (die vandaag iets hebben). Ook gebruikt door de kalender en de agenda-kiezer.
+ * @param {Set<string | undefined>} [only]
+ */
+export function sourceLegend(only) {
+  const list = sourcesNow().filter((s) => !only || only.has(s.id));
+  if (!list.length) return null;
+  return el('p', { class: 'src-legend' }, ...list.map((s) =>
+    el('span', { class: `src-key src-${s.n}` }, el('i', { class: 'src-sw', 'aria-hidden': 'true' }), sourceName(s))));
+}
 
 /** Er is een gekoppelde agenda en de afspraken zijn er: dan pas de strook. */
 export const hasTodayAgenda = () => calendarOn() && busyNow() !== null;
@@ -37,7 +49,7 @@ export function renderTodayAgenda(root) {
   const now = Date.now();
   const { events, notes, from, to, nowAt } = todayAgenda(busyNow(), now);
   // Alleen opnieuw opbouwen als er iets veranderde (of "nu" een paar minuten verder is): zo blijft de focus op de knop.
-  const sig = JSON.stringify([document.documentElement.lang, events, notes, from, to, nowAt === null ? null : Math.floor(nowAt * 6)]);
+  const sig = JSON.stringify([document.documentElement.lang, sourcesNow(), events, notes, from, to, nowAt === null ? null : Math.floor(nowAt * 6)]);
   if (/** @type {HTMLElement | null} */ (root.firstElementChild)?.dataset.sig === sig) return;
   const card = el('section', { class: 'tagenda', 'data-sig': sig, 'aria-label': t('tagenda.title') },
     el('div', { class: 'tagenda-head' },
@@ -57,8 +69,10 @@ export function renderTodayAgenda(root) {
     for (const e of events) {
       const when = `${timeText(e.start)}–${timeText(e.end)}`;
       const name = e.title || t('tagenda.untitled');
-      const box = el('button', { type: 'button', class: 'tagenda-ev' + (e.past ? ' past' : ''), title: `${when} ${name}`,
-        'aria-label': t('tagenda.open_event', { title: name, time: when }), onclick: () => openCalendar({ start: e.start, title: e.title }) },
+      const src = sourceOf(e.feed);
+      const via = src ? ` · ${sourceName(src)}` : '';
+      const box = el('button', { type: 'button', class: 'tagenda-ev' + (e.past ? ' past' : '') + (src ? ` src src-${src.n}` : ''), title: `${when} ${name}${via}`,
+        'aria-label': t('tagenda.open_event', { title: name + via, time: when }), onclick: () => openCalendar({ start: e.start, title: e.title }) },
         el('span', { class: 'tagenda-time' }, timeText(e.start)), ' ', el('span', { class: 'tagenda-t' }, name));
       box.style.setProperty('top', px((e.top - from * 2) * SLOT_PX));
       box.style.setProperty('height', px(Math.max(e.len * SLOT_PX - 2, SLOT_PX - 2)));
@@ -72,6 +86,8 @@ export function renderTodayAgenda(root) {
       grid.append(line);
     }
     card.append(grid);
+    const legend = sourceLegend(new Set(events.map((e) => e.feed)));
+    if (legend) card.append(legend);
   }
   root.replaceChildren(card);
 }

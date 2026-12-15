@@ -7,7 +7,8 @@ import { zonedParts, zonedToUtc } from './repeat.js';
 /** @typedef {import('./planner.js').Busy} Busy */
 /** @typedef {{ key: string, y: number, m: number, d: number, wd: number, start: number, end: number }} GridDay */
 /** @typedef {{ at: number, h: number, mi: number, past: boolean, busy: Busy | null, tip: boolean, task: string | null }} GridSlot */
-/** @typedef {{ title: string, start: number, end: number, top: number, len: number, lane: number, lanes: number }} GridEvent */
+/** @typedef {{ title: string, feed?: string, start: number, end: number, top: number, len: number, lane: number, lanes: number }} GridEvent */
+/** @typedef {{ id: string, name: string, n: number }} FeedSource n: kleurnummer (0..SOURCE_COLORS-1), op volgorde van koppelen */
 
 /** Halve uren per dag: de hele dag, 00:00 tot 24:00 (ook voor wie 's nachts leeft). */
 export const SLOTS_PER_DAY = 48;
@@ -67,7 +68,7 @@ export function daySlots(day, { busy, tasks = [], now, tips = new Set() }) {
  */
 export function dayEvents(day, busy) {
   const evs = (busy ?? []).filter((b) => !b.allDay && !b.free && b.start < day.end && b.end > day.start)
-    .map((b) => ({ title: b.title, start: b.start, end: b.end, s: Math.max(b.start, day.start), e: Math.min(b.end, day.end) }))
+    .map((b) => ({ title: b.title, feed: /** @type {{ feed?: string }} */ (b).feed, start: b.start, end: b.end, s: Math.max(b.start, day.start), e: Math.min(b.end, day.end) }))
     .sort((a, b) => a.s - b.s || b.e - a.e);
   /** @type {GridEvent[]} */
   const out = [];
@@ -81,12 +82,30 @@ export function dayEvents(day, busy) {
     if (ev.s >= groupEnd) { flush(); groupEnd = -Infinity; }
     let lane = laneEnds.findIndex((end) => end <= ev.s);
     if (lane < 0) { lane = laneEnds.length; laneEnds.push(ev.e); } else laneEnds[lane] = ev.e;
-    const g = { title: ev.title, start: ev.start, end: ev.end, top: (ev.s - day.start) / BLOCK_MS, len: Math.max((ev.e - ev.s) / BLOCK_MS, 0.5), lane, lanes: 1 };
+    const g = { title: ev.title, feed: ev.feed, start: ev.start, end: ev.end, top: (ev.s - day.start) / BLOCK_MS, len: Math.max((ev.e - ev.s) / BLOCK_MS, 0.5), lane, lanes: 1 };
     group.push(g);
     out.push(g);
     groupEnd = Math.max(groupEnd, ev.e);
   }
   flush();
+  return out;
+}
+
+/** Zoveel kleuren voor agenda's (src-0 … src-7 in style.css); daarna beginnen ze opnieuw. */
+export const SOURCE_COLORS = 8;
+
+/**
+ * Uit welke agenda een afspraak komt (Q-53): per gekoppelde agenda een naam en een kleurnummer, op de volgorde van
+ * koppelen (zoals in Instellingen). Met één agenda (of geen) een lege map: dan komt alles uit dezelfde en blijft het
+ * beeld zoals het was. `name` kan leeg zijn (geen naam opgegeven); de app toont dan "Agenda 2".
+ * @param {{ id: string, name?: string }[] | null | undefined} feeds
+ * @returns {Map<string, FeedSource>}
+ */
+export function feedSources(feeds) {
+  /** @type {Map<string, FeedSource>} */
+  const out = new Map();
+  if (!feeds || feeds.length < 2) return out;
+  feeds.forEach((f, i) => out.set(f.id, { id: f.id, name: (f.name ?? '').trim(), n: i % SOURCE_COLORS }));
   return out;
 }
 

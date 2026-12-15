@@ -25,6 +25,7 @@ import { timeButton } from './timepicker.js';
 import { badgeOff, setBadgeOff } from './badge.js';
 import { setDriveMode } from './driveview.js';
 import { reloadBusy } from './agenda.js';
+import { feedSources } from './agendagrid.js';
 import { summarize } from './accounts.js';
 import { accountsPage } from './accountsview.js';
 import { newsBlock } from './whatsnew.js';
@@ -485,6 +486,13 @@ async function removeFeed(f) {
   paintCalendar();
 }
 
+/** De naam van een agenda, met zijn kleur als er meer dan één is (Q-53). */
+function feedLabel(f, srcs) {
+  const src = srcs.get(f.id);
+  const name = f.name || f.host;
+  return src ? el('span', { class: `src-key src-${src.n}` }, el('i', { class: 'src-sw', 'aria-hidden': 'true' }), name) : name;
+}
+
 async function paintCalendar() {
   if (!S.parts.calendar) return;
   let feeds;
@@ -519,9 +527,11 @@ async function paintCalendar() {
       add.disabled = false;
     }
   }, { kind: 'primary' });
+  // Q-53: met twee of meer agenda's het kleurblokje dat die agenda in de kalender en de agenda van vandaag heeft.
+  const srcs = feedSources(feeds);
   paint('calendar',
     note(t('set.cal_intro')),
-    feeds.length ? feeds.map((f) => row(f.name || f.host, btn(t('set.cal_remove'), () => removeFeed(f), { kind: 'danger' }),
+    feeds.length ? feeds.map((f) => row(feedLabel(f, srcs), btn(t('set.cal_remove'), () => removeFeed(f), { kind: 'danger' }),
       [f.name ? f.host : null, feedStatus(f)].filter(Boolean).join(' · '))) : note(t('set.cal_none')),
     el('div', { class: 'set-cal-form' }, url, name, add),
     note(t('set.cal_secret_note')),

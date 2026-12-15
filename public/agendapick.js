@@ -4,7 +4,7 @@
 // Elk halfuur dat nog komt is te kiezen, ook tijdens een afspraak (eigen verantwoordelijkheid). Eén tik kiest en sluit.
 // Het rekenwerk staat in agendagrid.js; de afspraken komen uit agenda.js.
 import { allDayTitles, dayEvents, daySlots, gridDays, MAX_DAYS, openHour, PAGE_DAYS, tipSet } from './agendagrid.js';
-import { busyNow } from './agenda.js';
+import { busyNow, sourceName, sourceOf, sourcesNow } from './agenda.js';
 import { dateLocale, t } from './i18n.js';
 import { whenText } from './planner.js';
 import { backCloses, narrow } from './popover.js';
@@ -59,6 +59,8 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss }
         el('span', { class: 'apick-lg' }, el('i', { class: 'apick-sw free' }), t('apick.free')),
         busy ? el('span', { class: 'apick-lg' }, el('i', { class: 'apick-sw busy' }), t('apick.busy')) : null,
         tips.size ? el('span', { class: 'apick-lg' }, el('i', { class: 'apick-sw tip' }), t('apick.tip')) : null,
+        // Uit welke agenda (Q-53): met twee of meer agenda's de kleur per agenda.
+        ...sourcesNow().map((src) => el('span', { class: `apick-lg src src-${src.n}` }, el('i', { class: 'apick-sw srcsw' }), sourceName(src))),
         el('span', { class: 'apick-lg' }, el('i', { class: 'apick-tk' }, '· ' + t('apick.task_word')), ' ', t('apick.task'))),
       onOther ? el('button', { type: 'button', class: 'apick-other', onclick: () => finish(null, onOther) }, icon('calendar'), t('apick.other')) : null));
 
@@ -98,7 +100,8 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss }
         if (s.past) { col.append(el('div', { class: 'apick-slot past' + hour, role: 'gridcell' })); continue; }
         const kind = s.at === picked ? 'picked' : s.busy ? 'busy' : s.tip ? 'tip' : 'free';
         const when = whenText(s.at, now);
-        const label = s.busy ? t('apick.slot_busy', { when, title: s.busy.title || t('cal.busy') }) : when;
+        const src = s.busy ? sourceOf(/** @type {{ feed?: string }} */ (s.busy).feed) : null;
+        const label = s.busy ? t('apick.slot_busy', { when, title: (s.busy.title || t('cal.busy')) + (src ? ` (${sourceName(src)})` : '') }) : when;
         col.append(el('button', {
           type: 'button', class: `apick-slot ${kind}${hour}${night}`, role: 'gridcell', 'data-d': d, 'data-i': i,
           'aria-label': label + (s.task ? ` · ${s.task}` : ''), 'aria-pressed': kind === 'picked' ? 'true' : false,
@@ -106,7 +109,8 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss }
         }, el('span', { class: 'apick-tm' }, hm(s.h, s.mi)), s.task ? el('span', { class: 'apick-tk' }, '· ' + s.task) : null));
       }
       for (const ev of dayEvents(day, busy)) {
-        const box = el('div', { class: 'apick-ev', 'aria-hidden': 'true' },
+        const src = sourceOf(ev.feed);
+        const box = el('div', { class: 'apick-ev' + (src ? ` src src-${src.n}` : ''), 'aria-hidden': 'true' },
           el('b', {}, ev.title || t('cal.busy')),
           ev.len >= 2 ? el('span', {}, `${whenTime(ev.start)}–${whenTime(ev.end)}`) : null);
         box.style.setProperty('--top', String(ev.top));
