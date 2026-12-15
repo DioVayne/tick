@@ -1,7 +1,8 @@
-// Agenda van vandaag (Q-43): op een breed scherm (pc) staat rechts naast het scherm Vandaag, zolang er geen taak open is, een
-// dagstrook met de afspraken van vandaag uit je gekoppelde agenda. Alleen afspraken, geen taken: die staan al in het
-// midden, dus niets dubbel. Zonder gekoppelde agenda (of voordat de server antwoordde) tekent dit niets en blijft het
-// paneel zoals het was (de kaart van de Tickmanager of "Kies een taak").
+// Agenda van vandaag (Q-43, Q-52): op een breed scherm (pc) staat rechts, zolang er geen taak open is, op elke lijst een
+// dagstrook met de afspraken van vandaag uit je gekoppelde agenda; met de Tickmanager aan staat die als strook erboven
+// (detail.js). Alleen afspraken, geen taken: die staan al in het midden, dus niets dubbel. Een afspraak aanklikken opent
+// de kalender op vandaag met die afspraak in beeld. Zonder gekoppelde agenda (of voordat de server antwoordde) tekent dit
+// niets en blijft het paneel zoals het was (de kaart van de Tickmanager of "Kies een taak").
 import { busyNow, calendarOn } from './agenda.js';
 import { todayAgenda } from './agendagrid.js';
 import { dateLocale, t } from './i18n.js';
@@ -18,8 +19,14 @@ export const hasTodayAgenda = () => calendarOn() && busyNow() !== null;
 const timeText = (/** @type {number} */ ms) => new Date(ms).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: getTimeZone() });
 const px = (/** @type {number} */ n) => `${Math.round(n)}px`;
 
+/** @typedef {{ start: number, title: string }} AgendaFocus een afspraak om in de kalender te laten zien */
+/** @type {(focus?: AgendaFocus) => void} */
 let openCalendar = () => {};
-/** Haak voor de knop Kalender in de kaart; app.js opent dan de kalender (zo importeert dit bestand calendarview.js niet). */
+/**
+ * Haak voor de knop Kalender en voor een aangeklikte afspraak; app.js opent dan de kalender (zo importeert dit bestand
+ * calendarview.js niet).
+ * @param {(focus?: AgendaFocus) => void} fn
+ */
 export const onAgendaOpen = (fn) => { openCalendar = fn; };
 
 /**
@@ -49,8 +56,10 @@ export function renderTodayAgenda(root) {
     }
     for (const e of events) {
       const when = `${timeText(e.start)}–${timeText(e.end)}`;
-      const box = el('div', { class: 'tagenda-ev' + (e.past ? ' past' : ''), title: `${when} ${e.title}` },
-        el('span', { class: 'tagenda-time' }, timeText(e.start)), ' ', el('span', { class: 'tagenda-t' }, e.title || t('tagenda.untitled')));
+      const name = e.title || t('tagenda.untitled');
+      const box = el('button', { type: 'button', class: 'tagenda-ev' + (e.past ? ' past' : ''), title: `${when} ${name}`,
+        'aria-label': t('tagenda.open_event', { title: name, time: when }), onclick: () => openCalendar({ start: e.start, title: e.title }) },
+        el('span', { class: 'tagenda-time' }, timeText(e.start)), ' ', el('span', { class: 'tagenda-t' }, name));
       box.style.setProperty('top', px((e.top - from * 2) * SLOT_PX));
       box.style.setProperty('height', px(Math.max(e.len * SLOT_PX - 2, SLOT_PX - 2)));
       box.style.setProperty('--lane', String(e.lane));
@@ -65,4 +74,20 @@ export function renderTodayAgenda(root) {
     card.append(grid);
   }
   root.replaceChildren(card);
+}
+
+/**
+ * Bij weinig hoogte (Q-52): schuift het paneel zo dat de nu-lijn in beeld staat, met ongeveer een uur erboven; wat er
+ * boven de agenda staat en blijft plakken (de strook van de Tickmanager) telt mee. Past alles al, of is er geen nu-lijn,
+ * dan gebeurt er niets. Alleen bij het opbouwen van het paneel, zodat het niet terugspringt terwijl je zelf scrolt.
+ * @param {HTMLElement} agenda waar de kaart in staat
+ * @param {HTMLElement} scroller het paneel dat scrolt
+ */
+export function scrollAgendaToNow(agenda, scroller) {
+  const line = agenda.querySelector('.tagenda-now');
+  if (!line || scroller.scrollHeight <= scroller.clientHeight) return;
+  const sticky = /** @type {HTMLElement | null} */ (scroller.querySelector('.side-mgr'));
+  const room = (sticky?.offsetHeight ?? 0) + 2 * SLOT_PX + 16;
+  const delta = line.getBoundingClientRect().top - scroller.getBoundingClientRect().top - room;
+  if (delta > 0) scroller.scrollTop += delta;
 }

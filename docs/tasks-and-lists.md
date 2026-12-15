@@ -22,7 +22,12 @@ Searching on Today looks only at the tasks on Today. Drag to sort does not work 
 ### On a computer or tablet
 At the top of the sidebar is a switch with two halves: **Today**, with the number of tasks due today (red when something is overdue), and **Tasks**. **Tasks** takes you back to the list you had open (*All* if you had none); clicking *All* or a list also switches to **Tasks**. The half you are on is white. On a tablet or in a narrow window, where the sidebar hides behind ☰, the same switch sits at the top next to the search button.
 
-On a wide screen, with no task open, the column on the right of **Today** shows **Calendar today**: the appointments of today from your [linked calendar](calendar.md), on a strip from 8:00 to 18:00 (longer when an appointment is earlier or later), with a red line at the current time. Past appointments are faded; all-day appointments and those set to *does not count as busy* are listed above the strip. Only appointments are shown there, not tasks, so nothing appears twice. **Calendar** at the top opens the full calendar. Without a linked calendar the column stays as it was.
+On a wide screen, with no task open, the column on the right shows **Calendar today** on every list (Today, All, Inbox and your own lists): the appointments of today from your [linked calendar](calendar.md), on a strip from 8:00 to 18:00 (longer when an appointment is earlier or later), with a red line at the current time. Past appointments are faded; all-day appointments and those set to *does not count as busy* are listed above the strip. Only appointments are shown there, not tasks, so nothing appears twice.
+- With the [Tickmanager](tickmanager.md) on, a small Tickmanager bar sits above it, with the number of old tasks and **Start tidying up** (or *all caught up*). It stays at the top when you scroll the column.
+- When the window is not tall enough for the whole day, the column scrolls itself so the red line is in view; scroll up for the morning.
+- **Click an appointment** to open the calendar on today with that appointment highlighted. **Calendar** at the top opens the full calendar.
+
+Without a linked calendar the column stays as it was: the Tickmanager card, or *Pick a task*.
 
 ## Adding a task
 Type in the field at the top of a list (or press **N**, or tap **+** in the bar at the bottom of your phone) and press Enter. A new task goes into the list you are looking at; in *All* and *Today* it goes into the Inbox.

@@ -148,3 +148,16 @@ export function todayAgenda(busy, now) {
   const nowAt = at >= from * 2 && at <= to * 2 ? at : null;
   return { day, events, notes, from, to: Math.min(to, 24), nowAt };
 }
+
+/**
+ * Wat het lege rechterpaneel op de pc toont als er geen taak open is (Q-52), zonder DOM. Met een gekoppelde agenda
+ * staat de agenda van vandaag er op elke lijst; met de Tickmanager aan komt die er als smalle strook boven. Staat de
+ * pagina van de Tickmanager zelf open, dan alleen de agenda (de strook zou dubbel zijn).
+ * @param {{ agenda: boolean, managerOn: boolean, managerOpen: boolean }} s
+ * @returns {'both' | 'agenda' | 'manager' | 'pick'}
+ */
+export function emptyPanel({ agenda, managerOn, managerOpen }) {
+  const manager = managerOn && !managerOpen;
+  if (agenda) return manager ? 'both' : 'agenda';
+  return manager ? 'manager' : 'pick';
+}

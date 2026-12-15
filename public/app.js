@@ -27,8 +27,9 @@ on('change', () => { render(); refreshCalendar(); updateBadge(); });
 // Gekoppelde agenda's: ophalen bij het openen (en na een kwartier weg), en de kalender toont de afspraken.
 onAgenda(refreshCalendar);
 // Agenda van vandaag (Q-43): rechts naast Vandaag opnieuw tekenen als de afspraken binnen zijn; de knop Kalender opent de kalender.
-onAgenda(() => { if (state.showToday) render(); });
-onAgendaOpen(() => /** @type {HTMLButtonElement} */ ($('#btn-calendar')).click());
+// Q-52: de agenda staat op elke lijst, dus altijd opnieuw tekenen. Een aangeklikte afspraak opent de kalender met die afspraak in beeld.
+onAgenda(() => render());
+onAgendaOpen((focus) => showCalendar(focus));
 startAgenda();
 startBadge(() => state.open, render);
 on('error', toast);
@@ -66,14 +67,16 @@ $('#btn-account').addEventListener('click', () => { const push = pageStep('setti
 // De tip "Koppel je agenda" in de kalender: Instellingen met het blok Agenda's open.
 onLinkCalendar(() => { const push = pageStep('settings'); hideCalendar(); hideHelp(); hideManager(); openSettings({ push, section: 'calendar' }); });
 // Kalender: maandraster en agenda van taken met een datum.
-$('#btn-calendar').addEventListener('click', () => {
-  if (isCalendarOpen()) { closeDrawer(); return; }
+/** @param {{ start: number, title: string }} [focus] een afspraak uit de agenda van vandaag om te laten zien */
+function showCalendar(focus) {
+  if (isCalendarOpen()) { closeDrawer(); if (focus) openCalendar({ focus }); return; }
   const push = pageStep('calendar');
   hideSettings();
   hideHelp();
   hideManager();
-  openCalendar({ push });
-});
+  openCalendar({ push, focus });
+}
+$('#btn-calendar').addEventListener('click', () => showCalendar());
 // Help: wat de knoppen doen.
 $('#btn-help').addEventListener('click', () => {
   if (isHelpOpen()) { closeDrawer(); return; }

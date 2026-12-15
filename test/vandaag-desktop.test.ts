@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setTimeZone } from '../public/repeat.js';
-import { DAY_FROM, DAY_TO, todayAgenda } from '../public/agendagrid.js';
+import { DAY_FROM, DAY_TO, emptyPanel, todayAgenda } from '../public/agendagrid.js';
 import { call } from './helpers';
 
 // Q-43: op de pc een wisselknop Vandaag | Taken bovenin de zijbalk (op een tablet in de kopregel) en rechts naast Vandaag
@@ -45,7 +45,32 @@ describe('todayAgenda', () => {
   });
 });
 
+// Q-52: agenda van vandaag op elke lijst, onder de Tickmanager-strook.
+describe('emptyPanel', () => {
+  const p = (agenda: boolean, managerOn: boolean, managerOpen = false) => emptyPanel({ agenda, managerOn, managerOpen });
+  it('agenda en Tickmanager: allebei, onder elkaar', () => expect(p(true, true)).toBe('both'));
+  it('Tickmanager uit: alleen de agenda', () => expect(p(true, false)).toBe('agenda'));
+  it('pagina van de Tickmanager open: alleen de agenda, geen dubbele strook', () => expect(p(true, true, true)).toBe('agenda'));
+  it('geen agenda: zoals voorheen', () => {
+    expect(p(false, true)).toBe('manager');
+    expect(p(false, false)).toBe('pick');
+    expect(p(false, true, true)).toBe('pick');
+  });
+});
+
 describe('bedrading', () => {
+  it('Q-52: paneel kiest met emptyPanel, schuift naar nu, afspraak opent de kalender', async () => {
+    const detail = await (await call('/detail.js')).text();
+    expect(detail).toContain('emptyPanel(');
+    expect(detail).toContain('scrollAgendaToNow(bottom, root)');
+    const ta = await (await call('/todayagenda.js')).text();
+    expect(ta).toContain('openCalendar({ start: e.start, title: e.title })');
+    const cal = await (await call('/calendarview.js')).text();
+    expect(cal).toContain('if (focus) showBusy(focus);');
+    const app = await (await call('/app.js')).text();
+    expect(app).toContain('onAgendaOpen((focus) => showCalendar(focus));');
+  });
+
   it('wisselknop in zijbalk en kopregel, agenda rechts, module in de shell', async () => {
     const side = await (await call('/sidebar.js')).text();
     expect(side).toContain("id: 'side-switch'");

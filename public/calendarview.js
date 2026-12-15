@@ -127,9 +127,10 @@ function busyItem(b, cls) {
   const c = `${cls} cal-busy${b.ev.free ? ' cal-free' : ''}`;
   // Op een telefoon is een blokje in de maand alleen een streepje: de naam staat dan in aria-label.
   const label = b.ev.free ? `${busyTitle(b.ev)}, ${t('cal.not_busy')}` : busyTitle(b.ev);
+  const start = String(b.ev.start); // om een afspraak uit de agenda van vandaag terug te vinden (showBusy)
   return choice
-    ? el('button', { class: c, type: 'button', title: t('cal.from_calendar'), 'aria-label': label, onclick: () => openBusy(b.ev) }, ...kids)
-    : el('div', { class: c, title: t('cal.from_calendar') }, ...kids);
+    ? el('button', { class: c, type: 'button', title: t('cal.from_calendar'), 'aria-label': label, 'data-start': start, onclick: () => openBusy(b.ev) }, ...kids)
+    : el('div', { class: c, title: t('cal.from_calendar'), 'data-start': start, tabindex: '-1' }, ...kids);
 }
 
 function monthTitle() {
@@ -231,9 +232,28 @@ function paint() {
 /** Tekent de kalender opnieuw als de taken veranderen. */
 export function refreshCalendar() { if (S.open) paint(); }
 
-export function openCalendar({ push = true } = {}) {
+/**
+ * Een afspraak uit de agenda van vandaag (Q-52): de agenda-weergave vanaf vandaag (zonder je keuze maand/agenda te
+ * onthouden), de afspraak in het midden van beeld, even gemarkeerd en met de focus erop.
+ * @param {{ start: number, title: string }} focus
+ */
+function showBusy(focus) {
+  if (!S.root) return;
+  S.mode = 'agenda';
+  goToday();
+  paint();
+  const hit = [...S.root.querySelectorAll(`.cal-busy[data-start="${focus.start}"]`)]
+    .find((x) => x.querySelector('.cal-name')?.textContent === busyTitle({ title: focus.title })) ?? S.root.querySelector(`.cal-busy[data-start="${focus.start}"]`);
+  if (!(hit instanceof HTMLElement)) return;
+  hit.classList.add('cal-hit');
+  hit.scrollIntoView({ block: 'center' });
+  hit.focus({ preventScroll: true });
+}
+
+/** @param {{ push?: boolean, focus?: { start: number, title: string } | null }} [o] */
+export function openCalendar({ push = true, focus = null } = {}) {
   closeDrawer();
-  if (S.open) return;
+  if (S.open) { if (focus) showBusy(focus); return; }
   S.open = true;
   if (push) history.pushState({ calendar: true }, '');
   goToday();
@@ -244,6 +264,7 @@ export function openCalendar({ push = true } = {}) {
   paint();
   $('#main').scrollTop = 0;
   window.scrollTo(0, 0);
+  if (focus) showBusy(focus);
 }
 
 /** Verbergt de pagina zonder de geschiedenis te raken (voor popstate). */

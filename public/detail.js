@@ -21,7 +21,8 @@ import { fillShareBox, openShareDialog, shareNames } from './share.js';
 import { duringNote, openMenu, openWhenMenu, step } from './steps.js';
 import { googleCalendarUrl } from './ics.js';
 import { haKey, haStep, refreshHa } from './hatrigger.js';
-import { hasTodayAgenda, renderTodayAgenda } from './todayagenda.js';
+import { hasTodayAgenda, renderTodayAgenda, scrollAgendaToNow } from './todayagenda.js';
+import { emptyPanel } from './agendagrid.js';
 import { chain, condKey, condState, refreshCond } from './condall.js'; // condall
 import { waits } from './condwait.js'; // condall
 
@@ -325,10 +326,27 @@ export function renderDetail() {
       view.titleSize.disconnect();
       view = null;
     }
-    // Geen taak gekozen: op Vandaag met een gekoppelde agenda de afspraken van vandaag (Q-43); anders met de Tickmanager
-    // aan de kaart (elke render bijgewerkt); anders het oude Kies een taak.
-    if (!state.selected && state.showToday && hasTodayAgenda() && !document.body.classList.contains('manager-open')) renderTodayAgenda(root);
-    else if (!state.selected && reviewPrefsOf(CONFIG).on && !document.body.classList.contains('manager-open')) managerCard(root);
+    // Geen taak gekozen (Q-52): met een gekoppelde agenda de afspraken van vandaag, op elke lijst; met de Tickmanager
+    // aan erboven een smalle strook (of zonder agenda de grote kaart); anders het oude Kies een taak.
+    const kind = state.selected ? 'pick' : emptyPanel({
+      agenda: hasTodayAgenda(), managerOn: reviewPrefsOf(CONFIG).on, managerOpen: document.body.classList.contains('manager-open'),
+    });
+    if (kind === 'both') {
+      let stack = /** @type {HTMLElement | null} */ (root.querySelector(':scope > .side-stack'));
+      const fresh = !stack;
+      if (!stack) {
+        stack = el('div', { class: 'side-stack' }, el('div', { class: 'side-mgr' }), el('div', { class: 'side-agenda' }));
+        root.replaceChildren(stack);
+      }
+      const [top, bottom] = /** @type {HTMLElement[]} */ ([...stack.children]);
+      managerCard(top);
+      renderTodayAgenda(bottom);
+      if (fresh) scrollAgendaToNow(bottom, root);
+    } else if (kind === 'agenda') {
+      const fresh = !root.querySelector(':scope > .tagenda');
+      renderTodayAgenda(root);
+      if (fresh) scrollAgendaToNow(root, root);
+    } else if (kind === 'manager') managerCard(root);
     else {
       const text = state.selected ? '' : tr('ui.pick_task');
       if (root.querySelector(':scope > .detail-empty')?.textContent !== text) root.replaceChildren(el('p', { class: 'detail-empty' }, text));

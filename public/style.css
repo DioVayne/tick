@@ -957,7 +957,9 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
 .tagenda-hour { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); color: var(--muted); font-size: .6875rem; line-height: 1; padding-top: 3px; }
 .tagenda-ev { --gut: 46px; position: absolute; left: calc(var(--gut) + (100% - var(--gut)) * var(--lane) / var(--lanes)); width: calc((100% - var(--gut)) / var(--lanes) - 3px);
   padding: 2px 6px; overflow: hidden; border-left: 3px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 14%, var(--card));
-  color: var(--text); font-size: .8125rem; line-height: 1.3; }
+  color: var(--text); font-size: .8125rem; line-height: 1.3; text-align: left; white-space: nowrap; text-overflow: ellipsis; border-top: 0; border-right: 0; border-bottom: 0;
+  font-weight: 400; min-height: 0; cursor: pointer; }
+.tagenda-ev:hover { background: color-mix(in srgb, var(--accent) 24%, var(--card)); }
 .tagenda-ev.past { opacity: .55; }
 .tagenda-time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .tagenda-now { position: absolute; left: 40px; right: 0; height: 0; border-top: 2px solid var(--danger); z-index: 1; }
@@ -1413,3 +1415,16 @@ html[data-drive] body.task-open .dback { min-height: 52px; }
 .import-preview ul { margin: 4px 0 10px; padding-left: 20px; }
 .import-preview h3 { font-size: .95rem; margin: 12px 0 2px; }
 .import-lists { max-height: 30vh; overflow: auto; }
+
+/* Q-52: met de Tickmanager aan een smalle strook boven de agenda van vandaag; de strook blijft bovenaan plakken als het
+   paneel scrolt (top: min de padding van #detail). Zonder oude taken alleen "Alles is opgeruimd", zonder knop. */
+.side-stack { display: grid; gap: 14px; }
+.side-mgr { position: sticky; top: -16px; z-index: 2; margin-top: -16px; padding-top: 16px; background: var(--side); }
+.side-mgr .mgr-empty { margin: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px 12px; text-align: left; padding: 12px 14px; }
+.side-mgr .mgr-empty .mgr-ico { grid-row: 1 / span 2; width: 24px; height: 24px; }
+.side-mgr .mgr-empty .mgr-title { margin: 0; font-size: .9375rem; }
+.side-mgr .mgr-empty > p:not(.mgr-count) { display: none; }
+.side-mgr .mgr-empty .mgr-count { grid-column: 2; margin: 0; font-size: .8125rem; color: var(--muted); font-weight: 400; }
+.side-mgr .mgr-empty .mgr-start { grid-column: 3; grid-row: 1 / span 2; margin: 0; }
+/* De afspraak die je in de agenda van vandaag aanklikte (calendarview.js, showBusy). */
+.cal-hit { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
