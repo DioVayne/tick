@@ -124,9 +124,6 @@
     <string name="meta_shared">Gedeeld</string>
     <!-- Snelle taak (QuickAddActivity) -->
     <string name="quick_notes_hint">Omschrijving</string>
-    <string name="quick_today">Vandaag</string>
-    <string name="quick_tomorrow">Morgen</string>
-    <string name="quick_next_week">Volgende week</string>
     <string name="quick_repeat">Herhalen</string>
     <string name="quick_repeat_none">Niet herhalen</string>
     <string name="quick_repeat_daily">Elke dag</string>
@@ -154,9 +151,6 @@
     <string name="quick_place_locating">Je locatie opzoeken…</string>
     <string name="quick_place_no_location">Je locatie is niet gevonden. Staat locatie aan?</string>
     <string name="quick_place_no_permission">Tick mag je locatie nog niet altijd gebruiken, dus deze plek meldt niets. Sta het toe in Tick op deze telefoon.</string>
-    <string name="quick_pick_datetime">Kies dag en tijd…</string>
-    <string name="quick_pick_agenda">Kies in je agenda…</string>
-    <string name="agenda_title">Kies een tijd</string>
     <string name="agenda_prev">Vorige dagen</string>
     <string name="agenda_next">Volgende dagen</string>
     <string name="agenda_close">Sluiten</string>
@@ -168,7 +162,9 @@
     <string name="agenda_busy">Afspraak</string>
     <string name="agenda_tip">Suggestie</string>
     <string name="agenda_task">· taak in Tick</string>
-    <string name="agenda_other">Andere dag of tijd…</string>
+    <string name="agenda_other">Andere datum…</string>
+    <string name="agenda_current">Staat nu op %s</string>
+    <string name="agenda_clear">Wissen</string>
     <string name="agenda_busy_title">Bezet</string>
     <string name="agenda_src_n">Agenda %1$d</string>
     <string name="quick_step_when">Herinner me…</string>

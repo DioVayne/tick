@@ -64,7 +64,7 @@ public class QuickAddActivity extends Activity {
     private EditText title;
     private EditText notes;
     private TextView send;
-    private TextView today, tomorrow, week, pick, agendaPick, status;
+    private TextView status;
     private TextView placeEnter, placeExit, moreToggle, remindText;
     private View placeRow, more, remindRow, remindClear, draftRow;
     /** De tijdlijn onder "Meer opties" (quick_step), in de volgorde van de invoerkaart op het web. */
@@ -143,7 +143,7 @@ public class QuickAddActivity extends Activity {
     private boolean placeOnExit;
     /** Favoriete plekken uit /api/places; leeg tot ze binnen zijn (of offline). */
     private List<JSONObject> favorites = Collections.emptyList();
-    /** De afspraken uit gekoppelde agenda's (Q-55), of null zonder agenda (dan geen "Kies in je agenda"). */
+    /** De afspraken uit gekoppelde agenda's (Q-55), of null zonder agenda (dan het rooster zonder afspraken, Q-59). */
     private AgendaGrid.Data agenda;
     private static final int REQ_LOCATION = 1;
 
@@ -157,11 +157,6 @@ public class QuickAddActivity extends Activity {
         title = findViewById(R.id.title);
         notes = findViewById(R.id.notes);
         send = findViewById(R.id.send);
-        today = findViewById(R.id.when_today);
-        tomorrow = findViewById(R.id.when_tomorrow);
-        week = findViewById(R.id.when_week);
-        pick = findViewById(R.id.when_pick);
-        agendaPick = findViewById(R.id.when_agenda);
         status = findViewById(R.id.status);
         placeEnter = findViewById(R.id.place_enter);
         placeExit = findViewById(R.id.place_exit);
@@ -182,7 +177,6 @@ public class QuickAddActivity extends Activity {
         stepNotes = new Step(R.id.step_notes, R.drawable.ic_notes);
         stepWhen.lineTop.setVisibility(View.INVISIBLE);
         stepNotes.lineBottom.setVisibility(View.INVISIBLE);
-        stepWhen.put(findViewById(R.id.when_body));
         stepPlace.put(placeRow);
         stepNotes.put(notes);
 
@@ -239,16 +233,11 @@ public class QuickAddActivity extends Activity {
         });
         send.setOnClickListener(v -> submit());
 
-        today.setOnClickListener(v -> choose(QuickAddPlan.today(LocalDateTime.now())));
-        tomorrow.setOnClickListener(v -> choose(QuickAddPlan.tomorrow(LocalDateTime.now())));
-        week.setOnClickListener(v -> choose(QuickAddPlan.nextWeek(LocalDateTime.now(), firstDayOfWeek())));
-        pick.setOnClickListener(v -> pickDateTime());
-        agendaPick.setOnClickListener(v -> pickInAgenda());
         placeEnter.setOnClickListener(v -> { placeOnExit = false; refreshPlace(); });
         placeExit.setOnClickListener(v -> { placeOnExit = true; refreshPlace(); });
 
-        // Tik op de zin van een stap: de keuzes open of dicht (herinnering, omschrijving) of de kiezer (de rest).
-        stepWhen.text.setOnClickListener(v -> stepWhen.open(!stepWhen.isOpen()));
+        // Tik op de zin van een stap: de kiezer (Herinner me: meteen het rooster, Q-59) of de omschrijving open of dicht.
+        stepWhen.text.setOnClickListener(v -> pickInAgenda());
         stepWhen.clear.setOnClickListener(v -> {
             remindAt = null;
             remindChanged = true;
@@ -284,9 +273,10 @@ public class QuickAddActivity extends Activity {
         keepOpen.setChecked(Prefs.quickKeepOpen(this));
         keepOpen.setOnCheckedChangeListener((b, on) -> Prefs.setQuickKeepOpen(this, on));
         moreToggle.setOnClickListener(v -> setMore(more.getVisibility() != View.VISIBLE));
-        // De herinneringsregel: tik om te wijzigen; zonder herinnering (vanuit Vandaag) zet tikken de beginwaarde terug.
+        // De herinneringsregel: tik om te wijzigen (het rooster); zonder herinnering (vanuit Vandaag) zet tikken de
+        // beginwaarde terug.
         remindText.setOnClickListener(v -> {
-            if (remindAt != null) pickDateTime();
+            if (remindAt != null) pickInAgenda();
             else resetWhen();
         });
         remindClear.setOnClickListener(v -> {
@@ -323,13 +313,6 @@ public class QuickAddActivity extends Activity {
         refreshWhen();
     }
 
-    /** Een snelknop kiezen; nog eens tikken op de gekozen knop wist de herinnering. */
-    private void choose(LocalDateTime at) {
-        remindAt = at == null || at.equals(remindAt) ? null : at;
-        remindChanged = true;
-        refreshWhen();
-    }
-
     /**
      * De herinnering in woorden onder de titel, zodat een melding nooit verrast (vanuit Vandaag staat er al een). Zonder
      * herinnering alleen vanuit Vandaag: dan zegt de regel dat de taak niet in die widget komt.
@@ -353,13 +336,9 @@ public class QuickAddActivity extends Activity {
         remindText.setTextColor(getColor(R.color.widget_text));
     }
 
-    /**
-     * "Meer opties" open of dicht. Open: alle stappen onder elkaar, en de herinnering meteen open met "Kies dag en tijd"
-     * bovenaan, want dat is de keuze die je het vaakst nodig hebt.
-     */
+    /** "Meer opties" open of dicht. Open: alle stappen onder elkaar (Herinner me opent met een tik meteen het rooster). */
     private void setMore(boolean open) {
         more.setVisibility(open ? View.VISIBLE : View.GONE);
-        if (open) stepWhen.open(true);
         refreshRemindLine();
         refreshMoreToggle();
     }
@@ -441,18 +420,6 @@ public class QuickAddActivity extends Activity {
 
     private void refreshWhen() {
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime t = QuickAddPlan.today(now);
-        today.setVisibility(t == null ? View.GONE : View.VISIBLE);
-        boolean onToday = remindAt != null && remindAt.equals(t);
-        boolean onTomorrow = remindAt != null && remindAt.equals(QuickAddPlan.tomorrow(now));
-        boolean onWeek = remindAt != null && remindAt.equals(QuickAddPlan.nextWeek(now, firstDayOfWeek()));
-        today.setSelected(onToday);
-        tomorrow.setSelected(onTomorrow);
-        week.setSelected(onWeek);
-        // De gekozen knop toont ook de tijd, zodat je ziet wanneer de herinnering komt.
-        today.setText(withTime(R.string.quick_today, onToday));
-        tomorrow.setText(withTime(R.string.quick_tomorrow, onTomorrow));
-        week.setText(withTime(R.string.quick_next_week, onWeek));
         // De stap zegt de herinnering in woorden: "Herinner me morgen 09:00".
         stepWhen.show(remindAt != null, getString(remindAt != null ? R.string.quick_step_when_set : R.string.quick_step_when),
                 remindAt != null ? whenValue(now) : null, null);
@@ -468,10 +435,6 @@ public class QuickAddActivity extends Activity {
             case TOMORROW: return getString(R.string.quick_value_tomorrow, time);
             default: return DAY.format(remindAt) + " " + time;
         }
-    }
-
-    private String withTime(int label, boolean on) {
-        return on ? getString(label) + " · " + TIME.format(remindAt) : getString(label);
     }
 
     private DayOfWeek firstDayOfWeek() {
@@ -614,23 +577,29 @@ public class QuickAddActivity extends Activity {
             // Kapot: dan geen agenda.
         }
         agenda = d != null && d.linked() ? d : null;
-        agendaPick.setVisibility(agenda != null ? View.VISIBLE : View.GONE);
     }
 
-    /** Het rooster met dagkolommen; "Andere dag of tijd…" daar opent de gewone datum- en tijdkiezer. */
+    /**
+     * "Herinner me…": meteen het rooster met dagkolommen (Q-59), ook zonder gekoppelde agenda (dan zonder afspraken).
+     * Wissen haalt de herinnering weg; "Andere datum…" opent de gewone datum- en tijdkiezer.
+     */
     private void pickInAgenda() {
-        if (agenda == null) return;
         List<AgendaGrid.Task> tasks = Collections.emptyList();
         try {
             tasks = AgendaGrid.tasks(new JSONArray(Prefs.cache(this)));
         } catch (Exception ignored) {
             // Geen cache: dan zonder taken in het rooster.
         }
-        AgendaPicker.show(this, agenda, tasks, remindAt, at -> {
-            remindAt = at;
-            remindChanged = true;
-            refreshWhen();
-        }, this::pickDateTime);
+        AgendaPicker.show(this, agenda != null ? agenda : AgendaGrid.none(), tasks, remindAt,
+                remindAt != null ? whenValue(LocalDateTime.now()) : null, at -> {
+                    remindAt = at;
+                    remindChanged = true;
+                    refreshWhen();
+                }, () -> {
+                    remindAt = null;
+                    remindChanged = true;
+                    refreshWhen();
+                }, this::pickDateTime);
     }
 
     /** Favoriete plekken ophalen voor de plekkiezer. Mislukt het, dan biedt hij de rest nog aan. */

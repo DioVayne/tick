@@ -196,4 +196,46 @@ public class AgendaGridTest {
     public void wallClockIsLocal() {
         assertEquals(LocalDateTime.of(2026, 12, 15, 13, 30), AgendaGrid.wallClock(at(2026, 12, 15, 13, 30), AMS));
     }
+
+    // Q-59: "Herinner me…" opent meteen het rooster, ook zonder agenda en op een keuze die voorbij of ver weg is.
+
+    @Test
+    public void noneIsAGridWithoutAppointmentsOrTips() {
+        AgendaGrid.Data d = AgendaGrid.none();
+        assertFalse(d.linked());
+        assertTrue(d.sources.isEmpty());
+        assertTrue(AgendaGrid.tips(d.busy, NOW, AMS).isEmpty());
+        AgendaGrid.Day day = AgendaGrid.days(NOW, 1, AMS).get(0);
+        List<AgendaGrid.Slot> s = AgendaGrid.slots(day, d.busy, Collections.emptyList(), NOW, AgendaGrid.tips(d.busy, NOW, AMS), AMS);
+        assertEquals(AgendaGrid.SLOTS_PER_DAY, s.size());
+        for (AgendaGrid.Slot x : s) {
+            assertNull(x.busy);
+            assertFalse(x.tip);
+        }
+        assertTrue(AgendaGrid.events(day, d.busy).isEmpty());
+        assertTrue(AgendaGrid.allDayTitles(day, d.busy).isEmpty());
+    }
+
+    @Test
+    public void opensOnAPickStillToCome() {
+        List<AgendaGrid.Day> days = AgendaGrid.days(NOW, 14, AMS);
+        long tomorrow10 = at(2026, 12, 16, 10, 0);
+        assertEquals(Long.valueOf(tomorrow10), AgendaGrid.ahead(tomorrow10, NOW, days));
+        assertEquals(9, AgendaGrid.openHour(AgendaGrid.ahead(tomorrow10, NOW, days), NOW, AMS));
+    }
+
+    @Test
+    public void opensOnNowWithoutAPickOrWithAPastOrFarPick() {
+        List<AgendaGrid.Day> days = AgendaGrid.days(NOW, 14, AMS);
+        assertNull(AgendaGrid.ahead(null, NOW, days));
+        // Voorbij (vanochtend 08:00): op nu, dus een uur voor 10:10.
+        Long past = AgendaGrid.ahead(at(2026, 12, 15, 8, 0), NOW, days);
+        assertNull(past);
+        assertEquals(9, AgendaGrid.openHour(past, NOW, AMS));
+        // Verder weg dan het rooster (over twee maanden): ook op nu.
+        assertNull(AgendaGrid.ahead(at(2027, 2, 15, 20, 0), NOW, days));
+        // De laatste dag telt nog mee, de dag erna niet.
+        assertEquals(Long.valueOf(at(2026, 12, 28, 23, 30)), AgendaGrid.ahead(at(2026, 12, 28, 23, 30), NOW, days));
+        assertNull(AgendaGrid.ahead(at(2026, 12, 29, 0, 0), NOW, days));
+    }
 }

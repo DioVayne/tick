@@ -27,7 +27,7 @@ export const IMAGES = {
   'tile-attachments.png': tile('m-bathroom-dark', 0, 636, 240, 144),
   'tile-group-tasks.png': tile('m-potluck-dark', 18, 494, 350, 210),
   'tile-subtasks.png': tile('m-home-dark', 60, 594, 330, 170),
-  'tile-reminders.png': tile('m-remind-dark', 0, 597, 390, 234),
+  'tile-reminders.png': tile('m-remind-dark', 0, 0, 390, 300),
   'tile-repeat.png': tile('m-repeat-dark', 0, 425),
   'tile-swipe.png': tile('m-swipe-dark', 0, 270),
   'tile-drag.png': tile('m-drag-dark', 0, 412),

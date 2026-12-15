@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Het rooster van "Kies in je agenda" (Q-55), zoals public/agendapick.js: dagkolommen naast elkaar (3 in beeld op een
+ * Het rooster van "Herinner me…" (Q-55, Q-59), zoals public/agendapick.js: dagkolommen naast elkaar (3 in beeld op een
  * telefoon, 7 op een tablet), per kolom de hele dag in halve uren. Afspraken staan er gedempt in met hun titel (met twee
  * of meer agenda's in de kleur van hun agenda), de voorstellen van de planner zijn gele halve uren met een ster, een taak
  * met een herinnering staat als grijze tekst in zijn halfuur. Elk halfuur dat nog komt is te kiezen, ook tijdens een
@@ -103,7 +103,7 @@ final class AgendaPickView extends View {
                 return true;
             }
         });
-        setContentDescription(c.getString(R.string.agenda_title));
+        setContentDescription(c.getString(R.string.quick_step_when_set));
     }
 
     /** Vullen: afspraken, taken, de huidige keuze (of null) en wat er gebeurt bij een tik. */
@@ -193,11 +193,13 @@ final class AgendaPickView extends View {
         super.onSizeChanged(w, h, ow, oh);
         if (data == null || w == 0) return;
         if (!placed) {
-            // Open op de keuze (of vandaag), een uur ervoor; op een telefoon met de dag ervoor nog net in beeld.
+            // Open op de keuze (of op nu, als die voorbij is of er geen is), een uur ervoor; op een telefoon met de dag
+            // ervoor nog net in beeld.
             placed = true;
+            Long ahead = AgendaGrid.ahead(picked, now, days);
             int col = 0;
-            if (picked != null) for (int i = 0; i < days.size(); i++) if (picked >= days.get(i).start && picked < days.get(i).end) col = i;
-            scrollTo(Math.max(col - (wide() ? 0 : 1), 0) * colW(), AgendaGrid.openHour(picked, now, zone) * 2 * rowH);
+            if (ahead != null) for (int i = 0; i < days.size(); i++) if (ahead >= days.get(i).start && ahead < days.get(i).end) col = i;
+            scrollTo(Math.max(col - (wide() ? 0 : 1), 0) * colW(), AgendaGrid.openHour(ahead, now, zone) * 2 * rowH);
         } else {
             scrollTo(sx, sy);
         }
@@ -237,7 +239,15 @@ final class AgendaPickView extends View {
         onPick.pick(s.at);
     }
 
-    private static int mix(int a, int b, float t) {
+    /** Hoeveel accent er in een vrij halfuur zit (de rest is de achtergrond). */
+    private static final float FREE_FILL = 0.02f;
+
+    /** De tekstkleur van een vrij halfuur: tussen blauw en grijs (overdag 40 % blauw, 's nachts 25 %). Ook voor de legenda. */
+    int freeText(boolean night) {
+        return mix(accent, muted, night ? 0.25f : 0.4f);
+    }
+
+    static int mix(int a, int b, float t) {
         return Color.argb(255,
                 Math.round(Color.red(a) * t + Color.red(b) * (1 - t)),
                 Math.round(Color.green(a) * t + Color.green(b) * (1 - t)),
@@ -311,13 +321,17 @@ final class AgendaPickView extends View {
                     line.setStyle(Paint.Style.FILL_AND_STROKE);
                     textColor = mix(tip, ink, 0.75f);
                 } else {
-                    fill.setColor(mix(accent, bg, night ? 0.03f : 0.06f));
-                    c.drawRoundRect(r, 6 * dp, 6 * dp, fill);
-                    line.setColor(mix(accent, pill, night ? 0.18f : 0.3f));
+                    // Vrij is het gewone geval: rustig, tussen grijs en blauw in (Q-59, zoals .apick-slot.free sinds Q-54),
+                    // zodat afspraken en sterren opvallen. 's Nachts zonder vulling.
+                    if (!night) {
+                        fill.setColor(mix(accent, bg, FREE_FILL));
+                        c.drawRoundRect(r, 6 * dp, 6 * dp, fill);
+                    }
+                    line.setColor(mix(accent, pill, night ? 0.06f : 0.08f));
                     line.setStyle(Paint.Style.STROKE);
                     c.drawRoundRect(r, 6 * dp, 6 * dp, line);
                     line.setStyle(Paint.Style.FILL_AND_STROKE);
-                    textColor = mix(accent, muted, 0.75f);
+                    textColor = freeText(night);
                 }
                 slotText(c, s, x0, y0, cw, textColor, isPicked || s.tip, false);
             }

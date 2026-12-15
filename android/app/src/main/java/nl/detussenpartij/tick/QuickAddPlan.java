@@ -8,14 +8,13 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /** Rekenwerk voor de snelle-taak-popup (QuickAddActivity), los van Android zodat het te testen is. */
 final class QuickAddPlan {
-    /** Tijd voor "Morgen" en "Volgende week", net als de standaardtijd van de webapp. */
+    /** Standaardtijd van "Andere datum…" (morgen 09:00), net als de standaardtijd van de webapp. */
     static final LocalTime DEFAULT_TIME = LocalTime.of(9, 0);
 
     /** Ritmes in de popup, met dezelfde regels als de snelkeuzes in public/repeat.js. */
@@ -52,11 +51,6 @@ final class QuickAddPlan {
 
     static LocalDateTime tomorrow(LocalDateTime now) {
         return now.toLocalDate().plusDays(1).atTime(DEFAULT_TIME);
-    }
-
-    /** "Volgende week": de eerste dag van de volgende week (firstDay: maandag of zondag, uit de locale). */
-    static LocalDateTime nextWeek(LocalDateTime now, DayOfWeek firstDay) {
-        return now.toLocalDate().with(TemporalAdjusters.next(firstDay)).atTime(DEFAULT_TIME);
     }
 
     /** De RRULE voor de server; start is de dag van de herinnering (of vandaag). null bij NONE. */

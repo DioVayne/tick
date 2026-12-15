@@ -124,9 +124,6 @@
     <string name="meta_shared">Shared</string>
     <!-- Snelle taak (QuickAddActivity) -->
     <string name="quick_notes_hint">Description</string>
-    <string name="quick_today">Today</string>
-    <string name="quick_tomorrow">Tomorrow</string>
-    <string name="quick_next_week">Next week</string>
     <string name="quick_repeat">Repeat</string>
     <string name="quick_repeat_none">No repeat</string>
     <string name="quick_repeat_daily">Every day</string>
@@ -154,9 +151,6 @@
     <string name="quick_place_locating">Finding your location…</string>
     <string name="quick_place_no_location">Could not find your location. Is location on?</string>
     <string name="quick_place_no_permission">Tick may not use your location all the time yet, so this place will not notify you. Allow it in Tick on this phone.</string>
-    <string name="quick_pick_datetime">Pick day and time…</string>
-    <string name="quick_pick_agenda">Pick in your calendar…</string>
-    <string name="agenda_title">Pick a time</string>
     <string name="agenda_prev">Previous days</string>
     <string name="agenda_next">Next days</string>
     <string name="agenda_close">Close</string>
@@ -168,7 +162,9 @@
     <string name="agenda_busy">Appointment</string>
     <string name="agenda_tip">Suggestion</string>
     <string name="agenda_task">· task in Tick</string>
-    <string name="agenda_other">Other day or time…</string>
+    <string name="agenda_other">Other date…</string>
+    <string name="agenda_current">Set for %s</string>
+    <string name="agenda_clear">Clear</string>
     <string name="agenda_busy_title">Busy</string>
     <string name="agenda_src_n">Calendar %1$d</string>
     <string name="quick_step_when">Remind me…</string>

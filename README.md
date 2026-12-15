@@ -53,7 +53,7 @@ A button shows how many are waiting (**Tidy up** at the bottom of your phone). P
   <tr>
     <td width="33%" valign="top"><img src="docs/screenshots/tile-calendar.png" width="260" alt="The calendar: a month grid of November 2026 with bars on the days that have reminders"><br><b>📅 <a href="docs/reminders.md">Calendar</a></b><br>A month grid with your reminders.</td>
     <td width="33%" valign="top"><img src="docs/screenshots/tile-agenda.png" width="260" alt="The agenda: an overdue task, then today with times"><br><b>🗓️ <a href="docs/reminders.md">Agenda</a></b><br>Everything ahead, day by day.</td>
-    <td width="33%" valign="top"><img src="docs/screenshots/tile-reminders.png" width="260" alt="The reminder picker: Pick day and time, or quickly Today 17:00, Tomorrow 09:00 or Monday"><br><b>🔔 <a href="docs/reminders.md">Reminders</a></b><br>Today, tomorrow or next week in one tap.</td>
+    <td width="33%" valign="top"><img src="docs/screenshots/tile-reminders.png" width="260" alt="Remind me: your days side by side in half hours, with your appointments, a suggestion with a star and Set for tomorrow 10:00 at the top"><br><b>🔔 <a href="docs/reminders.md">Reminders</a></b><br>Your week in half hours: tap one and it's set.</td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/screenshots/tile-repeat.png" width="260" alt="The repeat picker with Every week on Wednesday selected"><br><b>🔁 <a href="docs/reminders.md">Repeating</a></b><br>Every week on Wednesday, until a date if you like.</td>

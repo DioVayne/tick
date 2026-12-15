@@ -8,7 +8,6 @@ import static org.junit.Assert.assertTrue;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -153,14 +152,6 @@ public class QuickAddPlanTest {
     @Test
     public void tomorrowAtNine() {
         assertEquals(LocalDateTime.of(2026, 11, 4, 9, 0), QuickAddPlan.tomorrow(NOW));
-    }
-
-    @Test
-    public void nextWeekFollowsTheFirstDay() {
-        assertEquals(LocalDateTime.of(2026, 11, 9, 9, 0), QuickAddPlan.nextWeek(NOW, DayOfWeek.MONDAY));
-        assertEquals(LocalDateTime.of(2026, 11, 8, 9, 0), QuickAddPlan.nextWeek(NOW, DayOfWeek.SUNDAY));
-        // Op maandag zelf: de maandag erna.
-        assertEquals(LocalDateTime.of(2026, 11, 16, 9, 0), QuickAddPlan.nextWeek(LocalDateTime.of(2026, 11, 9, 8, 0), DayOfWeek.MONDAY));
     }
 
     @Test

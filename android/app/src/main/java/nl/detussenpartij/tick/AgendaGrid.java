@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Het rekenwerk van "Kies in je agenda" bij snel toevoegen (Q-55), zonder Android: welke dagen, welke halve uren per dag,
+ * Het rekenwerk van "Herinner me…" (het rooster) bij snel toevoegen (Q-55, Q-59), zonder Android: welke dagen, welke halve uren per dag,
  * welke afspraken waar staan en welke halve uren de planner voorstelt. Een kopie van public/agendagrid.js en
  * calendarSlots/busyAt uit public/planner.js, zodat de telefoon hetzelfde rooster toont als de web-app. De afspraken
  * komen van GET /api/calendar/events. Alles in de zone van de telefoon (net als de rest van snel toevoegen).
@@ -309,6 +309,20 @@ final class AgendaGrid {
         if (picked != null) return Math.max(Instant.ofEpochMilli(picked).atZone(zone).getHour() - 1, 0);
         int h = Instant.ofEpochMilli(now).atZone(zone).getHour();
         return h < OPEN_HOUR ? h : Math.max(h - 1, OPEN_HOUR);
+    }
+
+    /**
+     * Waar de kiezer opent (Q-59, zoals Q-54 op het web): op de keuze als die nog komt en in het rooster valt, anders
+     * (voorbij, verder weg dan de dagen hier, of geen keuze) null: dan op nu.
+     */
+    static Long ahead(Long picked, long now, List<Day> days) {
+        if (picked == null || picked <= now || days.isEmpty() || picked >= days.get(days.size() - 1).end) return null;
+        return picked;
+    }
+
+    /** Het rooster zonder gekoppelde agenda (Q-59): alleen vrije halve uren en je taken, geen afspraken of voorstellen. */
+    static Data none() {
+        return new Data(null, Collections.emptyMap());
     }
 
     /** Zoveel dagen dat de keuze erin valt (per 14, hooguit 42). */

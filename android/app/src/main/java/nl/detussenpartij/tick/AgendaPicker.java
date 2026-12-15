@@ -2,13 +2,18 @@ package nl.detussenpartij.tick;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.drawable.ColorDrawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
+import android.view.View;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -19,26 +24,49 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * "Kies in je agenda" bij snel toevoegen (Q-55): een venster over bijna het hele scherm met het rooster (AgendaPickView).
- * Eén tik op een halfuur kiest en sluit; "Andere dag of tijd…" opent de gewone datum- en tijdkiezer.
+ * "Herinner me…" bij snel toevoegen (Q-55, Q-59): op een telefoon over het hele scherm het rooster (AgendaPickView), ook
+ * zonder gekoppelde agenda (dan zonder afspraken). Eén tik op een halfuur kiest en sluit. Bovenaan staat wat er nu staat;
+ * onderaan Wissen (alleen als er iets staat) en "Andere datum…" (de gewone datum- en tijdkiezer, die niet terugleidt naar
+ * hier). Zoals agendapick.js in de web-app sinds Q-54.
  */
 final class AgendaPicker {
     private AgendaPicker() {}
 
-    static void show(Activity a, AgendaGrid.Data data, List<AgendaGrid.Task> tasks, LocalDateTime current,
-                     Consumer<LocalDateTime> onPick, Runnable onOther) {
+    /**
+     * @param current de huidige keuze of null
+     * @param currentText die keuze in woorden ("morgen 10:00"), of null
+     * @param onClear Wissen; alleen getoond met een keuze
+     */
+    static void show(Activity a, AgendaGrid.Data data, List<AgendaGrid.Task> tasks, LocalDateTime current, String currentText,
+                     Consumer<LocalDateTime> onPick, Runnable onClear, Runnable onOther) {
         ZoneId zone = ZoneId.systemDefault();
-        Dialog dlg = new Dialog(a);
+        boolean phone = a.getResources().getConfiguration().smallestScreenWidthDp < 600;
+        Dialog dlg = new Dialog(a, phone ? android.R.style.Theme_DeviceDefault_NoActionBar : 0);
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dlg.setContentView(R.layout.agenda_pick);
         Window w = dlg.getWindow();
+        View root = dlg.findViewById(R.id.agenda_root);
         if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, (int) (a.getResources().getDisplayMetrics().heightPixels * 0.9));
+            // Telefoon: het hele scherm (kiezen is hier de hoofdzaak). Tablet: een venster van 90 % hoog, onderaan.
+            w.setBackgroundDrawable(new ColorDrawable(phone ? a.getColor(R.color.widget_bg) : Color.TRANSPARENT));
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                    phone ? WindowManager.LayoutParams.MATCH_PARENT : (int) (a.getResources().getDisplayMetrics().heightPixels * 0.9));
             w.setGravity(Gravity.BOTTOM);
             // Het toetsenbord van de popup hoort hier niet.
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            if (!phone) root.setBackgroundResource(R.drawable.sheet_bg);
+            // Licht thema: donkere pictogrammen in de statusbalk, anders vallen ze weg op de lichte achtergrond.
+            boolean night = (a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (phone && w.getInsetsController() != null) w.getInsetsController().setSystemBarsAppearance(night ? 0 : lightBars, lightBars);
         }
+        // Niet onder de statusbalk of de navigatiebalk (de app tekent edge-to-edge).
+        int top = root.getPaddingTop(), bottom = root.getPaddingBottom();
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets in = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(in.left, top + in.top, in.right, bottom + in.bottom);
+            return WindowInsets.CONSUMED;
+        });
         TextView range = dlg.findViewById(R.id.agenda_range);
         AgendaPickView grid = new AgendaPickView(a);
         ((FrameLayout) dlg.findViewById(R.id.agenda_host)).addView(grid,
@@ -48,9 +76,20 @@ final class AgendaPicker {
             dlg.dismiss();
             onPick.accept(AgendaGrid.wallClock(at, zone));
         }, () -> range.setText(grid.range()));
+        TextView now = dlg.findViewById(R.id.agenda_current);
+        if (current != null && currentText != null) {
+            now.setText(a.getString(R.string.agenda_current, currentText));
+            now.setVisibility(View.VISIBLE);
+        }
         dlg.findViewById(R.id.agenda_prev).setOnClickListener(v -> grid.page(-1));
         dlg.findViewById(R.id.agenda_next).setOnClickListener(v -> grid.page(1));
         dlg.findViewById(R.id.agenda_close).setOnClickListener(v -> dlg.dismiss());
+        View clear = dlg.findViewById(R.id.agenda_clear);
+        clear.setVisibility(current != null && onClear != null ? View.VISIBLE : View.GONE);
+        clear.setOnClickListener(v -> {
+            dlg.dismiss();
+            onClear.run();
+        });
         dlg.findViewById(R.id.agenda_other).setOnClickListener(v -> {
             dlg.dismiss();
             onOther.run();
@@ -62,8 +101,8 @@ final class AgendaPicker {
     /** Vrij, Afspraak, Suggestie, de agenda's in hun kleur (met twee of meer) en "· taak in Tick". */
     private static CharSequence legend(Activity a, AgendaGrid.Data data, AgendaPickView grid) {
         SpannableStringBuilder s = new SpannableStringBuilder();
-        item(s, a.getColor(R.color.accent), a.getString(R.string.agenda_free));
-        if (!data.busy.isEmpty()) item(s, a.getColor(R.color.widget_muted), a.getString(R.string.agenda_busy));
+        item(s, grid.freeText(false), a.getString(R.string.agenda_free));
+        if (data.busy != null && !data.busy.isEmpty()) item(s, a.getColor(R.color.widget_muted), a.getString(R.string.agenda_busy));
         if (!AgendaGrid.tips(data.busy, System.currentTimeMillis(), ZoneId.systemDefault()).isEmpty())
             item(s, a.getColor(R.color.agenda_tip), a.getString(R.string.agenda_tip));
         for (AgendaGrid.Source src : data.sources.values()) {
