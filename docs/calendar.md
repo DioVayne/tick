@@ -23,7 +23,9 @@ The choice is saved with your account, so it is the same on every device, and it
 **Pick the colour yourself.** In *Settings › Calendars*, tap the coloured square in front of a calendar's name and pick one of eight colours; they are chosen to stay readable in light and dark. Your choice is saved with your account, so it is the same on every device. **Automatic** goes back to the colour it gets from the order you linked them. When you move your account to another Tick, the colours come along.
 
 ### Where to find the address
-*Settings › Calendars › Where do I find the address?* has the same help, per calendar, with the links below to tap.
+*Settings › Calendars › Where do I find the address?* has the same help, per calendar, with the links below to tap and a small drawing of the screen at each step (what to tap is marked yellow, what not to take is crossed out).
+
+**On your phone? Do it on your computer.** Google only shows the secret address in a browser on a computer, and Outlook is easier there too. On a phone, the help starts with **Do this on your computer**: it shows a short link (your Tick's address followed by `/cal`), with **Copy link**, **Send to myself** and a QR code. Open that link on your computer, sign in if needed, and you land in *Settings › Calendars*. Link the calendar there: it then works on your phone too, because it is saved with your account.
 
 - **Google Calendar:** this doesn't work in the Google Calendar app; use a browser, preferably on a computer. Open the [Google Calendar settings](https://calendar.google.com/calendar/r/settings), choose your calendar under *Settings for my calendars*, then *Integrate calendar* › **Secret address in iCal format**. (Not the public address: that one only works for a public calendar.)
 - **Outlook (Outlook.com, Hotmail, Microsoft 365):** this does **not** work in the Outlook app, and on a phone the normal Outlook menus don't show it either. Open the page directly in your browser (Chrome or Safari) and sign in:
@@ -40,6 +42,17 @@ The choice is saved with your account, so it is the same on every device, and it
   Does the link open the Outlook app instead of the browser? Use **Copy link** in Tick and paste it into the browser's address bar. With a work or school account, your administrator may have turned publishing off; then *Publish a calendar* is missing.
 - **iCloud:** in the Calendar app on your iPhone, tap ⓘ next to the calendar, turn on **Public Calendar** and tap *Share Link*. Note that this link is public rather than secret: anyone who has it can see the calendar.
 - **Other calendars:** look for "iCal", "ICS", "subscribe" or "publish". Addresses starting with `webcal://` work too.
+
+### When you paste the wrong link
+Tick checks the address as soon as you paste it and says right below the field what is wrong and what you need instead:
+- **Google:** the *public* address (`…/public/basic.ics`) only works if your calendar is public, which it usually isn't; take **Secret address in iCal format** (it contains `private-`). Sure your calendar is public? Tap *Link calendar* again. An *embed* link, a *share* link or the address of a Google Calendar page never works; Tick tells you where to find the secret address.
+- **Outlook:** the **HTML** link is a web page; Tick needs the **ICS** link right below it. Tap **Use the ICS link** and Tick swaps it for you. A link to an Outlook page (like the settings) is not a calendar address either.
+- **iCloud:** a link that starts with `webcal://` is fine; Tick reminds you that it is public. A link to the iCloud website doesn't work.
+- **Other mistakes:** an email address, text without a link, an address without `https://` at the start, an `http://` address, or a link to a video meeting (Teams, Zoom, Google Meet).
+
+Pasted a bit of text along with the address (for example *Secret address in iCal format https://…*)? Tick keeps only the address.
+
+When a linked Google, Outlook or iCloud calendar can no longer be fetched, the error in *Settings › Calendars* says what usually causes it: a reset secret address in Google, a calendar that is no longer published in Outlook, or *Public Calendar* turned off in iCloud.
 
 ### The address stays secret
 Anyone who has the address can see your calendar, so treat it like a password. Tick stores it encrypted, never shows it again (only the name and the website it comes from) and never writes it to a log. Don't share it with others.

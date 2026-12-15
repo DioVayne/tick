@@ -799,6 +799,10 @@ function editedHeaders(res: Response): Headers {
   return headers;
 }
 
+// Q-62: de korte link uit "Doe dit op je computer" (Instellingen › Agenda's op de telefoon). Zonder sessie gaat hij
+// eerst langs het inloggen (next=/cal) en komt daarna hier weer uit.
+app.get('/cal', (c) => c.redirect('/?settings=calendar', 302));
+
 // De shell wordt in de taal van het apparaat geserveerd: data-i18n zet de tekst, data-i18n-attr (attr:sleutel;…)
 // de attributen. De attributen blijven staan zodat de client de taal opnieuw kan toepassen; de vertaalde versie
 // staat in de cache van de service worker.

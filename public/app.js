@@ -205,6 +205,11 @@ const startRoute = openList || openTask ? null : parseHash(location.hash);
 const reloaded = !!location.hash && history.state?.hash === location.hash;
 if (startRoute && !reloaded) history.replaceState(null, '', location.pathname);
 if (startRoute) goTo(startRoute, { push: !reloaded });
+// Q-62: de korte link /cal ("Doe dit op je computer" in Instellingen › Agenda's) komt hier als ?settings=calendar.
+if (!startRoute && params.get('settings') === 'calendar') {
+  history.replaceState(null, '', '/');
+  openSettings({ section: 'calendar' });
+}
 // Herladen op de instellingen (bijvoorbeeld na een taalwissel): daar weer verder.
 if (history.state?.settings) openSettings({ push: false, view: history.state.accounts ? 'accounts' : 'main' });
 init(CONFIG.userId, CONFIG.userName).then(() => {

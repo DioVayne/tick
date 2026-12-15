@@ -1446,6 +1446,61 @@ html[data-drive] body.task-open .dback { min-height: 52px; }
 .set-cal-link a { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; color: var(--link); }
 .set-cal-link .set-btn { flex: none; }
 .set-cal-steps { margin: 6px 0; padding-left: 1.4em; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+/* Q-62: wat er mis is met een geplakt agenda-adres (calhelp.js linkCheck) */
+.cal-check:empty { display: none; }
+.cal-check { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; margin: 4px 0 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--fill); font-size: .8125rem; line-height: 1.45; color: var(--text); }
+.cal-check.stop { border-color: var(--danger); }
+.cal-check.warn { border-color: var(--bell); }
+.cal-check-icon { flex: none; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; font-size: .75rem; font-weight: 700; color: #fff; background: var(--muted); }
+.cal-check.stop .cal-check-icon { background: var(--danger); }
+.cal-check.warn .cal-check-icon { background: var(--bell); }
+.cal-check-text { flex: 1 1 14rem; min-width: 0; }
+.cal-check-more { display: none; }
+.cal-check.again .cal-check-more { display: inline; font-weight: 600; }
+.cal-check .set-btn { flex: none; margin-left: auto; }
+.set-url[aria-invalid] { border-color: var(--danger); }
+/* Q-62: telefoon → computer */
+.cal-pc-wrap { margin: 8px 0 4px; padding: 10px 12px; border-radius: 8px; background: var(--fill); }
+.set-cal-help .cal-pc-wrap p { margin: 0 0 8px; color: var(--text); }
+.cal-pc { margin-top: 10px; }
+.cal-pc-link { display: block; margin: 4px 0 8px; font-size: 1.125rem; overflow-wrap: anywhere; user-select: all; }
+.cal-pc-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.cal-pc-qr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; color: var(--muted); }
+.cal-pc-qr .qr { width: 132px; height: 132px; flex: none; border-radius: 6px; }
+/* Q-62: nagemaakte schermpjes bij de stappen (geen echte schermafbeeldingen) */
+.cal-figs > li { margin-bottom: 10px; }
+.mk { margin-top: 6px; }
+.mk-screen { max-width: 24rem; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); color: var(--text); font-size: .6875rem; line-height: 1.35; box-shadow: 0 1px 3px var(--shadow); }
+.mk-bar { display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: var(--fill); border-bottom: 1px solid var(--line); }
+.mk-dots { flex: none; width: 26px; height: 6px; background: radial-gradient(circle, var(--muted) 2px, transparent 2.5px) 0 0 / 9px 6px repeat-x; opacity: .6; }
+.mk-url { flex: 1; min-width: 0; padding: 1px 8px; border-radius: 10px; background: var(--card); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-body { display: flex; flex-direction: column; gap: 5px; padding: 8px; }
+.mk-cols { flex-direction: row; }
+.mk-side { flex: 0 0 44%; display: flex; flex-direction: column; gap: 3px; padding-right: 6px; border-right: 1px solid var(--line); }
+.mk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-left: 6px; }
+.mk-line { padding: 2px 5px; border-radius: 4px; }
+.mk-head { font-weight: 600; }
+.mk-faint { color: var(--muted); }
+.mk-field { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; position: relative; }
+.mk-flabel { font-weight: 600; }
+.mk-fvalue { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.mk-between { justify-content: space-between; padding: 3px 5px; border-radius: 4px; }
+.mk-select { padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; }
+.mk-btn { padding: 2px 8px; border-radius: 4px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.mk-round { padding: 0 5px; border-radius: 50%; }
+.mk-link { color: var(--link); }
+.mk-phone { max-width: 15rem; }
+.mk-toggle { width: 24px; height: 14px; border-radius: 7px; background: var(--line); position: relative; }
+.mk-toggle.on { background: var(--ok); }
+.mk-toggle.on::after { content: ''; position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+/* wat je moet aantikken: een gele markering; wat je niet moet nemen: doorgestreept */
+.mk .hl { outline: 2px solid var(--bell); outline-offset: 1px; background: color-mix(in srgb, var(--mark) 45%, transparent); }
+.mk .mk-btn.hl { background: var(--accent); }
+.mk .no { opacity: .6; }
+.mk .no .mk-fvalue { text-decoration: line-through; }
+.mk .no::after { content: '✕'; position: absolute; top: 3px; right: 6px; color: var(--danger); font-weight: 700; }
+.mk .mk-field.hl::after { content: '✓'; position: absolute; top: 3px; right: 6px; color: var(--ok); font-weight: 700; }
 .share-dialog .share-now { margin: 0; font-size: .875rem; color: inherit; line-height: 1.4; }
 
 /* Demo zonder account (public/demobar.js): het formulier "Je taken houden". */

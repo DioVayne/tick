@@ -10,6 +10,7 @@ import { futureBusy, notifyClashes } from './clash';
 import { parseIcs } from './ics';
 import { loadUserPrefs } from './prefs';
 import { getUser } from './users';
+import { checkCalUrl } from '../public/calurl.js';
 
 export const WINDOW_DAYS = 42;
 const DAY = 86_400_000;
@@ -271,6 +272,10 @@ calendarApi.post('/feeds', async (c) => {
   if (!body || typeof body !== 'object') throw new HttpError(400, 'err.invalid_json');
   const url = cleanUrl(body.url);
   if (!url) throw new HttpError(400, 'err.calendar_url');
+  // Q-62: een geldig adres dat nooit een agenda is (een pagina, een deel- of insluitlink van Google, Outlook of iCloud),
+  // met de uitleg wat je wel nodig hebt. De app zegt het al bij het plakken; dit is voor andere clients.
+  const check = checkCalUrl(url.href);
+  if (check?.level === 'stop') throw new HttpError(400, check.key);
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (name.length > MAX_FEED_NAME) throw new HttpError(400, 'err.too_long', { field: 'name', max: MAX_FEED_NAME });
   const user = c.get('user');

@@ -1485,3 +1485,8 @@ Staat zo in `site/public/index.html` en `en/index.html` (tegel na Home Assistant
 - **Verhaal:** vijf alinea's: tijd én plek (DHL-punt, "Alles tegelijk (én)"); ook met een Home Assistant-trigger of plek én trigger, "Elk apart (of)" zoals altijd; wachten is niet te laat (grijs "vanaf 09:00 · wacht op DHL-punt", bij Vandaag); een herhalende taak laat een gemiste dag om 04:00 vervallen, zelf in te stellen (Q-50); met een plek de Android-app (1.15.7, plek én trigger 1.15.8), tijd én trigger overal; link naar `docs/combining-conditions.md`.
 - **Wat werkt waar:** rij "Tijd, plek en trigger combineren (én)": browser en iPhone deels (tijd én trigger; met een plek alleen instellen), Android ja.
 - **Vraag 25:** Ik krijg twee meldingen: op de tijd én bij de plek. Kan dat één worden? / I get two notifications: at the time and at the place. Can that be one?
+
+## Agenda koppelen makkelijker (Q-62, 2026-12-16)
+- **Verhaal Agenda koppelen:** extra alinea na "Koppelen gaat zo": Waar vind ik het adres? met tekeningetjes per stap, Tick herkent de verkeerde link (openbaar adres van Google, HTML-link van Outlook), op de telefoon "Doe dit op je computer" met een korte link. / EN: same, "Do this on your computer".
+- **Vraag 26:** Ik vind het adres van mijn agenda niet. Kan Tick niet gewoon inloggen bij Google? / I can't find my calendar's address. Can't Tick just sign in to Google? Antwoord: nog niet (iCal-adres); de hulp in Tick, de herkenning en de korte link.
+- Geen nieuwe schermafbeelding: geen bestaande afbeelding op de site toont Instellingen › Agenda's.
