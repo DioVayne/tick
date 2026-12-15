@@ -93,7 +93,7 @@ final class Prefs {
                 .remove("locFired").remove("locSynced").remove("locRearm").remove("geoSig").remove("geoIds").remove("condInitial")
                 .remove("roadMode").remove("roadModeAt").remove("roadRadii")
                 .remove("geoLog").remove("netOutside").remove("geoFullAt")
-                .remove("outbox").remove("outboxNote").remove("outboxNoteAt").remove("quickDraft").commit();
+                .remove("outbox").remove("outboxNote").remove("outboxNoteAt").remove("quickDraft").remove("agenda").commit();
     }
 
     static String cache(Context c) {
@@ -392,6 +392,19 @@ final class Prefs {
     static void setQuickDraft(Context c, String json) {
         if (json == null || json.isEmpty()) sp(c).edit().remove("quickDraft").apply();
         else sp(c).edit().putString("quickDraft", json).apply();
+    }
+
+    /**
+     * De afspraken uit gekoppelde agenda's (het antwoord van GET /api/calendar/events), voor "Kies in je agenda" bij
+     * snel toevoegen; leeg zonder agenda of als de server ze (nog) niet geeft.
+     */
+    static String agenda(Context c) {
+        return sp(c).getString("agenda", "");
+    }
+
+    static void setAgenda(Context c, String json) {
+        if (json == null || json.isEmpty()) sp(c).edit().remove("agenda").apply();
+        else sp(c).edit().putString("agenda", json).apply();
     }
 
     /** "Op tijd melden onderweg" staat aan (de knop in "Tick op deze telefoon"). */

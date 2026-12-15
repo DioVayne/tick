@@ -179,7 +179,7 @@
             android:orientation="vertical"
             android:visibility="gone">
 
-            <!-- Herinnering: eerst en het duidelijkst "Kies dag en tijd", daaronder kleiner de snelkeuzes. -->
+            <!-- Herinnering: eerst en het duidelijkst "Kies dag en tijd" (en met een agenda "Kies in je agenda"), daaronder kleiner de snelkeuzes. -->
             <LinearLayout
                 android:id="@+id/when_body"
                 android:layout_width="match_parent"
@@ -204,6 +204,28 @@
                     android:textColor="@color/accent"
                     android:textSize="16sp"
                     android:textStyle="bold" />
+
+                <!-- Met een gekoppelde agenda (Q-55): het rooster met vrije momenten (AgendaPicker), zoals in de web-app. -->
+                <TextView
+                    android:id="@+id/when_agenda"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/pick_bg"
+                    android:clickable="true"
+                    android:drawableStart="@drawable/ic_agenda"
+                    android:drawablePadding="10dp"
+                    android:drawableTint="@color/accent"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:singleLine="true"
+                    android:text="@string/quick_pick_agenda"
+                    android:textColor="@color/accent"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <HorizontalScrollView
                     android:layout_width="match_parent"

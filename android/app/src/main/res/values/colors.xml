@@ -17,4 +17,6 @@
     <color name="widget_tag">#EEF1F5</color>
     <color name="widget_rule">#E3E7EC</color>
     <color name="widget_accent">#1F6FEB</color>
+    <!-- Kies in je agenda (AgendaPickView): de gele voorstellen van de planner, zoals de kleur bell in de web-app. -->
+    <color name="agenda_tip">#B45309</color>
 </resources>

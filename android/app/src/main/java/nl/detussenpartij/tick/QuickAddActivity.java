@@ -64,7 +64,7 @@ public class QuickAddActivity extends Activity {
     private EditText title;
     private EditText notes;
     private TextView send;
-    private TextView today, tomorrow, week, pick, status;
+    private TextView today, tomorrow, week, pick, agendaPick, status;
     private TextView placeEnter, placeExit, moreToggle, remindText;
     private View placeRow, more, remindRow, remindClear, draftRow;
     /** De tijdlijn onder "Meer opties" (quick_step), in de volgorde van de invoerkaart op het web. */
@@ -143,6 +143,8 @@ public class QuickAddActivity extends Activity {
     private boolean placeOnExit;
     /** Favoriete plekken uit /api/places; leeg tot ze binnen zijn (of offline). */
     private List<JSONObject> favorites = Collections.emptyList();
+    /** De afspraken uit gekoppelde agenda's (Q-55), of null zonder agenda (dan geen "Kies in je agenda"). */
+    private AgendaGrid.Data agenda;
     private static final int REQ_LOCATION = 1;
 
     @Override
@@ -159,6 +161,7 @@ public class QuickAddActivity extends Activity {
         tomorrow = findViewById(R.id.when_tomorrow);
         week = findViewById(R.id.when_week);
         pick = findViewById(R.id.when_pick);
+        agendaPick = findViewById(R.id.when_agenda);
         status = findViewById(R.id.status);
         placeEnter = findViewById(R.id.place_enter);
         placeExit = findViewById(R.id.place_exit);
@@ -206,6 +209,7 @@ public class QuickAddActivity extends Activity {
         }
         loadLists();
         loadFavorites();
+        loadAgenda();
         resetWhen();
 
         // Delen vanuit een andere app: paginatitel (onderwerp) als titel, de link in de omschrijving (SharedText).
@@ -239,6 +243,7 @@ public class QuickAddActivity extends Activity {
         tomorrow.setOnClickListener(v -> choose(QuickAddPlan.tomorrow(LocalDateTime.now())));
         week.setOnClickListener(v -> choose(QuickAddPlan.nextWeek(LocalDateTime.now(), firstDayOfWeek())));
         pick.setOnClickListener(v -> pickDateTime());
+        agendaPick.setOnClickListener(v -> pickInAgenda());
         placeEnter.setOnClickListener(v -> { placeOnExit = false; refreshPlace(); });
         placeExit.setOnClickListener(v -> { placeOnExit = true; refreshPlace(); });
 
@@ -577,6 +582,55 @@ public class QuickAddActivity extends Activity {
                 // Offline: de kiezer heeft dan de lijsten uit de cache.
             }
         }).start();
+    }
+
+    /**
+     * Gekoppelde agenda's: eerst wat de vorige keer binnenkwam (zodat de knop er meteen staat, ook offline), dan vers van
+     * de server (die verouderde agenda's eerst opnieuw ophaalt, net als de web-app bij openen). Zegt de server 403 of 404
+     * (agenda's staan uit, of een Tick van vóór deze versie), dan geen knop.
+     */
+    private void loadAgenda() {
+        setAgenda(Prefs.agenda(this));
+        new Thread(() -> {
+            String body;
+            try {
+                body = Api.call(this, "POST", "/api/calendar/refresh", "{}");
+            } catch (Exception e) {
+                String m = String.valueOf(e.getMessage());
+                if (!m.equals("HTTP 403") && !m.equals("HTTP 404")) return; // offline: het bewaarde blijft
+                body = "";
+            }
+            Prefs.setAgenda(this, body);
+            final String json = body;
+            runOnUiThread(() -> setAgenda(json));
+        }).start();
+    }
+
+    private void setAgenda(String json) {
+        AgendaGrid.Data d = null;
+        try {
+            if (!json.isEmpty()) d = AgendaGrid.parse(new JSONObject(json));
+        } catch (Exception ignored) {
+            // Kapot: dan geen agenda.
+        }
+        agenda = d != null && d.linked() ? d : null;
+        agendaPick.setVisibility(agenda != null ? View.VISIBLE : View.GONE);
+    }
+
+    /** Het rooster met dagkolommen; "Andere dag of tijd…" daar opent de gewone datum- en tijdkiezer. */
+    private void pickInAgenda() {
+        if (agenda == null) return;
+        List<AgendaGrid.Task> tasks = Collections.emptyList();
+        try {
+            tasks = AgendaGrid.tasks(new JSONArray(Prefs.cache(this)));
+        } catch (Exception ignored) {
+            // Geen cache: dan zonder taken in het rooster.
+        }
+        AgendaPicker.show(this, agenda, tasks, remindAt, at -> {
+            remindAt = at;
+            remindChanged = true;
+            refreshWhen();
+        }, this::pickDateTime);
     }
 
     /** Favoriete plekken ophalen voor de plekkiezer. Mislukt het, dan biedt hij de rest nog aan. */

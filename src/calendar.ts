@@ -247,7 +247,13 @@ calendarApi.use('*', async (c, next) => {
   if (!calendarOn(c.env)) throw new HttpError(404, 'err.not_found');
   await next();
 });
-calendarApi.use('*', sessionOnly);
+// De afspraken lezen mag ook met een volledige sleutel (de Android-app kiest er een moment mee, Q-55); agenda's koppelen,
+// wissen en "telt niet als bezet" alleen met een sessie. Een inbox-sleutel nooit.
+calendarApi.use('*', async (c, next) => {
+  const readOnly = (c.req.method === 'GET' && c.req.path.endsWith('/events')) || (c.req.method === 'POST' && c.req.path.endsWith('/refresh'));
+  if (readOnly && c.get('auth')?.kind === 'token') return next();
+  return sessionOnly(c, next);
+});
 
 calendarApi.get('/feeds', async (c) => c.json((await feedsOf(c.env.DB, c.get('user').id)).map(view)));
 

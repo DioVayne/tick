@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { call, callAs, callWith, createUser, json } from './helpers';
+import { call, callAs, callWith, createUser, json, INBOX } from './helpers';
 import { cronSteps } from '../src/index';
 import { installPrefsFrom } from '../src/prefs';
 import { translate } from '../public/i18n.js';
@@ -143,6 +143,16 @@ describe('agenda koppelen', () => {
 
   it('alleen met een sessie, niet met een sleutel', async () => {
     expect((await call('/api/calendar/feeds')).status).toBe(403);
+    expect((await call('/api/calendar/feeds', { method: 'POST', json: { url: SECRET } })).status).toBe(403);
+    expect((await call('/api/calendar/free', { method: 'PUT', json: { title: 'Overleg', free: true } })).status).toBe(403);
+  });
+
+  it('afspraken lezen mag ook met een volledige sleutel (Android-app), niet met een inbox-sleutel', async () => {
+    const ev = await call('/api/calendar/events');
+    expect(ev.status).toBe(200);
+    expect(await ev.json()).toMatchObject({ feeds: [], events: [] });
+    expect((await call('/api/calendar/refresh', { method: 'POST' })).status).toBe(200);
+    expect((await call('/api/calendar/events', { auth: INBOX })).status).not.toBe(200);
   });
 
   it('niet in de export', async () => {

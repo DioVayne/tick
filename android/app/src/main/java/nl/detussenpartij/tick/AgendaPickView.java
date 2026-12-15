@@ -1,0 +1,474 @@
+package nl.detussenpartij.tick;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.OverScroller;
+
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Het rooster van "Kies in je agenda" (Q-55), zoals public/agendapick.js: dagkolommen naast elkaar (3 in beeld op een
+ * telefoon, 7 op een tablet), per kolom de hele dag in halve uren. Afspraken staan er gedempt in met hun titel (met twee
+ * of meer agenda's in de kleur van hun agenda), de voorstellen van de planner zijn gele halve uren met een ster, een taak
+ * met een herinnering staat als grijze tekst in zijn halfuur. Elk halfuur dat nog komt is te kiezen, ook tijdens een
+ * afspraak. De bovenste rij (dagen) en de linker kolom (tijden) blijven staan; de rest schuift in twee richtingen.
+ * Het rekenwerk staat in AgendaGrid.
+ */
+final class AgendaPickView extends View {
+    interface OnPick {
+        void pick(long at);
+    }
+
+    /** Kleuren per agenda, zoals .src-0 … .src-7 in style.css (src-0 is het accent). */
+    private static final int[] SOURCE = {0, 0xFF2F9E44, 0xFFAE3EC9, 0xFFE8590C, 0xFF0C8599, 0xFFE64980, 0xFFC08A00, 0xFF5C7CFA};
+
+    private final ZoneId zone = ZoneId.systemDefault();
+    private final float dp;
+    private final float timeW, rowH, headBase, allDayH;
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF r = new RectF();
+    private final OverScroller scroller;
+    private final GestureDetector gestures;
+    private final int accent, ink, muted, bg, tile, pill, tip, danger;
+
+    private long now;
+    private AgendaGrid.Data data;
+    private List<AgendaGrid.Task> tasks = new ArrayList<>();
+    private Set<Long> tips;
+    private Long picked;
+    private int count;
+    private List<AgendaGrid.Day> days = new ArrayList<>();
+    private final List<List<AgendaGrid.Slot>> slots = new ArrayList<>();
+    private final List<List<AgendaGrid.Event>> events = new ArrayList<>();
+    private final List<List<String>> allDay = new ArrayList<>();
+    private int allDayRows;
+    private float sx, sy;
+    private boolean placed;
+    private OnPick onPick;
+    private Runnable onRange;
+
+    AgendaPickView(Context c) {
+        super(c);
+        dp = c.getResources().getDisplayMetrics().density;
+        timeW = 46 * dp;
+        rowH = 30 * dp;
+        headBase = 50 * dp;
+        allDayH = 16 * dp;
+        accent = c.getColor(R.color.accent);
+        ink = c.getColor(R.color.widget_text);
+        muted = c.getColor(R.color.widget_muted);
+        bg = c.getColor(R.color.widget_bg);
+        tile = c.getColor(R.color.widget_tile);
+        pill = c.getColor(R.color.widget_pill);
+        tip = c.getColor(R.color.agenda_tip);
+        danger = c.getColor(R.color.overdue);
+        scroller = new OverScroller(c);
+        gestures = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) {
+                scroller.forceFinished(true);
+                return true;
+            }
+
+            @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
+                scrollTo(sx + dx, sy + dy);
+                return true;
+            }
+
+            @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
+                scroller.fling((int) sx, (int) sy, (int) -vx, (int) -vy, 0, (int) maxX(), 0, (int) maxY());
+                postInvalidateOnAnimation();
+                return true;
+            }
+
+            @Override public boolean onSingleTapUp(MotionEvent e) {
+                tap(e.getX(), e.getY());
+                return true;
+            }
+        });
+        setContentDescription(c.getString(R.string.agenda_title));
+    }
+
+    /** Vullen: afspraken, taken, de huidige keuze (of null) en wat er gebeurt bij een tik. */
+    void setData(AgendaGrid.Data d, List<AgendaGrid.Task> t, Long current, OnPick pick, Runnable range) {
+        now = System.currentTimeMillis();
+        data = d;
+        tasks = t;
+        picked = current == null ? null : current;
+        onPick = pick;
+        onRange = range;
+        tips = AgendaGrid.tips(d.busy, now, zone);
+        count = AgendaGrid.countFor(picked, now, zone);
+        build();
+        placed = false;
+        requestLayout();
+        invalidate();
+    }
+
+    private void build() {
+        days = AgendaGrid.days(now, count, zone);
+        slots.clear();
+        events.clear();
+        allDay.clear();
+        allDayRows = 0;
+        for (AgendaGrid.Day d : days) {
+            slots.add(AgendaGrid.slots(d, data.busy, tasks, now, tips, zone));
+            events.add(AgendaGrid.events(d, data.busy));
+            List<String> titles = AgendaGrid.allDayTitles(d, data.busy);
+            allDay.add(titles);
+            allDayRows = Math.max(allDayRows, Math.min(titles.size(), 2));
+        }
+    }
+
+    private boolean wide() {
+        return getWidth() / dp >= 600;
+    }
+
+    private float colW() {
+        return Math.max((getWidth() - timeW) / (wide() ? 7 : 3), 40 * dp);
+    }
+
+    private float headH() {
+        return headBase + allDayRows * allDayH;
+    }
+
+    private boolean hasMore() {
+        return count < AgendaGrid.MAX_DAYS;
+    }
+
+    private float contentW() {
+        return (days.size() + (hasMore() ? 1 : 0)) * colW();
+    }
+
+    private float maxX() {
+        return Math.max(contentW() - (getWidth() - timeW), 0);
+    }
+
+    private float maxY() {
+        return Math.max(AgendaGrid.SLOTS_PER_DAY * rowH - (getHeight() - headH()), 0);
+    }
+
+    private void scrollTo(float x, float y) {
+        sx = Math.max(0, Math.min(x, maxX()));
+        sy = Math.max(0, Math.min(y, maxY()));
+        invalidate();
+        if (onRange != null) onRange.run();
+    }
+
+    /** De eerste en laatste dag die nu in beeld zijn (voor de kop "3 dec – 9 dec" op een tablet). */
+    String range() {
+        if (days.isEmpty() || getWidth() == 0) return "";
+        int first = Math.max(0, Math.min(Math.round(sx / colW()), days.size() - 1));
+        int last = Math.min(first + (wide() ? 6 : 2), days.size() - 1);
+        DateTimeFormatter f = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault());
+        return f.format(days.get(first).date) + " – " + f.format(days.get(last).date);
+    }
+
+    /** Een week (tablet) of drie dagen (telefoon) verder of terug. */
+    void page(int dir) {
+        scroller.forceFinished(true);
+        scroller.startScroll((int) sx, (int) sy, (int) (dir * colW() * (wide() ? 7 : 3)), 0, 300);
+        postInvalidateOnAnimation();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        if (data == null || w == 0) return;
+        if (!placed) {
+            // Open op de keuze (of vandaag), een uur ervoor; op een telefoon met de dag ervoor nog net in beeld.
+            placed = true;
+            int col = 0;
+            if (picked != null) for (int i = 0; i < days.size(); i++) if (picked >= days.get(i).start && picked < days.get(i).end) col = i;
+            scrollTo(Math.max(col - (wide() ? 0 : 1), 0) * colW(), AgendaGrid.openHour(picked, now, zone) * 2 * rowH);
+        } else {
+            scrollTo(sx, sy);
+        }
+    }
+
+    @Override
+    public void computeScroll() {
+        if (scroller.computeScrollOffset()) {
+            scrollTo(scroller.getCurrX(), scroller.getCurrY());
+            postInvalidateOnAnimation();
+        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        // Het dialoogvenster mag het vegen niet overnemen.
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+        return gestures.onTouchEvent(e) || super.onTouchEvent(e);
+    }
+
+    private void tap(float x, float y) {
+        if (x < timeW) return;
+        int col = (int) Math.floor((x - timeW + sx) / colW());
+        if (col == days.size() && hasMore()) {
+            // "Meer dagen": twee weken erbij, en een kolom opschuiven zodat je ziet dat er iets bij kwam.
+            count = Math.min(count + AgendaGrid.PAGE_DAYS, AgendaGrid.MAX_DAYS);
+            build();
+            scrollTo(sx + colW(), sy);
+            return;
+        }
+        if (y < headH() || col < 0 || col >= days.size()) return;
+        int i = (int) Math.floor((y - headH() + sy) / rowH);
+        if (i < 0 || i >= AgendaGrid.SLOTS_PER_DAY) return;
+        AgendaGrid.Slot s = slots.get(col).get(i);
+        if (s.past || onPick == null) return;
+        playSoundEffect(android.view.SoundEffectConstants.CLICK);
+        onPick.pick(s.at);
+    }
+
+    private static int mix(int a, int b, float t) {
+        return Color.argb(255,
+                Math.round(Color.red(a) * t + Color.red(b) * (1 - t)),
+                Math.round(Color.green(a) * t + Color.green(b) * (1 - t)),
+                Math.round(Color.blue(a) * t + Color.blue(b) * (1 - t)));
+    }
+
+    private int sourceColor(AgendaGrid.Busy b) {
+        Map<String, AgendaGrid.Source> src = data.sources;
+        AgendaGrid.Source s = b == null ? null : src.get(b.feed);
+        return s == null ? -1 : colorOf(s);
+    }
+
+    /** De kleur van een agenda (voor de afspraken en de legenda). */
+    int colorOf(AgendaGrid.Source s) {
+        return s.n == 0 ? accent : SOURCE[s.n];
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        if (data == null) return;
+        c.drawColor(bg);
+        float cw = colW(), hh = headH();
+        float w = getWidth(), h = getHeight();
+        long nowMs = System.currentTimeMillis();
+
+        // Het rooster (schuift in twee richtingen), onder de kop en rechts van de tijden.
+        c.save();
+        c.clipRect(timeW, hh, w, h);
+        c.translate(timeW - sx, hh - sy);
+        int firstCol = Math.max((int) Math.floor(sx / cw), 0);
+        int lastCol = Math.min((int) Math.ceil((sx + w) / cw), days.size() - 1);
+        int firstRow = Math.max((int) Math.floor(sy / rowH), 0);
+        int lastRow = Math.min((int) Math.ceil((sy + h) / rowH), AgendaGrid.SLOTS_PER_DAY - 1);
+        line.setStrokeWidth(dp);
+        for (int d = firstCol; d <= lastCol; d++) {
+            float x0 = d * cw;
+            AgendaGrid.Day day = days.get(d);
+            if (day.wd >= 5) {
+                fill.setColor(mix(tile, bg, 0.5f));
+                c.drawRect(x0, 0, x0 + cw, AgendaGrid.SLOTS_PER_DAY * rowH, fill);
+            }
+            line.setColor(pill);
+            c.drawLine(x0, 0, x0, AgendaGrid.SLOTS_PER_DAY * rowH, line);
+            for (int i = firstRow; i <= lastRow; i++) {
+                AgendaGrid.Slot s = slots.get(d).get(i);
+                float y0 = i * rowH;
+                if (i % 2 == 0) {
+                    line.setColor(pill);
+                    c.drawLine(x0, y0, x0 + cw, y0, line);
+                }
+                if (s.past) {
+                    fill.setColor(mix(tile, bg, 0.8f));
+                    c.drawRect(x0 + dp / 2, y0, x0 + cw, y0 + rowH, fill);
+                    continue;
+                }
+                if (s.busy != null && !(picked != null && s.at == picked)) continue; // de afspraak tekent eroverheen
+                boolean isPicked = picked != null && s.at == picked;
+                boolean night = s.h < 6 || s.h >= 23;
+                r.set(x0 + 3 * dp, y0 + dp, x0 + cw - 3 * dp, y0 + rowH - dp);
+                int textColor;
+                if (isPicked) {
+                    fill.setColor(accent);
+                    c.drawRoundRect(r, 6 * dp, 6 * dp, fill);
+                    textColor = Color.WHITE;
+                } else if (s.tip) {
+                    fill.setColor(mix(tip, bg, 0.16f));
+                    c.drawRoundRect(r, 6 * dp, 6 * dp, fill);
+                    line.setColor(mix(tip, bg, 0.6f));
+                    line.setStyle(Paint.Style.STROKE);
+                    c.drawRoundRect(r, 6 * dp, 6 * dp, line);
+                    line.setStyle(Paint.Style.FILL_AND_STROKE);
+                    textColor = mix(tip, ink, 0.75f);
+                } else {
+                    fill.setColor(mix(accent, bg, night ? 0.03f : 0.06f));
+                    c.drawRoundRect(r, 6 * dp, 6 * dp, fill);
+                    line.setColor(mix(accent, pill, night ? 0.18f : 0.3f));
+                    line.setStyle(Paint.Style.STROKE);
+                    c.drawRoundRect(r, 6 * dp, 6 * dp, line);
+                    line.setStyle(Paint.Style.FILL_AND_STROKE);
+                    textColor = mix(accent, muted, 0.75f);
+                }
+                slotText(c, s, x0, y0, cw, textColor, isPicked || s.tip, false);
+            }
+            // Afspraken: gedempt, met een streep links (in de kleur van de agenda als er meer zijn) en de titel.
+            for (AgendaGrid.Event ev : events.get(d)) {
+                float laneW = (cw - 6 * dp) / ev.lanes;
+                float ex = x0 + 3 * dp + ev.lane * laneW;
+                float ey = (float) (ev.top * rowH) + dp;
+                float eh = (float) (ev.len * rowH) - 2 * dp;
+                if (ey > sy + h || ey + eh < sy) continue;
+                int src = sourceColor(ev.busy);
+                int stripe = src == -1 ? mix(muted, bg, 0.45f) : src;
+                r.set(ex, ey, ex + laneW - dp, ey + eh);
+                fill.setColor(src == -1 ? pill : mix(src, pill, 0.1f));
+                c.drawRoundRect(r, 4 * dp, 4 * dp, fill);
+                fill.setColor(stripe);
+                c.drawRect(ex, ey, ex + 3 * dp, ey + eh, fill);
+                c.save();
+                c.clipRect(ex + 5 * dp, ey, ex + laneW - 2 * dp, ey + eh);
+                text.setTextSize(11 * dp);
+                text.setTypeface(Typeface.DEFAULT_BOLD);
+                text.setColor(ink);
+                String title = ev.busy.title.isEmpty() ? getContext().getString(R.string.agenda_busy_title) : ev.busy.title;
+                float avail = laneW - 8 * dp;
+                c.drawText(TextUtils.ellipsize(title, text, avail, TextUtils.TruncateAt.END).toString(), ex + 6 * dp, ey + 13 * dp, text);
+                if (ev.len >= 2) {
+                    text.setTypeface(Typeface.DEFAULT);
+                    text.setColor(muted);
+                    DateTimeFormatter hm = DateTimeFormatter.ofPattern("HH:mm");
+                    String span = hm.format(AgendaGrid.wallClock(ev.busy.start, zone)) + "–" + hm.format(AgendaGrid.wallClock(ev.busy.end, zone));
+                    c.drawText(TextUtils.ellipsize(span, text, avail, TextUtils.TruncateAt.END).toString(), ex + 6 * dp, ey + 26 * dp, text);
+                }
+                c.restore();
+            }
+            // Halve uren tijdens een afspraak blijven te kiezen: hun tijd rechts, klein, boven de afspraak.
+            for (int i = firstRow; i <= lastRow; i++) {
+                AgendaGrid.Slot s = slots.get(d).get(i);
+                if (s.past || s.busy == null || (picked != null && s.at == picked)) continue;
+                slotText(c, s, x0, i * rowH, cw, muted, false, true);
+            }
+            if (d == 0) {
+                float ny = (float) (nowMs - day.start) / AgendaGrid.BLOCK_MS * rowH;
+                fill.setColor(danger);
+                c.drawRect(x0, ny - dp, x0 + cw, ny + dp, fill);
+                c.drawCircle(x0 + 3 * dp, ny, 4 * dp, fill);
+            }
+        }
+        c.restore();
+
+        // De kop met de dagen (schuift alleen opzij).
+        fill.setColor(bg);
+        c.drawRect(timeW, 0, w, hh, fill);
+        c.save();
+        c.clipRect(timeW, 0, w, hh);
+        c.translate(timeW - sx, 0);
+        DateTimeFormatter month = DateTimeFormatter.ofPattern("MMM", Locale.getDefault());
+        for (int d = firstCol; d <= Math.min(lastCol + 1, days.size()); d++) {
+            float x0 = d * cw;
+            if (d == days.size()) {
+                if (!hasMore()) break;
+                r.set(x0 + 6 * dp, 8 * dp, x0 + cw - 6 * dp, headBase - 6 * dp);
+                fill.setColor(mix(accent, bg, 0.1f));
+                c.drawRoundRect(r, 8 * dp, 8 * dp, fill);
+                text.setTextAlign(Paint.Align.CENTER);
+                text.setTypeface(Typeface.DEFAULT_BOLD);
+                text.setTextSize(12 * dp);
+                text.setColor(accent);
+                c.drawText(getContext().getString(R.string.agenda_more), x0 + cw / 2, 25 * dp, text);
+                text.setTypeface(Typeface.DEFAULT);
+                text.setTextSize(10 * dp);
+                c.drawText(getContext().getString(R.string.agenda_more_sub), x0 + cw / 2, 38 * dp, text);
+                text.setTextAlign(Paint.Align.LEFT);
+                break;
+            }
+            AgendaGrid.Day day = days.get(d);
+            String label = d == 0 ? getContext().getString(R.string.agenda_today) : d == 1 ? getContext().getString(R.string.agenda_tomorrow)
+                    : day.date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.getDefault());
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTypeface(Typeface.DEFAULT);
+            text.setTextSize(11 * dp);
+            text.setColor(d == 0 ? accent : muted);
+            c.drawText(label, x0 + cw / 2, 16 * dp, text);
+            text.setTypeface(Typeface.DEFAULT_BOLD);
+            text.setTextSize(17 * dp);
+            text.setColor(d == 0 ? accent : ink);
+            String num = String.valueOf(day.date.getDayOfMonth());
+            c.drawText(num, x0 + cw / 2, 37 * dp, text);
+            if (d == 0 || day.date.getDayOfMonth() == 1) {
+                float nw = text.measureText(num);
+                text.setTypeface(Typeface.DEFAULT);
+                text.setTextSize(10 * dp);
+                text.setTextAlign(Paint.Align.LEFT);
+                text.setColor(muted);
+                c.drawText(month.format(day.date), x0 + cw / 2 + nw / 2 + 3 * dp, 37 * dp, text);
+            }
+            text.setTextAlign(Paint.Align.LEFT);
+            List<String> titles = allDay.get(d);
+            for (int k = 0; k < Math.min(titles.size(), 2); k++) {
+                float y0 = headBase + k * allDayH;
+                r.set(x0 + 3 * dp, y0, x0 + cw - 3 * dp, y0 + allDayH - 2 * dp);
+                fill.setColor(pill);
+                c.drawRoundRect(r, 3 * dp, 3 * dp, fill);
+                text.setTextSize(10 * dp);
+                text.setColor(ink);
+                String t = titles.get(k).isEmpty() ? getContext().getString(R.string.agenda_busy_title) : titles.get(k);
+                c.drawText(TextUtils.ellipsize(t, text, cw - 12 * dp, TextUtils.TruncateAt.END).toString(), x0 + 6 * dp, y0 + 11 * dp, text);
+            }
+        }
+        c.restore();
+        line.setColor(pill);
+        c.drawLine(0, hh, w, hh, line);
+
+        // De tijden links (schuiven alleen op en neer).
+        fill.setColor(bg);
+        c.drawRect(0, hh, timeW, h, fill);
+        c.save();
+        c.clipRect(0, hh, timeW, h);
+        c.translate(0, hh - sy);
+        text.setTextSize(11 * dp);
+        text.setTypeface(Typeface.DEFAULT);
+        text.setColor(muted);
+        text.setTextAlign(Paint.Align.RIGHT);
+        for (int i = firstRow - firstRow % 2; i <= lastRow; i += 2) {
+            c.drawText(String.format(Locale.ROOT, "%02d:00", i / 2), timeW - 6 * dp, i * rowH + 13 * dp, text);
+        }
+        text.setTextAlign(Paint.Align.LEFT);
+        c.restore();
+        line.setColor(pill);
+        c.drawLine(timeW, 0, timeW, h, line);
+    }
+
+    /** De tijd van een halfuur (met een ster bij een voorstel) en eventueel "· taak". */
+    private void slotText(Canvas c, AgendaGrid.Slot s, float x0, float y0, float cw, int color, boolean bold, boolean right) {
+        text.setTextSize(11 * dp);
+        text.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        text.setColor(color);
+        String tm = (s.tip && !right ? "★ " : "") + String.format(Locale.ROOT, "%02d:%02d", s.h, s.mi);
+        float base = y0 + rowH / 2 + 4 * dp;
+        if (right) {
+            text.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(tm, x0 + cw - 7 * dp, base, text);
+            text.setTextAlign(Paint.Align.LEFT);
+            return;
+        }
+        c.drawText(tm, x0 + 9 * dp, base, text);
+        if (s.task != null) {
+            float tw = text.measureText(tm) + 6 * dp;
+            text.setTypeface(Typeface.DEFAULT);
+            text.setColor(bold && color == Color.WHITE ? Color.WHITE : muted);
+            float avail = cw - 18 * dp - tw;
+            if (avail > 12 * dp) c.drawText(TextUtils.ellipsize("· " + s.task, text, avail, TextUtils.TruncateAt.END).toString(), x0 + 9 * dp + tw, base, text);
+        }
+    }
+}

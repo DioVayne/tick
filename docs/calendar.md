@@ -67,8 +67,8 @@ Some appointments don't really take your time: a weekend at a friend's place, wo
 These appointments stay visible: in the Calendar with the label *not busy*, and in *Pick in your calendar* as a strip above the day. Tick suggests free moments during them, and a new one doesn't send a clash notification. An appointment without a title (when your calendar only shares busy times) can't be chosen this way.
 
 ## Pick in your calendar
-With a calendar linked, the reminder menu has a second line under *Pick day and time*: **Pick in your calendar**. The Tickmanager's **Schedule** has the same button. It opens your days side by side:
-- On a phone you see **3 days** and swipe for more; on a computer **7 days**, with arrows for the previous and next week. It starts with two weeks; **More days** at the end adds two weeks at a time, up to 6 weeks.
+With a calendar linked, the reminder menu has a second line under *Pick day and time*: **Pick in your calendar**. The Tickmanager's **Schedule** has the same button, and so does *Remind me…* in quick add of the [Android app](android.md#quick-add-and-sharing-to-tick) (from app 1.15.12; it shows the appointments Tick had the last time it was online). It opens your days side by side:
+- On a phone you see **3 days** and swipe for more; on a computer **7 days**, with arrows for the previous and next week (in the Android app the arrows are always there). It starts with two weeks; **More days** at the end adds two weeks at a time, up to 6 weeks.
 - Each day runs from 00:00 to 24:00 in half hours. It opens an hour before now (not before 06:00, unless it's the middle of the night), or at the time you picked before.
 - **Appointments** are grey, with their title. An all-day appointment is a small strip above the day.
 - **Free half hours** are blue buttons with the time. The **suggestions** (the first free moment, a free evening and a free weekend moment) are the same buttons in yellow with a ★.
