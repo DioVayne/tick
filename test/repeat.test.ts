@@ -127,7 +127,30 @@ describe('teksten', () => {
   });
   it('snelkeuzes volgen de startdatum', () => {
     expect(quickRules(ZO_10).map((q) => q.label)).toEqual(
-      ['Elke dag', 'Elke week op zondag', 'Elke 2 weken op zondag', 'Elke maand op de 18e', 'Elk jaar op 18 okt']);
+      ['Elke dag', 'Elke week op zondag', 'Elke 2 weken op zondag', 'Elke maand op de 18e', 'Elke maand op de 3e zondag', 'Elk jaar op 18 okt']);
+  });
+
+  it('snelkeuze de hoeveelste weekdag: 1e-4e, vanaf de 29e de laatste', () => {
+    const on = (d: number) => quickRules(`2026-12-${String(d).padStart(2, '0')}T08:00:00.000Z`)[4];
+    expect(on(1)).toEqual({ label: 'Elke maand op de 1e dinsdag', rule: 'FREQ=MONTHLY;BYDAY=1TU' });
+    expect(on(15)).toEqual({ label: 'Elke maand op de 3e dinsdag', rule: 'FREQ=MONTHLY;BYDAY=3TU' });
+    expect(on(22).rule).toBe('FREQ=MONTHLY;BYDAY=4TU');
+    expect(on(28).rule).toBe('FREQ=MONTHLY;BYDAY=4MO');
+    expect(on(29)).toEqual({ label: 'Elke maand op de laatste dinsdag', rule: 'FREQ=MONTHLY;BYDAY=-1TU' });
+    expect(on(31).rule).toBe('FREQ=MONTHLY;BYDAY=-1TH');
+  });
+
+  it('de 4e en de laatste dinsdag in maanden met 4 en 5 dinsdagen', () => {
+    const reeks = (rule: string, start: string, n: number) => {
+      const out: string[] = [];
+      let after = Date.parse(start) - 1;
+      for (let i = 0; i < n; i++) { const at = nextOccurrence(rule, start, after)!; out.push(at.slice(0, 10)); after = Date.parse(at); }
+      return out;
+    };
+    // jan en feb 2027 hebben 4 dinsdagen, maart 2027 heeft er 5 (2, 9, 16, 23, 30).
+    expect(reeks('FREQ=MONTHLY;BYDAY=4TU', '2026-12-22T08:00:00.000Z', 4)).toEqual(['2026-12-22', '2027-01-26', '2027-02-23', '2027-03-23']);
+    expect(reeks('FREQ=MONTHLY;BYDAY=-1TU', '2026-12-29T08:00:00.000Z', 4)).toEqual(['2026-12-29', '2027-01-26', '2027-02-23', '2027-03-30']);
+    expect(reeks('FREQ=MONTHLY;BYDAY=3TU', '2026-12-15T08:00:00.000Z', 3)).toEqual(['2026-12-15', '2027-01-19', '2027-02-16']);
   });
 
   it('in het Engels', () => {
@@ -144,7 +167,7 @@ describe('teksten', () => {
     expect(describeRule('FREQ=MINUTELY;INTERVAL=10', ZO_10)).toBe('Every 10 minutes');
     expect(describeRule('FREQ=HOURLY;INTERVAL=2;UNTIL=20261018T220000', ZO_10)).toBe('Every 2 hours, until 18 Oct 2026 22:00');
     expect(quickRules(ZO_10).map((q) => q.label)).toEqual(
-      ['Every day', 'Every week on Sunday', 'Every 2 weeks on Sunday', 'Every month on the 18th', 'Every year on 18 Oct']);
+      ['Every day', 'Every week on Sunday', 'Every 2 weeks on Sunday', 'Every month on the 18th', 'Every month on the 3rd Sunday', 'Every year on 18 Oct']);
   });
 
   it('rangtelwoorden', () => {

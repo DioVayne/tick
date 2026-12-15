@@ -460,11 +460,14 @@ function describeRhythm(r, startIso) {
  */
 export function quickRules(startIso) {
   const s = zonedParts(Date.parse(startIso));
+  const nth = s.d > 28 ? -1 : Math.ceil(s.d / 7);
   return [
     { label: every('rep.daily', 1), rule: 'FREQ=DAILY' },
     { label: every('rep.weekly', 1, { days: longDay(s.wd) }), rule: `FREQ=WEEKLY;BYDAY=${CODES[s.wd]}` },
     { label: every('rep.weekly', 2, { days: longDay(s.wd) }), rule: `FREQ=WEEKLY;INTERVAL=2;BYDAY=${CODES[s.wd]}` },
     { label: every('rep.monthly', 1, { on: t('rep.the_day', { ord: ordinal(s.d) }) }), rule: `FREQ=MONTHLY;BYMONTHDAY=${s.d}` },
+    // De hoeveelste weekdag van de maand; vanaf de 29e "de laatste" (een 5e is er niet elke maand).
+    { label: every('rep.monthly', 1, { on: t('rep.the_nth_weekday', { ord: ordinal(nth), wd: longDay(s.wd) }) }), rule: `FREQ=MONTHLY;BYDAY=${nth}${CODES[s.wd]}` },
     { label: every('rep.yearly', 1, { date: t('rep.date', { d: s.d, month: shortMonth(s.m) }) }), rule: 'FREQ=YEARLY' },
   ];
 }
