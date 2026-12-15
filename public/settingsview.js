@@ -33,6 +33,7 @@ import { summarize } from './accounts.js';
 import { accountsPage } from './accountsview.js';
 import { newsBlock } from './whatsnew.js';
 import { importRows } from './importview.js';
+import { returnRefresher } from './calreturn.js';
 
 const RECENT_MS = 7 * 86_400_000;
 const MIN_PASSWORD = 8;
@@ -616,6 +617,29 @@ async function paintCalendar() {
     check.box,
     note(t('set.cal_secret_note')),
     calHelp(!feeds.length));
+}
+
+/**
+ * Q-69: terug in Tick (bijvoorbeeld uit de telefoonagenda's van de Android-app) de agendalijst opnieuw ophalen, zolang
+ * Instellingen › Agenda's open is. Niet als je in dat blok iets aan het typen bent of een adres hebt ingevuld:
+ * opnieuw tekenen zou dat wissen.
+ */
+const calReturn = returnRefresher({
+  active: () => {
+    const body = S.parts.calendar;
+    if (!S.open || S.view !== 'main' || !body?.closest('details')?.open) return false;
+    if (body.contains(document.activeElement) && document.activeElement?.matches('input, select, textarea')) return false;
+    return ![...body.querySelectorAll('input.set-url')].some((i) => /** @type {HTMLInputElement} */ (i).value.trim());
+  },
+  refresh: () => { paintCalendar(); },
+});
+let calWatched = false;
+function watchCalendarReturn() {
+  if (calWatched) return;
+  calWatched = true;
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') calReturn(); });
+  window.addEventListener('focus', calReturn);
+  window.addEventListener('pageshow', calReturn);
 }
 
 // ---------- 🌍 Tijd (de taalkeuze staat bij Weergave) ----------
@@ -1543,6 +1567,7 @@ export function openSettings({ push = true, section, view = 'main' } = {}) {
   paint('devices', note(t('set.loading')));
   const reg = getReg().then((r) => { S.reg = r; S.regChecked = true; if (S.open) paintPush(); });
   watchPushReturn();
+  watchCalendarReturn();
   Promise.all([reg, fetchSettings(), fetchAccount()]).then(() => { if (S.open) { paintHome(); paintDevices(); } });
 }
 
