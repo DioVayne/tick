@@ -48,6 +48,7 @@ export const onAgenda = (fn) => { S.listeners.add(fn); };
  * @param {{ feeds: { id: string, name: string, color?: number | null, info?: boolean }[], events: { feed: string, title: string, start: string, end: string, allDay: boolean, free?: boolean, info?: boolean }[], freeTitles?: string[] }} r
  */
 function take(r) {
+  const before = S.at ? JSON.stringify([S.events, [...S.sources.values()]]) : ''; // het eerste antwoord altijd melden
   S.sources = feedSources(r.feeds);
   const marked = new Set(r.freeTitles ?? []);
   const infoFeeds = new Set(r.feeds.filter((f) => f.info).map((f) => f.id));
@@ -59,7 +60,9 @@ function take(r) {
     })
     : null;
   S.at = Date.now();
-  for (const fn of S.listeners) fn();
+  // Q-65: niets veranderd (het verversen elk kwartier)? Dan ook niet opnieuw tekenen: zo springt het scherm niet en blijft
+  // een open menu open.
+  if (JSON.stringify([S.events, [...S.sources.values()]]) !== before) for (const fn of S.listeners) fn();
   return S.events;
 }
 
@@ -89,12 +92,18 @@ export async function setFreeTitle(title, free) {
 /** Na koppelen of ontkoppelen in de instellingen: meteen opnieuw. */
 export const reloadBusy = () => loadBusy({ force: true });
 
-/** Bij het openen van de app en als hij weer zichtbaar wordt: verversen als het langer dan een kwartier geleden is. */
-export function startAgenda() {
+/**
+ * Bij het openen van de app, als hij weer zichtbaar wordt of de focus krijgt, en zolang hij open staat elke minuut
+ * (Q-65): verversen als het langer dan een kwartier geleden is. `minute`: de minuutklok (clock.js).
+ * @param {(fn: () => void) => void} [minute]
+ */
+export function startAgenda(minute) {
   if (!calendarOn()) return;
   const tick = () => { if (!document.hidden && navigator.onLine) loadBusy({ refresh: true }); };
   tick();
   document.addEventListener('visibilitychange', tick);
+  window.addEventListener('focus', tick);
+  minute?.(tick);
 }
 
 setBusySource(() => loadBusy());

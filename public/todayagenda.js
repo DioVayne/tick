@@ -48,9 +48,15 @@ export const onAgendaOpen = (fn) => { openCalendar = fn; };
 export function renderTodayAgenda(root) {
   const now = Date.now();
   const { events, notes, from, to, nowAt } = todayAgenda(busyNow(), now);
-  // Alleen opnieuw opbouwen als er iets veranderde (of "nu" een paar minuten verder is): zo blijft de focus op de knop.
-  const sig = JSON.stringify([document.documentElement.lang, sourcesNow(), events, notes, from, to, nowAt === null ? null : Math.floor(nowAt * 6)]);
-  if (/** @type {HTMLElement | null} */ (root.firstElementChild)?.dataset.sig === sig) return;
+  // Alleen opnieuw opbouwen als er iets veranderde (een afspraak die voorbij raakt telt mee): zo blijft de focus op de
+  // knop. De nu-lijn schuift los daarvan elke minuut mee (Q-65), zonder de kaart opnieuw te bouwen.
+  const sig = JSON.stringify([document.documentElement.lang, sourcesNow(), events, notes, from, to]);
+  const old = /** @type {HTMLElement | null} */ (root.firstElementChild);
+  if (old?.dataset.sig === sig) {
+    const grid = /** @type {HTMLElement | null} */ (old.querySelector('.tagenda-grid'));
+    if (grid) placeNow(grid, nowAt, from);
+    return;
+  }
   const card = el('section', { class: 'tagenda', 'data-sig': sig, 'aria-label': t('tagenda.title') },
     el('div', { class: 'tagenda-head' },
       el('h3', {}, t('tagenda.title')),
@@ -81,16 +87,32 @@ export function renderTodayAgenda(root) {
       box.style.setProperty('--lanes', String(e.lanes));
       grid.append(box);
     }
-    if (nowAt !== null) {
-      const line = el('div', { class: 'tagenda-now', 'aria-hidden': 'true' });
-      line.style.setProperty('top', px((nowAt - from * 2) * SLOT_PX));
-      grid.append(line);
-    }
+    placeNow(grid, nowAt, from);
     card.append(grid);
     const legend = sourceLegend(new Set(events.map((e) => e.feed)));
     if (legend) card.append(legend);
   }
   root.replaceChildren(card);
+}
+
+/**
+ * Zet de nu-lijn op zijn plek (of haalt hem weg buiten het bereik van de strook).
+ * @param {HTMLElement} grid @param {number | null} nowAt in halve uren vanaf middernacht @param {number} from eerste uur
+ */
+function placeNow(grid, nowAt, from) {
+  let line = /** @type {HTMLElement | null} */ (grid.querySelector('.tagenda-now'));
+  if (nowAt === null) { line?.remove(); return; }
+  if (!line) { line = el('div', { class: 'tagenda-now', 'aria-hidden': 'true' }); grid.append(line); }
+  line.style.setProperty('top', px((nowAt - from * 2) * SLOT_PX));
+}
+
+/** Elke minuut (Q-65): elke getekende agenda van vandaag bijwerken (nu-lijn, voorbije afspraken), zonder de rest te tekenen. */
+export function tickTodayAgenda() {
+  if (!hasTodayAgenda()) return;
+  for (const card of document.querySelectorAll('.tagenda')) {
+    const root = card.parentElement;
+    if (root) renderTodayAgenda(root);
+  }
 }
 
 /**

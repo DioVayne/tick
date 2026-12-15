@@ -21,7 +21,8 @@ import { startVerifyBar } from './verifybar.js';
 import { startDemoBar } from './demobar.js';
 import { onAgenda, startAgenda } from './agenda.js';
 import { initBottomBar } from './bottombar.js';
-import { onAgendaOpen } from './todayagenda.js';
+import { onAgendaOpen, tickTodayAgenda } from './todayagenda.js';
+import { onMinute, startClock } from './clock.js';
 
 on('change', () => { render(); refreshCalendar(); updateBadge(); });
 // Gekoppelde agenda's: ophalen bij het openen (en na een kwartier weg), en de kalender toont de afspraken.
@@ -30,7 +31,14 @@ onAgenda(refreshCalendar);
 // Q-52: de agenda staat op elke lijst, dus altijd opnieuw tekenen. Een aangeklikte afspraak opent de kalender met die afspraak in beeld.
 onAgenda(() => render());
 onAgendaOpen((focus) => showCalendar(focus));
-startAgenda();
+startAgenda((fn) => onMinute(fn));
+// Q-65: Tick kan uren open staan. Elke minuut schuift de nu-lijn in de agenda van vandaag mee; op een nieuwe dag (ook na
+// slaapstand, de klok kijkt bij terugkomen meteen) wordt alles opnieuw getekend: vandaag is dan de nieuwe dag.
+onMinute(({ newDay }) => {
+  if (newDay) { render(); refreshCalendar(); updateBadge(); }
+  else tickTodayAgenda();
+});
+startClock();
 startBadge(() => state.open, render);
 on('error', toast);
 setupSidebar();

@@ -15,6 +15,7 @@ import { getTimeZone } from './repeat.js';
 import { el, fromLocalInput, toLocalInput } from './render.js';
 import { icon } from './icons.js';
 import { state } from './store.js';
+import { onMinute } from './clock.js';
 
 /**
  * @param {HTMLElement} anchor de knop die de kiezer opent (focus gaat daar weer heen)
@@ -25,7 +26,7 @@ import { state } from './store.js';
  *   title: de kop (standaard "Kies een tijd"); note: een korte opmerking onder de kop (bij een herhalende taak: alleen deze keer)
  */
 export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, onClear, title, note } = {}) {
-  const now = Date.now();
+  let now = Date.now(); // schuift elke minuut mee zolang het rooster open is (Q-65)
   const busy = busyNow();
   const tips = tipSet(busy, now);
   const tasks = state.open.filter((x) => x.remind_at && !x.done && !x.deleted_at).map((x) => ({ at: Date.parse(x.remind_at), title: x.title }));
@@ -121,7 +122,7 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
         const info = infos.filter((ev) => ev.start < s.at + 30 * 60_000 && ev.end > s.at).map((ev) => ev.title || t('cal.busy'));
         const infoText = info.length ? ` · ${t('apick.slot_info', { title: info.join(', ') })}` : '';
         col.append(el('button', {
-          type: 'button', class: `apick-slot ${kind}${hour}${night}`, role: 'gridcell', 'data-d': d, 'data-i': i,
+          type: 'button', class: `apick-slot ${kind}${hour}${night}`, role: 'gridcell', 'data-d': d, 'data-i': i, 'data-at': s.at,
           'aria-label': label + infoText + (s.task ? ` · ${s.task}` : ''), 'aria-pressed': kind === 'picked' ? 'true' : false,
           onclick: () => finish(s.at),
         }, el('span', { class: 'apick-tm' }, hm(s.h, s.mi)), s.task ? el('span', { class: 'apick-tk' }, '· ' + s.task) : null));
@@ -181,6 +182,30 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
     }
   });
 
+  // Q-65: elke minuut de nu-lijn verder en begonnen halve uren grijs (niet meer te kiezen), zonder te tekenen of te
+  // scrollen; op een nieuwe dag het hele rooster opnieuw (vandaag is dan morgen), op dezelfde plek.
+  const stopTick = onMinute(({ now: t, newDay }) => {
+    now = t;
+    if (newDay) {
+      const { scrollLeft, scrollTop } = scroll;
+      draw();
+      scroll.scrollLeft = scrollLeft;
+      scroll.scrollTop = scrollTop;
+      return;
+    }
+    const [today] = gridDays(now, 1);
+    const line = /** @type {HTMLElement | null} */ (grid.querySelector('.apick-now'));
+    line?.style.setProperty('--top', String((now - today.start) / (30 * 60_000)));
+    for (const b of grid.querySelectorAll('.apick-slot[data-d="0"][data-at]')) {
+      if (Number(/** @type {HTMLElement} */ (b).dataset.at) > now) continue;
+      const hour = b.classList.contains('hour') ? ' hour' : '';
+      const refocus = document.activeElement === b;
+      const past = el('div', { class: 'apick-slot past' + hour, role: 'gridcell' });
+      b.replaceWith(past);
+      if (refocus) /** @type {HTMLElement | null} */ (grid.querySelector('.apick-slot.picked, .apick-slot.tip, .apick-slot.free'))?.focus({ preventScroll: true });
+    }
+  });
+
   let done = false;
   let release = /** @type {(() => Promise<void>) | null} */ (null);
   /**
@@ -190,6 +215,7 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
   function finish(at, then) {
     if (done) return;
     done = true;
+    stopTick();
     sizer.disconnect();
     const gone = release?.() ?? Promise.resolve();
     if (dialog.open) dialog.close();
