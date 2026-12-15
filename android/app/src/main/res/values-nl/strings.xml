@@ -168,6 +168,8 @@
     <string name="agenda_busy_title">Bezet</string>
     <string name="agenda_src_n">Agenda %1$d</string>
     <string name="agenda_all_day">Hele dag</string>
+    <string name="agenda_info">Ter info</string>
+    <string name="agenda_info_label">ter info</string>
     <string name="quick_step_when">Herinner me…</string>
     <string name="quick_step_when_set">Herinner me</string>
     <string name="quick_step_place">Herinner me op een plek</string>

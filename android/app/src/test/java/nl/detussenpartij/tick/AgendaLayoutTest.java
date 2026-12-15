@@ -115,6 +115,25 @@ public class AgendaLayoutTest {
     }
 
     @Test
+    public void infoEventIsNarrowAndLeftInItsLane() {
+        // Q-61/Q-72: ter info hooguit 34 % van de kolom, links in zijn baan; de tijd van het vrije vakje gaat rechts.
+        AgendaGrid.Busy info = new AgendaGrid.Busy("f1", "Ter info", at(15, 18, 0), at(15, 19, 0), false, true, true);
+        List<AgendaGrid.Event> evs = AgendaGrid.events(day(), Collections.singletonList(info));
+        assertEquals(1, evs.size());
+        assertEquals(CW * AgendaLayout.INFO_W, AgendaLayout.laneW(evs.get(0), CW, PAD), 0.01f);
+        assertEquals(PAD, AgendaLayout.laneX(evs.get(0), CW, PAD), 0.01f);
+        assertTrue(AgendaLayout.infoIn(evs, 36));
+        assertFalse(AgendaLayout.infoIn(evs, 38));
+        assertSame(evs.get(0), AgendaLayout.eventAt(evs, 10, 36.5, CW, PAD));
+        assertNull("rechts van de smalle afspraak is niets", AgendaLayout.eventAt(evs, 80, 36.5, CW, PAD));
+        // Naast een gewone afspraak: baan 1 begint halverwege, ook al is de info-afspraak smaller.
+        List<AgendaGrid.Event> two = AgendaGrid.events(day(), Arrays.asList(busy("Overleg", at(15, 18, 0), at(15, 19, 0)), info));
+        AgendaGrid.Event i2 = two.get(0).busy.info ? two.get(0) : two.get(1);
+        assertEquals(PAD + (CW - 2 * PAD) / 2, AgendaLayout.laneX(i2, CW, PAD), 0.01f);
+        assertFalse("een gewone afspraak is geen info", AgendaLayout.infoIn(AgendaGrid.events(day(), Collections.singletonList(busy("x", at(15, 18, 0), at(15, 19, 0)))), 36));
+    }
+
+    @Test
     public void allDayStripUnderTheFinger() {
         assertEquals(-1, AgendaLayout.stripAt(40, 50, 16, 2));
         assertEquals(0, AgendaLayout.stripAt(55, 50, 16, 2));

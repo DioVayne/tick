@@ -88,13 +88,26 @@ final class AgendaLayout {
         return t.getMinute() == 0 ? String.valueOf(t.getHour()) : t.getHour() + ":" + (t.getMinute() < 10 ? "0" : "") + t.getMinute();
     }
 
-    /** De linkerrand en breedte van een afspraak in zijn kolom (kolombreedte cw, marge pad links en rechts). */
+    /** Zo breed is een afspraak ter info (Q-61) hooguit, als deel van de kolom: de tijd in de vrije vakjes blijft leesbaar. */
+    static final float INFO_W = 0.34f;
+
+    /**
+     * De linkerrand en breedte van een afspraak in zijn kolom (kolombreedte cw, marge pad links en rechts). Ter info
+     * (Q-61) smal aan de linkerkant van zijn baan, zoals .apick-ev.info in style.css.
+     */
     static float laneW(AgendaGrid.Event ev, float cw, float pad) {
-        return (cw - 2 * pad) / ev.lanes;
+        float w = (cw - 2 * pad) / ev.lanes;
+        return ev.busy.info ? Math.min(w, cw * INFO_W) : w;
+    }
+
+    /** Of er in dit halfuur een afspraak ter info staat (dan komt de tijd van het vrije vakje rechts). */
+    static boolean infoIn(List<AgendaGrid.Event> evs, int slot) {
+        for (AgendaGrid.Event ev : evs) if (ev.busy.info && covers(ev, slot)) return true;
+        return false;
     }
 
     static float laneX(AgendaGrid.Event ev, float cw, float pad) {
-        return pad + ev.lane * laneW(ev, cw, pad);
+        return pad + ev.lane * (cw - 2 * pad) / ev.lanes;
     }
 
     /** Of een afspraak (een deel van) halfuur slot bedekt. */

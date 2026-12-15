@@ -35,39 +35,81 @@ final class AgendaGrid {
     static final int OPEN_HOUR = 6;
     /** Zoveel kleuren voor agenda's; daarna beginnen ze opnieuw. */
     static final int SOURCE_COLORS = 8;
+    /**
+     * De vaste kleuren per agenda, zoals .src-0 … .src-7 in style.css (licht en donker dezelfde). Nummer 0 is het accent
+     * van de app (staat hier als 0; zie {@link #color}).
+     */
+    static final int[] PALETTE = {0, 0xFF2F9E44, 0xFFAE3EC9, 0xFFE8590C, 0xFF0C8599, 0xFFE64980, 0xFFC08A00, 0xFF5C7CFA};
 
     private static final long HORIZON_MS = 14 * 86_400_000L;
     private static final int DAY_START = 8 * 60;
     private static final int DAY_END = 22 * 60;
     private static final long LEAD_MS = 15 * 60_000L;
 
-    /** Een afspraak. free: de agenda zegt zelf "vrij", of je zette de titel in Tick op "telt niet als bezet". */
+    /**
+     * Een afspraak. free: de agenda zegt zelf "vrij", of je zette de titel in Tick op "telt niet als bezet". info: uit een
+     * informatieve agenda (Q-61): wel op zijn tijd te zien (gestreept), maar telt niet als bezet (dan is free ook waar).
+     */
     static final class Busy {
         final String feed, title;
         final long start, end;
-        final boolean allDay, free;
+        final boolean allDay, free, info;
 
         Busy(String feed, String title, long start, long end, boolean allDay, boolean free) {
+            this(feed, title, start, end, allDay, free, false);
+        }
+
+        Busy(String feed, String title, long start, long end, boolean allDay, boolean free, boolean info) {
             this.feed = feed;
             this.title = title;
             this.start = start;
             this.end = end;
             this.allDay = allDay;
-            this.free = free;
+            this.free = free || info;
+            this.info = info;
         }
     }
 
-    /** Uit welke agenda: naam (kan leeg zijn) en kleurnummer, op de volgorde van koppelen. */
+    /**
+     * Uit welke agenda: naam (kan leeg zijn) en kleur. n: vast kleurnummer (0..7), zelf gekozen (Q-56) of anders op de
+     * volgorde van koppelen; -1 bij een eigen kleur (Q-70), die dan in rgb staat (0xFFrrggbb).
+     */
     static final class Source {
         final String id, name;
-        final int n, index;
+        final int n, index, rgb;
 
         Source(String id, String name, int n, int index) {
+            this(id, name, n, index, 0);
+        }
+
+        Source(String id, String name, int n, int index, int rgb) {
             this.id = id;
             this.name = name;
             this.n = n;
             this.index = index;
+            this.rgb = rgb;
         }
+    }
+
+    /** Een zelf gekozen vaste kleur (0..7) als die geldig is, anders -1 (automatisch). Zoals pickedColor in agendagrid.js. */
+    static int pickedColor(Object c) {
+        if (!(c instanceof Integer || c instanceof Long)) return -1;
+        long n = ((Number) c).longValue();
+        return n >= 0 && n < SOURCE_COLORS ? (int) n : -1;
+    }
+
+    /** Een eigen kleur (Q-70, '#rrggbb') als 0xFFrrggbb, of 0 als het geen geldige is. Zoals pickedHex in agendagrid.js. */
+    static int pickedHex(Object c) {
+        if (!(c instanceof String)) return 0;
+        String s = (String) c;
+        if (!s.matches("#[0-9a-fA-F]{6}")) return 0;
+        return 0xFF000000 | Integer.parseInt(s.substring(1), 16);
+    }
+
+    /** De kleur van een agenda: een eigen kleur, of een vaste (0 = het accent van de app). */
+    static int color(Source s, int accent) {
+        if (s.n < 0) return s.rgb;
+        return s.n == 0 ? accent : PALETTE[s.n];
     }
 
     /** Het antwoord van de server, gelezen. busy is null zonder gekoppelde agenda. */
@@ -163,7 +205,7 @@ final class AgendaGrid {
                 String title = e.optString("title", "");
                 boolean mine = !title.isEmpty() && marked.contains(title);
                 out.add(new Busy(e.optString("feed", ""), title, Instant.parse(e.getString("start")).toEpochMilli(),
-                        Instant.parse(e.getString("end")).toEpochMilli(), e.optBoolean("allDay"), e.optBoolean("free") || mine));
+                        Instant.parse(e.getString("end")).toEpochMilli(), e.optBoolean("allDay"), e.optBoolean("free") || mine, e.optBoolean("info")));
             } catch (Exception ignored) {
                 // Een afspraak zonder geldige tijden: overslaan.
             }
@@ -171,7 +213,10 @@ final class AgendaGrid {
         return new Data(out, sources(feeds));
     }
 
-    /** Per agenda naam en kleur; met één agenda (of geen) leeg: dan komt alles uit dezelfde. */
+    /**
+     * Per agenda naam en kleur; met één agenda (of geen) leeg: dan komt alles uit dezelfde. Een zelf gekozen kleur
+     * (`color`: 0..7 of '#rrggbb') gaat voor de automatische op volgorde, zoals feedSources in agendagrid.js.
+     */
     static Map<String, Source> sources(JSONArray feeds) {
         Map<String, Source> out = new LinkedHashMap<>();
         if (feeds == null || feeds.length() < 2) return out;
@@ -179,7 +224,10 @@ final class AgendaGrid {
             JSONObject f = feeds.optJSONObject(i);
             if (f == null) continue;
             String id = f.optString("id");
-            out.put(id, new Source(id, f.optString("name", "").trim(), i % SOURCE_COLORS, i));
+            Object c = f.isNull("color") ? null : f.opt("color");
+            int hex = pickedHex(c), n = pickedColor(c);
+            String name = f.optString("name", "").trim();
+            out.put(id, hex != 0 ? new Source(id, name, -1, i, hex) : new Source(id, name, n >= 0 ? n : i % SOURCE_COLORS, i));
         }
         return out;
     }
@@ -235,10 +283,13 @@ final class AgendaGrid {
         return out;
     }
 
-    /** De afspraken (geen hele dag, niet vrij) op deze dag, afgekapt op de dag; overlappende naast elkaar. */
+    /**
+     * De afspraken (geen hele dag; niet vrij, of uit een informatieve agenda, Q-61) op deze dag, afgekapt op de dag;
+     * overlappende naast elkaar. Zoals dayEvents in agendagrid.js.
+     */
     static List<Event> events(Day day, List<Busy> busy) {
         List<Busy> evs = new ArrayList<>();
-        if (busy != null) for (Busy b : busy) if (!b.allDay && !b.free && b.start < day.end && b.end > day.start) evs.add(b);
+        if (busy != null) for (Busy b : busy) if (!b.allDay && (!b.free || b.info) && b.start < day.end && b.end > day.start) evs.add(b);
         evs.sort((a, b) -> {
             long sa = Math.max(a.start, day.start), sb = Math.max(b.start, day.start);
             if (sa != sb) return Long.compare(sa, sb);
@@ -268,7 +319,10 @@ final class AgendaGrid {
         return out;
     }
 
-    /** Titels van afspraken van een hele dag (en van "vrije" afspraken) op deze dag: als strookje boven de dag. */
+    /**
+     * Titels van afspraken van een hele dag (en van "vrije" afspraken) op deze dag: als strookje boven de dag. Ter info
+     * (Q-61) staat in de dag zelf, dus hier alleen als hij de hele dag duurt.
+     */
     static List<String> allDayTitles(Day day, List<Busy> busy) {
         List<String> out = new ArrayList<>();
         for (Busy b : allDay(day, busy)) out.add(b.title);
@@ -278,7 +332,7 @@ final class AgendaGrid {
     /** De afspraken achter die strookjes (voor de popup met de hele tekst, Q-68). */
     static List<Busy> allDay(Day day, List<Busy> busy) {
         List<Busy> out = new ArrayList<>();
-        if (busy != null) for (Busy b : busy) if ((b.allDay || b.free) && b.start < day.end && b.end > day.start) out.add(b);
+        if (busy != null) for (Busy b : busy) if ((b.allDay || (b.free && !b.info)) && b.start < day.end && b.end > day.start) out.add(b);
         return out;
     }
 

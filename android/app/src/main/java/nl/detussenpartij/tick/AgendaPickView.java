@@ -46,9 +46,6 @@ final class AgendaPickView extends View {
         void pick(long at);
     }
 
-    /** Kleuren per agenda, zoals .src-0 … .src-7 in style.css (src-0 is het accent). */
-    private static final int[] SOURCE = {0, 0xFF2F9E44, 0xFFAE3EC9, 0xFFE8590C, 0xFF0C8599, 0xFFE64980, 0xFFC08A00, 0xFF5C7CFA};
-
     private final ZoneId zone = ZoneId.systemDefault();
     private final float dp;
     private final float timeW, rowH, headBase, allDayH;
@@ -309,6 +306,12 @@ final class AgendaPickView extends View {
             s.setSpan(new ForegroundColorSpan(colorOf(src)), ns, ns + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             s.append(name);
         }
+        if (b.info) {
+            // Q-61: uit een informatieve agenda, telt niet als bezet.
+            int is = s.length();
+            s.append(src != null ? " · " : "\n").append(c.getString(R.string.agenda_info_label));
+            s.setSpan(new ForegroundColorSpan(muted), is, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         TextView tv = new TextView(c);
         tv.setText(s);
         tv.setTextColor(ink);
@@ -368,9 +371,9 @@ final class AgendaPickView extends View {
         return s == null ? -1 : colorOf(s);
     }
 
-    /** De kleur van een agenda (voor de afspraken en de legenda). */
+    /** De kleur van een agenda (voor de afspraken en de legenda): zelf gekozen (Q-56/Q-70) of op volgorde. */
     int colorOf(AgendaGrid.Source s) {
-        return s.n == 0 ? accent : SOURCE[s.n];
+        return AgendaGrid.color(s, accent);
     }
 
     @Override
@@ -441,44 +444,23 @@ final class AgendaPickView extends View {
                     line.setStyle(Paint.Style.FILL_AND_STROKE);
                     textColor = freeText(night);
                 }
-                slotText(c, s, x0, y0, cw, textColor, isPicked || s.tip, false);
+                // Onder een afspraak ter info (Q-61, smal links) staat de tijd rechts, zodat hij leesbaar blijft.
+                boolean right = !isPicked && AgendaLayout.infoIn(events.get(d), i);
+                slotText(c, s, x0, y0, cw, textColor, isPicked || s.tip, right);
             }
             // Afspraken: gedempt, met een streep links (in de kleur van de agenda als er meer zijn) en de titel.
-            for (AgendaGrid.Event ev : events.get(d)) {
-                float laneW = (cw - 6 * dp) / ev.lanes;
-                float ex = x0 + 3 * dp + ev.lane * laneW;
-                float ey = (float) (ev.top * rowH) + dp;
-                float eh = (float) (ev.len * rowH) - 2 * dp;
-                if (ey > sy + h || ey + eh < sy) continue;
-                int src = sourceColor(ev.busy);
-                int stripe = src == -1 ? mix(muted, bg, 0.45f) : src;
-                r.set(ex, ey, ex + laneW - dp, ey + eh);
-                fill.setColor(src == -1 ? pill : mix(src, pill, 0.1f));
-                c.drawRoundRect(r, 4 * dp, 4 * dp, fill);
-                fill.setColor(stripe);
-                c.drawRect(ex, ey, ex + 3 * dp, ey + eh, fill);
-                c.save();
-                c.clipRect(ex + 5 * dp, ey, ex + laneW - 2 * dp, ey + eh);
-                // De titel over zoveel regels als er passen (Q-68), daaronder kort de tijd ("18–19").
-                String title = ev.busy.title.isEmpty() ? getContext().getString(R.string.agenda_busy_title) : ev.busy.title;
-                float avail = laneW - 9 * dp;
-                AgendaLayout.Block block = AgendaLayout.block(eh, EV_PAD * dp, EV_TITLE_LINE * dp, EV_TIME_LINE * dp);
-                text.setTextSize(11 * dp);
-                text.setTypeface(Typeface.DEFAULT_BOLD);
-                text.setColor(ink);
-                float base = ey + EV_PAD * dp + 10 * dp;
-                for (String ln : AgendaLayout.wrap(title, text::measureText, avail, block.titleLines)) {
-                    c.drawText(ln, ex + 6 * dp, base, text);
-                    base += EV_TITLE_LINE * dp;
+            // Ter info (Q-61) als laatste, bovenop: gestreept en lichter, smal links in zijn baan.
+            for (int pass = 0; pass < 2; pass++) {
+                for (AgendaGrid.Event ev : events.get(d)) {
+                    if (ev.busy.info != (pass == 1)) continue;
+                    float ex = x0 + AgendaLayout.laneX(ev, cw, 3 * dp);
+                    float laneW = AgendaLayout.laneW(ev, cw, 3 * dp);
+                    float ey = (float) (ev.top * rowH) + dp;
+                    float eh = (float) (ev.len * rowH) - 2 * dp;
+                    if (ey > sy + h || ey + eh < sy) continue;
+                    if (ev.busy.info) drawInfo(c, ev, ex, ey, laneW, eh);
+                    else drawEvent(c, ev, ex, ey, laneW, eh);
                 }
-                if (block.time) {
-                    text.setTypeface(Typeface.DEFAULT);
-                    text.setTextSize(10 * dp);
-                    text.setColor(muted);
-                    String span = AgendaLayout.span(AgendaGrid.wallClock(ev.busy.start, zone), AgendaGrid.wallClock(ev.busy.end, zone));
-                    c.drawText(AgendaLayout.ellipsize(span, text::measureText, avail), ex + 6 * dp, base - 1 * dp, text);
-                }
-                c.restore();
             }
             // Halve uren tijdens een afspraak blijven te kiezen (tik), maar hun tijd staat nooit óver de afspraak (Q-68):
             // alleen rechts ernaast als daar een vrij stuk is dat breed genoeg is (bij een smalle afspraak).
@@ -551,12 +533,23 @@ final class AgendaPickView extends View {
             for (int k = 0; k < Math.min(titles.size(), 2); k++) {
                 float y0 = headBase + k * allDayH;
                 r.set(x0 + 3 * dp, y0, x0 + cw - 3 * dp, y0 + allDayH - 2 * dp);
-                fill.setColor(pill);
+                AgendaGrid.Busy sb = titles.get(k);
+                int sc = sourceColor(sb);
+                fill.setColor(sc == -1 ? pill : mix(sc, pill, 0.1f));
                 c.drawRoundRect(r, 3 * dp, 3 * dp, fill);
+                if (sc != -1) {
+                    // In de kleur van zijn agenda (zoals .apick-sw.srcsw): een streepje links; ter info gestippeld.
+                    fill.setColor(sc);
+                    if (sb.info) for (float yy = y0; yy < y0 + allDayH - 2 * dp; yy += 4 * dp) c.drawRect(r.left, yy, r.left + 3 * dp, Math.min(yy + 2 * dp, r.bottom), fill);
+                    else c.drawRect(r.left, r.top, r.left + 3 * dp, r.bottom, fill);
+                }
                 text.setTextSize(10 * dp);
-                text.setColor(ink);
+                text.setColor(sb.info ? muted : ink);
+                if (sb.info) text.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
                 String t = titles.get(k).title.isEmpty() ? getContext().getString(R.string.agenda_busy_title) : titles.get(k).title;
-                c.drawText(TextUtils.ellipsize(t, text, cw - 12 * dp, TextUtils.TruncateAt.END).toString(), x0 + 6 * dp, y0 + 11 * dp, text);
+                float tx = sc == -1 ? 6 * dp : 9 * dp;
+                c.drawText(TextUtils.ellipsize(t, text, cw - 6 * dp - tx, TextUtils.TruncateAt.END).toString(), x0 + tx, y0 + 11 * dp, text);
+                text.setTypeface(Typeface.DEFAULT);
             }
         }
         c.restore();
@@ -580,6 +573,69 @@ final class AgendaPickView extends View {
         c.restore();
         line.setColor(pill);
         c.drawLine(timeW, 0, timeW, h, line);
+    }
+
+    /** Een gewone afspraak: gedempt, met een streep links in de kleur van de agenda, de titel en kort de tijd. */
+    private void drawEvent(Canvas c, AgendaGrid.Event ev, float ex, float ey, float laneW, float eh) {
+        int src = sourceColor(ev.busy);
+        int stripe = src == -1 ? mix(muted, bg, 0.45f) : src;
+        r.set(ex, ey, ex + laneW - dp, ey + eh);
+        // Een lichte tint van de agendakleur (ook bij een eigen kleur): de tekst blijft in de gewone inktkleur leesbaar.
+        fill.setColor(src == -1 ? pill : mix(src, pill, 0.1f));
+        c.drawRoundRect(r, 4 * dp, 4 * dp, fill);
+        fill.setColor(stripe);
+        c.drawRect(ex, ey, ex + 3 * dp, ey + eh, fill);
+        c.save();
+        c.clipRect(ex + 5 * dp, ey, ex + laneW - 2 * dp, ey + eh);
+        // De titel over zoveel regels als er passen (Q-68), daaronder kort de tijd ("18–19").
+        String title = ev.busy.title.isEmpty() ? getContext().getString(R.string.agenda_busy_title) : ev.busy.title;
+        float avail = laneW - 9 * dp;
+        AgendaLayout.Block block = AgendaLayout.block(eh, EV_PAD * dp, EV_TITLE_LINE * dp, EV_TIME_LINE * dp);
+        text.setTextSize(11 * dp);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setColor(ink);
+        float base = ey + EV_PAD * dp + 10 * dp;
+        for (String ln : AgendaLayout.wrap(title, text::measureText, avail, block.titleLines)) {
+            c.drawText(ln, ex + 6 * dp, base, text);
+            base += EV_TITLE_LINE * dp;
+        }
+        if (block.time) {
+            text.setTypeface(Typeface.DEFAULT);
+            text.setTextSize(10 * dp);
+            text.setColor(muted);
+            String span = AgendaLayout.span(AgendaGrid.wallClock(ev.busy.start, zone), AgendaGrid.wallClock(ev.busy.end, zone));
+            c.drawText(AgendaLayout.ellipsize(span, text::measureText, avail), ex + 6 * dp, base - 1 * dp, text);
+        }
+        c.restore();
+    }
+
+    /**
+     * Een afspraak ter info (Q-61): in de kleur van zijn agenda, maar gestreept en doorzichtig met een gestippelde streep
+     * links en de titel schuin en grijs, op één regel (zoals .apick-ev.info). De vrije halve uren eronder blijven kiesbaar.
+     */
+    private void drawInfo(Canvas c, AgendaGrid.Event ev, float ex, float ey, float laneW, float eh) {
+        int src = sourceColor(ev.busy);
+        int ic = src == -1 ? muted : src;
+        float w = laneW - dp;
+        c.save();
+        r.set(ex, ey, ex + w, ey + eh);
+        c.clipRect(r);
+        // Schuine strepen (135°): 5 dp kleur, 5 dp niets.
+        line.setColor(Color.argb(41, Color.red(ic), Color.green(ic), Color.blue(ic)));
+        line.setStrokeWidth(5 * dp / 1.4142f);
+        for (float k = -eh; k < w + eh; k += 10 * dp) c.drawLine(ex + k, ey, ex + k + eh, ey + eh, line);
+        line.setStrokeWidth(dp);
+        // Gestippelde streep links.
+        fill.setColor(ic);
+        for (float y = ey; y < ey + eh; y += 6 * dp) c.drawRect(ex, y, ex + 3 * dp, Math.min(y + 3 * dp, ey + eh), fill);
+        String title = ev.busy.title.isEmpty() ? getContext().getString(R.string.agenda_busy_title) : ev.busy.title;
+        text.setTextSize(10 * dp);
+        text.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
+        text.setColor(muted);
+        float avail = w - 8 * dp;
+        if (avail > 6 * dp) c.drawText(AgendaLayout.ellipsize(title, text::measureText, avail), ex + 5 * dp, ey + 11 * dp, text);
+        text.setTypeface(Typeface.DEFAULT);
+        c.restore();
     }
 
     /** De tijd van een halfuur (met een ster bij een voorstel) en eventueel "· taak". */

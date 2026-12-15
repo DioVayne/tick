@@ -70,6 +70,68 @@ public class AgendaGridTest {
     }
 
     @Test
+    public void pickedColorWinsOverOrder() throws Exception {
+        // Q-72: de gekozen kleur (Q-56: 0..7, Q-70: eigen '#rrggbb') gaat voor de kleur op volgorde; null = automatisch.
+        JSONArray feeds = new JSONArray()
+                .put(new JSONObject().put("id", "a").put("color", 5))
+                .put(new JSONObject().put("id", "b").put("color", JSONObject.NULL))
+                .put(new JSONObject().put("id", "c").put("color", "#1A2B3C"))
+                .put(new JSONObject().put("id", "d"))
+                .put(new JSONObject().put("id", "e").put("color", 9))
+                .put(new JSONObject().put("id", "f").put("color", "rood"));
+        java.util.Map<String, AgendaGrid.Source> src = AgendaGrid.sources(feeds);
+        assertEquals(5, src.get("a").n);
+        assertEquals("automatisch: op volgorde", 1, src.get("b").n);
+        assertEquals(-1, src.get("c").n);
+        assertEquals(0xFF1A2B3C, src.get("c").rgb);
+        assertEquals(3, src.get("d").n);
+        assertEquals("ongeldig nummer: automatisch", 4, src.get("e").n);
+        assertEquals("ongeldige tekst: automatisch", 5, src.get("f").n);
+    }
+
+    @Test
+    public void colorUsesPaletteAccentOrOwnHex() {
+        int accent = 0xFF123456;
+        assertEquals(accent, AgendaGrid.color(new AgendaGrid.Source("a", "", 0, 0), accent));
+        assertEquals(0xFF2F9E44, AgendaGrid.color(new AgendaGrid.Source("a", "", 1, 0), accent));
+        assertEquals(0xFF5C7CFA, AgendaGrid.color(new AgendaGrid.Source("a", "", 7, 0), accent));
+        assertEquals(0xFFABCDEF, AgendaGrid.color(new AgendaGrid.Source("a", "", -1, 0, 0xFFABCDEF), accent));
+        assertEquals("zwart is ook een eigen kleur", 0xFF000000, AgendaGrid.pickedHex("#000000"));
+        assertEquals(0, AgendaGrid.pickedHex("#12345"));
+        assertEquals(0, AgendaGrid.pickedHex(3));
+        assertEquals(-1, AgendaGrid.pickedColor(8));
+        assertEquals(-1, AgendaGrid.pickedColor(-1));
+        assertEquals(-1, AgendaGrid.pickedColor("2"));
+        assertEquals(2, AgendaGrid.pickedColor(2));
+    }
+
+    @Test
+    public void infoEventsShowOnTheirTimeButAreNotBusy() throws Exception {
+        // Q-61: uit een informatieve agenda (free + info): in de dag op zijn tijd, geen strookje, niet bezet, geen gat in de voorstellen.
+        JSONObject r = new JSONObject()
+                .put("feeds", new JSONArray().put(new JSONObject().put("id", "f1").put("info", true)))
+                .put("events", new JSONArray()
+                        .put(new JSONObject().put("feed", "f1").put("title", "Training kind").put("start", "2026-12-16T17:00:00.000Z")
+                                .put("end", "2026-12-16T18:00:00.000Z").put("allDay", false).put("free", true).put("info", true))
+                        .put(new JSONObject().put("feed", "f1").put("title", "Feestdag").put("start", "2026-12-16T00:00:00.000Z")
+                                .put("end", "2026-12-17T00:00:00.000Z").put("allDay", true).put("free", true).put("info", true)));
+        AgendaGrid.Data d = AgendaGrid.parse(r);
+        AgendaGrid.Busy ev = d.busy.get(0);
+        assertTrue(ev.info);
+        assertTrue(ev.free);
+        AgendaGrid.Day day = new AgendaGrid.Day(LocalDate.of(2026, 12, 16), AMS);
+        List<AgendaGrid.Event> evs = AgendaGrid.events(day, d.busy);
+        assertEquals(1, evs.size());
+        assertEquals("Training kind", evs.get(0).busy.title);
+        assertEquals(Collections.singletonList("Feestdag"), AgendaGrid.allDayTitles(day, d.busy));
+        assertNull("telt niet als bezet", AgendaGrid.busyAt(at(2026, 12, 16, 18, 30), d.busy, AgendaGrid.BLOCK_MS));
+        // Een gewone vrije afspraak blijft een strookje.
+        List<AgendaGrid.Busy> free = Collections.singletonList(new AgendaGrid.Busy("f1", "Vrij", at(2026, 12, 16, 9, 0), at(2026, 12, 16, 10, 0), false, true));
+        assertTrue(AgendaGrid.events(day, free).isEmpty());
+        assertEquals(Collections.singletonList("Vrij"), AgendaGrid.allDayTitles(day, free));
+    }
+
+    @Test
     public void tasksFromCacheSkipDoneDeletedAndWithoutReminder() throws Exception {
         JSONArray cache = new JSONArray()
                 .put(new JSONObject().put("title", "Bellen").put("remind_at", "2026-12-15T14:00:00.000Z"))

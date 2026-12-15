@@ -103,13 +103,18 @@ final class AgendaPicker {
         dlg.show();
     }
 
-    /** Vrij, Afspraak, Suggestie, de agenda's in hun kleur (met twee of meer) en "· taak in Tick". */
+    /** Vrij, Afspraak, Suggestie, Ter info (als die er is), de agenda's in hun kleur (met twee of meer) en "· taak in Tick". */
     private static CharSequence legend(Activity a, AgendaGrid.Data data, AgendaPickView grid) {
         SpannableStringBuilder s = new SpannableStringBuilder();
         item(s, grid.freeText(false), a.getString(R.string.agenda_free));
         if (data.busy != null && !data.busy.isEmpty()) item(s, a.getColor(R.color.widget_muted), a.getString(R.string.agenda_busy));
         if (!AgendaGrid.tips(data.busy, System.currentTimeMillis(), ZoneId.systemDefault()).isEmpty())
             item(s, a.getColor(R.color.agenda_tip), a.getString(R.string.agenda_tip));
+        if (data.busy != null) for (AgendaGrid.Busy b : data.busy) if (b.info) {
+            // Q-61: gestreept = uit een agenda die alleen ter info is (telt niet als bezet).
+            item(s, a.getColor(R.color.widget_muted), a.getString(R.string.agenda_info), "▨");
+            break;
+        }
         for (AgendaGrid.Source src : data.sources.values()) {
             String name = src.name.isEmpty() ? a.getString(R.string.agenda_src_n, src.index + 1) : src.name;
             item(s, grid.colorOf(src), name);
@@ -119,8 +124,12 @@ final class AgendaPicker {
     }
 
     private static void item(SpannableStringBuilder s, int color, String label) {
+        item(s, color, label, "■");
+    }
+
+    private static void item(SpannableStringBuilder s, int color, String label, String mark) {
         int start = s.length();
-        s.append("■");
+        s.append(mark);
         s.setSpan(new ForegroundColorSpan(color), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         s.append(' ').append(label).append("    ");
     }
