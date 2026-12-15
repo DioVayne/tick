@@ -2,7 +2,7 @@
 // eenmalige code in een intent-link (ook vanuit de browser op de telefoon), web push aanzetten en dubbele meldingen
 // signaleren.
 import { request } from './api.js';
-import { OFFICIAL_PACKAGE, RELEASES_URL, locationProblems, packageFromReferrer, pairIntent, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction, trustedPackage } from './applink.js';
+import { OFFICIAL_PACKAGE, RELEASES_URL, locationProblems, packageFromReferrer, pairIntent, parseAppVersion, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction, trustedPackage } from './applink.js';
 import { t } from './i18n.js';
 import { enablePush, pushState, pushTurnedOff } from './push.js';
 import { forgetPairNonce, pairNonce, rememberPairNonce } from './next.js';
@@ -14,6 +14,7 @@ const APP_KEY = 'tick.app';
 const DUP_KEY = 'tick.dupHint';
 const PKG_KEY = 'tick.appPkg';
 const LOC_KEY = 'tick.locBarDismissed';
+const VER_KEY = 'tick.appVersion';
 const POLL_MS = 1000;
 const CODE_TTL_MS = 2 * 60 * 1000;
 const PUSH_WAIT_MS = 60 * 1000;
@@ -44,6 +45,16 @@ export function openPhoneSettings() {
   location.href = settingsIntent(appPackage());
 }
 
+/** Q-67: de versionCode van de app waarin deze pagina draait (?appv=, per sessie onthouden), of 0 bij een oudere app. */
+export function appVersion() {
+  try { return parseAppVersion(sessionStorage.getItem(VER_KEY)); } catch { return 0; }
+}
+
+/** Q-67: opent "Tick op deze telefoon" bij het blok Agenda's van deze telefoon (app vanaf PHONECAL_APP_VERSION). */
+export function openPhoneCalendars() {
+  location.href = settingsIntent(appPackage(), 'phonecal');
+}
+
 /**
  * Leest ?app=android, ?pair=1 en ?pairnonce (het koppelgeheim van de app) uit de adresbalk, haalt ze eruit en start zo
  * nodig het koppelen.
@@ -55,6 +66,10 @@ export function initAndroidApp(params, { openDevices } = {}) {
   if (params.get('app') === 'android' || document.referrer.startsWith('android-app://')) {
     try { sessionStorage.setItem(APP_KEY, 'android'); } catch { /* geen opslag */ }
   }
+  // Q-67: de app (vanaf 1.15.16) geeft zijn versionCode mee; zo weet de PWA wat hij kan.
+  if (params.has('appv')) {
+    try { sessionStorage.setItem(VER_KEY, String(parseAppVersion(params.get('appv')))); } catch { /* geen opslag */ }
+  }
   // Welke app (officieel of een eigen build): alleen bij onze eigen start-URL, niet bij een link uit een andere app.
   // En alleen een bekende Tick-app: een andere app kan deze URL ook openen, met zichzelf als referrer.
   const pkg = params.get('app') === 'android' ? packageFromReferrer(document.referrer) : null;
@@ -63,9 +78,10 @@ export function initAndroidApp(params, { openDevices } = {}) {
   }
   const pair = params.get('pair') === '1';
   rememberPairNonce(params.toString());
-  if (params.has('app') || params.has('pair') || params.has('pairnonce')) {
+  if (params.has('app') || params.has('pair') || params.has('pairnonce') || params.has('appv')) {
     const url = new URL(location.href);
     url.searchParams.delete('app');
+    url.searchParams.delete('appv');
     url.searchParams.delete('pair');
     url.searchParams.delete('pairnonce');
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);

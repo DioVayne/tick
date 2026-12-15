@@ -127,4 +127,20 @@ final class PhoneCalPlan {
     }
 
     private PhoneCalPlan() {}
+
+    /**
+     * Q-67: vraagt de link (tick://settings?show=phonecal uit de PWA) om meteen naar dit blok te springen? Zonder
+     * Android-klassen, voor de JUnit-test.
+     */
+    static boolean wantsBlock(String data) {
+        if (data == null) return false;
+        int q = data.indexOf('?');
+        if (q < 0) return false;
+        int hash = data.indexOf('#', q);
+        String query = hash < 0 ? data.substring(q + 1) : data.substring(q + 1, hash);
+        for (String part : query.split("&")) {
+            if (part.equals("show=phonecal")) return true;
+        }
+        return false;
+    }
 }

@@ -32,8 +32,31 @@ export const packageFromReferrer = (referrer) =>
 export const trustedPackage = (pkg, configured) =>
   !!pkg && (pkg === OFFICIAL_PACKAGE || pkg === PLAY_PACKAGE || (!!configured && pkg === configured));
 
-/** Opent de instellingen van de app (meldingen, locatie). */
-export const settingsIntent = (pkg) => `intent://settings#Intent;scheme=tick;package=${pkg};end`;
+/**
+ * Opent de instellingen van de app (meldingen, locatie). Met show springt de app naar dat blok (Q-67: 'phonecal' =
+ * Agenda's van deze telefoon, vanaf PHONECAL_APP_VERSION); een oudere app opent gewoon bovenaan.
+ */
+export const settingsIntent = (pkg, show) =>
+  `intent://settings${show ? `?show=${encodeURIComponent(show)}` : ''}#Intent;scheme=tick;package=${pkg};end`;
+
+/** Q-67: vanaf deze versionCode geeft de app zijn versie mee (appv) en springt hij naar "Agenda's van deze telefoon". */
+export const PHONECAL_APP_VERSION = 44;
+
+/** De versionCode uit ?appv= van de app, of 0 (geen of onleesbaar: een oudere app). */
+export const parseAppVersion = (raw) => (/^\d{1,6}$/.test(raw ?? '') ? Number(raw) : 0);
+
+/**
+ * Q-67: wat Instellingen › Agenda's bovenaan toont over de agenda's van de telefoon.
+ * 'open' / 'manage': knop die het blok in de app opent (nog geen / al wel telefoonagenda's); 'explain': in een oudere
+ * app een uitleg waar het staat; 'browser': buiten de app een regel over de Android-app.
+ * @param {{ inApp: boolean, appVersion: number, hasPhoneFeeds: boolean }} s
+ * @returns {'open' | 'manage' | 'explain' | 'browser'}
+ */
+export const phoneCalOffer = ({ inApp, appVersion, hasPhoneFeeds }) => {
+  if (!inApp) return 'browser';
+  if (appVersion < PHONECAL_APP_VERSION) return 'explain';
+  return hasPhoneFeeds ? 'manage' : 'open';
+};
 
 /**
  * Wat doet de PWA na het koppelen met meldingen? De app vraagt zelf om de toestemming; de PWA wacht daarop.

@@ -85,4 +85,12 @@ public class PhoneCalPlanTest {
         assertEquals(set(), PhoneCalPlan.split(""));
         assertEquals(set(), PhoneCalPlan.split(null));
     }
+
+    @Test public void linkNaarHetBlok() {
+        assertTrue(PhoneCalPlan.wantsBlock("tick://settings?show=phonecal"));
+        assertTrue(PhoneCalPlan.wantsBlock("tick://settings?x=1&show=phonecal#y"));
+        assertFalse(PhoneCalPlan.wantsBlock("tick://settings"));
+        assertFalse(PhoneCalPlan.wantsBlock("tick://settings?show=phonecalx"));
+        assertFalse(PhoneCalPlan.wantsBlock(null));
+    }
 }

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { LOC_BAR_SNOOZE_MS, OFFICIAL_PACKAGE, RELEASES_URL, locationProblems, packageFromReferrer, pairIntent, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction } from '../public/applink.js';
+import { LOC_BAR_SNOOZE_MS, OFFICIAL_PACKAGE, PHONECAL_APP_VERSION, RELEASES_URL, locationProblems, packageFromReferrer, pairIntent, parseAppVersion, phoneCalOffer, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction } from '../public/applink.js';
 import { OFFICIAL_APP } from '../src/assetlinks';
 import { call } from './helpers';
 
@@ -35,6 +35,25 @@ describe('intent-links voor de Android-app', () => {
 
   it('bouwt het intent voor de telefooninstellingen', () =>
     expect(settingsIntent('com.example.tick')).toBe('intent://settings#Intent;scheme=tick;package=com.example.tick;end'));
+
+  it('bouwt het intent naar het blok Agenda\'s van deze telefoon (Q-67)', () =>
+    expect(settingsIntent('com.example.tick', 'phonecal')).toBe('intent://settings?show=phonecal#Intent;scheme=tick;package=com.example.tick;end'));
+});
+
+describe('phoneCalOffer: de weg naar de telefoonagenda\'s in Instellingen › Agenda\'s (Q-67)', () => {
+  it('leest de versie van de app', () => {
+    expect(parseAppVersion('44')).toBe(44);
+    expect(parseAppVersion(null)).toBe(0);
+    expect(parseAppVersion('44abc')).toBe(0);
+  });
+  it('in de browser een regel over de app', () =>
+    expect(phoneCalOffer({ inApp: false, appVersion: 0, hasPhoneFeeds: true })).toBe('browser'));
+  it('in een oudere app uitleg, geen knop', () =>
+    expect(phoneCalOffer({ inApp: true, appVersion: PHONECAL_APP_VERSION - 1, hasPhoneFeeds: false })).toBe('explain'));
+  it('in een nieuwe app een knop: gebruiken of beheren', () => {
+    expect(phoneCalOffer({ inApp: true, appVersion: PHONECAL_APP_VERSION, hasPhoneFeeds: false })).toBe('open');
+    expect(phoneCalOffer({ inApp: true, appVersion: PHONECAL_APP_VERSION + 3, hasPhoneFeeds: true })).toBe('manage');
+  });
 });
 
 describe('pushAction: wanneer de PWA meldingen aanzet na het koppelen', () => {

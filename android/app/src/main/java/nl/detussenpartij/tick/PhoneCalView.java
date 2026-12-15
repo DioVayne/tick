@@ -31,9 +31,12 @@ final class PhoneCalView {
     private final Button enable;
     private final LinearLayout list;
     private final TextView status;
+    /** De kop van het blok: daarheen springt MainActivity bij tick://settings?show=phonecal (Q-67). */
+    final TextView title;
 
-    private PhoneCalView(Activity a, Button enable, LinearLayout list, TextView status) {
+    private PhoneCalView(Activity a, TextView title, Button enable, LinearLayout list, TextView status) {
         this.a = a;
+        this.title = title;
         this.enable = enable;
         this.list = list;
         this.status = status;
@@ -63,7 +66,7 @@ final class PhoneCalView {
         status.setPadding(0, (int) (4 * d), 0, (int) (12 * d));
         root.addView(status);
 
-        PhoneCalView v = new PhoneCalView(a, enable, list, status);
+        PhoneCalView v = new PhoneCalView(a, title, enable, list, status);
         enable.setOnClickListener(x -> v.ask());
         return v;
     }

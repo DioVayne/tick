@@ -41,6 +41,17 @@ final class StartUrl {
         return head + tail;
     }
 
+    /**
+     * Q-67: geeft de versionCode van de app mee (appv), zodat de PWA weet wat deze app kan (zoals springen naar
+     * "Agenda's van deze telefoon"). Een appv die al in het adres stond, gaat eruit: alleen de app zegt welke versie.
+     */
+    static String withVersion(String url, int versionCode) {
+        int hash = url.indexOf('#');
+        String head = without(hash < 0 ? url : url.substring(0, hash), "appv");
+        String tail = hash < 0 ? "" : url.substring(hash);
+        return head + (head.contains("?") ? "&" : "?") + "appv=" + versionCode + tail;
+    }
+
     /** head (zonder #…) zonder de parameter name; de rest blijft zoals hij was. */
     private static String without(String head, String name) {
         int q = head.indexOf('?');

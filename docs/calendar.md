@@ -13,7 +13,7 @@ You can link up to 10 calendars, for example your work and your private calendar
 
 ## Calendars on your phone (Android app)
 With the [Android app](android.md) you don't need an address: the app can use the calendars that are already on your phone (Google, Samsung, the Outlook app, anything that syncs with your phone's calendar).
-1. Open **Tick on this phone** (the shortcut **Phone settings**) and go to **Calendars on this phone**.
+1. In the app, open *Settings › Calendars* and tap **Use this phone's calendars** at the top (from app 1.15.16; once you use some it says **Manage phone calendars**). It opens **Tick on this phone** at **Calendars on this phone**. With an older app, open **Tick on this phone** yourself (the shortcut **Phone settings**) and scroll to **Calendars on this phone**.
 2. Tap **Use calendars on this phone** and allow *Calendar*.
 3. Tick the calendars Tick may use (up to 10 per phone). The app sends them right away.
 

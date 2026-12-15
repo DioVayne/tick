@@ -42,6 +42,8 @@ public class TickLauncherActivity extends LauncherActivity {
         String data = getIntent() == null ? null : getIntent().getDataString();
         // Zonder sleutel gaat het koppelgeheim mee: alleen een koppellink die het terugbrengt, koppelt zonder vraag.
         String nonce = needsPair ? Prefs.pairNonceForLaunch(this, System.currentTimeMillis()) : null;
-        return Uri.parse(StartUrl.fromIntent(Prefs.base(this), data, needsPair, nonce));
+        String url = StartUrl.fromIntent(Prefs.base(this), data, needsPair, nonce);
+        return Uri.parse(StartUrl.withVersion(url, BuildConfig.VERSION_CODE)); // Q-67
+
     }
 }

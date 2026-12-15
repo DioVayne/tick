@@ -259,6 +259,10 @@ public class MainActivity extends Activity {
         scroll.addView(root);
         scroll.setFitsSystemWindows(true); // edge-to-edge vanaf targetSdk 35
         setContentView(scroll);
+        // Q-67: vanuit Instellingen › Agenda's in de PWA (tick://settings?show=phonecal) meteen naar dat blok.
+        if (state == null && PhoneCalPlan.wantsBlock(getIntent() == null ? null : getIntent().getDataString())) {
+            scroll.post(() -> scroll.smoothScrollTo(0, phoneCal.title.getTop()));
+        }
     }
 
     /** Gekoppeld of niet; een 401 (ingetrokken sleutel) maakt de sleutel leeg, dus dit volgt dat vanzelf. */

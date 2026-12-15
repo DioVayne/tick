@@ -4,7 +4,8 @@
 import { demoAdminRow } from './demoadmin.js';
 import { paintHaSettings } from './hatriggersettings.js';
 import { Offline, request } from './api.js';
-import { connectApp, isInApp, openPhoneSettings } from './androidapp.js';
+import { appVersion, connectApp, isInApp, openPhoneCalendars, openPhoneSettings } from './androidapp.js';
+import { phoneCalOffer } from './applink.js';
 import { ask } from './dialog.js';
 import { icon } from './icons.js';
 import { dateLocale, errorText, t } from './i18n.js';
@@ -550,6 +551,20 @@ function feedMode(f) {
     el('span', { class: 'set-cal-modenote' }, t(f.info ? 'set.cal_mode_info_note' : 'set.cal_mode_busy_note')));
 }
 
+/**
+ * Q-67: bovenaan Agenda's de weg naar de agenda's van de telefoon. In de app (vanaf 1.15.16) een knop die meteen het
+ * blok in "Tick op deze telefoon" opent; in een oudere app uitleg waar het staat; in de browser een regel over de app.
+ */
+function phoneCalRow(feeds) {
+  const offer = phoneCalOffer({ inApp: isInApp(), appVersion: appVersion(), hasPhoneFeeds: feeds.some((f) => f.source === 'phone') });
+  if (offer === 'browser') {
+    return el('p', { class: 'hint set-cal-phone' }, t('set.cal_phone_web'),
+      CONFIG.playStoreUrl ? [' ', el('a', { href: CONFIG.playStoreUrl, target: '_blank', rel: 'noopener' }, t('map.web_play'))] : null);
+  }
+  if (offer === 'explain') return row('', btn(t('set.phone_settings'), openPhoneSettings), t('set.cal_phone_old_app'));
+  return row('', btn(t(offer === 'manage' ? 'set.cal_phone_manage' : 'set.cal_phone_use'), openPhoneCalendars, { kind: 'primary' }), t('set.cal_phone_use_note'));
+}
+
 async function paintCalendar() {
   if (!S.parts.calendar) return;
   let feeds;
@@ -593,13 +608,13 @@ async function paintCalendar() {
   if (!srcs.has(colorOpen)) colorOpen = '';
   paint('calendar',
     note(t('set.cal_intro')),
+    phoneCalRow(feeds),
     feeds.length ? feeds.map((f) => row(feedLabel(f, srcs), btn(t('set.cal_remove'), () => removeFeed(f), { kind: 'danger' }),
       [f.source === 'phone' ? t('set.cal_phone_source', { device: f.device }) : f.name ? f.host : null, feedStatus(f)].filter(Boolean).join(' · '),
       el('div', { class: 'set-cal-below' }, colorOpen === f.id ? colorPicker(f, { auto: autos.get(f.id)?.n ?? 0 }) : null, feedMode(f)))) : note(t('set.cal_none')),
     el('div', { class: 'set-cal-form' }, url, name, add),
     check.box,
     note(t('set.cal_secret_note')),
-    note(t('set.cal_phone_note')),
     calHelp(!feeds.length));
 }
 

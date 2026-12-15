@@ -34,4 +34,10 @@ public class StartUrlTest {
         assertEquals("https://t.example/?task=x", StartUrl.fromIntent("https://t.example", "https://t.example/?task=x&pairnonce=evil", false, null));
         assertEquals("https://t.example/lijst?pair=1", StartUrl.fromIntent("https://t.example", "https://t.example/lijst?pairnonce=evil", true, null));
     }
+    @Test public void versieGaatMee() {
+        assertEquals("https://t.example/?app=android&appv=44", StartUrl.withVersion("https://t.example/?app=android", 44));
+        assertEquals("https://t.example/lijst?appv=44#a", StartUrl.withVersion("https://t.example/lijst#a", 44));
+        // Een appv uit een link van buiten telt niet: alleen de app zegt welke versie hij is.
+        assertEquals("https://t.example/?task=x&appv=44", StartUrl.withVersion("https://t.example/?appv=999&task=x", 44));
+    }
 }
