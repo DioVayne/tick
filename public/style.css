@@ -696,84 +696,118 @@ a.menu-item { display: block; text-decoration: none; }
 button.ghost.mgr-agenda { display: inline-flex; align-items: center; gap: 6px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--link); font-weight: 600; }
 
 /* Agenda-kiezer (agendapick.js): breed een venster met 7 dagen, smal een sheet van onderen met 3 dagen en vegen.
-   Vrij en suggestie zijn dezelfde knop (rand, tint, tijd erin), alleen de kleur verschilt; een afspraak is grijs en
-   gedempt en blijft te kiezen; een taak met een herinnering is alleen grijze tekst (geen kader: niet zelf klikbaar). */
-.apick { position: fixed; inset: 40px 0; display: flex; flex-direction: column; width: min(960px, calc(100vw - 32px)); max-width: none; height: auto; max-height: none; margin: 0 auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 10px 40px var(--shadow); --apick-rowh: 26px; --apick-timew: 52px; --apick-cols: 7; }
+   Vrij en suggestie zijn dezelfde knop (rand, tint, tijd erin), alleen de kleur verschilt; een afspraak is een donker
+   vlak met een gekleurde streep en de titel, en blijft te kiezen (tik erop: titel, tijd en agenda, met een knop om toch
+   dat halfuur te kiezen); een taak met een herinnering is alleen grijze tekst (geen kader: niet zelf klikbaar).
+   Q-69: dezelfde kleuren als het rooster in de Android-app (AgendaPickView, res/values(-night)/colors.xml), ook in de
+   agenda van vandaag (todayagenda.js). Eigen tokens --ag-*: donker zoals Android, licht de lichte Android-kleuren;
+   het retro-palet volgt zijn eigen kleuren. */
+.apick, .tagenda { --ag-bg: #fff; --ag-tile: #f2f4f7; --ag-pill: #e3e7ec; --ag-ink: #1b1f24; --ag-muted: #6b7280;
+  --ag-acc: var(--accent); --ag-tip: #b45309; --ag-now: #d1242f; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .apick, :root:not([data-theme="light"]) .tagenda { --ag-bg: #181c22; --ag-tile: #20252d;
+    --ag-pill: #0e1014; --ag-ink: #e6e8eb; --ag-muted: #8b93a1; --ag-tip: #fbbf24; --ag-now: #ff7b72; }
+}
+:root[data-theme="dark"] .apick, :root[data-theme="dark"] .tagenda { --ag-bg: #181c22; --ag-tile: #20252d;
+  --ag-pill: #0e1014; --ag-ink: #e6e8eb; --ag-muted: #8b93a1; --ag-tip: #fbbf24; --ag-now: #ff7b72; }
+:root[data-palette="retro"] .apick, :root[data-palette="retro"] .tagenda { --ag-bg: var(--card); --ag-tile: var(--fill);
+  --ag-pill: var(--line); --ag-ink: var(--text); --ag-muted: var(--muted); --ag-tip: var(--bell); --ag-now: var(--danger); }
+.apick { position: fixed; inset: 40px 0; display: flex; flex-direction: column; width: min(960px, calc(100vw - 32px)); max-width: none; height: auto; max-height: none; margin: 0 auto; padding: 0; border: 1px solid var(--ag-pill); border-radius: 12px; background: var(--ag-bg); color: var(--ag-ink); box-shadow: 0 10px 40px var(--shadow); --apick-rowh: 26px; --apick-timew: 52px; --apick-cols: 7; }
 .apick:not([open]) { display: none; }
 .apick::backdrop { background: var(--scrim); }
 /* Q-54: smal het hele scherm (de herinnering kiezen is hier de hoofdzaak) */
 .apick.sheet { inset: 0; width: 100%; max-width: 100%; margin: 0; height: 100dvh; border: 0; border-radius: 0; --apick-rowh: 30px; --apick-timew: 44px; --apick-cols: 3; }
-.apick-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 52px; padding: 4px 8px 4px 16px; border-bottom: 1px solid var(--line); }
+.apick-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 52px; padding: 4px 8px 4px 16px; border-bottom: 1px solid var(--ag-pill); }
 .apick.sheet .apick-top { gap: 0 2px; padding: calc(4px + env(safe-area-inset-top)) 4px 4px 12px; }
 .apick-title { flex: 1; font-size: 1rem; }
 /* Wat er nu staat (en bij een herhalende taak: alleen deze keer), op een eigen regel onder de kop */
-.apick-sub { flex-basis: 100%; padding: 0 0 6px; color: var(--muted); font-size: .8125rem; }
+.apick-sub { flex-basis: 100%; padding: 0 0 6px; color: var(--ag-muted); font-size: .8125rem; }
 .apick-sub.set { color: var(--link); font-weight: 500; }
 .apick.sheet .apick-range { font-size: .75rem; white-space: nowrap; }
-.apick-nav { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: .8125rem; }
-.apick-arrow, .apick-close { display: grid; place-items: center; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.125rem; }
-.apick-arrow:hover, .apick-close:hover { background: var(--hover); color: var(--text); }
+.apick-nav { display: flex; align-items: center; gap: 2px; color: var(--ag-muted); font-size: .8125rem; }
+.apick-arrow, .apick-close { display: grid; place-items: center; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: transparent; color: var(--ag-muted); font-size: 1.125rem; }
+.apick-arrow:hover, .apick-close:hover { background: var(--hover); color: var(--ag-ink); }
 .apick.sheet .apick-close { width: 44px; height: 44px; }
 .apick-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-snap-type: x mandatory; scroll-padding-left: var(--apick-timew); scrollbar-width: thin; }
 .apick:not(.sheet) .apick-scroll { scroll-snap-type: none; }
 .apick-grid { position: relative; display: grid; grid-template-columns: var(--apick-timew) repeat(var(--apick-days, 14), calc((var(--apick-vw, 900px) - var(--apick-timew)) / var(--apick-cols))) 88px; }
-.apick-corner, .apick-day, .apick-morehead { position: sticky; top: 0; z-index: 4; grid-row: 1; background: var(--card); border-bottom: 1px solid var(--line); }
+.apick-corner, .apick-day, .apick-morehead { position: sticky; top: 0; z-index: 4; grid-row: 1; background: var(--ag-bg); border-bottom: 1px solid var(--ag-pill); }
 .apick-corner { left: 0; z-index: 6; grid-column: 1; }
 .apick-day, .apick-morehead, .apick-col, .apick-tail { grid-column: var(--apick-col); }
 .apick-day { min-width: 0; padding: 6px 4px; text-align: center; scroll-snap-align: start; }
-.apick-wd { display: block; color: var(--muted); font-size: .75rem; }
-.apick-day.weekend .apick-wd { color: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
+.apick-wd { display: block; color: var(--ag-muted); font-size: .75rem; }
+.apick-day.weekend .apick-wd { color: color-mix(in srgb, var(--accent) 55%, var(--ag-muted)); }
 .apick-dn { display: inline-grid; place-items: center; min-width: 28px; height: 28px; border-radius: 14px; font-weight: 600; font-size: .9375rem; }
-.apick-day.today .apick-dn { background: var(--accent); color: var(--accent-text); }
-.apick-mo { margin-left: 4px; color: var(--muted); font-size: .75rem; }
-.apick-allday { display: block; margin: 4px 2px 0; padding: 1px 6px; border-radius: 4px; background: var(--fill); color: var(--muted); font-size: .6875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.apick-morehead { border-left: 1px solid var(--line); }
-.apick-more { display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc(100% - 12px); min-height: 0; margin: 6px; padding: 8px 4px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 10px; background: var(--card); color: var(--link); font-size: .8125rem; font-weight: 600; }
+.apick-day.today .apick-wd, .apick-day.today .apick-dn { color: var(--link); }
+.apick-mo { margin-left: 4px; color: var(--ag-muted); font-size: .75rem; }
+.apick-allday { display: block; margin: 4px 2px 0; padding: 1px 6px; border-radius: 4px; background: var(--ag-pill); color: var(--ag-ink); font-size: .6875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apick-morehead { border-left: 1px solid var(--ag-pill); }
+.apick-more { display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc(100% - 12px); min-height: 0; margin: 6px; padding: 8px 4px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--ag-pill)); border-radius: 10px; background: var(--ag-bg); color: var(--link); font-size: .8125rem; font-weight: 600; }
 .apick-more:hover { background: var(--hover); }
-.apick-more small { color: var(--muted); font-weight: 400; font-size: .6875rem; }
-.apick-times { position: sticky; left: 0; z-index: 3; grid-column: 1; grid-row: 2; background: var(--card); }
-.apick-t { height: var(--apick-rowh); padding-right: 6px; text-align: right; color: var(--muted); font-size: .6875rem; line-height: 1; transform: translateY(-.4em); }
+.apick-more small { color: var(--ag-muted); font-weight: 400; font-size: .6875rem; }
+.apick-times { position: sticky; left: 0; z-index: 3; grid-column: 1; grid-row: 2; background: var(--ag-bg); }
+.apick-t { height: var(--apick-rowh); padding-right: 6px; text-align: right; color: var(--ag-muted); font-size: .6875rem; line-height: 1; transform: translateY(-.4em); }
 .apick-t:first-child { transform: none; padding-top: 2px; }
-.apick-col { position: relative; display: flex; flex-direction: column; grid-row: 2; min-width: 0; border-left: 1px solid var(--line); }
-.apick-col.weekend { background: color-mix(in srgb, var(--fill) 45%, var(--card)); }
-.apick-tail { grid-row: 2; border-left: 1px solid var(--line); }
-.apick-slot { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; height: var(--apick-rowh); min-height: 0; margin: 0; padding: 0 4px; overflow: hidden; border: 0; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: 0; background: transparent; color: transparent; font-size: .75rem; white-space: nowrap; }
-.apick-slot.hour { border-top-color: var(--line); }
-.apick-slot.past { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--line) 80%, transparent) 5px 6px); }
+/* De kolom tekent zelf de uurlijnen (zoals Android: alleen hele uren), zodat de vakjes er los op staan. */
+.apick-col { position: relative; display: flex; flex-direction: column; grid-row: 2; min-width: 0; border-left: 1px solid var(--ag-pill);
+  background-image: repeating-linear-gradient(to bottom, var(--ag-pill) 0 1px, transparent 1px calc(var(--apick-rowh) * 2)); }
+.apick-col.weekend { background-color: color-mix(in srgb, var(--ag-tile) 50%, var(--ag-bg)); }
+.apick-tail { grid-row: 2; border-left: 1px solid var(--ag-pill); }
+.apick-slot { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; height: var(--apick-rowh); min-height: 0; margin: 0; padding: 0 4px; overflow: hidden; border: 0; border-radius: 0; background: transparent; color: transparent; font-size: .75rem; white-space: nowrap; }
+/* Voorbij: een effen vlak (Android: tegelkleur), niet meer te kiezen. */
+.apick-slot.past { background: color-mix(in srgb, var(--ag-tile) 80%, var(--ag-bg)); }
+.apick-slot.hour.past { box-shadow: inset 0 1px var(--ag-pill); }
 .apick-slot.free, .apick-slot.tip, .apick-slot.picked { position: relative; z-index: 1; margin: 1px 3px; width: calc(100% - 6px); height: calc(var(--apick-rowh) - 2px); border-radius: 6px; font-weight: 500; }
-/* Vrij is het gewone geval: rustig, tussen grijs en blauw in (Q-54), zodat afspraken en sterren opvallen */
-.apick-slot.free { border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--line)); background: color-mix(in srgb, var(--accent) 2%, var(--card)); color: color-mix(in srgb, var(--link) 40%, var(--muted)); font-weight: 400; }
-.apick-slot.free.night { border-color: color-mix(in srgb, var(--accent) 6%, var(--line)); background: transparent; color: color-mix(in srgb, var(--link) 25%, var(--muted)); }
-.apick-slot.free:hover, .apick-slot.free:focus-visible { z-index: 2; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--card)); color: var(--link); font-weight: 600; }
-.apick-slot.tip { border: 1px solid color-mix(in srgb, var(--bell) 60%, transparent); background: color-mix(in srgb, var(--bell) 16%, var(--card)); color: color-mix(in srgb, var(--bell) 75%, var(--text)); font-weight: 600; }
-.apick-slot.tip:hover, .apick-slot.tip:focus-visible { border-color: var(--bell); background: color-mix(in srgb, var(--bell) 26%, var(--card)); }
+/* Vrij is het gewone geval: rustig, tussen grijs en blauw in (Q-54), zodat afspraken en sterren opvallen; 's nachts zonder vulling */
+.apick-slot.free { border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--ag-pill)); background: color-mix(in srgb, var(--accent) 2%, var(--ag-bg)); color: color-mix(in srgb, var(--link) 40%, var(--ag-muted)); font-weight: 400; }
+.apick-slot.free.night { border-color: color-mix(in srgb, var(--accent) 6%, var(--ag-pill)); background: transparent; color: color-mix(in srgb, var(--link) 25%, var(--ag-muted)); }
+.apick-slot.free:hover, .apick-slot.free:focus-visible { z-index: 2; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--ag-bg)); color: var(--link); font-weight: 600; }
+/* Suggestie: amber rand en tint, vette tijd met een ster */
+.apick-slot.tip { border: 1px solid color-mix(in srgb, var(--ag-tip) 60%, var(--ag-bg)); background: color-mix(in srgb, var(--ag-tip) 16%, var(--ag-bg)); color: color-mix(in srgb, var(--ag-tip) 75%, var(--ag-ink)); font-weight: 600; }
+.apick-slot.tip:hover, .apick-slot.tip:focus-visible { z-index: 2; border-color: var(--ag-tip); background: color-mix(in srgb, var(--ag-tip) 26%, var(--ag-bg)); }
 .apick-slot.tip .apick-tm::before { content: "\2605  "; }
-.apick-slot.picked { z-index: 2; background: var(--accent); color: var(--accent-text); font-weight: 600; }
-.apick-slot.busy { position: relative; z-index: 2; border-top-color: transparent; }
-.apick-slot.busy:hover, .apick-slot.busy:focus-visible { margin: 1px 3px; width: calc(100% - 6px); height: calc(var(--apick-rowh) - 2px); justify-content: flex-end; border: 1px dashed var(--accent); border-radius: 6px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--link); font-weight: 600; }
+/* De keuze ligt boven alles, ook boven een afspraak */
+.apick-slot.picked { z-index: 4; background: var(--accent); color: var(--accent-text); font-weight: 600; }
+/* Een halfuur tijdens een afspraak ligt ónder de afspraak (geen tijd over de titel, Q-69); met het toetsenbord komt het
+   even boven, met zijn tijd rechts. Met de muis of een tik kies je het via de afspraak (de knop in het kaartje). */
+.apick-slot.busy { position: relative; z-index: 1; }
+.apick-slot.busy:focus-visible { z-index: 4; margin: 1px 3px; width: calc(100% - 6px); height: calc(var(--apick-rowh) - 2px); justify-content: flex-end; border: 1px dashed var(--accent); border-radius: 6px; background: color-mix(in srgb, var(--accent) 22%, var(--ag-bg)); color: var(--link); font-weight: 600; }
 .apick-slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.apick-tk { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-weight: 400; font-style: italic; font-size: .6875rem; }
+.apick-tk { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ag-muted); font-weight: 400; font-style: italic; font-size: .6875rem; }
 .apick-slot.picked .apick-tk { color: inherit; }
-.apick-ev { position: absolute; z-index: 1; top: calc(var(--apick-rowh) * var(--top) + 1px); height: calc(var(--apick-rowh) * var(--len) - 2px); left: calc(3px + (100% - 6px) * var(--lane) / var(--lanes)); width: calc((100% - 6px) / var(--lanes) - 2px); overflow: hidden; padding: 2px 6px; border-left: 3px solid color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 5px; background: var(--fill); color: var(--muted); font-size: .6875rem; line-height: 1.25; pointer-events: none; }
-.apick-ev b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: color-mix(in srgb, var(--muted) 85%, var(--text)); }
-.apick-ev span { opacity: .85; }
-.apick-now { position: absolute; z-index: 3; left: 0; right: 0; top: calc(var(--apick-rowh) * var(--top)); height: 2px; background: var(--danger); pointer-events: none; }
-.apick-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
-.apick-foot { display: flex; align-items: center; gap: 8px 16px; padding: 8px 12px 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: .75rem; }
+/* Afspraak (Android): een donker vlak (licht: grijs) met links een streep (de kleur van de agenda, anders grijs), de titel
+   vet over twee regels als dat past en de tijd eronder. Klikbaar: toont het kaartje met alles (.apick-pop). */
+.apick-ev { position: absolute; z-index: 2; top: calc(var(--apick-rowh) * var(--top) + 1px); height: calc(var(--apick-rowh) * var(--len) - 2px); left: calc(3px + (100% - 6px) * var(--lane) / var(--lanes)); width: calc((100% - 6px) / var(--lanes) - 2px); overflow: hidden; padding: 2px 4px 2px 6px; border-left: 3px solid color-mix(in srgb, var(--ag-muted) 55%, var(--ag-bg)); border-radius: 4px; background: var(--ag-pill); color: var(--ag-muted); font-size: .6875rem; line-height: 1.25; cursor: pointer; }
+.apick-ev:hover { filter: brightness(1.08); }
+.apick-ev b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 1); line-clamp: var(--clamp, 1); overflow: hidden; overflow-wrap: anywhere; font-weight: 600; color: var(--ag-ink); }
+.apick-ev span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apick-now { position: absolute; z-index: 3; left: 0; right: 0; top: calc(var(--apick-rowh) * var(--top) - 1px); height: 2px; background: var(--ag-now); pointer-events: none; }
+.apick-now::before { content: ""; position: absolute; left: -1px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ag-now); }
+/* Het kaartje bij een afspraak (Q-69): hele titel, tijd en agenda; met een tik ook een knop om toch dat halfuur te kiezen.
+   Met de muis eroverheen alleen het kaartje (zonder knop, klikt er niet doorheen). */
+.apick-pop { position: absolute; z-index: 10; max-width: min(300px, calc(100% - 16px)); padding: 10px 12px; border: 1px solid var(--ag-pill); border-radius: 10px; background: var(--ag-bg); color: var(--ag-ink); box-shadow: 0 6px 24px var(--shadow); font-size: .8125rem; line-height: 1.35; }
+.apick-pop[hidden] { display: none; }
+.apick-pop.hover { pointer-events: none; }
+.apick-pop.src { border-left: 4px solid var(--src); }
+.apick-pop b { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.apick-pop-meta { display: block; margin-top: 2px; color: var(--ag-muted); }
+.apick-pop-pick { margin-top: 8px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--ag-bg)); color: var(--link); font-weight: 600; font-size: .8125rem; }
+.apick-pop-pick:hover, .apick-pop-pick:focus-visible { background: color-mix(in srgb, var(--accent) 18%, var(--ag-bg)); }
+.apick-foot { display: flex; align-items: center; gap: 8px 16px; padding: 8px 12px 10px; border-top: 1px solid var(--ag-pill); color: var(--ag-muted); font-size: .75rem; }
 .apick.sheet .apick-foot { flex-direction: column; align-items: stretch; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .apick-legend { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .apick.sheet .apick-legend { gap: 4px 12px; }
 .apick-lg { display: inline-flex; align-items: center; gap: 5px; flex: none; }
 .apick-sw { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
-.apick-sw.free { border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--line)); background: color-mix(in srgb, var(--accent) 2%, var(--card)); }
-.apick-sw.busy { border-left: 3px solid color-mix(in srgb, var(--muted) 45%, transparent); background: var(--fill); }
-.apick-sw.tip { border: 1px solid color-mix(in srgb, var(--bell) 60%, transparent); background: color-mix(in srgb, var(--bell) 16%, var(--card)); }
+.apick-sw.free { border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--ag-pill)); background: color-mix(in srgb, var(--accent) 2%, var(--ag-bg)); }
+.apick-sw.busy { border-left: 3px solid color-mix(in srgb, var(--ag-muted) 55%, var(--ag-bg)); background: var(--ag-pill); }
+.apick-sw.tip { border: 1px solid color-mix(in srgb, var(--ag-tip) 60%, var(--ag-bg)); background: color-mix(in srgb, var(--ag-tip) 16%, var(--ag-bg)); }
 /* Andere dag of tijd: een echte knop (rand in de accentkleur, icoon), smal over de hele breedte */
-.apick-other { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 16px; border: 1.5px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--card)); color: var(--link); font-size: .9375rem; font-weight: 600; }
+.apick-other { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 16px; border: 1.5px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--ag-bg)); color: var(--link); font-size: .9375rem; font-weight: 600; }
 .apick-other svg { width: 18px; height: 18px; }
-.apick-other:hover, .apick-other:focus-visible { background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
+.apick-other:hover, .apick-other:focus-visible { background: color-mix(in srgb, var(--accent) 16%, var(--ag-bg)); }
 .apick-acts { flex: none; display: flex; gap: 8px; }
-.apick-clear { flex: none; min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-size: .875rem; }
+.apick-clear { flex: none; min-height: 40px; padding: 6px 14px; border: 1px solid var(--ag-pill); border-radius: 10px; background: transparent; color: var(--ag-ink); font-size: .875rem; }
 .apick-clear:hover, .apick-clear:focus-visible { background: var(--hover); }
 .apick.sheet .apick-other, .apick.sheet .apick-clear { min-height: 48px; }
 .apick.sheet .apick-other { flex: 1; }
@@ -946,24 +980,25 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
 /* De kaart in het lege detailpaneel (detail.js): uitleg, aantal en Opruimen starten; Kies een taak klein eronder. */
 .mgr-empty { margin: 24px 0 0; text-align: center; }
 /* Agenda van vandaag (Q-43; todayagenda.js): rechts naast Vandaag, met een gekoppelde agenda en geen taak open. */
-.tagenda { padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.tagenda { padding: 14px 16px 16px; border: 1px solid var(--ag-pill); border-radius: 10px; background: var(--ag-bg); color: var(--ag-ink); }
 .tagenda-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tagenda-head h3 { margin: 0; font-size: 1rem; }
 .tagenda-open { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 8px; background: transparent; color: var(--link); font-size: .8125rem; }
 .tagenda-open .ico { stroke: currentColor; }
-.tagenda-sub { margin: 2px 0 10px; color: var(--muted); font-size: .8125rem; }
-.tagenda-note { margin: 0 0 4px; padding: 4px 8px; border-radius: 6px; background: var(--fill); color: var(--muted); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tagenda-empty { margin: 10px 0 0; color: var(--muted); font-size: .875rem; }
+.tagenda-sub { margin: 2px 0 10px; color: var(--ag-muted); font-size: .8125rem; }
+.tagenda-note { margin: 0 0 4px; padding: 4px 8px; border-radius: 6px; background: var(--ag-pill); color: var(--ag-ink); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tagenda-empty { margin: 10px 0 0; color: var(--ag-muted); font-size: .875rem; }
 .tagenda-grid { position: relative; margin-top: 8px; }
-.tagenda-hour { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); color: var(--muted); font-size: .6875rem; line-height: 1; padding-top: 3px; }
+.tagenda-hour { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--ag-pill); color: var(--ag-muted); font-size: .6875rem; line-height: 1; padding-top: 3px; }
+/* Afspraak: zoals in het rooster (Q-69): donker vlak, streep links, tijd en vette titel; twee regels als het past. */
 .tagenda-ev { --gut: 46px; position: absolute; left: calc(var(--gut) + (100% - var(--gut)) * var(--lane) / var(--lanes)); width: calc((100% - var(--gut)) / var(--lanes) - 3px);
-  padding: 2px 6px; overflow: hidden; border-left: 3px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 14%, var(--card));
-  color: var(--text); font-size: .8125rem; line-height: 1.3; text-align: left; white-space: nowrap; text-overflow: ellipsis; border-top: 0; border-right: 0; border-bottom: 0;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 1); line-clamp: var(--clamp, 1);
+  padding: 2px 6px; overflow: hidden; border-left: 3px solid color-mix(in srgb, var(--ag-muted) 55%, var(--ag-bg)); border-radius: 4px; background: var(--ag-pill);
+  color: var(--ag-ink); font-size: .8125rem; line-height: 1.3; text-align: left; overflow-wrap: anywhere; border-top: 0; border-right: 0; border-bottom: 0;
   font-weight: 400; min-height: 0; cursor: pointer; }
-.tagenda-ev:hover { background: color-mix(in srgb, var(--accent) 24%, var(--card)); }
+.tagenda-ev:hover { filter: brightness(1.08); }
+.tagenda-t { font-weight: 600; }
 .tagenda-ev.past { opacity: .55; }
-.tagenda-ev.src { border-left-color: var(--src); background: color-mix(in srgb, var(--src) 14%, var(--card)); }
-.tagenda-ev.src:hover { background: color-mix(in srgb, var(--src) 24%, var(--card)); }
 /* Uit welke agenda (Q-53): met twee of meer gekoppelde agenda's een kleur per agenda (agendagrid.js feedSources, op
    volgorde van koppelen). De eerste houdt de accentkleur, zodat één agenda er net zo uitziet als vroeger. Middentinten:
    leesbaar als streep en blokje in licht en donker. */
@@ -988,25 +1023,25 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
 .cal-src { margin-left: 8px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--src) 14%, var(--card)); color: var(--text); font-size: .75rem; font-style: normal; }
 .cal-chip .cal-src { display: none; }
 #calendar > .src-legend { margin: 0; }
-.apick-ev.src { border-left-color: var(--src); background: color-mix(in srgb, var(--src) 10%, var(--fill)); }
-.apick-sw.srcsw { border-left: 3px solid var(--src); background: color-mix(in srgb, var(--src) 10%, var(--fill)); }
+.apick-ev.src, .tagenda-ev.src { border-left-color: var(--src); background: color-mix(in srgb, var(--src) 10%, var(--ag-pill)); }
+.apick-sw.srcsw { border-left: 3px solid var(--src); background: color-mix(in srgb, var(--src) 10%, var(--ag-pill)); }
 /* Q-61: afspraken uit een informatieve agenda: in hun kleur, maar gestreept en doorzichtig, met een stippelrand; ze
    blokkeren niets (de vrije halve uren eronder blijven zichtbaar en kiesbaar). */
-.apick-ev.info, .tagenda-ev.info { --ic: var(--src, var(--muted)); border-left: 3px dashed var(--ic); color: var(--muted);
+.apick-ev.info, .tagenda-ev.info { --ic: var(--src, var(--ag-muted)); border-left: 3px dashed var(--ic); color: var(--ag-muted);
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ic) 16%, transparent) 0 5px, transparent 5px 10px); }
-.apick-ev.info b { font-weight: 400; font-style: italic; }
+.apick-ev.info b, .tagenda-ev.info .tagenda-t { font-weight: 400; font-style: italic; color: var(--ag-muted); }
 /* Smal aan de linkerkant van zijn baan, zodat de tijd in de vrije vakjes eronder leesbaar blijft. */
-.apick-ev.info { z-index: 2; width: min(calc((100% - 6px) / var(--lanes) - 2px), 34%); padding: 2px 4px; }
+.apick-ev.info { z-index: 3; width: min(calc((100% - 6px) / var(--lanes) - 2px), 34%); padding: 2px 4px; }
 .tagenda-ev.info:hover { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ic) 28%, transparent) 0 5px, transparent 5px 10px); }
-.apick-sw.info { border-left: 3px dashed var(--muted); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 30%, transparent) 0 3px, transparent 3px 6px); }
+.apick-sw.info { border-left: 3px dashed var(--ag-muted); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ag-muted) 30%, transparent) 0 3px, transparent 3px 6px); }
 .cal-item.cal-info .cal-name, .cal-chip.cal-info { text-decoration: none; }
 .cal-busy.cal-info.src { border-left-style: dashed; }
 .set-cal-below { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .set-cal-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .set-cal-modenote { color: var(--muted); font-size: .8125rem; }
-.tagenda-time { color: var(--muted); font-variant-numeric: tabular-nums; }
-.tagenda-now { position: absolute; left: 40px; right: 0; height: 0; border-top: 2px solid var(--danger); z-index: 1; }
-.tagenda-now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+.tagenda-time { color: var(--ag-muted); font-variant-numeric: tabular-nums; }
+.tagenda-now { position: absolute; left: 40px; right: 0; height: 0; border-top: 2px solid var(--ag-now); z-index: 1; }
+.tagenda-now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--ag-now); }
 .mgr-empty .mgr-ico { width: 28px; height: 28px; color: var(--manager); }
 .mgr-empty p { margin: 8px 0 0; line-height: 1.45; }
 .mgr-empty .mgr-start { margin-top: 14px; }

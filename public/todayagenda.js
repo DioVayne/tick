@@ -85,6 +85,8 @@ export function renderTodayAgenda(root) {
       box.style.setProperty('height', px(Math.max(e.len * SLOT_PX - 2, SLOT_PX - 2)));
       box.style.setProperty('--lane', String(e.lane));
       box.style.setProperty('--lanes', String(e.lanes));
+      // Q-69: twee regels als het past (een uur of langer); de hele titel staat in de tooltip (title).
+      box.style.setProperty('--clamp', String(e.len >= 2 ? 2 : 1));
       grid.append(box);
     }
     placeNow(grid, nowAt, from);

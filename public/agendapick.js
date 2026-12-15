@@ -2,6 +2,8 @@
 // per kolom de hele dag in halve uren. Afspraken uit gekoppelde agenda's staan er gedempt in, met de titel; de voorstellen
 // van de planner zijn gele halve uren met een ster; een taak met een herinnering staat als grijze tekst in zijn halfuur.
 // Elk halfuur dat nog komt is te kiezen, ook tijdens een afspraak (eigen verantwoordelijkheid). Eén tik kiest en sluit.
+// Q-69: kleuren zoals het rooster in de Android-app. Een tik op een afspraak kiest géén tijd maar toont een kaartje met de
+// hele titel, de tijd en de agenda, met een knop om toch dat halfuur te kiezen; met de muis erboven alleen het kaartje.
 // Q-54: "Herinner me…" opent dit rooster meteen (ook zonder gekoppelde agenda: dan zonder afspraken). Bovenaan staat wat er
 // nu staat; onderaan op een vaste plek Wissen en "Andere datum…" (de gewone datumkiezer, die niet terugleidt naar hier).
 // Smal is het (bijna) volledig scherm, met dezelfde pijlen per week als breed.
@@ -130,9 +132,15 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
       for (const ev of evs) {
         const src = sourceOf(ev.feed);
         // Q-61: uit een informatieve agenda: lichter en gestreept, en de halve uren eronder blijven vrij en kiesbaar.
+        // Voor een schermlezer staat alles al in de halve uren eronder; dit vlak is voor de muis en de vinger.
         const box = el('div', { class: 'apick-ev' + (ev.info ? ' info' : '') + (src ? ` src src-${src.n}` : ''), 'aria-hidden': 'true' },
           el('b', {}, ev.title || t('cal.busy')),
           ev.len >= 2 ? el('span', {}, `${whenTime(ev.start)}–${whenTime(ev.end)}`) : null);
+        // Twee regels titel als er plek is voor ook de tijd eronder (een uur of langer), anders één.
+        box.style.setProperty('--clamp', String(ev.info ? 1 : ev.len >= 3 ? 3 : ev.len >= 2 ? 2 : 1)); // ter info: smal, één regel
+        box.addEventListener('click', (e) => { e.stopPropagation(); showPop(box, ev, e.clientX, e.clientY, true); });
+        box.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !pinned) showPop(box, ev, e.clientX, e.clientY, false); });
+        box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !pinned) hidePop(); });
         box.style.setProperty('--top', String(ev.top));
         box.style.setProperty('--len', String(ev.len));
         box.style.setProperty('--lane', String(ev.lane));
@@ -154,6 +162,43 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
   }
   const fmtTime = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone: getTimeZone() });
   function whenTime(/** @type {number} */ ms) { return fmtTime.format(ms); }
+
+  // Het kaartje bij een afspraak (Q-69). Vastgezet (na een tik of klik) met de knop "Kies HH:MM" voor het halfuur waar je
+  // tikte, als dat nog komt; dicht met een tik ernaast, scrollen of Esc.
+  const pop = el('div', { class: 'apick-pop', hidden: true });
+  let pinned = false;
+  /**
+   * @param {HTMLElement} box @param {import('./agendagrid.js').GridEvent} ev @param {number} x @param {number} y
+   * @param {boolean} pin
+   */
+  function showPop(box, ev, x, y, pin) {
+    pinned = pin;
+    const src = sourceOf(ev.feed);
+    const meta = [`${whenTime(ev.start)}–${whenTime(ev.end)}`, src ? sourceName(src) : null, ev.info ? t('cal.info_label') : null].filter(Boolean).join(' · ');
+    // Het halfuur onder de vinger: de knop van dat halfuur ligt onder de afspraak.
+    const under = pin ? /** @type {HTMLElement | undefined} */ (document.elementsFromPoint(x, y).find((n) => n instanceof HTMLElement && n.matches('.apick-slot[data-at]'))) : undefined;
+    const at = under ? Number(under.dataset.at) : null;
+    pop.className = 'apick-pop' + (pin ? '' : ' hover') + (src ? ` src src-${src.n}` : '');
+    pop.replaceChildren(...[
+      el('b', {}, ev.title || t('cal.busy')),
+      el('span', { class: 'apick-pop-meta' }, meta),
+      at != null && at > now ? el('button', { type: 'button', class: 'apick-pop-pick', onclick: () => finish(at) }, t('apick.pick_at', { time: whenTime(at) })) : null,
+    ].filter((n) => n !== null));
+    pop.hidden = false;
+    // Onder de afspraak (of erboven als daar geen plek is), binnen het venster.
+    const d = dialog.getBoundingClientRect();
+    const r = box.getBoundingClientRect();
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    const left = Math.max(8, Math.min(r.left - d.left, d.width - w - 8));
+    const below = Math.min(r.bottom, y + 40) - d.top + 6;
+    const top = below + h > d.height - 8 ? Math.max(8, Math.max(r.top, y - 40) - d.top - h - 6) : below;
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+    if (pin) /** @type {HTMLElement | null} */ (pop.querySelector('button'))?.focus({ preventScroll: true });
+  }
+  function hidePop() { pinned = false; pop.hidden = true; }
+  scroll.addEventListener('scroll', () => { if (!pop.hidden) hidePop(); }, { passive: true });
+  dialog.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(/** @type {Node} */ (e.target))) hidePop(); });
 
   function showRange() {
     const days = gridDays(now, count);
@@ -224,11 +269,12 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
     else if (then) gone.then(then);
     else { anchor.focus(); onDismiss?.(); }
   }
-  dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
+  dialog.addEventListener('cancel', (e) => { e.preventDefault(); if (!pop.hidden) hidePop(); else finish(null); });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) finish(null); });
   dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); });
 
   draw();
+  dialog.append(pop);
   document.body.append(dialog);
   dialog.showModal();
   if (!wide) release = backCloses(() => finish(null));
