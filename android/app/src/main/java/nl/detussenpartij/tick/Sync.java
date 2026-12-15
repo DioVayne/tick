@@ -84,6 +84,7 @@ final class Sync {
             }
             Geo.apply(c, arr, !why.isEmpty(), why);
             DeviceStatus.report(c);
+            PhoneCal.sync(c); // Q-64: agenda's van deze telefoon naar Tick (slikt zijn eigen fouten)
         } catch (Exception e) {
             Log.w("Tick", "Verversen mislukt", e);
             // Zonder sleutel toont de widget daar al een melding over.

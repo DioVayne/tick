@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from './index';
+import { dropPhoneFeeds } from './calendar';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { createKey, hashKey, newKey } from './keys';
@@ -44,12 +45,17 @@ export async function redeem(c: Context<AppEnv>) {
   const used = await c.env.DB.prepare('UPDATE pair_codes SET used_at = ? WHERE hash = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id')
     .bind(now, await hashKey(code), now).first<{ user_id: string }>();
   if (!used) throw new HttpError(400, 'err.invalid_pair_code');
-  const { key } = await createKey(c.env.DB, used.user_id, name, 'full');
+  const { key, id: keyId } = await createKey(c.env.DB, used.user_id, name, 'full');
   // De app geeft zijn oude sleutel mee: die trekken we in (van welk account ook), met de status van de telefoon.
   const old = body && typeof body.old_key === 'string' && body.old_key.startsWith('tick_') ? await hashKey(body.old_key) : null;
   if (old) {
     await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM devices WHERE key_id IN (SELECT id FROM api_keys WHERE hash = ? AND kind = 'full')").bind(old),
+      // Q-64: opnieuw gekoppeld met hetzelfde account: de agenda's van deze telefoon gaan over op de nieuwe sleutel;
+      // een ander account krijgt ze niet (die gaan weg met de oude sleutel).
+      c.env.DB.prepare("UPDATE calendar_feeds SET key_id = ? WHERE user_id = ? AND key_id IN (SELECT id FROM api_keys WHERE hash = ? AND kind = 'full')")
+        .bind(keyId, used.user_id, old),
+      ...dropPhoneFeeds(c.env.DB, "SELECT id FROM api_keys WHERE hash = ? AND kind = 'full'", old),
       c.env.DB.prepare("DELETE FROM api_keys WHERE hash = ? AND kind = 'full'").bind(old),
     ]);
   }

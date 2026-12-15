@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Q-64, agenda's van deze telefoon (PhoneCal, PhoneCalView) in "Tick on this phone". -->
+<resources>
+    <string name="phonecal_title">Calendars on this phone</string>
+    <string name="phonecal_help">Tick can use the calendars that are already on this phone (Google, Samsung, Outlook app), without an address. Tick then knows when you\'re busy, also on your computer. Only the title and times of the next 6 weeks go to your Tick, about every 15 minutes. Tick only reads: it never changes anything in your calendar.</string>
+    <string name="phonecal_button">Use calendars on this phone</string>
+    <string name="phonecal_none">There are no calendars on this phone.</string>
+    <string name="phonecal_unnamed">Calendar</string>
+    <string name="phonecal_item">%1$s (%2$s)</string>
+    <string name="phonecal_too_many">At most %d calendars per phone.</string>
+    <string name="phonecal_sending">Sending to Tick…</string>
+    <string name="phonecal_status_off">Tick a calendar to use it in Tick.</string>
+    <string name="phonecal_status_not_linked">This phone is not linked to Tick yet.</string>
+    <string name="phonecal_status_waiting">Not sent yet; that happens at the next refresh.</string>
+    <plurals name="phonecal_status_on">
+        <item quantity="one">%1$d calendar in Tick · last sent %2$s</item>
+        <item quantity="other">%1$d calendars in Tick · last sent %2$s</item>
+    </plurals>
+    <string name="phonecal_error_permission">Tick may not read your calendar anymore. Tap the button to allow it again.</string>
+    <string name="phonecal_error_send">Sending did not work: %s. Tick tries again at the next refresh.</string>
+    <string name="phonecal_settings_hint">Allow \"Calendar\" under Permissions</string>
+</resources>

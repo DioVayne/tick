@@ -64,6 +64,11 @@ function inTz<T>(z: string, fn: () => T): T {
   try { return fn(); } finally { setTimeZone(prev); }
 }
 
+/** Q-64: het begin (00:00) van een kalenderdag in zone `zone`, in ms (voor hele-dag-afspraken van de telefoon). */
+export function dayStartMs(zone: string, y: number, m: number, d: number): number {
+  return inTz(zone, () => zonedToUtc(y, m, d, 0, 0));
+}
+
 /** Een regel `NAME;P=V;P2="a:b":waarde` in naam, parameters en waarde. */
 function splitLine(line: string): { name: string; prop: Prop } | null {
   let quoted = false;

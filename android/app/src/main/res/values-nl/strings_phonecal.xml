@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Q-64, agenda's van deze telefoon (PhoneCal, PhoneCalView) in "Tick op deze telefoon". -->
+<resources>
+    <string name="phonecal_title">Agenda\'s van deze telefoon</string>
+    <string name="phonecal_help">Tick kan de agenda\'s gebruiken die al op deze telefoon staan (Google, Samsung, Outlook-app), zonder adres. Tick weet dan wanneer je bezet bent, ook op je computer. Alleen de titel en tijden van de komende 6 weken gaan naar je Tick, ongeveer elk kwartier. Tick leest alleen: het verandert nooit iets in je agenda.</string>
+    <string name="phonecal_button">Agenda\'s van deze telefoon gebruiken</string>
+    <string name="phonecal_none">Er staan geen agenda\'s op deze telefoon.</string>
+    <string name="phonecal_unnamed">Agenda</string>
+    <string name="phonecal_item">%1$s (%2$s)</string>
+    <string name="phonecal_too_many">Hooguit %d agenda\'s per telefoon.</string>
+    <string name="phonecal_sending">Bezig met sturen naar Tick…</string>
+    <string name="phonecal_status_off">Vink een agenda aan om hem in Tick te gebruiken.</string>
+    <string name="phonecal_status_not_linked">Deze telefoon is nog niet gekoppeld aan Tick.</string>
+    <string name="phonecal_status_waiting">Nog niet gestuurd; dat gebeurt bij de volgende verversing.</string>
+    <plurals name="phonecal_status_on">
+        <item quantity="one">%1$d agenda in Tick · laatst gestuurd %2$s</item>
+        <item quantity="other">%1$d agenda\'s in Tick · laatst gestuurd %2$s</item>
+    </plurals>
+    <string name="phonecal_error_permission">Tick mag je agenda niet meer lezen. Tik op de knop om het weer toe te staan.</string>
+    <string name="phonecal_error_send">Sturen lukte niet: %s. Tick probeert het bij de volgende verversing opnieuw.</string>
+    <string name="phonecal_settings_hint">Sta \"Agenda\" toe bij Rechten</string>
+</resources>

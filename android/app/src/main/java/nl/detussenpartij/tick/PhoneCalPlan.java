@@ -1,0 +1,130 @@
+package nl.detussenpartij.tick;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TimeZone;
+
+/**
+ * Q-64, de rekenkant van "Agenda's van deze telefoon" (zonder Android, zodat het in gewone JUnit-tests kan): welke
+ * afspraken mee gaan, hoe de body voor PUT /api/calendar/phone eruitziet en wat de app met het antwoord doet.
+ * Het lezen zelf staat in PhoneCal.
+ */
+final class PhoneCalPlan {
+    static final long DAY = 86_400_000L;
+    /** Zelfde venster als iCal op de server: vanaf gisteren tot 6 weken vooruit. */
+    static final long BEFORE_MS = DAY;
+    static final long AFTER_MS = 42 * DAY;
+    /** Zoveel agenda's van één telefoon neemt de server aan (MAX_PHONE_FEEDS). */
+    static final int MAX_CALENDARS = 10;
+    /** Zoveel afspraken per agenda (MAX_EVENTS op de server). */
+    static final int MAX_EVENTS = 500;
+
+    // Waarden uit CalendarContract (hier als getal, zodat de tests geen Android nodig hebben).
+    static final int STATUS_CANCELED = 2;
+    static final int ATTENDEE_DECLINED = 2;
+    static final int AVAILABILITY_FREE = 1;
+
+    /** Eén agenda op de telefoon die meegaat, met zijn afspraken. */
+    static final class Cal {
+        final String id;
+        final String name;
+        final List<JSONObject> events = new ArrayList<>();
+
+        Cal(String id, String name) {
+            this.id = id;
+            this.name = name == null ? "" : name;
+        }
+    }
+
+    /** Afgezegd of door jou afgewezen: telt niet mee. */
+    static boolean skip(int status, int selfStatus) {
+        return status == STATUS_CANCELED || selfStatus == ATTENDEE_DECLINED;
+    }
+
+    /**
+     * Een hele-dag-afspraak staat in Android op 00:00 UTC van die dag; de server krijgt de datum zelf en rekent die om
+     * met de tijdzone van de gebruiker (net als bij iCal).
+     */
+    static String utcDate(long ms) {
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+        cal.setTimeInMillis(ms);
+        return String.format(Locale.ROOT, "%04d-%02d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
+    }
+
+    /** Eén afspraak voor de server: alleen titel, begin, eind, hele dag en vrij/bezet. */
+    static JSONObject event(String title, long begin, long end, boolean allDay, int availability) throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("title", title == null ? "" : title);
+        if (allDay) {
+            o.put("start", utcDate(begin));
+            o.put("end", utcDate(Math.max(end, begin + DAY)));
+        } else {
+            o.put("start", begin);
+            o.put("end", Math.max(end, begin));
+        }
+        o.put("allDay", allDay);
+        o.put("free", availability == AVAILABILITY_FREE);
+        return o;
+    }
+
+    /** De body: `select` = de vinkjes zijn veranderd (de server maakt de lijst agenda's gelijk aan deze). */
+    static String body(String device, boolean select, List<Cal> cals) throws JSONException {
+        JSONArray arr = new JSONArray();
+        for (Cal c : cals) {
+            JSONArray ev = new JSONArray();
+            for (int i = 0; i < c.events.size() && i < MAX_EVENTS; i++) ev.put(c.events.get(i));
+            arr.put(new JSONObject().put("id", c.id).put("name", c.name).put("events", ev));
+        }
+        return new JSONObject().put("device", device).put("select", select).put("calendars", arr).toString();
+    }
+
+    /** De agenda's (nummers op de telefoon) die Tick van deze telefoon heeft, uit het antwoord. */
+    static Set<String> known(String response) throws JSONException {
+        Set<String> out = new LinkedHashSet<>();
+        JSONArray feeds = new JSONObject(response).optJSONArray("feeds");
+        if (feeds == null) return out;
+        for (int i = 0; i < feeds.length(); i++) {
+            JSONObject f = feeds.optJSONObject(i);
+            String cal = f == null ? "" : f.optString("cal", "");
+            if (!cal.isEmpty()) out.add(cal);
+        }
+        return out;
+    }
+
+    /**
+     * De vinkjes na een gelukte sync: wat de server niet (meer) heeft, gaat uit. Zo werkt ontkoppelen op de pc ook op
+     * de telefoon, en kan een gewone sync een op de pc ontkoppelde agenda niet terugbrengen.
+     */
+    static Set<String> keep(Set<String> selected, Set<String> known) {
+        Set<String> out = new LinkedHashSet<>();
+        for (String id : selected) if (known.contains(id)) out.add(id);
+        return out;
+    }
+
+    /** Is er iets te sturen? Niets aangevinkt en niets veranderd: dan niet. */
+    static boolean due(Set<String> selected, boolean dirty) {
+        return dirty || !selected.isEmpty();
+    }
+
+    /** De selectie als tekst voor de voorkeuren ("3,7"), en terug. */
+    static String join(Set<String> ids) {
+        return String.join(",", ids);
+    }
+
+    static Set<String> split(String s) {
+        Set<String> out = new LinkedHashSet<>();
+        if (s == null) return out;
+        for (String p : s.split(",")) if (!p.trim().isEmpty()) out.add(p.trim());
+        return out;
+    }
+
+    private PhoneCalPlan() {}
+}

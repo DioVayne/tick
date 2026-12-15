@@ -470,7 +470,12 @@ function feedError(code) {
   return text === key ? t('set.cal_err_parse') : text;
 }
 
+/** De naam van een agenda; een agenda van de telefoon (Q-64) zonder naam heet naar het toestel. */
+const feedName = (f) => f.name || f.host || f.device || '';
+
 function feedStatus(f) {
+  // Q-64: de telefoon stuurt de afspraken zelf; op de pc kan dit dus achterlopen als de telefoon uit of offline is.
+  if (f.source === 'phone') return f.ok_at ? t('set.cal_phone_ok', { n: fmtNum(f.events), when: ago(f.ok_at) }) : t('set.cal_waiting');
   if (f.status === 'ok') return t('set.cal_ok', { n: fmtNum(f.events), when: ago(f.fetched_at) });
   if (f.status === 'error') {
     const hint = errorHint(f.host, f.error); // Q-62: bij Google of Outlook wat er meestal mis is
@@ -480,7 +485,7 @@ function feedStatus(f) {
 }
 
 async function removeFeed(f) {
-  const yes = await ask({ title: t('set.cal_remove'), text: t('set.cal_remove_q', { name: f.name || f.host }), buttons: [
+  const yes = await ask({ title: t('set.cal_remove'), text: t(f.source === 'phone' ? 'set.cal_remove_phone_q' : 'set.cal_remove_q', { name: feedName(f) }), buttons: [
     { label: t('set.cal_remove'), value: 'yes', kind: 'danger' }, { label: t('set.cancel'), value: null, kind: 'ghost' }] });
   if (!yes) return;
   try {
@@ -497,7 +502,7 @@ let colorOpen = '';
 /** De naam van een agenda, met zijn kleur als er meer dan één is (Q-53); het blokje is een knop om de kleur te kiezen (Q-56). */
 function feedLabel(f, srcs) {
   const src = srcs.get(f.id);
-  const name = f.name || f.host;
+  const name = feedName(f);
   if (!src) return name;
   return el('span', { class: `src-key src-${src.n}` },
     el('button', {
@@ -518,7 +523,7 @@ function colorPicker(f, src) {
     paintCalendar();
   };
   const picked = typeof f.color === 'number' ? f.color : null;
-  return el('div', { class: 'src-pick', id: `src-pick-${f.id}`, role: 'group', 'aria-label': t('set.cal_color', { name: f.name || f.host }) },
+  return el('div', { class: 'src-pick', id: `src-pick-${f.id}`, role: 'group', 'aria-label': t('set.cal_color', { name: feedName(f) }) },
     ...Array.from({ length: SOURCE_COLORS }, (_, n) => el('button', {
       type: 'button', class: `src-opt src-${n}`, 'aria-pressed': String(picked === n), 'aria-label': t(`set.cal_color_${n}`), title: t(`set.cal_color_${n}`),
       onclick: () => choose(n),
@@ -532,7 +537,7 @@ function colorPicker(f, src) {
  * Onder de regel van de agenda, met een korte zin over wat de keuze doet.
  */
 function feedMode(f) {
-  const name = f.name || f.host;
+  const name = feedName(f);
   const pick = async (/** @type {string} */ v) => {
     try {
       await request('PATCH', `/api/calendar/feeds/${encodeURIComponent(f.id)}`, { info: v === 'info' });
@@ -589,11 +594,12 @@ async function paintCalendar() {
   paint('calendar',
     note(t('set.cal_intro')),
     feeds.length ? feeds.map((f) => row(feedLabel(f, srcs), btn(t('set.cal_remove'), () => removeFeed(f), { kind: 'danger' }),
-      [f.name ? f.host : null, feedStatus(f)].filter(Boolean).join(' · '),
+      [f.source === 'phone' ? t('set.cal_phone_source', { device: f.device }) : f.name ? f.host : null, feedStatus(f)].filter(Boolean).join(' · '),
       el('div', { class: 'set-cal-below' }, colorOpen === f.id ? colorPicker(f, { auto: autos.get(f.id)?.n ?? 0 }) : null, feedMode(f)))) : note(t('set.cal_none')),
     el('div', { class: 'set-cal-form' }, url, name, add),
     check.box,
     note(t('set.cal_secret_note')),
+    note(t('set.cal_phone_note')),
     calHelp(!feeds.length));
 }
 

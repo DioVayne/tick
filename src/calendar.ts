@@ -7,7 +7,7 @@ import type { AppEnv, Env } from './index';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { futureBusy, notifyClashes } from './clash';
-import { parseIcs } from './ics';
+import { dayStartMs, parseIcs, type CalEvent } from './ics';
 import { loadUserPrefs } from './prefs';
 import { getUser } from './users';
 import { checkCalUrl } from '../public/calurl.js';
@@ -37,12 +37,18 @@ type FeedRow = {
   color?: number | null;
   /** Informatief (migratie 0042, Q-61): 1 = tonen, maar telt nergens als bezet; 0 = blokkerend (standaard). */
   info?: number | null;
+  /** Q-64 (migratie 0043): een agenda van de telefoon. key_id = de sleutel van de app, device = toestelnaam, phone_cal = agenda op het toestel. */
+  key_id?: string | null;
+  device?: string | null;
+  phone_cal?: string | null;
 };
 
 /** Wat de app van een feed ziet: nooit de URL. */
 const view = (f: FeedRow) => ({
   id: f.id, name: f.name, host: f.host, created_at: f.created_at, fetched_at: f.fetched_at, status: f.status, error: f.error, events: f.events,
   color: f.color ?? null, info: !!f.info,
+  // Q-64: 'phone' = de Android-app stuurt de afspraken zelf; ok_at = wanneer dat voor het laatst lukte.
+  source: f.key_id ? 'phone' : 'ical', device: f.key_id ? f.device ?? '' : null, ok_at: f.ok_at ?? null,
 });
 
 /** Zoveel kleuren kun je kiezen voor een agenda (SOURCE_COLORS in public/agendagrid.js). */
@@ -160,6 +166,23 @@ export async function refreshFeed(env: Env, feed: FeedRow, timeZone: string, now
     const text = await download(url);
     const from = now - DAY;
     const events = parseIcs(text, { from, to: now + WINDOW_DAYS * DAY, zone: timeZone, max: MAX_EVENTS });
+    return await storeEvents(env, feed, events, timeZone, now);
+  } catch (e) {
+    const code = e instanceof FetchError ? e.code : 'parse';
+    // Geen URL in de log, alleen welke feed en wat er misging.
+    console.warn(`agenda ${feed.id}: ophalen mislukt (${code})`);
+    await env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, status = 'error', error = ? WHERE id = ?").bind(at, code, feed.id).run();
+    return { ...feed, fetched_at: at, status: 'error', error: code };
+  }
+}
+
+/**
+ * Vervangt de afspraken van een feed (één batch: wissen, invoegen, status) en meldt nieuwe botsingen met taken. Voor
+ * iCal (refreshFeed) en voor de agenda's die de Android-app stuurt (PUT /phone, Q-64).
+ */
+async function storeEvents(env: Env, feed: FeedRow, events: CalEvent[], timeZone: string, now: number): Promise<FeedRow> {
+  const at = new Date(now).toISOString();
+  {
     const rows = JSON.stringify(events.map((e) => [e.title, new Date(e.start).toISOString(), new Date(e.end).toISOString(), e.allDay ? 1 : 0, e.free ? 1 : 0]));
     // Voor de melding bij een nieuwe afspraak op het moment van een taak: wat er eerst stond (alle agenda's van deze persoon).
     const before = feed.ok_at ? await futureBusy(env.DB, feed.user_id, now) : [];
@@ -178,12 +201,6 @@ export async function refreshFeed(env: Env, feed: FeedRow, timeZone: string, now
     await notifyClashes(env, feed.user_id, feed.ok_at ?? null, before, busy, timeZone, now)
       .catch((e) => console.warn(`agenda ${feed.id}: botsing melden mislukt`, (e as Error).message));
     return { ...feed, fetched_at: at, ok_at: at, status: 'ok', error: null, events: events.length };
-  } catch (e) {
-    const code = e instanceof FetchError ? e.code : 'parse';
-    // Geen URL in de log, alleen welke feed en wat er misging.
-    console.warn(`agenda ${feed.id}: ophalen mislukt (${code})`);
-    await env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, status = 'error', error = ? WHERE id = ?").bind(at, code, feed.id).run();
-    return { ...feed, fetched_at: at, status: 'error', error: code };
   }
 }
 
@@ -230,7 +247,7 @@ async function eventsOf(db: D1Database, userId: string, feeds: FeedRow[], now = 
 /** Cron-stap: hooguit een paar feeds die langer dan een uur niet opgehaald zijn. */
 export async function refreshStaleFeeds(env: Env, now = Date.now()): Promise<number> {
   const cutoff = new Date(now - CRON_STALE_MS).toISOString();
-  const { results } = await env.DB.prepare('SELECT * FROM calendar_feeds WHERE fetched_at IS NULL OR fetched_at < ? ORDER BY fetched_at LIMIT ?')
+  const { results } = await env.DB.prepare('SELECT * FROM calendar_feeds WHERE key_id IS NULL AND (fetched_at IS NULL OR fetched_at < ?) ORDER BY fetched_at LIMIT ?')
     .bind(cutoff, CRON_BATCH).all<FeedRow>();
   // Eerst als opgehaald markeren: loopt een feed vast (of breekt de cron af), dan komt hij niet elke keer vooraan.
   if (results.length) {
@@ -262,6 +279,11 @@ calendarApi.use('*', async (c, next) => {
 calendarApi.use('*', async (c, next) => {
   const readOnly = (c.req.method === 'GET' && c.req.path.endsWith('/events')) || (c.req.method === 'POST' && c.req.path.endsWith('/refresh'));
   if (readOnly && c.get('auth')?.kind === 'token') return next();
+  // Q-64: de agenda's van de telefoon stuurt alleen de Android-app zelf (volledige sleutel).
+  if (c.req.path.endsWith('/phone')) {
+    if (c.get('auth')?.kind === 'token') return next();
+    throw new HttpError(403, 'err.forbidden');
+  }
   return sessionOnly(c, next);
 });
 
@@ -279,7 +301,7 @@ calendarApi.post('/feeds', async (c) => {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (name.length > MAX_FEED_NAME) throw new HttpError(400, 'err.too_long', { field: 'name', max: MAX_FEED_NAME });
   const user = c.get('user');
-  const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM calendar_feeds WHERE user_id = ?').bind(user.id).first<number>('n');
+  const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM calendar_feeds WHERE user_id = ? AND key_id IS NULL').bind(user.id).first<number>('n');
   if ((count ?? 0) >= MAX_FEEDS) throw new HttpError(400, 'err.calendar_too_many', { max: MAX_FEEDS });
   const id = crypto.randomUUID();
   const hash = await hashUrl(c.env, user.id, url.href);
@@ -336,7 +358,8 @@ calendarApi.post('/refresh', async (c) => {
   const user = c.get('user');
   const now = Date.now();
   const feeds = await feedsOf(c.env.DB, user.id);
-  const fresh = await Promise.all(feeds.map((f) => (!f.fetched_at || Date.parse(f.fetched_at) < now - OPEN_STALE_MS
+  // Agenda's van een telefoon (Q-64) haalt Tick niet op: die stuurt de app zelf.
+  const fresh = await Promise.all(feeds.map((f) => (!f.key_id && (!f.fetched_at || Date.parse(f.fetched_at) < now - OPEN_STALE_MS)
     ? refreshFeed(c.env, f, c.get('prefs').timeZone, now) : f)));
   return c.json({ list: fresh.map(view), ...await eventsOf(c.env.DB, user.id, fresh, now) });
 });
@@ -365,3 +388,128 @@ calendarApi.get('/events', async (c) => {
   const user = c.get('user');
   return c.json(await eventsOf(c.env.DB, user.id, await feedsOf(c.env.DB, user.id)));
 });
+
+
+// ---------- Q-64: agenda's van de telefoon ----------
+
+/** Zoveel agenda's van één telefoon tegelijk (los van de MAX_FEEDS iCal-adressen). */
+export const MAX_PHONE_FEEDS = 10;
+const MAX_DEVICE = 100;
+const MAX_PHONE_CAL = 64;
+const MAX_TITLE = 200;
+const YMD = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+type PhoneCal = { id: string; name: string; events: CalEvent[] };
+
+/**
+ * Leest één afspraak van de app. Met tijd: `start`/`end` in ms. Hele dag: `start`/`end` als 'JJJJ-MM-DD' (eind
+ * exclusief), omgezet met de tijdzone van de gebruiker, net als bij iCal. Ongeldig: null.
+ */
+export function phoneEvent(v: unknown, zone: string): CalEvent | null {
+  if (!v || typeof v !== 'object') return null;
+  const e = v as Record<string, unknown>;
+  const title = typeof e.title === 'string' ? e.title.trim().slice(0, MAX_TITLE) : '';
+  const allDay = e.allDay === true;
+  let start: number;
+  let end: number;
+  if (allDay) {
+    const a = typeof e.start === 'string' ? YMD.exec(e.start) : null;
+    const b = typeof e.end === 'string' ? YMD.exec(e.end) : null;
+    if (!a) return null;
+    start = dayStartMs(zone, +a[1], +a[2], +a[3]);
+    end = b ? dayStartMs(zone, +b[1], +b[2], +b[3]) : start + DAY;
+  } else {
+    if (typeof e.start !== 'number' || typeof e.end !== 'number' || !Number.isFinite(e.start) || !Number.isFinite(e.end)) return null;
+    start = e.start;
+    end = e.end;
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  if (end < start) end = start;
+  return { title, start, end, allDay, free: e.free === true };
+}
+
+/** De body van PUT /phone, of een HttpError. Afspraken buiten het venster vallen weg; hooguit MAX_EVENTS per agenda. */
+function phoneBody(b: unknown, zone: string, now: number): { device: string; select: boolean; calendars: PhoneCal[] } {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'err.invalid_json');
+  const o = b as Record<string, unknown>;
+  const device = typeof o.device === 'string' ? o.device.trim().slice(0, MAX_DEVICE) : '';
+  if (!device) throw new HttpError(400, 'err.required', { field: 'device' });
+  if (!Array.isArray(o.calendars)) throw new HttpError(400, 'err.invalid_json');
+  if (o.calendars.length > MAX_PHONE_FEEDS) throw new HttpError(400, 'err.calendar_too_many', { max: MAX_PHONE_FEEDS });
+  const from = now - DAY;
+  const to = now + WINDOW_DAYS * DAY;
+  const seen = new Set<string>();
+  const calendars: PhoneCal[] = [];
+  for (const x of o.calendars) {
+    if (!x || typeof x !== 'object') throw new HttpError(400, 'err.invalid_json');
+    const c = x as Record<string, unknown>;
+    const id = typeof c.id === 'string' ? c.id.trim() : '';
+    if (!id || id.length > MAX_PHONE_CAL || seen.has(id)) throw new HttpError(400, 'err.invalid_json');
+    seen.add(id);
+    const name = typeof c.name === 'string' ? c.name.trim().slice(0, MAX_FEED_NAME) : '';
+    const raw = Array.isArray(c.events) ? c.events : [];
+    const events = raw.map((e) => phoneEvent(e, zone)).filter((e): e is CalEvent => !!e && e.end > from && e.start < to)
+      .sort((p, q) => p.start - q.start).slice(0, MAX_EVENTS);
+    calendars.push({ id, name, events });
+  }
+  return { device, select: o.select === true, calendars };
+}
+
+/**
+ * De Android-app stuurt de afspraken van de agenda's die op de telefoon zijn aangevinkt (komende 6 weken). Per agenda
+ * vervangt Tick alle afspraken. `select: true` (de gebruiker vinkte iets aan of uit): de agenda's van deze telefoon
+ * worden precies deze lijst (nieuwe erbij, ontbrekende weg). `select: false` (gewone sync): alleen agenda's die er al
+ * zijn worden bijgewerkt; een agenda die op de pc is ontkoppeld komt dus niet terug. Het antwoord noemt de agenda's
+ * die Tick van deze telefoon heeft (`cal` = het nummer op het toestel), zodat de app zijn vinkjes kan rechtzetten.
+ */
+calendarApi.put('/phone', async (c) => {
+  const auth = c.get('auth');
+  if (auth?.kind !== 'token') throw new HttpError(403, 'err.forbidden');
+  const user = c.get('user');
+  const zone = c.get('prefs').timeZone;
+  const now = Date.now();
+  const body = phoneBody(await c.req.json().catch(() => null), zone, now);
+  const db = c.env.DB;
+  const mine = async () => (await db.prepare('SELECT * FROM calendar_feeds WHERE user_id = ? AND key_id = ? ORDER BY created_at, id')
+    .bind(user.id, auth.keyId).all<FeedRow>()).results;
+  let feeds = await mine();
+  if (body.select) {
+    const wanted = new Set(body.calendars.map((x) => x.id));
+    const gone = feeds.filter((f) => !wanted.has(f.phone_cal ?? ''));
+    const have = new Set(feeds.map((f) => f.phone_cal));
+    const created = new Date(now).toISOString();
+    const stmts: D1PreparedStatement[] = [];
+    for (const f of gone) {
+      stmts.push(db.prepare('DELETE FROM calendar_events WHERE feed_id = ?').bind(f.id));
+      stmts.push(db.prepare('DELETE FROM calendar_feeds WHERE id = ?').bind(f.id));
+    }
+    for (const x of body.calendars) {
+      if (have.has(x.id)) continue;
+      const id = crypto.randomUUID();
+      stmts.push(db.prepare(`INSERT INTO calendar_feeds (id, user_id, name, url_enc, url_hash, host, created_at, key_id, device, phone_cal)
+        VALUES (?, ?, ?, '', ?, '', ?, ?, ?, ?)`).bind(id, user.id, x.name, `phone:${id}`, created, auth.keyId, body.device, x.id));
+    }
+    if (stmts.length) await db.batch(stmts);
+    if (stmts.length) feeds = await mine();
+  }
+  const byCal = new Map(feeds.map((f) => [f.phone_cal ?? '', f]));
+  const out: FeedRow[] = [];
+  for (const x of body.calendars) {
+    const f = byCal.get(x.id);
+    if (!f) continue;
+    // De naam en het toestel volgen de telefoon (hernoemd in de agenda-app of nieuwe telefoonnaam).
+    if (f.name !== x.name || f.device !== body.device) {
+      await db.prepare('UPDATE calendar_feeds SET name = ?, device = ? WHERE id = ?').bind(x.name, body.device, f.id).run();
+    }
+    out.push(await storeEvents(c.env, { ...f, name: x.name, device: body.device }, x.events, zone, now));
+  }
+  const sent = new Set(out.map((f) => f.id));
+  const all = [...out, ...feeds.filter((f) => !sent.has(f.id))];
+  return c.json({ feeds: all.map((f) => ({ ...view(f), cal: f.phone_cal })) });
+});
+
+/** De agenda's van een sleutel die verdwijnt (ingetrokken of vervangen bij opnieuw koppelen) gaan mee. */
+export const dropPhoneFeeds = (db: D1Database, keyCondition: string, ...args: unknown[]) => [
+  db.prepare(`DELETE FROM calendar_events WHERE feed_id IN (SELECT id FROM calendar_feeds WHERE key_id IN (${keyCondition}))`).bind(...args),
+  db.prepare(`DELETE FROM calendar_feeds WHERE key_id IN (${keyCondition})`).bind(...args),
+];

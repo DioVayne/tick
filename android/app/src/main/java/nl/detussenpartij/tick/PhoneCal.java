@@ -1,0 +1,137 @@
+package nl.detussenpartij.tick;
+
+import android.Manifest;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.CalendarContract;
+import android.util.Log;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Q-64, "Agenda's van deze telefoon": leest de agenda's die op de telefoon staan (Google, Samsung, Outlook-app, ...)
+ * en stuurt de afspraken van de aangevinkte agenda's voor de komende 6 weken naar Tick (PUT /api/calendar/phone).
+ * Alleen lezen (READ_CALENDAR): Tick schrijft nooit in de agenda van de telefoon. Draait bij elke sync (Sync.refresh,
+ * ongeveer elk kwartier en bij openen) en meteen na een vinkje. Rekenwerk in PhoneCalPlan.
+ */
+final class PhoneCal {
+    private static final Object LOCK = new Object();
+
+    /** Eén agenda op de telefoon, voor de lijst met vinkjes. */
+    static final class Info {
+        final String id;
+        final String name;
+        final String account;
+
+        Info(String id, String name, String account) {
+            this.id = id;
+            this.name = name;
+            this.account = account;
+        }
+    }
+
+    static boolean permitted(Context c) {
+        return c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** De agenda's op de telefoon (gesorteerd op account en naam), of leeg zonder toestemming. */
+    static List<Info> calendars(Context c) {
+        List<Info> out = new ArrayList<>();
+        if (!permitted(c)) return out;
+        String[] proj = {CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME};
+        try (Cursor cur = c.getContentResolver().query(CalendarContract.Calendars.CONTENT_URI, proj, null, null,
+                CalendarContract.Calendars.ACCOUNT_NAME + ", " + CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)) {
+            while (cur != null && cur.moveToNext()) {
+                out.add(new Info(String.valueOf(cur.getLong(0)), nz(cur.getString(1)), nz(cur.getString(2))));
+            }
+        } catch (RuntimeException e) {
+            Log.w("Tick", "Agenda's van de telefoon lezen mislukt", e);
+        }
+        return out;
+    }
+
+    /** Vinkjes zetten: bewaren als "veranderd", zodat de volgende sync (ook als die nu mislukt) de lijst doorgeeft. */
+    static void select(Context c, Set<String> ids) {
+        Prefs.setPhoneCals(c, PhoneCalPlan.join(ids), true);
+    }
+
+    /** Blokkeert (netwerk): niet op de hoofdthread. Slikt alle fouten, zodat de gewone sync niet breekt. */
+    static void sync(Context c) {
+        synchronized (LOCK) {
+            Set<String> selected = PhoneCalPlan.split(Prefs.phoneCals(c));
+            boolean dirty = Prefs.phoneCalsDirty(c);
+            if (!PhoneCalPlan.due(selected, dirty) || Prefs.token(c).isEmpty()) return;
+            if (!permitted(c)) {
+                Prefs.setPhoneCalsError(c, c.getString(R.string.phonecal_error_permission));
+                return;
+            }
+            try {
+                Map<String, String> names = new HashMap<>();
+                for (Info i : calendars(c)) names.put(i.id, i.name);
+                List<PhoneCalPlan.Cal> cals = new ArrayList<>();
+                Map<String, PhoneCalPlan.Cal> byId = new HashMap<>();
+                for (String id : selected) {
+                    // Een agenda die van de telefoon verdwenen is (account weg) gaat niet meer mee.
+                    if (!names.containsKey(id)) continue;
+                    PhoneCalPlan.Cal cal = new PhoneCalPlan.Cal(id, names.get(id));
+                    cals.add(cal);
+                    byId.put(id, cal);
+                }
+                if (!cals.isEmpty()) readEvents(c.getContentResolver(), byId);
+                String body = PhoneCalPlan.body(DeviceStatus.deviceName(Build.MANUFACTURER, Build.MODEL), dirty || cals.size() < selected.size(), cals);
+                String res = Api.call(c, "PUT", "/api/calendar/phone", body);
+                Set<String> keep = PhoneCalPlan.keep(selected, PhoneCalPlan.known(res));
+                // Tegelijk een nieuw vinkje gezet? Dan niet overschrijven; de volgende ronde stuurt dat.
+                if (Prefs.phoneCals(c).equals(PhoneCalPlan.join(selected))) Prefs.setPhoneCals(c, PhoneCalPlan.join(keep), false);
+                Prefs.setPhoneCalsSent(c, System.currentTimeMillis());
+            } catch (Exception e) {
+                Log.w("Tick", "Agenda's van de telefoon sturen mislukt", e);
+                Prefs.setPhoneCalsError(c, c.getString(R.string.phonecal_error_send, Sync.errorText(c, e)));
+            }
+        }
+    }
+
+    /** De afspraken (herhalingen uitgeschreven, via Instances) van de gekozen agenda's in het venster. */
+    private static void readEvents(ContentResolver cr, Map<String, PhoneCalPlan.Cal> byId) throws Exception {
+        long now = System.currentTimeMillis();
+        Uri.Builder b = CalendarContract.Instances.CONTENT_URI.buildUpon();
+        ContentUris.appendId(b, now - PhoneCalPlan.BEFORE_MS);
+        ContentUris.appendId(b, now + PhoneCalPlan.AFTER_MS);
+        String[] proj = {
+                CalendarContract.Instances.CALENDAR_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
+                CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.AVAILABILITY,
+                CalendarContract.Instances.STATUS, CalendarContract.Instances.SELF_ATTENDEE_STATUS,
+        };
+        StringBuilder in = new StringBuilder();
+        List<String> args = new ArrayList<>();
+        for (String id : byId.keySet()) {
+            in.append(in.length() == 0 ? "?" : ",?");
+            args.add(id);
+        }
+        try (Cursor cur = cr.query(b.build(), proj, CalendarContract.Instances.CALENDAR_ID + " IN (" + in + ")",
+                args.toArray(new String[0]), CalendarContract.Instances.BEGIN)) {
+            while (cur != null && cur.moveToNext()) {
+                PhoneCalPlan.Cal cal = byId.get(String.valueOf(cur.getLong(0)));
+                if (cal == null || cal.events.size() >= PhoneCalPlan.MAX_EVENTS) continue;
+                if (PhoneCalPlan.skip(cur.isNull(6) ? 0 : cur.getInt(6), cur.isNull(7) ? 0 : cur.getInt(7))) continue;
+                cal.events.add(PhoneCalPlan.event(cur.getString(1), cur.getLong(2), cur.getLong(3), cur.getInt(4) == 1,
+                        cur.isNull(5) ? 0 : cur.getInt(5)));
+            }
+        }
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
+    }
+
+    private PhoneCal() {}
+}

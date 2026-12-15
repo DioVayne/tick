@@ -11,6 +11,16 @@ As long as you haven't linked a calendar, the 📅 **Calendar** (the *Calendar* 
 
 You can link up to 10 calendars, for example your work and your private calendar. **Unlink** removes the calendar and everything Tick fetched from it.
 
+## Calendars on your phone (Android app)
+With the [Android app](android.md) you don't need an address: the app can use the calendars that are already on your phone (Google, Samsung, the Outlook app, anything that syncs with your phone's calendar).
+1. Open **Tick on this phone** (the shortcut **Phone settings**) and go to **Calendars on this phone**.
+2. Tap **Use calendars on this phone** and allow *Calendar*.
+3. Tick the calendars Tick may use (up to 10 per phone). The app sends them right away.
+
+From then on the app sends the title and times of the next 6 weeks about every 15 minutes, and when you open the app. They behave like any other linked calendar: colour, *Blocking* or *Informational*, the legend, *Calendar today* on a computer and clash notifications. In *Settings › Calendars* such a calendar shows as **Phone (name of your phone)** with the time the phone last sent it. Because the phone does the sending, a computer can lag behind when the phone is off or offline; the time tells you how fresh it is. Tick only reads: it never changes anything in your phone's calendar.
+
+**Stop using one:** untick it on the phone, or tap **Unlink** in *Settings › Calendars*; the tick on the phone then goes off by itself at the next refresh. Removing the phone in *Settings › Devices*, or linking the app to another account, also removes its calendars. When you [move your account](moving.md) to another Tick, phone calendars don't come along: link the app to the new Tick and tick them again.
+
 ### Which calendar an appointment comes from
 With **two or more** linked calendars, each calendar gets its own colour, in the order you linked them (you see the colour next to its name in *Settings › Calendars*). Appointments show that colour everywhere: in *Calendar today* on a computer, in the 📅 Calendar and in *Pick in your calendar*, with a small legend of names and colours. In the calendar's agenda view the name of the calendar is next to each appointment; in the month view and in *Calendar today* it shows when you hover over it. Handy when someone shares their calendar with you and the same meeting is in both: you see two blocks side by side, each in its own colour. A calendar without a name is called *Calendar 2*, *Calendar 3* and so on (its place in the list). With one linked calendar nothing changes.
 

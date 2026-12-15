@@ -120,7 +120,7 @@ export async function buildBundle(env: Env, userId: string, source: string): Pro
   ]);
   const calendars: Bundle['calendars'] = [];
   if (calendarOn(env)) {
-    const { results } = await db.prepare('SELECT id, name, url_enc, color, info FROM calendar_feeds WHERE user_id = ? ORDER BY created_at, id')
+    const { results } = await db.prepare('SELECT id, name, url_enc, color, info FROM calendar_feeds WHERE user_id = ? AND key_id IS NULL ORDER BY created_at, id')
       .bind(userId).all<{ id: string; name: string; url_enc: string; color: number | null; info: number | null }>();
     for (const f of results) {
       try { calendars.push({ name: f.name, url: await openUrl(env, f.id, f.url_enc), color: f.color ?? null, info: !!f.info }); } catch { /* sleutel gewijzigd: kan niet mee */ }
@@ -335,7 +335,7 @@ moveInApi.post('/import', async (c) => {
   // Agenda's: opnieuw versleuteld met de sleutel van deze Tick; een adres dat je al hebt slaan we over.
   let calendarsAdded = 0;
   if (calendarOn(env) && b.calendars.length) {
-    let count = (await db.prepare('SELECT COUNT(*) AS n FROM calendar_feeds WHERE user_id = ?').bind(userId).first<number>('n')) ?? 0;
+    let count = (await db.prepare('SELECT COUNT(*) AS n FROM calendar_feeds WHERE user_id = ? AND key_id IS NULL').bind(userId).first<number>('n')) ?? 0;
     for (const f of b.calendars) {
       const url = cleanUrl(f.url);
       if (!url || count >= MAX_FEEDS) continue;

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './index';
+import { dropPhoneFeeds } from './calendar';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { setSetting } from './prefs';
@@ -77,6 +78,7 @@ keysApi.delete('/:id', async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM api_keys WHERE id = ? AND user_id = ?').bind(id, c.get('auth').userId),
     c.env.DB.prepare('DELETE FROM devices WHERE key_id = ?').bind(id),
+    ...dropPhoneFeeds(c.env.DB, '?', id), // Q-64: de agenda's die deze telefoon stuurde
   ]);
   return c.json({ ok: true });
 });

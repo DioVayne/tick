@@ -47,7 +47,8 @@ public class MainActivity extends Activity {
     private TextView batteryStatus;
     private Button battery;
     private Battery.Help batteryHelp;
-    private PlaceCheck placeCheck; // testfeature placecheck
+    private PlaceCheck placeCheck;
+    private PhoneCalView phoneCal; // testfeature placecheck
 
     /**
      * Wat de app bij elke start nodig heeft: periodiek verversen, het kanaal "locatie" (zodat het in de instellingen staat
@@ -189,6 +190,8 @@ public class MainActivity extends Activity {
 
         placeCheck = PlaceCheck.addTo(this, root); // testfeature placecheck
 
+        phoneCal = PhoneCalView.addTo(this, root); // Q-64: agenda's van deze telefoon
+
         Button look = new Button(this);
         look.setText(R.string.widget_settings);
         look.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
@@ -273,6 +276,7 @@ public class MainActivity extends Activity {
         updateBatteryStatus();
         geoLog.refresh();
         placeCheck.refresh(); // testfeature placecheck
+        phoneCal.refresh();
         // Zonder toestemming of na "locatie uit" is de signature gewist: dan alles opnieuw zetten. Anders alleen
         // als de set veranderd is; elke keer opnieuw registreren kan een nog niet afgeleverde aankomst wissen.
         if (Geo.permitted(this)) {
@@ -443,6 +447,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        phoneCal.onPermission(code);
         updateLocStatus();
         if (code == REQ_FOREGROUND) {
             if (notificationsOk() && granted(Manifest.permission.ACCESS_FINE_LOCATION)) {

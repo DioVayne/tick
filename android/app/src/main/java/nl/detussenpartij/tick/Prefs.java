@@ -93,7 +93,41 @@ final class Prefs {
                 .remove("locFired").remove("locSynced").remove("locRearm").remove("geoSig").remove("geoIds").remove("condInitial")
                 .remove("roadMode").remove("roadModeAt").remove("roadRadii")
                 .remove("geoLog").remove("netOutside").remove("geoFullAt")
-                .remove("outbox").remove("outboxNote").remove("outboxNoteAt").remove("quickDraft").remove("agenda").commit();
+                .remove("outbox").remove("outboxNote").remove("outboxNoteAt").remove("quickDraft").remove("agenda")
+                .remove("phoneCals").remove("phoneCalsDirty").remove("phoneCalsSent").remove("phoneCalsError").commit();
+    }
+
+    /*
+     * Q-64, agenda's van deze telefoon (PhoneCal): de aangevinkte agenda's ("3,7"), of de vinkjes veranderd zijn sinds
+     * de laatste gelukte sync, wanneer dat was en de laatste fout. Horen bij het account: wipeAccountData wist ze.
+     */
+    static synchronized String phoneCals(Context c) {
+        return sp(c).getString("phoneCals", "");
+    }
+
+    static synchronized boolean phoneCalsDirty(Context c) {
+        return sp(c).getBoolean("phoneCalsDirty", false);
+    }
+
+    static synchronized void setPhoneCals(Context c, String ids, boolean dirty) {
+        sp(c).edit().putString("phoneCals", ids).putBoolean("phoneCalsDirty", dirty).commit();
+    }
+
+    static long phoneCalsSent(Context c) {
+        return sp(c).getLong("phoneCalsSent", 0);
+    }
+
+    /** Gelukt: de tijd bewaren en de fout wissen. */
+    static void setPhoneCalsSent(Context c, long ms) {
+        sp(c).edit().putLong("phoneCalsSent", ms).remove("phoneCalsError").apply();
+    }
+
+    static String phoneCalsError(Context c) {
+        return sp(c).getString("phoneCalsError", "");
+    }
+
+    static void setPhoneCalsError(Context c, String text) {
+        sp(c).edit().putString("phoneCalsError", text).apply();
     }
 
     static String cache(Context c) {

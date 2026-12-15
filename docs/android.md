@@ -17,6 +17,9 @@ For place reminders, allow location **all the time**. *Tick on this phone* (the 
 ### Battery saving
 To save battery, Android can hold Tick back in the background. Reminders at a set time are not affected (they come through Google's push service), but place notifications can come late or not at all and the widget may not refresh. *Tick on this phone* says whether Android holds Tick back. **Turn off battery restriction** fixes the main switch. Below it, **Battery settings on your …** lists the steps for your brand of phone (Samsung, Xiaomi, Redmi and POCO, OnePlus, Oppo and realme, vivo, Huawei and Honor, or other): some brands have extra settings, such as Samsung's *Deep sleeping apps* or Xiaomi's *Autostart*, that the main switch does not cover. The list is open while Android still holds Tick back.
 
+## Calendars on your phone
+In *Tick on this phone*, **Calendars on this phone** lets Tick use the calendars that are already on the phone, without an iCal address: tap **Use calendars on this phone**, allow *Calendar* and tick the calendars you want. The app sends their appointments (title and times, next 6 weeks) to your Tick about every 15 minutes, so they also show on your computer. It only reads and never changes your calendar. More in [Linking your calendar](calendar.md#calendars-on-your-phone-android-app).
+
 ## The widget
 Add the Tick widget to your home screen. Each widget has its own settings (they open when you add it, or long-press the widget and choose its settings; **Widget settings** in *Tick on this phone* asks which widget first). You choose:
 - what it shows: all tasks, *Today and overdue*, or one list;
