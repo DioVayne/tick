@@ -8,7 +8,7 @@ import { zonedParts, zonedToUtc } from './repeat.js';
 /** @typedef {{ key: string, y: number, m: number, d: number, wd: number, start: number, end: number }} GridDay */
 /** @typedef {{ at: number, h: number, mi: number, past: boolean, busy: Busy | null, tip: boolean, task: string | null }} GridSlot */
 /** @typedef {{ title: string, feed?: string, start: number, end: number, top: number, len: number, lane: number, lanes: number, info?: boolean }} GridEvent info: uit een informatieve agenda (Q-61): getoond, maar blokkeert niets */
-/** @typedef {{ id: string, name: string, n: number }} FeedSource n: kleurnummer (0..SOURCE_COLORS-1): zelf gekozen, anders op volgorde van koppelen */
+/** @typedef {{ id: string, name: string, n: number | string, hex?: string }} FeedSource n: kleurnummer (0..SOURCE_COLORS-1): zelf gekozen, anders op volgorde van koppelen; of bij een eigen kleur (Q-70) 'c' + de hexcode zonder #, zodat class `src-${n}` overal blijft werken */
 
 /** Halve uren per dag: de hele dag, 00:00 tot 24:00 (ook voor wie 's nachts leeft). */
 export const SLOTS_PER_DAY = 48;
@@ -101,19 +101,60 @@ export const SOURCE_COLORS = 8;
 /** Een zelf gekozen kleur als die geldig is, anders null (automatisch). @param {unknown} c */
 export const pickedColor = (c) => (Number.isInteger(c) && /** @type {number} */ (c) >= 0 && /** @type {number} */ (c) < SOURCE_COLORS ? /** @type {number} */ (c) : null);
 
+/** Een eigen kleur (Q-70) als die geldig is ('#rrggbb', kleine letters), anders null. @param {unknown} c */
+export const pickedHex = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null);
+
+/** @type {Set<string>} */
+const hexRules = new Set();
+/** @type {CSSStyleSheet | null} */
+let hexSheet = null;
+/**
+ * Q-70: een eigen kleur heeft geen vaste class in style.css. Zet een regel `.src-cRRGGBB { --src: #rrggbb }` in een
+ * eigen stylesheet (CSSOM: mag onder de CSP, inline stijl niet). Zo werkt `src src-${n}` overal zonder aanpassing.
+ * In tests (geen document) doet dit niets.
+ * @param {string} hex
+ */
+function hexRule(hex) {
+  if (hexRules.has(hex) || typeof document === 'undefined' || typeof CSSStyleSheet === 'undefined') return;
+  try {
+    if (!hexSheet) {
+      hexSheet = new CSSStyleSheet();
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, hexSheet];
+    }
+    hexSheet.insertRule(`.src-c${hex.slice(1)} { --src: ${hex}; }`, hexSheet.cssRules.length);
+    hexRules.add(hex);
+  } catch { /* oude browser: dan de automatische kleur van de class src-cRRGGBB niet; er blijft een rand zonder kleur */ }
+}
+
+/**
+ * De class-sleutel voor een zelf gekozen kleur: een vaste (0..SOURCE_COLORS-1), een eigen (Q-70: 'cRRGGBB'), of null.
+ * @param {unknown} color
+ * @returns {number | string | null}
+ */
+export function colorKey(color) {
+  const hex = pickedHex(color);
+  if (!hex) return pickedColor(color);
+  hexRule(hex);
+  return 'c' + hex.slice(1);
+}
+
 /**
  * Uit welke agenda een afspraak komt (Q-53): per gekoppelde agenda een naam en een kleurnummer, op de volgorde van
  * koppelen (zoals in Instellingen). Met één agenda (of geen) een lege map: dan komt alles uit dezelfde en blijft het
  * beeld zoals het was. `name` kan leeg zijn (geen naam opgegeven); de app toont dan "Agenda 2".
  * Q-56: een zelf gekozen kleur (`color`, 0..SOURCE_COLORS-1, bewaard op de server) gaat voor de automatische.
- * @param {{ id: string, name?: string, color?: number | null }[] | null | undefined} feeds
+ * Q-70: of een eigen kleur ('#rrggbb'): dan is `n` 'cRRGGBB' en `hex` de kleur.
+ * @param {{ id: string, name?: string, color?: number | string | null }[] | null | undefined} feeds
  * @returns {Map<string, FeedSource>}
  */
 export function feedSources(feeds) {
   /** @type {Map<string, FeedSource>} */
   const out = new Map();
   if (!feeds || feeds.length < 2) return out;
-  feeds.forEach((f, i) => out.set(f.id, { id: f.id, name: (f.name ?? '').trim(), n: pickedColor(f.color) ?? i % SOURCE_COLORS }));
+  feeds.forEach((f, i) => {
+    const hex = pickedHex(f.color);
+    out.set(f.id, { id: f.id, name: (f.name ?? '').trim(), n: colorKey(f.color) ?? i % SOURCE_COLORS, ...(hex ? { hex } : {}) });
+  });
   return out;
 }
 

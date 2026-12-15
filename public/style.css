@@ -1034,9 +1034,38 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
 .apick-sw.info { border-left: 3px dashed var(--ag-muted); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ag-muted) 30%, transparent) 0 3px, transparent 3px 6px); }
 .cal-item.cal-info .cal-name, .cal-chip.cal-info { text-decoration: none; }
 .cal-busy.cal-info.src { border-left-style: dashed; }
-.set-cal-below { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.set-cal-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.set-cal-modenote { color: var(--muted); font-size: .8125rem; }
+/* Q-70: Instellingen › Agenda's compact: per telefoon een kopje, één regel per agenda (bolletje, naam, aantal,
+   blokkerend/info, ⋯). Een kleur (ook een eigen kleur) staat alleen in het bolletje, nooit onder tekst. */
+.set-cal-group { border-top: 1px solid var(--div); padding: 6px 0 2px; }
+.set-cal-head { display: flex; flex-direction: column; gap: 1px; padding: 6px 0 2px; font-size: .8125rem; font-weight: 600; }
+.set-cal-head small { color: var(--muted); font-weight: 400; font-size: .75rem; }
+.set-cal-row { padding: 2px 0; }
+.set-cal-line { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.set-cal-dot { flex: none; display: grid; place-items: center; width: 32px; height: 32px; min-width: 0; min-height: 0; margin-left: -6px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.set-cal-dot > i { width: 14px; height: 14px; border-radius: 50%; background: var(--src); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+.set-cal-dot:hover > i, .set-cal-dot[aria-expanded="true"] > i { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--src), inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+.set-cal-dot.none { cursor: default; width: 8px; }
+.set-cal-dot:focus-visible { outline: 2px solid var(--text); outline-offset: 0; }
+.set-cal-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; }
+.set-cal-count { flex: none; min-width: 1.5em; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; text-align: right; }
+.set-cal-mode { flex: none; display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--fill); }
+.set-cal-mode button { min-width: 0; min-height: 28px; padding: 2px 9px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: .75rem; cursor: pointer; }
+.set-cal-mode button[aria-pressed="true"] { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px var(--shadow); }
+.set-cal-mode button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.set-cal-more { flex: none; width: 36px; height: 36px; min-width: 0; min-height: 0; margin-right: -6px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); font-size: 1.25rem; line-height: 1; cursor: pointer; }
+.set-cal-more:hover, .set-cal-more[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.set-cal-state { display: block; margin: -6px 0 6px 32px; color: var(--muted); font-size: .75rem; }
+.set-cal-state.err { color: var(--danger); }
+.set-cal-row .src-pick { padding: 2px 0 10px 32px; }
+.menu-note { max-width: 260px; padding: 6px 10px; color: var(--muted); font-size: .8125rem; white-space: normal; }
+/* Eigen kleur: de kleurkiezer van het toestel achter een knop (het label opent hem). */
+.src-own { position: relative; box-sizing: border-box; border: 1px solid var(--edge); border-radius: 8px; color: var(--text); cursor: pointer; }
+.src-own:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+.src-own.on { border-color: var(--text); font-weight: 600; }
+.src-own-sw:not([class*="src-c"]) { background: conic-gradient(#e64980, #e8590c, #c08a00, #2f9e44, #0c8599, #5c7cfa, #ae3ec9, #e64980); }
+.src-colorin { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .tagenda-time { color: var(--ag-muted); font-variant-numeric: tabular-nums; }
 .tagenda-now { position: absolute; left: 40px; right: 0; height: 0; border-top: 2px solid var(--ag-now); z-index: 1; }
 .tagenda-now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--ag-now); }

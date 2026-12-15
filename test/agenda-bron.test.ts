@@ -31,6 +31,11 @@ describe('feedSources', () => {
     expect([...m.values()].map((s) => s.n)).toEqual([5, 1, 2]);
   });
 
+  it('Q-70: een eigen kleur wordt class-sleutel cRRGGBB met de hexcode erbij; een ongeldige telt niet', () => {
+    const m = feedSources([{ id: 'a', name: 'Werk', color: '#A1B2C3' }, { id: 'b', name: '', color: '#xyz' }, { id: 'c', name: 'Sam', color: 6 }]);
+    expect([...m.values()].map((s) => [s.n, s.hex])).toEqual([['ca1b2c3', '#a1b2c3'], [1, undefined], [6, undefined]]);
+  });
+
   it('na de laatste kleur beginnen de kleuren opnieuw', () => {
     const feeds = Array.from({ length: SOURCE_COLORS + 2 }, (_, i) => ({ id: `f${i}`, name: `Agenda ${i}` }));
     const m = feedSources(feeds);

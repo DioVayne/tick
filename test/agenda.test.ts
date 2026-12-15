@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 const add = (cookie: string, body: unknown) => callAs(cookie, '/api/calendar/feeds', { method: 'POST', json: body });
-type Feed = { id: string; name: string; host: string; status: string | null; error: string | null; events: number; fetched_at: string | null; color?: number | null };
+type Feed = { id: string; name: string; host: string; status: string | null; error: string | null; events: number; fetched_at: string | null; color?: number | string | null };
 type Events = { feeds: { id: string; name: string }[]; events: { feed: string; title: string; start: string; end: string; allDay: boolean }[] };
 
 describe('agenda koppelen', () => {
@@ -129,6 +129,17 @@ describe('agenda koppelen', () => {
     for (const bad of [8, -1, 1.5, '2', undefined]) expect((await patch(u.cookie, { color: bad })).status).toBe(400);
     expect((await patch(other.cookie, { color: 1 })).status).toBe(404);
     expect(await json(await patch(u.cookie, { color: null }))).toMatchObject({ color: null });
+  });
+
+  it('Q-70: een eigen kleur (#rrggbb) bewaren; de server maakt hem klein en weigert alles wat geen hexkleur is', async () => {
+    const u = await createUser();
+    const feed = await json<Feed>(await add(u.cookie, { url: SECRET }));
+    const patch = (body: unknown) => callAs(u.cookie, `/api/calendar/feeds/${feed.id}`, { method: 'PATCH', json: body });
+    expect(await json(await patch({ color: '#A1B2C3' }))).toMatchObject({ color: '#a1b2c3' });
+    expect((await json<Events>(await callAs(u.cookie, '/api/calendar/events'))).feeds[0]).toMatchObject({ color: '#a1b2c3' });
+    expect((await json<Feed[]>(await callAs(u.cookie, '/api/calendar/feeds')))[0]).toMatchObject({ color: '#a1b2c3' });
+    for (const bad of ['#abc', 'a1b2c3', '#a1b2c3d', '#gggggg', 'red', 'url(x)', '#a1b2c3;}']) expect((await patch({ color: bad })).status).toBe(400);
+    expect(await json(await patch({ color: 4 }))).toMatchObject({ color: 4 });
   });
 
   it('Q-61: een agenda informatief maken en terug; de afspraken tellen dan niet als bezet maar staan er wel', async () => {

@@ -26,7 +26,8 @@ import { timeButton } from './timepicker.js';
 import { badgeOff, setBadgeOff } from './badge.js';
 import { setDriveMode } from './driveview.js';
 import { reloadBusy } from './agenda.js';
-import { feedSources, SOURCE_COLORS } from './agendagrid.js';
+import { colorKey, feedSources, pickedHex, SOURCE_COLORS } from './agendagrid.js';
+import { openMenu } from './steps.js';
 import { calHelp, linkCheck } from './calhelp.js';
 import { errorHint } from './calurl.js';
 import { summarize } from './accounts.js';
@@ -501,55 +502,129 @@ async function removeFeed(f) {
 /** Q-56: van welke agenda de kleurkeuze openstaat (één tegelijk). */
 let colorOpen = '';
 
-/** De naam van een agenda, met zijn kleur als er meer dan één is (Q-53); het blokje is een knop om de kleur te kiezen (Q-56). */
-function feedLabel(f, srcs) {
-  const src = srcs.get(f.id);
-  const name = feedName(f);
-  if (!src) return name;
-  return el('span', { class: `src-key src-${src.n}` },
-    el('button', {
-      type: 'button', class: 'src-sw src-swbtn', 'aria-expanded': String(colorOpen === f.id), 'aria-controls': `src-pick-${f.id}`,
-      'aria-label': t('set.cal_color', { name }), title: t('set.cal_color', { name }),
-      onclick: () => { colorOpen = colorOpen === f.id ? '' : f.id; paintCalendar(); },
-    }), name);
+/** Een wijziging aan een agenda (kleur, blokkerend/info) opslaan en de lijst en de afspraken bijwerken. */
+async function patchFeed(f, body, after = () => {}) {
+  try {
+    await request('PATCH', `/api/calendar/feeds/${encodeURIComponent(f.id)}`, body);
+    after();
+    reloadBusy();
+  } catch (e) { toast(offlineText(e)); }
+  paintCalendar();
 }
 
-/** Q-56: de vaste kleuren om uit te kiezen, plus Automatisch (terug naar de kleur op volgorde van koppelen). */
+/**
+ * Het kleurbolletje vooraan de regel (Q-53); een knop om de kleur te kiezen (Q-56). Met één agenda (geen kleuren in het
+ * rooster) een leeg vakje, zodat de namen onder elkaar blijven staan.
+ */
+function feedDot(f, srcs) {
+  const src = srcs.get(f.id);
+  if (!src) return el('span', { class: 'set-cal-dot none', 'aria-hidden': 'true' });
+  const name = feedName(f);
+  return el('button', {
+    type: 'button', class: `set-cal-dot src-${src.n}`, 'aria-expanded': String(colorOpen === f.id), 'aria-controls': `src-pick-${f.id}`,
+    'aria-label': t('set.cal_color', { name }), title: t('set.cal_color', { name }),
+    onclick: () => { colorOpen = colorOpen === f.id ? '' : f.id; paintCalendar(); },
+  }, el('i', { 'aria-hidden': 'true' }));
+}
+
+/**
+ * Q-56: de vaste kleuren om uit te kiezen, plus Automatisch (terug naar de kleur op volgorde van koppelen).
+ * Q-70: en "Eigen kleur…" (de kleurkiezer van het toestel). Een eigen kleur komt alleen als bolletje, rand of lichte
+ * tint in beeld, nooit als tekstkleur of volle achtergrond onder tekst: zo blijft alles leesbaar, licht en donker.
+ */
 function colorPicker(f, src) {
-  const choose = async (color) => {
-    try {
-      await request('PATCH', `/api/calendar/feeds/${encodeURIComponent(f.id)}`, { color });
-      colorOpen = '';
-      reloadBusy();
-    } catch (e) { toast(offlineText(e)); }
-    paintCalendar();
-  };
+  const choose = (color) => patchFeed(f, { color }, () => { colorOpen = ''; });
   const picked = typeof f.color === 'number' ? f.color : null;
+  const hex = pickedHex(f.color);
+  const own = /** @type {HTMLInputElement} */ (el('input', {
+    type: 'color', class: 'src-colorin', value: hex ?? '#3b82f6', 'aria-label': t('set.cal_color_custom_for', { name: feedName(f) }),
+    onchange: () => choose(own.value.toLowerCase()),
+  }));
   return el('div', { class: 'src-pick', id: `src-pick-${f.id}`, role: 'group', 'aria-label': t('set.cal_color', { name: feedName(f) }) },
     ...Array.from({ length: SOURCE_COLORS }, (_, n) => el('button', {
       type: 'button', class: `src-opt src-${n}`, 'aria-pressed': String(picked === n), 'aria-label': t(`set.cal_color_${n}`), title: t(`set.cal_color_${n}`),
       onclick: () => choose(n),
     })),
-    el('button', { type: 'button', class: 'set-btn ghost src-auto', 'aria-pressed': String(picked === null), onclick: () => choose(null) },
+    el('label', { class: 'set-btn ghost src-auto src-own' + (hex ? ' on' : '') },
+      el('i', { class: `src-sw src-own-sw${hex ? ` src-${colorKey(hex)}` : ''}`, 'aria-hidden': 'true' }), t('set.cal_color_custom'), own),
+    el('button', { type: 'button', class: 'set-btn ghost src-auto', 'aria-pressed': String(picked === null && !hex), onclick: () => choose(null) },
       el('i', { class: `src-sw src-${src.auto}`, 'aria-hidden': 'true' }), t('set.cal_color_auto')));
 }
 
 /**
  * Q-61: blokkerend (je eigen agenda: maakt je bezet) of informatief (bv. de agenda van je partner: wel tonen, niet bezet).
- * Onder de regel van de agenda, met een korte zin over wat de keuze doet.
+ * Q-70: een klein schakelaartje op de regel; wat de twee standen doen staat één keer boven de lijst.
  */
 function feedMode(f) {
   const name = feedName(f);
-  const pick = async (/** @type {string} */ v) => {
-    try {
-      await request('PATCH', `/api/calendar/feeds/${encodeURIComponent(f.id)}`, { info: v === 'info' });
-      reloadBusy();
-    } catch (e) { toast(offlineText(e)); }
-    paintCalendar();
-  };
-  return el('div', { class: 'set-cal-mode' },
-    seg(t('set.cal_mode', { name }), [['busy', t('set.cal_mode_busy')], ['info', t('set.cal_mode_info')]], f.info ? 'info' : 'busy', pick),
-    el('span', { class: 'set-cal-modenote' }, t(f.info ? 'set.cal_mode_info_note' : 'set.cal_mode_busy_note')));
+  const wrap = el('div', { class: 'set-cal-mode', role: 'group', 'aria-label': t('set.cal_mode', { name }) });
+  for (const [value, label, tip] of [['busy', 'set.cal_mode_busy', 'set.cal_mode_busy_note'], ['info', 'set.cal_mode_info_short', 'set.cal_mode_info_note']]) {
+    const on = (value === 'info') === !!f.info;
+    wrap.append(el('button', {
+      type: 'button', 'aria-pressed': String(on), title: t(tip),
+      onclick: () => { if (!on) patchFeed(f, { info: value === 'info' }); },
+    }, t(label)));
+  }
+  return wrap;
+}
+
+/** Q-70: het ⋯-menu van een agenda: hoe het ervoor staat (ook de foutmelding) en Ontkoppelen. */
+function feedMenu(f) {
+  const name = feedName(f);
+  const b = el('button', {
+    type: 'button', class: 'set-cal-more', 'aria-haspopup': 'menu', 'aria-label': t('set.cal_more', { name }), title: t('set.cal_more', { name }),
+    onclick: () => openMenu(b, t('set.cal_more', { name }), (choose) => [
+      el('div', { class: 'menu-note' }, [f.source === 'phone' ? null : f.host, feedStatus(f)].filter(Boolean).join(' · ')),
+      el('div', { class: 'menu-sep' }),
+      el('button', { type: 'button', class: 'menu-item menu-danger', role: 'menuitem', onclick: () => choose(null, () => removeFeed(f)) }, t('set.cal_remove')),
+    ]),
+  }, '⋯');
+  return b;
+}
+
+/**
+ * Q-70: één regel per agenda: kleurbolletje, naam, klein het aantal afspraken, blokkerend/info en het ⋯-menu.
+ * Een fout (of nog niet opgehaald) blijft op de regel zelf zichtbaar.
+ */
+function feedRow(f, srcs, autos) {
+  const ok = f.source === 'phone' ? !!f.ok_at : f.status === 'ok';
+  const err = f.source !== 'phone' && f.status === 'error';
+  const count = ok ? el('span', { class: 'set-cal-count', title: t('set.cal_count', { n: fmtNum(f.events) }), 'aria-label': t('set.cal_count', { n: fmtNum(f.events) }) }, fmtNum(f.events)) : null;
+  return el('div', { class: 'set-cal-row' },
+    el('div', { class: 'set-cal-line' },
+      feedDot(f, srcs),
+      el('span', { class: 'set-cal-name' }, feedName(f)),
+      count, feedMode(f), feedMenu(f)),
+    ok ? null : el('small', { class: 'set-cal-state' + (err ? ' err' : '') }, feedStatus(f)),
+    colorOpen === f.id ? colorPicker(f, { auto: autos.get(f.id)?.n ?? 0 }) : null);
+}
+
+/**
+ * Q-70: de agenda's in groepen. Per telefoon één kopje met wanneer die voor het laatst iets stuurde, en de zin over
+ * achterlopen één keer; de agenda's met een adres (iCal) eronder, met een eigen kopje als er ook telefoons zijn.
+ */
+function feedList(feeds) {
+  const srcs = feedSources(feeds);
+  const autos = feedSources(feeds.map((f) => ({ id: f.id })));
+  if (!srcs.has(colorOpen)) colorOpen = '';
+  /** @type {Map<string, any[]>} */
+  const phones = new Map();
+  for (const f of feeds) if (f.source === 'phone') phones.set(f.device ?? '', [...(phones.get(f.device ?? '') ?? []), f]);
+  const ical = feeds.filter((f) => f.source !== 'phone');
+  const out = [];
+  for (const [device, list] of phones) {
+    const last = list.map((f) => f.ok_at).filter(Boolean).sort().pop();
+    const head = t('set.cal_phone_source', { device }) + (last ? ` · ${t('set.cal_phone_updated', { when: ago(last) })}` : '');
+    out.push(el('div', { class: 'set-cal-group' },
+      el('div', { class: 'set-cal-head' }, el('span', {}, head), el('small', {}, t('set.cal_phone_lag'))),
+      ...list.map((f) => feedRow(f, srcs, autos))));
+  }
+  if (ical.length) {
+    out.push(el('div', { class: 'set-cal-group' },
+      phones.size ? el('div', { class: 'set-cal-head' }, el('span', {}, t('set.cal_ical_group'))) : null,
+      ...ical.map((f) => feedRow(f, srcs, autos))));
+  }
+  return [note(t('set.cal_mode_legend')), ...out];
 }
 
 /**
@@ -602,17 +677,11 @@ async function paintCalendar() {
       add.disabled = false;
     }
   }, { kind: 'primary' });
-  // Q-53: met twee of meer agenda's het kleurblokje dat die agenda in de kalender en de agenda van vandaag heeft.
-  // Q-56: tik op het blokje om de kleur zelf te kiezen; `auto` is de kleur die hij zonder keuze krijgt.
-  const srcs = feedSources(feeds);
-  const autos = feedSources(feeds.map((f) => ({ id: f.id })));
-  if (!srcs.has(colorOpen)) colorOpen = '';
+  // Q-53/Q-56/Q-70: met twee of meer agenda's het kleurbolletje dat die agenda in het rooster heeft; tik om te kiezen.
   paint('calendar',
     note(t('set.cal_intro')),
     phoneCalRow(feeds),
-    feeds.length ? feeds.map((f) => row(feedLabel(f, srcs), btn(t('set.cal_remove'), () => removeFeed(f), { kind: 'danger' }),
-      [f.source === 'phone' ? t('set.cal_phone_source', { device: f.device }) : f.name ? f.host : null, feedStatus(f)].filter(Boolean).join(' · '),
-      el('div', { class: 'set-cal-below' }, colorOpen === f.id ? colorPicker(f, { auto: autos.get(f.id)?.n ?? 0 }) : null, feedMode(f)))) : note(t('set.cal_none')),
+    feeds.length ? feedList(feeds) : note(t('set.cal_none')),
     el('div', { class: 'set-cal-form' }, url, name, add),
     check.box,
     note(t('set.cal_secret_note')),
@@ -1593,10 +1662,11 @@ export function closeSettings() {
 }
 
 
-// Esc buiten een veld sluit de pagina (niet als er een dialoog, de kaart of het uitschuifmenu open is).
+// Esc buiten een veld sluit de pagina (niet als er een dialoog, de kaart, een keuzemenu of het uitschuifmenu open is).
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !S.open) return;
   if (document.querySelector('dialog[open]') || document.body.classList.contains('drawer-open') || document.body.classList.contains('map-open')) return;
+  if (document.querySelector('.menu[role="menu"]')) return; // Q-70: het ⋯-menu van een agenda sluit eerst zelf
   if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
   e.stopPropagation();
   if (S.view === 'accounts') leaveAccounts();

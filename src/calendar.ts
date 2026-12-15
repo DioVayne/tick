@@ -33,8 +33,9 @@ type FeedRow = {
   fetched_at: string | null; status: string | null; error: string | null; events: number;
   /** De laatste goede ophaalronde (migratie 0030); null = nog nooit. */
   ok_at?: string | null;
-  /** Zelf gekozen kleur (migratie 0041, Q-56): 0..FEED_COLORS-1, of null = automatisch. */
-  color?: number | null;
+  /** Zelf gekozen kleur (migratie 0041, Q-56): 0..FEED_COLORS-1, een eigen kleur '#rrggbb' (Q-70; de kolom is INTEGER,
+   * maar SQLite bewaart tekst die geen getal is gewoon als tekst), of null = automatisch. */
+  color?: number | string | null;
   /** Informatief (migratie 0042, Q-61): 1 = tonen, maar telt nergens als bezet; 0 = blokkerend (standaard). */
   info?: number | null;
   /** Q-64 (migratie 0043): een agenda van de telefoon. key_id = de sleutel van de app, device = toestelnaam, phone_cal = agenda op het toestel. */
@@ -53,9 +54,11 @@ const view = (f: FeedRow) => ({
 
 /** Zoveel kleuren kun je kiezen voor een agenda (SOURCE_COLORS in public/agendagrid.js). */
 export const FEED_COLORS = 8;
-/** Een geldige kleur voor een agenda, null (automatisch) of undefined (ongeldig). */
-export const feedColor = (v: unknown): number | null | undefined =>
-  v === null ? null : Number.isInteger(v) && (v as number) >= 0 && (v as number) < FEED_COLORS ? (v as number) : undefined;
+/** Een geldige kleur voor een agenda: een vaste (0..FEED_COLORS-1), een eigen '#rrggbb' (Q-70, kleine letters), null (automatisch) of undefined (ongeldig). */
+export const feedColor = (v: unknown): number | string | null | undefined =>
+  v === null ? null
+    : Number.isInteger(v) && (v as number) >= 0 && (v as number) < FEED_COLORS ? (v as number)
+    : typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined;
 
 // ---------- versleuteling ----------
 
@@ -328,7 +331,7 @@ calendarApi.delete('/feeds/:id', async (c) => {
 });
 
 /**
- * Q-56: de kleur van een agenda zelf kiezen (`color`: 0..7), of terug naar automatisch (`color: null`).
+ * Q-56: de kleur van een agenda zelf kiezen (`color`: 0..7, of sinds Q-70 een eigen kleur '#rrggbb'), of terug naar automatisch (`color: null`).
  * Q-61: `info: true` maakt hem informatief (tonen, telt niet als bezet), `info: false` weer blokkerend. Eén of beide.
  */
 calendarApi.patch('/feeds/:id', async (c) => {

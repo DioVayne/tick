@@ -43,7 +43,7 @@ type FileRef = { id: string; task_id: string; name: string; mime: string; size: 
 export type Bundle = {
   app: 'tick'; kind: 'move'; version: 1; exported_at: string; source: string; account: { name: string };
   tasks: Row[]; places: Row[]; lists: string[]; review_skip: string[]; settings: Record<string, string>;
-  calendars: { name: string; url: string; color?: number | null; info?: boolean }[]; attachments: FileRef[]; background: boolean;
+  calendars: { name: string; url: string; color?: number | string | null; info?: boolean }[]; attachments: FileRef[]; background: boolean;
 };
 
 const isObj = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -121,7 +121,7 @@ export async function buildBundle(env: Env, userId: string, source: string): Pro
   const calendars: Bundle['calendars'] = [];
   if (calendarOn(env)) {
     const { results } = await db.prepare('SELECT id, name, url_enc, color, info FROM calendar_feeds WHERE user_id = ? AND key_id IS NULL ORDER BY created_at, id')
-      .bind(userId).all<{ id: string; name: string; url_enc: string; color: number | null; info: number | null }>();
+      .bind(userId).all<{ id: string; name: string; url_enc: string; color: number | string | null; info: number | null }>();
     for (const f of results) {
       try { calendars.push({ name: f.name, url: await openUrl(env, f.id, f.url_enc), color: f.color ?? null, info: !!f.info }); } catch { /* sleutel gewijzigd: kan niet mee */ }
     }
