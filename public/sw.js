@@ -2,7 +2,7 @@
 
 // App-shell voor offline gebruik. Network-first: online krijg je altijd de nieuwste versie (geen mix van oude en
 // nieuwe modules na een deploy), offline de laatst bewaarde. Verhoog de versie als de lijst hieronder verandert.
-const CACHE = 'tick-shell-v148';
+const CACHE = 'tick-shell-v149';
 const SHELL = [
   '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/style.css', '/sortable.min.js',
   '/markdown.js', '/lists.js', '/editor.js', '/sidebar.js', '/detail.js', '/listpicker.js', '/listmenu.js', '/dialog.js',
@@ -15,15 +15,31 @@ const NETWORK_TIMEOUT_MS = 4000;
 // De bestanden staan achter de inlog: een redirect naar /login mag nooit in de cache belanden.
 const cacheable = (res) => res.ok && !res.redirected && res.type === 'basic';
 
+// Een update is alles of niets: ontbreekt een bestand, of stuurt de server naar de inlog, dan mislukt de installatie.
+// De nieuwe versie wordt dan niet actief en de vorige blijft offline werken (met haar eigen cache). Pas na een geslaagde
+// installatie neemt de nieuwe het over en ruimt ze de oude shell-caches op; caches met een andere naam blijven staan.
+const PREFIX = 'tick-shell-';
+
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache) => Promise.all(SHELL.map((path) =>
-    fetch(path).then((res) => cacheable(res) && cache.put(path, res)).catch(() => {})))));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      await Promise.all(SHELL.map(async (path) => {
+        const res = await fetch(path, { cache: 'no-cache' });
+        if (!cacheable(res)) throw new Error(`${path}: ${res.status}${res.redirected ? ' (redirect)' : ''}`);
+        await cache.put(path, res);
+      }));
+    } catch (e) {
+      await caches.delete(CACHE); // geen halve cache achterlaten; de volgende poging begint schoon
+      throw e;
+    }
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+    for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
     await self.clients.claim();
   })());
 });
