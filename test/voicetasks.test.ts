@@ -232,6 +232,8 @@ describe('voicetasks: prompt-injectie en kapotte uitvoer', () => {
     expect(parseModelOutput({ response: { tasks: [] } })).toEqual({ tasks: [] });
     expect(parseModelOutput({ response: { tasks: 'x' } })).toBeNull();
     expect(parseModelOutput('niet json')).toBeNull();
+    expect(parseModelOutput({ choices: [{ message: { content: '{"tasks":[{"title":"b"}]}' } }] })).toEqual({ tasks: [{ title: 'b' }] });
+    expect(parseModelOutput({ choices: [] })).toBeNull();
     expect(cleanTasks([{ title: 'a', subtasks: 'geen lijst' }], [], { timeZone: 'UTC', reminderTime: '09:00' }, Date.now())[0].subtasks).toEqual([]);
   });
 });

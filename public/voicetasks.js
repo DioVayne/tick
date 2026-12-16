@@ -154,13 +154,15 @@ function preview(dialog, data, close) {
   const update = () => { add.disabled = !rows.some((r) => r.on.checked && r.title.value.trim()); };
   dialog.addEventListener('input', update);
   dialog.addEventListener('change', update);
-  dialog.replaceChildren(
+  // replaceChildren zou null als tekst "null" tonen: lege delen eruit.
+  dialog.replaceChildren(...[
     el('h2', { id: 'voice-title' }, rows.length ? t('voice.preview') : t('voice.none')),
     transcript ? el('p', { class: 'voice-transcript' }, el('span', {}, t('voice.heard')), ' ', el('q', {}, transcript)) : null,
     rows.length ? el('ul', { class: 'voice-list' }, rows.map((r) => r.li)) : null,
     typeof data?.left === 'number' && data.left <= 5 ? el('p', { class: 'voice-left' }, t('voice.left', { n: data.left })) : null,
     el('div', { class: 'dialog-buttons' }, el('button', { type: 'button', class: 'ghost', onclick: close }, t('dialog.cancel')), rows.length ? add : null),
-  );
+  ].filter((x) => x !== null));
   update();
-  /** @type {HTMLElement | null} */ (dialog.querySelector('.voice-title-input, button'))?.focus();
+  // De knop, niet het eerste tekstvak: anders springt op een telefoon meteen het toetsenbord open.
+  (rows.length ? add : /** @type {HTMLElement | null} */ (dialog.querySelector('button')))?.focus();
 }
