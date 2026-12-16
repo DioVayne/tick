@@ -40,6 +40,10 @@
   // Every minute: send reminders that are due.
   // Optional, for MAIL_PROVIDERS "cloudflare" (Cloudflare Email Service): needs Workers Paid and a sending domain in Email Service.
   // "send_email": [{ "name": "EMAIL", "remote": true }],
+  // Optional, for the test feature "voicetasks" (speak tasks; see "Test features" in ARCHITECTURE.md): Workers AI turns a
+  // recording into text (Whisper) and splits it into tasks with a small model. It uses your Workers AI allowance (the free
+  // plan has a daily amount; after that the app says so). Remove the // below and add "voicetasks" to TEST_FEATURES.
+  // "ai": { "binding": "AI" },
   "triggers": { "crons": ["* * * * *"] },
   "vars": {
     // Public key from `node scripts/gen-vapid.mjs`; the private key is the secret VAPID_PRIVATE_KEY.

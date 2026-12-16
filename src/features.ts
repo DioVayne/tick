@@ -12,7 +12,7 @@ import type { Env } from './index';
  * (Home Assistant-triggers, src/hatrigger.ts), "bottombar" (de balk onderin op de telefoon, public/bottombar.js) en
  * "condall" (voorwaarden combineren met "én", src/condall.ts; sinds 2026-12-10, Q-49).
  */
-export const TEST_FEATURES: readonly string[] = ['placecheck'];
+export const TEST_FEATURES: readonly string[] = ['placecheck', 'voicetasks'];
 export type TestFeature = string;
 
 /** De testfeatures die op deze Tick aanstaan (alleen bekende namen, zonder dubbele). */

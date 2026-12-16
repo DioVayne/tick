@@ -1,0 +1,21 @@
+/* Testfeature "voicetasks" (Q-82, public/voicetasks.js): de microfoonknop in de invoerkaart en het opnamevenster. */
+#add .voice-btn { flex: none; display: grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 50%; background: transparent; color: var(--link); }
+#add .voice-btn:hover { background: var(--hover); color: var(--text); }
+#add .voice-btn .ico { width: 20px; height: 20px; }
+.voice-dialog { width: min(480px, 94vw); max-height: 88vh; overflow: auto; }
+.dialog p.voice-live { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.voice-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--danger); animation: voice-pulse 1s ease-in-out infinite; }
+@keyframes voice-pulse { 50% { opacity: .3; transform: scale(.8); } }
+@media (prefers-reduced-motion: reduce) { .voice-dot { animation: none; } }
+.dialog p.voice-transcript { font-size: .8125rem; }
+.voice-transcript q { font-style: italic; }
+.voice-list, .voice-subs { list-style: none; margin: 0; padding: 0; }
+.voice-list { margin: 0 0 14px; }
+.voice-task { padding: 8px 0; border-top: 1px solid var(--line); }
+.voice-row, .voice-sub { display: flex; align-items: center; gap: 8px; }
+.voice-dialog input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.voice-dialog input[type="text"] { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.voice-row input[type="text"] { font-weight: 600; }
+.dialog p.voice-meta { margin: 4px 0 0 28px; font-size: .8125rem; }
+.voice-subs { margin: 6px 0 0 28px; display: grid; gap: 4px; }
+.dialog p.voice-left { font-size: .8125rem; }

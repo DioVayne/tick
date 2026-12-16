@@ -15,6 +15,7 @@ import { addSubtask, addTask, load, sharedOf, state } from './store.js';
 import { findDate } from './quickdate.js';
 import { todayDefault } from './today.js';
 import { haChoices, haNames, linkTriggers, pickTriggers, refreshHa } from './hatrigger.js';
+import CONFIG from './config.js';
 
 // De invoerkaart bovenaan de lijst. In rust de blauwe balk; na de eerste letter klapt eronder een tijdlijn open met per
 // eigenschap een zin ("Herinner me morgen 09:00", "Als ik aankom bij …", "In Inbox"). Een stap opent één kiezer (de
@@ -82,6 +83,8 @@ export function initComposer() {
     peekButton('share', 'users', t('add.share'), pickShare),
     peekButton('more', 'plus', t('add.more'), () => { more = true; done(); }));
   form.append(peekRow, el('div', { class: 'add-fold' }, el('div', {}, rail, moreButton)), fileInput);
+  // voicetasks: de microfoonknop (taken inspreken), alleen als deze Tick en deze persoon hem hebben.
+  if (CONFIG.voiceTasks) import('./voicetasks.js').then((m) => m.initVoice(form)).catch(() => {});
   // De Home Assistant-triggers ophalen, zodat hun stap er staat als je begint te typen.
   form.addEventListener('focusin', () => { leaveTask(); peek = true; sync(); refreshHa(draw); });
   // Weg uit de kaart (en geen kiezer open): de rij verdwijnt weer. Een kiezer staat buiten het formulier in body.

@@ -46,6 +46,7 @@ import { firstFree, futureBusy } from './clash';
 import { testFeatures } from './features';
 import { demoAllowed, demoApi, demoGate, demoPages, purgeDemos } from './demo';
 import { haTriggerApi } from './hatrigger';
+import { mayUseVoice, voiceAvailable, voiceApi } from './voicetasks'; // voicetasks
 import { condAllApi, markConditions, staleLocNotified } from './condall'; // voorwaarden combineren ("én")
 import { runLapse } from './lapse'; // Q-50: gemiste keer van een wachtende herhalende "én"-taak vervalt
 import { taskIcs } from '../public/ics.js';
@@ -117,6 +118,8 @@ export type Env = {
   DEMO?: string;
   /** Hoogstens zoveel demo's tegelijk (standaard 200). */
   DEMO_MAX?: string;
+  /** Workers AI-binding (`"ai": { "binding": "AI" }`), voor de testfeature voicetasks (src/voicetasks.ts); optioneel. */
+  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
 };
 
 export type TaskRow = {
@@ -186,7 +189,9 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 app.use('*', async (c, next) => {
   await next();
-  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+  for (const [k, v0] of Object.entries(SECURITY_HEADERS)) {
+    // voicetasks: de microfoon mag dan op de eigen site (ingesproken taken).
+    const v = k === 'Permissions-Policy' && voiceAvailable(c.env) ? v0.replace('microphone=()', 'microphone=(self)') : v0;
     // Een eigen CSP van de route (een bijlage: sandbox) komt erbij, en vervangt de strikte niet.
     const own = k === 'Content-Security-Policy' ? c.res.headers.get(k) : null;
     c.res.headers.set(k, own ? `${v}; ${own}` : v);
@@ -356,6 +361,7 @@ app.route('/api/calendar', calendarApi);
 app.route('/api/demo', demoApi);
 app.route('/api/hatrigger', haTriggerApi); // Home Assistant-triggers
 app.route('/api/condall', condAllApi); // voorwaarden combineren ("én")
+app.route('/api/voice', voiceApi); // voicetasks: ingesproken taken
 // De MCP-tools roepen deze app zelf aan (met dezelfde sleutel); pas bij een request, dus alle routes staan er dan.
 app.route('/mcp', mcpApi((req, env, ctx) => Promise.resolve(app.fetch(req, env, ctx))));
 
@@ -752,7 +758,8 @@ function normRemind(v: unknown, z: Zone): string | null {
 }
 
 // testFeatures ook voor de Android-app (Features.java), die /config.js niet leest.
-app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, testFeatures: testFeatures(c.env) }));
+app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, testFeatures: testFeatures(c.env),
+  voiceTasks: mayUseVoice(c.env, c.get('user')) })); // voicetasks
 
 /** PLAY_STORE_URL als het een https-link is, anders null (dan toont de app geen link). */
 const playStoreUrl = (env: Env): string | null => {
@@ -772,6 +779,7 @@ app.get('/config.js', async (c) => {
     attachments: !!c.env.FILES, maxUploadMb: maxUpload(c.env) / 1024 / 1024,
     maxAccountMb: c.env.FILES && maxAccount(c.env) !== null ? maxAccount(c.env)! / 1024 / 1024 : null,
     calendarFeeds: calendarOn(c.env), testFeatures: testFeatures(c.env),
+    voiceTasks: mayUseVoice(c.env, user), // voicetasks: de microfoonknop in de invoerkaart
     // Link naar Google Play in de plekdialoog buiten de Android-app; alleen een https-link, anders niets.
     playStoreUrl: playStoreUrl(c.env),
     openSignup: openSignup(c.env), emailVerified: !!user.email_verified_at, verifyBy: verifyBy(c.env, user),
