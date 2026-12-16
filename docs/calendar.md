@@ -17,7 +17,7 @@ With the [Android app](android.md) you don't need an address: the app can use th
 2. Tap **Use calendars on this phone** and allow *Calendar*.
 3. Tick the calendars Tick may use (up to 10 per phone). The app sends them right away; when you go back, *Settings › Calendars* refreshes on its own and shows them within a few seconds.
 
-From then on the app sends the title and times of the next 6 weeks about every 15 minutes, and when you open the app. They behave like any other linked calendar: colour, *Blocking* or *Informational*, the legend, *Calendar today* on a computer and clash notifications. In *Settings › Calendars* the calendars of a phone are grouped under one heading, **Phone (name of your phone) · updated …**, with the time the phone last sent them. Because the phone does the sending, a computer can lag behind when the phone is off or offline; the time tells you how fresh it is. Tick only reads: it never changes anything in your phone's calendar.
+From then on the app sends the title and times of the next 6 weeks about every 15 minutes, and right away when you change which calendars are ticked. They behave like any other linked calendar: colour, *Blocking* or *Informational*, the legend, *Calendar today* on a computer and clash notifications. In *Settings › Calendars* the calendars of a phone are grouped under one heading, **Phone (name of your phone) · updated …**, with the time Tick last checked them. When nothing changed, that time moves on once an hour. Because the phone does the sending, a computer can lag behind when the phone is off or offline; the time tells you how fresh it is. Tick only reads: it never changes anything in your phone's calendar.
 
 **Stop using one:** untick it on the phone, or tap **⋯ › Unlink** in *Settings › Calendars*; the tick on the phone then goes off by itself at the next refresh. Removing the phone in *Settings › Devices*, or linking the app to another account, also removes its calendars. When you [move your account](moving.md) to another Tick, phone calendars don't come along: link the app to the new Tick and tick them again.
 
@@ -69,7 +69,7 @@ Anyone who has the address can see your calendar, so treat it like a password. T
 
 ## What Tick fetches
 - Only the **title**, **start** and **end** of each appointment (and whether it lasts all day, and whether your calendar marks it as *Free*), for **today and the next 6 weeks**. Descriptions, locations and attendees are not read or kept.
-- Tick fetches each calendar about **once an hour**, and when you open the app if the last time was more than 15 minutes ago. Every fetch replaces the previous copy. If a fetch fails, the previous copy stays and the settings show the error.
+- Tick fetches each calendar about **once an hour**, and when you open the app if the last time was more than 15 minutes ago. Every fetch updates the copy: only appointments that changed are written. If a fetch fails, the previous copy stays and the settings show the error.
 - Appointments marked as *free* (in Outlook: *Show as: Free*) and cancelled appointments are skipped. Repeating appointments work, including exceptions; a repeat pattern Tick doesn't understand is skipped.
 - Unlinking a calendar, or deleting your account, removes everything Tick fetched at once. Calendar appointments are not part of the backup download.
 

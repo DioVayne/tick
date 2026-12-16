@@ -1,7 +1,7 @@
 // Gekoppelde agenda's: geheime iCal-adressen (Google, Outlook, iCloud) die Tick elk uur ophaalt, zodat de planner vrije
 // momenten kan voorstellen. De URL is een geheim: versleuteld in D1 (AES-GCM, sleutel afgeleid van SESSION_SECRET),
-// nooit in een antwoord of in de logs. Per afspraak alleen titel en tijden, voor 6 weken vooruit (de agenda-kiezer kan zo ver kijken), bij elke keer
-// ophalen vervangen. Uit met CALENDAR_FEEDS = "false" (dan bestaat niets hiervan).
+// nooit in een antwoord of in de logs. Per afspraak alleen titel en tijden, voor 6 weken vooruit (de agenda-kiezer kan zo ver kijken); bij elke keer
+// ophalen worden alleen de verschillen geschreven. Uit met CALENDAR_FEEDS = "false" (dan bestaat niets hiervan).
 import { Hono } from 'hono';
 import type { AppEnv, Env } from './index';
 import { HttpError } from './errors';
@@ -179,32 +179,77 @@ export async function refreshFeed(env: Env, feed: FeedRow, timeZone: string, now
   }
 }
 
+/** Een ongewijzigde agenda werkt zijn tijden ("opgehaald", "gelukt") hooguit zo vaak bij, om D1-schrijfacties te sparen. */
+export const UNCHANGED_TOUCH_MS = 60 * 60_000;
+
+type StoredEvent = { rid: number; title: string; start_at: string; end_at: string; all_day: number; free: number };
+const eventKey = (title: string, start: string, end: string, allDay: number, free: number) => JSON.stringify([title, start, end, allDay, free]);
+
 /**
- * Vervangt de afspraken van een feed (één batch: wissen, invoegen, status) en meldt nieuwe botsingen met taken. Voor
- * iCal (refreshFeed) en voor de agenda's die de Android-app stuurt (PUT /phone, Q-64).
+ * Wat er aan de opgeslagen afspraken van een feed moet veranderen (volgorde maakt niet uit, dubbele tellen apart):
+ * de rowids die weg moeten en de nieuwe rijen [titel, begin, einde, hele dag, vrij].
+ */
+export function eventDiff(stored: StoredEvent[], events: CalEvent[]) {
+  const left = new Map<string, number[]>();
+  for (const r of stored) {
+    const k = eventKey(r.title, r.start_at, r.end_at, r.all_day ? 1 : 0, r.free ? 1 : 0);
+    left.set(k, [...(left.get(k) ?? []), r.rid]);
+  }
+  const add: [string, string, string, number, number][] = [];
+  for (const e of events) {
+    const row: [string, string, string, number, number] = [e.title, new Date(e.start).toISOString(), new Date(e.end).toISOString(), e.allDay ? 1 : 0, e.free ? 1 : 0];
+    const ids = left.get(eventKey(...row));
+    if (ids?.length) ids.pop();
+    else add.push(row);
+  }
+  const remove = [...left.values()].flat();
+  return { remove, add };
+}
+
+/**
+ * Werkt de afspraken van een feed bij en meldt nieuwe botsingen met taken. Voor iCal (refreshFeed) en voor de agenda's
+ * die de Android-app stuurt (PUT /phone, Q-64). Alleen de verschillen worden geschreven; is er niets veranderd, dan
+ * schrijft Tick geen afspraken en de tijden van de feed hooguit eens per UNCHANGED_TOUCH_MS (de gratis D1-limiet is
+ * 100.000 geschreven rijen per dag). Een iCal-feed krijgt wel altijd zijn `fetched_at`: daarop wacht het volgende ophalen.
  */
 async function storeEvents(env: Env, feed: FeedRow, events: CalEvent[], timeZone: string, now: number): Promise<FeedRow> {
   const at = new Date(now).toISOString();
-  {
-    const rows = JSON.stringify(events.map((e) => [e.title, new Date(e.start).toISOString(), new Date(e.end).toISOString(), e.allDay ? 1 : 0, e.free ? 1 : 0]));
-    // Voor de melding bij een nieuwe afspraak op het moment van een taak: wat er eerst stond (alle agenda's van deze persoon).
-    const before = feed.ok_at ? await futureBusy(env.DB, feed.user_id, now) : [];
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM calendar_events WHERE feed_id = ?').bind(feed.id),
-      // Alleen als de feed er nog is (tegelijk ontkoppeld: niets achterlaten).
-      env.DB.prepare(`INSERT INTO calendar_events (feed_id, user_id, title, start_at, end_at, all_day, free)
-        SELECT ?1, ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]')
-        FROM json_each(?3) WHERE EXISTS (SELECT 1 FROM calendar_feeds WHERE id = ?1)`).bind(feed.id, feed.user_id, rows),
-      env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, ok_at = ?, status = 'ok', error = NULL, events = ? WHERE id = ?").bind(at, at, events.length, feed.id),
-    ]);
-    // Een mislukte melding laat de nieuwe afspraken staan. Afspraken die niet als bezet tellen, botsen nergens mee.
-    // Q-61: een informatieve agenda botst nergens mee.
-    const marked = feed.ok_at && !feed.info ? await freeTitles(env.DB, feed.user_id) : new Set<string>();
-    const busy = feed.info ? [] : events.filter((e) => !e.free && !marked.has(e.title)).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: !!e.allDay }));
-    await notifyClashes(env, feed.user_id, feed.ok_at ?? null, before, busy, timeZone, now)
-      .catch((e) => console.warn(`agenda ${feed.id}: botsing melden mislukt`, (e as Error).message));
+  const { results: stored } = await env.DB.prepare('SELECT rowid AS rid, title, start_at, end_at, all_day, free FROM calendar_events WHERE feed_id = ?')
+    .bind(feed.id).all<StoredEvent>();
+  const { remove, add } = eventDiff(stored, events);
+  if (!remove.length && !add.length) {
+    const healthy = feed.status === 'ok' && !feed.error && feed.events === events.length && !!feed.ok_at;
+    if (healthy && Date.parse(feed.ok_at!) > now - UNCHANGED_TOUCH_MS) {
+      if (feed.key_id) return feed;
+      await env.DB.prepare('UPDATE calendar_feeds SET fetched_at = ? WHERE id = ?').bind(at, feed.id).run();
+      return { ...feed, fetched_at: at };
+    }
+    await env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, ok_at = ?, status = 'ok', error = NULL, events = ? WHERE id = ?")
+      .bind(at, at, events.length, feed.id).run();
+    // Niets nieuws in de agenda, dus ook geen nieuwe botsingen.
     return { ...feed, fetched_at: at, ok_at: at, status: 'ok', error: null, events: events.length };
   }
+  // Voor de melding bij een nieuwe afspraak op het moment van een taak: wat er eerst stond (alle agenda's van deze persoon).
+  const before = feed.ok_at ? await futureBusy(env.DB, feed.user_id, now) : [];
+  // Lopen twee keer bijwerken tegelijk (zelfde verschil berekend), dan voegt de tweede niets dubbel toe: na zijn wissen
+  // klopt het aantal rijen niet meer met wat hij verwachtte, en de volgende keer rekent Tick het verschil opnieuw uit.
+  const expected = stored.length - remove.length;
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM calendar_events WHERE feed_id = ? AND rowid IN (SELECT value FROM json_each(?))').bind(feed.id, JSON.stringify(remove)),
+    // Alleen als de feed er nog is (tegelijk ontkoppeld: niets achterlaten).
+    env.DB.prepare(`INSERT INTO calendar_events (feed_id, user_id, title, start_at, end_at, all_day, free)
+      SELECT ?1, ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]')
+      FROM json_each(?3) WHERE EXISTS (SELECT 1 FROM calendar_feeds WHERE id = ?1)
+        AND (SELECT COUNT(*) FROM calendar_events WHERE feed_id = ?1) = ?4`).bind(feed.id, feed.user_id, JSON.stringify(add), expected),
+    env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, ok_at = ?, status = 'ok', error = NULL, events = ? WHERE id = ?").bind(at, at, events.length, feed.id),
+  ]);
+  // Een mislukte melding laat de nieuwe afspraken staan. Afspraken die niet als bezet tellen, botsen nergens mee.
+  // Q-61: een informatieve agenda botst nergens mee.
+  const marked = feed.ok_at && !feed.info ? await freeTitles(env.DB, feed.user_id) : new Set<string>();
+  const busy = feed.info ? [] : events.filter((e) => !e.free && !marked.has(e.title)).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: !!e.allDay }));
+  await notifyClashes(env, feed.user_id, feed.ok_at ?? null, before, busy, timeZone, now)
+    .catch((e) => console.warn(`agenda ${feed.id}: botsing melden mislukt`, (e as Error).message));
+  return { ...feed, fetched_at: at, ok_at: at, status: 'ok', error: null, events: events.length };
 }
 
 const feedsOf = async (db: D1Database, userId: string) =>

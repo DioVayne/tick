@@ -69,7 +69,7 @@ final class PhoneCal {
         synchronized (LOCK) {
             Set<String> selected = PhoneCalPlan.split(Prefs.phoneCals(c));
             boolean dirty = Prefs.phoneCalsDirty(c);
-            if (!PhoneCalPlan.due(selected, dirty) || Prefs.token(c).isEmpty()) return;
+            if (!PhoneCalPlan.due(selected, dirty, Prefs.phoneCalsSent(c), System.currentTimeMillis()) || Prefs.token(c).isEmpty()) return;
             if (!permitted(c)) {
                 Prefs.setPhoneCalsError(c, c.getString(R.string.phonecal_error_permission));
                 return;

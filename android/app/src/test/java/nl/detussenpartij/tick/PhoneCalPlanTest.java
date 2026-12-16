@@ -73,9 +73,20 @@ public class PhoneCalPlanTest {
 
     @Test
     public void alleenSturenAlsErIetsIs() {
-        assertFalse(PhoneCalPlan.due(set(), false));
-        assertTrue(PhoneCalPlan.due(set(), true)); // alles uitgevinkt: de server moet het horen
-        assertTrue(PhoneCalPlan.due(set("1"), false));
+        long now = 1_800_000_000_000L;
+        assertFalse(PhoneCalPlan.due(set(), false, 0, now));
+        assertTrue(PhoneCalPlan.due(set(), true, now, now)); // alles uitgevinkt: de server moet het horen
+        assertTrue(PhoneCalPlan.due(set("1"), false, 0, now)); // nog nooit gestuurd
+    }
+
+    @Test
+    public void hooguitEensPerKwartierZonderNieuweVinkjes() {
+        long now = 1_800_000_000_000L;
+        long min = 60_000L;
+        assertFalse(PhoneCalPlan.due(set("1"), false, now - 5 * min, now)); // net gestuurd (openen, afvinken, widget)
+        assertTrue(PhoneCalPlan.due(set("1"), true, now - 5 * min, now)); // vinkje veranderd: meteen
+        assertTrue(PhoneCalPlan.due(set("1"), false, now - 14 * min, now)); // de periodieke job, iets vroeg
+        assertTrue(PhoneCalPlan.due(set("1"), false, now + 10 * min, now)); // klok teruggezet
     }
 
     @Test

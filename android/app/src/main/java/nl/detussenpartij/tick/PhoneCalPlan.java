@@ -109,9 +109,21 @@ final class PhoneCalPlan {
         return out;
     }
 
-    /** Is er iets te sturen? Niets aangevinkt en niets veranderd: dan niet. */
-    static boolean due(Set<String> selected, boolean dirty) {
-        return dirty || !selected.isEmpty();
+    /**
+     * Zo lang na de laatste geslaagde keer stuurt de app de agenda niet opnieuw. Iets korter dan de periodieke job
+     * (15 min), zodat die elke ronde wel stuurt; openen, afvinken, de widget en de wachtrij verversen vaker en
+     * stuurden eerst elke keer mee (veel D1-verkeer voor niets).
+     */
+    static final long MIN_GAP_MS = 14 * 60 * 1000L;
+
+    /**
+     * Is er iets te sturen? Vinkjes veranderd: altijd (ook alles uitgevinkt: de server moet het horen). Anders alleen
+     * met iets aangevinkt en als de laatste geslaagde keer minstens MIN_GAP_MS geleden is (of de klok terugsprong).
+     */
+    static boolean due(Set<String> selected, boolean dirty, long sentAt, long now) {
+        if (dirty) return true;
+        if (selected.isEmpty()) return false;
+        return sentAt <= 0 || now < sentAt || now - sentAt >= MIN_GAP_MS;
     }
 
     /** De selectie als tekst voor de voorkeuren ("3,7"), en terug. */
