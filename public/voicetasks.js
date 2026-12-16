@@ -50,8 +50,13 @@ async function start() {
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch {
-    toast(t('voice.no_mic'));
+  } catch (e) {
+    // Android weigert de vraag om de microfoon als een andere app over het scherm tekent (chatballon, launcher als
+    // Zone Launcher, blauwlichtfilter); de browser geeft dan dezelfde fout als "geweigerd". Daarom op Android die tip,
+    // langer in beeld en met Opnieuw.
+    const android = /Android/i.test(navigator.userAgent) && /** @type {Error} */ (e)?.name === 'NotAllowedError';
+    if (android) toast(t('voice.no_mic_android'), undefined, { label: t('voice.retry_mic'), run: () => { start(); }, ms: 15_000 });
+    else toast(t('voice.no_mic'));
     return;
   }
   const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => MediaRecorder.isTypeSupported?.(m)) ?? '';
