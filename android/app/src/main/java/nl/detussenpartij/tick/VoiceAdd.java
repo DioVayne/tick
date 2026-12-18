@@ -175,6 +175,17 @@ final class VoiceAdd {
         done.setBackgroundResource(R.drawable.voice_done_bg);
         done.setTextColor(0xFFFFFFFF);
         done.setPadding(dp(20), 0, dp(20), 0);
+        // Pilvorm, iets lager dan een gewone dialoogknop en niet tegen de rand (Dio, 2026-12-18).
+        done.setMinHeight(0);
+        done.setMinimumHeight(0);
+        if (done.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) done.getLayoutParams();
+            lp.height = dp(36);
+            lp.gravity = Gravity.CENTER_VERTICAL;
+            lp.setMarginStart(dp(8));
+            lp.setMarginEnd(dp(8));
+            done.setLayoutParams(lp);
+        }
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(a.getColor(R.color.overdue));
         Runnable tick = new Runnable() {
             @Override
