@@ -105,3 +105,23 @@ export const showLocationBar = ({ problems, inApp, hasLocationTasks, dismissed, 
   if (!problems.length || !(inApp || hasLocationTasks)) return false;
   return !(dismissed && dismissed.key === problemKey(problems) && now - dismissed.at < LOC_BAR_SNOOZE_MS);
 };
+
+/** Q-88: de Play Store-pagina van de Play-app; zonder Play Store opent Chrome de webpagina. */
+export const playIntent = (pkg = PLAY_PACKAGE) =>
+  `intent://details?id=${pkg}#Intent;scheme=market;package=com.android.vending;`
+  + `S.browser_fallback_url=${encodeURIComponent(`https://play.google.com/store/apps/details?id=${pkg}`)};end`;
+
+/**
+ * Q-88: hoe Instellingen › Tick bijwerken de Android-app bijwerkt.
+ * 'none': niet in de app; 'play': de Play-app (Play toont zelf Bijwerken); 'github': de officiële app, vergelijken met
+ * de nieuwste GitHub-release; 'old': een oudere officiële app zonder versienummer (uitleg en link); 'own': een eigen build.
+ * Zonder bekend package geldt een Tick met PLAY_STORE_URL als Play, anders als de officiële app.
+ * @param {{ inApp: boolean, appVersion: number, pkg: string | null, playStoreUrl?: string | null }} s pkg: knownAppPackage()
+ * @returns {'none' | 'play' | 'github' | 'old' | 'own'}
+ */
+export const appUpdatePlan = ({ inApp, appVersion, pkg, playStoreUrl }) => {
+  if (!inApp) return 'none';
+  if (pkg === PLAY_PACKAGE || (!pkg && playStoreUrl)) return 'play';
+  if (pkg && pkg !== OFFICIAL_PACKAGE) return 'own'; // ANDROID_PACKAGE van een eigen build
+  return appVersion > 0 ? 'github' : 'old';
+};

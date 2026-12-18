@@ -8,7 +8,7 @@
 
 /** Nieuwste eerst; hooguit MAX_ITEMS zinnen per versie (test/whatsnew.test.ts controleert dat). @type {{ date: string, items: NewsItem[] }[]} */
 export const NEWS = [
-  { date: '2026-12-21', items: ['news.20261221.gear', 'news.20261221.theme'] },
+  { date: '2026-12-21', items: ['news.20261221.gear', 'news.20261221.theme', 'news.20261221.update'] },
   { date: '2026-12-20', items: ['news.20261220.search', 'news.20261220.first_task', 'news.20261220.tidy_up', 'news.20261220.login'] },
   { date: '2026-12-19', items: [{ key: 'news.20261219.android_colors', when: (c) => !!c.calendarFeeds }] },
   { date: '2026-12-18', items: [{ key: 'news.20261218.grid_colors', when: (c) => !!c.calendarFeeds }, { key: 'news.20261218.cal_return', when: (c) => !!c.calendarFeeds }, 'news.20261218.manager_grid', { key: 'news.20261218.cal_compact', when: (c) => !!c.calendarFeeds }] },

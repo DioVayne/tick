@@ -5,7 +5,7 @@ The Android app adds what a web app cannot do: [place reminders](places.md), a h
 ## Getting it
 On your phone, [download Tick.apk](https://github.com/DioVayne/tick/releases/latest/download/Tick.apk) and open it (Android asks to allow installing from your browser). On first start, type the address of your Tick and log in. Building the app yourself is in [SETUP.md, step 10](../SETUP.md#10-optional-android-app).
 
-The app checks GitHub once a day for a new version and notifies you; **Search for updates** in *Tick on this phone* checks right away.
+The app checks GitHub once a day for a new version and notifies you; **Search for updates** in *Tick on this phone* checks right away, and so does **Check for updates** in Tick's own [Settings › Update Tick](settings.md#update-tick).
 
 There is also a Google Play version (package `nl.ticktodo.app`, in testing). It starts on app.ticktodo.nl, the hosted Tick; to use your own Tick in it, open **Phone settings → Change address**. Moving your tasks along is in [Moving to another Tick](moving.md). Play keeps it up to date, so it has no GitHub update check. It also leaves out [On time on the road](#on-time-on-the-road), and **Turn off battery restriction** opens the app's settings (choose *Battery*, then *Unrestricted*) instead of asking directly; right after linking it explains this once, with the steps for your phone. The two versions are separate apps and can be installed side by side; use one of them.
 

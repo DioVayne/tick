@@ -36,6 +36,7 @@ import { newsBlock } from './whatsnew.js';
 import { importRows } from './importview.js';
 import { returnRefresher } from './calreturn.js';
 import { aiFeatures, paintAiSettings } from './aifeatures.js'; // voicetasks, makesmaller, aiduration
+import { paintUpdate, versionText } from './update.js';
 
 const RECENT_MS = 7 * 86_400_000;
 const MIN_PASSWORD = 8;
@@ -1578,7 +1579,8 @@ function build() {
       CONFIG.isAdmin ? block('users', t('set.accounts'), 'accounts') : null,
       block('data', t('set.data'), 'data'),
       block('bolt', t('hatrigger.settings'), 'hatrigger'),
-      advancedBlock()));
+      advancedBlock(),
+      block('download', t('upd.title'), 'update', versionText())));
   return root;
 }
 
@@ -1663,6 +1665,7 @@ export function openSettings({ push = true, section, view = 'main' } = {}) {
   paintHome(); // eerst met de laatst bekende waarden, uitgeschakeld
   if (section) reveal(section);
   paint('devices', note(t('set.loading')));
+  paintUpdate(S.parts.update, { btn, getReg }); // Q-88: Tick bijwerken; werkt ook offline
   const reg = getReg().then((r) => { S.reg = r; S.regChecked = true; if (S.open) paintPush(); });
   watchPushReturn();
   watchCalendarReturn();

@@ -16,7 +16,7 @@ How to use Tick, one page per topic. Installing Tick is in [SETUP.md](../SETUP.m
 | [Sharing](sharing.md) | Accounts for your household and a forgotten password, sharing a list, sharing a task or a copy, sharing on an open Tick, seeing how far others are |
 | [Android app](android.md) | Download, linking, the home-screen widget, quick add, on time on the road, updates |
 | [iPhone and iPad](iphone.md) | Putting Tick on the home screen, notifications, what an iPhone cannot do |
-| [Settings](settings.md) | What's new, display, language and time, devices, keys, backup and import, managing accounts |
+| [Settings](settings.md) | What's new, display, language and time, devices, keys, backup and import, managing accounts, updating Tick |
 | [Moving from another app](importing.md) | Bringing in your tasks from TickTick or Todoist: the preview, what comes along (repeats, notes, priority), undoing an import |
 | [Moving to another Tick](moving.md) | Taking your whole account to another Tick (to or from app.ticktodo.nl), what comes along, shared tasks |
 | [Terms of service](terms.md) | On an open Tick: the terms you agree to when you create an account, in English and Dutch |

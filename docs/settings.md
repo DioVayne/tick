@@ -61,3 +61,10 @@ How many accounts this Tick has and how many were active this week, with **All a
 - **Default language** of this Tick (administrator): for the fallback webhook and devices without a language.
 - **Demo without an account** (administrator, only when the Tick offers a demo): off, or how long a demo lasts, and how many are running. See [Trying Tick without an account](demo.md).
 - **Fallback webhook:** see [Integrations](integrations.md#fallback-webhook).
+
+## Update Tick
+Shows which version you have: *Tick of* the date of the newest version in [What's new](#whats-new), and in the Android app also its build number. **Check for updates** looks for a newer Tick right away. Is there one, then **Reload now** starts it; otherwise you see *You have the latest version*. Offline it asks you to try again once you're connected.
+
+In the Android app the same button also checks the app:
+- **Google Play version:** **View in Google Play** opens the app in the Play Store; when there is an update, Play shows an **Update** button.
+- **GitHub version:** Tick compares your app with the newest release on GitHub. Is there a newer one, then **Download** gets it; install it over the old app and your tasks stay. Older apps (before 1.15.16) don't report their version: they get a link to the newest app instead. The app's own **Search for updates** (in *Tick on this phone*) still works too; see [Android](android.md).

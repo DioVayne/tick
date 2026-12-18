@@ -50,6 +50,7 @@ import { mayUseVoice, voiceAvailable, voiceApi } from './voicetasks'; // voiceta
 import { makeSmallerApi, mayMakeSmaller } from './makesmaller'; // makesmaller
 import { cleanDuration, estimateTask, mayEstimate } from './aiduration'; // aiduration
 import { aiManagerApi, mayAiManager } from './aimanager'; // aimanager
+import { appUpdateApi } from './appupdate'; // Q-88
 import { aiUsage, pruneAiUsage } from './ai'; // voicetasks, makesmaller, aiduration: het AI-dagbudget
 import { condAllApi, markConditions, staleLocNotified } from './condall'; // voorwaarden combineren ("én")
 import { runLapse } from './lapse'; // Q-50: gemiste keer van een wachtende herhalende "én"-taak vervalt
@@ -372,6 +373,7 @@ app.route('/api/condall', condAllApi); // voorwaarden combineren ("én")
 app.route('/api/voice', voiceApi); // voicetasks: ingesproken taken
 app.route('/api/makesmaller', makeSmallerApi); // makesmaller: Maak kleiner
 app.route('/api/aimanager', aiManagerApi); // aimanager: Tickmanager met AI-hulp
+app.route('/api/app', appUpdateApi); // Q-88: nieuwste Android-app (Instellingen › Tick bijwerken)
 // De MCP-tools roepen deze app zelf aan (met dezelfde sleutel); pas bij een request, dus alle routes staan er dan.
 app.route('/mcp', mcpApi((req, env, ctx) => Promise.resolve(app.fetch(req, env, ctx))));
 
