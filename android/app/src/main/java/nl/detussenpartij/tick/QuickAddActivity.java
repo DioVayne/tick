@@ -146,6 +146,9 @@ public class QuickAddActivity extends Activity {
     /** De afspraken uit gekoppelde agenda's (Q-55), of null zonder agenda (dan het rooster zonder afspraken, Q-59). */
     private AgendaGrid.Data agenda;
     private static final int REQ_LOCATION = 1;
+    /** Testfeature voicetasks: taken inspreken (VoiceAdd), en de microfoonknop (alleen als het aan staat). */
+    private VoiceAdd voice;
+    private View voiceButton;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -232,6 +235,7 @@ public class QuickAddActivity extends Activity {
             @Override public void afterTextChanged(Editable s) { refreshSend(); }
         });
         send.setOnClickListener(v -> submit());
+        setUpVoice(); // voicetasks
 
         placeEnter.setOnClickListener(v -> { placeOnExit = false; refreshPlace(); });
         placeExit.setOnClickListener(v -> { placeOnExit = true; refreshPlace(); });
@@ -409,6 +413,7 @@ public class QuickAddActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (voice != null) voice.pause(); // voicetasks
         if (finished || !draftsOn) return;
         try {
             QuickAddPlan.Draft d = currentDraft();
@@ -703,6 +708,10 @@ public class QuickAddActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == VoiceAdd.REQ_MIC) { // voicetasks
+            voice.onPermission(results);
+            return;
+        }
         if (code != REQ_LOCATION) return;
         boolean granted = false;
         for (int r : results) granted |= r == PackageManager.PERMISSION_GRANTED;
@@ -772,6 +781,57 @@ public class QuickAddActivity extends Activity {
                         .show();
             });
         }).start();
+    }
+
+    /**
+     * voicetasks (Q-83): de microfoonknop, alleen als de Tick inspreken aan heeft (GET /api/config) en niet in de
+     * Play-build. Eerst wat de vorige keer bekend was, daarna vers van de server.
+     */
+    private void setUpVoice() {
+        voiceButton = findViewById(R.id.voice);
+        voice = new VoiceAdd(this, new VoiceAdd.Host() {
+            @Override
+            public void status(String text, boolean error) {
+                showStatus(text, error ? R.color.overdue : R.color.widget_muted);
+            }
+
+            @Override
+            public String fallbackList() {
+                return list;
+            }
+
+            @Override
+            public void added(int n) {
+                String text = getString(R.string.voice_added, n);
+                if (Prefs.quickKeepOpen(QuickAddActivity.this)) {
+                    showStatus(text, R.color.widget_muted);
+                } else {
+                    // Het concept (wat je eventueel typte) blijft bewaard: dat is iets anders dan wat je insprak.
+                    Toast.makeText(QuickAddActivity.this, text, Toast.LENGTH_SHORT).show();
+                    finishAndRemoveTask();
+                }
+            }
+
+            @Override
+            public void voiceOff() {
+                voiceButton.setVisibility(View.GONE);
+            }
+        });
+        voiceButton.setOnClickListener(v -> voice.start());
+        voiceButton.setVisibility(VoiceAdd.available(this) ? View.VISIBLE : View.GONE);
+        if (BuildConfig.PLAY_STORE) return;
+        new Thread(() -> {
+            Features.refresh(this);
+            runOnUiThread(() -> {
+                if (!isFinishing()) voiceButton.setVisibility(VoiceAdd.available(this) ? View.VISIBLE : View.GONE);
+            });
+        }).start();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (voice != null) voice.release(); // voicetasks: een lopende opname weggooien
+        super.onDestroy();
     }
 
     private void refreshSend() {

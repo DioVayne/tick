@@ -99,6 +99,46 @@ public class OutboxTest {
         assertEquals("b", Outbox.next(ops, T + 5, false, skip).optString("id"));
     }
 
+    private static JSONObject sub(String id, String parent, long at) throws Exception {
+        JSONObject body = new JSONObject().put("id", id).put("title", "Sub " + id).put("parent_id", parent);
+        return Outbox.op(Outbox.CREATE, id, body.toString(), at, at, "Sub " + id, null);
+    }
+
+    @Test
+    public void subtaakWachtOpZijnHoofdtaak() throws Exception {
+        JSONArray ops = new JSONArray();
+        JSONObject p = create("p", T);
+        Outbox.add(ops, p);
+        Outbox.add(ops, sub("s", "p", T));
+        Outbox.add(ops, done("b", T + 1));
+        assertEquals("p", Outbox.parentOf(ops.optJSONObject(1)));
+        assertNull(Outbox.parentOf(p));
+        // De hoofdtaak mislukte net: zijn subtaak wacht, een andere taak niet.
+        Set<String> skip = new HashSet<>();
+        skip.add("p");
+        assertEquals("b", Outbox.next(ops, T + 5, false, skip).optString("id"));
+        // Hoofdtaak moet nog wachten (serverfout): subtaak ook, en de volgende keer is die van de hoofdtaak.
+        Outbox.settle(ops, p.optString("k"), Outbox.Outcome.RETRY, T);
+        Outbox.settle(ops, ops.optJSONObject(2).optString("k"), Outbox.Outcome.SENT, T);
+        assertNull(Outbox.next(ops, T + 10, false, NONE));
+        assertEquals(T + Outbox.BACKOFF_MS, Outbox.nextDue(ops));
+        // Hoofdtaak aangekomen: dan de subtaak.
+        Outbox.settle(ops, p.optString("k"), Outbox.Outcome.SENT, T + Outbox.BACKOFF_MS);
+        assertEquals("s", Outbox.next(ops, T + Outbox.BACKOFF_MS, false, NONE).optString("id"));
+    }
+
+    @Test
+    public void afgewezenHoofdtaakNeemtZijnSubtakenMee() throws Exception {
+        JSONArray ops = new JSONArray();
+        JSONObject p = create("p", T);
+        Outbox.add(ops, p);
+        Outbox.add(ops, sub("s1", "p", T));
+        Outbox.add(ops, done("b", T + 1));
+        Outbox.add(ops, sub("s2", "p", T));
+        assertEquals(3, Outbox.settle(ops, p.optString("k"), Outbox.Outcome.DROPPED, T + 2).size());
+        assertEquals("done:b", kinds(ops));
+    }
+
     @Test
     public void wachttijdSlaatDieTaakOverBehalveMetForce() {
         JSONArray ops = new JSONArray();

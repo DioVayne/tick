@@ -82,6 +82,17 @@ describe('voicetasks: aan en uit', () => {
     expect((await post(e, { auth: `Bearer ${TOKEN}`, text: 'melk kopen' })).status).toBe(200);
     expect((await post(e, { auth: INBOX, text: 'melk kopen' })).status).toBe(403);
   });
+
+  it('Android (Q-83): /api/config met de app-sleutel zegt voiceTasks, en een m4a-opname (audio/mp4) gaat door', async () => {
+    const e = ON(fakeAi([reply([{ title: 'Melk kopen' }])], 'melk kopen'));
+    const ctx = createExecutionContext();
+    const cfg = await worker.fetch(new Request(BASE + '/api/config', { headers: { authorization: `Bearer ${TOKEN}`, 'cf-connecting-ip': randomIp() } }), e, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(await cfg.json()).toMatchObject({ voiceTasks: true });
+    const res = await post(e, { auth: `Bearer ${TOKEN}`, audio: new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]), type: 'audio/mp4' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ transcript: 'melk kopen', tasks: [{ title: 'Melk kopen' }] });
+  });
 });
 
 describe('voicetasks: van tekst naar voorbeeldlijst', () => {

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testfeature voicetasks (Q-83): taken inspreken in de snelle-taak-popup (VoiceAdd). Zelfde woorden als de web-app. -->
+<resources>
+    <string name="voice_button">Speak tasks</string>
+    <string name="voice_recording">Listening…</string>
+    <string name="voice_hint">Say one or more tasks, in Dutch or English. Tap Stop when you are done (at most one minute).</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_working">Making tasks…</string>
+    <string name="voice_working_text">One moment, Tick is listening back to your recording.</string>
+    <string name="voice_preview">Add these tasks?</string>
+    <string name="voice_none">No tasks found</string>
+    <string name="voice_heard">Heard: “%s”</string>
+    <string name="voice_keep">Add this one</string>
+    <string name="voice_title">Task</string>
+    <string name="voice_subtask">Subtask</string>
+    <string name="voice_in_list">in %s</string>
+    <string name="voice_add">Add</string>
+    <string name="voice_added">%d added</string>
+    <string name="voice_left">You can record %d more times today.</string>
+    <string name="voice_offline">Speaking tasks needs a connection.</string>
+    <string name="voice_no_mic">Tick may not use the microphone. Allow it in your phone\'s settings (Apps → Tick → Permissions) and try again.</string>
+    <string name="voice_record_failed">Recording did not start. Does another app use the microphone? Close it and try again.</string>
+    <string name="voice_off">Speaking tasks is not on for your Tick.</string>
+    <string name="voice_err_limit">You have used all %d voice recordings for today. Tomorrow you can record again.</string>
+    <string name="voice_err_quota">Speech recognition has reached its limit for today. Please try again tomorrow, or type your task.</string>
+    <string name="voice_err_failed">Your recording could not be turned into tasks. Please try again, or type your task.</string>
+    <string name="voice_err_too_big">That recording is too long. Keep it under a minute.</string>
+    <string name="voice_err_empty">Nothing was heard in the recording. Try again a bit closer to the microphone.</string>
+    <string name="voice_err_format">This kind of recording is not supported.</string>
+</resources>

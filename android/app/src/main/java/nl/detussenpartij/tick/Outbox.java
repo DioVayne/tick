@@ -97,14 +97,22 @@ final class Outbox {
      * Het volgende item om te versturen, of null. Per taak in volgorde: zolang een eerder item van dezelfde taak nog
      * staat (of in `skip` zit, omdat het net mislukte), komt een later item van die taak niet aan de beurt. Een item
      * dat nog moet wachten (next) slaat de wachtrij over, tenzij force (de gebruiker deed net iets of vroeg erom).
+     * Een subtaak (create met parent_id, uit ingesproken taken) wacht ook op zijn hoofdtaak als die nog in de wachtrij
+     * staat: de server kent de hoofdtaak anders nog niet.
      */
     static JSONObject next(JSONArray ops, long now, boolean force, Set<String> skip) {
         Set<String> blocked = new HashSet<>(skip);
+        Set<String> earlier = new HashSet<>();
         for (int i = 0; i < ops.length(); i++) {
             JSONObject o = ops.optJSONObject(i);
             if (o == null) continue;
             String id = o.optString("id");
-            if (blocked.contains(id)) continue;
+            String parent = parentOf(o);
+            earlier.add(id);
+            if (blocked.contains(id) || (parent != null && earlier.contains(parent))) {
+                blocked.add(id);
+                continue;
+            }
             if (!force && o.optLong("next") > now) {
                 blocked.add(id);
                 continue;
@@ -175,7 +183,8 @@ final class Outbox {
                 String id = op.optString("id");
                 for (int i = ops.length() - 1; i >= at; i--) {
                     JSONObject x = ops.optJSONObject(i);
-                    if (x != null && id.equals(x.optString("id"))) {
+                    // Ook de subtaken van een hoofdtaak die niet aangemaakt kon worden: die zouden toch afgewezen worden.
+                    if (x != null && (id.equals(x.optString("id")) || id.equals(parentOf(x)))) {
                         ops.remove(i);
                         removed.add(0, x);
                     }
@@ -218,7 +227,10 @@ final class Outbox {
         long best = -1;
         for (int i = 0; i < ops.length(); i++) {
             JSONObject o = ops.optJSONObject(i);
-            if (o == null || !seen.add(o.optString("id"))) continue;
+            if (o == null) continue;
+            String parent = parentOf(o);
+            // Een subtaak achter zijn hoofdtaak telt niet: die gaat pas als de hoofdtaak weg is.
+            if (!seen.add(o.optString("id")) || (parent != null && seen.contains(parent))) continue;
             long n = o.optLong("next");
             if (best < 0 || n < best) best = n;
         }
@@ -281,6 +293,17 @@ final class Outbox {
             if (t != null && !id.equals(t.optString("id"))) arr.put(t);
         }
         return arr;
+    }
+
+    /** De hoofdtaak van een create voor een subtaak (body.parent_id), anders null. */
+    static String parentOf(JSONObject op) {
+        if (!CREATE.equals(op.optString("op"))) return null;
+        try {
+            String p = new JSONObject(op.optString("body", "{}")).optString("parent_id", "");
+            return p.isEmpty() || "null".equals(p) ? null : p;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static JSONObject find(JSONArray ops, String key) {

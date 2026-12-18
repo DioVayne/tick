@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testfeature voicetasks (Q-83): taken inspreken in de snelle-taak-popup (VoiceAdd). Zelfde woorden als de web-app. -->
+<resources>
+    <string name="voice_button">Taken inspreken</string>
+    <string name="voice_recording">Ik luister…</string>
+    <string name="voice_hint">Zeg een of meer taken, in het Nederlands of Engels. Tik op Stop als je klaar bent (hooguit een minuut).</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_working">Taken maken…</string>
+    <string name="voice_working_text">Even geduld, Tick luistert je opname terug.</string>
+    <string name="voice_preview">Deze taken toevoegen?</string>
+    <string name="voice_none">Geen taken gevonden</string>
+    <string name="voice_heard">Gehoord: “%s”</string>
+    <string name="voice_keep">Deze toevoegen</string>
+    <string name="voice_title">Taak</string>
+    <string name="voice_subtask">Subtaak</string>
+    <string name="voice_in_list">in %s</string>
+    <string name="voice_add">Toevoegen</string>
+    <string name="voice_added">%d toegevoegd</string>
+    <string name="voice_left">Je kunt vandaag nog %d keer inspreken.</string>
+    <string name="voice_offline">Taken inspreken kan alleen met verbinding.</string>
+    <string name="voice_no_mic">Tick mag de microfoon niet gebruiken. Sta het toe in de instellingen van je telefoon (Apps → Tick → Rechten) en probeer het opnieuw.</string>
+    <string name="voice_record_failed">Opnemen lukte niet. Gebruikt een andere app de microfoon? Sluit die en probeer het opnieuw.</string>
+    <string name="voice_off">Taken inspreken staat niet aan op je Tick.</string>
+    <string name="voice_err_limit">Je hebt vandaag al je %d spraakopnames gebruikt. Morgen kun je weer inspreken.</string>
+    <string name="voice_err_quota">De spraakherkenning zit voor vandaag aan haar grens. Probeer het morgen nog eens, of typ je taak.</string>
+    <string name="voice_err_failed">Je opname kon niet in taken worden omgezet. Probeer het nog eens, of typ je taak.</string>
+    <string name="voice_err_too_big">Die opname is te lang. Houd het onder een minuut.</string>
+    <string name="voice_err_empty">Er was niets te horen in de opname. Probeer het nog eens wat dichter bij de microfoon.</string>
+    <string name="voice_err_format">Dit soort opname wordt niet ondersteund.</string>
+</resources>

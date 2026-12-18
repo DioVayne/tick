@@ -40,6 +40,23 @@ final class Api {
         return res.body;
     }
 
+    /**
+     * Stuurt bytes (bijvoorbeeld een opname) met dit content-type en geeft status en antwoord terug, ook bij een fout,
+     * zodat de app de foutsleutel van de server kan lezen. Een 401 vergeet de sleutel, net als call. Gooit een
+     * IOException alleen als er geen antwoord kwam (geen verbinding, time-out). Blokkeert: niet op de hoofdthread.
+     */
+    static Response upload(Context c, String path, String contentType, byte[] data, int connectMs, int readMs) throws IOException {
+        String token = Prefs.token(c);
+        if (token.isEmpty()) throw new IOException(c.getString(R.string.error_no_key));
+        Response res = send(Prefs.base(c), "POST", path, data, contentType, token, connectMs, readMs);
+        if (shouldForget(res.code, true) && token.equals(Prefs.token(c))) {
+            forgetAccount(c);
+            TaskWidgetProvider.updateAll(c);
+            Prefs.setSyncError(c, c.getString(R.string.error_no_key));
+        }
+        return res;
+    }
+
     /** Vergeet sleutel, gebruiker en hun gegevens (cache, wachtrijen, geofences). Blokkeert niet lang, maar niet op de hoofdthread als het kan. */
     static void forgetAccount(Context c) {
         Prefs.setToken(c, "");
@@ -94,7 +111,8 @@ final class Api {
         return new Redeemed(key, userId);
     }
 
-    private static final class Response {
+    /** Een antwoord met status, ook bij een fout (zie upload). */
+    static final class Response {
         final int code;
         final String body;
 
@@ -120,6 +138,11 @@ final class Api {
 
     /** Eén verzoek naar Tick; zonder token (null) gaat het zonder Authorization. */
     private static Response send(String base, String method, String path, String json, String token, int connectMs, int readMs) throws IOException {
+        byte[] data = json == null ? null : json.getBytes(StandardCharsets.UTF_8);
+        return send(base, method, path, data, "application/json", token, connectMs, readMs);
+    }
+
+    private static Response send(String base, String method, String path, byte[] data, String contentType, String token, int connectMs, int readMs) throws IOException {
         if (base == null || base.isEmpty()) throw new IOException("no Tick address");
         HttpURLConnection con = (HttpURLConnection) new URL(base + path).openConnection();
         try {
@@ -128,11 +151,12 @@ final class Api {
             con.setReadTimeout(readMs);
             if (token != null) con.setRequestProperty("Authorization", "Bearer " + token);
             con.setRequestProperty("Accept", "application/json");
-            if (json != null) {
+            if (data != null) {
                 con.setDoOutput(true);
-                con.setRequestProperty("Content-Type", "application/json");
+                con.setFixedLengthStreamingMode(data.length);
+                con.setRequestProperty("Content-Type", contentType);
                 try (OutputStream os = con.getOutputStream()) {
-                    os.write(json.getBytes(StandardCharsets.UTF_8));
+                    os.write(data);
                 }
             }
             int code = con.getResponseCode();
