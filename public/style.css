@@ -466,6 +466,17 @@ body.settings-open #btn-search, body.settings-open #search, body.calendar-open #
 #btn-gear[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--fill)); }
 @media (min-width: 1024px) { #btn-gear { display: none; } }
 html[data-drive] #btn-gear { display: none; }
+/* Licht/donker (Q-86): rechts van het tandwiel, dezelfde regels. De maan op een licht scherm (tik → donker), de zon op een
+   donker scherm; beide routes naar donker (systeem en data-theme), net als bovenin dit bestand. */
+#btn-lightdark .th-sun { display: none; }
+:root[data-theme="dark"] #btn-lightdark .th-sun { display: block; }
+:root[data-theme="dark"] #btn-lightdark .th-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #btn-lightdark .th-sun { display: block; }
+  :root:not([data-theme="light"]) #btn-lightdark .th-moon { display: none; }
+}
+@media (min-width: 1024px) { #btn-lightdark { display: none; } }
+html[data-drive] #btn-lightdark { display: none; }
 #resizer, #detail { display: none; }
 #side { background: var(--side); border-right: 1px solid var(--line); padding: max(12px, env(safe-area-inset-top)) 8px 12px; display: flex; flex-direction: column; overflow-y: auto; }
 .brand { margin: 4px 8px 8px; font-size: 1.25rem; }
@@ -1337,8 +1348,8 @@ html[data-bg] #topbar { background: transparent; }
 /* De titel en het menuknopje staan los op de foto: een eigen vlak, anders hangt de leesbaarheid af van de foto. */
 html[data-bg] #title, html[data-bg] #btn-menu { background-color: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(6px); border-radius: 18px; }
 html[data-bg] #title { padding: 3px 14px; }
-/* Zoeken en het tandwiel (Q-85) houden hun vorm, met hetzelfde wazige vlak. */
-html[data-bg] #btn-search, html[data-bg] #btn-gear:not([aria-pressed="true"]) { background-color: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(6px); }
+/* Zoeken, het tandwiel (Q-85) en licht/donker (Q-86) houden hun vorm, met hetzelfde wazige vlak. */
+html[data-bg] #btn-search, html[data-bg] #btn-gear:not([aria-pressed="true"]), html[data-bg] #btn-lightdark { background-color: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(6px); }
 html[data-bg] #detail { background-color: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(6px); }
 
 /* Retro: ronde vormen; de bovenbalk is doorzichtig, zodat alleen het afgeronde takendeel een vlak is. */

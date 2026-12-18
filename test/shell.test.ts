@@ -68,6 +68,15 @@ describe('instellingen en vertaalde shell', () => {
     expect(html).toContain('id="btn-settings"');
     for (const id of ['btn-theme', 'btn-push', 'btn-logout']) expect(html).not.toContain(id);
   });
+
+  it('de kopregel heeft zoeken, tandwiel en licht/donker, in die volgorde (Q-86)', async () => {
+    const html = await (await call('/', { headers: { accept: 'text/html' } })).text();
+    const at = (id: string) => html.indexOf(`id="${id}"`);
+    expect(at('btn-search')).toBeGreaterThan(0);
+    expect(at('btn-gear')).toBeGreaterThan(at('btn-search'));
+    expect(at('btn-lightdark')).toBeGreaterThan(at('btn-gear'));
+    expect(html.indexOf('</header>')).toBeGreaterThan(at('btn-lightdark'));
+  });
 });
 
 describe('statische bestanden', () => {

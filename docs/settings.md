@@ -1,13 +1,13 @@
 # Settings
 
-Everything is under **⚙ Settings** in the sidebar (on a phone: **More** in the bar at the bottom, then **⚙ Settings**). On a phone or tablet the quickest way is the **⚙ gear** at the top right, next to search: one tap opens Settings, and the gear stays blue while you are there (tapping it again does nothing). On a computer the gear isn't there, because Settings is always in the sidebar; in driving mode it is hidden too. Your name at the top of the sidebar is a shortcut to **Account**: tap it and Settings opens with that part already open. Some settings belong to **this device** only, some to **you** (all your devices), and a few to the **whole Tick** (administrator only). Offline, the settings page opens but shows the last known values for what can only change online.
+Everything is under **⚙ Settings** in the sidebar (on a phone: **More** in the bar at the bottom, then **⚙ Settings**). On a phone or tablet the quickest way is the **⚙ gear** at the top right, between search and the light/dark button: one tap opens Settings, and the gear stays blue while you are there (tapping it again does nothing). On a computer the gear isn't there, because Settings is always in the sidebar; in driving mode it is hidden too. Your name at the top of the sidebar is a shortcut to **Account**: tap it and Settings opens with that part already open. Some settings belong to **this device** only, some to **you** (all your devices), and a few to the **whole Tick** (administrator only). Offline, the settings page opens but shows the last known values for what can only change online.
 
 ## What's new
 At the top of Settings: what changed in Tick recently, per version (named after the day it went live), in a few short sentences, so you don't have to visit the website. While there is something you haven't seen yet, a dot shows next to **Settings** in the sidebar (on a phone or tablet: also on the menu button and the gear) and next to **What's new**. Opening it removes the dot on all your devices. A new account starts without a dot: only versions after you signed up count as new.
 
 ## Display (this device)
 - **Language:** automatic, English or Nederlands; one tap switches. Error messages and the login page on this device follow it too. Notifications come in the language of the device they go to.
-- **Theme:** automatic, light or dark.
+- **Theme:** automatic, light or dark. Automatic follows your device. On a phone or tablet the button at the far top right, next to the gear, switches straight away: a **moon** on a light screen (tap for dark), a **sun** on a dark screen (tap for light). That tap saves light or dark here, also when the theme was automatic; pick **Automatic** here to follow your device again. Like the gear, the button isn't there on a computer or in driving mode.
 - **Color theme:** default or *Retro 70s*, each in light and dark.
 - **Text size** and **space between tasks.** An example task changes along.
 - **Background photo** (when attachments are set up): one photo for all your devices; another device picks it up after you open Settings there.

@@ -337,7 +337,31 @@ function setDisplay(attr, value) {
   else root.dataset[attr] = value;
   storeSet(key, value === def ? null : value);
   if (attr === 'theme' || attr === 'palette') syncThemeColor();
+  if (attr === 'theme') paintThemeBtn();
 }
+
+/** Is het scherm nu donker: de eigen keuze, of anders het systeem. */
+const isDark = () => {
+  const v = document.documentElement.dataset.theme;
+  return v ? v === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+};
+
+/** De knop licht/donker in de kopregel (Q-86) zegt wat een tik doet; het icoon (maan of zon) regelt style.css. */
+export function paintThemeBtn() {
+  const b = $('#btn-lightdark');
+  if (!b) return;
+  const label = t(isDark() ? 'ui.theme_light' : 'ui.theme_dark');
+  b.setAttribute('aria-label', label);
+  b.title = label;
+}
+
+/** Tik op licht/donker: het andere dan wat je nu ziet, ook als het thema het systeem volgde; die keuze wordt bewaard.
+ *  In Instellingen kan Automatisch weer terug. Staat Instellingen open, dan gaat de keuze daar mee. */
+export function toggleTheme() {
+  setDisplay('theme', isDark() ? 'light' : 'dark');
+  if (S.open) paintDisplay();
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintThemeBtn);
 
 /** Achtergrondfoto van deze persoon (versie van de server, of null) op <html> zetten en voor de volgende start bewaren. */
 function applyBackground(version) {

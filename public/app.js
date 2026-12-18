@@ -7,7 +7,7 @@ import { initComposer, prefillComposer, refreshComposer } from './composer.js';
 import { clearShareParams, fromShare } from './sharein.js';
 import { $, el, render, status, toast } from './render.js';
 import { closeCalendar, hideCalendar, isCalendarOpen, onLinkCalendar, openCalendar, refreshCalendar } from './calendarview.js';
-import { closeSettings, hideSettings, isSettingsOpen, openSettings, paintMe } from './settingsview.js';
+import { closeSettings, hideSettings, isSettingsOpen, openSettings, paintMe, paintThemeBtn, toggleTheme } from './settingsview.js';
 import { closeHelp, hideHelp, isHelpOpen, openHelp } from './help.js';
 import { closeManager, hideManager, isManagerOpen, openManager, refreshManager } from './manager.js';
 import { startPushNudge } from './pushnudge.js';
@@ -73,6 +73,9 @@ $('#btn-settings').addEventListener('click', goSettings);
 // Het tandwiel in de kopregel (Q-85, onder 1024 px): hetzelfde. Staan de instellingen al open, dan gebeurt er niets
 // (openSettings stopt dan zelf); vanaf de accountpagina gaat hij terug naar de instellingen, net als de knop in de zijbalk.
 $('#btn-gear').addEventListener('click', goSettings);
+// Licht/donker (Q-86): rechts van het tandwiel; wisselt meteen en bewaart de keuze (dezelfde als Instellingen › Thema).
+$('#btn-lightdark').addEventListener('click', toggleTheme);
+paintThemeBtn();
 // Je naam bovenaan de zijbalk: opent Instellingen met het blok Account open.
 paintMe(CONFIG.userName);
 $('#btn-account').addEventListener('click', () => { const push = pageStep('settings'); hideCalendar(); hideHelp(); hideManager(); openSettings({ push, section: 'account' }); });
