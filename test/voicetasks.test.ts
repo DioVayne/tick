@@ -232,7 +232,7 @@ describe('voicetasks: prompt-injectie en kapotte uitvoer', () => {
     const body = await res.json<any>();
     expect(body.key).toBe('err.voice_ai_failed');
     expect(body.error).toContain('Probeer het nog eens');
-    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'voicetasks:day'").bind(u.id).first<{ value: string }>();
+    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:day'").bind(u.id).first<{ value: string }>();
     expect(JSON.parse(row!.value).n).toBe(0);
     const thrown = await post(ON(fakeAi([new Error('JSON Mode couldn\'t be met'), new Error('boom')])), { cookie: u.cookie, text: 'melk' });
     expect(thrown.status).toBe(502);
@@ -253,7 +253,7 @@ describe('voicetasks: grenzen en tegoed', () => {
   it('daggrens: na DAILY_LIMIT opnames een nette melding; het model wordt dan niet meer aangeroepen', async () => {
     const u = await createUser();
     const day = dayIn(Date.now());
-    await env.DB.prepare("INSERT INTO user_settings (user_id, key, value) VALUES (?, 'voicetasks:day', ?)").bind(u.id, JSON.stringify({ d: day, n: DAILY_LIMIT })).run();
+    await env.DB.prepare("INSERT INTO user_settings (user_id, key, value) VALUES (?, 'ai:day', ?)").bind(u.id, JSON.stringify({ d: day, n: DAILY_LIMIT })).run();
     const ai = fakeAi([reply([{ title: 'x' }])]);
     const res = await post(ON(ai), { cookie: u.cookie, text: 'melk', lang: 'nl' });
     expect(res.status).toBe(429);
@@ -262,7 +262,7 @@ describe('voicetasks: grenzen en tegoed', () => {
     expect(body.error).toContain('Morgen');
     expect(ai.calls).toHaveLength(0);
     // Een nieuwe dag begint weer bij 1.
-    await env.DB.prepare("UPDATE user_settings SET value = ? WHERE user_id = ? AND key = 'voicetasks:day'").bind(JSON.stringify({ d: '2000-01-01', n: DAILY_LIMIT }), u.id).run();
+    await env.DB.prepare("UPDATE user_settings SET value = ? WHERE user_id = ? AND key = 'ai:day'").bind(JSON.stringify({ d: '2000-01-01', n: DAILY_LIMIT }), u.id).run();
     expect((await post(ON(ai), { cookie: u.cookie, text: 'melk' })).status).toBe(200);
   });
 
@@ -275,7 +275,7 @@ describe('voicetasks: grenzen en tegoed', () => {
     expect(body.key).toBe('err.voice_ai_quota');
     expect(body.error).toContain('morgen');
     expect(ai.calls).toHaveLength(1); // geen tweede poging als het tegoed op is
-    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'voicetasks:day'").bind(u.id).first<{ value: string }>();
+    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:day'").bind(u.id).first<{ value: string }>();
     expect(JSON.parse(row!.value).n).toBe(0);
   });
 

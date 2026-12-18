@@ -5,6 +5,7 @@ import { HttpError } from './errors';
 import { testFeature } from './features';
 import { listNames } from './sharedlists';
 import { inZone, localToUtcIso, type Zone } from './time';
+import { AI_DAILY_LIMIT, aiError as sharedAiError, asData as dataTags, cleanText, mayUseAi, parseJsonOutput, runJson, withAiQuota, type AiBinding } from './ai';
 import { zonedParts } from '../public/repeat.js';
 import { findDate } from '../public/quickdate.js';
 
@@ -22,29 +23,26 @@ import { findDate } from '../public/quickdate.js';
  * subtaken over, ingekort en opgeschoond. Een lijst telt alleen als hij precies (hoofdletters los) een van je eigen
  * lijsten is; een datum rekent Tick zelf uit met quickdate.js. Ids, mensen, delen of acties bestaan in het schema niet.
  *
- * Instelling per persoon (geen migratie): `voicetasks:day` = { d: 'YYYY-MM-DD', n } hoeveel opnames vandaag.
+ * Daggrens: samen met de andere AI-functies (src/ai.ts, instelling `ai:day`).
  */
 export const VOICE_FEATURE = 'voicetasks';
 export const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo';
-/**
- * Klein model met JSON-modus (Workers AI, ook op het gratis plan): Gemma 4 met 4B actieve parameters, goed in Nederlands.
- * (Llama 3.1 8B is per 2026-05-30 uitgefaseerd; kijk bij een fout 5028 in de catalogus: `npx wrangler ai models list`.)
- */
-export const TEXT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 /** Ongeveer een minuut spraak (opus ~ 32 kbit/s is 240 kB); ruim, ook voor mp4 van Safari. */
 export const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
 export const MAX_TRANSCRIPT = 4000;
-export const DAILY_LIMIT = 30;
+/** Hooguit zoveel AI-acties per dag, alle AI-functies samen (src/ai.ts). */
+export const DAILY_LIMIT = AI_DAILY_LIMIT;
+export { TEXT_MODEL, cleanText } from './ai';
 export const MAX_TASKS = 20;
 export const MAX_SUBTASKS = 10;
 /** Zelfde grens als een gewone taaktitel (MAX_TITLE in src/index.ts). */
 export const MAX_TITLE = 500;
 const MAX_WHEN = 80;
 const MAX_LISTS = 50;
-const ROW_DAY = 'voicetasks:day';
+const ERRORS = { quota: 'err.voice_ai_quota', failed: 'err.voice_ai_failed' };
 
 /** Het deel van de Workers AI-binding dat we gebruiken (in de tests een nep-binding). */
-export type VoiceAi = { run(model: string, input: Record<string, unknown>): Promise<unknown> };
+export type VoiceAi = AiBinding;
 
 export type VoiceTask = { title: string; when: string | null; remind_at: string | null; list: string | null; subtasks: string[] };
 
@@ -52,19 +50,11 @@ export type VoiceTask = { title: string; when: string | null; remind_at: string 
 export const voiceAvailable = (env: Env): boolean => testFeature(env, VOICE_FEATURE) && !!env.AI;
 
 /**
- * DE plek die zegt of deze persoon ingesproken taken mag gebruiken. Later (betaalde functie) komt hier de betaalvlag bij.
- * Een demo-account niet: dat kost AI-tegoed zonder dat er iemand achter zit.
+ * Mag deze persoon ingesproken taken gebruiken: testfeature aan én `mayUseAi` (src/ai.ts, de ene plek voor alle
+ * AI-functies; later met de betaalvlag; demo-accounts nooit).
  */
 export function mayUseVoice(env: Env, user: Pick<User, 'demo_until' | 'demo_of'>): boolean {
-  return voiceAvailable(env) && !user.demo_until && !user.demo_of;
-}
-
-// Stuurtekens, zero-width en richtingtekens eruit (zodat een titel er niet anders uitziet dan hij is); witruimte samen.
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/g;
-export function cleanText(v: unknown, max: number): string {
-  if (typeof v !== 'string') return '';
-  return [...v.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
+  return testFeature(env, VOICE_FEATURE) && mayUseAi(env, user);
 }
 
 /** Schema voor de JSON-modus van het model. Alleen tekstvelden: geen ids, mensen of acties. */
@@ -106,20 +96,11 @@ const INSTRUCTIONS = (today: string, timeZone: string, lists: string[]) => [
 ].join('\n');
 
 /** Het transcript als data: de sluit-tag kan er niet in staan, dus de data kan niet "uit" de tags breken. */
-const asData = (transcript: string) =>
-  `Transcript (data between the tags):\n<transcript>\n${transcript.replace(/<\/?\s*transcript\s*>/gi, ' ')}\n</transcript>`;
+const asData = (transcript: string) => dataTags('transcript', 'Transcript', transcript);
 
 /** Het antwoord van het tekstmodel als object, of null (geen JSON, of geen `tasks`-lijst). */
 export function parseModelOutput(out: unknown): { tasks: unknown[] } | null {
-  const o = out as { response?: unknown; choices?: { message?: { content?: unknown } }[] } | null;
-  // Twee vormen: { response } (oudere modellen) of { choices: [{ message: { content } }] } (OpenAI-vorm).
-  let v: unknown = o && typeof o === 'object' ? ('response' in o ? o.response : Array.isArray(o.choices) ? o.choices[0]?.message?.content : o) : o;
-  if (typeof v === 'string') {
-    const s = v.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-    try { v = JSON.parse(s); } catch { return null; }
-  }
-  if (!v || typeof v !== 'object') return null;
-  const tasks = (v as { tasks?: unknown }).tasks;
+  const tasks = parseJsonOutput(out)?.tasks;
   return Array.isArray(tasks) ? { tasks } : null;
 }
 
@@ -177,13 +158,7 @@ function base64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-/** Een fout van Workers AI: is het gratis dagtegoed op (code 4006, "neurons"), dan een eigen melding. */
-function aiError(e: unknown): HttpError {
-  const msg = String((e as Error)?.message ?? e);
-  if (/4006|daily free allocation|neurons|quota|rate limit|429/i.test(msg)) return new HttpError(429, 'err.voice_ai_quota');
-  console.warn('voicetasks: AI-fout', msg.slice(0, 200));
-  return new HttpError(502, 'err.voice_ai_failed');
-}
+const aiError = (e: unknown) => sharedAiError(e, ERRORS, 'voicetasks');
 
 export async function transcribe(ai: VoiceAi, audio: Uint8Array): Promise<string> {
   let out: unknown;
@@ -200,58 +175,11 @@ export async function splitTasks(ai: VoiceAi, transcript: string, lists: string[
   const wd = new Date(Date.UTC(p.y, p.m - 1, p.d)).toLocaleDateString('en', { weekday: 'long', timeZone: 'UTC' });
   const today = `${wd} ${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')} ${String(p.h).padStart(2, '0')}:${String(p.mi).padStart(2, '0')}`;
   const shown = lists.slice(0, MAX_LISTS).map((n) => cleanText(n, 60)).filter(Boolean);
-  const input = {
-    messages: [
-      { role: 'system', content: INSTRUCTIONS(today, z.timeZone, shown) },
-      { role: 'user', content: asData(transcript) },
-    ],
-    response_format: { type: 'json_schema', json_schema: { name: 'tasks', schema: SCHEMA } },
-    // Geen "denkstappen": die kosten tokens en zijn hier niet nodig.
-    chat_template_kwargs: { enable_thinking: false },
-    max_tokens: 2048,
-    temperature: 0,
-  };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let out: unknown;
-    try {
-      out = await ai.run(TEXT_MODEL, input);
-    } catch (e) {
-      const err = aiError(e);
-      if (err.status === 429 || attempt === 1) throw err;
-      continue; // "JSON Mode couldn't be met" en dergelijke: één keer opnieuw
-    }
-    const parsed = parseModelOutput(out);
-    if (parsed) return cleanTasks(parsed.tasks, lists, z, nowMs);
-  }
-  throw new HttpError(502, 'err.voice_ai_failed');
-}
-
-/** De dag (in de zone van de gebruiker) voor de daggrens. */
-const dayOf = (z: Zone, nowMs: number) => {
-  const p = inZone(z, () => zonedParts(nowMs));
-  return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
-};
-
-/** Telt een opname mee voor vandaag, in één SQL-stap; geeft het nieuwe aantal. Boven de grens telt hij niet. */
-async function reserve(env: Env, userId: string, day: string): Promise<number> {
-  const row = await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, key, value) VALUES (?1, ?2, json_object('d', ?3, 'n', 1))
-     ON CONFLICT(user_id, key) DO UPDATE SET value = CASE
-       WHEN json_valid(value) AND json_extract(value, '$.d') = ?3 THEN json_set(value, '$.n', json_extract(value, '$.n') + 1)
-       ELSE json_object('d', ?3, 'n', 1) END
-     WHERE NOT (json_valid(value) AND json_extract(value, '$.d') = ?3 AND json_extract(value, '$.n') >= ?4)
-     RETURNING json_extract(value, '$.n') AS n`,
-  ).bind(userId, ROW_DAY, day, DAILY_LIMIT).first<{ n: number }>();
-  if (!row) throw new HttpError(429, 'err.voice_limit', { max: DAILY_LIMIT });
-  return row.n;
-}
-
-/** Mislukte het (AI-fout), dan telt de opname niet mee. */
-async function release(env: Env, userId: string, day: string): Promise<void> {
-  await env.DB.prepare(
-    `UPDATE user_settings SET value = json_set(value, '$.n', MAX(0, json_extract(value, '$.n') - 1))
-     WHERE user_id = ? AND key = ? AND json_valid(value) AND json_extract(value, '$.d') = ?`,
-  ).bind(userId, ROW_DAY, day).run();
+  const raw = await runJson(ai, {
+    system: INSTRUCTIONS(today, z.timeZone, shown), user: asData(transcript), name: 'tasks', schema: SCHEMA,
+    maxTokens: 2048, errors: ERRORS, who: 'voicetasks', accept: (v) => (Array.isArray(v.tasks) ? v.tasks : null),
+  });
+  return cleanTasks(raw, lists, z, nowMs);
 }
 
 export const voiceApi = new Hono<AppEnv>();
@@ -289,19 +217,13 @@ voiceApi.post('/tasks', async (c) => {
 
   const userId = c.get('auth').userId;
   const z = c.get('prefs');
-  const nowMs = Date.now();
-  const day = dayOf(z, nowMs);
-  const used = await reserve(c.env, userId, day);
   const ai = c.env.AI as VoiceAi;
-  try {
+  // Niets gehoord of het model faalde: dat telt niet als AI-actie van vandaag (withAiQuota).
+  const { result, left } = await withAiQuota(c.env, userId, z, 'err.voice_limit', async (nowMs) => {
     const transcript = audio ? await transcribe(ai, audio) : text!;
     if (!transcript) throw new HttpError(422, 'err.voice_empty');
     const lists = [...await listNames(c.env.DB, userId)];
-    const tasks = await splitTasks(ai, transcript, lists, z, nowMs);
-    return c.json({ transcript, tasks, left: Math.max(0, DAILY_LIMIT - used) });
-  } catch (e) {
-    // Niets gehoord of het model faalde: dat telt niet als opname van vandaag.
-    await release(c.env, userId, day).catch(() => {});
-    throw e;
-  }
+    return { transcript, tasks: await splitTasks(ai, transcript, lists, z, nowMs) };
+  });
+  return c.json({ ...result, left });
 });
