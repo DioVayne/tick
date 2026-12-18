@@ -44,7 +44,8 @@
   // recording into text (Whisper) and splits it into tasks with a small model. It uses your Workers AI allowance (the free
   // plan has a daily amount; after that the app says so). Remove the // below and add "voicetasks" to TEST_FEATURES.
   // The test feature "makesmaller" (Make it smaller: AI splits a task into small steps) uses the same binding; add
-  // "makesmaller" to TEST_FEATURES for it.
+  // "makesmaller" to TEST_FEATURES for it. So does "aiduration" (AI estimates how long a task takes).
+  // All AI features share one daily budget per person in tokens: AI_DAILY_TOKENS under "vars".
   // "ai": { "binding": "AI" },
   "triggers": { "crons": ["* * * * *"] },
   "vars": {
@@ -64,6 +65,9 @@
     // calendar, and Tick suggests free moments around their appointments. "false" turns it off (no Calendars block and no
     // API; "Add to calendar" on a task stays). The address is stored encrypted with a key derived from SESSION_SECRET.
     "CALENDAR_FEEDS": "true",
+    // Daily AI budget per person, in tokens, for all AI test features together (optional, default 100000). A voice
+    // recording counts as 5000 tokens per minute. At midnight in the person's own time zone it is full again.
+    // "AI_DAILY_TOKENS": "100000",
     // Test features: new functions that only run where you list them here (comma-separated). Leave it empty; the
     // features that exist are listed under "Test features" in ARCHITECTURE.md. They may change or disappear.
     "TEST_FEATURES": ""

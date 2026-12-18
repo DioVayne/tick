@@ -3,7 +3,7 @@ import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest';
 import worker, { type Env } from '../src/index';
 import { BASE, INBOX, TOKEN, callAs, callWith, createUser, json, randomIp } from './helpers';
-import { AI_DAILY_LIMIT, TEXT_MODEL } from '../src/ai';
+import { AI_DAILY_TOKENS, TEXT_MODEL } from '../src/ai';
 import { MAX_STEP, MAX_STEPS, cleanSteps } from '../src/makesmaller';
 import { WHISPER_MODEL } from '../src/voicetasks';
 
@@ -21,7 +21,8 @@ function fakeAi(replies: unknown[], heard = '') {
       if (model === WHISPER_MODEL) return { text: heard };
       const r = replies[Math.min(i++, replies.length - 1)];
       if (r instanceof Error) throw r;
-      return r;
+      // Elk antwoord kost 120 tokens (zoals Workers AI ze in `usage` meldt), zodat het dagbudget voorspelbaar is.
+      return r && typeof r === 'object' ? { usage: { prompt_tokens: 100, completion_tokens: 20 }, ...r } : r;
     },
   };
 }
@@ -101,7 +102,7 @@ describe('makesmaller: van taak naar stapjes', () => {
     const ai = fakeAi([reply(['Pak één vuilniszak', 'Gooi vijf dingen weg', 'Zet de dozen bij de trap'])]);
     const res = await smaller(ON(ai), id, { cookie: u.cookie, lang: 'nl' });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ steps: ['Pak één vuilniszak', 'Gooi vijf dingen weg', 'Zet de dozen bij de trap'], left: AI_DAILY_LIMIT - 1 });
+    expect(await res.json()).toEqual({ steps: ['Pak één vuilniszak', 'Gooi vijf dingen weg', 'Zet de dozen bij de trap'], left: AI_DAILY_TOKENS - 120, budget: AI_DAILY_TOKENS });
     expect(await snapshot(u.id)).toBe(before);
     expect(ai.calls).toHaveLength(1);
     const call = ai.calls[0];
@@ -143,7 +144,7 @@ describe('makesmaller: van taak naar stapjes', () => {
     const ai = fakeAi([{ response: { steps: ['<img src=x onerror=alert(1)>', 'Open de envelop'], delete: 'all', tasks: [{ title: 'x' }], parent_id: 'p' } }]);
     const res = await smaller(ON(ai), id, { cookie: u.cookie });
     const b = await res.json<any>();
-    expect(Object.keys(b).sort()).toEqual(['left', 'steps']);
+    expect(Object.keys(b).sort()).toEqual(['budget', 'left', 'steps']);
     // De tekst gaat als platte tekst terug (de app zet hem met textContent neer); andere velden vallen weg.
     expect(b.steps).toEqual(['<img src=x onerror=alert(1)>', 'Open de envelop']);
     const user = ai.calls[0].input.messages[1].content as string;
@@ -175,8 +176,8 @@ describe('makesmaller: van taak naar stapjes', () => {
     const res = await smaller(ON(bad), id, { cookie: u.cookie });
     expect(res.status).toBe(502);
     expect(await res.json()).toMatchObject({ key: 'err.ai_failed' });
-    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:day'").bind(u.id).first<{ value: string }>();
-    expect(JSON.parse(row!.value).n).toBe(1); // alleen de gelukte telt
+    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:tokens'").bind(u.id).first<{ value: string }>();
+    expect(JSON.parse(row!.value).n).toBe(240); // alleen de gelukte telt (met haar ongeldige eerste poging)
   });
 
   it('dagtegoed van Workers AI op: eigen melding (429)', async () => {
@@ -220,22 +221,22 @@ describe('makesmaller: welke taken', () => {
   });
 });
 
-describe('makesmaller: één daggrens met voicetasks', () => {
-  it('ingesproken taken en Maak kleiner tellen samen; boven de grens geen AI-aanroep', async () => {
+describe('makesmaller: één dagbudget met voicetasks', () => {
+  it('ingesproken taken en Maak kleiner tellen samen; boven het budget geen AI-aanroep', async () => {
     const u = await createUser();
     const id = await addTask(u, { title: 'Zolder opruimen' });
     const ai = fakeAi([reply(['Pak een zak'])]);
     const e = ON(ai, 'voicetasks,makesmaller');
-    expect(await (await smaller(e, id, { cookie: u.cookie })).json()).toMatchObject({ left: AI_DAILY_LIMIT - 1 });
-    const v = await callWith({ ...e, AI: fakeAi([{ response: { tasks: [{ title: 'Melk' }] } }]) } as Env, '/api/voice/tasks', { method: 'POST', json: { text: 'melk' }, cookie: u.cookie });
-    expect(await v.json()).toMatchObject({ left: AI_DAILY_LIMIT - 2 });
-    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:day'").bind(u.id).first<{ value: string }>();
+    expect(await (await smaller(e, id, { cookie: u.cookie })).json()).toMatchObject({ left: AI_DAILY_TOKENS - 120, budget: AI_DAILY_TOKENS });
+    const v = await callWith({ ...e, AI: fakeAi([{ response: { tasks: [{ title: 'Melk' }] } }]) } as unknown as Env, '/api/voice/tasks', { method: 'POST', json: { text: 'melk' }, cookie: u.cookie });
+    expect(await v.json()).toMatchObject({ left: AI_DAILY_TOKENS - 240 });
+    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:tokens'").bind(u.id).first<{ value: string }>();
     const { d } = JSON.parse(row!.value);
-    await env.DB.prepare("UPDATE user_settings SET value = ? WHERE user_id = ? AND key = 'ai:day'").bind(JSON.stringify({ d, n: AI_DAILY_LIMIT }), u.id).run();
+    await env.DB.prepare("UPDATE user_settings SET value = ? WHERE user_id = ? AND key = 'ai:tokens'").bind(JSON.stringify({ d, n: AI_DAILY_TOKENS }), u.id).run();
     const calls = ai.calls.length;
     const res = await smaller(e, id, { cookie: u.cookie });
     expect(res.status).toBe(429);
-    expect(await res.json()).toMatchObject({ key: 'err.ai_limit', vars: { max: AI_DAILY_LIMIT } });
+    expect(await res.json()).toMatchObject({ key: 'err.ai_limit', vars: { max: AI_DAILY_TOKENS } });
     expect(ai.calls).toHaveLength(calls);
   });
 });

@@ -15,6 +15,7 @@ import { deleteWithUndo, enableSwipe, swipedAway } from './swipe.js';
 import { dueTasks } from './badge.js';
 import { todaySections } from './today.js';
 import { waits } from './condwait.js'; // condall
+import { durationMeta } from './aiduration.js'; // aiduration
 import { fromWallInput, getTimeZone, toWallInput, zonedFormat } from './repeat.js';
 
 export const $ = (s) => document.querySelector(s);
@@ -287,6 +288,8 @@ function taskItem(t, children) {
     meta.push(el('span', { class: 'shared', title: label, 'aria-label': label }, icon('users', 'sm'), names));
   }
   if (!t.parent_id && t.copies) meta.push(...copyMeta(t));
+  // aiduration: hoe lang de taak duurt ("±45 min" geschat, anders "30 min"), alleen bij een open taak.
+  if (!done && !t.done) { const dur = durationMeta(t); if (dur) meta.push(dur); }
   if (t.attachments?.length) {
     const label = tr('att.count', { n: t.attachments.length });
     meta.push(el('span', { class: 'att', title: label, 'aria-label': label }, icon('clip', 'sm'), String(t.attachments.length)));

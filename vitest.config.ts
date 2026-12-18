@@ -40,7 +40,7 @@ export default defineConfig({
           MAIL_FROM: '',
           CALENDAR_FEEDS: 'true',
           // De testfeatures staan in de tests aan (src/features.ts): zet hier hun namen neer.
-          TEST_FEATURES: 'placecheck,voicetasks,makesmaller',
+          TEST_FEATURES: 'placecheck,voicetasks,makesmaller,aiduration',
           TEST_MIGRATIONS: migrations,
         },
       },

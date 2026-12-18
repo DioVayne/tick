@@ -48,6 +48,8 @@ import { demoAllowed, demoApi, demoGate, demoPages, purgeDemos } from './demo';
 import { haTriggerApi } from './hatrigger';
 import { mayUseVoice, voiceAvailable, voiceApi } from './voicetasks'; // voicetasks
 import { makeSmallerApi, mayMakeSmaller } from './makesmaller'; // makesmaller
+import { cleanDuration, estimateTask, mayEstimate } from './aiduration'; // aiduration
+import { aiUsage, pruneAiUsage } from './ai'; // voicetasks, makesmaller, aiduration: het AI-dagbudget
 import { condAllApi, markConditions, staleLocNotified } from './condall'; // voorwaarden combineren ("én")
 import { runLapse } from './lapse'; // Q-50: gemiste keer van een wachtende herhalende "én"-taak vervalt
 import { taskIcs } from '../public/ics.js';
@@ -121,6 +123,8 @@ export type Env = {
   DEMO_MAX?: string;
   /** Workers AI-binding (`"ai": { "binding": "AI" }`), voor de testfeatures voicetasks en makesmaller (src/ai.ts); optioneel. */
   AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
+  /** Dagbudget per persoon in tokens voor alle AI-functies samen (src/ai.ts; standaard 100000). */
+  AI_DAILY_TOKENS?: string;
 };
 
 export type TaskRow = {
@@ -143,6 +147,8 @@ export type TaskRow = {
   shared_list: string | null; done_by: string | null; claimed_by: string | null;
   /** Wie de hoofdtaak in de gedeelde lijst zette (voor melden); null = onbekend of geen gedeelde lijst. */
   added_by: string | null;
+  /** Duur in minuten (null = de standaard van 30) en waar hij vandaan komt: 'ai' of 'user' (testfeature aiduration). */
+  duration_min?: number | null; duration_source?: string | null;
 };
 
 export type AppEnv = {
@@ -762,7 +768,16 @@ function normRemind(v: unknown, z: Zone): string | null {
 // testFeatures ook voor de Android-app (Features.java), die /config.js niet leest.
 app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, testFeatures: testFeatures(c.env),
   voiceTasks: mayUseVoice(c.env, c.get('user')), // voicetasks
-  makeSmaller: mayMakeSmaller(c.env, c.get('user')) })); // makesmaller
+  makeSmaller: mayMakeSmaller(c.env, c.get('user')), // makesmaller
+  aiDuration: mayEstimate(c.env, c.get('user')) })); // aiduration
+
+// voicetasks, makesmaller, aiduration: het AI-verbruik van vandaag voor de balk in Instellingen (src/ai.ts). Alleen voor
+// wie minstens één AI-functie heeft; anders bestaat de route niet.
+app.get('/api/ai/usage', async (c) => {
+  const user = c.get('user');
+  if (!(mayUseVoice(c.env, user) || mayMakeSmaller(c.env, user) || mayEstimate(c.env, user))) throw new HttpError(404, 'err.not_found');
+  return c.json(await aiUsage(c.env, c.get('auth').userId, c.get('prefs')));
+});
 
 /** PLAY_STORE_URL als het een https-link is, anders null (dan toont de app geen link). */
 const playStoreUrl = (env: Env): string | null => {
@@ -784,6 +799,7 @@ app.get('/config.js', async (c) => {
     calendarFeeds: calendarOn(c.env), testFeatures: testFeatures(c.env),
     voiceTasks: mayUseVoice(c.env, user), // voicetasks: de microfoonknop in de invoerkaart
     makeSmaller: mayMakeSmaller(c.env, user), // makesmaller: de knop Maak kleiner bij de subtaken
+    aiDuration: mayEstimate(c.env, user), // aiduration: de geschatte duur bij een taak
     // Link naar Google Play in de plekdialoog buiten de Android-app; alleen een https-link, anders niets.
     playStoreUrl: playStoreUrl(c.env),
     openSignup: openSignup(c.env), emailVerified: !!user.email_verified_at, verifyBy: verifyBy(c.env, user),
@@ -918,8 +934,17 @@ app.post('/api/tasks', async (c) => {
   }
   // Een id dat bij een ander account hoort mag niets overschrijven en lekt niets.
   if (id && await c.env.DB.prepare('SELECT 1 FROM tasks WHERE id = ?').bind(id).first()) throw new HttpError(409, 'err.id_taken');
-  return c.json(await createTask(c.env, userId, c.get('prefs'), b, 'app', id ?? undefined), 201);
+  const created = await createTask(c.env, userId, c.get('prefs'), b, 'app', id ?? undefined);
+  estimateLater(c, created.id); // aiduration
+  return c.json(created, 201);
 });
+
+/** aiduration: de duur van een nieuwe of hernoemde taak op de achtergrond laten schatten (het antwoord wacht niet). */
+function estimateLater(c: Context<AppEnv>, taskId: string): void {
+  if (!mayEstimate(c.env, c.get('user'))) return;
+  const job = estimateTask(c.env, c.get('user'), c.get('prefs'), taskId);
+  try { c.executionCtx.waitUntil(job); } catch { /* geen executionCtx: hij loopt gewoon door */ }
+}
 
 export async function createTask(env: Env, userId: string, z: Zone, b: Record<string, unknown>, source: string, id: string = crypto.randomUUID()) {
   const title = cleanTitle(b.title);
@@ -1040,6 +1065,22 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
   const set = (col: string, v: unknown) => { sets.push(`${col} = ?`); vals.push(v); };
   if ('title' in b) set('title', cleanTitle(b.title));
   if ('description' in b) set('description', cleanDescription(b.description));
+  // aiduration: een duur met de hand (wint altijd) of null (terug naar automatisch: opnieuw schatten); een nieuwe titel
+  // wist een AI-schatting en laat opnieuw schatten. Zonder de testfeature bestaat het veld niet. duration_source komt
+  // nooit van de client (de PWA stuurt hem mee voor haar eigen kopie).
+  let estimate = false;
+  delete b.duration_source;
+  if (!mayEstimate(c.env, c.get('user'))) delete b.duration_min;
+  if ('duration_min' in b) {
+    const d = cleanDuration(b.duration_min);
+    set('duration_min', d);
+    set('duration_source', d === null ? null : 'user');
+    estimate = d === null;
+  } else if ('title' in b && t.duration_source !== 'user' && cleanTitle(b.title) !== t.title && mayEstimate(c.env, c.get('user'))) {
+    set('duration_min', null);
+    set('duration_source', null);
+    estimate = true;
+  }
   let list = 'list' in b ? cleanList(b.list) : null;
   let parentId = t.parent_id;
   if ('parent_id' in b) {
@@ -1179,6 +1220,7 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
     if (act && await setDone(db, cur, !!b.done, await ownerZone(c, cur), userId, b)) await copyDone(c, cur);
   }
   const updated = await getTask(db, userId, id);
+  if (estimate && updated) estimateLater(c, id); // aiduration
   if (newPlace && updated) await placeShared(c, updated);
   if ('position' in b && updated) {
     await rebalanceIfNeeded(db, updated, userId);
@@ -1483,11 +1525,13 @@ app.get('/api/tasks/:id/state', async (c) => {
   return c.json({ user: userId, open: !!t && !t.done, remind_at: t?.remind_at ?? null });
 });
 
-// "Zet in je agenda": de taak als .ics-bestand van 30 minuten op de herinnering (Outlook, Apple; Google gaat via een link).
+// "Zet in je agenda": de taak als .ics-bestand op de herinnering, zo lang als de taak duurt (standaard 30 minuten;
+// aiduration: de geschatte of gekozen duur). Outlook, Apple; Google gaat via een link.
 app.get('/api/tasks/:id/calendar.ics', async (c) => {
   const t = await getTask(c.env.DB, c.get('auth').userId, c.req.param('id'));
   if (!t || !t.remind_at) throw new HttpError(404, 'err.not_found');
-  return c.body(taskIcs(t as { id: string; title: string; remind_at: string }), 200, {
+  const minutes = mayEstimate(c.env, c.get('user')) ? t.duration_min : null; // aiduration
+  return c.body(taskIcs({ id: t.id, title: t.title, remind_at: t.remind_at, duration_min: minutes }), 200, {
     'content-type': 'text/calendar; charset=utf-8',
     'content-disposition': `attachment; filename="tick-${t.id.slice(0, 8)}.ics"`,
     'cache-control': 'no-store',
@@ -1501,7 +1545,9 @@ app.post('/api/inbox', async (c) => {
   const title = b.title ?? b.titel;
   const description = b.notes ?? b.description ?? b.omschrijving ?? '';
   const remind = b.due ?? b.remind_at ?? b.datum ?? b.date ?? null; // een kale datum krijgt de reminder-tijd in localToUtcIso
-  return c.json(await createTask(c.env, c.get('auth').userId, c.get('prefs'), { title, description, remind_at: remind, repeat: b.repeat, list: String(b.list ?? '').slice(0, MAX_LIST).trim() || 'Inbox' }, 'api'), 201);
+  const created = await createTask(c.env, c.get('auth').userId, c.get('prefs'), { title, description, remind_at: remind, repeat: b.repeat, list: String(b.list ?? '').slice(0, MAX_LIST).trim() || 'Inbox' }, 'api');
+  estimateLater(c, created.id); // aiduration
+  return c.json(created, 201);
 });
 
 app.post('/api/push/subscribe', async (c) => {
@@ -1650,6 +1696,8 @@ export function cronSteps(env: Env, install: InstallPrefs, at: number): [string,
       ['onbevestigd', () => purgeUnverified(env, Date.now())],
       // Na het wissen: de bijlagen van taken die nu weg zijn, ook in R2.
       ['bijlagen', () => sweepAttachments(env, Date.now())],
+      // AI-verbruik: de log per aanroep alleen de laatste 60 dagen (src/ai.ts).
+      ['ai-verbruik', () => pruneAiUsage(env, Date.now())],
     );
   }
   // Demo's zonder account: elke 10 minuten de verlopen weg (src/demo.ts).

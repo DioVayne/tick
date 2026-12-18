@@ -277,8 +277,21 @@ async function mutate(op) {
     const place = !!op.body.location;
     listeners.reminder.forEach((fn) => fn({ place }));
   }
+  // aiduration: de server schat de duur van een nieuwe of hernoemde taak op de achtergrond; even later de taken ophalen.
+  if (estimating && (op.type === 'create' || (op.type === 'update' && ('title' in op.body || op.body.duration_min === null)))) {
+    clearTimeout(estimateTimer);
+    estimateTimer = setTimeout(() => load({ tasks: true, lists: false, sharedDone: false, invites: false }), ESTIMATE_WAIT_MS);
+  }
   return load(partsFor(op));
 }
+
+/** aiduration: zo lang na een nieuwe of hernoemde taak de schatting ophalen (de AI doet er een paar seconden over). */
+const ESTIMATE_WAIT_MS = 6000;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let estimateTimer;
+let estimating = false;
+/** aiduration: public/aiduration.js zet dit aan als de testfeature voor deze persoon aanstaat. */
+export const watchEstimates = () => { estimating = true; };
 
 // ---------- wat een ronde ophaalt ----------
 // Een volledige ronde (openen, terug in Tick, verversen) haalt alles. Na een eigen wijziging alleen wat die raakt: de
@@ -286,7 +299,7 @@ async function mutate(op) {
 // ook de taken niet: dan geeft het antwoord van de server op de wijziging de taak zoals hij nu is.
 
 /** Velden waarvan een wijziging niets anders raakt dan de taak zelf (geen subtaken, volgorde, lijsten of afvinken). */
-const LIGHT_FIELDS = new Set(['title', 'description', 'pinned', 'claimed', 'watch', 'location_notified', 'remind_at', 'location']);
+const LIGHT_FIELDS = new Set(['title', 'description', 'pinned', 'claimed', 'watch', 'location_notified', 'remind_at', 'location', 'duration_min', 'duration_source']);
 
 /** Of het antwoord van de server op deze wijziging genoeg is (geen nieuwe takenlijst nodig). */
 export function lightOp(op) {

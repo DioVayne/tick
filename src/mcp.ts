@@ -87,10 +87,14 @@ const TOOLS: Tool[] = [
     description: 'Change a task; only the given fields change. Use complete_task to check it off.',
     inputSchema: {
       type: 'object',
-      properties: { id, ...fields, pinned: { type: 'boolean', description: 'Keep a top-level task on top of its list' } },
+      properties: {
+        id, ...fields, pinned: { type: 'boolean', description: 'Keep a top-level task on top of its list' },
+        // aiduration: alleen als die testfeature aanstaat doet de server er iets mee.
+        duration_min: { type: ['integer', 'null'], description: 'How long the task takes, in minutes (if this Tick estimates durations); null = automatic' },
+      },
       required: ['id'],
     },
-    run: async (a, api) => compact(await api('PATCH', `/api/tasks/${seg(a.id)}`, pick(a, ['title', 'description', 'list', 'remind_at', 'repeat', 'pinned'])) as Args),
+    run: async (a, api) => compact(await api('PATCH', `/api/tasks/${seg(a.id)}`, pick(a, ['title', 'description', 'list', 'remind_at', 'repeat', 'pinned', 'duration_min'])) as Args),
   },
   {
     name: 'complete_task',
@@ -147,6 +151,8 @@ function compact(t: Args): Args {
     remind_at: t.remind_at ?? undefined,
     repeat: (t.repeat as { rule: string } | null)?.rule,
     pinned: t.pinned || undefined,
+    // aiduration: hoe lang de taak duurt (geschat of gekozen), alleen als hij er is.
+    duration_min: typeof t.duration_min === 'number' ? t.duration_min : undefined,
     done: t.done || undefined, done_at: t.done_at ?? undefined,
     location: loc ? `${loc.trigger === 'exit' ? 'leaving' : 'arriving at'} ${where}` : undefined,
     shared_by: share && !share.mine ? share.owner.name : undefined,

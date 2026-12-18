@@ -1,0 +1,11 @@
+/* Testfeature "aiduration" (Q-79, public/aiduration.js): de sectie Hoe lang in het detailpaneel. Het stukje in de
+   lijst (.meta .dur) heeft geen eigen stijl nodig: het is gewone metatekst. */
+.dsect.sect-dur { --c: #5b8def; }
+.sect-dur .dcard { padding: 8px 12px 10px; }
+.sect-dur .dur-value { margin: 0; font-weight: 600; color: var(--text); }
+.sect-dur .dur-why { display: block; margin: 2px 0 8px; color: var(--muted); font-size: .8125rem; }
+.dur-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dur-chip { min-height: 36px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: .875rem; }
+.dur-chip:hover { background: var(--hover); }
+.dur-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); font-weight: 600; }
+.sect-dur .dur-note { margin: 8px 0 0; font-size: .8125rem; }

@@ -35,6 +35,7 @@ import { accountsPage } from './accountsview.js';
 import { newsBlock } from './whatsnew.js';
 import { importRows } from './importview.js';
 import { returnRefresher } from './calreturn.js';
+import { aiFeatures, paintAiSettings } from './aifeatures.js'; // voicetasks, makesmaller, aiduration
 
 const RECENT_MS = 7 * 86_400_000;
 const MIN_PASSWORD = 8;
@@ -314,6 +315,8 @@ function paintHome() {
   paintCalendar();
   // Het blok Home Assistant, met de bouwstenen van deze pagina.
   paintHaSettings({ paint: (...n) => paint('hatrigger', ...n), sub: S.parts['hatrigger-sub'], online: S.online, row, note, btn, modal, ago });
+  // voicetasks, makesmaller, aiduration: het blok AI-functies met de balk van het dagbudget.
+  if (S.parts.ai) paintAiSettings({ paint: (...n) => paint('ai', ...n), row, note, online: S.online });
   if (S.regChecked) paintPush(); // de rij voor verlopen taken hangt aan de instellingen; ook zonder service worker
 }
 
@@ -1544,7 +1547,9 @@ function build() {
       block('bell', t('set.notifications'), 'push'),
       block('globe', t('set.time_block'), 'langtime'),
       block('user', t('set.account'), 'account'),
-      block('phone', t('set.devices'), 'devices')),
+      block('phone', t('set.devices'), 'devices'),
+      // voicetasks, makesmaller, aiduration: alleen als er minstens één AI-functie aanstaat voor deze persoon.
+      aiFeatures().length ? block('sparkle', t('ai.settings'), 'ai', t('ai.settings_sub')) : null),
     group(t('set.group_admin'),
       CONFIG.isAdmin ? block('users', t('set.accounts'), 'accounts') : null,
       block('data', t('set.data'), 'data'),

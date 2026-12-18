@@ -25,6 +25,7 @@ import { hasTodayAgenda, renderTodayAgenda, scrollAgendaToNow } from './todayage
 import { emptyPanel } from './agendagrid.js';
 import { chain, condKey, condState, refreshCond } from './condall.js'; // condall
 import { waits } from './condwait.js'; // condall
+import { durationOn, durationSection } from './aiduration.js'; // aiduration
 
 // Detailpaneel (desktop) en taakscherm (mobiel): één opbouw per gekozen taak, daarna alleen bijwerken.
 // Zo overschrijft een verversing nooit het veld waarin je typt.
@@ -414,12 +415,13 @@ function build(t, readOnly) {
       render(); // de stap en Herhalen meteen bijwerken, niet pas na het opslaan
     }, { note: task.repeat ? tr('dp.only_this_time') : undefined, onDismiss: backTo(anchor) }); // het ritme (repeat_at) blijft staan
   };
-  // Zet in je agenda: Google Agenda (een link) of een .ics-bestand voor Outlook, Apple en de rest; 30 minuten vanaf de herinnering.
+  // Zet in je agenda: Google Agenda (een link) of een .ics-bestand voor Outlook, Apple en de rest; vanaf de herinnering,
+  // zo lang als de taak duurt (standaard 30 minuten; aiduration: de geschatte of gekozen duur).
   const addToCalendar = (anchor) => {
     const task = current(id);
     const at = task ? remindOf(task) : null;
     if (!task || !at) return;
-    const ev = { id, title: task.title, remind_at: at };
+    const ev = { id, title: task.title, remind_at: at, duration_min: durationOn() ? task.duration_min : null }; // aiduration: de duur
     const href = `/api/tasks/${encodeURIComponent(id)}/calendar.ics`;
     const file = `tick-${id.slice(0, 8)}.ics`;
     openMenu(anchor, tr('detail.add_cal'), (choose) => [
@@ -588,6 +590,8 @@ function build(t, readOnly) {
   }, tr('report.button'));
 
   const rail = el('div', { class: 'rail' });
+  // aiduration: hoe lang de taak duurt (geschat of met de hand), alleen als deze Tick en deze persoon het hebben.
+  const dur = durationOn() ? durationSection((body) => save(update(id, body)), readOnly) : null;
   // Onder de stappen Samen met en Kopieën: wie er op zitten (share.js, copies.js).
   const shareBox = el('div', { class: 'step-body dshare', hidden: true });
   const copiesBox = el('div', { class: 'step-body dcopies', hidden: true });
@@ -602,13 +606,14 @@ function build(t, readOnly) {
     crumb,
     el('div', { class: 'dhead' }, check, title, pin),
     rail,
+    dur?.el, // aiduration
     noteSect,
     subs,
     filesBox,
     el('div', { class: 'dfoot' }, status, el('div', { class: 'actions' }, report, reopen, dup, del)),
   ].filter(Boolean));
   view = {
-    id, readOnly, rail, railKey: '', lastKind: null, reopen, report, filesBox, shareBox, copiesBox, noteSect, pin, title, titleSize,
+    id, readOnly, rail, dur, railKey: '', lastKind: null, reopen, report, filesBox, shareBox, copiesBox, noteSect, pin, title, titleSize,
     locSub, locSubIdle, rearmLoc, rearmDone, desc, editor, descValue: undefined, check, subs, subList, crumb, back, status,
     pickWhen, snoozeRemind, clearRemind, addToCalendar, pickRepeat, clearRepeat, pickPlace, clearLoc, pickList, toggleWatch, pickShare,
   };
@@ -640,6 +645,7 @@ function fill(t) {
   v.report.hidden = !reportableTask(t.parent_id ? current(t.parent_id) : t);
   fillCopiesBox(v.copiesBox, t);
   drawRail(t);
+  v.dur?.fill(t); // aiduration
   // Al gemeld: de plek doet niets meer tot hij opnieuw gekozen wordt of "Opnieuw melden" eronder getikt.
   const flash = v.locSub.classList.contains('flash');
   v.locSub.hidden = done || !t.location || !(t.location_notified || flash);

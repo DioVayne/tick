@@ -1,9 +1,10 @@
+import { AI_DAILY_TOKENS } from '../src/ai';
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import worker, { type Env } from '../src/index';
 import { BASE, INBOX, TOKEN, createUser, randomIp } from './helpers';
-import { DAILY_LIMIT, MAX_SUBTASKS, MAX_TASKS, MAX_TITLE, TEXT_MODEL, WHISPER_MODEL, cleanTasks, parseModelOutput } from '../src/voicetasks';
+import { MAX_SUBTASKS, MAX_TASKS, MAX_TITLE, TEXT_MODEL, WHISPER_MODEL, cleanTasks, parseModelOutput } from '../src/voicetasks';
 
 // Testfeature voicetasks (Q-82): ingesproken taken. Workers AI is hier altijd een nep-binding: geen echte aanroepen.
 
@@ -19,7 +20,8 @@ function fakeAi(replies: unknown[], heard = '') {
       if (model === WHISPER_MODEL) return { text: heard };
       const r = replies[Math.min(i++, replies.length - 1)];
       if (r instanceof Error) throw r;
-      return r;
+      // Elk antwoord kost 120 tokens (zoals Workers AI ze in `usage` meldt), zodat het dagbudget voorspelbaar is.
+      return r && typeof r === 'object' ? { usage: { prompt_tokens: 100, completion_tokens: 20 }, ...r } : r;
     },
   };
 }
@@ -108,7 +110,8 @@ describe('voicetasks: van tekst naar voorbeeldlijst', () => {
     expect(hourIn(b.tasks[0].remind_at)).toBe('15:00');
     expect(dayIn(Date.parse(b.tasks[0].remind_at))).toBe(dayIn(Date.now() + 86_400_000));
     expect(b.tasks[1]).toMatchObject({ title: 'Melk kopen', when: null, remind_at: null });
-    expect(b.left).toBe(DAILY_LIMIT - 1);
+    expect(b.left).toBe(AI_DAILY_TOKENS - 120);
+    expect(b.budget).toBe(AI_DAILY_TOKENS);
   });
 
   it('Engels en gemengd: elke taak in haar eigen taal, en datumwoorden in de titel worden een datum', async () => {
@@ -232,8 +235,8 @@ describe('voicetasks: prompt-injectie en kapotte uitvoer', () => {
     const body = await res.json<any>();
     expect(body.key).toBe('err.voice_ai_failed');
     expect(body.error).toContain('Probeer het nog eens');
-    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:day'").bind(u.id).first<{ value: string }>();
-    expect(JSON.parse(row!.value).n).toBe(0);
+    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:tokens'").bind(u.id).first<{ value: string }>();
+    expect(row).toBeNull(); // een mislukte aanroep telt niet
     const thrown = await post(ON(fakeAi([new Error('JSON Mode couldn\'t be met'), new Error('boom')])), { cookie: u.cookie, text: 'melk' });
     expect(thrown.status).toBe(502);
   });
@@ -250,19 +253,19 @@ describe('voicetasks: prompt-injectie en kapotte uitvoer', () => {
 });
 
 describe('voicetasks: grenzen en tegoed', () => {
-  it('daggrens: na DAILY_LIMIT opnames een nette melding; het model wordt dan niet meer aangeroepen', async () => {
+  it('dagbudget op: een nette melding; het model wordt dan niet meer aangeroepen', async () => {
     const u = await createUser();
     const day = dayIn(Date.now());
-    await env.DB.prepare("INSERT INTO user_settings (user_id, key, value) VALUES (?, 'ai:day', ?)").bind(u.id, JSON.stringify({ d: day, n: DAILY_LIMIT })).run();
+    await env.DB.prepare("INSERT INTO user_settings (user_id, key, value) VALUES (?, 'ai:tokens', ?)").bind(u.id, JSON.stringify({ d: day, n: AI_DAILY_TOKENS })).run();
     const ai = fakeAi([reply([{ title: 'x' }])]);
     const res = await post(ON(ai), { cookie: u.cookie, text: 'melk', lang: 'nl' });
     expect(res.status).toBe(429);
     const body = await res.json<any>();
-    expect(body).toMatchObject({ key: 'err.voice_limit', vars: { max: DAILY_LIMIT } });
-    expect(body.error).toContain('Morgen');
+    expect(body).toMatchObject({ key: 'err.voice_limit', vars: { max: AI_DAILY_TOKENS } });
+    expect(body.error).toContain('middernacht');
     expect(ai.calls).toHaveLength(0);
-    // Een nieuwe dag begint weer bij 1.
-    await env.DB.prepare("UPDATE user_settings SET value = ? WHERE user_id = ? AND key = 'ai:day'").bind(JSON.stringify({ d: '2000-01-01', n: DAILY_LIMIT }), u.id).run();
+    // Een nieuwe dag begint weer bij 0.
+    await env.DB.prepare("UPDATE user_settings SET value = ? WHERE user_id = ? AND key = 'ai:tokens'").bind(JSON.stringify({ d: '2000-01-01', n: AI_DAILY_TOKENS }), u.id).run();
     expect((await post(ON(ai), { cookie: u.cookie, text: 'melk' })).status).toBe(200);
   });
 
@@ -275,8 +278,8 @@ describe('voicetasks: grenzen en tegoed', () => {
     expect(body.key).toBe('err.voice_ai_quota');
     expect(body.error).toContain('morgen');
     expect(ai.calls).toHaveLength(1); // geen tweede poging als het tegoed op is
-    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:day'").bind(u.id).first<{ value: string }>();
-    expect(JSON.parse(row!.value).n).toBe(0);
+    const row = await env.DB.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'ai:tokens'").bind(u.id).first<{ value: string }>();
+    expect(row).toBeNull(); // een mislukte aanroep telt niet
   });
 
   it('een demo-account kan het niet gebruiken', async () => {

@@ -2,14 +2,21 @@ import type { Env } from './index';
 import type { User } from './users';
 import { HttpError } from './errors';
 import { inZone, type Zone } from './time';
-import { zonedParts } from '../public/repeat.js';
+import { zonedParts, zonedToUtc } from '../public/repeat.js';
 
 /**
- * Gedeelde bouwstenen voor de AI-functies (testfeatures "voicetasks", src/voicetasks.ts, en "makesmaller",
- * src/makesmaller.ts): hetzelfde tekstmodel, één plek die zegt wie AI mag gebruiken, één daggrens voor alle AI-acties
- * samen, en dezelfde manier om modeluitvoer en fouten te behandelen.
+ * Gedeelde bouwstenen voor de AI-functies (testfeatures "voicetasks", src/voicetasks.ts, "makesmaller",
+ * src/makesmaller.ts, en "aiduration", src/aiduration.ts): hetzelfde tekstmodel, één plek die zegt wie AI mag gebruiken,
+ * één dagbudget in tokens voor alle AI-functies samen, en dezelfde manier om modeluitvoer en fouten te behandelen.
  *
- * Instelling per persoon (geen migratie): `ai:day` = { d: 'YYYY-MM-DD', n } hoeveel AI-acties vandaag (alle functies samen).
+ * Dagbudget (Q-79, nam Q-84 mee): elke geslaagde AI-aanroep telt zijn tokens (`usage` uit het antwoord van Workers AI;
+ * Whisper rekent de lengte van de opname om, zie WHISPER_TOKENS_PER_MIN). Per persoon per dag hooguit `AI_DAILY_TOKENS`
+ * (wrangler.jsonc, standaard 100.000), in de eigen tijdzone; om middernacht daar weer vol. Vóór een aanroep: is het budget
+ * op, dan geen aanroep. Een mislukte aanroep telt niet.
+ *
+ * Opslag: instelling per persoon `ai:tokens` = { d: 'YYYY-MM-DD', n } (tokens vandaag), en per aanroep een regel in
+ * `ai_usage` (migratie 0044: wie, wanneer, functie, model, tokens in/uit) om later de kosten uit te rekenen; regels ouder
+ * dan AI_USAGE_KEEP_DAYS gaan weg in de cron.
  */
 
 /**
@@ -17,9 +24,17 @@ import { zonedParts } from '../public/repeat.js';
  * (Llama 3.1 8B is per 2026-05-30 uitgefaseerd; kijk bij een fout 5028 in de catalogus: `npx wrangler ai models list`.)
  */
 export const TEXT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
-/** Hooguit zoveel AI-acties per persoon per dag, alle AI-functies samen. Een mislukte telt niet. */
-export const AI_DAILY_LIMIT = 30;
-const ROW_DAY = 'ai:day';
+/** Standaard dagbudget per persoon in tokens, alle AI-functies samen (`AI_DAILY_TOKENS` in wrangler.jsonc). */
+export const AI_DAILY_TOKENS = 100_000;
+/**
+ * Whisper rekent per audiominuut ($0,000513), het tekstmodel per token ($0,10 per miljoen invoertokens). Eén minuut
+ * opname kost dan evenveel als ~5.130 invoertokens; afgerond telt een minuut als 5.000 tokens (een opname van 20
+ * seconden dus ~1.700). Zo meet één budget alles.
+ */
+export const WHISPER_TOKENS_PER_MIN = 5_000;
+/** Zo lang blijven de regels in `ai_usage` staan. */
+export const AI_USAGE_KEEP_DAYS = 60;
+const ROW_TOKENS = 'ai:tokens';
 
 /** Het deel van de Workers AI-binding dat we gebruiken (in de tests een nep-binding). */
 export type AiBinding = { run(model: string, input: Record<string, unknown>): Promise<unknown> };
@@ -75,6 +90,8 @@ export function aiError(e: unknown, keys: AiErrors, who: string): HttpError {
 export async function runJson<T>(ai: AiBinding, o: {
   system: string; user: string; name: string; schema: Record<string, unknown>; maxTokens: number; errors: AiErrors; who: string;
   accept: (v: Record<string, unknown>) => T | null;
+  /** Telt de tokens van elk antwoord (ook een ongeldig antwoord kostte tokens); pas bij succes gaan ze van het budget af. */
+  meter?: Meter;
 }): Promise<T> {
   const input = {
     messages: [
@@ -96,6 +113,7 @@ export async function runJson<T>(ai: AiBinding, o: {
       if (err.status === 429 || attempt === 1) throw err;
       continue; // "JSON Mode couldn't be met" en dergelijke: één keer opnieuw
     }
+    o.meter?.addText(TEXT_MODEL, o.system.length + o.user.length, out);
     const v = parseJsonOutput(out);
     const accepted = v ? o.accept(v) : null;
     if (accepted !== null) return accepted;
@@ -103,49 +121,109 @@ export async function runJson<T>(ai: AiBinding, o: {
   throw new HttpError(502, o.errors.failed);
 }
 
-/** De dag (in de zone van de gebruiker) voor de daggrens. */
+/** De dag (in de zone van de gebruiker) voor het dagbudget. */
 export const dayOf = (z: Zone, nowMs: number) => {
   const p = inZone(z, () => zonedParts(nowMs));
   return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
 };
 
+/** Het volgende middernacht in de zone van de gebruiker (ms): dan is het budget weer vol. */
+export const nextMidnight = (z: Zone, nowMs: number) => inZone(z, () => {
+  const p = zonedParts(nowMs);
+  const next = new Date(Date.UTC(p.y, p.m - 1, p.d + 1));
+  return zonedToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0);
+});
+
+/** Het dagbudget van deze Tick: `AI_DAILY_TOKENS` als dat een positief geheel getal is, anders de standaard. */
+export function aiBudget(env: Pick<Env, 'AI_DAILY_TOKENS'>): number {
+  const n = Number(env.AI_DAILY_TOKENS);
+  return Number.isInteger(n) && n > 0 ? n : AI_DAILY_TOKENS;
+}
+
+/** Eén geslaagde aanroep: welk model, hoeveel tokens erin en eruit. */
+export type AiCall = { model: string; input: number; output: number };
+
+/** Tokens uit het antwoord van Workers AI (`usage`), of een schatting (4 tekens per token) als het er niet in staat. */
+export function usageOf(out: unknown, inChars: number): { input: number; output: number } {
+  const u = (out as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null)?.usage;
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
+  const input = num(u?.prompt_tokens);
+  const output = num(u?.completion_tokens);
+  if (input !== null && output !== null) return { input, output };
+  let text = '';
+  try { text = JSON.stringify(out) ?? ''; } catch { /* niets */ }
+  return { input: input ?? Math.ceil(inChars / 4), output: output ?? Math.ceil(text.length / 4) };
+}
+
 /**
- * Telt een AI-actie mee voor vandaag, in één SQL-stap; geeft het nieuwe aantal. Boven de grens telt hij niet en komt
- * `limitKey` (429, met `{ max }`).
+ * De tokens van een opname voor Whisper: de lengte uit het antwoord (`transcription_info.duration`, seconden), anders
+ * geschat uit de grootte (32 kbit/s, ruim voor spraak in Opus). Omgerekend met WHISPER_TOKENS_PER_MIN.
  */
-export async function reserveAi(env: Env, userId: string, day: string, limitKey: string): Promise<number> {
+export function whisperTokens(out: unknown, bytes: number): number {
+  const d = (out as { transcription_info?: { duration?: unknown } } | null)?.transcription_info?.duration;
+  const sec = typeof d === 'number' && Number.isFinite(d) && d >= 0 ? d : bytes / 4000;
+  return Math.max(1, Math.ceil((sec / 60) * WHISPER_TOKENS_PER_MIN));
+}
+
+/** Telt de aanroepen van één AI-actie; pas als de actie slaagt gaan ze van het budget af (`withAiQuota`). */
+export class Meter {
+  readonly calls: AiCall[] = [];
+  add(model: string, input: number, output: number) { this.calls.push({ model, input, output }); }
+  /** Een antwoord van het tekstmodel; `inChars` = de lengte van de prompt (voor de schatting zonder `usage`). */
+  addText(model: string, inChars: number, out: unknown) { const u = usageOf(out, inChars); this.add(model, u.input, u.output); }
+  get total() { return this.calls.reduce((n, c) => n + c.input + c.output, 0); }
+}
+
+/** Hoeveel tokens deze persoon op `day` al gebruikte. */
+export async function usedOn(env: Env, userId: string, day: string): Promise<number> {
   const row = await env.DB.prepare(
-    `INSERT INTO user_settings (user_id, key, value) VALUES (?1, ?2, json_object('d', ?3, 'n', 1))
-     ON CONFLICT(user_id, key) DO UPDATE SET value = CASE
-       WHEN json_valid(value) AND json_extract(value, '$.d') = ?3 THEN json_set(value, '$.n', json_extract(value, '$.n') + 1)
-       ELSE json_object('d', ?3, 'n', 1) END
-     WHERE NOT (json_valid(value) AND json_extract(value, '$.d') = ?3 AND json_extract(value, '$.n') >= ?4)
-     RETURNING json_extract(value, '$.n') AS n`,
-  ).bind(userId, ROW_DAY, day, AI_DAILY_LIMIT).first<{ n: number }>();
-  if (!row) throw new HttpError(429, limitKey, { max: AI_DAILY_LIMIT });
-  return row.n;
+    "SELECT json_extract(value, '$.n') AS n FROM user_settings WHERE user_id = ? AND key = ? AND json_valid(value) AND json_extract(value, '$.d') = ?",
+  ).bind(userId, ROW_TOKENS, day).first<{ n: number | null }>();
+  return Number(row?.n) || 0;
 }
 
-/** Mislukte het (AI-fout, niets gehoord), dan telt de actie niet mee. */
-export async function releaseAi(env: Env, userId: string, day: string): Promise<void> {
-  await env.DB.prepare(
-    `UPDATE user_settings SET value = json_set(value, '$.n', MAX(0, json_extract(value, '$.n') - 1))
-     WHERE user_id = ? AND key = ? AND json_valid(value) AND json_extract(value, '$.d') = ?`,
-  ).bind(userId, ROW_DAY, day).run();
+/** Het verbruik van vandaag voor de balk in Instellingen: gebruikt, budget en wanneer het weer vol is (ISO). */
+export async function aiUsage(env: Env, userId: string, z: Zone, nowMs = Date.now()) {
+  const used = await usedOn(env, userId, dayOf(z, nowMs));
+  return { used, budget: aiBudget(env), reset_at: new Date(nextMidnight(z, nowMs)).toISOString() };
+}
+
+/** Schrijft de tokens van een geslaagde actie bij (één SQL-stap) en logt elke aanroep; geeft het nieuwe totaal. */
+export async function chargeAi(env: Env, userId: string, day: string, feature: string, meter: Meter, nowMs = Date.now()): Promise<number> {
+  const n = meter.total;
+  const at = new Date(nowMs).toISOString();
+  const [row] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO user_settings (user_id, key, value) VALUES (?1, ?2, json_object('d', ?3, 'n', ?4))
+       ON CONFLICT(user_id, key) DO UPDATE SET value = CASE
+         WHEN json_valid(value) AND json_extract(value, '$.d') = ?3 THEN json_set(value, '$.n', json_extract(value, '$.n') + ?4)
+         ELSE json_object('d', ?3, 'n', ?4) END
+       RETURNING json_extract(value, '$.n') AS n`,
+    ).bind(userId, ROW_TOKENS, day, n),
+    ...meter.calls.map((c) => env.DB.prepare('INSERT INTO ai_usage (user_id, at, feature, model, input_tokens, output_tokens) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(userId, at, feature, c.model, c.input, c.output)),
+  ]);
+  return Number((row.results[0] as { n?: number } | undefined)?.n) || n;
+}
+
+/** Ruimt de regels van `ai_usage` op die ouder zijn dan AI_USAGE_KEEP_DAYS (cron, elk uur). */
+export async function pruneAiUsage(env: Env, nowMs: number): Promise<void> {
+  await env.DB.prepare('DELETE FROM ai_usage WHERE at < ?').bind(new Date(nowMs - AI_USAGE_KEEP_DAYS * 86_400_000).toISOString()).run();
 }
 
 /**
- * Doet `work` als één AI-actie van vandaag: eerst tellen (boven de grens: `limitKey`), bij een fout niet meetellen.
- * Geeft het resultaat en hoeveel acties er vandaag nog over zijn.
+ * Doet `work` als één AI-actie van `feature`: eerst kijken of er vandaag nog budget is (op: `limitKey`, 429 met
+ * `{ max }` = het budget), dan het werk, en pas als dat lukt de getelde tokens van het budget af. Een fout telt niet.
+ * Geeft het resultaat, hoeveel tokens er vandaag nog over zijn en het budget.
  */
-export async function withAiQuota<T>(env: Env, userId: string, z: Zone, limitKey: string, work: (nowMs: number) => Promise<T>): Promise<{ result: T; left: number }> {
+export async function withAiQuota<T>(env: Env, userId: string, z: Zone, limitKey: string, feature: string,
+  work: (nowMs: number, meter: Meter) => Promise<T>): Promise<{ result: T; left: number; budget: number }> {
   const nowMs = Date.now();
   const day = dayOf(z, nowMs);
-  const used = await reserveAi(env, userId, day, limitKey);
-  try {
-    return { result: await work(nowMs), left: Math.max(0, AI_DAILY_LIMIT - used) };
-  } catch (e) {
-    await releaseAi(env, userId, day).catch(() => {});
-    throw e;
-  }
+  const budget = aiBudget(env);
+  if (await usedOn(env, userId, day) >= budget) throw new HttpError(429, limitKey, { max: budget });
+  const meter = new Meter();
+  const result = await work(nowMs, meter);
+  const used = await chargeAi(env, userId, day, feature, meter, nowMs);
+  return { result, left: Math.max(0, budget - used), budget };
 }

@@ -2,6 +2,7 @@
 // vraagt POST /api/makesmaller/tasks/:id om kleine stapjes en toont die als voorbeeldlijst: tekst aanpassen, vinkje weg.
 // Pas "Toevoegen" maakt ze als subtaken, op volgorde, via de gewone weg (store.js, ook in de outbox). Alles komt met
 // textContent in beeld (el() met tekst), nooit als HTML.
+import { aiLeftText } from './aifeatures.js';
 import { errorText, t } from './i18n.js';
 import { el, toast } from './render.js';
 import { addSubtask, state } from './store.js';
@@ -97,7 +98,7 @@ function preview(dialog, task, data, getTask, save, close) {
     el('p', { class: 'smaller-task' }, task.title),
     rows.length ? el('p', { class: 'smaller-intro' }, t('smaller.intro')) : null,
     rows.length ? el('ol', { class: 'smaller-list' }, rows.map((r) => r.li)) : null,
-    typeof data?.left === 'number' && data.left <= 5 ? el('p', { class: 'smaller-left' }, t('smaller.left', { n: data.left })) : null,
+    aiLeftText(data) ? el('p', { class: 'smaller-left' }, aiLeftText(data)) : null, // het AI-dagbudget (aifeatures.js)
     el('div', { class: 'dialog-buttons' }, el('button', { type: 'button', class: 'smaller-cancel', onclick: close }, t('dialog.cancel')), rows.length ? add : null),
   ].filter((x) => x !== null));
   update();

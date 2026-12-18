@@ -1,21 +1,28 @@
-// "Zet in je agenda": een taak als afspraak van 30 minuten op de tijd van de herinnering. Een link voor Google Agenda en
-// een .ics-bestand (Outlook, Apple en de rest). Alleen de titel gaat mee. Geen imports: de Worker gebruikt dit ook.
+// "Zet in je agenda": een taak als afspraak op de tijd van de herinnering, zo lang als de taak duurt (standaard 30
+// minuten). Een link voor Google Agenda en een .ics-bestand (Outlook, Apple en de rest). Alleen de titel gaat mee.
+// Geen imports: de Worker gebruikt dit ook.
 
-/** Hoe lang de afspraak duurt. */
+/** Hoe lang de afspraak standaard duurt (een taak zonder duur; ook de standaard van testfeature aiduration). */
 export const EVENT_MS = 30 * 60_000;
+
+/**
+ * Hoe lang de afspraak duurt: `duration_min` van de taak (aiduration: geschat of met de hand), anders EVENT_MS.
+ * @param {{ duration_min?: number | null }} task
+ */
+export const eventMs = (task) => (typeof task.duration_min === 'number' && task.duration_min > 0 ? task.duration_min * 60_000 : EVENT_MS);
 
 /** @param {number} ms */
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
-/** @param {{ remind_at: string }} task */
+/** @param {{ remind_at: string, duration_min?: number | null }} task */
 const times = (task) => {
   const start = Date.parse(task.remind_at);
-  return { start, end: start + EVENT_MS };
+  return { start, end: start + eventMs(task) };
 };
 
 /**
  * Link naar het "nieuwe afspraak"-scherm van Google Agenda, met titel en tijd ingevuld.
- * @param {{ title: string, remind_at: string }} task
+ * @param {{ title: string, remind_at: string, duration_min?: number | null }} task
  * @returns {string}
  */
 export function googleCalendarUrl(task) {
@@ -55,7 +62,7 @@ function fold(line) {
 
 /**
  * Een .ics-bestand met één afspraak.
- * @param {{ id: string, title: string, remind_at: string }} task
+ * @param {{ id: string, title: string, remind_at: string, duration_min?: number | null }} task
  * @param {number} [now]
  * @returns {string}
  */

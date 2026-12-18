@@ -14,6 +14,8 @@ export const TASK_COLUMNS: (keyof TaskRow)[] = [
   'id', 'title', 'description', 'list', 'parent_id', 'position', 'remind_at', 'notified', 'done', 'done_at', 'source',
   'created_at', 'updated_at', 'loc_name', 'loc_lat', 'loc_lng', 'loc_radius', 'loc_trigger', 'loc_more', 'loc_notified',
   'repeat_rule', 'repeat_start', 'repeat_at', 'repeat_prev', 'pinned', 'reviewed_at',
+  // aiduration (Q-79): de duur en waar hij vandaan komt; leeg zonder de testfeature.
+  'duration_min', 'duration_source',
 ];
 export const PLACE_COLUMNS = ['id', 'name', 'lat', 'lng', 'radius', 'created_at', 'updated_at'] as const;
 
@@ -134,6 +136,13 @@ export async function mergeTasks(db: D1Database, userId: string, tasks: unknown[
     if (isStr(row.remind_at) && Date.parse(row.remind_at as string) <= now) row.notified = 1;
     // Extra plekken alleen zoals de API ze ook zou aannemen; anders alleen de eerste plek.
     if (row.loc_more !== undefined) row.loc_more = cleanMoreJson(row.loc_more, row.loc_trigger);
+    // Een duur alleen zoals de API hem zou aannemen (hele minuten 1..1440, bron 'ai' of 'user'); anders geen duur.
+    const dm = row.duration_min;
+    const okDuration = typeof dm === 'number' && Number.isInteger(dm) && dm >= 1 && dm <= 1440 && (row.duration_source === 'ai' || row.duration_source === 'user');
+    if (row.duration_min !== undefined || row.duration_source !== undefined) {
+      row.duration_min = okDuration ? dm : null;
+      row.duration_source = okDuration ? row.duration_source : null;
+    }
     // Geen ongedaan-maakstand uit een bestand (die is na 15 minuten toch verlopen), en een ritme alleen als het klopt.
     row.repeat_prev = null;
     if (row.repeat_rule !== undefined && row.repeat_rule !== null) {

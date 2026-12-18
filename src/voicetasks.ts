@@ -5,7 +5,7 @@ import { HttpError } from './errors';
 import { testFeature } from './features';
 import { listNames } from './sharedlists';
 import { inZone, localToUtcIso, type Zone } from './time';
-import { AI_DAILY_LIMIT, aiError as sharedAiError, asData as dataTags, cleanText, mayUseAi, parseJsonOutput, runJson, withAiQuota, type AiBinding } from './ai';
+import { aiError as sharedAiError, asData as dataTags, cleanText, mayUseAi, parseJsonOutput, runJson, whisperTokens, withAiQuota, type AiBinding, type Meter } from './ai';
 import { zonedParts } from '../public/repeat.js';
 import { findDate } from '../public/quickdate.js';
 
@@ -23,15 +23,13 @@ import { findDate } from '../public/quickdate.js';
  * subtaken over, ingekort en opgeschoond. Een lijst telt alleen als hij precies (hoofdletters los) een van je eigen
  * lijsten is; een datum rekent Tick zelf uit met quickdate.js. Ids, mensen, delen of acties bestaan in het schema niet.
  *
- * Daggrens: samen met de andere AI-functies (src/ai.ts, instelling `ai:day`).
+ * Dagbudget: in tokens, samen met de andere AI-functies (src/ai.ts); een opname telt via WHISPER_TOKENS_PER_MIN.
  */
 export const VOICE_FEATURE = 'voicetasks';
 export const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo';
 /** Ongeveer een minuut spraak (opus ~ 32 kbit/s is 240 kB); ruim, ook voor mp4 van Safari. */
 export const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
 export const MAX_TRANSCRIPT = 4000;
-/** Hooguit zoveel AI-acties per dag, alle AI-functies samen (src/ai.ts). */
-export const DAILY_LIMIT = AI_DAILY_LIMIT;
 export { TEXT_MODEL, cleanText } from './ai';
 export const MAX_TASKS = 20;
 export const MAX_SUBTASKS = 10;
@@ -160,24 +158,25 @@ function base64(bytes: Uint8Array): string {
 
 const aiError = (e: unknown) => sharedAiError(e, ERRORS, 'voicetasks');
 
-export async function transcribe(ai: VoiceAi, audio: Uint8Array): Promise<string> {
+export async function transcribe(ai: VoiceAi, audio: Uint8Array, meter?: Meter): Promise<string> {
   let out: unknown;
   try {
     // vad_filter: stilte en ruis eruit (anders "hoort" Whisper soms "Thank you." in een stille opname).
     out = await ai.run(WHISPER_MODEL, { audio: base64(audio), task: 'transcribe', vad_filter: true });
   } catch (e) { throw aiError(e); }
+  meter?.add(WHISPER_MODEL, whisperTokens(out, audio.byteLength), 0);
   return cleanText((out as { text?: unknown })?.text, MAX_TRANSCRIPT);
 }
 
 /** Transcript → taken. Ongeldige uitvoer: één keer opnieuw, daarna een nette fout. */
-export async function splitTasks(ai: VoiceAi, transcript: string, lists: string[], z: Zone, nowMs: number): Promise<VoiceTask[]> {
+export async function splitTasks(ai: VoiceAi, transcript: string, lists: string[], z: Zone, nowMs: number, meter?: Meter): Promise<VoiceTask[]> {
   const p = inZone(z, () => zonedParts(nowMs));
   const wd = new Date(Date.UTC(p.y, p.m - 1, p.d)).toLocaleDateString('en', { weekday: 'long', timeZone: 'UTC' });
   const today = `${wd} ${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')} ${String(p.h).padStart(2, '0')}:${String(p.mi).padStart(2, '0')}`;
   const shown = lists.slice(0, MAX_LISTS).map((n) => cleanText(n, 60)).filter(Boolean);
   const raw = await runJson(ai, {
     system: INSTRUCTIONS(today, z.timeZone, shown), user: asData(transcript), name: 'tasks', schema: SCHEMA,
-    maxTokens: 2048, errors: ERRORS, who: 'voicetasks', accept: (v) => (Array.isArray(v.tasks) ? v.tasks : null),
+    maxTokens: 2048, errors: ERRORS, who: 'voicetasks', meter, accept: (v) => (Array.isArray(v.tasks) ? v.tasks : null),
   });
   return cleanTasks(raw, lists, z, nowMs);
 }
@@ -193,7 +192,7 @@ voiceApi.use('*', async (c, next) => {
 
 /**
  * POST /api/voice/tasks. Body: het geluid (content-type audio/…, hooguit MAX_AUDIO_BYTES) of JSON `{ text }`.
- * Antwoord: `{ transcript, tasks: VoiceTask[], left }` (`left` = opnames die vandaag nog kunnen). Maakt niets aan.
+ * Antwoord: `{ transcript, tasks: VoiceTask[], left, budget }` (`left` = tokens die vandaag nog over zijn van `budget`). Maakt niets aan.
  */
 voiceApi.post('/tasks', async (c) => {
   const type = (c.req.header('content-type') ?? '').toLowerCase();
@@ -219,11 +218,11 @@ voiceApi.post('/tasks', async (c) => {
   const z = c.get('prefs');
   const ai = c.env.AI as VoiceAi;
   // Niets gehoord of het model faalde: dat telt niet als AI-actie van vandaag (withAiQuota).
-  const { result, left } = await withAiQuota(c.env, userId, z, 'err.voice_limit', async (nowMs) => {
-    const transcript = audio ? await transcribe(ai, audio) : text!;
+  const { result, left, budget } = await withAiQuota(c.env, userId, z, 'err.voice_limit', VOICE_FEATURE, async (nowMs, meter) => {
+    const transcript = audio ? await transcribe(ai, audio, meter) : text!;
     if (!transcript) throw new HttpError(422, 'err.voice_empty');
     const lists = [...await listNames(c.env.DB, userId)];
-    return { transcript, tasks: await splitTasks(ai, transcript, lists, z, nowMs) };
+    return { transcript, tasks: await splitTasks(ai, transcript, lists, z, nowMs, meter) };
   });
-  return c.json({ ...result, left });
+  return c.json({ ...result, left, budget });
 });

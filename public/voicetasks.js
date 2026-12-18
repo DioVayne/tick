@@ -2,6 +2,7 @@
 // hooguit een minuut op (MediaRecorder), stuurt het geluid naar POST /api/voice/tasks en toont wat terugkomt als
 // voorbeeldlijst: titel aanpassen, vinkje weg, datum en subtaken zien. Pas "Toevoegen" maakt de taken, via de gewone
 // weg (store.js, ook offline in de outbox). Alles komt met textContent in beeld (el() met tekst), nooit als HTML.
+import { aiLeftText } from './aifeatures.js';
 import { errorText, t } from './i18n.js';
 import { el, fmt, toast } from './render.js';
 import { addSubtask, addTask, state } from './store.js';
@@ -164,7 +165,7 @@ function preview(dialog, data, close) {
     el('h2', { id: 'voice-title' }, rows.length ? t('voice.preview') : t('voice.none')),
     transcript ? el('p', { class: 'voice-transcript' }, el('span', {}, t('voice.heard')), ' ', el('q', {}, transcript)) : null,
     rows.length ? el('ul', { class: 'voice-list' }, rows.map((r) => r.li)) : null,
-    typeof data?.left === 'number' && data.left <= 5 ? el('p', { class: 'voice-left' }, t('voice.left', { n: data.left })) : null,
+    aiLeftText(data) ? el('p', { class: 'voice-left' }, aiLeftText(data)) : null, // het AI-dagbudget (aifeatures.js)
     el('div', { class: 'dialog-buttons' }, el('button', { type: 'button', class: 'ghost', onclick: close }, t('dialog.cancel')), rows.length ? add : null),
   ].filter((x) => x !== null));
   update();

@@ -1,0 +1,19 @@
+/* AI-functies in Instellingen (Q-79, public/aifeatures.js): welke er aanstaan en de balk van het dagbudget. Rustige
+   kleuren: de balk vult zich langzaam in de accentkleur, bijna op wordt hij oranje (--bell), nooit rood. */
+.ai-list { list-style: none; margin: 4px 0 12px; padding: 0; }
+.ai-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
+.ai-list li:first-child { border-top: 0; }
+.ai-list strong { font-weight: 600; }
+.ai-list span { color: var(--muted); font-size: .8125rem; }
+.ai-usage { margin: 6px 0 4px; }
+.ai-bar { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 12px; border: 0; border-radius: 999px; overflow: hidden;
+  background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--accent); }
+.ai-bar::-webkit-progress-bar { background: color-mix(in srgb, var(--muted) 18%, transparent); border-radius: 999px; }
+.ai-bar::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width .8s ease; }
+.ai-bar::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+.ai-bar.warn { color: var(--bell); }
+.ai-bar.warn::-webkit-progress-value { background: var(--bell); }
+.ai-bar.warn::-moz-progress-bar { background: var(--bell); }
+.ai-used { margin: 8px 0 0; font-weight: 600; }
+.ai-reset { margin: 2px 0 0; color: var(--muted); font-size: .875rem; }
+@media (prefers-reduced-motion: reduce) { .ai-bar::-webkit-progress-value { transition: none; } }

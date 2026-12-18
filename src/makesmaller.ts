@@ -4,7 +4,7 @@ import type { User } from './users';
 import { HttpError } from './errors';
 import { testFeature } from './features';
 import { getAccess } from './access';
-import { asData, cleanText, mayUseAi, runJson, withAiQuota, type AiBinding } from './ai';
+import { asData, cleanText, mayUseAi, runJson, withAiQuota, type AiBinding, type Meter } from './ai';
 
 /**
  * Testfeature "makesmaller" (Q-74): Maak kleiner. Een knop bij de subtaken in het detailpaneel vraagt de AI om een taak
@@ -13,7 +13,7 @@ import { asData, cleanText, mayUseAi, runJson, withAiQuota, type AiBinding } fro
  * via de gewone weg (store.js, outbox).
  *
  * Wie: wie subtaken onder deze taak mag maken (eigenaar of deelnemer, zoals checkParent in src/index.ts), alleen een
- * hoofdtaak, en alleen als `mayUseAi` (src/ai.ts) het toestaat. De daggrens deelt hij met voicetasks (`ai:day`).
+ * hoofdtaak, en alleen als `mayUseAi` (src/ai.ts) het toestaat. Het dagbudget in tokens deelt hij met de andere AI-functies (src/ai.ts).
  *
  * Tegen prompt-injectie (titel en omschrijving kunnen alles bevatten): het model heeft geen tools en ziet alleen de
  * instructies en de taak (titel en een ingekorte omschrijving als data, tussen tags, na de instructies). Het mag alleen
@@ -71,10 +71,10 @@ export function cleanSteps(raw: unknown): string[] {
 }
 
 /** Taak → stappen (hooguit MAX_STEPS). Ongeldige uitvoer: één keer opnieuw, daarna een nette fout. */
-export async function splitSteps(ai: AiBinding, title: string, notes: string, lang: 'en' | 'nl'): Promise<string[]> {
+export async function splitSteps(ai: AiBinding, title: string, notes: string, lang: 'en' | 'nl', meter?: Meter): Promise<string[]> {
   return runJson(ai, {
     system: INSTRUCTIONS(lang), user: taskData(title, notes), name: 'steps', schema: SCHEMA, maxTokens: 1024,
-    errors: ERRORS, who: 'makesmaller',
+    errors: ERRORS, who: 'makesmaller', meter,
     accept: (v) => { const steps = cleanSteps(v.steps); return steps.length ? steps : null; },
   });
 }
@@ -90,7 +90,7 @@ makeSmallerApi.use('*', async (c, next) => {
 
 /**
  * POST /api/makesmaller/tasks/:id. Geen body nodig: de server leest titel en omschrijving zelf (met toegangscontrole).
- * Antwoord: `{ steps: string[], left }` (`left` = AI-acties die vandaag nog kunnen). Maakt niets aan.
+ * Antwoord: `{ steps: string[], left, budget }` (`left` = tokens die vandaag nog over zijn van `budget`). Maakt niets aan.
  */
 makeSmallerApi.post('/tasks/:id', async (c) => {
   const userId = c.get('auth').userId;
@@ -102,7 +102,7 @@ makeSmallerApi.post('/tasks/:id', async (c) => {
   if (!title) throw new HttpError(400, 'err.required', { field: 'title' });
   const notes = cleanText(task.description ?? '', MAX_NOTES);
   const ai = c.env.AI as AiBinding;
-  const { result: steps, left } = await withAiQuota(c.env, userId, c.get('prefs'), 'err.ai_limit',
-    () => splitSteps(ai, title, notes, c.get('lang')));
-  return c.json({ steps, left });
+  const { result: steps, left, budget } = await withAiQuota(c.env, userId, c.get('prefs'), 'err.ai_limit', SMALLER_FEATURE,
+    (_now, meter) => splitSteps(ai, title, notes, c.get('lang'), meter));
+  return c.json({ steps, left, budget });
 });
