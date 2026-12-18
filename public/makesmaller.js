@@ -17,8 +17,8 @@ const svg = (d) => {
   s.append(p);
   return s;
 };
-// Trapje: van groot naar klein.
-const STAIRS = 'M3 20h18M5 20v-4h4v-4h4V8h4V4h3';
+// Vier blokjes, twee breed en twee hoog: één taak in stukjes (Dio, 2026-12-18).
+const BLOCKS = 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z';
 
 /**
  * Zet de knop in het subtakenblok. `getTask` geeft de taak zoals hij nu is (of null), `save` laat het paneel
@@ -29,7 +29,7 @@ export function initMakeSmaller(section, getTask, save) {
   const button = el('button', {
     type: 'button', class: 'smaller-btn', title: t('smaller.button_hint'),
     onclick: (e) => { e.preventDefault(); const task = getTask(); if (task) start(task, getTask, save); },
-  }, svg(STAIRS), el('span', {}, t('smaller.button')));
+  }, svg(BLOCKS), el('span', {}, t('smaller.button')));
   section.querySelector('h3')?.append(button);
 }
 
