@@ -19,3 +19,8 @@
 .dialog p.voice-meta { margin: 4px 0 0 28px; font-size: .8125rem; }
 .voice-subs { margin: 6px 0 0 28px; display: grid; gap: 4px; }
 .dialog p.voice-left { font-size: .8125rem; }
+/* Opnamevenster: Klaar groen, Annuleren rood (Dio, 2026-12-18). */
+.voice-dialog button.voice-done { background: var(--ok); color: var(--bg); border-color: transparent; font-weight: 600; }
+.voice-dialog button.voice-done:hover { background: color-mix(in srgb, var(--ok) 85%, var(--text)); }
+.voice-dialog button.voice-cancel { background: transparent; color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); }
+.voice-dialog button.voice-cancel:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }

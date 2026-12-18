@@ -169,6 +169,13 @@ final class VoiceAdd {
         dialog.setCanceledOnTouchOutside(false);
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> finishRecording());
+        // Klaar groen, Annuleren rood (Dio, 2026-12-18), net als in de PWA.
+        Button done = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        done.setBackgroundTintList(android.content.res.ColorStateList.valueOf(a.getColor(R.color.voice_done)));
+        done.setBackgroundResource(R.drawable.voice_done_bg);
+        done.setTextColor(0xFFFFFFFF);
+        done.setPadding(dp(20), 0, dp(20), 0);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(a.getColor(R.color.overdue));
         Runnable tick = new Runnable() {
             @Override
             public void run() {

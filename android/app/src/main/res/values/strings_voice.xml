@@ -4,7 +4,7 @@
     <string name="voice_button">Speak tasks</string>
     <string name="voice_recording">Listening…</string>
     <string name="voice_hint">Say one or more tasks, in Dutch or English. Tap Stop when you are done (at most one minute).</string>
-    <string name="voice_stop">Stop</string>
+    <string name="voice_stop">Done</string>
     <string name="voice_working">Making tasks…</string>
     <string name="voice_working_text">One moment, Tick is listening back to your recording.</string>
     <string name="voice_preview">Add these tasks?</string>

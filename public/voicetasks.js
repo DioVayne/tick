@@ -67,8 +67,8 @@ async function start() {
   let cancelled = false;
   const dialog = sheet();
   const clock = el('span', { class: 'voice-clock' }, '0:00');
-  const stopBtn = el('button', { type: 'button', onclick: () => rec.state !== 'inactive' && rec.stop() }, t('voice.stop'));
-  const cancelBtn = el('button', { type: 'button', class: 'ghost', onclick: () => { cancelled = true; if (rec.state !== 'inactive') rec.stop(); else close(); } }, t('dialog.cancel'));
+  const stopBtn = el('button', { type: 'button', class: 'voice-done', onclick: () => rec.state !== 'inactive' && rec.stop() }, t('voice.stop'));
+  const cancelBtn = el('button', { type: 'button', class: 'voice-cancel', onclick: () => { cancelled = true; if (rec.state !== 'inactive') rec.stop(); else close(); } }, t('dialog.cancel'));
   dialog.append(
     el('h2', { id: 'voice-title' }, t('voice.recording')),
     el('p', { class: 'voice-live', role: 'status' }, el('span', { class: 'voice-dot', 'aria-hidden': 'true' }), clock, ' / 1:00'),

@@ -4,7 +4,7 @@
     <string name="voice_button">Taken inspreken</string>
     <string name="voice_recording">Ik luister…</string>
     <string name="voice_hint">Zeg een of meer taken, in het Nederlands of Engels. Tik op Stop als je klaar bent (hooguit een minuut).</string>
-    <string name="voice_stop">Stop</string>
+    <string name="voice_stop">Klaar</string>
     <string name="voice_working">Taken maken…</string>
     <string name="voice_working_text">Even geduld, Tick luistert je opname terug.</string>
     <string name="voice_preview">Deze taken toevoegen?</string>
