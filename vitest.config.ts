@@ -14,6 +14,9 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: { configPath },
+      // Nooit de echte (externe) bindingen, zoals Workers AI uit je eigen wrangler.jsonc: tests gebruiken een nep-AI.
+      // Een externe verbinding die openblijft liet de testrun na de laatste test hangen (Q-87).
+      remoteBindings: false,
       miniflare: {
         // Tweede, lege D1 voor test/migratie.test.ts: die bouwt zelf een oude database op en migreert hem.
         d1Databases: ['MIGRATE_DB'],
