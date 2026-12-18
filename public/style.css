@@ -460,6 +460,12 @@ textarea.editor { min-height: 120px; resize: none; overflow: hidden; font-size: 
 #topbar .search { flex: 1; min-width: 0; height: 36px; padding: 6px 10px; }
 body.search-open:not(.settings-open):not(.calendar-open):not(.help-open):not(.manager-open) #topbar h1 { display: none; }
 body.settings-open #btn-search, body.settings-open #search, body.calendar-open #btn-search, body.calendar-open #search, body.help-open #btn-search, body.help-open #search, body.manager-open #btn-search, body.manager-open #search { display: none; }
+/* Tandwiel (Q-85): Instellingen in één tik op telefoon en tablet; op desktop staat Instellingen in de zijbalk. Op de
+   pagina Instellingen blijft hij staan, blauw (aria-pressed). */
+#btn-gear { position: relative; }
+#btn-gear[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--fill)); }
+@media (min-width: 1024px) { #btn-gear { display: none; } }
+html[data-drive] #btn-gear { display: none; }
 #resizer, #detail { display: none; }
 #side { background: var(--side); border-right: 1px solid var(--line); padding: max(12px, env(safe-area-inset-top)) 8px 12px; display: flex; flex-direction: column; overflow-y: auto; }
 .brand { margin: 4px 8px 8px; font-size: 1.25rem; }
@@ -1174,7 +1180,8 @@ html[data-bg] .set-group-h { padding: 2px 10px; border-radius: 999px; background
 /* Wat is er nieuw (whatsnew.js): stipje zolang de nieuwste versie niet gezien is (html[data-news]) */
 html[data-news] #btn-settings .name::after, html[data-news] .set-news > summary .set-title::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 #btn-menu { position: relative; }
-html[data-news] #btn-menu::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+html[data-news] #btn-menu::after, html[data-news] #btn-gear::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+html[data-news] #btn-gear::after { top: 3px; right: 3px; }
 .set-news-list { margin-bottom: 6px; }
 .news-version + .news-version { margin-top: 14px; }
 .news-date { margin: 0 0 4px; font-size: .875rem; font-weight: 600; color: var(--muted); }
@@ -1330,6 +1337,8 @@ html[data-bg] #topbar { background: transparent; }
 /* De titel en het menuknopje staan los op de foto: een eigen vlak, anders hangt de leesbaarheid af van de foto. */
 html[data-bg] #title, html[data-bg] #btn-menu { background-color: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(6px); border-radius: 18px; }
 html[data-bg] #title { padding: 3px 14px; }
+/* Zoeken en het tandwiel (Q-85) houden hun vorm, met hetzelfde wazige vlak. */
+html[data-bg] #btn-search, html[data-bg] #btn-gear:not([aria-pressed="true"]) { background-color: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(6px); }
 html[data-bg] #detail { background-color: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(6px); }
 
 /* Retro: ronde vormen; de bovenbalk is doorzichtig, zodat alleen het afgeronde takendeel een vlak is. */

@@ -241,6 +241,7 @@ function updateHeader() {
   $('#btn-calendar').setAttribute('aria-pressed', String(cal));
   $('#btn-help')?.setAttribute('aria-pressed', String(help));
   $('#btn-settings')?.setAttribute('aria-pressed', String(open));
+  $('#btn-gear')?.setAttribute('aria-pressed', String(open));
   $('#title').textContent = open ? (document.body.classList.contains('accounts-open') ? t('acc.title') : t('set.title')) : cal ? t('cal.title') : help ? t('help.title') : mgr ? t('mgr.title')
     : state.showToday ? t('today.title') : state.showTrash ? t('ui.trash') : state.showDone ? t('ui.completed') : state.list ?? t('ui.all');
   // Alleen een eigen lijst heeft een menu achter de titel; Alle, Inbox en de andere weergaven niet.

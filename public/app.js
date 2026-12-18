@@ -68,7 +68,11 @@ function pageStep(key) {
 }
 
 // Instellingen: een eigen pagina in de middenkolom (meldingen, thema en uitloggen staan daar).
-$('#btn-settings').addEventListener('click', () => { const push = pageStep('settings'); hideCalendar(); hideHelp(); hideManager(); openSettings({ push }); });
+const goSettings = () => { const push = pageStep('settings'); hideCalendar(); hideHelp(); hideManager(); openSettings({ push }); };
+$('#btn-settings').addEventListener('click', goSettings);
+// Het tandwiel in de kopregel (Q-85, onder 1024 px): hetzelfde. Staan de instellingen al open, dan gebeurt er niets
+// (openSettings stopt dan zelf); vanaf de accountpagina gaat hij terug naar de instellingen, net als de knop in de zijbalk.
+$('#btn-gear').addEventListener('click', goSettings);
 // Je naam bovenaan de zijbalk: opent Instellingen met het blok Account open.
 paintMe(CONFIG.userName);
 $('#btn-account').addEventListener('click', () => { const push = pageStep('settings'); hideCalendar(); hideHelp(); hideManager(); openSettings({ push, section: 'account' }); });
