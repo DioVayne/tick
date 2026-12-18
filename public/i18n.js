@@ -852,7 +852,7 @@ export const STRINGS = {
     'ai.used_up': 'All used for today.',
     'ai.reset_in': 'Full again at {time} (in {n} h).',
     'ai.reset_soon': 'Full again at {time}.',
-    'ai.budget_note': 'A token is a small piece of text. A duration estimate costs about 300, splitting a task about 600, and a minute of speech 5,000.',
+    'ai.budget_note': 'A token is a small piece of text. Estimating how long a task takes costs about 300, splitting a task about 600, and a minute of speech 5,000.',
     'ai.usage_unknown': 'Could not load your usage right now.',
     'ai.usage_offline': 'You can see your usage when you are online.',
     // aiduration (Q-79): hoe lang een taak duurt (aiduration.js).
@@ -2622,7 +2622,7 @@ export const STRINGS = {
     'ai.used_up': 'Voor vandaag op.',
     'ai.reset_in': 'Weer vol om {time} (over {n} uur).',
     'ai.reset_soon': 'Weer vol om {time}.',
-    'ai.budget_note': 'Een token is een klein stukje tekst. Een duur schatten kost zo\'n 300, een taak opsplitsen zo\'n 600, en een minuut inspreken 5.000.',
+    'ai.budget_note': 'Een token is een klein stukje tekst. De duur van een taak inschatten kost zo\'n 300, een taak opsplitsen zo\'n 600, en een minuut inspreken 5.000.',
     'ai.usage_unknown': 'Je verbruik kon nu niet geladen worden.',
     'ai.usage_offline': 'Je verbruik zie je zodra je online bent.',
     // aiduration (Q-79): hoe lang een taak duurt (aiduration.js).
