@@ -1549,7 +1549,7 @@ function build() {
       block('user', t('set.account'), 'account'),
       block('phone', t('set.devices'), 'devices'),
       // voicetasks, makesmaller, aiduration: alleen als er minstens één AI-functie aanstaat voor deze persoon.
-      aiFeatures().length ? block('sparkle', t('ai.settings'), 'ai', t('ai.settings_sub')) : null),
+      aiFeatures().length ? block('sparkle', t('ai.settings'), 'ai') : null),
     group(t('set.group_admin'),
       CONFIG.isAdmin ? block('users', t('set.accounts'), 'accounts') : null,
       block('data', t('set.data'), 'data'),

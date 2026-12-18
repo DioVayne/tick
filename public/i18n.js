@@ -836,7 +836,6 @@ export const STRINGS = {
     // AI samen (Q-79): het dagbudget in tokens en het blok AI-functies in Instellingen (aifeatures.js).
     'ai.left_pct': 'You have {pct}% of today\'s AI budget left.',
     'ai.settings': 'AI features',
-    'ai.settings_sub': 'What is on, and how much is left today',
     'ai.intro': 'These AI features are on for you. They share one budget per day.',
     'ai.f_voice': 'Speak tasks',
     'ai.f_voice_note': 'Say what you need to do; AI turns it into tasks.',
@@ -2603,7 +2602,6 @@ export const STRINGS = {
     // AI samen (Q-79): het dagbudget in tokens en het blok AI-functies in Instellingen (aifeatures.js).
     'ai.left_pct': 'Je hebt nog {pct}% van je AI-tegoed voor vandaag.',
     'ai.settings': 'AI-functies',
-    'ai.settings_sub': 'Wat aanstaat, en hoeveel er vandaag nog is',
     'ai.intro': 'Deze AI-functies staan voor je aan. Ze delen één tegoed per dag.',
     'ai.f_voice': 'Taken inspreken',
     'ai.f_voice_note': 'Zeg wat je moet doen; AI maakt er taken van.',
