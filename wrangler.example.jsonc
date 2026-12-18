@@ -44,7 +44,8 @@
   // recording into text (Whisper) and splits it into tasks with a small model. It uses your Workers AI allowance (the free
   // plan has a daily amount; after that the app says so). Remove the // below and add "voicetasks" to TEST_FEATURES.
   // The test feature "makesmaller" (Make it smaller: AI splits a task into small steps) uses the same binding; add
-  // "makesmaller" to TEST_FEATURES for it. So does "aiduration" (AI estimates how long a task takes).
+  // "makesmaller" to TEST_FEATURES for it. So does "aiduration" (AI estimates how long a task takes), and "aimanager"
+  // (the Tickmanager asks what you have room for and sorts old tasks into small, big and unclear; needs "aiduration").
   // All AI features share one daily budget per person in tokens: AI_DAILY_TOKENS under "vars".
   // "ai": { "binding": "AI" },
   "triggers": { "crons": ["* * * * *"] },

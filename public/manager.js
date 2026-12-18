@@ -10,6 +10,7 @@ import { nextIndex, reviewPrefsOf, staleDays, staleTasks, topOf } from './review
 import { closeDrawer } from './sidebar.js';
 import { lists, markReviewed, setListReview, skippedLists, staleNow, state, update } from './store.js';
 import { deleteWithUndo, swipedAway } from './swipe.js';
+import { aiEscape, aiManagerOn, refreshAi, resetAi, showAsk } from './aimanager.js'; // aimanager
 
 /**
  * view: wat er in beeld is. round: de ronde, met de ids die bij de start vastlagen en de tellers voor de samenvatting.
@@ -55,7 +56,7 @@ async function saveDays(input, field) {
   refreshManager();
 }
 
-/** Een rij per lijst: naam, aantal oude taken en het vinkje meenemen. Een eigen element, later uit te klappen. */
+/** Een rij per lijst: naam, aantal oude taken (aimanager: null = geen getal) en het vinkje meenemen. */
 function listRow(l, count, skipped) {
   const box = /** @type {HTMLInputElement} */ (el('input', {
     type: 'checkbox', class: 'mgr-include', 'data-focus': `list:${l.id ?? l.name}`,
@@ -69,7 +70,7 @@ function listRow(l, count, skipped) {
   }));
   return el('li', { class: 'mgr-list', 'data-list': l.name },
     el('span', { class: 'mgr-list-name' }, l.name),
-    el('span', { class: 'mgr-list-count' }, t('mgr.list_count', { n: count })),
+    count === null ? null : el('span', { class: 'mgr-list-count' }, t('mgr.list_count', { n: count })), // aimanager: zonder getal
     el('label', { class: 'mgr-include-label' }, box, el('span', {}, t('mgr.include'))));
 }
 
@@ -98,9 +99,21 @@ function buildPage() {
     el('ul', { class: 'mgr-lists' }, ...lists().map((l) => listRow(l, perList.get(l.name) ?? 0, skipped))));
 }
 
+/** aimanager: de termijnen en lijsten (zonder getallen) voor onder de vraag. */
+const aiSettings = () => [
+  el('div', { class: 'mgr-terms' }, daysField('mgr.new_days', 'newDays'), daysField('mgr.seen_days', 'seenDays')),
+  el('h3', { class: 'mgr-h' }, t('mgr.lists')),
+  el('ul', { class: 'mgr-lists' }, ...lists().map((l) => listRow(l, null, skippedLists())))];
+
 /** De pagina opnieuw opbouwen; focus en een half getypte termijn blijven staan. */
 function showPage() {
   if (!S.root) return;
+  if (aiManagerOn()) { // aimanager: de vraag "Waar heb je nu ruimte voor?" in plaats van het getal
+    S.view = 'page';
+    S.round = null;
+    showAsk({ root: S.root, startAll: startRound, close: closeManager, settings: aiSettings });
+    return;
+  }
   const active = document.activeElement instanceof HTMLElement && S.root.contains(document.activeElement) ? document.activeElement : null;
   const focus = active?.dataset.focus;
   const typed = active instanceof HTMLInputElement && active.type === 'number' ? active.value : null;
@@ -203,7 +216,8 @@ function showSummary() {
  */
 export function refreshManager() {
   if (!S.open) return;
-  if (S.view === 'page') showPage();
+  if (S.view === 'page' && aiManagerOn()) refreshAi(); // aimanager: de vraag of de ronde per soort
+  else if (S.view === 'page') showPage();
   else if (S.view === 'card' && S.round && !S.round.busy) {
     const id = S.round.ids[S.round.i];
     if (!state.open.some((x) => x.id === id && !swipedAway(x))) showCard();
@@ -224,7 +238,7 @@ export function openManager({ push = true, start = false } = {}) {
     $('#main').scrollTop = 0;
     window.scrollTo(0, 0);
   }
-  if (start && S.view === 'page') startRound();
+  if (start && S.view === 'page' && !aiManagerOn()) startRound(); // aimanager: eerst de vraag
 }
 
 /** Verbergt de pagina zonder de geschiedenis te raken (voor popstate). */
@@ -233,6 +247,7 @@ export function hideManager() {
   S.open = false;
   S.round = null;
   S.view = 'page';
+  resetAi(); // aimanager
   S.root?.remove();
   S.root = null;
   document.body.classList.remove('manager-open');
@@ -241,7 +256,7 @@ export function hideManager() {
 
 export function closeManager() {
   if (!S.open) return;
-  if (history.state?.manager) history.back(); // popstate verbergt de pagina
+  if (history.state?.manager) history.go(history.state.aimgr ? -2 : -1); // popstate verbergt de pagina (aimanager: de stap van de ronde gaat mee)
   else hideManager();
 }
 
@@ -252,6 +267,7 @@ document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || document.body.matches('.drawer-open, .sheet-open')) return;
   if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
   e.stopPropagation();
+  if (S.view === 'page' && aiEscape()) return; // aimanager: uit een ronde terug naar de vraag
   if (S.view === 'card') showPage();
   else closeManager();
 }, true);

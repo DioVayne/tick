@@ -1,4 +1,4 @@
-// De AI-functies samen (testfeatures voicetasks, makesmaller en aiduration, Q-79): het blok "AI-functies" in
+// De AI-functies samen (testfeatures voicetasks, makesmaller, aiduration en aimanager, Q-79): het blok "AI-functies" in
 // Instellingen met wat aanstaat en een balk voor het dagbudget in tokens (src/ai.ts), en de korte "nog x% over"-zin in
 // de vensters van inspreken en opsplitsen.
 import CONFIG from './settings.js';
@@ -11,6 +11,7 @@ export const aiFeatures = () => [
   CONFIG.voiceTasks ? 'voice' : null, // voicetasks
   CONFIG.makeSmaller ? 'smaller' : null, // makesmaller
   CONFIG.aiDuration ? 'duration' : null, // aiduration
+  CONFIG.aiManager ? 'manager' : null, // aimanager
 ].filter((x) => x !== null);
 
 /** Vanaf dit deel van het budget wordt de balk oranje (nooit rood). */

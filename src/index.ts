@@ -49,6 +49,7 @@ import { haTriggerApi } from './hatrigger';
 import { mayUseVoice, voiceAvailable, voiceApi } from './voicetasks'; // voicetasks
 import { makeSmallerApi, mayMakeSmaller } from './makesmaller'; // makesmaller
 import { cleanDuration, estimateTask, mayEstimate } from './aiduration'; // aiduration
+import { aiManagerApi, mayAiManager } from './aimanager'; // aimanager
 import { aiUsage, pruneAiUsage } from './ai'; // voicetasks, makesmaller, aiduration: het AI-dagbudget
 import { condAllApi, markConditions, staleLocNotified } from './condall'; // voorwaarden combineren ("én")
 import { runLapse } from './lapse'; // Q-50: gemiste keer van een wachtende herhalende "én"-taak vervalt
@@ -370,6 +371,7 @@ app.route('/api/hatrigger', haTriggerApi); // Home Assistant-triggers
 app.route('/api/condall', condAllApi); // voorwaarden combineren ("én")
 app.route('/api/voice', voiceApi); // voicetasks: ingesproken taken
 app.route('/api/makesmaller', makeSmallerApi); // makesmaller: Maak kleiner
+app.route('/api/aimanager', aiManagerApi); // aimanager: Tickmanager met AI-hulp
 // De MCP-tools roepen deze app zelf aan (met dezelfde sleutel); pas bij een request, dus alle routes staan er dan.
 app.route('/mcp', mcpApi((req, env, ctx) => Promise.resolve(app.fetch(req, env, ctx))));
 
@@ -769,7 +771,8 @@ function normRemind(v: unknown, z: Zone): string | null {
 app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, testFeatures: testFeatures(c.env),
   voiceTasks: mayUseVoice(c.env, c.get('user')), // voicetasks
   makeSmaller: mayMakeSmaller(c.env, c.get('user')), // makesmaller
-  aiDuration: mayEstimate(c.env, c.get('user')) })); // aiduration
+  aiDuration: mayEstimate(c.env, c.get('user')), // aiduration
+  aiManager: mayAiManager(c.env, c.get('user')) })); // aimanager
 
 // voicetasks, makesmaller, aiduration: het AI-verbruik van vandaag voor de balk in Instellingen (src/ai.ts). Alleen voor
 // wie minstens één AI-functie heeft; anders bestaat de route niet.
@@ -800,6 +803,7 @@ app.get('/config.js', async (c) => {
     voiceTasks: mayUseVoice(c.env, user), // voicetasks: de microfoonknop in de invoerkaart
     makeSmaller: mayMakeSmaller(c.env, user), // makesmaller: de knop Maak kleiner bij de subtaken
     aiDuration: mayEstimate(c.env, user), // aiduration: de geschatte duur bij een taak
+    aiManager: mayAiManager(c.env, user), // aimanager: de Tickmanager met AI-hulp
     // Link naar Google Play in de plekdialoog buiten de Android-app; alleen een https-link, anders niets.
     playStoreUrl: playStoreUrl(c.env),
     openSignup: openSignup(c.env), emailVerified: !!user.email_verified_at, verifyBy: verifyBy(c.env, user),

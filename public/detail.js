@@ -26,6 +26,7 @@ import { emptyPanel } from './agendagrid.js';
 import { chain, condKey, condState, refreshCond } from './condall.js'; // condall
 import { waits } from './condwait.js'; // condall
 import { durationOn, durationSection } from './aiduration.js'; // aiduration
+import { aiSide } from './aimanager.js'; // aimanager
 
 // Detailpaneel (desktop) en taakscherm (mobiel): één opbouw per gekozen taak, daarna alleen bijwerken.
 // Zo overschrijft een verversing nooit het veld waarin je typt.
@@ -348,6 +349,7 @@ export function renderDetail() {
       renderTodayAgenda(root);
       if (fresh) scrollAgendaToNow(root, root);
     } else if (kind === 'manager') managerCard(root);
+    else if (!state.selected && document.body.classList.contains('manager-open') && aiSide(root)) { /* aimanager: Hoe Tick indeelt, of de AI-hulp */ }
     else {
       const text = state.selected ? '' : tr('ui.pick_task');
       if (root.querySelector(':scope > .detail-empty')?.textContent !== text) root.replaceChildren(el('p', { class: 'detail-empty' }, text));

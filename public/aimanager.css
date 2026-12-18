@@ -1,0 +1,87 @@
+/* Testfeature "aimanager" (Q-87, public/aimanager.js): de vraag, de ronde per soort, Nu doen, het rustpunt en de
+   rechterkolom. Kleuren uit de thema's: --manager voor de hoofdknop, --ok voor Klaar, --danger voor Weg ermee. */
+#manager { --aim-soft: color-mix(in srgb, var(--manager) 22%, var(--bg)); --aim-ink: color-mix(in srgb, var(--manager) 55%, var(--text)); }
+.aim-how { --aim-ink: color-mix(in srgb, var(--manager) 55%, var(--text)); }
+
+.aim-ask { display: flex; flex-direction: column; gap: 12px; }
+.aim-q { margin: 8px 0 0; font-size: 1.5rem; line-height: 1.25; font-weight: 700; }
+.aim-sub { margin: 0 0 6px; color: var(--muted); }
+.aim-choices { display: grid; gap: 10px; }
+@media (min-width: 1024px) { .aim-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 640px; } }
+button.aim-choice { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 14px 16px; text-align: left;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font-weight: 400; }
+button.aim-choice:hover { background: var(--hover); }
+.aim-choice-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--aim-soft); color: var(--aim-ink); }
+.aim-choice-ico .ico { width: 20px; height: 20px; stroke: currentColor; }
+.aim-choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aim-choice-title { font-size: 1rem; font-weight: 600; }
+.aim-choice-sub { font-size: .875rem; color: var(--muted); }
+.aim-chev { flex: none; width: 18px; height: 18px; color: var(--muted); }
+@media (min-width: 1024px) { .aim-chev { display: none; } }
+.aim-none { margin: 0; color: var(--muted); font-size: .875rem; }
+.aim-box { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--fill); color: var(--muted); font-size: .875rem; line-height: 1.45; }
+.aim-box .ico { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.aim-settings { margin-top: 12px; }
+.aim-settings > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); font-size: .9375rem; }
+.aim-settings[open] > summary { margin-bottom: 8px; }
+
+/* De ronde */
+.aim-round { display: flex; flex-direction: column; gap: 12px; }
+.aim-round .mgr-bar { margin-bottom: 0; }
+.aim-back { display: inline-flex; align-items: center; gap: 4px; }
+.aim-back .ico { width: 18px; height: 18px; }
+.aim-card { margin-bottom: 0; }
+.aim-label { display: inline-block; margin-bottom: 8px; padding: 3px 10px; border-radius: 999px; background: var(--aim-soft); color: var(--aim-ink); font-size: .8125rem; font-weight: 600; }
+.aim-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.aim-row > button { flex: 1 1 auto; min-height: 44px; }
+button.aim-main { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; border: 0; border-radius: 12px;
+  background: var(--manager); color: var(--manager-text); font-size: 1.0625rem; font-weight: 600; }
+button.aim-main:hover { background: color-mix(in srgb, var(--manager) 88%, var(--text)); }
+button.aim-main:disabled { opacity: .6; }
+.aim-row > button.aim-main { width: auto; min-height: 44px; font-size: 1rem; }
+.aim-main .ico { width: 18px; height: 18px; stroke: currentColor; }
+button.aim-drop { min-height: 44px; }
+.aim-round > button.aim-drop { align-self: flex-start; }
+.aim-note { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.45; }
+.aim-help { display: flex; flex-direction: column; gap: 10px; }
+.aim-lead { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; color: var(--aim-ink); }
+.aim-lead .ico { width: 16px; height: 16px; }
+
+/* Onduidelijk: voorstellen en zelf schrijven */
+.aim-ideas { padding: 14px; border-radius: 12px; background: var(--fill); }
+button.aim-idea { width: 100%; min-height: 44px; padding: 10px 14px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-weight: 400; overflow-wrap: anywhere; }
+button.aim-idea.on { border-color: var(--manager); box-shadow: 0 0 0 1px var(--manager); }
+.aim-own-label { display: flex; flex-direction: column; gap: 6px; font-size: .875rem; color: var(--muted); }
+.aim-own { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font-size: 1rem; }
+
+/* Groot: de stapjes */
+.aim-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.aim-step { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.aim-step.first { border: 2px solid var(--ok); }
+.aim-step input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 10px 0 0; accent-color: var(--ok); }
+.aim-step-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.aim-step input[type="text"] { width: 100%; min-height: 40px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font-size: 1rem; }
+.aim-step input[type="text"]:focus { border-color: var(--line); background: var(--bg); }
+.aim-first { color: var(--ok); font-size: .8125rem; font-weight: 600; padding-left: 8px; }
+
+/* Nu doen en het rustpunt */
+.aim-now { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 8px; text-align: center; }
+.aim-now-ico { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--aim-soft); color: var(--aim-ink); }
+.aim-now-ico .ico { width: 30px; height: 30px; stroke: currentColor; }
+.aim-pause-ico { background: color-mix(in srgb, var(--ok) 18%, var(--bg)); color: var(--ok); }
+.aim-now-lead { margin: 0; color: var(--muted); }
+.aim-now-title { margin: 0; font-size: 1.375rem; font-weight: 700; overflow-wrap: anywhere; }
+.aim-now > button { width: min(360px, 100%); min-height: 52px; border-radius: 12px; }
+button.aim-ok { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; border: 0; background: var(--ok); color: var(--bg); font-size: 1.0625rem; font-weight: 600; }
+button.aim-ok:hover { background: color-mix(in srgb, var(--ok) 85%, var(--text)); }
+.aim-ok .ico { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2.2; }
+.aim-pause > .aim-main { margin-top: 12px; }
+
+/* Rechterkolom op de computer */
+.aim-how { display: flex; flex-direction: column; gap: 14px; padding: 4px 0; }
+.aim-how-head { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: .875rem; }
+.aim-how-head .ico { width: 16px; height: 16px; }
+.aim-how-kind { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 10px; background: var(--fill); }
+.aim-how-kind strong { font-size: .9375rem; }
+.aim-how-kind span { color: var(--muted); font-size: .875rem; line-height: 1.4; }
+#detail .aim-help { --aim-soft: color-mix(in srgb, var(--manager) 22%, var(--bg)); --aim-ink: color-mix(in srgb, var(--manager) 55%, var(--text)); }
