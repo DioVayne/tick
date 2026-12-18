@@ -47,6 +47,7 @@ import { testFeatures } from './features';
 import { demoAllowed, demoApi, demoGate, demoPages, purgeDemos } from './demo';
 import { haTriggerApi } from './hatrigger';
 import { mayUseVoice, voiceAvailable, voiceApi } from './voicetasks'; // voicetasks
+import { makeSmallerApi, mayMakeSmaller } from './makesmaller'; // makesmaller
 import { condAllApi, markConditions, staleLocNotified } from './condall'; // voorwaarden combineren ("én")
 import { runLapse } from './lapse'; // Q-50: gemiste keer van een wachtende herhalende "én"-taak vervalt
 import { taskIcs } from '../public/ics.js';
@@ -118,7 +119,7 @@ export type Env = {
   DEMO?: string;
   /** Hoogstens zoveel demo's tegelijk (standaard 200). */
   DEMO_MAX?: string;
-  /** Workers AI-binding (`"ai": { "binding": "AI" }`), voor de testfeature voicetasks (src/voicetasks.ts); optioneel. */
+  /** Workers AI-binding (`"ai": { "binding": "AI" }`), voor de testfeatures voicetasks en makesmaller (src/ai.ts); optioneel. */
   AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
 };
 
@@ -362,6 +363,7 @@ app.route('/api/demo', demoApi);
 app.route('/api/hatrigger', haTriggerApi); // Home Assistant-triggers
 app.route('/api/condall', condAllApi); // voorwaarden combineren ("én")
 app.route('/api/voice', voiceApi); // voicetasks: ingesproken taken
+app.route('/api/makesmaller', makeSmallerApi); // makesmaller: Maak kleiner
 // De MCP-tools roepen deze app zelf aan (met dezelfde sleutel); pas bij een request, dus alle routes staan er dan.
 app.route('/mcp', mcpApi((req, env, ctx) => Promise.resolve(app.fetch(req, env, ctx))));
 
@@ -759,7 +761,8 @@ function normRemind(v: unknown, z: Zone): string | null {
 
 // testFeatures ook voor de Android-app (Features.java), die /config.js niet leest.
 app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, testFeatures: testFeatures(c.env),
-  voiceTasks: mayUseVoice(c.env, c.get('user')) })); // voicetasks
+  voiceTasks: mayUseVoice(c.env, c.get('user')), // voicetasks
+  makeSmaller: mayMakeSmaller(c.env, c.get('user')) })); // makesmaller
 
 /** PLAY_STORE_URL als het een https-link is, anders null (dan toont de app geen link). */
 const playStoreUrl = (env: Env): string | null => {
@@ -780,6 +783,7 @@ app.get('/config.js', async (c) => {
     maxAccountMb: c.env.FILES && maxAccount(c.env) !== null ? maxAccount(c.env)! / 1024 / 1024 : null,
     calendarFeeds: calendarOn(c.env), testFeatures: testFeatures(c.env),
     voiceTasks: mayUseVoice(c.env, user), // voicetasks: de microfoonknop in de invoerkaart
+    makeSmaller: mayMakeSmaller(c.env, user), // makesmaller: de knop Maak kleiner bij de subtaken
     // Link naar Google Play in de plekdialoog buiten de Android-app; alleen een https-link, anders niets.
     playStoreUrl: playStoreUrl(c.env),
     openSignup: openSignup(c.env), emailVerified: !!user.email_verified_at, verifyBy: verifyBy(c.env, user),

@@ -43,6 +43,8 @@
   // Optional, for the test feature "voicetasks" (speak tasks; see "Test features" in ARCHITECTURE.md): Workers AI turns a
   // recording into text (Whisper) and splits it into tasks with a small model. It uses your Workers AI allowance (the free
   // plan has a daily amount; after that the app says so). Remove the // below and add "voicetasks" to TEST_FEATURES.
+  // The test feature "makesmaller" (Make it smaller: AI splits a task into small steps) uses the same binding; add
+  // "makesmaller" to TEST_FEATURES for it.
   // "ai": { "binding": "AI" },
   "triggers": { "crons": ["* * * * *"] },
   "vars": {

@@ -526,6 +526,8 @@ function build(t, readOnly) {
             save(addSubtask(task, value));
           },
         }, subInput)));
+    // makesmaller: de knop Maak kleiner (AI splitst de taak in stapjes), alleen als deze Tick en deze persoon hem hebben.
+    if (CONFIG.makeSmaller && !readOnly) import('./makesmaller.js').then((m) => m.initMakeSmaller(subs, () => current(id), save)).catch(() => {});
   }
 
   // Vastpinnen: alleen een open hoofdtaak.

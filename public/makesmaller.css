@@ -1,0 +1,19 @@
+/* Testfeature "makesmaller" (Q-74, public/makesmaller.js): de knop Maak kleiner bij de subtaken en het voorbeeldvenster. */
+.dsect > h3 .smaller-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--link); font-size: .8125rem; font-weight: 600; letter-spacing: normal; text-transform: none; }
+.dsect > h3 .smaller-btn:hover { background: var(--hover); color: var(--text); }
+.smaller-btn .ico { width: 16px; height: 16px; }
+.smaller-dialog { width: min(480px, 94vw); max-height: 88vh; overflow: auto; }
+.dialog p.smaller-task { margin: 0 0 6px; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.dialog p.smaller-intro, .dialog p.smaller-left { font-size: .8125rem; }
+.smaller-list { list-style: none; margin: 0 0 14px; padding: 0; }
+.smaller-step { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.smaller-dialog input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.smaller-dialog input[type="text"] { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+/* De eerste stap is de kleinste: die springt eruit. */
+.smaller-step.first input[type="text"] { font-weight: 600; border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
+/* Toevoegen groen, Annuleren rood: als het opnamevenster van voicetasks (Dio, 2026-12-18). */
+.smaller-dialog button.smaller-add { background: var(--ok); color: var(--bg); border-color: transparent; border-radius: 999px; padding-inline: 20px; font-weight: 600; }
+.smaller-dialog button.smaller-add:hover { background: color-mix(in srgb, var(--ok) 85%, var(--text)); }
+.smaller-dialog button.smaller-add:disabled { opacity: .5; }
+.smaller-dialog button.smaller-cancel { border-radius: 999px; background: transparent; color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); }
+.smaller-dialog button.smaller-cancel:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
