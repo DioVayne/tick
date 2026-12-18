@@ -2,7 +2,7 @@
 // Instellingen met wat aanstaat en een balk voor het dagbudget in tokens (src/ai.ts), en de korte "nog x% over"-zin in
 // de vensters van inspreken en opsplitsen.
 import CONFIG from './settings.js';
-import { request } from './api.js';
+import { Offline, request } from './api.js';
 import { dateLocale, t } from './i18n.js';
 import { el } from './render.js';
 
@@ -66,10 +66,12 @@ export function paintAiSettings({ paint, note, online }) {
   if (!document.querySelector('link[href="/aifeatures.css"]')) document.head.append(el('link', { rel: 'stylesheet', href: '/aifeatures.css' }));
   const list = el('ul', { class: 'ai-list' }, ...aiFeatures().map((k) =>
     el('li', {}, el('strong', {}, t(`ai.f_${k}`)), el('span', {}, t(`ai.f_${k}_note`)))));
-  const usage = el('div', { class: 'ai-usage-box' }, note(online ? t('set.loading') : t('set.online_only')));
+  // Altijd zelf ophalen: de pagina tekent eerst als "offline" tot de instellingen binnen zijn (S.online), en dit blok
+  // wordt daarna niet opnieuw getekend. Zonder verbinding zegt het dat gewoon.
+  void online;
+  const usage = el('div', { class: 'ai-usage-box' }, note(t('set.loading')));
   paint(note(t('ai.intro')), list, el('h3', { class: 'set-h3' }, t('ai.today')), usage);
-  if (!online) return;
   request('GET', '/api/ai/usage').then((u) => {
     usage.replaceChildren(usageBar(u), note(t('ai.budget_note')));
-  }).catch(() => { usage.replaceChildren(note(t('ai.usage_unknown'))); });
+  }).catch((e) => { usage.replaceChildren(note(t(e instanceof Offline ? 'ai.usage_offline' : 'ai.usage_unknown'))); });
 }

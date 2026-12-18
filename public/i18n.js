@@ -843,7 +843,7 @@ export const STRINGS = {
     'ai.f_smaller_note': 'AI splits a big task into small steps, starting with a tiny one.',
     'ai.f_duration': 'How long it takes',
     'ai.f_duration_note': 'AI estimates how long a new task takes, from its title only.',
-    'ai.today': 'Used today',
+    'ai.today': 'Your AI allowance today',
     'ai.bar_label': 'AI budget used today',
     'ai.used_of': '{used} of {budget} tokens today',
     'ai.used_up': 'All used for today.',
@@ -851,6 +851,7 @@ export const STRINGS = {
     'ai.reset_soon': 'Full again at {time}.',
     'ai.budget_note': 'A token is a small piece of text. A duration estimate costs about 300, splitting a task about 600, and a minute of speech 5,000.',
     'ai.usage_unknown': 'Could not load your usage right now.',
+    'ai.usage_offline': 'You can see your usage when you are online.',
     // aiduration (Q-79): hoe lang een taak duurt (aiduration.js).
     'dur.min': '{n} min',
     'dur.hour': '{n} hour',
@@ -2609,7 +2610,7 @@ export const STRINGS = {
     'ai.f_smaller_note': 'AI knipt een grote taak in kleine stapjes, te beginnen met een heel kleine.',
     'ai.f_duration': 'Hoe lang het duurt',
     'ai.f_duration_note': 'AI schat hoe lang een nieuwe taak duurt, alleen aan de hand van de titel.',
-    'ai.today': 'Vandaag gebruikt',
+    'ai.today': 'Je AI-tegoed vandaag',
     'ai.bar_label': 'AI-tegoed vandaag gebruikt',
     'ai.used_of': '{used} van {budget} tokens vandaag',
     'ai.used_up': 'Voor vandaag op.',
@@ -2617,6 +2618,7 @@ export const STRINGS = {
     'ai.reset_soon': 'Weer vol om {time}.',
     'ai.budget_note': 'Een token is een klein stukje tekst. Een duur schatten kost zo\'n 300, een taak opsplitsen zo\'n 600, en een minuut inspreken 5.000.',
     'ai.usage_unknown': 'Je verbruik kon nu niet geladen worden.',
+    'ai.usage_offline': 'Je verbruik zie je zodra je online bent.',
     // aiduration (Q-79): hoe lang een taak duurt (aiduration.js).
     'dur.min': '{n} min',
     'dur.hour': '{n} uur',
