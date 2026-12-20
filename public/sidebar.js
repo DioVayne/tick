@@ -242,7 +242,7 @@ function updateHeader() {
   $('#btn-help')?.setAttribute('aria-pressed', String(help));
   $('#btn-settings')?.setAttribute('aria-pressed', String(open));
   $('#btn-gear')?.setAttribute('aria-pressed', String(open));
-  $('#title').textContent = open ? (document.body.classList.contains('accounts-open') ? t('acc.title') : t('set.title')) : cal ? t('cal.title') : help ? t('help.title') : mgr ? t('mgr.title')
+  $('#title').textContent = open ? (document.body.classList.contains('accounts-open') ? t('acc.title') : t('set.title')) : cal ? t('cal.title') : help ? t('help.title') : mgr ? t(CONFIG.aiManager ? 'aim.title' : 'mgr.title') // aimanager: het scherm heet Opruimen, zoals de tab
     : state.showToday ? t('today.title') : state.showTrash ? t('ui.trash') : state.showDone ? t('ui.completed') : state.list ?? t('ui.all');
   // Alleen een eigen lijst heeft een menu achter de titel; Alle, Inbox en de andere weergaven niet.
   /** @type {HTMLButtonElement} */ ($('#title')).disabled = open || cal || help || mgr || state.showToday || state.showTrash || state.showDone || !state.list || state.list === 'Inbox';

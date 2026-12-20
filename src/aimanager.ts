@@ -5,8 +5,8 @@ import type { Prefs } from './prefs';
 import { HttpError } from './errors';
 import { testFeature } from './features';
 import { getAccess } from './access';
-import { aiBudget, asData, cleanText, dayOf, runJson, usedOn, withAiQuota, type AiBinding, type Meter } from './ai';
-import { estimateTask, mayEstimate } from './aiduration';
+import { aiBudget, asData, chargeAi, cleanText, dayOf, Meter, runJson, usedOn, withAiQuota, type AiBinding } from './ai';
+import { BATCH_MAX, estimateBatch, mayEstimate, type Estimate } from './aiduration';
 
 /**
  * Testfeature "aimanager" (Q-87): de Tickmanager met AI-hulp. De app vraagt eerst "Waar heb je nu ruimte voor?" en
@@ -15,12 +15,15 @@ import { estimateTask, mayEstimate } from './aiduration';
  * gekozen); Onduidelijk komt uit dezelfde AI-stap als de duur (`clear` in src/aiduration.ts) en staat per persoon in
  * de instelling `aimanager:unclear` (een JSON-lijst met taak-ids). Geen migratie: alles in `user_settings`.
  *
- * Inhaalronde: oude taken hebben vaak nog geen duur (aiduration schat alleen bij aanmaken of een nieuwe titel). Opent
- * de Tickmanager (`GET /api/aimanager`), dan schat de server op de achtergrond (`ctx.waitUntil`) hooguit CATCH_UP_MAX
- * oude taken zonder duur, hooguit eens per CATCH_UP_EVERY_MS. Elke schatting gaat via `estimateTask`, dus van het
- * AI-dagbudget af; is dat op, dan gebeurt er stil niets. Wie al geprobeerd is staat in `aimanager:tried`
- * (`{ at, ids }`), zodat een taak waar de AI geen duur voor weet niet elke keer opnieuw kost. Zo blijven de
- * D1-schrijfacties klein: per ronde hooguit een paar taken en één instellingsrij.
+ * Indelen (Q-90): oude taken hebben vaak nog geen duur (aiduration schat alleen bij aanmaken of een nieuwe titel). Zolang
+ * de Tickmanager open is en er nog oude taken zonder duur zijn, vraagt de app steeds `POST /api/aimanager/sort`: één
+ * portie van hooguit BATCH_MAX taken in één AI-aanroep (`estimateBatch`), van het AI-dagbudget af. `GET` leest alleen
+ * (geen AI) en geeft dezelfde vorm: `{ unclear, durations, progress: { total, done, left }, rest }`. Wie geprobeerd is
+ * staat in `aimanager:tried` (`{ ids, miss }`): een taak waar de AI geen duur voor weet komt in `ids` en kost niet
+ * nog eens; een taak die het model oversloeg komt eerst in `miss` en gaat nog één keer mee. Zo loopt `left` altijd af.
+ *
+ * D1 zuinig: per portie één UPDATE per taak die echt een duur krijgt, `unclear` en `tried` alleen als ze veranderen,
+ * alles samen in één `batch()`, en één `ai_usage`-regel per AI-aanroep (`chargeAi`).
  *
  * Titelvoorstellen voor een onduidelijke taak (`POST /api/aimanager/tasks/:id/titles`): tegen prompt-injectie zoals
  * src/makesmaller.ts: geen tools, alleen de titel als data tussen tags na de instructies, JSON in een vast schema;
@@ -28,10 +31,6 @@ import { estimateTask, mayEstimate } from './aiduration';
  * Verder wordt niets van het antwoord gebruikt. De app zet een voorstel pas als titel als je op "Neem over" tikt.
  */
 export const MANAGER_FEATURE = 'aimanager';
-/** Zoveel taken schat één inhaalronde hooguit. */
-export const CATCH_UP_MAX = 5;
-/** Een inhaalronde hooguit zo vaak per persoon. */
-export const CATCH_UP_EVERY_MS = 10 * 60_000;
 export const MAX_TITLES = 3;
 export const MAX_SUGGESTION = 120;
 /** Zoveel ids onthouden de lijsten in user_settings hooguit (de oudste vallen eraf). */
@@ -41,6 +40,8 @@ const ROW_UNCLEAR = 'aimanager:unclear';
 const ROW_TRIED = 'aimanager:tried';
 const ERRORS = { quota: 'err.ai_quota', failed: 'err.ai_failed' };
 const DAY = 86_400_000;
+/** Het indelen telt in ai_usage als de duurschatting. */
+const DURATION_SOURCE_FEATURE = 'aiduration';
 
 /** Staat de AI-hulp in de Tickmanager aan: testfeature én de duurschatting (aiduration, die `mayUseAi` al vraagt). */
 export function mayAiManager(env: Env, user: Pick<User, 'demo_until' | 'demo_of'>): boolean {
@@ -54,63 +55,138 @@ async function readSetting(env: Env, userId: string, key: string): Promise<unkno
   try { return row ? JSON.parse(row.value) : null; } catch { return null; }
 }
 
-async function writeSetting(env: Env, userId: string, key: string, value: unknown): Promise<void> {
-  await env.DB.prepare('INSERT INTO user_settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value')
-    .bind(userId, key, JSON.stringify(value)).run();
-}
+const settingStmt = (env: Env, userId: string, key: string, value: unknown) =>
+  env.DB.prepare('INSERT INTO user_settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value')
+    .bind(userId, key, JSON.stringify(value));
 
 /** De onduidelijke taken van deze persoon (ids). */
 export const unclearIds = async (env: Env, userId: string) => ids(await readSetting(env, userId, ROW_UNCLEAR));
 
-/** Een taak wel of niet (meer) onduidelijk. Schrijft alleen als er iets verandert. */
+/**
+ * Een taak wel of niet (meer) onduidelijk. Eén SQL-stap die alleen schrijft als er iets verandert, zodat twee
+ * schattingen tegelijk elkaars id niet kwijtraken. De lijst houdt hooguit MAX_IDS ids (de oudste valt eraf).
+ */
 export async function noteClarity(env: Env, userId: string, taskId: string, unclear: boolean): Promise<void> {
-  const now = await unclearIds(env, userId);
-  const has = now.includes(taskId);
-  if (has === unclear) return;
-  await writeSetting(env, userId, ROW_UNCLEAR, unclear ? [...now, taskId].slice(-MAX_IDS) : now.filter((x) => x !== taskId));
+  const has = 'EXISTS (SELECT 1 FROM json_each(user_settings.value) j WHERE j.value = ?3)';
+  if (unclear) {
+    await env.DB.prepare(
+      `INSERT INTO user_settings (user_id, key, value) VALUES (?1, ?2, json_array(?3))
+       ON CONFLICT(user_id, key) DO UPDATE SET value = CASE
+         WHEN NOT json_valid(value) OR json_type(value) != 'array' THEN json_array(?3)
+         WHEN json_array_length(value) >= ?4 THEN json_insert(json_remove(value, '$[0]'), '$[#]', ?3)
+         ELSE json_insert(value, '$[#]', ?3) END
+       WHERE NOT (json_valid(value) AND json_type(value) = 'array' AND ${has})`,
+    ).bind(userId, ROW_UNCLEAR, taskId, MAX_IDS).run();
+  } else {
+    await env.DB.prepare(
+      `UPDATE user_settings SET value = (SELECT json_group_array(j.value) FROM json_each(user_settings.value) j WHERE j.value != ?3)
+       WHERE user_id = ?1 AND key = ?2 AND json_valid(value) AND json_type(value) = 'array' AND ${has}`,
+    ).bind(userId, ROW_UNCLEAR, taskId).run();
+  }
 }
 
+type StaleRow = { id: string; title: string; duration_source: string | null };
+
 /**
- * Oude taken zonder duur (de regel van public/review.js `isStale`, zonder de overgeslagen lijsten): eigen, open,
- * hoofdtaak, niet vastgepind, geen ritme, geen herinnering in de toekomst, en lang genoeg niet bekeken. Oudste eerst.
+ * Alle oude taken van deze persoon (de regel van public/review.js `isStale`): eigen, open, hoofdtaak, niet vastgepind,
+ * geen ritme, geen herinnering in de toekomst, niet in een overgeslagen lijst, en lang genoeg niet bekeken. Oudste eerst.
  */
-async function staleWithoutDuration(env: Env, userId: string, prefs: Pick<Prefs, 'reviewNewDays' | 'reviewSeenDays'>, nowMs: number): Promise<string[]> {
+async function staleTasks(env: Env, userId: string, prefs: Pick<Prefs, 'reviewNewDays' | 'reviewSeenDays'>, nowMs: number): Promise<StaleRow[]> {
   const iso = (ms: number) => new Date(ms).toISOString();
   const { results } = await env.DB.prepare(
-    `SELECT id FROM tasks WHERE user_id = ?1 AND deleted_at IS NULL AND done = 0 AND parent_id IS NULL AND pinned = 0
-       AND repeat_rule IS NULL AND duration_source IS NULL AND (remind_at IS NULL OR remind_at <= ?2)
+    `SELECT id, title, duration_source FROM tasks WHERE user_id = ?1 AND deleted_at IS NULL AND done = 0 AND parent_id IS NULL AND pinned = 0
+       AND repeat_rule IS NULL AND (remind_at IS NULL OR remind_at <= ?2)
        AND ((reviewed_at IS NULL AND created_at <= ?3) OR (reviewed_at IS NOT NULL AND reviewed_at <= ?4))
-     ORDER BY COALESCE(reviewed_at, created_at), id LIMIT 100`,
-  ).bind(userId, iso(nowMs), iso(nowMs - prefs.reviewNewDays * DAY), iso(nowMs - prefs.reviewSeenDays * DAY)).all<{ id: string }>();
-  return results.map((r) => r.id);
+       AND list NOT IN (SELECT l.name FROM review_skip_lists r JOIN list_ids l ON l.user_id = r.user_id AND l.id = r.list_id WHERE r.user_id = ?1)
+     ORDER BY COALESCE(reviewed_at, created_at), id LIMIT 1000`,
+  ).bind(userId, iso(nowMs), iso(nowMs - prefs.reviewNewDays * DAY), iso(nowMs - prefs.reviewSeenDays * DAY)).all<StaleRow>();
+  return results;
+}
+
+type Tried = { ids: string[]; miss: string[] };
+const readTried = async (env: Env, userId: string): Promise<Tried> => {
+  const v = (await readSetting(env, userId, ROW_TRIED)) as { ids?: unknown; miss?: unknown } | null;
+  return { ids: ids(v?.ids), miss: ids(v?.miss) };
+};
+
+export type SortState = {
+  unclear: string[];
+  durations: Record<string, { min: number; source: 'ai' }>;
+  progress: { total: number; done: number; left: number };
+  rest: boolean;
+};
+
+/** Wat nog ingedeeld moet worden: oude taken zonder duur die nog niet (vergeefs) geprobeerd zijn. */
+const todoOf = (stale: StaleRow[], tried: Tried) => {
+  const seen = new Set(tried.ids);
+  return stale.filter((x) => x.duration_source === null && !seen.has(x.id));
+};
+const progressOf = (stale: StaleRow[], tried: Tried) => {
+  const left = todoOf(stale, tried).length;
+  return { total: stale.length, done: stale.length - left, left };
+};
+
+/** GET: de stand zonder AI. */
+export async function sortState(env: Env, userId: string, prefs: Prefs, nowMs = Date.now()): Promise<SortState> {
+  const [stale, tried, unclear, used] = await Promise.all([
+    staleTasks(env, userId, prefs, nowMs), readTried(env, userId), unclearIds(env, userId), usedOn(env, userId, dayOf(prefs, nowMs)),
+  ]);
+  return { unclear, durations: {}, progress: progressOf(stale, tried), rest: used >= aiBudget(env) };
 }
 
 /**
- * De inhaalronde (op de achtergrond). Doet niets als de vorige minder dan CATCH_UP_EVERY_MS geleden was, als er niets
- * te schatten is of als het budget op is. Een fout wordt gelogd, nooit gegooid.
+ * POST /sort: één portie indelen. Budget op (of het dagtegoed van Workers AI): `rest: true` en niets veranderd. Gaf het
+ * model voor een taak geen geldig item, of mislukte de hele aanroep, dan gaat die taak hooguit nog één keer mee.
  */
-export async function catchUp(env: Env, user: Pick<User, 'id' | 'demo_until' | 'demo_of'>, prefs: Prefs, nowMs = Date.now()): Promise<number> {
+export async function sortPortion(env: Env, user: Pick<User, 'id' | 'demo_until' | 'demo_of'>, prefs: Prefs, nowMs = Date.now()): Promise<SortState> {
+  const userId = user.id;
+  const day = dayOf(prefs, nowMs);
+  const [stale, tried, unclearNow, used] = await Promise.all([
+    staleTasks(env, userId, prefs, nowMs), readTried(env, userId), unclearIds(env, userId), usedOn(env, userId, day),
+  ]);
+  const done = (rest: boolean, durations: SortState['durations'] = {}, unclear = unclearNow, t = tried): SortState =>
+    ({ unclear, durations, progress: progressOf(stale, t), rest });
+  if (used >= aiBudget(env)) return done(true);
+  const todo = todoOf(stale, tried).slice(0, BATCH_MAX);
+  if (!todo.length) return done(false);
+
+  const meter = new Meter();
+  let results: (Estimate | null)[];
   try {
-    if (!mayAiManager(env, user)) return 0;
-    const tried = (await readSetting(env, user.id, ROW_TRIED)) as { at?: unknown; ids?: unknown } | null;
-    if (typeof tried?.at === 'number' && nowMs - tried.at < CATCH_UP_EVERY_MS) return 0;
-    const seen = new Set(ids(tried?.ids));
-    const todo = (await staleWithoutDuration(env, user.id, prefs, nowMs)).filter((id) => !seen.has(id)).slice(0, CATCH_UP_MAX);
-    if (!todo.length) return 0;
-    const day = dayOf(prefs, nowMs);
-    const budget = aiBudget(env);
-    const done: string[] = [];
-    for (const id of todo) {
-      if (await usedOn(env, user.id, day) >= budget) break; // budget op: stil stoppen
-      await estimateTask(env, user, prefs, id);
-      done.push(id);
-    }
-    if (done.length) await writeSetting(env, user.id, ROW_TRIED, { at: nowMs, ids: [...seen, ...done].slice(-MAX_IDS) });
-    return done.length;
+    results = await estimateBatch(env.AI as AiBinding, todo.map((x) => cleanText(x.title, MAX_TITLE) || '?'), meter);
   } catch (e) {
-    console.warn('aimanager: inhaalronde mislukt', String((e as Error)?.message ?? e).slice(0, 200));
-    return 0;
+    if (e instanceof HttpError && e.status === 429) return done(true); // dagtegoed van Workers AI op
+    results = todo.map(() => null);
   }
+  if (meter.calls.length) await chargeAi(env, userId, day, DURATION_SOURCE_FEATURE, meter, nowMs);
+
+  const durations: SortState['durations'] = {};
+  const unclear = new Set(unclearNow);
+  const triedIds = new Set(tried.ids);
+  const miss = new Set(tried.miss);
+  const writes: D1PreparedStatement[] = [];
+  todo.forEach((task, n) => {
+    const r = results[n];
+    if (!r) { // overgeslagen: nog één keer, daarna niet meer
+      if (miss.has(task.id)) { miss.delete(task.id); triedIds.add(task.id); } else miss.add(task.id);
+      return;
+    }
+    miss.delete(task.id);
+    if (r.clear) unclear.delete(task.id); else unclear.add(task.id);
+    if (r.minutes === null) { triedIds.add(task.id); return; } // geen duur: geen schrijfactie op de taak
+    durations[task.id] = { min: r.minutes, source: 'ai' };
+    writes.push(env.DB.prepare(
+      "UPDATE tasks SET duration_min = ?, duration_source = 'ai' WHERE id = ? AND user_id = ? AND title = ? AND duration_source IS NULL",
+    ).bind(r.minutes, task.id, userId, task.title));
+  });
+  const unclearList = [...unclear].slice(-MAX_IDS);
+  const nextTried: Tried = { ids: [...triedIds].slice(-MAX_IDS), miss: [...miss].slice(-MAX_IDS) };
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  if (!same(unclearList, unclearNow)) writes.push(settingStmt(env, userId, ROW_UNCLEAR, unclearList));
+  if (!same(nextTried.ids, tried.ids) || !same(nextTried.miss, tried.miss)) writes.push(settingStmt(env, userId, ROW_TRIED, nextTried));
+  if (writes.length) await env.DB.batch(writes);
+  for (const x of stale) if (durations[x.id]) x.duration_source = 'ai'; // voor de voortgang
+  return done(false, durations, unclearList, nextTried);
 }
 
 const SCHEMA = {
@@ -163,18 +239,11 @@ aiManagerApi.use('*', async (c, next) => {
   await next();
 });
 
-/**
- * GET /api/aimanager: `{ unclear: string[], rest: boolean }` (rest = het AI-budget is vandaag op). Start op de
- * achtergrond de inhaalronde.
- */
-aiManagerApi.get('/', async (c) => {
-  const userId = c.get('auth').userId;
-  const prefs = c.get('prefs');
-  const job = catchUp(c.env, c.get('user'), prefs);
-  try { c.executionCtx.waitUntil(job); } catch { /* geen executionCtx: hij loopt gewoon door */ }
-  const rest = await usedOn(c.env, userId, dayOf(prefs, Date.now())) >= aiBudget(c.env);
-  return c.json({ unclear: await unclearIds(c.env, userId), rest });
-});
+/** GET /api/aimanager: de stand, zonder AI (zie SortState). */
+aiManagerApi.get('/', async (c) => c.json(await sortState(c.env, c.get('auth').userId, c.get('prefs'))));
+
+/** POST /api/aimanager/sort: één portie van hooguit BATCH_MAX oude taken indelen; dezelfde vorm als GET. */
+aiManagerApi.post('/sort', async (c) => c.json(await sortPortion(c.env, c.get('user'), c.get('prefs'))));
 
 /** POST /api/aimanager/tasks/:id/titles: `{ titles, left, budget }`. Verandert niets aan de taak. */
 aiManagerApi.post('/tasks/:id/titles', async (c) => {

@@ -333,14 +333,15 @@ li.trashed .meta { padding-left: 10px; margin-top: 0; }
 .toast[hidden] { display: none; }
 /* Ronde +-knop rechtsonder (alleen smal): naar het invoerveld. Verborgen waar #add dat ook is (sidebar.js), en als een taak,
    de kaart, de Android-balk of het invoerveld zelf in beeld is. De toast schuift er dan boven.
-   Links ernaast, op dezelfde rij, de oranje knop van de Tickmanager (#mgr-fab), met het aantal oude taken rechtsboven. */
+   Links ernaast, op dezelfde rij, de oranje knop van de Tickmanager (#mgr-fab), met het aantal oude taken rustig rechtsboven. */
 #fab, #mgr-fab { display: none; }
 @media (max-width: 1023.98px) {
   #fab, #mgr-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 11; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--accent-text); box-shadow: 0 4px 14px var(--shadow); }
   #mgr-fab { right: auto; left: 16px; background: var(--manager); color: var(--manager-text); }
   #fab .ico, #mgr-fab .ico { width: 24px; height: 24px; stroke-width: 2.2; }
-  #mgr-fab .mgr-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center;
-    background: var(--manager-text); color: var(--manager); font-size: .75rem; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--bg); }
+  /* Het aantal oude taken (Q-90): rustig, een klein grijs bolletje met gedempte tekst in plaats van fel oranje. */
+  #mgr-fab .mgr-badge { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center;
+    background: var(--fill); color: var(--muted); font-size: .6875rem; font-weight: 600; line-height: 1; box-shadow: 0 0 0 2px var(--bg); }
   #mgr-fab .mgr-badge[hidden] { display: none; }
   #fab[hidden], body.task-open #fab, body.map-open #fab, body:has(.appbar) #fab, body:has(#add:focus-within) #fab,
   #mgr-fab[hidden], body.task-open #mgr-fab, body.map-open #mgr-fab, body:has(.appbar) #mgr-fab, body:has(#add:focus-within) #mgr-fab { display: none; }

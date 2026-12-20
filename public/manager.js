@@ -230,7 +230,7 @@ export function openManager({ push = true, start = false } = {}) {
   if (!S.open) {
     S.open = true;
     if (push) history.pushState({ manager: true }, '');
-    S.root = el('section', { id: 'manager', 'aria-label': t('mgr.title') });
+    S.root = el('section', { id: 'manager', 'aria-label': t(aiManagerOn() ? 'aim.title' : 'mgr.title') }); // aimanager: Opruimen
     $('#main').append(S.root);
     document.body.classList.add('manager-open');
     showPage();

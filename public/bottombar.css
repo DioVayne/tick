@@ -27,10 +27,14 @@
   #bottombar .bb-manager .ico { color: color-mix(in srgb, var(--manager) 55%, var(--text)); }
   #bottombar .bb-manager[aria-current="page"] .ico { color: var(--link); }
   #bottombar .bb-more { grid-column: 5; }
-  #bottombar .bb-badge { position: absolute; top: 2px; left: calc(50% + 4px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-    background: var(--manager); color: var(--manager-text); font-size: .6875rem; font-weight: 700; line-height: 18px; text-align: center; }
+  /* Het aantal oude taken op Opruimen (Q-90): rustig, geen fel oranje. Een grijs vlakje met gedempte tekst, leesbaar in
+     licht en donker; het getal van Vandaag (hieronder) blijft wel opvallen. */
+  #bottombar .bb-badge { position: absolute; top: 3px; left: calc(50% + 5px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+    background: color-mix(in srgb, var(--text) 9%, var(--bb-surface)); color: color-mix(in srgb, var(--text) 70%, var(--bb-surface));
+    font-size: .625rem; font-weight: 600; line-height: 16px; text-align: center; }
   /* Het getal van Vandaag: blauw, rood als er iets te laat is (zoals het bolletje op het icoon). */
-  #bottombar .bb-badge.bb-due { background: var(--accent); color: var(--accent-text); }
+  #bottombar .bb-badge.bb-due { min-width: 18px; height: 18px; top: 2px; left: calc(50% + 4px); padding: 0 5px; border-radius: 9px;
+    background: var(--accent); color: var(--accent-text); font-size: .6875rem; font-weight: 700; line-height: 18px; }
   #bottombar .bb-badge.bb-due.late { background: var(--danger); color: var(--bg); }
   #bottombar .bb-new { grid-column: 3; grid-row: 1; justify-self: center; align-self: start; width: 60px; height: 60px; min-height: 0; margin-top: -22px; padding: 0;
     border: 4px solid var(--bb-surface); border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; box-shadow: 0 4px 14px var(--shadow); }

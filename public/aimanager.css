@@ -1,10 +1,20 @@
-/* Testfeature "aimanager" (Q-87, public/aimanager.js): de vraag, de ronde per soort, Nu doen, het rustpunt en de
+/* Testfeature "aimanager" (Q-87, Q-90, public/aimanager.js): de uitleg, de drie toestanden (nog bezig, de vraag, alles bij), de ronde per soort, Nu doen, het rustpunt en de
    rechterkolom. Kleuren uit de thema's: --manager voor de hoofdknop, --ok voor Klaar, --danger voor Weg ermee. */
 #manager { --aim-soft: color-mix(in srgb, var(--manager) 22%, var(--bg)); --aim-ink: color-mix(in srgb, var(--manager) 55%, var(--text)); }
 .aim-how { --aim-ink: color-mix(in srgb, var(--manager) 55%, var(--text)); }
 
 .aim-ask { display: flex; flex-direction: column; gap: 12px; }
-.aim-q { margin: 8px 0 0; font-size: 1.5rem; line-height: 1.25; font-weight: 700; }
+.aim-intro { margin: 4px 0 4px; font-size: 1.0625rem; line-height: 1.45; }
+.aim-q { margin: 8px 0 0; font-size: 1.375rem; line-height: 1.25; font-weight: 700; }
+.aim-empty { margin: 8px 0; font-size: 1.0625rem; font-weight: 600; }
+/* (a) Nog bezig met indelen: de hoofdknop en een rustige statusregel met een dunne balk. */
+button.aim-start { flex-direction: column; gap: 2px; min-height: 64px; max-width: 480px; }
+.aim-start-sub { font-size: .875rem; font-weight: 400; opacity: .85; }
+.aim-status { display: flex; flex-direction: column; gap: 8px; max-width: 480px; color: var(--muted); font-size: .875rem; line-height: 1.45; }
+progress.aim-progress { appearance: none; -webkit-appearance: none; width: 100%; height: 4px; border: 0; border-radius: 2px; background: var(--fill); overflow: hidden; }
+progress.aim-progress::-webkit-progress-bar { background: var(--fill); border-radius: 2px; }
+progress.aim-progress::-webkit-progress-value { background: var(--aim-ink); border-radius: 2px; transition: width .4s ease; }
+progress.aim-progress::-moz-progress-bar { background: var(--aim-ink); border-radius: 2px; }
 .aim-sub { margin: 0 0 6px; color: var(--muted); }
 .aim-choices { display: grid; gap: 10px; }
 @media (min-width: 1024px) { .aim-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 640px; } }
@@ -15,15 +25,24 @@ button.aim-choice:hover { background: var(--hover); }
 .aim-choice-ico .ico { width: 20px; height: 20px; stroke: currentColor; }
 .aim-choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .aim-choice-title { font-size: 1rem; font-weight: 600; }
+.aim-choice-n { color: var(--muted); font-weight: 400; white-space: nowrap; }
+.aim-choice-last { color: var(--text); font-weight: 600; }
 .aim-choice-sub { font-size: .875rem; color: var(--muted); }
 .aim-chev { flex: none; width: 18px; height: 18px; color: var(--muted); }
 @media (min-width: 1024px) { .aim-chev { display: none; } }
-.aim-none { margin: 0; color: var(--muted); font-size: .875rem; }
+/* (b) Gewoon alles: een gewone knop onder de kaarten, met een kleine hint. */
+button.aim-all { align-self: flex-start; min-height: 44px; }
+.aim-hint { margin: -4px 0 0; color: var(--muted); font-size: .8125rem; }
 .aim-box { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--fill); color: var(--muted); font-size: .875rem; line-height: 1.45; }
 .aim-box .ico { flex: none; width: 16px; height: 16px; margin-top: 2px; }
-.aim-settings { margin-top: 12px; }
-.aim-settings > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); font-size: .9375rem; }
+/* "Welke taken komen hier?": altijd onderaan, met een pijltje zodat je ziet dat hij openklapt. */
+.aim-settings { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.aim-settings > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 6px; color: var(--text); font-size: .9375rem; font-weight: 600; list-style: none; }
+.aim-settings > summary::-webkit-details-marker { display: none; }
+.aim-sum-chev { width: 18px; height: 18px; color: var(--muted); transform: rotate(90deg); transition: transform .15s ease; }
+.aim-settings[open] .aim-sum-chev { transform: rotate(-90deg); }
 .aim-settings[open] > summary { margin-bottom: 8px; }
+.aim-settings > .aim-note { margin-bottom: 8px; }
 
 /* De ronde */
 .aim-round { display: flex; flex-direction: column; gap: 12px; }

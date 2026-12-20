@@ -1,9 +1,13 @@
-// Testfeature "aimanager" (Q-87, src/aimanager.ts): de Tickmanager met AI-hulp. In plaats van het getal en "Opruimen
-// starten" vraagt de pagina "Waar heb je nu ruimte voor?" met vier keuzes: een paar kleine klusjes, één grote taak,
-// onduidelijke taken ophelderen, of gewoon alles (de gewone ronde van manager.js). Een ronde per soort laat alleen oude
-// taken van die soort zien, met eigen knoppen; na een paar taken (of als de soort op is) een rustpunt. Nooit getallen.
-// Op de computer staat in de rechterkolom eerst "Hoe Tick indeelt" en tijdens de ronde de hulp van de AI (stapjes of
-// titels); op de telefoon staat die hulp in de kaart. Alles komt met textContent in beeld (el() met tekst), nooit als HTML.
+// Testfeature "aimanager" (Q-87, Q-90, src/aimanager.ts): de Tickmanager met AI-hulp, op het scherm "Opruimen". Bovenaan
+// in één zin waar het over gaat. Daaronder één van drie toestanden: (a) Tick deelt nog in (of er is nog geen soort):
+// een hoofdknop "Begin met opruimen" (de gewone ronde van manager.js) en een rustige regel met een voortgangsbalk;
+// (b) ingedeeld: "Waar heb je nu ruimte voor?" met alleen de soorten die taken hebben, elk met het aantal (Dio wil
+// aantallen op de kaarten, Q-90), en "Gewoon alles" eronder; (c) niets te doen: "Alles is bij". Zolang het scherm open
+// is en er nog oude taken zonder duur zijn, vraagt de app steeds een portie indeling (`POST /api/aimanager/sort`) en
+// zet de duren meteen in de taken, zodat de aantallen kloppen. Een ronde per soort laat alleen oude taken van die soort
+// zien, met eigen knoppen; na een paar taken (of als de soort op is) een rustpunt. Op de computer staat in de
+// rechterkolom eerst "Hoe Tick indeelt" en tijdens de ronde de hulp van de AI (stapjes of titels); op de telefoon staat
+// die hulp in de kaart. Alles komt met textContent in beeld (el() met tekst), nooit als HTML.
 import CONFIG from './settings.js';
 import { request } from './api.js';
 import { openDatePicker } from './datepicker.js';
@@ -13,7 +17,7 @@ import { el, fromLocalInput, render, toast, toLocalInput } from './render.js';
 import { reviewPrefsOf, staleDays, topOf } from './review.js';
 import { addSubtask, markReviewed, staleNow, state, toggleDone, update } from './store.js';
 import { deleteWithUndo, swipedAway } from './swipe.js';
-import { KINDS, kindOf, kindsPresent } from './aisort.js';
+import { KINDS, countKinds, kindOf } from './aisort.js';
 
 /** Na zoveel taken in één ronde even een rustpunt. */
 export const PAUSE_AFTER = 5;
@@ -36,7 +40,9 @@ const A = {
   /** @type {Kind | null} */ kind: null,
   /** @type {Set<string>} */ unclear: new Set(),
   rest: false,
-  /** Wanneer de server voor het laatst gevraagd is (ms); hooguit eens per minuut. */ fetchedAt: 0,
+  /** Hoe ver het indelen is (van de server); null = nog niet bekend. */
+  /** @type {{ total: number, done: number, left: number } | null} */ progress: null,
+  /** Loopt het ophalen en indelen al. */ sorting: false,
   handled: 0,
   /** Taken die deze ronde al langs kwamen. */ /** @type {Set<string>} */ passed: new Set(),
   /** @type {string | null} */ current: null,
@@ -83,16 +89,38 @@ function ensureCss() {
 
 // ---------- de server ----------
 
-/** Onduidelijke taken en of de AI rust; start daar ook de inhaalronde. Offline of fout: wat we al wisten blijft. */
+/** Het antwoord van GET of POST /sort verwerken: onduidelijk, rust, voortgang, en de nieuwe duren in de taken zetten. */
+function apply(/** @type {any} */ r) {
+  if (!r || typeof r !== 'object') return;
+  A.unclear = new Set(Array.isArray(r.unclear) ? r.unclear.filter((x) => typeof x === 'string') : []);
+  A.rest = r.rest === true;
+  const p = r.progress;
+  if (p && [p.total, p.done, p.left].every((n) => Number.isInteger(n) && n >= 0)) A.progress = { total: p.total, done: p.done, left: p.left };
+  for (const [id, d] of Object.entries(r.durations && typeof r.durations === 'object' ? r.durations : {})) {
+    const task = state.open.find((x) => x.id === id);
+    // Alleen waar nog niets staat: een duur met de hand (of een nieuwere) wint.
+    if (task && !task.duration_source && Number.isInteger(d?.min)) { task.duration_min = d.min; task.duration_source = 'ai'; }
+  }
+  if (A.ctx && A.view === 'ask') drawAsk();
+}
+
+/**
+ * De stand ophalen, en zolang er nog oude taken zonder duur zijn en het scherm open is: steeds een portie laten
+ * indelen. Scherm dicht, de AI op, offline of geen vooruitgang meer: stoppen. Offline of fout: wat we wisten blijft.
+ */
 async function load() {
-  if (Date.now() - A.fetchedAt < 60_000) return;
-  A.fetchedAt = Date.now();
+  if (A.sorting) return;
+  A.sorting = true;
   try {
-    const r = await request('GET', '/api/aimanager');
-    A.unclear = new Set(Array.isArray(r?.unclear) ? r.unclear.filter((x) => typeof x === 'string') : []);
-    A.rest = r?.rest === true;
-    if (A.ctx && A.view === 'ask') drawAsk();
-  } catch { /* offline of geen route: geen indeling, Gewoon alles werkt altijd */ }
+    apply(await request('GET', '/api/aimanager'));
+    while (A.ctx && !A.rest && online() && (A.progress?.left ?? 0) > 0) {
+      const before = A.progress?.left;
+      apply(await request('POST', '/api/aimanager/sort'));
+      if (A.progress?.left === before) break; // geen vooruitgang: niet blijven vragen
+    }
+  } catch { /* offline of geen route: geen (verdere) indeling, Gewoon alles werkt altijd */ }
+  A.sorting = false;
+  if (A.ctx && A.view === 'ask') drawAsk();
 }
 
 /**
@@ -141,30 +169,63 @@ function leaveRound() {
 function drawAsk() {
   if (!A.ctx) return;
   const stale = staleShown();
-  const present = kindsPresent(stale, A.unclear);
-  const key = JSON.stringify([stale.length > 0, [...present].sort(), A.rest, CONFIG.locale]);
+  const counts = countKinds(stale, A.unclear);
+  const present = KINDS.filter((k) => counts[k] > 0);
+  // (a) Tick deelt nog in, of er is (nog) geen soort: de hoofdknop. (b) Ingedeeld: de vraag. (c) Niets te doen.
+  const sorting = !A.rest && !!A.progress && A.progress.left > 0;
+  const mode = !stale.length ? 'empty' : sorting || !present.length ? 'start' : 'ask';
+  const key = JSON.stringify([mode, counts, sorting && A.progress, A.rest, CONFIG.locale]);
   if (key === A.askKey && A.ctx.root.querySelector('.aim-ask')) return; // niets veranderd: focus en open blok blijven
+  const focus = document.activeElement instanceof HTMLElement && A.ctx.root.contains(document.activeElement) ? document.activeElement.dataset.kind : null;
   A.askKey = key;
   const choice = (/** @type {string} */ k, onclick) => el('button', { type: 'button', class: 'aim-choice', 'data-kind': k, onclick },
     el('span', { class: 'aim-choice-ico' }, svg(ICON[k])),
-    el('span', { class: 'aim-choice-text' }, el('span', { class: 'aim-choice-title' }, t(`aim.c_${k}`)), el('span', { class: 'aim-choice-sub' }, t(`aim.c_${k}_sub`))),
+    el('span', { class: 'aim-choice-text' },
+      el('span', { class: 'aim-choice-title' }, ...titleWithCount(t(`aim.c_${k}`), counts[k])),
+      el('span', { class: 'aim-choice-sub' }, t(`aim.c_${k}_sub`))),
     svg(ICON.chevron, 'ico aim-chev'));
-  const missing = KINDS.filter((k) => !present.has(k));
+  const cards = () => present.length ? el('div', { class: 'aim-choices' }, ...present.map((k) => choice(k, () => startKind(k)))) : null;
+  const startAll = () => A.ctx?.startAll();
+  /** @type {(HTMLElement | null)[]} */
+  let body;
+  if (mode === 'empty') body = [el('p', { class: 'aim-empty' }, t('aim.empty'))];
+  else if (mode === 'start') {
+    body = [
+      el('button', { type: 'button', class: 'aim-main aim-start', 'data-kind': 'all', onclick: startAll },
+        el('span', {}, t('aim.start')), el('span', { class: 'aim-start-sub' }, t('aim.start_sub'))),
+      sorting && A.progress ? el('div', { class: 'aim-status', role: 'status' },
+        el('span', {}, t('aim.sorting')),
+        el('progress', { class: 'aim-progress', max: String(Math.max(1, A.progress.total)), value: String(A.progress.done), 'aria-label': t('aim.sorting') })) : null,
+      cards(),
+    ];
+  } else {
+    body = [
+      el('h3', { class: 'aim-q' }, t('aim.ask_title')),
+      el('p', { class: 'aim-sub' }, t('aim.ask_sub')),
+      cards(),
+      el('button', { type: 'button', class: 'ghost aim-all', 'data-kind': 'all', onclick: startAll }, t('aim.all')),
+      counts.half ? el('p', { class: 'aim-hint' }, t('aim.half_hint')) : null,
+      el('p', { class: 'aim-note' }, t('aim.sorted_note')),
+    ];
+  }
   A.ctx.root.replaceChildren(el('div', { class: 'aim-ask' },
-    el('h2', { class: 'aim-q' }, t('aim.ask_title')),
-    el('p', { class: 'aim-sub' }, t('aim.ask_sub')),
-    stale.length
-      ? el('div', { class: 'aim-choices' },
-        ...KINDS.filter((k) => present.has(k)).map((k) => choice(k, () => startKind(k))),
-        choice('all', () => A.ctx?.startAll()))
-      : el('p', { class: 'mgr-count mgr-clear' }, t('mgr.all_clear')),
-    stale.length ? missing.map((k) => el('p', { class: 'aim-none' }, t(`aim.none_${k}`))) : null,
-    A.rest ? restBox() : null,
-    el('p', { class: 'aim-box' }, svg(ICON.sparkle), el('span', {}, t('aim.sorted_note'))),
-    el('details', { class: 'aim-settings' }, el('summary', {}, t('aim.settings')), ...A.ctx.settings())));
+    el('p', { class: 'aim-intro' }, t('aim.intro')),
+    ...body,
+    A.rest && mode !== 'empty' ? restBox() : null,
+    el('details', { class: 'aim-settings' },
+      el('summary', {}, el('span', {}, t('aim.settings')), svg(ICON.chevron, 'ico aim-sum-chev')),
+      el('p', { class: 'aim-note' }, t('aim.settings_intro')),
+      ...A.ctx.settings())));
+  if (focus) /** @type {HTMLElement | null} */ (A.ctx.root.querySelector(`[data-kind="${focus}"]`))?.focus({ preventScroll: true });
 }
 
-/** "De AI rust tot middernacht…" */
+/** De titel van een kaart met het aantal erachter; het laatste woord en het aantal breken niet los van elkaar. */
+function titleWithCount(/** @type {string} */ title, /** @type {number} */ n) {
+  const cut = title.lastIndexOf(' ');
+  return [title.slice(0, cut + 1), el('span', { class: 'aim-choice-n' }, el('span', { class: 'aim-choice-last' }, title.slice(cut + 1)), ` · ${n}`)];
+}
+
+/** "De slimme hulp is op voor vandaag…" */
 const restBox = () => el('p', { class: 'aim-box aim-rest' }, svg(ICON.moon), el('span', {}, t('aim.rest')));
 
 // ---------- de ronde ----------

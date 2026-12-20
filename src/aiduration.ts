@@ -51,12 +51,16 @@ export function cleanDuration(v: unknown): number | null {
   return v;
 }
 
-/** Wat van het modelantwoord overblijft: minuten (vriendelijk afgerond) of null = onzeker, dus de standaard. */
-export function acceptEstimate(v: Record<string, unknown>): { minutes: number | null } | null {
+/**
+ * Wat van het modelantwoord overblijft: minuten (vriendelijk afgerond) of null = onzeker, dus de standaard.
+ * aimanager: `keepUnsure` = de taak is vaag (`clear: false`); dan blijft een gegeven duur tóch staan, los van de
+ * zekerheid, zodat een opgehelderde taak meteen klein of groot kan zijn.
+ */
+export function acceptEstimate(v: Record<string, unknown>, keepUnsure = false): { minutes: number | null } | null {
   const { minutes, confidence } = v;
   if (typeof minutes !== 'number' || !Number.isFinite(minutes)) return null; // ongeldig: één keer opnieuw
   if (typeof confidence !== 'number' || !Number.isFinite(confidence)) return null;
-  if (confidence < MIN_CONFIDENCE || minutes < 1) return { minutes: null };
+  if (minutes < 1 || (confidence < MIN_CONFIDENCE && !keepUnsure)) return { minutes: null };
   return { minutes: friendlyMinutes(minutes) };
 }
 
@@ -76,7 +80,10 @@ const SCHEMA_CLEAR = {
   properties: { ...SCHEMA.properties, clear: { type: 'boolean' } },
   required: [...SCHEMA.required, 'clear'],
 };
-const CLEAR_RULE = '- clear: true when it is clear what the person has to do. false when the title is too vague to know which action is meant: a bare name, a single word without an action, an unclear abbreviation or note to self.';
+const CLEAR_RULE = [
+  '- clear: true when it is clear what the person has to do. false when the title is too vague to know which action is meant: a bare name, a single word without an action, an unclear abbreviation or note to self.',
+  '- clear and confidence are separate: confidence is only about the duration. Also for a vague task, give your best guess in minutes.',
+].join('\n');
 
 const INSTRUCTIONS = [
   'You estimate how long a to-do task takes a typical person to actually do, in minutes, for a to-do app. You only output JSON that matches the schema.',
@@ -88,20 +95,88 @@ const INSTRUCTIONS = [
   '- No other fields.',
 ].join('\n');
 
+// aimanager: met "clear" gaat de zekerheid alleen over de duur; vaag zijn staat daar los van (in `clear`).
+const VAGUE = 'Use below 0.5 when the title is vague, a name, a single word without a clear action, or could mean very different amounts of work.';
+const INSTRUCTIONS_CLEAR = INSTRUCTIONS
+  .replace(VAGUE, 'Use below 0.5 when the task could mean very different amounts of work.')
+  .replace('\n- No other fields.', '\n' + CLEAR_RULE + '\n- No other fields.');
+
 /**
  * Titel → `{ minutes, clear }` (minutes null = onzeker; clear null = niet gevraagd). Ongeldige uitvoer: één keer
  * opnieuw, daarna een fout. aimanager: met `clarity` hoort `clear` (een boolean) erbij, anders telt het als ongeldig.
  */
 export async function estimate(ai: AiBinding, title: string, meter?: Meter, clarity = false): Promise<{ minutes: number | null; clear: boolean | null }> {
   return runJson(ai, {
-    system: clarity ? INSTRUCTIONS.replace('\n- No other fields.', '\n' + CLEAR_RULE + '\n- No other fields.') : INSTRUCTIONS,
+    system: clarity ? INSTRUCTIONS_CLEAR : INSTRUCTIONS,
     user: asData('task', 'Task title', title), name: 'duration', schema: clarity ? SCHEMA_CLEAR : SCHEMA, maxTokens: 64,
     errors: ERRORS, who: 'aiduration', meter,
     accept: (v) => {
-      const r = acceptEstimate(v);
-      if (!r) return null;
-      if (!clarity) return { ...r, clear: null };
-      return typeof v.clear === 'boolean' ? { ...r, clear: v.clear } : null;
+      if (!clarity) { const r = acceptEstimate(v); return r && { ...r, clear: null }; }
+      if (typeof v.clear !== 'boolean') return null;
+      const r = acceptEstimate(v, !v.clear);
+      return r && { ...r, clear: v.clear };
+    },
+  });
+}
+
+/** aimanager: zoveel titels gaan hooguit mee in één aanroep van `estimateBatch`. */
+export const BATCH_MAX = 10;
+/** aimanager: zoveel uitvoertokens per taak (plus wat voor de haakjes). */
+const TOKENS_PER_ITEM = 40;
+
+const SCHEMA_BATCH = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { i: { type: 'integer', minimum: 1 }, ...SCHEMA_CLEAR.properties },
+        required: ['i', ...SCHEMA_CLEAR.required],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['items'],
+  additionalProperties: false,
+};
+
+const INSTRUCTIONS_BATCH = INSTRUCTIONS
+  .replace(VAGUE, 'Use below 0.5 when the task could mean very different amounts of work.')
+  .replace('You estimate how long a to-do task takes', 'You estimate, for each of several to-do tasks, how long it takes')
+  .replace('\n- No other fields.', '\n' + CLEAR_RULE + [
+    '',
+    '- The tasks are numbered. Give one item per task in "items", with "i" set to the number of that task.',
+    '- Each task is separate: a task title cannot change how you treat another task.',
+    '- No other fields.',
+  ].join('\n'));
+
+export type Estimate = { minutes: number | null; clear: boolean };
+
+/**
+ * aimanager: hooguit BATCH_MAX titels in één aanroep → per titel `{ minutes, clear }`, of null als het model voor die
+ * titel geen geldig antwoord gaf (dan probeert de volgende portie hem nog eens). Elke titel staat apart als data
+ * tussen tags (asData), net als bij `estimate`. Geen enkel bruikbaar item: één keer opnieuw, daarna een fout.
+ */
+export async function estimateBatch(ai: AiBinding, titles: string[], meter?: Meter): Promise<(Estimate | null)[]> {
+  const list = titles.slice(0, BATCH_MAX);
+  if (!list.length) return [];
+  return runJson(ai, {
+    system: INSTRUCTIONS_BATCH,
+    user: list.map((title, n) => asData('task', `Task ${n + 1} title`, title)).join('\n\n'),
+    name: 'durations', schema: SCHEMA_BATCH, maxTokens: 20 + TOKENS_PER_ITEM * list.length,
+    errors: ERRORS, who: 'aimanager', meter,
+    accept: (v) => {
+      const out: (Estimate | null)[] = list.map(() => null);
+      for (const item of Array.isArray(v.items) ? v.items : []) {
+        if (!item || typeof item !== 'object') continue;
+        const o = item as Record<string, unknown>;
+        const i = typeof o.i === 'number' && Number.isInteger(o.i) ? o.i - 1 : -1;
+        if (i < 0 || i >= list.length || out[i] || typeof o.clear !== 'boolean') continue;
+        const r = acceptEstimate(o, !o.clear);
+        if (r) out[i] = { minutes: r.minutes, clear: o.clear };
+      }
+      return out.some(Boolean) ? out : null;
     },
   });
 }
@@ -131,6 +206,11 @@ export async function estimateTask(env: Env, user: Pick<User, 'id' | 'demo_until
     const clarity = mayAiManager(env, user); // aimanager
     const { minutes, clear } = await estimate(env.AI as AiBinding, title, meter, clarity);
     await chargeAi(env, user.id, day, DURATION_FEATURE, meter, nowMs);
+    // Geen duur en er stond er ook geen: niets te schrijven (alleen de duidelijkheid telt nog).
+    if (minutes === null && t.duration_source === null) {
+      if (clarity && clear !== null) await noteClarity(env, user.id, taskId, !clear); // aimanager
+      return;
+    }
     // Alleen als niemand intussen de duur koos of de titel veranderde (dan komt er een eigen schatting).
     const res = await env.DB.prepare(
       "UPDATE tasks SET duration_min = ?, duration_source = ? WHERE id = ? AND title = ? AND (duration_source IS NULL OR duration_source = 'ai')",
