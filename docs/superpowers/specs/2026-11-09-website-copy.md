@@ -332,9 +332,18 @@ Je stelt de tekstgrootte in en de ruimte tussen taken: compact, normaal of ruim.
 
 Wil je een eigen **achtergrondfoto**? Die stel je een keer in, voor al je apparaten.
 
-Bij het afvinken komt er confetti. Vraagt je apparaat om minder beweging, dan laat Tick dat achterwege.
+Wat er bij het afvinken gebeurt, kies je zelf: zie **Feestje bij afvinken**.
 
 Thema, kleurthema en tekstgrootte gelden per apparaat. Zo kan je telefoon donker zijn en je laptop licht.
+
+### Feestje bij afvinken
+- **Anker:** `#feestje`
+- **Tegel:** 🎉 Een feestje bij afvinken · Confetti, een diertje of een pixelfilmpje.
+- **Schermafbeelding:** `nl-celebrate.webp`, de lijst Alle vlak na het afvinken, met een diertje op een muntje.
+- **Lees meer:**
+Vink je een taak af, dan viert Tick dat even. Onder **Instellingen › Weergave › Bij afvinken** kies je hoe: **Confetti**, **Diertjes** (een van 150 fantasiediertjes op een muntje), **Pixelpret** (een van 150 pixelfilmpjes) of **Niets**. Met **Probeer** zie je meteen hoe het eruitziet.
+
+Je keuze geldt op al je apparaten. Vraagt je apparaat om minder beweging, dan blijft het rustig. Iets afmaken is soms al lastig genoeg; dan mag er best iets leuks gebeuren.
 
 ### Widget en snel toevoegen
 - **Anker:** `#widget`
@@ -981,9 +990,18 @@ You set the text size and the space between tasks: compact, normal or roomy. An 
 
 Want your own **background photo**? Set it once, for all your devices.
 
-Ticking off a task gives you confetti. If your device asks for reduced motion, Tick leaves it out.
+What happens when you tick off a task is up to you: see **A party when you tick off**.
 
 Theme, colour theme and text size are per device. So your phone can be dark and your laptop light.
+
+### A party when you tick off
+- **Anchor:** `#celebration`
+- **Tile:** 🎉 A little party when you tick off · Confetti, a critter or a pixel animation.
+- **Screenshot:** `en-celebrate.webp`, the All list just after ticking off, with a critter on a coin.
+- **Read more:**
+Tick off a task and Tick celebrates for a moment. In **Settings › Display › When you tick off** you choose how: **Confetti**, **Critters** (one of 150 made-up little animals on a coin), **Pixel party** (one of 150 pixel animations) or **Nothing**. **Try it** shows you right away what it looks like.
+
+Your choice applies on all your devices. If your device asks for reduced motion, it stays calm. Finishing something can be hard enough; something fun may as well happen.
 
 ### Widget and quick add
 - **Anchor:** `#widget`
