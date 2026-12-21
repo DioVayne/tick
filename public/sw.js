@@ -2,12 +2,12 @@
 
 // App-shell voor offline gebruik. Network-first: online krijg je altijd de nieuwste versie (geen mix van oude en
 // nieuwe modules na een deploy), offline de laatst bewaarde. Verhoog de versie als de lijst hieronder verandert.
-const CACHE = 'tick-shell-v162';
+const CACHE = 'tick-shell-v163';
 const SHELL = [
   '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/style.css', '/sortable.min.js',
   '/markdown.js', '/lists.js', '/editor.js', '/sidebar.js', '/detail.js', '/listpicker.js', '/listmenu.js', '/dialog.js',
   '/repeat.js', '/i18n.js', '/config.js', '/settings.js', '/repeatpicker.js', '/places.js', '/map.js', '/leaflet.js', '/leaflet.css',
-  '/theme.js', '/settingsview.js', '/accounts.js', '/accountsview.js', '/androidapp.js', '/applink.js', '/swclick.js', '/swcheck.js', '/next.js', '/trash.js', '/share.js', '/sharedlist.js', '/copies.js', '/confetti.js', '/attachments.js', '/calendar.js', '/calendarview.js', '/calhelp.js', '/calurl.js', '/calreturn.js', '/qr.js', '/help.js', '/datepicker.js', '/timepicker.js', '/icons.js', '/popover.js', '/swipe.js', '/badge.js', '/today.js', '/todayagenda.js', '/clock.js', '/route.js', '/drive.js', '/driveview.js', '/composer.js', '/sharein.js', '/quickdate.js', '/hatrigger.js', '/hatriggersettings.js', '/condall.js', '/condwait.js', '/voicetasks.js', '/voicetasks.css', '/makesmaller.js', '/makesmaller.css', '/aiduration.js', '/aiduration.css', '/aifeatures.js', '/aifeatures.css', '/aimanager.js', '/aimanager.css', '/aisort.js', '/update.js', '/lapse.js', '/bottombar.js', '/bottombar.css', '/steps.js', '/verifybar.js', '/demobar.js', '/demoadmin.js', '/nudge.js', '/pushnudge.js', '/news.js', '/whatsnew.js', '/report.js', '/importview.js', '/importkit.js', '/ticktick.js', '/todoist.js', '/unzip.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/badge-pin-96.png',
+  '/theme.js', '/settingsview.js', '/accounts.js', '/accountsview.js', '/androidapp.js', '/applink.js', '/swclick.js', '/swcheck.js', '/next.js', '/trash.js', '/share.js', '/sharedlist.js', '/copies.js', '/confetti.js', '/celebrate.js', '/attachments.js', '/calendar.js', '/calendarview.js', '/calhelp.js', '/calurl.js', '/calreturn.js', '/qr.js', '/help.js', '/datepicker.js', '/timepicker.js', '/icons.js', '/popover.js', '/swipe.js', '/badge.js', '/today.js', '/todayagenda.js', '/clock.js', '/route.js', '/drive.js', '/driveview.js', '/composer.js', '/sharein.js', '/quickdate.js', '/hatrigger.js', '/hatriggersettings.js', '/condall.js', '/condwait.js', '/voicetasks.js', '/voicetasks.css', '/makesmaller.js', '/makesmaller.css', '/aiduration.js', '/aiduration.css', '/aifeatures.js', '/aifeatures.css', '/aimanager.js', '/aimanager.css', '/aisort.js', '/update.js', '/lapse.js', '/bottombar.js', '/bottombar.css', '/steps.js', '/verifybar.js', '/demobar.js', '/demoadmin.js', '/nudge.js', '/pushnudge.js', '/news.js', '/whatsnew.js', '/report.js', '/importview.js', '/importkit.js', '/ticktick.js', '/todoist.js', '/unzip.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/badge-pin-96.png',
 ];
 importScripts('/swclick.js', '/swcheck.js'); // zetten self.tickClickTarget, self.tickStale en self.tickTaskState
 const NETWORK_TIMEOUT_MS = 4000;
@@ -19,6 +19,9 @@ const cacheable = (res) => res.ok && !res.redirected && res.type === 'basic';
 // De nieuwe versie wordt dan niet actief en de vorige blijft offline werken (met haar eigen cache). Pas na een geslaagde
 // installatie neemt de nieuwe het over en ruimt ze de oude shell-caches op; caches met een andere naam blijven staan.
 const PREFIX = 'tick-shell-';
+// Q-91: de plaatjes van Diertjes en Pixelpret (public/feest/) staan niet in de shell: elk plaatje komt pas bij gebruik
+// binnen en blijft dan in deze eigen cache (geen tick-shell-naam, dus een nieuwe shell ruimt hem niet op).
+const FEEST = 'tick-feest-v1';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -54,7 +57,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (SHELL.includes(url.pathname)) event.respondWith(networkFirst(req, url.pathname));
+  else if (url.pathname.startsWith('/feest/')) event.respondWith(cacheFirst(url.pathname));
 });
+
+/** Een feestplaatje: uit de cache als het er is, anders van het netwerk (en dan bewaren). `?play=` telt niet mee. */
+async function cacheFirst(path) {
+  const cache = await caches.open(FEEST);
+  const hit = await cache.match(path);
+  if (hit) return hit;
+  const res = await fetch(path);
+  if (cacheable(res)) await cache.put(path, res.clone());
+  return res;
+}
 
 async function networkFirst(req, key) {
   const cache = await caches.open(CACHE);

@@ -43,11 +43,21 @@ export type UserPrefs = {
   reviewNewDays: number;
   /** Een al bekeken taak komt na zoveel dagen terug (1-365, standaard 30); rij `review_seen_days`. */
   reviewSeenDays: number;
+  /**
+   * Q-91: wat je ziet bij afvinken (public/celebrate.js): confetti (standaard, geen rij), diertjes, pixelpret of niets.
+   * Rij `celebration` = 'animals' | 'pixel' | 'off'.
+   */
+  celebration: Celebration;
   /** Nieuwste versie van "Wat is er nieuw" (YYYY-MM-DD) die deze persoon zag (public/whatsnew.js); null = nog geen rij. */
   newsSeen: string | null;
 };
 
 export type Prefs = InstallPrefs & UserPrefs;
+
+/** Q-91: de keuzes voor het feestje bij afvinken; 'confetti' is de standaard (geen rij). */
+export const CELEBRATIONS = ['confetti', 'animals', 'pixel', 'off'] as const;
+export type Celebration = typeof CELEBRATIONS[number];
+export const validCelebration = (v: unknown): v is Celebration => typeof v === 'string' && (CELEBRATIONS as readonly string[]).includes(v);
 
 /** Een termijn in hele dagen (1-365); alles anders (kapotte rij) geeft de standaard. */
 const days = (v: string | undefined, def: number): number => {
@@ -123,6 +133,7 @@ export async function loadUserPrefs(env: Env, user: Pick<User, 'id' | 'role'>, r
     tickmanager: row.get('tickmanager') !== 'off',
     reviewNewDays: days(row.get('review_new_days'), 14),
     reviewSeenDays: days(row.get('review_seen_days'), 30),
+    celebration: validCelebration(row.get('celebration')) ? row.get('celebration') as Celebration : 'confetti',
     newsSeen: validDay(row.get('news_seen')) ? row.get('news_seen')! : null,
   };
 }

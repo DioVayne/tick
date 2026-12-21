@@ -12,7 +12,7 @@ import { mergeTasks, ownersOf, PLACE_COLUMNS, TASK_COLUMNS, insertBatched } from
 import { cleanMime, cleanName, maxAccount, maxUpload, usedBytes } from './attachments';
 import { backgroundKey } from './background';
 import { calendarOn, cleanUrl, feedColor, hashUrl, MAX_FEED_NAME, MAX_FEEDS, openUrl, sealUrl } from './calendar';
-import { userSettingStmt, validTime, validZone } from './prefs';
+import { userSettingStmt, validCelebration, validTime, validZone } from './prefs';
 import { validWebhook } from './settings-api';
 import { getUser } from './users';
 
@@ -33,6 +33,7 @@ const SETTINGS: Record<string, (v: string) => boolean> = {
   week_start: (v) => v === 'mon' || v === 'sun',
   drive_mode: (v) => v === 'off',
   tickmanager: (v) => v === 'off',
+  celebration: (v) => validCelebration(v) && v !== 'confetti',
   review_new_days: (v) => /^\d{1,3}$/.test(v) && +v >= 1 && +v <= 365,
   review_seen_days: (v) => /^\d{1,3}$/.test(v) && +v >= 1 && +v <= 365,
   fallback_webhook: (v) => v === '' || validWebhook(v),

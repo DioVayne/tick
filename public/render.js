@@ -1,4 +1,5 @@
-import { confetti, isCouple } from './confetti.js';
+import { isCouple } from './confetti.js';
+import { celebrate } from './celebrate.js';
 import { copyMeta } from './copies.js';
 import { bindTitle, renderDetail, selectTask, titleOf } from './detail.js';
 import { autoGrow } from './editor.js';
@@ -227,7 +228,7 @@ function taskItem(t, children) {
       'aria-label': lockedBy ? tr('slist.claimed_by', { name: lockedBy.name })
         : tr(state.justDone.has(t.id) ? 'render.undo_named' : t.done ? 'render.reopen_named' : 'render.check_named', { title: t.title }),
       title: lockedBy ? tr('slist.claimed_by', { name: lockedBy.name }) : false,
-      onclick: (e) => { if (!done) confetti(e.currentTarget, isCouple(t.share ?? state.open.find((p) => p.id === t.parent_id)?.share)); checkOff(t); },
+      onclick: (e) => { if (!done) celebrate(e.currentTarget, isCouple(t.share ?? state.open.find((p) => p.id === t.parent_id)?.share)); checkOff(t); },
     }),
     // Q-41: in de takenlijst een sterretje bij een taak die vandaag af moet (die staat ook in Vandaag; nooit twee keer op één scherm).
     !done && !state.showToday && !state.showDone && dueInfo().ids.has(t.id) ? starMark() : null,

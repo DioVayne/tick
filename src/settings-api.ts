@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from './index';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
-import { settingStmt, userSettingStmt, validDay, type Prefs } from './prefs';
+import { settingStmt, userSettingStmt, validCelebration, validDay, type Prefs } from './prefs';
 import { postWebhook } from './push';
 import { shiftWallClock } from './time';
 import { translate } from '../public/i18n.js';
@@ -15,9 +15,9 @@ const MAX_WEBHOOK = 2000;
 
 /** Het antwoord van de API; de URL uit FALLBACK_WEBHOOK is een secret en gaat nooit mee (alleen dat hij er is). */
 function view(p: Prefs) {
-  const { timeZone, reminderTime, overdueTime, dayReset, weekStart, defaultLocale, fallbackFromEnv, fallbackOverride, fallbackEnvSet, background, driveMode, tickmanager, reviewNewDays, reviewSeenDays, newsSeen } = p;
+  const { timeZone, reminderTime, overdueTime, dayReset, weekStart, defaultLocale, fallbackFromEnv, fallbackOverride, fallbackEnvSet, background, driveMode, tickmanager, reviewNewDays, reviewSeenDays, celebration, newsSeen } = p;
   const fallbackWebhook = fallbackFromEnv ? null : p.fallbackWebhook;
-  return { timeZone, reminderTime, overdueTime, dayReset, weekStart, defaultLocale, fallbackWebhook, fallbackFromEnv, fallbackOverride, fallbackEnvSet, background, driveMode, tickmanager, reviewNewDays, reviewSeenDays, newsSeen };
+  return { timeZone, reminderTime, overdueTime, dayReset, weekStart, defaultLocale, fallbackWebhook, fallbackFromEnv, fallbackOverride, fallbackEnvSet, background, driveMode, tickmanager, reviewNewDays, reviewSeenDays, celebration, newsSeen };
 }
 
 const validZone = (tz: unknown): tz is string => {
@@ -121,6 +121,12 @@ settingsApi.patch('/', async (c) => {
     if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 365) throw new HttpError(400, 'err.invalid_review_days');
     next[field] = v;
     writes.push([key, String(v)]);
+  }
+  if ('celebration' in body) {
+    // Q-91: het feestje bij afvinken; confetti is de standaard = geen rij.
+    if (!validCelebration(body.celebration)) throw new HttpError(400, 'err.invalid_celebration');
+    next.celebration = body.celebration;
+    writes.push(['celebration', body.celebration === 'confetti' ? null : body.celebration]);
   }
   if ('newsSeen' in body) {
     // "Wat is er nieuw" gezien (public/whatsnew.js): de datum van de nieuwste versie.

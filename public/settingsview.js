@@ -25,6 +25,7 @@ import { editPlace } from './map.js';
 import { timeButton } from './timepicker.js';
 import { badgeOff, setBadgeOff } from './badge.js';
 import { setDriveMode } from './driveview.js';
+import { celebrate, celebration, warmUp } from './celebrate.js';
 import { reloadBusy } from './agenda.js';
 import { colorKey, feedSources, pickedHex, SOURCE_COLORS } from './agendagrid.js';
 import { openMenu } from './steps.js';
@@ -44,7 +45,7 @@ const MIN_PASSWORD = 8;
 const RESCUE = `npx wrangler d1 execute DB --remote --command "UPDATE users SET password_hash = NULL WHERE role = 'admin'"`;
 const ENV_SECRET = { 'env-api': 'API_TOKEN', 'env-inbox': 'INBOX_TOKEN' };
 
-/** @typedef {{ timeZone: string, reminderTime: string, overdueTime: string | null, dayReset: string, weekStart: 'mon' | 'sun', defaultLocale: 'en' | 'nl', fallbackWebhook: string | null, fallbackFromEnv: boolean, fallbackOverride: boolean, fallbackEnvSet: boolean, background: string | null, driveMode: boolean, tickmanager: boolean, reviewNewDays: number, reviewSeenDays: number }} Settings */
+/** @typedef {{ timeZone: string, reminderTime: string, overdueTime: string | null, dayReset: string, weekStart: 'mon' | 'sun', defaultLocale: 'en' | 'nl', fallbackWebhook: string | null, fallbackFromEnv: boolean, fallbackOverride: boolean, fallbackEnvSet: boolean, background: string | null, driveMode: boolean, tickmanager: boolean, reviewNewDays: number, reviewSeenDays: number, celebration?: string }} Settings */
 
 const S = {
   open: false,
@@ -247,6 +248,7 @@ function setSettings(s) {
   S.online = true;
   if (typeof s.driveMode === 'boolean') CONFIG.driveMode = s.driveMode; // elders gewijzigd: de schakelaar klopt (aanzetten vraagt hier nog niets)
   if (typeof s.tickmanager === 'boolean') CONFIG.tickmanager = s.tickmanager;
+  if (typeof s.celebration === 'string') CONFIG.celebration = s.celebration;
   if (typeof s.reviewNewDays === 'number') CONFIG.reviewNewDays = s.reviewNewDays;
   if (typeof s.reviewSeenDays === 'number') CONFIG.reviewSeenDays = s.reviewSeenDays;
   if (typeof s.dayReset === 'string') CONFIG.dayReset = s.dayReset;
@@ -431,8 +433,23 @@ function paintDisplay() {
       ds.font ?? 'm', (v) => setDisplay('font', v))),
     row(t('set.density'), seg(t('set.density'), [['compact', t('set.density_compact')], ['normal', t('set.density_normal')], ['roomy', t('set.density_roomy')]],
       ds.density ?? 'normal', (v) => setDisplay('density', v)), null, displayPreview()),
+    celebrationRow(),
     driveRow(),
     managerRow());
+}
+
+/** Q-91: wat je ziet bij afvinken; per account, dus alleen online te wijzigen. Proberen laat de keuze meteen zien. */
+function celebrationRow() {
+  const options = [['confetti', t('set.celebrate_confetti')], ['animals', t('set.celebrate_animals')], ['pixel', t('set.celebrate_pixel')], ['off', t('set.celebrate_off')]];
+  const pick = select(t('set.celebrate'), options, celebration(), async (v) => {
+    const was = celebration();
+    if (!await save({ celebration: v }, () => { pick.value = was; })) return;
+    CONFIG.celebration = v;
+    warmUp(v);
+    celebrate(tryBtn, false, v);
+  });
+  const tryBtn = btn(t('set.celebrate_try'), () => celebrate(tryBtn, false, /** @type {any} */ (pick.value)));
+  return row(t('set.celebrate'), el('span', { class: 'set-actions' }, pick, tryBtn), t('set.celebrate_note'));
 }
 
 /** Rijmodus: per account (op al je apparaten), dus alleen online te wijzigen. Aanzetten vraagt zo nodig om je locatie. */

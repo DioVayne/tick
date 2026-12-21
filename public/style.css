@@ -1617,3 +1617,17 @@ html[data-drive] body.task-open .dback { min-height: 52px; }
 .side-mgr .mgr-empty .mgr-start { grid-column: 3; grid-row: 1 / span 2; margin: 0; }
 /* De afspraak die je in de agenda van vandaag aanklikte (calendarview.js, showBusy). */
 .cal-hit { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+/* Q-91: Diertjes of Pixelpret bij afvinken (celebrate.js): één plaatje dat opspringt vanaf het vinkje en vanzelf weggaat */
+.feest { position: fixed; pointer-events: none; z-index: 1000; user-select: none; animation: feest-hop var(--feest-ms, 1800ms) cubic-bezier(.2, .8, .3, 1) forwards; }
+.feest-animals { width: 104px; height: 104px; filter: drop-shadow(0 6px 10px rgb(0 0 0 / .25)); }
+.feest-pixel { width: 160px; height: 144px; image-rendering: pixelated; }
+.feest.still { animation-name: feest-still; }
+@keyframes feest-hop {
+  0% { opacity: 0; transform: translateY(24px) scale(.4); }
+  18% { opacity: 1; transform: translateY(-10px) scale(1.05); }
+  30% { transform: translateY(-4px) scale(1); }
+  80% { opacity: 1; transform: translateY(-14px) scale(1); }
+  100% { opacity: 0; transform: translateY(-34px) scale(.96); }
+}
+@keyframes feest-still { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }

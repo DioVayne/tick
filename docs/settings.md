@@ -11,6 +11,7 @@ At the top of Settings: what changed in Tick recently, per version (named after 
 - **Color theme:** default or *Retro 70s*, each in light and dark.
 - **Text size** and **space between tasks.** An example task changes along.
 - **Background photo** (when attachments are set up): one photo for all your devices; another device picks it up after you open Settings there.
+- **When you tick off** (you, on all your devices): what you see when you tick off a task. **Confetti** (the default), **Critters** (one of 150 little creatures on a coin), **Pixel party** (one of 150 short pixel animations) or **Nothing**. Each time you get a random one; it pops up from the box and disappears by itself, without getting in your way. **Try it** shows your choice right away. When your device is set to reduce motion, a critter just appears and fades without moving, and Pixel party and confetti stay away. Changing it needs a connection.
 - **Driving mode** (you, on all your devices): on by default. See [Driving mode](driving-mode.md).
 - **Show Tickmanager** (you, on all your devices): on by default. Off hides Tidy up in the bar at the bottom of your phone, the orange button, the sidebar item and the card next to your list. See [Tickmanager](tickmanager.md).
 

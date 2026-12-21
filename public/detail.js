@@ -1,6 +1,7 @@
 import CONFIG from './settings.js';
 import { bindDrop, fillAttachmentsBox } from './attachments.js';
-import { confetti, isCouple } from './confetti.js';
+import { isCouple } from './confetti.js';
+import { celebrate } from './celebrate.js';
 import { copyHeading, fillCopiesBox } from './copies.js';
 import { ask } from './dialog.js';
 import { autoGrow, createEditor } from './editor.js';
@@ -506,7 +507,7 @@ function build(t, readOnly) {
     onclick: (e) => {
       flushPending();
       const task = current(id);
-      if (task && !task.done && !state.justDone.has(task.id)) confetti(e.currentTarget, isCouple(task.share ?? findTask(task.parent_id)?.share));
+      if (task && !task.done && !state.justDone.has(task.id)) celebrate(e.currentTarget, isCouple(task.share ?? findTask(task.parent_id)?.share));
       if (task) checkOff(task);
     },
   });
@@ -685,7 +686,7 @@ function fill(t) {
           el('button', {
             class: 'check', role: 'checkbox', 'aria-checked': String(kDone), disabled: done || claimedByOther(k),
             'aria-label': tr(state.justDone.has(k.id) ? 'render.undo_named' : kDone ? 'render.reopen_named' : 'render.check_named', { title: k.title }),
-            onclick: (e) => { if (!kDone) confetti(e.currentTarget, isCouple(t.share)); checkOff(current(k.id) ?? k); }, // de rij kan ouder zijn dan de taak na een verversing
+            onclick: (e) => { if (!kDone) celebrate(e.currentTarget, isCouple(t.share)); checkOff(current(k.id) ?? k); }, // de rij kan ouder zijn dan de taak na een verversing
           }),
           el('button', { class: 'subtitle', type: 'button', onclick: () => selectTask(k.id) }, k.title));
       }));
