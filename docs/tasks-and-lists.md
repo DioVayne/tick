@@ -44,7 +44,7 @@ When you tap the field, a row of small colored icons shows under it (reminder, r
 - **Do it together with…** picks someone on this Tick, or a name or email address. Not shown in a shared list, where everyone is in already.
 - **Description, subtasks or attachment** adds three more lines: a description (Enter starts a new line), subtasks (Enter adds one), and a photo or file. You can also paste a picture or drop a file on the card.
 
-A line you filled in shows your choice in color, with *Clear* behind it. Press Enter in the title (or **Add**) to add the task; the field stays ready for the next one. **Shift+Enter** adds the task and opens it right away. **✕** (or **Esc**) empties the card and closes it. On a phone, *Cancel* or the back button closes a picker without changing anything.
+A line you filled in shows your choice in color, with *Clear* behind it. Press Enter in the title (or **Save**) to save the task; the field stays ready for the next one. **Shift+Enter** saves the task and opens it right away. **✕** (or **Esc**) empties the card and closes it. On a phone, *Cancel* or the back button closes a picker without changing anything.
 
 ### A date in your text
 You can also type the day and time in the title, the way you would say it: *call dentist tomorrow 15:00*, *meeting at 3pm*, *gym on friday*, *birthday 24 nov*, *oven off in 2 hours*. Tick sees it while you type and fills in **Remind me…** with that moment, marked *from your text*. When you add the task, those words leave the title, so it becomes *call dentist* with a reminder tomorrow at 15:00.
@@ -62,7 +62,7 @@ Found something you want to do later, such as a recipe, an article or a product?
 - the **link** goes into the description, where you can tap it later;
 - a date in the shared text is picked up as described above, so *Concert tickets on sale friday* gets a reminder on Friday.
 
-Nothing is saved yet: check the card, change what you like, and tap **Add**. This also works without a connection.
+Nothing is saved yet: check the card, change what you like, and tap **Save**. This also works without a connection.
 
 Where Tick shows up in the share menu:
 - **Android:** in the [Android app](android.md#quick-add-and-sharing-to-tick); or, without the app, after you install the web app from Chrome (*Add to home screen* or *Install app*).

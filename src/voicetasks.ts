@@ -13,7 +13,7 @@ import { findDate } from '../public/quickdate.js';
  * Testfeature "voicetasks" (Q-82): ingesproken taken. De app (public/voicetasks.js) neemt hooguit een minuut op en stuurt
  * het geluid naar POST /api/voice/tasks; Whisper (Workers AI) maakt er tekst van, een klein tekstmodel splitst die tekst in
  * taken (los, of één taak met subtaken), met per taak hooguit de gesproken datumwoorden ("morgen om drie uur"). De
- * server maakt NIETS aan: hij geeft `{ transcript, tasks }` terug, de app toont een voorbeeldlijst en pas "Toevoegen" maakt
+ * server maakt NIETS aan: hij geeft `{ transcript, tasks }` terug, de app toont een voorbeeldlijst en pas "Opslaan" maakt
  * de taken via de gewone taak-API. Dezelfde route is bedoeld voor de Android-widget (Q-83): ook met een full-sleutel, en
  * met `{ text }` in plaats van geluid.
  *
