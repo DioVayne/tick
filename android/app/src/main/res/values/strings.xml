@@ -64,7 +64,7 @@
     <string name="main_connected">Connected. %d open tasks. Now add the widget from your home screen (long-press, then Widgets, then Tick).</string>
     <string name="failed">Failed: %s</string>
     <string name="quick_hint">New task…</string>
-    <string name="quick_add">Add</string>
+    <string name="quick_add">Save</string>
     <string name="quick_added">Added</string>
     <string name="settings_reset">Restore defaults</string>
     <string name="settings_done">Done</string>

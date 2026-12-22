@@ -61,7 +61,7 @@ Sometimes Tick can't save a change later, for example when the task was deleted 
 Android notices a place a few minutes late, so by car or bike you would be past it. Turn on **On time on the road** in *Tick on this phone* and Tick makes arrival circles bigger while you drive or cycle. How it works: [Places, On the road](places.md#on-the-road). Not in the Google Play version.
 
 ## Quick add and sharing to Tick
-**➕** on the widget, the **New task** shortcut on the app icon, and *Share* from another app all open a panel at the bottom of the screen. It starts small: the list, the title and **Add**. Type the title and tap **Add** (or Send on the keyboard).
+**➕** on the widget, the **New task** shortcut on the app icon, and *Share* from another app all open a panel at the bottom of the screen. It starts small: the list, the title and **Save**. Type the title and tap **Save** (or Send on the keyboard).
 
 - **Choose the list** with the button at the top. It starts on the widget's list (Inbox for *All*, *Today and overdue* and the shortcut).
 - **The reminder is always spelled out** under the title, for example *Reminder today at 15:00*, in 24-hour time on your phone's clock. From a *Today and overdue* widget the panel starts with a reminder at the next whole hour (after 23:00: right away), because otherwise the new task would not show up in that widget. Tap the line to pick another time in the same grid as **Remind me…** (below), or **✕** to remove the reminder; the line then says the task will not show in *Today* (tap it to put the reminder back).
@@ -82,7 +82,7 @@ When *More options* is closed but you set a place, repeat, another list or a des
 - the draft only keeps its **list** if you picked that list yourself. Otherwise it goes to the list of the widget you tapped now. So a draft started in the *Work* widget and reopened from the *Groceries* widget goes to *Groceries*, unless you had picked another list (say *Home*) by hand: then it stays in *Home*;
 - the draft only keeps its **reminder** if you set or removed it yourself, and only if that time has not passed. Otherwise the panel starts with its usual reminder (from *Today*: the next whole hour).
 
-**Sharing to Tick:** share a web page from Chrome or another app and pick Tick. The panel opens with the name of the page as the title and the link in the description (tap *Description* to see it); shared text without a page name becomes the title, with any links in the description. Nothing is added until you tap **Add**. Quick add does not read a date from the shared text; the web app does (see [Sharing a web page to Tick](tasks-and-lists.md#sharing-a-web-page-to-tick)).
+**Sharing to Tick:** share a web page from Chrome or another app and pick Tick. The panel opens with the name of the page as the title and the link in the description (tap *Description* to see it); shared text without a page name becomes the title, with any links in the description. Nothing is added until you tap **Save**. Quick add does not read a date from the shared text; the web app does (see [Sharing a web page to Tick](tasks-and-lists.md#sharing-a-web-page-to-tick)).
 
 A draft is kept for a week. *Share* from another app always starts with the shared text and leaves an earlier draft alone. Logging in as someone else removes the draft.
 

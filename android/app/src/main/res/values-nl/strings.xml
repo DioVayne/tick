@@ -64,7 +64,7 @@
     <string name="main_connected">Verbonden. %d open taken. Voeg nu de widget toe via je startscherm (lang indrukken, dan Widgets, dan Tick).</string>
     <string name="failed">Mislukt: %s</string>
     <string name="quick_hint">Nieuwe taak...</string>
-    <string name="quick_add">Toevoegen</string>
+    <string name="quick_add">Opslaan</string>
     <string name="quick_added">Toegevoegd</string>
     <string name="settings_reset">Standaard herstellen</string>
     <string name="settings_done">Klaar</string>
