@@ -140,7 +140,7 @@ Updates: the app checks once a day and shows a notification when there is a new 
    `tickPackage` must be a unique application id of your own (not `nl.detussenpartij.tick`, that is the official app). `tickBase` is optional: with it the app starts on your address, without it the app asks, like the downloaded one. `tickKeystore` is relative to `android/` (or an absolute path). Without the four signing lines `assembleDebug` still works, but `assembleRelease` refuses.
 3. Build (from `android/`; on Windows `gradlew.bat`):
    ```bash
-   ./gradlew testDebugUnitTest assembleRelease
+   ./gradlew :app:testDebugUnitTest :app:assembleRelease
    ```
    The APK is in the `tick-android-build` folder under your local app data (or the temp folder).
 4. Get the fingerprint of your key and copy the line after **SHA256**:
@@ -182,7 +182,7 @@ Play App Signing: Google keeps the **app signing key** and signs what phones ins
    ```
 3. Each release: raise `versionCode` (and `versionName`) in `android/app/build.gradle`, then build the bundle (from `android/`; on Windows `gradlew.bat`):
    ```bash
-   ./gradlew -PtickPreset=play testDebugUnitTest bundleRelease
+   ./gradlew -PtickPreset=play :app:testDebugUnitTest :app:bundleRelease
    ```
    The `.aab` is in `tick-android-build/app/outputs/bundle/release/` under your local app data (or the temp folder). Upload it in Play Console under **Test and release** (internal testing first). A `versionCode` can be used only once per app on Play.
 4. Once, after the first upload: copy the SHA-256 of the **app signing key** from Play Console (**Test and release → App integrity → App signing**) into `PLAY_APP.certs` in `src/assetlinks.ts`, so every Tick vouches for the Play app (it can be pointed at any Tick). On app.ticktodo.nl also set `"ANDROID_PACKAGE": "nl.ticktodo.app"` and `"ANDROID_CERT_SHA256"` (the app signing key, plus the upload key after a comma for testing your own uploaded builds) in its `wrangler.jsonc`, deploy, and check `https://app.ticktodo.nl/.well-known/assetlinks.json`.

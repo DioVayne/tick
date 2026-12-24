@@ -64,7 +64,7 @@ Follow step 10 of SETUP.md. Default: the downloaded app, nothing to build or con
 Only if they want to build it themselves (own package id, name or icon):
 1. Ask the user to make their own signing key with `keytool -genkeypair -v -keystore tick-release.jks -alias tick -keyalg RSA -keysize 2048 -validity 10000` (from `android/`). They choose the passwords; never invent or type them yourself.
 2. Write `android/tick.properties` with `tickBase` (their URL; optional) and `tickPackage` (ask for a unique id, for example `com.<name>.tick`; never `nl.detussenpartij.tick`). The user adds the four signing lines themselves: `tickKeystore`, `tickKeystorePassword`, `tickKeyAlias`, `tickKeyPassword`.
-3. Build with `gradlew testDebugUnitTest assembleRelease`. Without the signing lines only `assembleDebug` works.
+3. Build with `gradlew :app:testDebugUnitTest :app:assembleRelease`. Without the signing lines only `assembleDebug` works.
 4. Have the user run `keytool -list -v -keystore tick-release.jks -alias tick` and give you the **SHA256** line.
 5. Add `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256` (that fingerprint) to `vars` in `wrangler.jsonc` and deploy again, after asking.
 6. Tell them: if they have app 1.2 or older (debug key) installed, uninstall it first (Android refuses a different signing key; widget and location need setting up again; linking is automatic after login). Then install the APK and open it; after logging in the app links itself. The same APK works for others on the same Tick (same key). Remove an old Firefox web-app install of Tick or turn off its notifications. Without Chrome (or another TWA browser) the app opens with an address bar.

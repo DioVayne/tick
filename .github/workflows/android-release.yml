@@ -44,7 +44,8 @@ jobs:
           ORG_GRADLE_PROJECT_tickKeystorePassword: ${{ secrets.TICK_KEYSTORE_PASSWORD }}
           ORG_GRADLE_PROJECT_tickKeyAlias: ${{ secrets.TICK_KEY_ALIAS }}
           ORG_GRADLE_PROJECT_tickKeyPassword: ${{ secrets.TICK_KEY_PASSWORD }}
-        run: bash ./gradlew --no-daemon testDebugUnitTest assembleRelease
+        # :app only: a bare task name would also build the native app in progress (:tick), see settings.gradle.
+        run: bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
 
       # De app moet passen bij de vingerafdruk die elke Tick in assetlinks.json zet (OFFICIAL_APP in src/assetlinks.ts);
       # anders opent hij overal met een adresbalk.
