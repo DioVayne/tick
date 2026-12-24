@@ -1,6 +1,6 @@
 # Tick as a native Android app: plan (Q-95)
 
-Status: **Phase 0, waiting for the owner's answers** (see "Decisions for the owner" at the end). Nothing is built yet.
+Status: **approved by the owner on 2026-12-24; milestone 1 is being built** (answers under "Status" in section 5).
 
 This is a working document for the people building Tick, not a page of the user guide.
 
@@ -152,7 +152,13 @@ Each one ends with: unit tests green for old and new app, a "Tick Next" test APK
 Milestones 2 and 3, and the features inside 4 and 5, can be built in parallel by separate builders once milestone 1 stands.
 
 ### Status
-- 2026-12-24: plan written, waiting for the owner's answers.
+- 2026-12-24: plan written.
+- 2026-12-24: the owner answered all five questions (via the Manager); building started with milestone 1.
+  1. Notifications: **A**, local alarms plus a Firebase wake-up. The owner creates the Firebase project; the director gives the Manager the steps when milestone 3 comes up.
+  2. Existing native pieces: **reuse** on the new shared storage. A rewrite can be looked at later.
+  3. Rare screens: **yes**, as web pages in the app for now, the map for places included.
+  4. Trying and switching: "Tick Next" next to the normal app after every milestone; the switch-over only after milestone 6 and on the owner's word (GitHub version first, then the open test).
+  5. Server: **yes**, the four additions are allowed, always backwards compatible.
 
 ## 6. Server changes (all additive; PWA and old apps unaffected)
 
