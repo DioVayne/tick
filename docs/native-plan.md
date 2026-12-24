@@ -1,0 +1,201 @@
+# Tick as a native Android app: plan (Q-95)
+
+Status: **Phase 0, waiting for the owner's answers** (see "Decisions for the owner" at the end). Nothing is built yet.
+
+This is a working document for the people building Tick, not a page of the user guide.
+
+## 1. Where we are today
+
+The Android app (`android/`, 76 Java files, about 12,000 lines, 347 unit tests, version 1.15.23 / versionCode 51) is two things in one package:
+
+| Part | How it is made today |
+|---|---|
+| The whole main app: lists, Today, composer, detail panel, calendar, settings, sharing, everything in `public/` | **Web.** A Trusted Web Activity: Chrome shows the PWA full screen. Login (session cookie) and the offline copy (IndexedDB) live in Chrome, not in the app. |
+| Time reminders | **Web push shown by Chrome**, handed to the app through `TickDelegationService`. |
+| Widget, Quick add + share to Tick, agenda picker, place alerts (geofences, log, safety net), driving/cycling, phone calendars, voice add, placecheck, battery help, update check, "Tick on this phone", pairing | **Native** (Java, views built in code). They use an API key from pairing and their own small cache and outbox in SharedPreferences. |
+
+The slow start, the jumping pages and the "notifications via Chrome" all come from the first two rows. The third row is already native and well tested.
+
+Facts that shape the plan:
+
+- The server has **no "only what changed" sync**: every client fetches full snapshots (`GET /api/tasks`, `/api/lists`, …). Writes are already safe to replay (client ids, `x-tick-op`, newest change wins per field group).
+- The server has **no FCM**; reminders are sent as web push by a cron job every minute.
+- An API key (what the app holds) is refused on session-only routes such as `/api/settings`, account, devices, calendar feeds.
+- About 3,100 lines of client logic are pure and covered by tests (`repeat.js`, `quickdate.js`, `today.js`, `markdown.js`, `lapse.js`, …). `store.js` (outbox and sync rules) is specified by its tests.
+- `public/i18n.js` holds 1,867 text keys per language.
+- Two builds exist: the own-Tick/GitHub build (`nl.detussenpartij.tick`, any address) and the Play build (`-PtickPreset=play`, `nl.ticktodo.app`, fixed on app.ticktodo.nl, without activity recognition, battery exemption request and microphone).
+
+## 2. Architecture
+
+**Language and UI:** Kotlin and Jetpack Compose (Material 3 as a base, Tick's own colours and shapes). Existing, proven Java classes stay Java where they are reused; Kotlin and Java mix in one build.
+
+**One source of truth on the phone.** Every screen, the widget, Quick add, notifications and place alerts read the same local database and write through the same outbox. The screen never waits for the network.
+
+```
+ Compose screens   widget   Quick add   notifications   geofences
+        \            |          |             |             /
+         ---------------- core: Repository ----------------
+                    |                         |
+            local database (Room)          outbox (ordered, replayable)
+                    \                         /
+                     ------ Sync engine ------      <- WorkManager/JobScheduler, FCM wake-up, app start, pull to refresh
+                                |
+                     Tick server (unchanged API)
+```
+
+- **Start:** the first frame is drawn from the local database. Sync starts after that, in the background, and only changed rows update on screen (no reload, no jump).
+- **Sync:** first version uses the same full snapshots as the PWA and diffs them into the database (no server change needed). Later, if measurements ask for it, a `GET /api/sync?since=` endpoint (milestone 8).
+- **Outbox:** a Kotlin port of the rules in `public/store.js` and `Outbox.java`: client ids for creates, `x-tick-op: device:seq`, `at`/`sent` per field group, a failing change is set aside instead of blocking the queue. The tests of `store.js` are the spec.
+- **Logic parity:** pure modules are ported to Kotlin in a JVM-only module. A Node script runs the JavaScript originals over a fixed set of inputs and writes "golden" JSON files; the Kotlin tests must give the same answers. That keeps app, PWA and server in step (repeat rules and time zones especially).
+- **Texts:** `public/i18n.js` stays the only source. A script generates Android `strings.xml` (en + nl) for the keys the app uses; a test fails when a key is missing.
+- **Dependencies (kept short):** Compose, Room, kotlinx-serialization, play-services-location (already used), WorkManager or the existing JobScheduler code, optional firebase-messaging (own module). No Hilt, no Retrofit/OkHttp (the platform `HttpURLConnection` behind one small `Api` class, as today), no image or map library until a feature really needs it.
+- **Shrinking:** R8 on (today it is off; the APK is 10.8 MB). Targets, measured after every milestone and written in this file: APK **≤ 8 MB**, cold start to a filled list **≤ 0.5 s** on the owner's phone (the app logs its own start time on an "About" screen, because the build server has no phone), no dropped frames while scrolling 500 tasks.
+- **Screens without a phone:** Compose screenshot tests on the JVM render every screen (light, dark, nl, en) to PNG, so builders and the director can review the look on the server.
+
+### Feature switches
+
+Every feature is a package `feature/<name>` that implements one small interface and is listed in one registry. The core does not import features; a unit test checks that.
+
+A feature can contribute: a place in the navigation, a line in the composer/detail timeline, a mark on a task row, a settings section, a background job, a notification handler, a widget element.
+
+Three layers decide whether it is on:
+
+1. **Build:** the preset (Play leaves out voice, driving detection, battery exemption) and whether the Firebase config is present.
+2. **Server:** `GET /api/config` (`testFeatures`, `voiceTasks`, … and install flags such as files and calendars). Honoured exactly as the PWA does.
+3. **User:** Settings → Features, a switch per feature that allows it (stored on the phone).
+
+A switched-off feature starts no jobs and draws nothing. Adding a feature = a new package plus one line in the registry.
+
+### Modules
+
+Gradle modules are kept few (build speed, size); features are packages inside the app module.
+
+| Module | What |
+|---|---|
+| `android/logic` (pure Kotlin, JVM tests) | repeat, quickdate, today/overdue, sorting, markdown parser, lapse/condwait, review rule, planner/agenda grid, calendar month, badge, drive detection, route |
+| `android/core` | model, Room database, `Api`, sync engine, outbox, account (key, address), server config + feature registry, design system (theme, text size, spacing, Retro), generated texts, notification channels |
+| `android/tick` (the new app) | shell (navigation, sidebar, bottom bar) + `feature/*` packages, see the inventory |
+| `android/app` (the current app) | **untouched** until the switch-over, then removed |
+
+Feature packages: `tasks` (lists, rows, tick, undo, swipe, reorder), `today`, `composer`, `detail`, `pickers` (date, time, repeat), `lists`, `search`, `trash`, `reminders` (local alarms, actions), `push` (FCM wake-up, optional), `widget`, `quickadd` (+ share), `agendapick`, `places` (map, geofences, log, safety net), `road`, `phonecal`, `calendar` (view + linked calendars), `share`, `sharedlists`, `attachments`, `celebrate`, `manager` (Tidy up), `hatrigger`, `condall`, `voice`, `placecheck`, `battery`, `updates`, `news`, `settings`, `account`, `web` (in-app web page for rare screens).
+
+## 3. Feature inventory: old → new (nothing lost)
+
+"Web page in the app" means: the existing PWA page opened inside the app, already logged in, without its own menus. It keeps working exactly as today; it can become native later without hurry.
+
+| Today | New | Milestone |
+|---|---|---|
+| App shell, sidebar, bottom bar, deep links (`task=`, `list=`) | native shell; intents | 1 |
+| Lists, Inbox, All, Completed; rows with star, subtasks counter, pin, overdue | native | 1 |
+| Today screen | native | 1 |
+| Tick, undo bar, "+2 done" | native | 1 |
+| Offline copy + outbox | Room + outbox | 1 |
+| Light/dark/auto, languages en/nl | native | 1 |
+| Composer with steps timeline, quickdate | native | 2 |
+| Detail panel, subtasks, markdown notes, duplicate, delete | native | 2 |
+| Date, time and repeat pickers | native | 2 |
+| List create/rename/merge/delete/colour, swipe, drag to reorder | native | 2 |
+| Search (local + completed from server), trash | native | 2 |
+| Time reminders (web push via Chrome), Done / In 1 hour buttons, test notification, badge | native notifications from local alarms (+ wake-up push); same buttons | 3 |
+| Widget + per-widget settings | reused, reads the shared database | 4 |
+| Quick add, share to Tick, agenda picker | reused, same | 4 |
+| Place alerts, geofence log, safety net, arrival stats, condall gate | reused, same | 4 |
+| Driving/cycling detection, phone calendars, voice add, placecheck, battery help, update check, device status | reused, each a switchable feature | 4 |
+| "Tick on this phone" screen, pairing (`tick://pair`), setup (address) | part of native Settings; pairing links keep working; native login added | 4 |
+| Places and map (pick, search, radius, favourites) | native list and search; map itself as web page in the app first | 5 |
+| Calendar view, appointments, "pick in your calendar" | native | 5 |
+| Share task / copy, shared lists (invite, accept, take, ticked-off block, leave) | native | 5 |
+| Attachments (add, view, storage meter) | native | 5 |
+| Celebrations (confetti, Critters, Pixel party, none) | native, images loaded lazily from the server | 5 |
+| Tidy up (Tickmanager round) | native | 5 |
+| Home Assistant trigger on a task, combining conditions | native | 5 |
+| Driving mode screen | native | 5 |
+| Settings: display, text size, spacing, Retro, background photo, time, notifications, devices, account, log out, What's new, help | native | 6 |
+| Calendar linking setup with help screens, Home Assistant sharing, keys, fallback webhook, backup/restore, TickTick/Todoist import, move account, delete account, report/block, admin accounts, admin reports, demo admin | web page in the app | 6 |
+| Signup, forgot password, invite/reset links, demo start | web page in the app, ends in the native app | 6 |
+| AI test features (Tidy up with AI, duration, make smaller) | web page in the app while they are test features | 6 |
+| Tablet strip "calendar today", resizable panel | native two-pane layout | 8 |
+
+The PWA, the iPhone path, the website and the server API stay as they are. Old app versions keep working.
+
+## 4. Migration: from the current app to the new one
+
+The new app is the **same package, signed with the same key, with a higher versionCode** (2.0.0, versionCode ≥ 60), for both builds. So it arrives as a normal update from GitHub or Play.
+
+What the update keeps, and how:
+
+1. **Account:** the address (`base`) and key (`token`) are already in the app's SharedPreferences `tick`. The new app reads them and is logged in at once. A user who never paired (only used the web part) sees a native login once; it uses the existing login and pairing endpoints.
+2. **Tasks:** come from the server on first start; the old `cache` gives a filled list in the first second. Changes still waiting in the old `outbox`/`pending` are moved into the new outbox before the first sync. Changes still waiting inside Chrome's copy of the PWA cannot be read by the app; before switching, the last TWA version (1.15.x) gets a check that nothing is waiting, and the new app says so if it cannot be sure.
+3. **Widgets, shortcuts, jobs:** the class names launchers and the system remember are kept (`TaskWidgetProvider`, `SettingsActivity`, `QuickAddActivity`, `MainActivity`, `TickLauncherActivity`, `SyncJob`, the receivers). Widget settings (`widget_<id>_*`) are read as they are.
+4. **Place alerts:** geofence ids, the single PendingIntent, `geoIds`/`geoSig`, the log and arrival stats are kept; on `MY_PACKAGE_REPLACED` everything is re-armed as today.
+5. **Notifications:** channels `locatie` and `updates` keep their ids (so the user's choices stay); a new channel for reminders. The Chrome push subscription of the old web part is removed so nobody gets every reminder twice (the server learns which subscription belonged to the app; a server change, see risks).
+6. **Links:** `tick://pair`, `tick://settings`, `tick://sync` and https links to the Tick address keep opening the app.
+7. **Going back** is possible until the switch-over because the old app stays buildable; after an update, a user cannot install an older version over the new one without removing the app (Android rule), so the switch-over goes to the open test first.
+
+Until the switch-over the new app is built with its **own package name and name ("Tick Next")**, so it can sit next to the real app on the owner's phone without touching it.
+
+## 5. Milestones
+
+Each one ends with: unit tests green for old and new app, a "Tick Next" test APK in `/srv/dev/tick-play-upload/`, measured APK size and start time in this file, and a short status below.
+
+| # | Name | What you can do with it |
+|---|---|---|
+| 1 | **Read and tick** | Log in (address + login or pairing code), see Today and all lists instantly from the phone, tick and undo, add a plain task, offline, light/dark, nl/en. Proves the core: database, sync, outbox, feature registry, generated texts, golden tests, screenshot tests, R8. |
+| 2 | **Edit everything about a task** | Composer with the timeline, detail panel, pickers, repeat, quickdate, subtasks, notes, lists, swipe, reorder, search, trash. |
+| 3 | **Notifications** | Reminders as native notifications that also work offline, with Done / In 1 hour; optional wake-up push; no doubles. |
+| 4 | **The native pieces under one roof** | Widget, Quick add, share, agenda picker, place alerts, driving, phone calendars, voice, placecheck, battery, updates, phone settings: all on the shared database, each behind its switch. |
+| 5 | **Together, calendar, places** | Sharing, shared lists, calendar, attachments, places, celebrations, Tidy up, Home Assistant, conditions, driving mode. |
+| 6 | **Settings and the rest** | Native settings, Features switches, the rare screens as web pages in the app, signup/demo. From here the new app can do everything the old one can. |
+| 7 | **Switch-over** (only on the owner's word) | Real package names, data migration, upgrade tests from 1.15.23 for both builds, old web shell removed, user guide, website, screenshots, What's new, Play listing and Data safety. |
+| 8 | **Afterwards** | Delta sync if needed, tablet layout, turning web pages into native ones by use. |
+
+Milestones 2 and 3, and the features inside 4 and 5, can be built in parallel by separate builders once milestone 1 stands.
+
+### Status
+- 2026-12-24: plan written, waiting for the owner's answers.
+
+## 6. Server changes (all additive; PWA and old apps unaffected)
+
+| Change | Why | When |
+|---|---|---|
+| A key kind `app` (given only by pairing or app login) that may use the session-only routes the app needs (settings, devices, calendar feeds, Home Assistant sharing); password-protected actions stay as they are | native Settings | 6 (reading time zone and reminder time earlier, via the existing `/config.js`) |
+| `POST /api/app/weblogin`: the app trades its key for a one-time link that opens a web page logged in | web pages in the app | 5 |
+| `?app=native` on the PWA: hide its own menus when shown inside the app | same | 5 |
+| Device registration says "native reminders"; the server stops web push to that app's Chrome subscription and can send an FCM wake-up (only when a Firebase key is configured; new optional setting in `wrangler.example.jsonc`) | no doubles, fast delivery | 3 |
+| `GET /api/sync?since=` with tombstones | lighter sync | 8, only if measured need |
+
+A schema change gets a new migration file. Every server change comes with tests and stays behind what `CLAUDE.md` asks (i18n keys, `Env` type, example config).
+
+## 7. Risks
+
+| Risk | What we do about it |
+|---|---|
+| **Double or missing reminders** around the switch (Chrome push next to native) | Server knows which devices are native; tested with a second account before the switch; local alarms are the base, push only wakes the app. |
+| **Exact alarms**: Android may refuse exact timing unless the user allows it, and Play has rules for it | Ask once with a plain explanation; without it reminders can be a few minutes late; wake-up push covers most cases. Checked against Play policy in milestone 3. |
+| **FCM for self-hosters**: needs a Firebase project per Tick server | Push is an optional module; without it the app syncs every 15 minutes and on opening, and local alarms still fire on time for everything already on the phone. |
+| **Changes waiting inside Chrome** at the moment of the update | Last 1.15.x checks and warns; new app syncs first. |
+| **Behaviour drifting from the PWA** (repeat rules, time zones, Today) | Golden tests generated from the JavaScript originals; fail the build on any difference. |
+| **Two apps to maintain during the build** (fixes to the old native code must reach the reused copies) | Reused classes are copied once per milestone 4 from `main`, with their tests; the director re-checks the diff at every rebase. |
+| **Size and speed promises** | Measured every milestone; a dependency that costs more than it gives is dropped. |
+| **Play**: new permissions or data (push token, exact alarms), new screenshots | Listed per milestone with the exact Play Console steps; nothing goes to Play without the owner's word. |
+| **No phone on the build server** | Screenshot tests for the look; the owner tries each "Tick Next" APK; the app shows its own timings. |
+| **Scope**: about 21,000 lines of web UI to redo | Web pages in the app for rare screens; milestones usable on their own; the owner can stop or reorder after each. |
+
+## 8. Decisions for the owner (in Dutch)
+
+**1. Hoe komen meldingen straks binnen?**
+*Advies: A.*
+- A. De app zet herinneringen zelf klaar op de telefoon (werkt ook zonder internet) én krijgt van de server een seintje via Google (Firebase) zodat iets wat je op de pc of een ander toevoegt meteen doorkomt. Jij maakt daarvoor één keer een gratis Firebase-project aan (ik geef de stappen) en in Play Console komt er een regel bij Data safety. Wie Tick zelf host zonder Firebase krijgt variant B.
+- B. Alleen zelf klaarzetten, geen Firebase. Eenvoudiger, maar iets wat buiten de telefoon is toegevoegd of gewijzigd komt pas door na de volgende verversing (hooguit een kwartier).
+
+**2. De stukken die nu al echt Android zijn (widget, Snel toevoegen, plekmeldingen, agenda-kiezer, telefoonagenda's, inspreken): hergebruiken of opnieuw schrijven?**
+*Advies: hergebruiken.* Ze zijn getest (347 tests) en de plekmeldingen zijn met veel moeite betrouwbaar gemaakt. Ze gaan wel op de nieuwe gedeelde opslag draaien, dus ze worden sneller en lopen nooit meer achter op de app. Alles wat nu web is, wordt nieuw gebouwd. Opnieuw schrijven kan ook, maar kost ruwweg een derde meer werk en brengt het risico terug dat plekmeldingen weer gemist worden.
+
+**3. Mogen zelden gebruikte schermen voorlopig een webpagina ín de app blijven?**
+*Advies: ja.* Het gaat om: agenda koppelen (de uitleg), importeren en reservekopie, verhuizen, account verwijderen, sleutels, beheer (accounts, meldingen), aanmelden/wachtwoord kwijt/demo, de kaart bij plekken en de AI-testfuncties. Alles wat je dagelijks gebruikt wordt echt native. Zo kan de overstap veel eerder; daarna zetten we ze om op volgorde van gebruik. Zeg het als er één bij zit die je meteen native wilt (ik vermoed de kaart).
+
+**4. Hoe wil je meekijken en wanneer stappen we over?**
+*Advies:* tijdens het bouwen krijg je na elke mijlpaal een aparte app "Tick Next" die naast je gewone Tick staat (je gewone app blijft zoals hij is). Pas na mijlpaal 6, en op jouw woord, vervangt de nieuwe app de oude: eerst de GitHub-versie op jouw telefoon, daarna de open test in Play. Alternatief: al na mijlpaal 4 overstappen op je eigen telefoon, met de rest nog als webpagina's.
+
+**5. Mag de server een paar kleine toevoegingen krijgen?**
+*Advies: ja.* Niets verandert voor de website-versie, de iPhone of oude apps. Het gaat om: de app mag je instellingen lezen en wijzigen, een webpagina in de app openen zonder opnieuw in te loggen, het Firebase-seintje (alleen bij 1A) en dubbele meldingen voorkomen. Zonder deze toevoegingen blijven Instellingen en de zeldzame schermen buiten de app.
