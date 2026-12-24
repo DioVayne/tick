@@ -43,9 +43,15 @@ class Golden private constructor(private val module: String, private val root: J
 
         operator fun get(key: String): JsonElement = json[key] ?: throw AssertionError("$label has no \"$key\"")
         fun string(key: String): String = (get(key) as JsonPrimitive).content
+
+        /** A text that may be null or left out, as an argument the JavaScript got as null or not at all. */
+        fun stringOrNull(key: String): String? = json[key].takeUnless { it == null || it is JsonNull }?.let { (it as JsonPrimitive).content }
+        fun has(key: String): Boolean = key in json
+        fun int(key: String): Int = (get(key) as JsonPrimitive).content.toInt()
         fun bool(key: String): Boolean = truthy(get(key))
         fun strings(key: String): List<String> = get(key).jsonArray.map { (it as JsonPrimitive).content }
         fun objects(key: String): List<JsonObject> = get(key).jsonArray.map { it.jsonObject }
+        fun obj(key: String): JsonObject = get(key).jsonObject
         fun instant(key: String): java.time.Instant = java.time.Instant.parse(string(key))
         fun zone(key: String = "zone"): java.time.ZoneId = java.time.ZoneId.of(string(key))
 
@@ -60,12 +66,20 @@ class Golden private constructor(private val module: String, private val root: J
             return Golden(module, Json.parseToJsonElement(stream.bufferedReader().use { it.readText() }).jsonObject)
         }
 
+        /** A moment the way JavaScript writes it (`Date.prototype.toISOString`): always milliseconds and a Z. */
+        fun iso(at: java.time.Instant): String = JS_ISO.format(at)
+
+        private val JS_ISO = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(java.time.ZoneOffset.UTC)
+
         /** JavaScript truthiness for a JSON value: the API gives `done` as 0 or 1 and leaves flags out. */
         fun truthy(el: JsonElement?): Boolean = when (el) {
             null, JsonNull -> false
             is JsonPrimitive -> if (el.isString) el.content.isNotEmpty() else el.booleanOrNull ?: (el.intOrNull != 0)
             else -> true
         }
+
+        /** A Kotlin value (strings, numbers, booleans, lists and maps of those) as JSON, to compare with a fixture. */
+        fun json(v: Any?): JsonElement = toJson(v)
 
         private fun toJson(v: Any?): JsonElement = when (v) {
             null -> JsonNull
