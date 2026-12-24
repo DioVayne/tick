@@ -1,0 +1,133 @@
+plugins {
+    id 'com.android.application'
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// The native app (Q-95, docs/native-plan.md): Kotlin and Compose, built next to the current app (:app) until the
+// switch-over. Until then it is "Tick Next" with its own applicationId (<tickPackage>.next), so both can be installed.
+//
+// Same build settings as :app, from the same places: -PtickBase=... -PtickPackage=... or those keys in
+// android/tick.properties (not in git); -PtickPreset=play is the Google Play build (nl.ticktodo.app, starts on
+// https://app.ticktodo.nl, keys in android/play.properties). Keep this block in step with app/build.gradle.
+def tickPreset = (project.findProperty('tickPreset') ?: '').toString().trim()
+def presets = [
+    play: [file: 'play.properties', tickPackage: 'nl.ticktodo.app', tickBase: 'https://app.ticktodo.nl', anyHost: true],
+]
+if (tickPreset && !presets.containsKey(tickPreset)) throw new GradleException("Unknown tickPreset '${tickPreset}' (known: ${presets.keySet().join(', ')})")
+def preset = tickPreset ? presets[tickPreset] : [:]
+def tickProps = new Properties()
+def tickFile = rootProject.file(preset.file ?: 'tick.properties')
+if (tickFile.exists()) tickFile.withInputStream { tickProps.load(it) }
+def tickSetting = { String key -> preset[key] ?: project.findProperty(key) ?: tickProps.getProperty(key) }
+def tickBase = (tickSetting('tickBase') ?: '').trim().replaceAll('/+$', '')
+if (tickBase && !(tickBase ==~ /^https?:\/\/[^\/?#]+$/)) throw new GradleException('tickBase must look like https://your-tick.example (no path)')
+
+// Release signing, also from tick.properties (the keystore itself is not in git). Without these four assembleDebug and
+// assemblePreview work and assembleRelease refuses with the message below.
+def signingKeys = ['tickKeystore', 'tickKeystorePassword', 'tickKeyAlias', 'tickKeyPassword']
+def hasSigning = signingKeys.every { tickSetting(it) }
+
+android {
+    // The same namespace as :app on purpose: at the switch-over the classes the system remembers keep their names.
+    namespace 'nl.detussenpartij.tick'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "${tickSetting('tickPackage') ?: 'com.example.tick'}.next"
+        minSdk 31
+        targetSdk 36
+        versionCode 1000
+        versionName '2.0.0-m1'
+        // Start address (empty in the general app); on the emulator: -PtickBase=http://localhost:8787 (with adb reverse)
+        buildConfigField 'String', 'TICK_BASE', "\"${tickBase}\""
+        // The Play build leaves out what Google Play does not allow or what would need a new Data safety form (voice,
+        // driving detection, the direct battery question); see FeatureList.
+        buildConfigField 'boolean', 'PLAY_STORE', tickPreset == 'play' ? 'true' : 'false'
+    }
+
+    signingConfigs {
+        if (hasSigning) {
+            release {
+                storeFile rootProject.file(tickSetting('tickKeystore'))
+                storePassword tickSetting('tickKeystorePassword')
+                keyAlias tickSetting('tickKeyAlias')
+                keyPassword tickSetting('tickKeyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasSigning) signingConfig signingConfigs.release
+        }
+        // The release build (R8, shrunk resources) signed with the debug key: for measuring size and start time and for
+        // trying the shrunk app on a machine without the release keys. Never for publishing.
+        preview {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+        compose true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        // The screenshot tests draw with the app's real resources (Robolectric).
+        unitTests.includeAndroidResources = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        allWarningsAsErrors = true
+    }
+}
+
+// No keys, no (unsigned) release: it cannot be installed.
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!hasSigning) throw new GradleException("Set tickKeystore, tickKeystorePassword, tickKeyAlias and tickKeyPassword in android/${tickFile.name} to build a release")
+    }
+}
+
+// Screenshot tests (src/test/.../screenshots): Robolectric and Roborazzi draw the screens on this machine, light and
+// dark, nl and en, to PNG files in <build folder>/tick/screenshots, for reviewing the look without a phone. They are
+// not part of the normal unit tests (slow, and the first run downloads an Android image):
+//   ./gradlew :tick:testDebugUnitTest -Pscreenshots
+def screenshots = project.hasProperty('screenshots')
+tasks.withType(Test).configureEach {
+    systemProperty 'tick.screenshots.dir', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
+    systemProperty 'roborazzi.test.record', 'true'
+    // Roborazzi's own notes go to the build folder too, not to a build/ folder inside the repo.
+    systemProperty 'roborazzi.output.dir', layout.buildDirectory.dir('outputs/roborazzi').get().asFile.absolutePath
+    systemProperty 'roborazzi.result.dir', layout.buildDirectory.dir('test-results/roborazzi').get().asFile.absolutePath
+    filter {
+        if (screenshots) includeTestsMatching '*.screenshots.*' else excludeTestsMatching '*.screenshots.*'
+    }
+    // The PNG files are the point: draw them again every time.
+    if (screenshots) outputs.upToDateWhen { false }
+}
+
+dependencies {
+    implementation project(':core')
+    implementation libs.activity.compose
+
+    testImplementation libs.junit
+    testImplementation libs.robolectric
+    testImplementation libs.roborazzi
+    testImplementation libs.roborazzi.compose
+}

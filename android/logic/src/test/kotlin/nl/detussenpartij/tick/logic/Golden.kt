@@ -1,0 +1,81 @@
+package nl.detussenpartij.tick.logic
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
+
+/**
+ * Golden fixtures: answers the JavaScript originals in public/ gave for a fixed set of inputs, written by
+ * tools/golden.mjs to src/test/resources/golden/<module>.json. A Kotlin port must give the same answers.
+ *
+ * ```
+ * Golden.load("today").each("defaults") { c ->
+ *     c.expect(Today.defaultTime(c.instant("now"), c.zone()).toString())
+ * }
+ * ```
+ */
+class Golden private constructor(private val module: String, private val root: JsonObject) {
+
+    /** Run [check] for every case in the list [group]; all cases run, and every difference is reported together. */
+    fun each(group: String, check: (Case) -> Unit) {
+        val cases = root[group]?.jsonArray ?: return fail("golden/$module.json has no \"$group\"")
+        check(cases.isNotEmpty()) { "golden/$module.json: \"$group\" is empty" }
+        val failures = mutableListOf<String>()
+        cases.forEachIndexed { i, el ->
+            val case = Case("$module.$group[$i]", el.jsonObject)
+            try { check(case) } catch (e: AssertionError) { failures += e.message ?: case.label }
+        }
+        if (failures.isNotEmpty()) fail("${failures.size} of ${cases.size} cases differ from the JavaScript:\n" + failures.joinToString("\n"))
+    }
+
+    /** One case: its inputs by name, and what the JavaScript answered under "expect". */
+    class Case(private val where: String, val json: JsonObject) {
+        val label: String get() = json["name"]?.let { "$where \"${(it as JsonPrimitive).content}\"" } ?: where
+
+        operator fun get(key: String): JsonElement = json[key] ?: throw AssertionError("$label has no \"$key\"")
+        fun string(key: String): String = (get(key) as JsonPrimitive).content
+        fun bool(key: String): Boolean = truthy(get(key))
+        fun strings(key: String): List<String> = get(key).jsonArray.map { (it as JsonPrimitive).content }
+        fun objects(key: String): List<JsonObject> = get(key).jsonArray.map { it.jsonObject }
+        fun instant(key: String): java.time.Instant = java.time.Instant.parse(string(key))
+        fun zone(key: String = "zone"): java.time.ZoneId = java.time.ZoneId.of(string(key))
+
+        /** Compare [actual] (strings, numbers, booleans, lists and maps of those) with the JavaScript's answer. */
+        fun expect(actual: Any?) = assertEquals(label, get("expect"), toJson(actual))
+    }
+
+    companion object {
+        fun load(module: String): Golden {
+            val stream = Golden::class.java.getResourceAsStream("/golden/$module.json")
+                ?: throw AssertionError("no golden/$module.json; add the module to tools/golden.mjs and run it")
+            return Golden(module, Json.parseToJsonElement(stream.bufferedReader().use { it.readText() }).jsonObject)
+        }
+
+        /** JavaScript truthiness for a JSON value: the API gives `done` as 0 or 1 and leaves flags out. */
+        fun truthy(el: JsonElement?): Boolean = when (el) {
+            null, JsonNull -> false
+            is JsonPrimitive -> if (el.isString) el.content.isNotEmpty() else el.booleanOrNull ?: (el.intOrNull != 0)
+            else -> true
+        }
+
+        private fun toJson(v: Any?): JsonElement = when (v) {
+            null -> JsonNull
+            is JsonElement -> v
+            is String -> JsonPrimitive(v)
+            is Number -> JsonPrimitive(v)
+            is Boolean -> JsonPrimitive(v)
+            is Map<*, *> -> JsonObject(v.entries.associate { (k, x) -> k.toString() to toJson(x) })
+            is Iterable<*> -> JsonArray(v.map(::toJson))
+            else -> throw IllegalArgumentException("cannot compare a ${v::class.simpleName} with JSON")
+        }
+    }
+}

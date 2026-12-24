@@ -1,0 +1,23 @@
+# The texts the native app uses, by their key in public/i18n.js (the only source of every text).
+# One key per line. After a change run:  node tools/i18n-android.mjs
+# That writes src/main/res/values/strings.xml (en) and values-nl/strings.xml (nl); commit them with this file.
+# In Kotlin a key is R.string.<key with dots as underscores>: today.title is R.string.today_title.
+
+# The shell (ui/): the bottom bar
+bb.nav
+bb.tasks
+bb.calendar
+bb.more
+
+# feature/today
+today.title
+today.late
+today.empty
+render.check_named
+
+# feature/today: example tasks until the app has its own data (PreviewData)
+demo.t_dentist
+demo.t_bins
+demo.t_rent
+demo.t_groceries
+demo.t_slides

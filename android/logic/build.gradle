@@ -1,0 +1,29 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+}
+
+// Pure Kotlin, no Android: the rules Tick shares with the PWA and the server (public/*.js), ported one module at a
+// time and held to the JavaScript originals by the golden fixtures in src/test/resources/golden (tools/golden.mjs).
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        allWarningsAsErrors = true
+    }
+}
+
+dependencies {
+    testImplementation libs.junit
+    testImplementation libs.serialization.json // only to read the golden fixtures
+}
+
+// So that "gradlew testDebugUnitTest" (CI, SETUP.md) also runs these tests, like the Android modules.
+tasks.register('testDebugUnitTest') {
+    group = 'verification'
+    description = 'Alias for test: this module has no build types.'
+    dependsOn 'test'
+}

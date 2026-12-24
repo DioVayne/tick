@@ -18,3 +18,6 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Tick"
 include ':app'
+// The native app (Q-95, docs/native-plan.md), built next to :app until the switch-over. A task name without a
+// module (assembleRelease) now runs in every module; use :app:assembleRelease to build only the current app.
+include ':logic', ':core', ':tick'

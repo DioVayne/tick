@@ -1,0 +1,128 @@
+package nl.detussenpartij.tick.core.feature
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
+
+/**
+ * One switchable part of Tick: Today, the widget, place alerts, voice add, …
+ *
+ * A feature is a package `nl.detussenpartij.tick.feature.<id>` in the app module with one object that implements this
+ * interface, plus one line in the app's feature list. Nothing else knows the feature exists: the shell, the task row,
+ * the composer and Settings ask the [FeatureRegistry] what the enabled features contribute. So adding a feature is a
+ * new package and one line, and a feature that is off draws nothing and starts no work.
+ *
+ * Every contribution point below has a default that contributes nothing; a feature overrides only what it has.
+ *
+ * Rules:
+ * - `:core` never imports a feature (LayeringTest), and a feature does not import another feature or the shell: what
+ *   features share lives in `:core`.
+ * - Whether a feature is on is decided by three layers, see [FeatureRegistry].
+ */
+interface Feature {
+    /**
+     * Stable name: lowercase letters and digits, the same as the package name. It is the key of the user's switch and
+     * the name a build uses to leave the feature out, so never rename it once released.
+     */
+    val id: String
+
+    /**
+     * Can this feature exist here? Check what the feature itself needs from the build and the server, for example
+     * `!ctx.build.playStore && ctx.server.flag("voiceTasks")`. Must be cheap and free of side effects: it is asked
+     * again whenever a switch changes.
+     *
+     * The registry adds the general checks on top: the build did not leave the id out ([BuildFlags.compiledOut]) and
+     * the user did not switch it off ([UserSwitches]).
+     */
+    fun available(ctx: FeatureContext): Boolean = true
+
+    /**
+     * Does the user get a switch for this under Settings → Features? Parts the app cannot do without (the task list,
+     * Settings itself) say false and are then on whenever [available] says so.
+     */
+    val userSwitchable: Boolean get() = true
+
+    /** Screens this feature adds to the app. */
+    fun destinations(): List<Destination> = emptyList()
+
+    /** A mark this feature draws on every task row (a counter, an icon), or null. */
+    val taskRowSlot: TaskRowSlot? get() = null
+
+    /** Lines this feature adds to the timeline in the composer and the detail panel (when, repeat, place, …). */
+    fun timelineLines(): List<TimelineLine> = emptyList()
+
+    /** The block this feature adds to Settings, or null. */
+    val settingsSection: SettingsSection? get() = null
+
+    /**
+     * The feature has become enabled: start background work (jobs, geofences, listeners). Called once per switch-on,
+     * on the thread that changed the switch, so return quickly and move real work off the main thread.
+     */
+    fun start(ctx: FeatureContext) {}
+
+    /** The feature has been switched off: stop everything [start] began. */
+    fun stop() {}
+
+    /**
+     * A notification event (a push message, a tap on a notification or one of its buttons). Return true when this
+     * feature handled it; the registry then stops asking.
+     */
+    fun onNotification(event: NotificationEvent): Boolean = false
+}
+
+/**
+ * A screen in the app.
+ *
+ * @property id unique across all features; the name the back stack and [nl.detussenpartij.tick.core.nav.Navigator]
+ *   use. Start it with the feature id.
+ * @property label the title, as a text resource of the app (texts come from public/i18n.js).
+ * @property place where the shell offers it; [NavPlace.None] for screens that are only opened from other screens.
+ * @property order position within its place, low first.
+ * @property content the screen; `arg` is what the opener passed (a task id, a list id) or null.
+ */
+class Destination(
+    val id: String,
+    val label: @Composable () -> String,
+    val icon: ImageVector? = null,
+    val place: NavPlace = NavPlace.None,
+    val order: Int = 0,
+    val content: @Composable (arg: String?) -> Unit,
+)
+
+/** Where the shell shows the entry of a [Destination]. */
+enum class NavPlace { BottomBar, Sidebar, None }
+
+/**
+ * Draws a feature's mark at the end of a task row. For now a row is known by the task's id; this becomes the task
+ * model when `:core` has one.
+ */
+typealias TaskRowSlot = @Composable (taskId: String) -> Unit
+
+/**
+ * A line in the timeline of the composer and the detail panel.
+ *
+ * @property content draws the line; `taskId` is null in the composer for a task that does not exist yet.
+ */
+class TimelineLine(
+    val id: String,
+    val order: Int = 0,
+    val content: @Composable (taskId: String?) -> Unit,
+)
+
+/** A feature's block in Settings. */
+class SettingsSection(
+    val id: String,
+    val title: @Composable () -> String,
+    val order: Int = 0,
+    val content: @Composable () -> Unit,
+)
+
+/**
+ * Something that happened around a notification.
+ *
+ * @property kind what happened, for example `push`, `open`, `action`.
+ * @property data the payload, as text.
+ */
+data class NotificationEvent(
+    val kind: String,
+    val data: Map<String, String> = emptyMap(),
+)

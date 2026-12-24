@@ -1,0 +1,90 @@
+package nl.detussenpartij.tick.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import nl.detussenpartij.tick.core.nav.Navigator
+
+/**
+ * A place in the app that the back stack can hold. Every kind is `@Serializable`, so the stack survives a rotation
+ * and the system stopping the app in the background. Give a new kind a `@SerialName` and never change it.
+ */
+@Serializable
+sealed interface Screen {
+    /**
+     * A screen contributed by a feature ([nl.detussenpartij.tick.core.feature.Destination]), by its id; [arg] is
+     * passed to its content (a task id, a list id).
+     */
+    @Serializable
+    @SerialName("destination")
+    data class Destination(val id: String, val arg: String? = null) : Screen
+}
+
+/**
+ * The app's navigation: a list of screens with the current one on top. No navigation library: screens are plain
+ * values, the shell draws the top one and the system's back gesture pops it ([Shell]).
+ *
+ * It is Compose state: reading [current] or [canGoBack] in a composable redraws it when the stack changes.
+ */
+@Stable
+class BackStack(screens: List<Screen>) : Navigator {
+    constructor(start: Screen) : this(listOf(start))
+
+    private val stack = mutableStateListOf<Screen>().apply {
+        require(screens.isNotEmpty()) { "a back stack starts with a screen" }
+        addAll(screens)
+    }
+
+    /** The screen on top: the one the user sees. */
+    val current: Screen get() = stack.last()
+
+    /** Is there a screen to go back to? When not, back leaves the app. */
+    val canGoBack: Boolean get() = stack.size > 1
+
+    /** The whole stack, the start screen first. */
+    val screens: List<Screen> get() = stack.toList()
+
+    /** Open [screen] on top of the current one. Opening the screen that is already on top does nothing. */
+    fun push(screen: Screen) {
+        if (screen != current) stack.add(screen)
+    }
+
+    /** Go back one screen; false (and nothing happens) on the start screen. */
+    fun pop(): Boolean {
+        if (!canGoBack) return false
+        stack.removeAt(stack.lastIndex)
+        return true
+    }
+
+    /** Go to another main screen (the bottom bar): [screen] becomes the start screen and everything on top closes. */
+    fun switchTo(screen: Screen) {
+        if (stack.size == 1 && current == screen) return
+        stack.clear()
+        stack.add(screen)
+    }
+
+    override fun open(id: String, arg: String?) = push(Screen.Destination(id, arg))
+    override fun back(): Boolean = pop()
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /** The stack as text and back. */
+        fun encode(stack: BackStack): String = json.encodeToString(stack.screens)
+
+        /** Null when [saved] cannot be read, for example a screen from an older version that no longer exists. */
+        fun decode(saved: String): BackStack? =
+            runCatching { json.decodeFromString<List<Screen>>(saved) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let(::BackStack)
+
+        val Saver: Saver<BackStack, String> = Saver(save = { encode(it) }, restore = { decode(it) })
+    }
+}
+
+/** The back stack of this screen of the app, starting at [start] and kept across rotation and process death. */
+@Composable
+fun rememberBackStack(start: Screen): BackStack = rememberSaveable(saver = BackStack.Saver) { BackStack(start) }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is not a text from public/i18n.js (those are in strings.xml, generated): the name of the app while it lives
+     next to the current one, and what the window looks like before Compose has drawn. -->
+<resources>
+    <string name="app_name" translatable="false">Tick Next</string>
+
+    <!-- The page colour (bg in TickColors), so the window does not flash before the first frame. -->
+    <color name="window_bg">#FFFFFF</color>
+    <!-- The launcher icon: the pin of the current app on Tick's blue instead of its dark slate, to tell them apart. -->
+    <color name="icon_bg">#3D6CF2</color>
+    <color name="icon_pin">#FCD34D</color>
+
+    <style name="Theme.Tick" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_bg</item>
+    </style>
+</resources>

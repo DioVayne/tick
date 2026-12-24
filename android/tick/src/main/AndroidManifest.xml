@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tick Next: the native app, installed next to the current app until the switch-over (docs/native-plan.md). So it
+     must not claim anything the current app claims: no tick:// links, no https links, no share target, no widget.
+     Only the launcher icon. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:name=".ui.TickApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:theme="@style/Theme.Tick">
+
+        <!-- The one screen of the app; Compose draws everything in it. Its name is temporary: at the switch-over the
+             launcher activity takes the name the current app uses, so home-screen icons keep working. -->
+        <activity
+            android:name=".ui.NextActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
