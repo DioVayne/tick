@@ -17,6 +17,7 @@
 
 import { KeyedError, STRINGS, getLocale, setLocale } from '../public/i18n.js';
 import { DAY_RESET, LAPSE_GAP_MS, lapseAt, openAfter, validReset } from '../public/lapse.js';
+import { findDate } from '../public/quickdate.js';
 import {
   buildRule, chipDays, customState, describeRule, formatRule, fromWallInput, getDefaultTime, getTimeZone, isSubDay, nextOccurrence,
   normalizeRule, occurrencesBetween, parseRule, quickRules, setDefaultTime, setTimeZone, setWeekStart, toWallInput, untilOf, wallToUtc,
@@ -618,11 +619,235 @@ function lapse() {
   return { constants, valid, lapses, open };
 }
 
+// ── Shared by the modules below ─────────────────────────────────────────────────────────────────────────────────────
+
+/** Run `fn` with the settings the JavaScript keeps in globals (time zone, week start, default time), then put the old ones back. */
+function withSettings({ zone = AMS, week = 'mon', def = '09:00' }, fn) {
+  const weekBefore = chipDays()[0] === 6 ? 'sun' : 'mon';
+  const defBefore = getDefaultTime();
+  setWeekStart(week);
+  setDefaultTime(def);
+  try { return inZone(zone, fn); } finally {
+    setWeekStart(weekBefore);
+    setDefaultTime(`${pad(defBefore.h)}:${pad(defBefore.mi)}`);
+  }
+}
+
+/** Numbers from 0 up to 1 that are the same on every run (mulberry32), for cases that are mixed by chance. */
+function chance(seed) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return { next, below: (n) => Math.floor(next() * n), pick: (list) => list[Math.floor(next() * list.length)] };
+}
+
+// ── public/quickdate.js → nl.detussenpartij.tick.logic.QuickDate ────────────────────────────────────────────────────
+function quickdate() {
+  /** The settings and the moment a text is read with; a case names one by its place in this list. */
+  const contexts = [];
+  const context = (now, more = {}) => {
+    const c = { zone: AMS, now, week: 'mon', def: '09:00', ...more };
+    const at = contexts.findIndex((x) => JSON.stringify(x) === JSON.stringify(c));
+    return at >= 0 ? at : contexts.push(c) - 1;
+  };
+  const find = [];
+  const seen = new Set();
+  const ask = (ctx, text) => {
+    if (seen.has(`${ctx}\n${text}`)) return;
+    seen.add(`${ctx}\n${text}`);
+    const c = contexts[ctx];
+    find.push({ ctx, text, expect: withSettings(c, () => findDate(text, Date.parse(c.now))) });
+  };
+
+  const WED = context('2026-11-18T09:30:00.000Z'); // Wednesday 18 November 2026, 10:30 in Amsterdam (test/quickdate.test.ts)
+  const all = (texts) => { for (const text of texts) ask(WED, text); };
+
+  // The examples of test/quickdate.test.ts.
+  all(['tandarts bellen morgen 15:00', 'ochtendgymnastiek morgen bespreken', 'call mom tomorrow at 3pm', 'goedemorgen zeggen', 'de morgens zijn koud', 'boodschappen',
+    'vergadering om 1500', 'vergadering morgen 1500', '1500 flyers bestellen', 'bel om 2575', 'op vrijdag sporten', 'woensdag vergadering', 'volgende week opruimen',
+    'volgende week vrijdag feest', 'overmorgen boodschappen', 'over 3 dagen terugbellen', 'over 2 uur oven uit', 'over een kwartier thee', 'check in 20 minutes',
+    'verjaardag 24 nov', 'belasting 1 mei 2027 om 10:00', 'APK 3-2', 'party December 31st 8pm', 'iets op 31-2', 'bellen 15:00', 'bellen 9:00', 'koffie om 3 uur',
+    'koffie om half 4', 'film vanavond', 'film vanavond om 9 uur', 'duurt 2 uur', 'bellen 25:00', 'vandaag stofzuigen']);
+  ask(context('2026-11-18T06:00:00.000Z'), 'vandaag stofzuigen');
+
+  // Every weekday word: alone, with what may stand before it, in another case, and inside another word.
+  const WEEKDAYS = ['maandag', 'monday', 'dinsdag', 'tuesday', 'woensdag', 'wednesday', 'donderdag', 'thursday', 'vrijdag', 'friday', 'zaterdag', 'saturday', 'zondag', 'sunday'];
+  for (const w of WEEKDAYS) {
+    const cap = w[0].toUpperCase() + w.slice(1);
+    all([w, `op ${w}`, `on ${w}`, `volgende ${w}`, `komende ${w}`, `aanstaande ${w}`, `next ${w}`, `this ${w}`, `volgende week ${w}`, `next week on ${w}`, `volgende week op ${w}`,
+      `next  week\t${cap}`, `Sam bellen ${w.toUpperCase()}`, `${cap} Alex bellen`, `x${w}`, `${w}x`, `${w}s`, `${w}2`, `${w} 15:00`, `${w} om 3 uur`, `${w}, 1500`, `op ${w} om half 9 eten`,
+      `volgende op ${w}`, `op volgende ${w}`, `this next ${w}`, `${w} ${w}`]);
+  }
+  // Every day of a week as "today", with the week starting on Monday and on Sunday, at three times of the day.
+  const WEEK = ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22'];
+  const SOME_DAYS = ['maandag', 'tuesday', 'woensdag', 'thursday', 'vrijdag', 'saturday', 'zondag', 'din\u017Fdag', 'WEDNE\u017FDAY'];
+  for (const day of WEEK) for (const week of ['mon', 'sun']) {
+    const ctx = context(`${day}T11:15:00.000Z`, { week });
+    for (const w of SOME_DAYS) for (const text of [w, `volgende week ${w}`, `next ${w} 8pm`]) ask(ctx, text);
+    for (const text of ['volgende week', 'next week', 'volgende week 9 uur', 'vandaag', 'tomorrow', 'overmorgen', 'vanavond', 'over 1 week', 'in 10 days']) ask(ctx, text);
+  }
+
+  // Every month word: day first and month first, ordinals, a dot, a year, and days that do not exist.
+  const MONTHS = ['januari', 'january', 'jan', 'februari', 'february', 'feb', 'maart', 'march', 'mrt', 'mar', 'april', 'apr', 'mei', 'may', 'juni', 'june', 'jun', 'juli', 'july', 'jul',
+    'augustus', 'august', 'aug', 'september', 'sept', 'sep', 'oktober', 'october', 'okt', 'oct', 'november', 'nov', 'december', 'dec'];
+  for (const m of MONTHS) {
+    const cap = m[0].toUpperCase() + m.slice(1);
+    all([`24 ${m}`, `1e ${m}`, `${m} 24`, `${cap} 3rd, 2027`, `31 ${m}`, `29 ${m}.`, `${m}. 5`, `op 2 ${m} 2028`, `on ${m.toUpperCase()} 1st`, `30${m}`, `${m} 30th 2027`,
+      `18 ${m}`, `32 ${m}`, `7ste ${m} om 7 uur`, `x${m} 4`, `4 ${m}x`, `${m}`]);
+  }
+  // Day and month as numbers: the edges of every month, with and without a year.
+  for (const sep of ['-', '/']) {
+    for (const d of [0, 1, 9, 17, 18, 19, 28, 29, 30, 31, 32, 99]) for (const m of [0, 1, 2, 4, 11, 12, 13]) ask(WED, `x ${d}${sep}${m}`);
+    for (const [d, m] of [[24, 11], [29, 2], [31, 12], [1, 1], [3, 2], [18, 11], [17, 11]]) {
+      for (const y of ['27', '2027', '2028', '0099', '99', '00', '0000', '1999', '123', '12345', '2026', '9999']) ask(WED, `op ${d}${sep}${m}${sep}${y} x`);
+    }
+  }
+  all(['2nd nov bellen', 'nov30', '17 nov', '19 nov 2026', '0 nov', 'nov 0', '24th nov', '24nd nov', '24de nov', '24 nov.', '24 nov. 2027', 'nov. 24, 2027', 'nov 24 , 2027', 'nov 24,2027', 'nov, 24']);
+  all(['24-11/2027', '24/11-27', '1-1-1', '01-01', '001-01', '1-001', '24 - 11', '24- 11', '24.11', '24.11.2027', '2026-11-24', '2026-11-24T10:00', '24-11-2027 10:00', '06-12345678', 'bel 06-123',
+    'pagina 3/4', '1/2 liter melk', '50/50', '3-2-1 start', 'A4-2', '4-2A', '24-11-', '-24-11', '24--11', '24-11.', '(24-11)', '24-11,25-11', '24-11 25-11', '31-4', '30-4', '29-2-2028', '29-2-2027']);
+
+  // A moment from now: every way to say a number with every unit, with and without "half".
+  const NUMS = ['0', '1', '2', '3', '7', '10', '15', '30', '45', '60', '90', '100', '168', '169', '336', '337', '366', '367', '999', '007', '1000',
+    'een', '\u00e9\u00e9n', 'a', 'an', 'twee', 'two', 'drie', 'three', '\u00c9\u00c9N', 'Twee', 'vier', 'e\u0301e\u0301n'];
+  const CLOCK_UNITS = ['uur', 'uren', 'hour', 'hours', 'minuten', 'minuut', 'minute', 'minutes', 'min', 'kwartier', 'Uur', 'MINUTES', '\u212Awartier', 'minute\u017F', 'kwartieren', 'u', 'm'];
+  const DAY_UNITS = ['dagen', 'dag', 'day', 'days', 'weken', 'week', 'weeks', 'maanden', 'maand', 'month', 'months', 'DAGEN', 'Weeks', 'wee\u212A', 'week\u017F', 'day\u017F', 'month\u017F', 'jaar', 'years'];
+  const word = (i) => (i % 2 ? 'over' : 'in');
+  NUMS.forEach((n, i) => {
+    for (const unit of ['uur', 'minutes', 'kwartier', 'min']) ask(WED, `${word(i)} ${n} ${unit} x`);
+    for (const unit of ['dagen', 'weeks', 'maand']) ask(WED, `${word(i + 1)} ${n} ${unit} x`);
+    ask(WED, `x ${i % 2 ? 'in' : 'Over'} ${n} half uur`);
+  });
+  CLOCK_UNITS.forEach((unit, i) => {
+    for (const n of ['1', '2', 'een', 'an', '90']) ask(WED, `${word(i)} ${n} ${unit} x`);
+    ask(WED, `x ${word(i)} 3 half ${unit}`);
+  });
+  DAY_UNITS.forEach((unit, i) => { for (const n of ['1', '2', 'een', 'a', '52']) ask(WED, `${word(i)} ${n} ${unit} x`); });
+  all(['over een half uur', 'in half an hour', 'Over  een\thalf\nuur', 'IN HALF AN HOUR', 'in a half hour', 'over half uur', 'over een halfuur', 'over 2uur', 'over2 uur', 'overover 2 uur',
+    'voorover 2 uur', 'in an hour', 'in a hour', 'in a minute', 'in a min', 'within 2 hours', 'in 2 hours time', 'over 1,5 uur', 'over 1.5 uur', 'over 2 a 3 uur', 'in two three days',
+    'over twee\u00a0weken', 'in\u20032\u2003days', 'in\u200b2 days', 'in 2\ufeffdays', 'over 2\u2028dagen', 'over 2 dagen en 3 uur', 'over 3 uur en 2 dagen', 'in 2 days in 3 days', 'over 2 uur over 3 uur',
+    'over 1 maand 2 weken', 'in 12 months', 'in 13 months', 'over 366 maanden', 'over 367 maanden', 'in 366 weeks', 'in 366 days']);
+
+  // Times: every form, on the edges of the clock.
+  const MINUTES = ['00', '05', '29', '30', '59', '60', '99'];
+  for (let h = 0; h <= 25; h++) for (const mi of MINUTES) if ((h + MINUTES.indexOf(mi)) % 2 === 0 || h < 2 || h > 22) ask(WED, `x ${h}:${mi}`);
+  for (const h of [0, 1, 9, 11, 12, 13]) {
+    for (const s of ['am', 'pm', 'AM', 'PM', 'a.m.', 'p.m.', 'a.m', 'pm.', ' am', ' pm', '\u00a0PM', ' a. m.', 'a', 'p', 'm', 'pmx', 'am2', 'a,m']) {
+      all([`x ${h}${s}`, `${h}:30${s} x`]);
+    }
+    all([`om ${h}:05`, `at ${h}:5`, `@${h}:00`, `@ ${h}:00`, `om${h}:00`, `OM ${h}:00`, `At ${h}pm`, `atom ${h}:00`, `${h}:00:30`, `1${h}:00`, `${h}:000`, `${h}h00`, `${h} : 00`, `${h}:00u`, `${h}:00 uur`]);
+  }
+  for (const h of [0, 3, 9, 15, 23, 24]) for (const mi of ['00', '30', '60', '5']) for (const before of ['', 'om ', 'at ', '@', '@ ', 'morgen ', 'morgen om ']) ask(WED, `${before}${h}.${mi}`);
+  for (const digits of ['0000', '0730', '0900', '1500', '2359', '2400', '2575', '1260', '900', '15000', '0015']) {
+    for (const before of ['', 'om ', 'at ', '@', 'morgen ', 'morgen, ', 'morgen om ', 'vanavond ']) ask(WED, `${before}${digits}`);
+  }
+  for (let h = 0; h <= 25; h++) {
+    all([`om ${h} uur`, `om ${h}u`, `${h} uur`, `morgen ${h} uur`, `vanavond ${h} uur`, `at ${h}uur x`, `om half ${h}`, `half ${h}`, `morgen half ${h}`, `vanavond om half ${h}`, `tonight at ${h}`, `tonight ${h}:15`]);
+  }
+  all(['om 3 UUR', 'om 3 U', '3 uurtjes', '3 uren', 'om 3 uren', '3u30', '3 u 30', 'om half vier', 'om half  4', 'om half\t4', 'half4', 'om halfvier', 'anderhalf 4', 'half 04', 'half 004',
+    'om kwart over 3', 'kwart voor 4', '15h', '15 h', '3 o\'clock', 'noon', 'midnight', "'s avonds 8 uur", '8 uur \'s avonds', 'om 8 uur vanavond', 'om 13 uur vanavond', 'tonight 8pm', 'tonight 8am',
+    'vanavond 11:30', 'vanavond 12:30', 'vanavond 0:30', 'vanavond 3pm', 'tonight 12am', 'vanavond 0730', 'vanavond half 1', 'vanavond half 12', 'vanavond 12 uur', 'vanavond 11.59']);
+
+  // The words for a day, with every kind of time after them.
+  for (const day of ['vandaag', 'today', 'vanavond', 'tonight', 'morgen', 'tomorrow', 'overmorgen', 'day after tomorrow', 'the day after tomorrow', 'volgende week', 'next week', 'next week friday', '24 nov', '3-2']) {
+    for (const time of ['', ' 15:00', ' om 9 uur', ' 9:00', ' at 8', ' 8pm', ' 0730', ' half 8', ' 11.30', ' 13 uur', ' 6u', ', 9.15', ' om 10:30 p.m.']) all([`x ${day}${time}`, `${time.trim()} ${day} y`.trim()]);
+  }
+  all(['Vandaag', 'TODAY', 'tOmOrRoW', 'MORGEN bellen', 'Overmorgen', 'THE DAY AFTER TOMORROW', 'the day  after\ttomorrow', 'theday after tomorrow', 'day after tomorrows', 'vanavonds', 'vannacht',
+    'morgenochtend', 'morgen ochtend', 'morgenavond 8 uur', 'morgen avond 8 uur', 'gisteren', 'yesterday', 'eergisteren', 'vandaag of morgen', 'morgen of overmorgen', 'tomorrow today tonight',
+    'vanavond morgen', 'morgen vanavond', 'next week next week', 'volgende week of de week erna', 'week', 'volgende', 'volgendeweek', 'volgende weekend', 'next weekend', 'next weeks', 'deze week', 'this week']);
+
+  // What may stand between a date and a weak time (only spaces and commas), and which hit wins.
+  for (const between of [' ', ',', ', ', ' , ', ',,', ' - ', ' en ', '; ', ': ', '. ', '\t', '\n', '\r\n', '\u00a0', '\u2003', '\u3000', '\ufeff', '\u200b', ' (', ' om ', ' at ', ' @', ' x ']) {
+    all([`morgen${between}1500`, `1500${between}morgen`, `vrijdag${between}3 uur x`, `x half 4${between}24 nov`, `morgen${between}15:00`]);
+  }
+  all(['morgen 1500 1600', '1500 morgen 1600', '1500 1600 morgen', 'morgen 1500 om 1600', 'om 1500 morgen 1600', '15:00 16:00', '15:00 morgen 16:00', 'morgen overmorgen 9:00', 'vrijdag zaterdag',
+    'vrijdag 24 nov', '24 nov vrijdag', 'vrijdag 24-11 om 3', '24 nov 2027', '24 nov 2027 2028', '24 nov 1500', '24 nov, 1500', '24 nov 15:00', 'nov 24 1500', 'nov 24, 2027 1500', 'nov 24 2027',
+    'nov 2027', '2027 nov 24', '1 2 nov', '1-2 nov', '1/2 nov', '3 mrt 4 mrt', 'mei 5 mei', '5 mei 5', 'may 5 may', 'march 3rd 4th', '3rd march 4th', 'jan 1 2', 'dec 31 23:59', 'dec 31 2359',
+    'over 2 uur morgen', 'morgen over 2 uur', 'over 2 uur om 15:00', 'om 15:00 over 2 uur', 'over 2 uur 1500', 'over 2 uur en 20 minuten', 'in 20 minutes or in 2 hours', 'over 3 dagen 3 uur',
+    'over 3 dagen om 3 uur', 'over 2 weken op vrijdag', 'op vrijdag over 2 weken', 'in 2 days at 9', 'in 2 days at 9am', '9am in 2 days', 'at 9 tomorrow', 'at 9am tomorrow', 'om 9 morgen', 'om 9u morgen',
+    '3 uur morgen', '3 uur, morgen', '3 uur en morgen', 'half 4 morgen', 'morgen half 4 half 5', 'half 4 half 5 morgen', 'om half 4 en half 5', '12:30 3pm', '3pm 12:30', '3 pm 4 pm', '3pm4pm', '3pm-4pm', '15:00-16:00',
+    '15:00u', '10-12 uur', '10 - 12 uur', 'tussen 10 en 12 uur morgen', 'morgen tussen 10 en 12 uur', '24-11 10-12', '1-2 3-4', '3-4 1-2', '5 uur 5 uur', '8 uur vanavond 9 uur']);
+
+  // Not a word inside another word: letters, digits and marks of every script before and after.
+  for (const [before, after] of [['', ''], ['x', ''], ['', 'x'], ['\u00e9', ''], ['', '\u00e9'], ['7', ''], ['', '7'], ['\u0663', ''], ['', '\u0663'], ['\u00b2', ''], ['', '\u00b2'], ['\u2167', ''], ['', '\u2167'],
+    ['\ud83c\udf89', ''], ['', '\ud83c\udf89'], ['\ud835\udc00', ''], ['', '\ud835\udc00'], ['\ud842\udfb7', ''], ['', '\ud842\udfb7'], ['\ud835\udfcf', ''], ['', '\ud835\udfcf'], ['\udc00', ''], ['', '\ud835'], ['\ud835', ''],
+    ['_', '_'], ['-', '-'], ['.', '.'], ['(', ')'], ['"', '"'], ['\'', '\''], ['\u2019', 's'], ['\u0301', ''], ['', '\u0301'], ['\u200d', '\u200d'], ['\u4e2d', ''], ['', '\u4e2d'], ['\u00df', ''], ['#', '!'], ['@', ''], ['/', '/'],
+    ['e-', '-e'], ['\u00a0', '\u00a0'], ['\u3000', '\u3000']]) {
+    all([`a ${before}morgen${after} b`, `${before}15:00${after}`, `${before}over 2 uur${after}`, `a ${before}24 nov${after}`, `${before}om 3 uur${after} b`, `${before}3-2${after}`]);
+  }
+  // Letters that look or fold alike: only the Kelvin sign is a k and the long s an s; lower case they are k and ſ.
+  all(['24 o\u212At', '24 O\u212ATOBER', 'o\u212At 24', '24 augu\u017Ftu\u017F', 'augu\u017Ft 24', '24 \u017Fep', '24 sep', 'in 2 wee\u212As', 'over 2 we\u212Aen', 'din\u017Fdag', 'DIN\u017FDAG', 'volgende week din\u017Fdag',
+    'woen\u017Fdag 3 uur', '\u017Faturday', '\u017Funday', 'thur\u017Fday', 'over 2 minute\u017F', 'over 3 dagen ', 'vr\u0131jdag', 'VR\u0130JDAG', '\u0131n 2 days', '\u0130N 2 DAYS', 'vandaag\u0307', 'm\u00f6rgen', 'mo\u0308rgen', 'morge\u0144',
+    '\uff4dorgen', '\u043corgen', 'morg\u0435n', '\uff11\uff15:\uff10\uff10', '\u0661\u0665:\u0660\u0660', '15\uff1a00', '15\u223600', 'om \u0663 uur', '3\u202fpm', '3\u2009p.m.', '\u00c9\u00c9n', 'over \u00c9\u00e9n uur', 'over E\u00c9N uur',
+    'over e\u00e9n uur', 'in A week', 'in AN hour', 'IN THREE DAYS', 'Over Drie Weken', '\u24b6', 'stra\u00dfe morgen', 'morgen stra\u00dfe', 'MA\u017FANDAG', 'maan\u00addag', 'mor\u200bgen']);
+
+  // The title that is left: spaces become one, and spaces, commas, semicolons, colons and hyphens go from the ends.
+  all([', morgen: bellen', 'bellen - morgen', 'morgen; bellen', 'bellen (morgen)', '  morgen   bellen  ', 'a  morgen  b', 'a,morgen,b', 'morgen', ' morgen ', '-morgen-', ':morgen:', '\u2014morgen\u2014', '\u2013 morgen \u2013',
+    'a\tb morgen\u00a0c\u2003d', 'a\nb\nmorgen\nc', 'a\r\nmorgen\r\nb', 'a \u200b morgen \u200b b', 'morgen!', 'morgen?', 'morgen.', '.morgen', '...morgen...', 'a; morgen ;b', 'a:morgen', 'morgen:a', 'a - b - morgen - c - d',
+    '- [ ] morgen bellen', '* morgen', '# morgen', '"morgen"', '\u00abmorgen\u00bb', 'morgen 15:00, bellen', 'bellen, morgen, 15:00', 'bellen, morgen 15:00, Sam', '15:00 bellen morgen', '15:00 - morgen', 'Sam: morgen 15:00 - Alex',
+    'morgen 15:00', 'om 15:00', '@15:00', 'x @ 15:00 y', 'mail naar sanne@example.com morgen', 'a@3pm', 'https://example.com/24-11 morgen', 'versie 1.50 morgen', 'versie 1.50', 'om 1.50', '\u20ac 15.00 morgen', '\u20ac15,00 morgen',
+    '15% morgen', '15\u00b0 morgen', '', ' ', '\n', ',;:-', 'x', '\ud83c\udf89', 'morgen \ud83c\udf89 feest', '\ud83c\udf89 morgen 15:00 \ud83c\udf82', 'a'.repeat(60) + ' morgen', ('morgen ').repeat(6), ('1500 ').repeat(6) + 'morgen']);
+
+  // The moment itself: before and after the default time, late in the evening, other default times, other zones,
+  // month and year ends, a leap day, and the nights the clock changes (settled years, see the top).
+  const MOMENTS = [
+    context('2026-11-18T06:00:00.000Z'), context('2026-11-18T07:59:00.000Z'), context('2026-11-18T08:00:00.000Z'), context('2026-11-18T08:01:00.000Z'),
+    context('2026-11-18T20:59:59.999Z'), context('2026-11-18T21:00:00.000Z'), context('2026-11-18T22:30:00.000Z'), context('2026-11-18T22:59:59.999Z'), context('2026-11-18T23:00:00.000Z'),
+    context('2026-11-18T09:30:00.000Z', { def: '07:30' }), context('2026-11-18T09:30:00.000Z', { def: '23:59' }), context('2026-11-18T22:30:00.000Z', { def: '23:59' }),
+    context('2026-11-18T09:30:00.000Z', { def: '00:00' }), context('2026-11-18T09:30:00.000Z', { def: '10:30' }), context('2026-11-18T09:30:00.000Z', { def: '10:31' }),
+    context('2026-11-18T09:30:00.000Z', { week: 'sun', def: '18:00' }),
+    context('2026-11-19T02:30:00.000Z', { zone: 'America/New_York' }), context('2026-11-18T19:00:00.000Z', { zone: 'Asia/Kolkata' }), context('2026-11-18T09:59:00.000Z', { zone: 'Pacific/Kiritimati' }),
+    context('2026-11-18T23:45:00.000Z', { zone: 'UTC' }), context('2026-11-18T10:15:00.000Z', { zone: 'Asia/Kathmandu', week: 'sun' }),
+    context('2027-01-31T10:00:00.000Z'), context('2027-02-28T10:00:00.000Z'), context('2028-02-29T10:00:00.000Z'), context('2027-12-31T22:30:00.000Z'), context('2027-12-31T23:30:00.000Z'),
+    context('2026-03-01T10:00:00.000Z'), context('2026-02-03T10:00:00.000Z'), context('2026-08-31T21:59:00.000Z'),
+    context('2021-03-27T23:30:00.000Z'), context('2021-03-28T00:59:00.000Z'), context('2021-10-30T23:30:00.000Z'), context('2021-10-31T00:59:00.000Z'), context('2021-10-31T01:30:00.000Z'),
+    context('2021-03-14T06:30:00.000Z', { zone: 'America/New_York' }), context('2021-11-07T05:30:00.000Z', { zone: 'America/New_York' }),
+    context('2021-09-25T13:30:00.000Z', { zone: 'Pacific/Auckland' }), context('2021-04-03T13:30:00.000Z', { zone: 'Australia/Lord_Howe' }),
+  ];
+  const BY_MOMENT = ['vandaag', 'x today y', 'vanavond', 'tonight 7', 'morgen', 'overmorgen', 'volgende week', 'next week friday', 'zondag', 'din\u017Fdag',
+    'over 2 uur', 'in 90 minutes', 'over een kwartier', 'in half an hour', 'over 3 half uur', 'in 24 hours', 'over 168 uur', 'over 1 half minuut',
+    'over 1 maand', 'over 12 maanden', 'in 13 months', 'in a week', 'over 366 dagen',
+    '24 nov', '29 feb', '29-2', '31-12', '1 jan', '31 mrt', '28-2', '18 nov', '17-11',
+    '9:00', '23:59', '0:00', '10:30', '10:31', '2:30', 'om 3 uur', 'om half 1', '12am', 'at 0900',
+    'vandaag 9:00', 'today 0230', 'vrijdag 0230', 'bellen'];
+  for (const ctx of MOMENTS) for (const text of BY_MOMENT) ask(ctx, text);
+
+  // Texts mixed by chance from pieces that mean something and pieces that do not: which hits win together.
+  const PIECES = [
+    ['bellen', 'tandarts', 'Sam', 'Alex en Sanne', 'call', 'meeting', 'om', 'at', 'op', 'on', 'over', 'in', 'half', 'uur', 'week', 'volgende', 'next', 'the', 'caf\u00e9', 'eten', '\ud83c\udf89', 'x', '2', '15', '1500', '3', 'e', 'pm', 'a', 'een', 'th', '2027'],
+    ['morgen', 'tomorrow', 'vandaag', 'today', 'vanavond', 'tonight', 'overmorgen', 'vrijdag', 'on friday', 'volgende week', 'next week monday', 'komende zondag', '24 nov', '1e mei', 'dec 31st', 'March 3rd, 2027', '3-2',
+      '24/12/2027', '31-2', 'over 3 dagen', 'in 2 weeks', 'over een maand', 'in a month'],
+    ['15:00', '9:00', '3pm', '3:30 p.m.', '12am', 'om 3 uur', '3 uur', '15u', 'om half 4', 'half 9', '1500', 'om 0900', '8.30', 'at 7.15', '25:00', '@ 8', '0:05'],
+    ['over 2 uur', 'in 20 minutes', 'over een kwartier', 'in half an hour', 'over een half uur', 'over 3 half uur'],
+  ];
+  const BETWEEN = [' ', ' ', ' ', ' ', ', ', ',', ' - ', '; ', ': ', '  ', '\t', '\n', '\u00a0', '', '.', ' en ', ' (', ') '];
+  const dice = chance(95);
+  const mixed = () => {
+    let text = '';
+    const pieces = 2 + dice.below(4);
+    for (let i = 0; i < pieces; i++) {
+      const piece = dice.pick(PIECES[dice.pick([0, 0, 1, 1, 1, 2, 2, 3])]);
+      const cased = dice.below(8) === 0 ? piece.toUpperCase() : dice.below(8) === 0 ? piece[0].toUpperCase() + piece.slice(1) : piece;
+      text += (i ? dice.pick(BETWEEN) : '') + cased;
+    }
+    return text;
+  };
+  for (let i = 0; i < 700; i++) ask(WED, mixed());
+  for (let i = 0; i < 300; i++) ask(dice.pick(MOMENTS), mixed());
+
+  return { contexts, find };
+}
+
 // `compact` writes one case per line: a module with thousands of cases stays small, and a diff shows the cases that changed.
 const MODULES = {
   today: { source: 'public/today.js', build: today },
   repeat: { source: 'public/repeat.js', build: repeat, compact: true },
   lapse: { source: 'public/lapse.js', build: lapse, compact: true },
+  quickdate: { source: 'public/quickdate.js', build: quickdate, compact: true },
 };
 
 /**

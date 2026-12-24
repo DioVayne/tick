@@ -48,7 +48,117 @@ internal object Js {
      */
     fun trim(s: String): String = s.trim(::isSpace)
 
-    private fun isSpace(c: Char): Boolean =
+    /** What `\s` matches in a JavaScript regular expression, and what [trim] takes off. */
+    fun isSpace(c: Char): Boolean =
         c in '\u0009'..'\u000D' || c == ' ' || c == '\u00A0' || c == '\u1680' || c in '\u2000'..'\u200A' ||
             c == '\u2028' || c == '\u2029' || c == '\u202F' || c == '\u205F' || c == '\u3000' || c == '\uFEFF'
+
+    /**
+     * `/[\p{L}\p{N}]/u` for one code point: a letter or a number of any script. Given a `Char` code (half of a
+     * character outside the first 65 536, as `s[i]` is in JavaScript) the answer is false, as it is there.
+     */
+    fun isWord(codePoint: Int): Boolean = when (Character.getType(codePoint).toByte()) {
+        Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER, Character.MODIFIER_LETTER,
+        Character.OTHER_LETTER, Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> true
+        else -> false
+    }
+
+    /**
+     * A regular expression written the way the modules in public/ write it, with JavaScript's meaning on every engine. The
+     * engines read the same text differently (the JVM, where the tests run, and Android, which uses ICU): `\s` and
+     * `\d` take other characters, `.` stops at other line ends, `$` also matches before a last line end on the JVM,
+     * and "ignore case" pairs other letters. So the source is rewritten into a pattern that uses none of that:
+     *
+     * - `\s` becomes the list of JavaScript's white space, `\d` becomes `[0-9]`, `.` becomes "anything but \n, \r,
+     *   U+2028 and U+2029";
+     * - `^` and `$` become the very start and the very end of the text (no `m` flag);
+     * - with [ignoreCase] (the flags `iu`) every letter becomes the set JavaScript pairs with it: its capital, and
+     *   for k and s also the Kelvin sign (U+212A) and the long s (U+017F). Nothing else: the Turkish dotless i is
+     *   not an i.
+     *
+     * Only what the ports use is known: groups `(…)`, `(?:…)`, `(?=…)`, `(?!…)`, `(?<=…)`, `(?<!…)`, classes,
+     * quantifiers, `|`, the escapes `\s`, `\d`, `\p{…}` and an escaped punctuation mark. Anything else throws, so
+     * that a new port finds out here and not on a phone.
+     *
+     * One thing JavaScript does that this cannot say in a pattern: with the `u` flag a lookbehind sees a whole
+     * character outside the first 65 536 (two `Char`s); the JVM looks at the last half only. A port that needs that
+     * checks the character before a match itself, with [isWord].
+     */
+    fun regex(source: String, ignoreCase: Boolean = false): Regex {
+        val out = StringBuilder()
+        var i = 0
+        var classFrom = -1 // where the members of the class we are in begin, or -1 outside a class
+        fun bad(): Nothing = throw IllegalArgumentException("Js.regex does not know what is at $i in: $source")
+        while (i < source.length) {
+            val c = source[i]
+            val inClass = classFrom >= 0
+            when {
+                c == '\\' -> {
+                    val e = source.getOrNull(i + 1) ?: bad()
+                    when {
+                        e == 's' -> out.append(if (inClass) SPACES else "[$SPACES]")
+                        e == 'd' -> out.append(if (inClass) "0-9" else "[0-9]")
+                        e == 'p' -> {
+                            val end = source.indexOf('}', i)
+                            if (source.getOrNull(i + 2) != '{' || end < 0) bad()
+                            out.append(source, i, end + 1)
+                            i = end - 1
+                        }
+                        e.code < 128 && !e.isLetterOrDigit() -> out.append(c).append(e)
+                        else -> bad()
+                    }
+                    i++
+                }
+                inClass -> when {
+                    c == ']' -> { if (i == classFrom) bad(); out.append(c); classFrom = -1 }
+                    // A hyphen at the edge is a hyphen; ICU reads "--" and "&&" as set arithmetic, and "[" as a set inside.
+                    c == '-' && (i == classFrom || source.getOrNull(i + 1) == ']') -> out.append("\\-")
+                    c == '[' || c == '&' || c == '^' -> out.append('\\').append(c)
+                    ignoreCase && c.isLetter() -> {
+                        if (source.getOrNull(i + 1) == '-' && source.getOrNull(i + 2) != ']' || (source[i - 1] == '-' && i - 1 > classFrom)) bad() // a range of letters
+                        out.append(pairs(c) ?: bad())
+                    }
+                    else -> out.append(c)
+                }
+                c == '[' -> {
+                    out.append(c)
+                    if (source.getOrNull(i + 1) == '^') { out.append('^'); i++ }
+                    classFrom = i + 1
+                }
+                c == '.' -> out.append("[^\\n\\r\\u2028\\u2029]")
+                c == '^' -> out.append("\\A")
+                c == '$' -> out.append("\\z")
+                c == '(' && source.getOrNull(i + 1) == '?' -> {
+                    val kind = GROUPS.firstOrNull { source.startsWith(it, i) } ?: bad()
+                    out.append(kind)
+                    i += kind.length - 1
+                }
+                c == '{' -> {
+                    val end = source.indexOf('}', i)
+                    if (end < 0 || !QUANTIFIER.matches(source.substring(i, end + 1))) bad()
+                    out.append(source, i, end + 1)
+                    i = end
+                }
+                ignoreCase && c.isLetter() -> out.append('[').append(pairs(c) ?: bad()).append(']')
+                else -> out.append(c)
+            }
+            i++
+        }
+        if (classFrom >= 0) bad()
+        return Regex(out.toString())
+    }
+
+    /** The characters JavaScript's `iu` flags take for the letter [c], or null for a letter this does not know. */
+    private fun pairs(c: Char): String? = when (val lower = c.lowercaseChar()) {
+        'k' -> "kK\u212A"
+        's' -> "sS\u017F"
+        'é' -> "éÉ"
+        in 'a'..'z' -> "$lower${lower.uppercaseChar()}"
+        else -> null
+    }
+
+    /** JavaScript's `\s`, as the members of a character class. */
+    private const val SPACES = "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF"
+    private val GROUPS = listOf("(?:", "(?=", "(?!", "(?<=", "(?<!")
+    private val QUANTIFIER = Regex("""\{[0-9]+(,[0-9]*)?}""")
 }
