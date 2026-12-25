@@ -26,6 +26,7 @@ object TodayFeature : Feature {
             place = NavPlace.BottomBar,
             order = 10,
             content = { TodayScreen() },
+            undoBar = true,
         ),
     )
 }

@@ -133,6 +133,31 @@ object ShellNav {
     private const val TITLE_EMS = 6.5f
 
     /**
+     * Does the menu of the list move from its dots into the title (tap the name, as in the web app)? When the title
+     * neither fits whole nor keeps room for a few letters with all buttons beside it ([left]): with large text on a
+     * small screen. The mark of the sync does not count, so the bar does not change when the connection drops.
+     */
+    fun menuInTitle(title: Int, left: Int, em: Float): Boolean = title > left && left < MENU_EMS * em
+
+    private const val MENU_EMS = 5f
+
+    /** Has the top bar of [shown] the gear? Everywhere but in driving mode (`html[data-drive] #btn-gear` in style.css). */
+    fun hasGear(shown: Screen.Destination): Boolean = shown.id != DRIVE
+
+    /**
+     * What a tap on the gear does (`goSettings` in public/app.js): it opens Settings over the screen that is there, so
+     * back leads there again. With Settings on the screen nothing happens; from one of its blocks, or from a screen
+     * that was opened out of Settings, it goes back to the list of Settings instead of opening it once more.
+     */
+    fun openSettings(stack: BackStack) {
+        val settings = Screen.Destination(Dest.SETTINGS)
+        if (stack.popTo(settings)) return
+        // A block that was opened by itself: the list comes in its place.
+        if ((stack.current as? Screen.Destination)?.id == Dest.SETTINGS && stack.pop()) return openSettings(stack)
+        stack.open(Dest.SETTINGS)
+    }
+
+    /**
      * The button light/dark in the top bar of the screen [shown], or null where the bar has none. The rule is
      * `toggleTheme` of public/settingsview.js: a tap gives the other one than what is on the screen now ([dark]), also
      * while the theme follows the phone, and from then on that is the choice.

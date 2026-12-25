@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.Positions
 import nl.detussenpartij.tick.core.data.TickRepository
@@ -30,7 +31,7 @@ data class Notice(val id: Long, val kind: Kind, val taskId: String, val title: S
 }
 
 /**
- * What a swipe, a drag or the menu of a row does: delete (with Undo), move to a list (with Undo), pin, and put a task
+ * What a swipe, a drag, the menu of a row or Delete in an open task does: delete (with Undo), move to a list (with Undo), pin, and put a task
  * somewhere else in its list. One for the whole app, next to [TaskActions], so Undo is still there after a rotation
  * or on the next screen; screens get it from [LocalListActions].
  *
@@ -53,10 +54,16 @@ class ListActions(
     /** What can be taken back now, the oldest first. */
     val notices: StateFlow<List<Notice>> = state
 
-    /** To the trash, with its subtasks. */
-    fun delete(task: Task): Job {
+    /**
+     * To the trash, with its subtasks. What was still being typed in the task is saved before it goes ([after], the
+     * saves that are on their way), so Undo brings that back too.
+     */
+    fun delete(task: Task, after: List<Job> = emptyList()): Job {
         note(Notice(next(), Notice.Kind.DELETED, task.id, task.title, clock()))
-        return scope.launch { repo.deleteTask(task.id) }
+        return scope.launch {
+            after.joinAll()
+            repo.deleteTask(task.id)
+        }
     }
 
     /** To another list (its open subtasks go along). Nothing happens when it is in that list already. */

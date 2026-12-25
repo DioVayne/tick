@@ -32,6 +32,7 @@ object CalendarFeature : Feature {
             title = { stringResource(R.string.cal_title) },
             // Opened with a day (as AddOnDay.arg writes it) the Calendar starts on that day; without, on today.
             content = { arg -> CalendarScreen(AddOnDay.day(arg)) },
+            undoBar = true,
         ),
     )
 

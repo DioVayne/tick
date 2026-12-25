@@ -52,8 +52,7 @@ internal class HelpGroup(@param:StringRes val title: Int, val cards: List<HelpCa
 /**
  * The cards, in the groups and the order of `GROUPS` in public/help.js, with the web app's own sentences. Where a
  * sentence of the web app names something the app does not have (a right-click, the list on the left of a wide
- * screen, a key, the gear next to the moon) the app has its own (`nat.help_…`); the card about the gear in the web
- * app's top bar is left out (the app has Settings in the menu), as are the keyboard shortcuts.
+ * screen, a key) the app has its own (`nat.help_…`); the keyboard shortcuts are left out.
  */
 internal object HelpCards {
     /** The full user guide (`GUIDE_URL` in public/help.js). */
@@ -68,7 +67,8 @@ internal object HelpCards {
                     HelpCard(TickIcons.Menu, R.string.help_menu_h, R.string.nat_help_menu),
                     HelpCard(TickIcons.Sun, R.string.help_today_h, R.string.help_today, feature = "today"),
                     HelpCard(TickIcons.Search, R.string.help_search_h, R.string.nat_help_search, screen = Dest.SEARCH),
-                    HelpCard(TickIcons.Moon, R.string.help_theme_h, R.string.nat_help_theme),
+                    HelpCard(TickIcons.Settings, R.string.help_gear_h, R.string.help_gear),
+                    HelpCard(TickIcons.Moon, R.string.help_theme_h, R.string.help_theme),
                     HelpCard(TickIcons.Checkbox, R.string.help_check_h, R.string.help_check),
                     HelpCard(TickIcons.Folder, R.string.help_list_h, R.string.nat_help_list, screen = Dest.LIST_MENU),
                 ),
