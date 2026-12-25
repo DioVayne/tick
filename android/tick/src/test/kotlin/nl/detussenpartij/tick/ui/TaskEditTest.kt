@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.nav.AddOnDay
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
@@ -21,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -92,6 +94,16 @@ class TaskEditTest {
             assertEquals(Instant.parse("2030-01-10T11:00:00Z"), made.remindAt)
             assertEquals("FREQ=DAILY", made.repeat?.rule)
             assertEquals("Thuis", made.list)
+        }
+    }
+
+    @Test fun `a new task from a day of the Calendar gets that day, at the usual time`() {
+        val tick = tick("en")
+        app(tick, "en", stack(Screen.Destination(AddOnDay.DEST, AddOnDay.arg(LocalDate.of(2030, 1, 15))))) {
+            type("New task", "Bring the cake")
+            assertTrue(all().toString(), has("Remind me Tue 15 Jan, 09:00"))
+            click("Save")
+            assertEquals(Instant.parse("2030-01-15T08:00:00Z"), tick.open().single { it.title == "Bring the cake" }.remindAt)
         }
     }
 

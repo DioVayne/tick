@@ -6,6 +6,7 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.NavPlace
+import nl.detussenpartij.tick.core.nav.AddOnDay
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
 
@@ -38,6 +39,13 @@ object TasksFeature : Feature {
             label = { stringResource(R.string.ui_new_task) },
             overlay = true,
             content = { arg -> Composer(TaskView.parse(arg)) },
+        ),
+        // "A new task on this day" of the Calendar (AddOnDay): the composer with that day filled in.
+        Destination(
+            id = AddOnDay.DEST,
+            label = { stringResource(R.string.ui_new_task) },
+            overlay = true,
+            content = { arg -> Composer(TaskView.All, day = AddOnDay.day(arg)) },
         ),
     )
 }

@@ -88,6 +88,7 @@ import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import java.time.Instant
+import java.time.LocalDate
 
 /** Which picker of the composer is open. */
 private enum class Pick { REMIND, REPEAT, LIST }
@@ -102,11 +103,13 @@ private enum class Pick { REMIND, REPEAT, LIST }
  * task and leaves the composer open and empty for the next one; Shift+Enter on a keyboard saves and opens the task.
  * An empty title saves nothing: the keyboard's button then closes the composer.
  *
+ * Opened with a [day] (the Calendar's "new task on this day") the reminder starts on that day, at the usual time.
+ *
  * What is typed and picked survives a rotation and the system stopping the app. Closing the composer (back, a tap
  * next to it) asks nothing and keeps what was typed for the next time; the cross throws it away.
  */
 @Composable
-internal fun Composer(view: TaskView) {
+internal fun Composer(view: TaskView, day: LocalDate? = null) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val nav = LocalNavigator.current
@@ -118,6 +121,14 @@ internal fun Composer(view: TaskView) {
     val words = rememberTimelineText()
     val formats = rememberTimelineFormats(zone)
     val state = rememberComposerState(view)
+    // Opened from a day of the Calendar: that day at the usual reminder time, once, and only when no time was kept.
+    var dayTaken by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(day) {
+        if (day != null && !dayTaken) {
+            dayTaken = true
+            if (state.draft.remind == null) state.remind(day.atTime(prefs.defaultTime).atZone(zone).toInstant())
+        }
+    }
     val draft = state.draft
     var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
     // A tap on the icon of a feature's line: the sentences are shown, also without a title.
