@@ -1,0 +1,206 @@
+package nl.detussenpartij.tick.feature.attachments
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.LruCache
+import android.webkit.MimeTypeMap
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.attachments.AttachResult
+import nl.detussenpartij.tick.core.attachments.Attachment
+import nl.detussenpartij.tick.core.attachments.Attachments
+import nl.detussenpartij.tick.core.data.TickRepository
+import java.io.File
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
+import kotlin.math.max
+
+/** [say] in the language of the app. */
+internal fun Context.text(say: Say): String = getString(say.id, *say.args.map { if (it is Say) text(it) else it }.toTypedArray())
+
+/** A short message over the screen, as `toast` in the web app. */
+internal fun Context.say(say: Say) = Toast.makeText(applicationContext, text(say), Toast.LENGTH_LONG).show()
+
+/** A picture of an attachment on its way to the screen. */
+internal sealed interface Picture {
+    data object Loading : Picture
+
+    /** Not there: [reason] as [AttachText.reason] gives it. */
+    class Failed(val reason: Any) : Picture
+
+    class Ready(val bitmap: Bitmap) : Picture
+}
+
+/**
+ * The files of attachments on the phone: fetched from the server once, kept in the app's cache under the account
+ * they belong to ([AttachPaths]), and read as pictures no larger than the screen needs.
+ */
+internal class AttachImages(private val data: Attachments, private val root: File) {
+    // A sixteenth of what the app may use, and never more than 24 MB: thumbnails are small.
+    private val memory = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 16).coerceAtMost(24L * 1024 * 1024).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    private val fetching = ConcurrentHashMap<String, Mutex>()
+
+    /** The picture when it was read before, at once. */
+    fun ready(a: Attachment, side: Int): Bitmap? = memory.get(key(a, side))
+
+    /** The file of [a], fetched now when the phone does not have it; null with the reason when that fails. */
+    suspend fun file(a: Attachment): Pair<File?, AttachResult> = withContext(AttachWork.io) {
+        val owner = data.owner() ?: return@withContext null to AttachResult.Offline
+        val file = AttachPaths.fetched(root, owner, a.id, a.name)
+        fetching.getOrPut(a.id) { Mutex() }.withLock {
+            if (file.isFile) return@withLock file to AttachResult.Ok()
+            val res = data.download(a.id, file)
+            (file.takeIf { res is AttachResult.Ok && it.isFile }) to res
+        }
+    }
+
+    /**
+     * [a] as a picture whose sides are at least [side] pixels where the file has them (a thumbnail that fills its
+     * square), read coarsely: a large photo is never whole in memory. With [fit] the longest side is about [side]
+     * instead (the large view).
+     */
+    suspend fun picture(a: Attachment, side: Int, fit: Boolean = false): Picture {
+        ready(a, side)?.let { return Picture.Ready(it) }
+        val (file, res) = file(a)
+        if (file == null) return Picture.Failed(AttachText.reason(res) ?: Say(R.string.nat_att_unreadable))
+        val bitmap = withContext(AttachWork.io) { decode(file, side, fit) } ?: return Picture.Failed(Say(R.string.nat_att_unreadable))
+        memory.put(key(a, side), bitmap)
+        return Picture.Ready(bitmap)
+    }
+
+    private fun decode(file: File, side: Int, fit: Boolean): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
+        else {
+            val long = max(bounds.outWidth, bounds.outHeight)
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = if (fit) Prepare.sample(long, long, side, side) else Prepare.sample(bounds.outWidth, bounds.outHeight, side, side)
+            }
+            BitmapFactory.decodeFile(file.path, options)?.let { raw -> Turn.upright(raw, file.inputStream().use { Turn.of(it) }) }
+        }
+    } catch (_: Exception) {
+        null
+    } catch (_: OutOfMemoryError) {
+        null
+    }
+
+    /** The attachment is gone: its file and pictures too. */
+    suspend fun forget(a: Attachment) = withContext(AttachWork.io) {
+        clear()
+        val owner = data.owner() ?: return@withContext
+        try {
+            AttachPaths.fetched(root, owner, a.id, a.name).parentFile?.deleteRecursively()
+        } catch (_: Exception) {
+            // nothing kept, nothing to remove
+        }
+    }
+
+    fun clear() = memory.evictAll()
+
+    private fun key(a: Attachment, side: Int) = a.id + "@" + side
+}
+
+/**
+ * What the feature keeps for one data layer (one in the app): the uploads that run and the pictures that were read.
+ * It outlives every screen, so an upload goes on after its panel was closed.
+ */
+internal class AttachHub private constructor(context: Context, val repo: TickRepository) {
+    private val app = context.applicationContext
+    val root: File = AttachPaths.root(app.cacheDir)
+    val reader: PickReader = UriReader(app)
+    val images = AttachImages(repo.attachments, root)
+    val uploads = AttachUploads(repo.attachments, reader, offline = { repo.syncState.first().offline }, say = { app.say(it) })
+
+    companion object {
+        private val hubs = WeakHashMap<TickRepository, AttachHub>()
+
+        @Synchronized
+        fun of(context: Context, repo: TickRepository): AttachHub = hubs.getOrPut(repo) {
+            // What a stopped app left half-way goes, off the main thread.
+            val cache = context.applicationContext.cacheDir
+            thread(name = "tick-attachments-sweep", isDaemon = true) { UriReader.sweep(cache, System.currentTimeMillis()) }
+            AttachHub(context, repo)
+        }
+
+        /**
+         * The account left the phone (logout, a key the server no longer takes, another login): every file the app
+         * kept of attachments goes, and the pictures in memory with them.
+         */
+        @Synchronized
+        fun wipe(context: Context) {
+            hubs.values.forEach { it.images.clear() }
+            AttachPaths.wipe(context.applicationContext.cacheDir)
+        }
+    }
+}
+
+/**
+ * Handing a file of an attachment to another app. Always as a `content://` address of the app's own file provider,
+ * which only reaches the attachments folder ([AttachPaths]), and with read access for that one address through the
+ * intent: never a `file://` address, never a path outside the folder (the provider refuses one).
+ */
+internal object AttachOpen {
+    fun authority(context: Context): String = context.packageName + AttachPaths.AUTHORITY_SUFFIX
+
+    /** The address other apps get for [file]; throws when the file is not in the attachments folder. */
+    fun uri(context: Context, file: File): Uri {
+        require(AttachPaths.owns(AttachPaths.root(context.cacheDir), file)) { "not a file of an attachment" }
+        return FileProvider.getUriForFile(context, authority(context), file)
+    }
+
+    /** What kind of file this is, for the app that opens it: the type it was uploaded with, else by its extension. */
+    fun type(a: Attachment): String = a.mime.takeIf { it != "application/octet-stream" && '/' in it }
+        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(a.name.substringAfterLast('.', "").lowercase())
+        ?: "application/octet-stream"
+
+    /** The intent that opens [file] in an app that can show it. */
+    fun view(context: Context, file: File, a: Attachment): Intent =
+        Intent(Intent.ACTION_VIEW).setDataAndType(uri(context, file), type(a)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+    /** The intent that offers [file] to other apps (the share sheet), for when none can open it. */
+    fun send(context: Context, file: File, a: Attachment): Intent {
+        val uri = uri(context, file)
+        val send = Intent(Intent.ACTION_SEND).setType(type(a)).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(a.name, uri)
+        return Intent.createChooser(send, a.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    /** Opens [file] with another app, or offers it to one; false when the phone has no app for either. */
+    fun open(context: Context, file: File, a: Attachment): Boolean {
+        for (intent in listOf(view(context, file, a), send(context, file, a))) {
+            try {
+                // From anything but a screen (an upload that ended after its screen closed) the system wants this said.
+                if (!context.isScreen()) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // no app that opens this kind of file: the share sheet is next
+            } catch (_: SecurityException) {
+                // an app that may not be started from here
+            }
+        }
+        return false
+    }
+}
+
+private tailrec fun Context.isScreen(): Boolean = when (this) {
+    is Activity -> true
+    is ContextWrapper -> baseContext.isScreen()
+    else -> false
+}

@@ -88,9 +88,12 @@ class TaskEdits(
 
     /** What Save of the composer made: the task, then its subtasks under it. [onAdded] gets the id of the task. */
     fun add(task: NewTask, onAdded: (id: String) -> Unit = {}): Job = scope.launch {
-        // What a line of a feature put aside for after (`@…`, see [NewTaskHooks]) is not a field of the task.
-        val aside = task.more.filterKeys { it.startsWith(NewTaskHooks.ASIDE) }
-        val id = repo.addTask(task.title, task.list, task.remind, more = if (aside.isEmpty()) task.more else JsonObject(task.more - aside.keys)) ?: return@launch
+        // What a line of a feature put aside for after (`@…`, see [NewTaskHooks]) is not a field of the task. The
+        // composer already took those out of `more` and kept them in [NewTask.later] (for [AfterCreates], the other
+        // way a feature acts on a new task); a caller that left them in `more` is covered too.
+        val inMore = task.more.filterKeys { it.startsWith(NewTaskHooks.ASIDE) }
+        val aside = inMore + task.later
+        val id = repo.addTask(task.title, task.list, task.remind, more = if (inMore.isEmpty()) task.more else JsonObject(task.more - inMore.keys)) ?: return@launch
         for (sub in task.subtasks) repo.addTask(sub, parentId = id)
         onAdded(id)
         if (aside.isNotEmpty()) NewTaskHooks.run(NewTaskEvent(context, repo, id, task.title, JsonObject(aside)))
@@ -154,6 +157,9 @@ class NewTaskEvent(val context: Context?, val repo: TickRepository, val taskId: 
  *
  * The list is static, as `SyncHooks`: a feature adds its hook when the app's list of features is made. A hook that
  * throws does not stop the others.
+ *
+ * There is a second way to the same moment, [AfterCreate] (a feature's object implements it; it first waits for a
+ * round with the server). Both use the same `@` and both run; a hook only reads its own field. To be made one.
  */
 object NewTaskHooks {
     const val ASIDE = "@"

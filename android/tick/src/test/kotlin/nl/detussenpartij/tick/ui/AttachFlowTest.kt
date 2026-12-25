@@ -1,0 +1,349 @@
+package nl.detussenpartij.tick.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.attachments.Attachment
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.attachments.AttachPaths
+import nl.detussenpartij.tick.feature.attachments.AttachWork
+import nl.detussenpartij.tick.feature.attachments.photoName
+import nl.detussenpartij.tick.screenshots.AttachServer
+import nl.detussenpartij.tick.screenshots.FakePickers
+import nl.detussenpartij.tick.screenshots.NOW
+import nl.detussenpartij.tick.screenshots.Picked
+import nl.detussenpartij.tick.screenshots.SamplePictures
+import nl.detussenpartij.tick.screenshots.SampleTick
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/**
+ * Attachments in the whole app on a (Robolectric) screen, tapped by what the elements say (as a screen reader finds
+ * them), in English and Dutch, against a small Tick server that keeps files ([AttachServer]): attaching a file, a
+ * photo and a photo of the camera, deleting, the large view, opening a file in another app, a new task with files,
+ * and what happens without a connection. The system's pickers are stand-ins that answer at once ([FakePickers]);
+ * what they "pick" is read by the app's real code.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
+class AttachFlowTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+
+    @Before fun setUp() {
+        AttachWork.io = Dispatchers.Unconfined
+        Picked.reset()
+    }
+
+    @After fun tearDown() {
+        AttachWork.io = Dispatchers.IO
+    }
+
+    /** A Tick that keeps files: "Pick up the parcel" has two photos and a file, the completed "dentist" task one file. */
+    private class Rig(lang: String) {
+        lateinit var server: AttachServer
+        val tick = SampleTick(lang, wrap = { inner ->
+            AttachServer(inner).also {
+                it.put("parcel", "garden.jpg", "image/jpeg", SamplePictures.jpeg(1600, 1200, 0), 1600, 1200)
+                it.put("parcel", "terrace.jpg", "image/jpeg", SamplePictures.jpeg(1200, 1600, 1), 1200, 1600)
+                it.put("parcel", "delivery note.pdf", "application/pdf", ByteArray(2300))
+                it.put("dentist", "referral.pdf", "application/pdf", ByteArray(900))
+                server = it
+            }
+        })
+
+        init {
+            // What the app does when it starts: the features hear what this server can do.
+            runBlocking { tick.features.setServerConfig(tick.repo.serverConfig.first()) }
+        }
+
+        fun attached(id: String): List<String> = runBlocking { Attachment.of(tick.repo.task(id)!!).map { it.name } }
+        fun onServer(id: String): List<String> = server.of(id).map { it.text("name")!! }
+    }
+
+    /** A text of the app in the language of the screen. */
+    private fun s(id: Int, vararg args: Any): String = context.getString(id, *args)
+    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+
+    private fun stack(vararg over: Screen) = BackStack(listOf<Screen>(Screen.Destination(Dest.TASKS, TaskView.All.arg)) + over)
+    private fun task(id: String) = Screen.Destination(Dest.TASK, id)
+
+    private fun app(rig: Rig, lang: String, pickers: FakePickers, stack: BackStack = stack(), act: AppStage.() -> Unit) = appStage(
+        rig.tick,
+        lang,
+        content = { CompositionLocalProvider(LocalActivityResultRegistryOwner provides pickers) { Shell(rig.tick.features, stack) } },
+        act = act,
+    )
+
+    // ---------- the task ----------
+
+    @Test fun `a file is attached to a task and deleted again, in English`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        app(rig, "en", pickers, stack(task("passport"))) {
+            // A task without attachments: the heading and the button.
+            assertTrue(all().toString(), has("ATTACHMENTS") && has("Add photo or file"))
+            click("Add photo or file")
+            assertTrue(all().toString(), has("Take a photo") && has("Choose photos") && has("Choose files"))
+            pickers.next = listOf(Picked.file(context, "shopping list.txt", "milk".toByteArray()))
+            click("Choose files")
+            assertEquals(listOf("OpenMultipleDocuments"), pickers.launched)
+            assertFalse("the sheet is gone", has("Choose files"))
+            assertEquals(listOf("POST /api/tasks/passport/attachments?name=shopping%20list.txt"), rig.server.asked)
+            assertTrue(all().toString(), has("Open shopping list.txt, 4 B") && has("Delete shopping list.txt"))
+            assertEquals(listOf("shopping list.txt"), rig.attached("passport"))
+            assertNull("no message when it went well", toast())
+
+            // Deleting asks first; Cancel leaves it.
+            click("Delete shopping list.txt")
+            assertTrue(all().toString(), has("Delete attachment") && has("Delete \"shopping list.txt\"? This cannot be undone."))
+            click("Cancel")
+            assertTrue(has("Open shopping list.txt, 4 B") && !has("Delete attachment"))
+            click("Delete shopping list.txt")
+            click("Delete", last = true)
+            assertFalse(all().toString(), has("Open shopping list.txt, 4 B") || has("Delete attachment"))
+            assertEquals(emptyList<String>(), rig.onServer("passport"))
+            assertEquals(emptyList<String>(), rig.attached("passport"))
+            assertTrue("the task itself is still there and open", has("Renew the passport"))
+        }
+    }
+
+    @Test fun `a photo and a photo of the camera are attached, in Dutch`() {
+        val rig = Rig("nl")
+        val pickers = FakePickers(context)
+        app(rig, "nl", pickers, stack(task("passport"))) {
+            assertTrue(all().toString(), has("BIJLAGEN"))
+            // A large PNG from the photo picker goes as a smaller JPEG.
+            val png = SamplePictures.noisyPng(420, 420)
+            pickers.next = listOf(Picked.file(context, "tuin.png", png))
+            click("Foto of bestand toevoegen")
+            click("Foto's kiezen")
+            assertEquals(listOf("PickMultipleVisualMedia"), pickers.launched)
+            assertEquals(listOf("POST /api/tasks/passport/attachments?name=tuin.jpg&w=420&h=420"), rig.server.asked.filter { it.startsWith("POST") })
+            assertTrue(all().toString(), has("tuin.jpg openen") && has("tuin.jpg verwijderen"))
+            assertTrue("smaller than it was", rig.server.files.values.last().bytes.size < png.size)
+
+            // The camera app writes the photo into the app's own folder; after the upload it is gone from there.
+            pickers.photo = SamplePictures.jpeg(640, 480)
+            click("Foto of bestand toevoegen")
+            click("Foto maken")
+            assertEquals("TakePicture", pickers.launched.last())
+            val name = photoName(NOW)
+            assertTrue(all().toString(), has("$name openen"))
+            assertEquals(listOf("tuin.jpg", name), rig.onServer("passport"))
+            assertEquals(emptyList<String>(), File(AttachPaths.root(context.cacheDir), "camera").list().orEmpty().toList())
+
+            // Going back from the camera without a photo: nothing happens.
+            pickers.photo = null
+            click("Foto of bestand toevoegen")
+            click("Foto maken")
+            assertEquals(2, rig.server.asked.count { it.startsWith("POST") })
+            assertNull(toast())
+        }
+    }
+
+    @Test fun `what the server refuses is said, and the task stays as it was`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        app(rig, "en", pickers, stack(task("passport"))) {
+            rig.server.refuse = HttpResponse(413, """{"error":"Your storage is full","key":"err.storage_full","vars":{"max":3}}""")
+            pickers.next = listOf(Picked.file(context, "scan.pdf", ByteArray(100)))
+            click("Add photo or file")
+            click("Choose files")
+            assertEquals(
+                "scan.pdf was not added: Your storage is full (at most 3 MB of attachments). Delete some attachments to make room.",
+                toast(),
+            )
+            assertFalse(all().toString(), has("Open scan.pdf, 100 B"))
+            // Too large is said before anything is sent, with the limit of this server.
+            rig.server.refuse = null
+            pickers.next = listOf(Picked.file(context, "film.bin", ByteArray(10 * 1024 * 1024 + 1)))
+            click("Add photo or file")
+            click("Choose files")
+            assertEquals("film.bin was not added: This file is too big (at most 10 MB).", toast())
+            assertEquals("only the first was sent", 1, rig.server.asked.size)
+        }
+    }
+
+    // ---------- looking ----------
+
+    @Test fun `a photo opens large, with previous and next, and going back closes only that`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        app(rig, "en", pickers, stack(task("parcel"))) {
+            // What the task has shows at once, pictures first.
+            assertTrue(all().toString(), has("Open garden.jpg") && has("Open terrace.jpg") && has("Open delivery note.pdf, 2 kB"))
+            click("Open garden.jpg")
+            assertTrue(all().toString(), has("Previous photo") && has("Next photo") && has("Download") && has("Close"))
+            assertTrue(all().toString(), all().any { it.startsWith("garden.jpg · ") })
+            click("Next photo")
+            assertTrue(all().toString(), all().any { it.startsWith("terrace.jpg · ") })
+            click("Next photo")
+            assertTrue("round to the first", all().any { it.startsWith("garden.jpg · ") })
+            click("Previous photo")
+            assertTrue("and round to the last", all().any { it.startsWith("terrace.jpg · ") })
+            back()
+            assertFalse(all().toString(), has("Next photo"))
+            assertTrue("the task is still open", has("Pick up the parcel") && has("Open garden.jpg"))
+
+            // Download: the system asks where; the copy is the file of the server.
+            val saved = ByteArrayOutputStream()
+            val target = Uri.parse("content://downloads.example/garden.jpg")
+            shadowOf(context.contentResolver).registerOutputStream(target, saved)
+            pickers.saveTo = target
+            click("Open garden.jpg")
+            click("Download")
+            assertEquals("CreateDocument", pickers.launched.last())
+            assertEquals("garden.jpg was saved.", toast())
+            assertTrue(rig.server.files.getValue("att-1").bytes.contentEquals(saved.toByteArray()))
+
+            // Delete in the large view: asks, then shows the photo that is left; the last one closes the view.
+            click("Delete", last = true)
+            assertTrue(has("Delete \"garden.jpg\"? This cannot be undone."))
+            click("Delete", last = true)
+            assertEquals(listOf("terrace.jpg", "delivery note.pdf"), rig.onServer("parcel"))
+            assertTrue(all().toString(), all().any { it.startsWith("terrace.jpg · ") } && !has("Next photo"))
+            click("Close")
+            assertFalse(has("Download"))
+            assertTrue(has("Open terrace.jpg") && !has("Open garden.jpg"))
+        }
+    }
+
+    @Test fun `another file opens in an app that can show it, through the app's own provider`() {
+        val rig = Rig("nl")
+        app(rig, "nl", FakePickers(context), stack(task("parcel"))) {
+            click("delivery note.pdf openen, 2 kB")
+            val intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, intent.action)
+            assertEquals("application/pdf", intent.type)
+            assertEquals("content", intent.data!!.scheme)
+            assertEquals(context.packageName + ".files", intent.data!!.authority)
+            assertTrue(intent.data!!.path!!.endsWith("/att-3/delivery note.pdf"))
+            assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertEquals(listOf("GET /api/attachments/att-3"), rig.server.asked.filter { "att-3" in it })
+        }
+    }
+
+    @Test fun `a completed task shows its attachments and nothing to change`() {
+        val rig = Rig("en")
+        app(rig, "en", FakePickers(context), stack(Screen.Destination(Dest.TASKS, TaskView.Done.arg), task("dentist"))) {
+            assertTrue(all().toString(), has("ATTACHMENTS") && has("Open referral.pdf, 900 B"))
+            assertFalse(all().toString(), has("Add photo or file") || has("Delete referral.pdf"))
+        }
+        // And one without attachments has no block at all.
+        app(rig, "en", FakePickers(context), stack(Screen.Destination(Dest.TASKS, TaskView.Done.arg), task("invoice"))) {
+            assertFalse(all().toString(), has("ATTACHMENTS") || has("Add photo or file"))
+        }
+    }
+
+    // ---------- without a connection ----------
+
+    @Test fun `without a connection the attachments still show, and adding or deleting says why not`() {
+        val rig = Rig("en")
+        rig.tick.server.offline = true
+        runBlocking { rig.tick.repo.refresh() }
+        assertTrue(runBlocking { rig.tick.repo.syncState.first().offline })
+        val pickers = FakePickers(context)
+        app(rig, "en", pickers, stack(task("parcel"))) {
+            assertTrue("from what the phone has", has("Open garden.jpg") && has("Open delivery note.pdf, 2 kB"))
+            click("Add photo or file")
+            assertEquals("Attachments only work while online.", toast())
+            assertFalse("no sheet, no picker", has("Choose files") || pickers.launched.isNotEmpty())
+            ShadowToast.reset()
+            click("Delete garden.jpg")
+            assertEquals(all().toString(), "Attachments only work while online.", toast())
+            assertFalse(has("Delete attachment"))
+            // A photo the phone never fetched cannot be shown; it says so.
+            click("Open garden.jpg")
+            assertTrue(all().toString(), has("garden.jpg could not be opened: Attachments only work while online."))
+            back()
+        }
+        assertEquals("nothing was kept for later", emptyList<String>(), rig.server.asked)
+    }
+
+    // ---------- the list and a new task ----------
+
+    @Test fun `a task row says how many attachments it has`() {
+        val rig = Rig("en")
+        app(rig, "en", FakePickers(context)) {
+            assertTrue(all().toString(), has("3 attachment(s)"))
+            assertEquals("only the task that has them", 1, all().count { it.endsWith("attachment(s)") })
+        }
+        val dutch = Rig("nl")
+        app(dutch, "nl", FakePickers(context)) { assertTrue(all().toString(), has("3 bijlage(n)")) }
+    }
+
+    @Test fun `a new task takes its files once the server has it, in Dutch`() {
+        val rig = Rig("nl")
+        val pickers = FakePickers(context)
+        app(rig, "nl", pickers) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Bon bewaren")
+            click(s(R.string.add_more))
+            assertTrue(all().toString(), has("Foto of bestand"))
+            pickers.next = listOf(Picked.file(context, "bon.txt", "12,50".toByteArray()), Picked.file(context, "garantie.pdf", ByteArray(700)))
+            click("Foto of bestand")
+            click("Bestanden kiezen")
+            assertTrue(all().toString(), all().any { "bon.txt, garantie.pdf" in it })
+            assertEquals("nothing goes before the task is saved", emptyList<String>(), rig.server.asked)
+            // Clear empties the line; picking again fills it.
+            click(s(R.string.detail_clear))
+            assertFalse(all().toString(), all().any { "bon.txt" in it })
+            click("Foto of bestand")
+            click("Bestanden kiezen")
+            click(s(R.string.ui_add))
+            val made = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == "Bon bewaren" }
+            assertEquals(listOf("bon.txt", "garantie.pdf"), rig.onServer(made.id))
+            assertEquals(listOf("bon.txt", "garantie.pdf"), rig.attached(made.id))
+            assertNull(toast())
+        }
+    }
+
+    @Test fun `a draft whose picked file can no longer be read loses it quietly`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        app(rig, "en", pickers) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Keep the receipt")
+            click(s(R.string.add_more))
+            val gone = Picked.file(context, "receipt.txt", "x".toByteArray())
+            pickers.next = listOf(gone, Picked.file(context, "warranty.pdf", ByteArray(700)))
+            click("Photo or file")
+            click("Choose files")
+            assertTrue(all().toString(), all().any { "receipt.txt, warranty.pdf" in it })
+            // The composer closes with its draft kept; meanwhile the system takes back what it lent (as after the app
+            // was stopped), and the composer opens again.
+            back()
+            Picked.fileOf(context, gone).delete()
+            click(s(R.string.ui_new_task))
+            assertTrue(all().toString(), all().any { "warranty.pdf" in it } && all().none { "receipt.txt" in it })
+            click(s(R.string.ui_add))
+            val made = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == "Keep the receipt" }
+            assertEquals(listOf("warranty.pdf"), rig.onServer(made.id))
+            assertNull("nothing said about the file that was gone", toast())
+        }
+    }
+}

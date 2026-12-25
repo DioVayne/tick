@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +94,8 @@ class RowAction(val label: String, val says: String = label, val icon: ImageVect
  * @param actions buttons at the end of the line (Clear).
  * @param pills buttons on their own line under the sentence ("Remind me in 1 hour").
  * @param body what stands under the line while it is being filled in (the field for the notes).
+ * @param chain the id of the line for "combining conditions" (`place`, `hatrigger`): when the conditions of the
+ *   task are tied together and this line follows another one, the connecting word stands above it ([LocalChainWord]).
  */
 @Composable
 fun TimelineRow(
@@ -111,10 +114,12 @@ fun TimelineRow(
     actions: List<RowAction> = emptyList(),
     pills: List<RowAction> = emptyList(),
     body: (@Composable () -> Unit)? = null,
+    chain: String? = null,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val place = LocalTimelinePlace.current
+    val word = LocalChainWord.current?.takeIf { chain != null && chain in it.linked }
     val rail = place.look == TimelineLook.Rail
     // A line is quiet until something is chosen (`.step` and `.step.on` in style.css); the value then stands out in the
     // colour of the line, a little darker so it reads well (`color-mix(in srgb, var(--c) 70%, var(--text))`).
@@ -134,6 +139,7 @@ fun TimelineRow(
     }
     val spoken = listOfNotNull(lead.takeIf { it.isNotEmpty() }, value, note).joinToString(" ")
     Column(modifier.fillMaxWidth()) {
+        if (word != null) ChainWordRow(word)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -197,14 +203,19 @@ fun StepRow(
 /**
  * The lines of a timeline under each other, each told where it stands. In a card ([TimelineLook.Card]) a hairline
  * separates the rows; on a rail the dots are joined.
+ *
+ * @param id what line stands at an index, so a line keeps what it remembers (an open chooser, a question that is
+ *   being asked) when the lines around it come, go or change places.
  */
 @Composable
-fun TimelineColumn(look: TimelineLook, count: Int, modifier: Modifier = Modifier, line: @Composable (index: Int) -> Unit) {
+fun TimelineColumn(look: TimelineLook, count: Int, modifier: Modifier = Modifier, id: (index: Int) -> Any = { it }, line: @Composable (index: Int) -> Unit) {
     val colors = TickTheme.colors
     Column(modifier.fillMaxWidth()) {
         for (i in 0 until count) {
-            if (look == TimelineLook.Card && i > 0) Box(Modifier.fillMaxWidth().padding(start = 58.dp).height(1.dp).background(colors.line))
-            CompositionLocalProvider(LocalTimelinePlace provides TimelinePlace(look, first = i == 0, last = i == count - 1)) { line(i) }
+            key(id(i)) {
+                if (look == TimelineLook.Card && i > 0) Box(Modifier.fillMaxWidth().padding(start = 58.dp).height(1.dp).background(colors.line))
+                CompositionLocalProvider(LocalTimelinePlace provides TimelinePlace(look, first = i == 0, last = i == count - 1)) { line(i) }
+            }
         }
     }
 }

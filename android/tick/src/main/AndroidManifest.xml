@@ -115,5 +115,18 @@
             android:taskAffinity=""
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:theme="@style/TranslucentTheme" />
+        <!-- Files of attachments (feature attachments, milestone 5C): how another app gets one file to show (a
+             document, the photo the camera app is asked to write). Reaches only the folder attachments/ under the
+             app's cache (res/xml/attachment_paths.xml), is not exported, and gives access per address, through the
+             intent that carries it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/attachment_paths" />
+        </provider>
     </application>
 </manifest>

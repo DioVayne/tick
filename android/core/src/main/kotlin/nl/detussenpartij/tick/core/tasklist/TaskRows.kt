@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.core.tasklist
 
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.json.JsonArray
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.text
@@ -42,6 +43,10 @@ data class RowModel(
     val late: Boolean,
     val repeat: Boolean,
     val place: String?,
+    /** How many places the task has besides [place] ("Station +2"). */
+    val placeMore: Int = 0,
+    /** The time has passed but the task still waits for its place or trigger ("combining conditions"): not late. */
+    val wait: Boolean = false,
     val subDone: Int,
     val subTotal: Int,
     val pinned: Boolean,
@@ -229,6 +234,8 @@ object TaskRows {
                 checked = done, pending = isPending, locked = locked(t),
                 time = time, timePast = past, late = late && !todayView, repeat = time != null && t.repeat != null,
                 place = place, subDone = subDone, subTotal = subTotal,
+                placeMore = if (place != null && MORE in t.raw) ((t.json.child("location")?.get("more") as? JsonArray)?.size ?: 0) else 0,
+                wait = wait,
                 pinned = t.pinned && top && !t.done, star = t.id in star,
                 list = if (pill && !sub) t.list else null,
                 listColor = if (pill && !sub) c.colors[t.list] ?: ListColors.of(t.list, c.names) else null,
@@ -244,4 +251,7 @@ object TaskRows {
     }
 
     private const val CLAIM = "\"claimed_by\":{"
+
+    // More places than one. The JSON is only read for a task that has the field at all.
+    private const val MORE = "\"more\":["
 }

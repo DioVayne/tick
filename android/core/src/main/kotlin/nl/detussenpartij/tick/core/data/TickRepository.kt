@@ -30,7 +30,11 @@ import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.TickAddress
+import nl.detussenpartij.tick.core.attachments.Attachments
 import nl.detussenpartij.tick.core.calendar.Calendars
+import nl.detussenpartij.tick.core.conditions.Conditions
+import nl.detussenpartij.tick.core.places.SavedPlaces
+import nl.detussenpartij.tick.core.triggers.Triggers
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
@@ -653,6 +657,21 @@ class TickRepository(
 
     /** How a tick is celebrated, as set in the web app (`celebration` in `/config.js`: `confetti`, `animals`, `pixel` or `off`); null until the server said. */
     val celebration: Flow<String?> = store.meta(Meta.WEB_CONFIG).map { web -> parse(web)?.text("celebration") }.distinctUntilChanged()
+    // ---------- the lines of a task that are calls of their own (features `places`, `hatrigger`, `condall`) ----------
+
+    /** The favourite places and the address search (public/places.js). */
+    val places = SavedPlaces(store, ::online)
+
+    /** Home Assistant triggers and which a task waits for (public/hatrigger.js). */
+    val triggers = Triggers(store, ::online)
+
+    /** "Each separately" or "all at once" per task (public/condall.js). */
+    val conditions = Conditions(store, ::online, renew = { engine.sync(Parts(tasks = true), byUser = true) })
+
+    // ---------- attachments (feature `attachments`) ----------
+
+    /** Photos and files on a task: adding, deleting and fetching them, with a connection only. */
+    val attachments = Attachments(store, accounts, engine, io)
 
     // ---------- notifications ----------
 

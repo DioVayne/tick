@@ -1,0 +1,61 @@
+package nl.detussenpartij.tick.feature.hatrigger
+
+import android.content.Context
+import android.widget.Toast
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.TaskRowSlot
+import nl.detussenpartij.tick.core.feature.TimelineLine
+import nl.detussenpartij.tick.core.taskedit.AfterCreate
+
+/**
+ * Home Assistant triggers (public/hatrigger.js): "Notify when Sam comes home". A task can wait for one or more
+ * triggers from Home Assistant, yours or ones someone shares with you; the first that goes off gives one
+ * notification. The feature adds the line to the composer and the detail panel, and the bolt to the row of a task
+ * that waits.
+ *
+ * Every Tick has the routes; the line only shows when you have triggers (or the task has one), so the feature
+ * itself is always there and has no switch: without Home Assistant it draws nothing and asks the server one small
+ * question when a task or the composer opens. Sharing your triggers is in Tick in the browser.
+ */
+object HaTriggerFeature : Feature, AfterCreate {
+    override val id = "hatrigger"
+
+    override val userSwitchable: Boolean get() = false
+
+    override fun timelineLines(): List<TimelineLine> = listOf(HaTriggerTimelineLine)
+
+    override val taskRowSlot = TaskRowSlot(shows = ::waitsForTrigger, content = { TriggerMark() })
+
+    // ---------- a new task (AfterCreate) ----------
+
+    /** The draft field the composer's line keeps the chosen trigger ids in. */
+    override val draftField: String get() = DRAFT
+
+    /** `linkTriggers` in hatrigger.js: the choice is saved once the server has the new task. */
+    override suspend fun created(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
+        val known = repo.triggers.state.first().triggers.map { it.id }.toSet()
+        val ids = ids(value).filter { it in known }
+        if (ids.isEmpty()) return
+        val failed = failure(context, repo.triggers.link(taskId, ids)) ?: return
+        Toast.makeText(context, failed, Toast.LENGTH_LONG).show()
+    }
+
+    const val DRAFT = "@hatrigger"
+
+    /** The ids in a draft field. */
+    internal fun ids(value: JsonElement?): List<String> = (value as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+
+    /** What to say when a choice was not saved; null when it was. The web app shows the server's own words. */
+    internal fun failure(context: Context, res: Online): String? = when (res) {
+        is Online.Ok -> null
+        Online.Offline -> context.getString(R.string.map_online_only)
+        is Online.Refused -> res.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.map_something_wrong)
+    }
+}

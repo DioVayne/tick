@@ -167,6 +167,9 @@ class ListPart(val id: String, val above: Boolean, val content: @Composable (vie
  * @property shows does the line belong to this task at all (`task` is null in the composer, `list` the list the task
  *   is in or will be in)? A line that says no is left out, with its card and its place on the rail. Without it the
  *   line is always there.
+ * @property section for a line from [TimelineOrder.NOTES] on: in the detail panel the line draws its whole block itself,
+ *   heading and cards (the web app's Attachments: a heading with several cards under it, and nothing at all when
+ *   there is nothing to show). Without it the panel puts the line in one card.
  * @property content draws the line; `taskId` is null in the composer for a task that does not exist yet.
  */
 class TimelineLine(
@@ -176,6 +179,7 @@ class TimelineLine(
     val label: (@Composable () -> String)? = null,
     val ownCard: Boolean = false,
     val shows: (@Composable (task: Task?, list: String) -> Boolean)? = null,
+    val section: Boolean = false,
     val content: @Composable (taskId: String?) -> Unit,
 )
 

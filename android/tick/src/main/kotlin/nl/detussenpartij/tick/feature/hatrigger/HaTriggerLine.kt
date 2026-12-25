@@ -1,0 +1,244 @@
+package nl.detussenpartij.tick.feature.hatrigger
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.conditions.CondRules
+import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.TimelineLine
+import nl.detussenpartij.tick.core.feature.TimelineOrder
+import nl.detussenpartij.tick.core.pickers.PickerFrame
+import nl.detussenpartij.tick.core.taskedit.EditIcons
+import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
+import nl.detussenpartij.tick.core.taskedit.RowAction
+import nl.detussenpartij.tick.core.taskedit.StepColors
+import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
+import nl.detussenpartij.tick.core.taskedit.TimelineRow
+import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
+import nl.detussenpartij.tick.core.triggers.Trigger
+import nl.detussenpartij.tick.core.triggers.TriggerLink
+import nl.detussenpartij.tick.core.triggers.TriggerRules
+import nl.detussenpartij.tick.core.triggers.TriggerState
+import java.time.Instant
+
+/**
+ * The line "Notify on a Home Assistant trigger" (`haStep` in public/hatrigger.js and the step of composer.js). It
+ * has no icon in the composer's row of icons, as in the web app: it appears in the timeline once you have triggers.
+ */
+internal val HaTriggerTimelineLine = TimelineLine(
+    id = CondRules.TRIGGER,
+    order = TimelineOrder.HOME_ASSISTANT,
+    content = { TriggerLine() },
+)
+
+@Composable
+private fun TriggerLine() {
+    val scope = LocalTimelineScope.current
+    val repo = LocalRepository.current
+    val context = LocalContext.current
+    val work = rememberCoroutineScope()
+    val task = scope.task
+    val state by repo.triggers.state.collectAsState(TriggerState.NONE)
+    // `refreshHa`: asked again whenever a task or the composer opens; what the phone had shows meanwhile.
+    LaunchedEffect(task?.id) { repo.triggers.refresh() }
+
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    val formats = rememberTimelineFormats()
+    // " or ": the spaces are put back here, a text of the app does not keep them at its ends.
+    val or = " " + stringResource(R.string.hatrigger_or).trim() + " "
+
+    if (task == null) {
+        // The composer: the choice waits in the draft until the task exists (HaTriggerFeature.created).
+        if (state.triggers.isEmpty()) return
+        val ids = HaTriggerFeature.ids(scope.fields[HaTriggerFeature.DRAFT])
+        val names = state.names(ids)
+        TimelineRow(
+            icon = EditIcons.Bolt,
+            tint = StepColors.homeAssistant,
+            lead = stringResource(if (names.isEmpty()) R.string.hatrigger_add else R.string.hatrigger_lead),
+            value = names.takeIf { it.isNotEmpty() }?.joinToString(or),
+            onClick = { choosing = true },
+            onClickLabel = stringResource(R.string.hatrigger_menu),
+            actions = if (names.isEmpty()) emptyList() else listOf(
+                RowAction(stringResource(R.string.detail_clear), stringResource(R.string.detail_clear) + ": " + stringResource(R.string.hatrigger_menu)) { scope.put(HaTriggerFeature.DRAFT, null) },
+            ),
+        )
+        if (choosing) {
+            TimelineOverlay {
+                TriggerChooser(
+                    triggers = state.triggers,
+                    chosen = ids,
+                    failed = null,
+                    time = formats.time,
+                    onToggle = { next -> scope.put(HaTriggerFeature.DRAFT, if (next.isEmpty()) null else JsonArray(next.map(::JsonPrimitive))) },
+                    onDismiss = { choosing = false },
+                )
+            }
+        }
+        return
+    }
+
+    // The detail panel: only your own top-level task; nothing to show without triggers.
+    if (!TriggerRules.offered(task)) return
+    val link = state.links[task.id]
+    val chosen = state.chosen(task.id)
+    if (chosen.isEmpty() && (scope.readOnly || state.triggers.isEmpty())) return
+
+    // Every choice goes to the server at once, as in the web app (not through the outbox).
+    fun save(ids: List<String>) {
+        work.launch { failed = HaTriggerFeature.failure(context, repo.triggers.link(task.id, ids)) }
+    }
+
+    val fired = link != null && chosen.isNotEmpty() && !TriggerRules.armed(link, task)
+    val ids = link?.ids.orEmpty()
+    TimelineRow(
+        icon = EditIcons.Bolt,
+        tint = StepColors.homeAssistant,
+        lead = stringResource(if (chosen.isEmpty()) R.string.hatrigger_add else R.string.hatrigger_lead),
+        value = chosen.takeIf { it.isNotEmpty() }?.joinToString(or) { it.name },
+        onClick = { choosing = true }.takeIf { !scope.readOnly },
+        onClickLabel = stringResource(R.string.hatrigger_menu),
+        actions = if (chosen.isEmpty() || scope.readOnly) emptyList() else listOf(
+            RowAction(stringResource(R.string.detail_clear), stringResource(R.string.detail_clear) + ": " + stringResource(R.string.hatrigger_menu)) { save(emptyList()) },
+        ),
+        body = when {
+            // "Notified Wed 25 Nov 18:42 · Sam comes home · Notify again": the same triggers saved again set it ready.
+            fired && !scope.readOnly -> ({ FiredLine(firedText(link, state, formats.time), stringResource(R.string.detail_rearm_location)) { save(ids) } })
+            failed != null && !choosing -> ({ Text(failed.orEmpty(), style = TickTheme.type.meta, color = TickTheme.colors.danger, modifier = Modifier.padding(start = 46.dp).semantics { liveRegion = LiveRegionMode.Polite }) })
+            else -> null
+        },
+        chain = CondRules.TRIGGER,
+    )
+    if (choosing) {
+        TimelineOverlay {
+            TriggerChooser(
+                triggers = state.triggers,
+                chosen = link?.ids.orEmpty(),
+                failed = failed,
+                time = formats.time,
+                onToggle = ::save,
+                onDismiss = { choosing = false },
+            )
+        }
+    }
+}
+
+/** `firedText`: "Notified Wed 25 Nov 18:42 · Sam comes home"; without a time "Already notified". */
+@Composable
+private fun firedText(link: TriggerLink?, state: TriggerState, time: (Instant) -> String): String {
+    val at = link?.fired ?: return stringResource(R.string.detail_already_notified)
+    val name = state.triggers.firstOrNull { it.id == link.by }?.name
+    return if (name != null) stringResource(R.string.hatrigger_notified_by, time(at), name) else stringResource(R.string.hatrigger_notified, time(at))
+}
+
+@Composable
+private fun FiredLine(text: String, button: String, onClick: () -> Unit) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    Column(Modifier.padding(start = 46.dp)) {
+        Text(text, style = type.meta, color = colors.muted)
+        Box(
+            Modifier.clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(end = 12.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(button, style = type.meta, color = colors.link, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/**
+ * The triggers to tick on and off (`pickTriggers`): yours with when each last went off, the shared ones with whose
+ * they are. Every tap gives the new choice to [onToggle]; "Done" only closes.
+ *
+ * @param failed why the last choice was not saved, shown in the chooser.
+ * @param time how a moment is written.
+ */
+@Composable
+internal fun TriggerChooser(triggers: List<Trigger>, chosen: List<String>, failed: String?, time: (Instant) -> String, onToggle: (List<String>) -> Unit, onDismiss: () -> Unit) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    val title = stringResource(R.string.hatrigger_menu)
+    PickerFrame(title = title, onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.hatrigger_menu_hint), style = type.meta, color = colors.muted)
+            for (trigger in triggers) {
+                val on = trigger.id in chosen
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(TickTheme.shapes.control)
+                        .background(if (on) colors.sel else colors.card)
+                        .toggleable(value = on, role = Role.Checkbox) { now -> onToggle(if (now) chosen + trigger.id else chosen - trigger.id) }
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(EditIcons.Bolt, contentDescription = null, tint = if (on) StepColors.homeAssistant else colors.muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(trigger.name, style = type.row, color = colors.text, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = when {
+                                trigger.owner != null -> stringResource(R.string.hatrigger_from, trigger.owner.orEmpty())
+                                trigger.last != null -> stringResource(R.string.hatrigger_last, trigger.last?.let(time).orEmpty())
+                                else -> stringResource(R.string.hatrigger_never)
+                            },
+                            style = type.small,
+                            color = colors.muted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (on) Icon(TickIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                }
+            }
+            if (failed != null) {
+                Text(failed, style = type.label, color = colors.danger, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            DialogButton(stringResource(R.string.hatrigger_done), onClick = onDismiss)
+        }
+    }
+}

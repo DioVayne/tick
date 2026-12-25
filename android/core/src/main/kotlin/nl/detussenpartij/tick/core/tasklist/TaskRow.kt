@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -68,6 +69,7 @@ import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
+import nl.detussenpartij.tick.core.taskedit.EditIcons
 
 /** The marks the enabled features draw on a task row, in the line under its title. */
 @Immutable
@@ -197,11 +199,13 @@ fun TaskRow(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (row.time != null) {
-                        val tint = if (row.timePast) colors.danger else colors.bell
+                        val tint = if (row.timePast) colors.danger else if (row.wait) colors.muted else colors.bell
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Mark(TickIcons.Bell, null, tint, 13.dp)
+                            // Still waiting for a place or a trigger after its time: "from 18:00", not late (condall).
+                            val time = if (row.wait && texts.waitFrom != 0) stringResource(texts.waitFrom, row.time) else row.time
                             Text(
-                                text = if (row.late) row.time + " · " + stringResource(texts.late) else row.time,
+                                text = if (row.late) time + " · " + stringResource(texts.late) else time,
                                 style = type.meta,
                                 color = tint,
                                 fontWeight = if (row.late) FontWeight.SemiBold else null,
@@ -213,7 +217,15 @@ fun TaskRow(
                     if (row.place != null) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Mark(TickIcons.Place, null, colors.muted, 13.dp)
-                            Text(row.place, style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+                            val name = if (row.placeMore > 0 && texts.placeMore != 0) stringResource(texts.placeMore, row.place, row.placeMore.toString()) else row.place
+                            val place = if (row.wait && texts.waitPlace != 0) stringResource(texts.waitPlace, name) else name
+                            Text(place, style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (row.wait) 220.dp else 160.dp))
+                        }
+                    } else if (row.wait && texts.waitTrigger != 0) {
+                        // Waiting without a place: then for its trigger (`wait && !t.location` in public/render.js).
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Mark(EditIcons.Bolt, null, colors.muted, 13.dp)
+                            Text(stringResource(texts.waitTrigger), style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (row.subTotal > 0) {
@@ -226,7 +238,12 @@ fun TaskRow(
                         )
                     }
                     if (row.list != null) ListPill(row.list, row.listColor, actions.onList)
-                    for (mark in marks) mark.content(row.task)
+                    if (marks.isNotEmpty()) {
+                        // A mark can read the row's task and whether the row already says it waits (LocalRowWaits).
+                        CompositionLocalProvider(LocalRowTask provides row.task, LocalRowWaits provides row.wait) {
+                            for (mark in marks) mark.content(row.task)
+                        }
+                    }
                 }
             }
         }

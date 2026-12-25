@@ -6,6 +6,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.core.feature.TimelineLine
 
 /**
  * Place alerts: a notification for a task when you arrive at or leave its place, also with the app closed. The work
@@ -31,6 +32,9 @@ object PlacesFeature : Feature {
         order = 40,
         content = { PlacesSettings() },
     )
+
+    /** "Remind me at a place" in the composer and the detail panel (PlaceLine.kt). */
+    override fun timelineLines(): List<TimelineLine> = listOf(PlaceTimelineLine)
 
     override fun start(ctx: FeatureContext) = LegacyLocation.startPlaces()
 

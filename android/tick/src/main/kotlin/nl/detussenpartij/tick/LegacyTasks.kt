@@ -2,6 +2,9 @@ package nl.detussenpartij.tick
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -326,6 +329,12 @@ class LegacyTasks(
         Log.w(TAG, "$method $path mislukt", e)
         Answer(Answer.OFFLINE, "")
     }
+
+    /**
+     * Follows the open tasks the phone has for as long as the returned job lives: [LegacyLocation] registers a place
+     * that was set on this phone without waiting for a sync.
+     */
+    internal fun follow(block: suspend (Flow<List<Task>>) -> Unit): Job = scope.launch { block(repo.openTasks) }
 
     companion object {
         private const val TAG = "Tick"

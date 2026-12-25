@@ -18,6 +18,10 @@ object AppTexts {
         star = R.string.today_star,
         openList = R.string.render_open_list,
         repeats = R.string.nat_repeats,
+        waitFrom = R.string.condall_wait_from,
+        waitPlace = R.string.condall_wait_place,
+        waitTrigger = R.string.condall_wait_trigger,
+        placeMore = R.string.places_and_more,
     )
 
     val list = ListTexts(
