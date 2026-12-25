@@ -4,6 +4,7 @@ import nl.detussenpartij.tick.core.feature.BuildFlags
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.feature.account.AccountFeature
+import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
 import nl.detussenpartij.tick.feature.lists.ListsFeature
 import nl.detussenpartij.tick.feature.detail.DetailFeature
 import nl.detussenpartij.tick.feature.settings.SettingsFeature
@@ -56,6 +57,8 @@ object FeatureList {
         PhoneCalFeature,
         VoiceFeature,
         UpdatesFeature,
+        // Photos and files with a task (milestone 5C)
+        AttachmentsFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

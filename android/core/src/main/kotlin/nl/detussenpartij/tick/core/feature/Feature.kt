@@ -136,6 +136,9 @@ typealias TaskRowSlot = @Composable (taskId: String) -> Unit
  * @property label what the icon is called for a screen reader ("Remind me at a place").
  * @property ownCard in the detail panel in a card of its own under the card with the built-in lines (the web app does
  *   that for "Together with" and the copies of a task); the composer has one timeline.
+ * @property section for a line from [TimelineOrder.NOTES] on: in the detail panel the line draws its whole block itself,
+ *   heading and cards (the web app's Attachments: a heading with several cards under it, and nothing at all when
+ *   there is nothing to show). Without it the panel puts the line in one card.
  * @property content draws the line; `taskId` is null in the composer for a task that does not exist yet.
  */
 class TimelineLine(
@@ -144,6 +147,7 @@ class TimelineLine(
     val icon: ImageVector? = null,
     val label: (@Composable () -> String)? = null,
     val ownCard: Boolean = false,
+    val section: Boolean = false,
     val content: @Composable (taskId: String?) -> Unit,
 )
 

@@ -1,0 +1,247 @@
+package nl.detussenpartij.tick.core.attachments
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.AccountStore
+import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.net.Api
+import nl.detussenpartij.tick.core.net.ApiResult
+import nl.detussenpartij.tick.core.net.Auth
+import nl.detussenpartij.tick.core.net.ServerError
+import nl.detussenpartij.tick.core.net.TickJson
+import nl.detussenpartij.tick.core.net.number
+import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.store.LocalStore
+import nl.detussenpartij.tick.core.store.Meta
+import nl.detussenpartij.tick.core.store.OpType
+import nl.detussenpartij.tick.core.sync.Parts
+import nl.detussenpartij.tick.core.sync.SyncEngine
+import java.io.File
+import java.net.URLEncoder
+import java.time.Instant
+
+/**
+ * A photo or file on a task, as the server lists it in `attachments` of a task (`Attachment` in src/attachments.ts).
+ *
+ * @property mime what the uploader said it is; the server shows only [VIEWABLE] types as a picture.
+ * @property width with [height]: the size of a picture in pixels as the uploader measured it, or null.
+ * @property userId who uploaded it.
+ */
+data class Attachment(
+    val id: String,
+    val name: String,
+    val mime: String,
+    val size: Long,
+    val width: Int? = null,
+    val height: Int? = null,
+    val createdAt: Instant? = null,
+    val userId: String? = null,
+) {
+    /** Shown as a picture (`isImage` in public/attachments.js); anything else is a file to open or download. */
+    val isImage: Boolean get() = mime in VIEWABLE
+
+    companion object {
+        /** The types the server sends as a picture (`VIEWABLE`; `INLINE` in src/attachments.ts); the rest is a download. */
+        val VIEWABLE: Set<String> = setOf("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif")
+
+        fun fromJson(o: JsonObject): Attachment? {
+            val id = o.text("id") ?: return null
+            return Attachment(
+                id = id,
+                name = o.text("name") ?: "file",
+                mime = o.text("mime") ?: "application/octet-stream",
+                size = o.number("size")?.toLong() ?: 0L,
+                width = o.number("width")?.toInt()?.takeIf { it > 0 },
+                height = o.number("height")?.toInt()?.takeIf { it > 0 },
+                createdAt = IsoTime.parse(o.text("created_at")),
+                userId = o.text("user_id"),
+            )
+        }
+
+        /** The attachments of [task] in the server's order (the order they were added in); empty when it has none. */
+        fun of(task: Task): List<Attachment> {
+            if (!has(task)) return emptyList()
+            return (task.json["attachments"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::fromJson) }.orEmpty()
+        }
+
+        /**
+         * How many attachments [task] has, for the mark on its row. A task without any (nearly all of them) costs one
+         * look at its text and no parsing.
+         */
+        fun count(task: Task): Int = if (has(task)) (task.json["attachments"] as? JsonArray)?.count { it is JsonObject } ?: 0 else 0
+
+        // The server writes `"attachments":[]` for a task without any; with one the array starts with an object.
+        private fun has(task: Task): Boolean = "\"attachments\":[{" in task.raw
+    }
+}
+
+/** How something with an attachment ended. Nothing here is queued: attachments only work with a connection. */
+sealed interface AttachResult {
+    /** Done; [attachment] is what the server made of an upload. */
+    data class Ok(val attachment: Attachment? = null) : AttachResult
+
+    /** No connection, or the task is not on the server yet: nothing happened. */
+    data object Offline : AttachResult
+
+    /** The server said no, or failed: [error] has its i18n key (`err.file_too_big`, …), its numbers and its own text. */
+    data class Refused(val status: Int, val error: ServerError) : AttachResult
+}
+
+/**
+ * The attachments of the feature `attachments`, the part that talks to the server (public/attachments.js: `send`,
+ * `removeAttachment`, and the picture and download links). Get it with `TickRepository.attachments`.
+ *
+ * Adding and deleting need a connection and are never queued, as in the web app. What the server answers is put on
+ * the phone's copy of the task at once, **without a change in the outbox**: `attachments` is a field the server
+ * keeps, a `PATCH` of it would mean nothing. The web app fetches everything again instead (`load()`); here [refresh]
+ * does that afterwards, so the phone ends with what the server has.
+ */
+class Attachments internal constructor(
+    private val store: LocalStore,
+    private val accounts: AccountStore,
+    private val engine: SyncEngine,
+    private val io: CoroutineDispatcher,
+) {
+    /** The largest file this Tick takes, in bytes (`maxUploadMb` in `/config.js`, 10 MB when it does not say). */
+    val maxUpload: Flow<Long> = store.meta(Meta.WEB_CONFIG).map { maxUploadOf(it) }.distinctUntilChanged()
+
+    /** The same, in whole megabytes: the number in the web app's "too big" text. */
+    suspend fun maxUploadMb(): Int = maxMbOf(store.read { it.meta(Meta.WEB_CONFIG) })
+
+    /**
+     * Whose data the phone holds, as a short name for a folder (letters and digits): what the app keeps of
+     * attachments is kept under it, so another account never sees it. Null when nobody is logged in.
+     */
+    suspend fun owner(): String? = withContext(io) { accounts.load()?.let { ownerKey(it) } }
+
+    /**
+     * Is the task on the server, so that it can take an attachment? A task made on this phone a moment ago (or
+     * without a connection) still waits in the outbox: one round is tried to send it.
+     */
+    suspend fun ready(taskId: String): Boolean {
+        if (!waits(taskId)) return true
+        engine.sync(Parts.TASKS, byUser = true)
+        return !waits(taskId)
+    }
+
+    private suspend fun waits(taskId: String): Boolean = store.read { tx -> tx.ops().any { it.type == OpType.CREATE && it.taskId == taskId } }
+
+    /**
+     * Sends [file] as a new attachment of the task (`POST /api/tasks/:id/attachments`: the body is the file itself,
+     * `?name=` its name, `Content-Type` its type, `?w=&h=` the size of a picture). [onProgress] hears 0 to 1 while it
+     * goes. The task on the phone has the new attachment when this returns [AttachResult.Ok].
+     */
+    suspend fun upload(
+        taskId: String,
+        file: File,
+        name: String,
+        mime: String,
+        width: Int? = null,
+        height: Int? = null,
+        onProgress: (Float) -> Unit = {},
+    ): AttachResult = withContext(io) {
+        val account = accounts.load() ?: return@withContext AttachResult.Offline
+        val query = buildString {
+            append("?name=").append(enc(name))
+            if (width != null && width > 0) append("&w=").append(width)
+            if (height != null && height > 0) append("&h=").append(height)
+        }
+        val res = engine.api.uploadFile(
+            account.base, "/api/tasks/" + enc(taskId) + "/attachments" + query, mime.ifBlank { "application/octet-stream" }, file, Auth.Key(account.token),
+        ) { sent, total -> onProgress(if (total > 0) (sent.toFloat() / total).coerceIn(0f, 1f) else 1f) }
+        when (val result = result(res)) {
+            is AttachResult.Ok -> {
+                val made = (res as? ApiResult.Ok)?.obj
+                val attachment = made?.let(Attachment::fromJson)
+                // Only for the account that asked: a login that changed meanwhile has its own tasks.
+                if (made != null && attachment != null && accounts.load() == account) {
+                    edit(taskId) { list -> list.filter { it.text("id") != attachment.id } + made }
+                }
+                AttachResult.Ok(attachment)
+            }
+            else -> result
+        }
+    }
+
+    /**
+     * Deletes an attachment for good (`DELETE /api/attachments/:id`; there is no trash for attachments). One that is
+     * already gone on the server (404) counts as deleted, as in the web app.
+     */
+    suspend fun delete(taskId: String, attachmentId: String): AttachResult = withContext(io) {
+        val account = accounts.load() ?: return@withContext AttachResult.Offline
+        val res = engine.api.call(account.base, "DELETE", "/api/attachments/" + enc(attachmentId), auth = Auth.Key(account.token))
+        val gone = res is ApiResult.Ok || (res is ApiResult.Refused && res.status == 404)
+        if (!gone) return@withContext result(res)
+        if (accounts.load() == account) edit(taskId) { list -> list.filter { it.text("id") != attachmentId } }
+        AttachResult.Ok()
+    }
+
+    /**
+     * Fetches the file of an attachment into [into] (`GET /api/attachments/:id`; the key of the app is its access).
+     * [into] exists and is complete after [AttachResult.Ok], and does not exist after anything else.
+     */
+    suspend fun download(attachmentId: String, into: File): AttachResult = withContext(io) {
+        val account = accounts.load() ?: return@withContext AttachResult.Offline
+        result(engine.api.download(account.base, "/api/attachments/" + enc(attachmentId), into, Auth.Key(account.token)))
+    }
+
+    /** Fetches the tasks again, as `load()` after an upload or a delete in the web app: the server has the last word. */
+    suspend fun refresh() {
+        engine.sync(Parts.TASKS + Parts(done = true), byUser = true)
+    }
+
+    // The task's own `attachments` on the phone, changed in place. No outbox entry: see the class comment.
+    private suspend fun edit(taskId: String, change: (List<JsonObject>) -> List<JsonObject>) {
+        store.write { tx ->
+            val task = tx.task(taskId) ?: return@write
+            val now = (task.json["attachments"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+            tx.putTask(task.edit { put("attachments", JsonArray(change(now))) })
+        }
+    }
+
+    private fun result(res: ApiResult): AttachResult = when (res) {
+        is ApiResult.Ok -> AttachResult.Ok()
+        ApiResult.Offline -> AttachResult.Offline
+        is ApiResult.Refused -> AttachResult.Refused(res.status, res.error)
+        is ApiResult.Failed -> AttachResult.Refused(res.status, res.error)
+        is ApiResult.Unauthorized -> AttachResult.Refused(401, res.error.takeIf { it.key != null } ?: ServerError("err.unauthorized"))
+    }
+
+    companion object {
+        /** The server's own default when `MAX_UPLOAD_MB` is not set (`maxUpload` in src/attachments.ts). */
+        const val DEFAULT_MAX_MB = 10
+
+        /** `maxUploadMb` in the stored `/config.js`, as the web app reads it: `CONFIG.maxUploadMb || 10`. */
+        fun maxMbOf(webConfig: String?): Int {
+            val o = try {
+                webConfig?.let { TickJson.parseToJsonElement(it) as? JsonObject }
+            } catch (_: Exception) {
+                null
+            }
+            return o?.number("maxUploadMb")?.toInt()?.takeIf { it > 0 } ?: DEFAULT_MAX_MB
+        }
+
+        fun maxUploadOf(webConfig: String?): Long = maxMbOf(webConfig) * 1024L * 1024L
+
+        /** A folder name for [account]: the same for the same Tick and person, and nothing in it that a path minds. */
+        fun ownerKey(account: Account): String {
+            val text = SyncEngine.owner(account)
+            // FNV-1a over the text, 64 bits: a name, not a secret.
+            var h = -0x340d631b7bdddcdbL
+            for (b in text.toByteArray(Charsets.UTF_8)) {
+                h = h xor (b.toLong() and 0xff)
+                h *= 0x100000001b3L
+            }
+            return java.lang.Long.toHexString(h).padStart(16, '0')
+        }
+
+        private fun enc(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+    }
+}

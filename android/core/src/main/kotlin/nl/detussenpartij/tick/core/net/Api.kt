@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
 import java.io.IOException
 
 /**
@@ -135,6 +136,71 @@ class Api(private val transport: HttpTransport) {
         return send(HttpRequest("POST", base + path, all, null, connectTimeoutMs, readTimeoutMs, data))
     }
 
+    /**
+     * `POST` [path] with the [file] as the body, sent as it is read (an attachment): [onSent] hears how far it is, on
+     * the calling thread. The answer is read as that of [call]; a 401 comes without the server's reason.
+     */
+    fun uploadFile(
+        base: String,
+        path: String,
+        contentType: String,
+        file: File,
+        auth: Auth = Auth.None,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = TRANSFER_TIMEOUT_MS,
+        onSent: ((sent: Long, total: Long) -> Unit)? = null,
+    ): ApiResult {
+        if (base.isEmpty()) return ApiResult.Offline
+        val all = LinkedHashMap<String, String>()
+        all["Accept"] = "application/json"
+        all["Content-Type"] = contentType
+        authorize(all, auth)
+        return send(HttpRequest("POST", base + path, all, null, connectTimeoutMs, readTimeoutMs, file = file, onSent = onSent))
+    }
+
+    /**
+     * `GET` [path] and saves the body of the answer as [into] (a file of the server, not JSON): [ApiResult.Ok] with
+     * an empty body when the file is there, complete. Any other outcome leaves no file behind.
+     */
+    fun download(
+        base: String,
+        path: String,
+        into: File,
+        auth: Auth = Auth.None,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = TRANSFER_TIMEOUT_MS,
+    ): ApiResult {
+        if (base.isEmpty()) return ApiResult.Offline
+        val all = LinkedHashMap<String, String>()
+        authorize(all, auth)
+        // First under another name: a download that stops half-way never looks like the file.
+        val part = File(into.parentFile, into.name + ".part")
+        val res = try {
+            part.parentFile?.mkdirs()
+            val answer = transport.send(HttpRequest("GET", base + path, all, null, connectTimeoutMs, readTimeoutMs, into = part))
+            if (answer.status in 200..299 && answer.bytes != null) part.writeBytes(answer.bytes)
+            answer
+        } catch (_: IOException) {
+            part.delete()
+            return ApiResult.Offline
+        } catch (_: RuntimeException) {
+            part.delete()
+            return ApiResult.Offline
+        }
+        val result = result(res)
+        if (result is ApiResult.Ok && part.isFile && part.renameTo(into)) return result
+        part.delete()
+        return if (result is ApiResult.Ok) ApiResult.Failed(res.status, ServerError.NONE) else result
+    }
+
+    private fun authorize(headers: MutableMap<String, String>, auth: Auth) {
+        when (auth) {
+            is Auth.Key -> headers["Authorization"] = "Bearer ${auth.token}"
+            is Auth.Session -> headers["Cookie"] = auth.cookie
+            Auth.None -> Unit
+        }
+    }
+
     private fun send(request: HttpRequest): ApiResult {
         val res = try {
             transport.send(request)
@@ -144,6 +210,10 @@ class Api(private val transport: HttpTransport) {
             // The platform's HTTP stack sometimes fails with something else than an IOException; it is still "no answer".
             return ApiResult.Offline
         }
+        return result(res)
+    }
+
+    private fun result(res: HttpResponse): ApiResult {
         return when {
             res.status in 200..299 -> ApiResult.Ok(res.status, res.body, res.headers)
             res.status == 401 -> ApiResult.Unauthorized(ServerError.parse(res.body))
@@ -155,6 +225,9 @@ class Api(private val transport: HttpTransport) {
     companion object {
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 15_000
+
+        /** How long the server may stay silent while a file goes up or comes down. */
+        const val TRANSFER_TIMEOUT_MS = 60_000
     }
 }
 

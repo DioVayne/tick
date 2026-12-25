@@ -873,4 +873,50 @@
     <string name="nat_phone_missing_many">The phone does not allow %1$s things yet that features need.</string>
     <string name="nat_phone_open">Show</string>
     <string name="add_later_offline">Task added. Sharing, Home Assistant triggers and attachments need a connection: add them from the task once you are online.</string>
+    <string name="att_title">Attachments</string>
+    <string name="att_add">Add photo or file</string>
+    <!-- {n} -->
+    <string name="att_count">%1$s attachment(s)</string>
+    <!-- {name} -->
+    <string name="att_uploading">Uploading %1$s…</string>
+    <!-- {name}, {reason} -->
+    <string name="att_failed">%1$s was not added: %2$s</string>
+    <string name="att_offline">Attachments only work while online.</string>
+    <string name="att_delete_title">Delete attachment</string>
+    <!-- {name} -->
+    <string name="att_delete_named">Delete %1$s</string>
+    <!-- {name} -->
+    <string name="att_delete_confirm">Delete \"%1$s\"? This cannot be undone.</string>
+    <string name="att_download">Download</string>
+    <string name="att_prev">Previous photo</string>
+    <string name="att_next">Next photo</string>
+    <string name="att_close">Close</string>
+    <!-- {n} -->
+    <string name="att_bytes">%1$s B</string>
+    <!-- {n} -->
+    <string name="att_kb">%1$s kB</string>
+    <!-- {n} -->
+    <string name="att_mb">%1$s MB</string>
+    <string name="add_attach">Photo or file</string>
+    <!-- {max} -->
+    <string name="err_file_too_big">This file is too big (at most %1$s MB).</string>
+    <!-- {max} -->
+    <string name="err_storage_full">Your storage is full (at most %1$s MB of attachments). Delete some attachments to make room.</string>
+    <!-- {max} -->
+    <string name="err_too_many_files">A task can have at most %1$s attachments.</string>
+    <string name="err_length_required">The size of the file is missing.</string>
+    <string name="nat_att_camera">Take a photo</string>
+    <string name="nat_att_photos">Choose photos</string>
+    <string name="nat_att_files">Choose files</string>
+    <!-- {name} -->
+    <string name="nat_att_open_named">Open %1$s</string>
+    <!-- {name} -->
+    <string name="nat_att_loading">Loading %1$s…</string>
+    <!-- {name}, {reason} -->
+    <string name="nat_att_fetch_failed">%1$s could not be opened: %2$s</string>
+    <!-- {name} -->
+    <string name="nat_att_saved">%1$s was saved.</string>
+    <string name="nat_att_unreadable">This file could not be read.</string>
+    <string name="nat_att_no_app">This phone has no app for this.</string>
+    <string name="nat_att_no_camera">This phone has no camera app.</string>
 </resources>

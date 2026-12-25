@@ -1,0 +1,244 @@
+package nl.detussenpartij.tick.feature.attachments
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.media.ExifInterface
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.InputStream
+
+/**
+ * How a picture lies in its file (the EXIF orientation, 1 to 8): a phone writes a photo as the sensor saw it and
+ * notes how to turn it. The web app lets the browser turn it (`imageOrientation: 'from-image'`); here the pixels are
+ * turned when the photo is saved again, and the note is gone with the rest of the EXIF data.
+ */
+internal class Turn(val orientation: Int) {
+    /** Width and height change places. */
+    val swaps: Boolean get() = orientation in 5..8
+
+    /** Adds to [m] what puts a picture of [w] × [h] pixels upright. */
+    fun apply(m: Matrix, w: Float, h: Float) {
+        when (orientation) {
+            2 -> { m.postScale(-1f, 1f); m.postTranslate(w, 0f) }
+            3 -> { m.postRotate(180f); m.postTranslate(w, h) }
+            4 -> { m.postScale(1f, -1f); m.postTranslate(0f, h) }
+            5 -> { m.postRotate(90f); m.postScale(-1f, 1f) }
+            6 -> { m.postRotate(90f); m.postTranslate(h, 0f) }
+            7 -> { m.postRotate(270f); m.postScale(-1f, 1f); m.postTranslate(h, w) }
+            8 -> { m.postRotate(270f); m.postTranslate(0f, w) }
+        }
+    }
+
+    companion object {
+        val NONE = Turn(1)
+
+        /** The orientation noted in [stream], or [NONE] when there is none or it cannot be read. */
+        fun of(stream: InputStream): Turn = try {
+            // Buffered: the platform then reads it as a plain stream, whatever kind of file is behind it.
+            Turn(ExifInterface(stream.buffered()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL).takeIf { it in 1..8 } ?: 1)
+        } catch (_: Exception) {
+            NONE
+        }
+
+        /** [bitmap] upright; the same bitmap when it already is. */
+        fun upright(bitmap: Bitmap, turn: Turn): Bitmap {
+            if (turn.orientation == 1) return bitmap
+            val m = Matrix().also { turn.apply(it, bitmap.width.toFloat(), bitmap.height.toFloat()) }
+            return try {
+                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true).also { if (it !== bitmap) bitmap.recycle() }
+            } catch (_: OutOfMemoryError) {
+                bitmap
+            }
+        }
+    }
+}
+
+/**
+ * Reads what was picked through the system (`content://` addresses of the photo picker, the file picker and the
+ * app's own camera folder) and makes it ready to send, as `prepare` in public/attachments.js: see [Prepare]. Needs no
+ * permission: the system gave the app each address. All work is done on [AttachWork.io], never on the main thread.
+ */
+internal class UriReader(context: Context) : PickReader {
+    private val app = context.applicationContext
+    private val root: File get() = AttachPaths.root(app.cacheDir)
+
+    private class Meta(val name: String, val size: Long?, val mime: String)
+
+    private fun open(uri: Uri): InputStream = app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("no stream")
+
+    private fun meta(pick: Pick): Meta {
+        val uri = Uri.parse(pick.uri)
+        var name = pick.name
+        var size: Long? = null
+        try {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val s = c.getColumnIndex(OpenableColumns.SIZE)
+                    if (name == null && n >= 0 && !c.isNull(n)) name = c.getString(n)
+                    if (s >= 0 && !c.isNull(s)) size = c.getLong(s).takeIf { it >= 0 }
+                }
+            }
+        } catch (_: Exception) {
+            // a provider without these columns: the address itself has to do
+        }
+        val shown = name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "file"
+        val mime = (try { app.contentResolver.getType(uri) } catch (_: Exception) { null })
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(shown.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
+        return Meta(shown, size, mime.lowercase())
+    }
+
+    override suspend fun name(pick: Pick): String = pick.name ?: withContext(AttachWork.io) { meta(pick).name }
+
+    override suspend fun readable(pick: Pick): Boolean = withContext(AttachWork.io) {
+        try {
+            open(Uri.parse(pick.uri)).use { true }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    override suspend fun read(pick: Pick, key: String, maxBytes: Long): Read = withContext(AttachWork.io) {
+        try {
+            readNow(pick, key, maxBytes)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Read.Unreadable
+        } catch (_: OutOfMemoryError) {
+            Read.Unreadable
+        }
+    }
+
+    private fun readNow(pick: Pick, key: String, maxBytes: Long): Read {
+        val uri = Uri.parse(pick.uri)
+        val meta = meta(pick)
+        if (!Prepare.measured(meta.mime)) return asItIs(uri, meta, key, maxBytes, null, null)
+        // Only the header is read here: how large the picture is.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
+        // Not a picture this phone can read: as it is (the web app does the same with a HEIC outside Safari).
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return asItIs(uri, meta, key, maxBytes, null, null)
+        val turn = open(uri).use { Turn.of(it) }
+        val width = if (turn.swaps) bounds.outHeight else bounds.outWidth
+        val height = if (turn.swaps) bounds.outWidth else bounds.outHeight
+        val size = meta.size ?: count(uri, Prepare.KEEP_BELOW + 1)
+        val plan = Prepare.plan(meta.mime, size, width, height)
+        if (!plan.recode) return asItIs(uri, meta, key, maxBytes, width, height)
+        val saved = recode(uri, bounds, turn, plan, key)
+        if (saved == null) {
+            // A JPEG that cannot be saved again would go with its EXIF data (where it was taken): rather not at all.
+            return if (meta.mime == "image/jpeg") Read.Unreadable else asItIs(uri, meta, key, maxBytes, width, height)
+        }
+        if (Prepare.keepOriginal(meta.mime, plan.scale, saved.length(), size)) {
+            saved.delete()
+            return asItIs(uri, meta, key, maxBytes, width, height)
+        }
+        if (saved.length() > maxBytes) {
+            saved.delete()
+            return Read.TooBig
+        }
+        return Read.Ready(Outgoing(saved, Prepare.jpgName(meta.name), "image/jpeg", plan.width, plan.height, temp = true))
+    }
+
+    /** The picture read coarsely, drawn upright and at its new size on white, saved as a JPEG; null when that fails. */
+    private fun recode(uri: Uri, bounds: BitmapFactory.Options, turn: Turn, plan: Prepare.Plan, key: String): File? {
+        // The size the stored pixels must get: the plan is for the picture upright.
+        val wantW = if (turn.swaps) plan.height else plan.width
+        val wantH = if (turn.swaps) plan.width else plan.height
+        val options = BitmapFactory.Options().apply { inSampleSize = Prepare.sample(bounds.outWidth, bounds.outHeight, wantW, wantH) }
+        val raw = open(uri).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+        val out = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(out)
+            // A JPEG has no transparency: a see-through PNG gets a white ground, as in the web app.
+            canvas.drawColor(Color.WHITE)
+            val m = Matrix()
+            m.setScale(wantW / raw.width.toFloat(), wantH / raw.height.toFloat())
+            turn.apply(m, wantW.toFloat(), wantH.toFloat())
+            canvas.drawBitmap(raw, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+            val file = AttachPaths.outgoing(root, key, ".jpg")
+            file.parentFile?.mkdirs()
+            val ok = file.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, Prepare.QUALITY, it) }
+            if (!ok) file.delete()
+            return file.takeIf { ok && it.length() > 0 }
+        } finally {
+            raw.recycle()
+            out.recycle()
+        }
+    }
+
+    /**
+     * The file as it is, copied into the app's folder so its size is certain. Too big is found before anything is
+     * read (the size the system gives), or else while copying: the copy stops one byte past the limit.
+     */
+    private fun asItIs(uri: Uri, meta: Meta, key: String, maxBytes: Long, width: Int?, height: Int?): Read {
+        if (meta.size != null && meta.size > maxBytes) return Read.TooBig
+        val file = AttachPaths.outgoing(root, key)
+        file.parentFile?.mkdirs()
+        var copied = 0L
+        open(uri).use { input ->
+            file.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (copied <= maxBytes) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    copied += n
+                }
+            }
+        }
+        if (copied > maxBytes) {
+            file.delete()
+            return Read.TooBig
+        }
+        return Read.Ready(Outgoing(file, meta.name, meta.mime, width, height, temp = true))
+    }
+
+    /** The number of bytes behind [uri], counted while reading; stops at [cap] (more than that is all one needs to know). */
+    private fun count(uri: Uri, cap: Long): Long = open(uri).use { input ->
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (total < cap) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+        }
+        total
+    }
+
+    override fun done(pick: Pick, out: Outgoing?) {
+        if (out != null && out.temp) out.file.delete()
+        if (pick.camera) cameraFile(pick)?.delete()
+    }
+
+    /** The file behind a camera pick: only ever one in the app's own camera folder. */
+    private fun cameraFile(pick: Pick): File? {
+        val key = Uri.parse(pick.uri).lastPathSegment?.substringAfterLast('/')?.removeSuffix(".jpg") ?: return null
+        return try {
+            AttachPaths.camera(root, key).takeIf { it.isFile }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    companion object {
+        /** Removes what an upload or the camera left behind long ago (the app was stopped half-way). */
+        fun sweep(cacheDir: File, now: Long, olderThanMs: Long = 24 * 60 * 60_000L) {
+            val root = AttachPaths.root(cacheDir)
+            for (dir in listOf(File(root, "out"), File(root, "camera"))) {
+                dir.listFiles()?.forEach { if (it.isFile && now - it.lastModified() > olderThanMs) it.delete() }
+            }
+        }
+    }
+}

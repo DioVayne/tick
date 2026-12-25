@@ -30,6 +30,7 @@ import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.TickAddress
+import nl.detussenpartij.tick.core.attachments.Attachments
 import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.IsoTime
@@ -601,6 +602,11 @@ class TickRepository(
 
     /** What Tidy up needs besides the tasks: its settings and its own changes ("looked at", which lists it skips). */
     val review = ReviewData(store, clock, ::change, ::online, renew = { engine.sync(Parts(lists = true, config = true), byUser = true) })
+
+    // ---------- attachments (feature `attachments`) ----------
+
+    /** Photos and files on a task: adding, deleting and fetching them, with a connection only. */
+    val attachments = Attachments(store, accounts, engine, io)
 
     // ---------- notifications ----------
 
