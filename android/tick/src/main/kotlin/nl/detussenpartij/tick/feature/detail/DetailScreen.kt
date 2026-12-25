@@ -56,7 +56,10 @@ import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.TaskArg
 import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.taskedit.ChainWord
+import nl.detussenpartij.tick.core.taskedit.ChainsTimeline
 import nl.detussenpartij.tick.core.taskedit.ListChooser
+import nl.detussenpartij.tick.core.taskedit.LocalChainWord
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.RemindSheet
@@ -176,17 +179,17 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
         if (job != null) changed = true
     }
 
-    val lines: List<TimelineLine> = if (features == null) emptyList() else {
-        val enabled by features.enabledFlow.collectAsState()
-        remember(enabled) { enabled.flatMap { it.timelineLines() }.sortedBy { it.order } }
-    }
+    val enabled = features?.enabledFlow?.collectAsState()?.value.orEmpty()
+    val lines: List<TimelineLine> = remember(enabled) { enabled.flatMap { it.timelineLines() }.sortedBy { it.order } }
     val now = Instant.ofEpochMilli(clock())
-    val steps = Timelines.detail(task, now, words, formats, closed = readOnly)
     val scope = remember(task, readOnly) { TimelineScope(task = task, readOnly = readOnly, put = { field, value -> saved(edits.field(task, field, value)) }) }
     // Where the lines of features draw their choosers: over the panel, like the pickers below.
     val overlays = rememberTimelineOverlayHost()
 
     CompositionLocalProvider(LocalTimelineOverlay provides overlays) {
+    // "Combining conditions": the feature that knows the choice ties the conditions of the task together.
+    val chain = remember(enabled) { enabled.firstNotNullOfOrNull { it as? ChainsTimeline } }?.chain(task, readOnly)
+    val steps = Timelines.detail(task, now, words, formats, closed = readOnly).let { chain?.steps(it) ?: it }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             DetailTop(model.parent?.title ?: task.parentId?.let { stringResource(R.string.detail_parent_task) }, onBack = close, onParent = {
@@ -211,7 +214,11 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     onPin = { saved(edits.pin(task)) },
                 )
                 CompositionLocalProvider(LocalTimelineScope provides scope) {
-                    val entries = Timelines.merge(steps, lines.filter { !it.ownCard && it.order < TimelineOrder.NOTES })
+                    val merged = Timelines.merge(steps, lines.filter { !it.ownCard && it.order < TimelineOrder.NOTES })
+                    val chained = chain?.arrange(merged)
+                    val entries = chained?.first ?: merged
+                    val word = if (chain != null && chained != null) ChainWord(chain.word, chain.says, chain.all, chained.second, chain.onClick) else null
+                    CompositionLocalProvider(LocalChainWord provides word) {
                     DetailCard {
                         TimelineColumn(TimelineLook.Card, entries.size) { i ->
                             when (val entry = entries[i]) {
@@ -236,6 +243,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                                 )
                             }
                         }
+                    }
                     }
                     // Lines with a card of their own ("Together with"), then the notes and the subtasks, then what
                     // belongs behind them (attachments).

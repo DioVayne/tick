@@ -873,4 +873,145 @@
     <string name="nat_phone_missing_many">The phone does not allow %1$s things yet that features need.</string>
     <string name="nat_phone_open">Show</string>
     <string name="add_later_offline">Task added. Sharing, Home Assistant triggers and attachments need a connection: add them from the task once you are online.</string>
+    <!-- {km} -->
+    <string name="places_km">%1$s km</string>
+    <string name="places_decimal">.</string>
+    <!-- {name}, {n} -->
+    <string name="places_and_more">%1$s +%2$s</string>
+    <!-- {n} -->
+    <string name="places_count">%1$s places</string>
+    <string name="detail_remove_location">Remove location</string>
+    <string name="detail_already_notified">Already notified</string>
+    <string name="detail_rearm_location">Notify again</string>
+    <string name="detail_rearmed">Will notify again</string>
+    <string name="map_favorite_exists">A favorite with this name already exists</string>
+    <string name="map_online_only">This only works online</string>
+    <string name="map_something_wrong">Something went wrong</string>
+    <string name="map_search_placeholder">Place or address…</string>
+    <string name="map_search_label">Search place or address</string>
+    <string name="map_my_location">My location</string>
+    <string name="map_favorites">Favorites</string>
+    <string name="map_radius">Radius</string>
+    <string name="map_choose_place">Choose a place</string>
+    <string name="map_when">When to notify</string>
+    <string name="map_when_enter_note">You get a notification as soon as you enter the circle.</string>
+    <string name="map_when_exit_note">You get a notification as soon as you leave the circle.</string>
+    <string name="map_radius_exit_hint">The smaller the circle, the sooner you hear you left. 200 m is the minimum: indoors your phone does not always know exactly where you are, and a smaller circle can notify you while you are still at home.</string>
+    <string name="map_radius_enter_hint">By car? You can drive straight through a small circle without a notification.</string>
+    <string name="map_no_favorites">No favorites yet. Save a place with ☆.</string>
+    <string name="map_use_place">Use this place</string>
+    <string name="map_save">Save</string>
+    <string name="map_delete">Delete</string>
+    <string name="map_cancel">Cancel</string>
+    <string name="map_name_needed">Give the place a name first.</string>
+    <string name="map_delete_note">Tasks that already use this place keep it.</string>
+    <string name="map_save_favorite">☆ Save as favorite</string>
+    <string name="map_search_offline">Search is not possible right now: you are offline</string>
+    <!-- {name} -->
+    <string name="map_edit_favorite_label">Rename or delete %1$s</string>
+    <!-- {name} -->
+    <string name="map_confirm_delete">Delete favorite \"%1$s\"?</string>
+    <string name="map_favorite_name">Name of the favorite</string>
+    <string name="map_also_at">Also at</string>
+    <string name="map_add_place">+ Another place</string>
+    <string name="map_use_places">Use these places</string>
+    <!-- {max} -->
+    <string name="map_max_places">A task can have at most %1$s places</string>
+    <!-- {name} -->
+    <string name="map_remove_place_label">Remove %1$s</string>
+    <string name="map_multi_note_enter">One notification, at the first of these places you arrive at.</string>
+    <string name="map_multi_note_exit">One notification, at the first of these places you leave.</string>
+    <!-- {n}, {max} -->
+    <string name="map_limit_note">Your open tasks now have %1$s places. A phone watches at most %2$s at once; tasks higher in the list go first.</string>
+    <!-- {when} -->
+    <string name="condall_wait_from">from %1$s</string>
+    <!-- {place} -->
+    <string name="condall_wait_place">waiting for %1$s</string>
+    <string name="hatrigger_lead">Notify when</string>
+    <string name="hatrigger_add">Notify on a Home Assistant trigger</string>
+    <string name="hatrigger_or">" or "</string>
+    <string name="hatrigger_menu">Home Assistant triggers</string>
+    <string name="hatrigger_menu_hint">The first one that goes off sends one notification.</string>
+    <string name="hatrigger_done">Done</string>
+    <!-- {when} -->
+    <string name="hatrigger_last">last %1$s</string>
+    <!-- {when} -->
+    <string name="hatrigger_notified">Notified %1$s</string>
+    <!-- {when}, {name} -->
+    <string name="hatrigger_notified_by">Notified %1$s · %2$s</string>
+    <string name="hatrigger_never">not yet gone off</string>
+    <!-- {name} -->
+    <string name="hatrigger_from">from %1$s</string>
+    <!-- {name}, {n} -->
+    <string name="condall_place_more">%1$s or one of the %2$s other places</string>
+    <string name="condall_or">or</string>
+    <string name="condall_and">and</string>
+    <string name="condall_from">From</string>
+    <string name="condall_wait_trigger">waiting for trigger</string>
+    <string name="condall_waiting">The time has passed; Tick is now waiting for the rest.</string>
+    <!-- {when} -->
+    <string name="condall_lapse_note">Hasn’t it happened by %1$s? Then this time lapses and Tick waits for the next one.</string>
+    <!-- {word} -->
+    <string name="condall_conn_label">When to notify: %1$s. Change</string>
+    <string name="condall_dialog_title">When do you want a notification?</string>
+    <string name="condall_dialog_text">This applies to all conditions of this task.</string>
+    <string name="condall_each_title">Each separately (or)</string>
+    <string name="condall_all_title">All at once (and)</string>
+    <string name="condall_tricky">tricky</string>
+    <string name="condall_from_note">The time then means \"from\".</string>
+    <string name="condall_both_note">Your phone hears within about 15 minutes that the trigger went off.</string>
+    <string name="condall_need_app">With a place, this needs the latest Tick app on your Android phone.</string>
+    <string name="condall_cancel">Cancel</string>
+    <string name="condall_done">Done</string>
+    <!-- {place}, {when} -->
+    <string name="condall_sum_all_arrive">You get one notification: when you arrive at %1$s after %2$s.</string>
+    <!-- {place}, {when} -->
+    <string name="condall_sum_all_leave">You get one notification: when you leave %1$s after %2$s.</string>
+    <!-- {trigger}, {when} -->
+    <string name="condall_sum_all_ha">You get one notification: when ‘%1$s’ happens, but not before %2$s.</string>
+    <!-- {when}, {place} -->
+    <string name="condall_sum_each_arrive">You get a notification at %1$s, and another when you arrive at %2$s.</string>
+    <!-- {when}, {place} -->
+    <string name="condall_sum_each_leave">You get a notification at %1$s, and another when you leave %2$s.</string>
+    <!-- {when}, {trigger} -->
+    <string name="condall_sum_each_ha">You get a notification at %1$s, and another when ‘%2$s’ happens.</string>
+    <!-- {place}, {when}, {trigger} -->
+    <string name="condall_sum_all_both_arrive">You get one notification: when you’re at %1$s after %2$s and ‘%3$s’ has already happened.</string>
+    <!-- {place}, {when}, {trigger} -->
+    <string name="condall_sum_all_both_leave">You get one notification: when you leave %1$s after %2$s and after ‘%3$s’ has happened.</string>
+    <!-- {place}, {trigger} -->
+    <string name="condall_sum_all_both_arrive_any">You get one notification: when you’re at %1$s and ‘%2$s’ has already happened.</string>
+    <!-- {place}, {trigger} -->
+    <string name="condall_sum_all_both_leave_any">You get one notification: when you leave %1$s after ‘%2$s’ has happened.</string>
+    <!-- {when}, {place}, {trigger} -->
+    <string name="condall_sum_each_both_arrive">You get a notification at %1$s, one when you arrive at %2$s, and one when ‘%3$s’ happens.</string>
+    <!-- {when}, {place}, {trigger} -->
+    <string name="condall_sum_each_both_leave">You get a notification at %1$s, one when you leave %2$s, and one when ‘%3$s’ happens.</string>
+    <!-- {place}, {trigger} -->
+    <string name="condall_sum_each_both_arrive_any">You get a notification when you arrive at %1$s, and another when ‘%2$s’ happens.</string>
+    <!-- {place}, {trigger} -->
+    <string name="condall_sum_each_both_leave_any">You get a notification when you leave %1$s, and another when ‘%2$s’ happens.</string>
+    <!-- {trigger}, {at} -->
+    <string name="condall_held">‘%1$s’ already happened (%2$s); the notification comes at the time.</string>
+    <!-- {at} -->
+    <string name="condall_held_place">That happened on %1$s; now your phone waits for the place.</string>
+    <!-- {trigger}, {at} -->
+    <string name="condall_held_now">‘%1$s’ is true now (since %2$s); the notification comes at the time, if it still is then.</string>
+    <!-- {at} -->
+    <string name="condall_held_now_place">That is true now (since %1$s); your phone waits for the place, as long as it stays true.</string>
+    <string name="drive_detected">Driving mode detected</string>
+    <string name="drive_not_now">Not now</string>
+    <string name="drive_never">Never</string>
+    <string name="drive_near">Nearby</string>
+    <string name="drive_today">Today</string>
+    <string name="drive_empty">Nothing for today.</string>
+    <!-- {n} -->
+    <string name="drive_rest">Other tasks: %1$s</string>
+    <string name="drive_add">Add task</string>
+    <!-- {title} -->
+    <string name="drive_check">Check off: %1$s</string>
+    <string name="set_drive">Driving mode</string>
+    <string name="nat_place_map">Pick on the map</string>
+    <string name="nat_place_recent">Recently used</string>
+    <string name="nat_place_added">Added. Choose the next place, or tap Use these places.</string>
 </resources>

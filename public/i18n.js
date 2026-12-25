@@ -2238,6 +2238,10 @@ export const STRINGS = {
     'nat.phone_missing_one': "The phone does not allow 1 thing yet that a feature needs.",
     'nat.phone_missing_many': "The phone does not allow {n} things yet that features need.",
     'nat.phone_open': "Show",
+    // Tick Next, milestone 5C: place, Home Assistant trigger, combining conditions, driving mode
+    'nat.place_map': "Pick on the map",
+    'nat.place_recent': "Recently used",
+    'nat.place_added': "Added. Choose the next place, or tap Use these places.",
   },
   nl: {
     'err.invalid_json': 'ongeldige JSON',
@@ -4472,6 +4476,10 @@ export const STRINGS = {
     'nat.phone_missing_one': "De telefoon staat 1 ding nog niet toe dat een functie nodig heeft.",
     'nat.phone_missing_many': "De telefoon staat {n} dingen nog niet toe die functies nodig hebben.",
     'nat.phone_open': "Bekijken",
+    // Tick Next, milestone 5C: place, Home Assistant trigger, combining conditions, driving mode
+    'nat.place_map': "Kies op de kaart",
+    'nat.place_recent': "Laatst gebruikt",
+    'nat.place_added': "Toegevoegd. Kies de volgende plek, of tik op Gebruik deze plekken.",
   },
 };
 

@@ -26,6 +26,12 @@ import nl.detussenpartij.tick.core.model.Task
 val LocalRowTask = compositionLocalOf<Task?> { null }
 
 /**
+ * The time of the row's task has passed but it still waits for its place or trigger ("combining conditions"), as
+ * the row itself words it ("from 18:00"); a mark that would say the same twice can leave it out.
+ */
+val LocalRowWaits = compositionLocalOf { false }
+
+/**
  * A mark of a feature at the end of a task row, as the small marks in the row of the web app (`.att`, `.ha` in
  * public/render.js): a small icon, and a short [text] behind it (a number) when there is one.
  *

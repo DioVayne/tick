@@ -873,4 +873,145 @@
     <string name="nat_phone_missing_many">De telefoon staat %1$s dingen nog niet toe die functies nodig hebben.</string>
     <string name="nat_phone_open">Bekijken</string>
     <string name="add_later_offline">Taak toegevoegd. Delen, Home Assistant-triggers en bijlagen kunnen alleen met verbinding: voeg ze toe vanuit de taak als je weer online bent.</string>
+    <!-- {km} -->
+    <string name="places_km">%1$s km</string>
+    <string name="places_decimal">,</string>
+    <!-- {name}, {n} -->
+    <string name="places_and_more">%1$s +%2$s</string>
+    <!-- {n} -->
+    <string name="places_count">%1$s plekken</string>
+    <string name="detail_remove_location">Locatie verwijderen</string>
+    <string name="detail_already_notified">Al gemeld</string>
+    <string name="detail_rearm_location">Opnieuw melden</string>
+    <string name="detail_rearmed">Wordt weer gemeld</string>
+    <string name="map_favorite_exists">Er is al een favoriet met deze naam</string>
+    <string name="map_online_only">Dit werkt alleen online</string>
+    <string name="map_something_wrong">Er ging iets mis</string>
+    <string name="map_search_placeholder">Plaats of adres…</string>
+    <string name="map_search_label">Plaats of adres zoeken</string>
+    <string name="map_my_location">Mijn locatie</string>
+    <string name="map_favorites">Favorieten</string>
+    <string name="map_radius">Straal</string>
+    <string name="map_choose_place">Plek kiezen</string>
+    <string name="map_when">Wanneer melden</string>
+    <string name="map_when_enter_note">Je krijgt een melding zodra je de cirkel binnenkomt.</string>
+    <string name="map_when_exit_note">Je krijgt een melding zodra je de cirkel verlaat.</string>
+    <string name="map_radius_exit_hint">Hoe kleiner de cirkel, hoe sneller de melding als je weggaat. 200 m is het minimum: binnen weet je telefoon niet altijd precies waar je bent, en met een kleinere cirkel krijg je soms een melding terwijl je gewoon thuis bent.</string>
+    <string name="map_radius_enter_hint">Met de auto? Bij een kleine cirkel rijd je er soms doorheen zonder melding.</string>
+    <string name="map_no_favorites">Nog geen favorieten. Bewaar een plek met ☆.</string>
+    <string name="map_use_place">Gebruik deze plek</string>
+    <string name="map_save">Opslaan</string>
+    <string name="map_delete">Verwijderen</string>
+    <string name="map_cancel">Annuleren</string>
+    <string name="map_name_needed">Geef de plek eerst een naam.</string>
+    <string name="map_delete_note">Taken die deze plek al gebruiken, houden hem.</string>
+    <string name="map_save_favorite">☆ Bewaar als favoriet</string>
+    <string name="map_search_offline">Zoeken lukt nu niet: je bent offline</string>
+    <!-- {name} -->
+    <string name="map_edit_favorite_label">%1$s hernoemen of verwijderen</string>
+    <!-- {name} -->
+    <string name="map_confirm_delete">Favoriet \"%1$s\" verwijderen?</string>
+    <string name="map_favorite_name">Naam van de favoriet</string>
+    <string name="map_also_at">Ook bij</string>
+    <string name="map_add_place">+ Nog een plek</string>
+    <string name="map_use_places">Gebruik deze plekken</string>
+    <!-- {max} -->
+    <string name="map_max_places">Een taak heeft hooguit %1$s plekken</string>
+    <!-- {name} -->
+    <string name="map_remove_place_label">%1$s weghalen</string>
+    <string name="map_multi_note_enter">Eén melding, bij de eerste van deze plekken waar je aankomt.</string>
+    <string name="map_multi_note_exit">Eén melding, bij de eerste van deze plekken die je verlaat.</string>
+    <!-- {n}, {max} -->
+    <string name="map_limit_note">Je open taken hebben nu %1$s plekken. Een telefoon let op hooguit %2$s tegelijk; taken hoger in de lijst gaan voor.</string>
+    <!-- {when} -->
+    <string name="condall_wait_from">vanaf %1$s</string>
+    <!-- {place} -->
+    <string name="condall_wait_place">wacht op %1$s</string>
+    <string name="hatrigger_lead">Meld als</string>
+    <string name="hatrigger_add">Meld bij een Home Assistant-trigger</string>
+    <string name="hatrigger_or">" of "</string>
+    <string name="hatrigger_menu">Home Assistant-triggers</string>
+    <string name="hatrigger_menu_hint">De eerste die afgaat, geeft één melding.</string>
+    <string name="hatrigger_done">Klaar</string>
+    <!-- {when} -->
+    <string name="hatrigger_last">laatst %1$s</string>
+    <!-- {when} -->
+    <string name="hatrigger_notified">Gemeld %1$s</string>
+    <!-- {when}, {name} -->
+    <string name="hatrigger_notified_by">Gemeld %1$s · %2$s</string>
+    <string name="hatrigger_never">nog niet afgegaan</string>
+    <!-- {name} -->
+    <string name="hatrigger_from">van %1$s</string>
+    <!-- {name}, {n} -->
+    <string name="condall_place_more">%1$s of een van de %2$s andere plekken</string>
+    <string name="condall_or">of</string>
+    <string name="condall_and">én</string>
+    <string name="condall_from">Vanaf</string>
+    <string name="condall_wait_trigger">wacht op trigger</string>
+    <string name="condall_waiting">De tijd is voorbij; Tick wacht nu nog op de rest.</string>
+    <!-- {when} -->
+    <string name="condall_lapse_note">Gebeurt het niet vóór %1$s? Dan vervalt deze keer en wacht Tick op de volgende.</string>
+    <!-- {word} -->
+    <string name="condall_conn_label">Wanneer melden: %1$s. Wijzigen</string>
+    <string name="condall_dialog_title">Wanneer wil je een melding?</string>
+    <string name="condall_dialog_text">Dit geldt voor alle voorwaarden van deze taak.</string>
+    <string name="condall_each_title">Elk apart (of)</string>
+    <string name="condall_all_title">Alles tegelijk (én)</string>
+    <string name="condall_tricky">doordenkertje</string>
+    <string name="condall_from_note">De tijd betekent dan \"vanaf\".</string>
+    <string name="condall_both_note">Je telefoon hoort binnen ongeveer 15 minuten dat de trigger afging.</string>
+    <string name="condall_need_app">Met een plek kan dit pas met de nieuwste Tick-app op je Android-telefoon.</string>
+    <string name="condall_cancel">Annuleren</string>
+    <string name="condall_done">Klaar</string>
+    <!-- {place}, {when} -->
+    <string name="condall_sum_all_arrive">Je krijgt één melding: als je na %2$s bij %1$s aankomt.</string>
+    <!-- {place}, {when} -->
+    <string name="condall_sum_all_leave">Je krijgt één melding: als je na %2$s vertrekt bij %1$s.</string>
+    <!-- {trigger}, {when} -->
+    <string name="condall_sum_all_ha">Je krijgt één melding: als ‘%1$s’ gebeurt, maar niet vóór %2$s.</string>
+    <!-- {when}, {place} -->
+    <string name="condall_sum_each_arrive">Je krijgt een melding om %1$s, en nog een als je bij %2$s aankomt.</string>
+    <!-- {when}, {place} -->
+    <string name="condall_sum_each_leave">Je krijgt een melding om %1$s, en nog een als je vertrekt bij %2$s.</string>
+    <!-- {when}, {trigger} -->
+    <string name="condall_sum_each_ha">Je krijgt een melding om %1$s, en nog een als ‘%2$s’ gebeurt.</string>
+    <!-- {place}, {when}, {trigger} -->
+    <string name="condall_sum_all_both_arrive">Je krijgt één melding: als je na %2$s bij %1$s bent en ‘%3$s’ al gebeurd is.</string>
+    <!-- {place}, {when}, {trigger} -->
+    <string name="condall_sum_all_both_leave">Je krijgt één melding: als je na %2$s vertrekt bij %1$s, en nadat ‘%3$s’ gebeurd is.</string>
+    <!-- {place}, {trigger} -->
+    <string name="condall_sum_all_both_arrive_any">Je krijgt één melding: als je bij %1$s bent en ‘%2$s’ al gebeurd is.</string>
+    <!-- {place}, {trigger} -->
+    <string name="condall_sum_all_both_leave_any">Je krijgt één melding: als je vertrekt bij %1$s nadat ‘%2$s’ gebeurd is.</string>
+    <!-- {when}, {place}, {trigger} -->
+    <string name="condall_sum_each_both_arrive">Je krijgt een melding om %1$s, een als je bij %2$s aankomt, en een als ‘%3$s’ gebeurt.</string>
+    <!-- {when}, {place}, {trigger} -->
+    <string name="condall_sum_each_both_leave">Je krijgt een melding om %1$s, een als je vertrekt bij %2$s, en een als ‘%3$s’ gebeurt.</string>
+    <!-- {place}, {trigger} -->
+    <string name="condall_sum_each_both_arrive_any">Je krijgt een melding als je bij %1$s aankomt, en nog een als ‘%2$s’ gebeurt.</string>
+    <!-- {place}, {trigger} -->
+    <string name="condall_sum_each_both_leave_any">Je krijgt een melding als je vertrekt bij %1$s, en nog een als ‘%2$s’ gebeurt.</string>
+    <!-- {trigger}, {at} -->
+    <string name="condall_held">‘%1$s’ ging al af (%2$s); de melding komt op de tijd.</string>
+    <!-- {at} -->
+    <string name="condall_held_place">Dat gebeurde op %1$s; nu wacht je telefoon op de plek.</string>
+    <!-- {trigger}, {at} -->
+    <string name="condall_held_now">‘%1$s’ is nu zo (sinds %2$s); de melding komt op de tijd, als het dan nog zo is.</string>
+    <!-- {at} -->
+    <string name="condall_held_now_place">Dat is nu zo (sinds %1$s); je telefoon wacht op de plek, zolang het zo blijft.</string>
+    <string name="drive_detected">Rijmodus gedetecteerd</string>
+    <string name="drive_not_now">Nu niet</string>
+    <string name="drive_never">Nooit meer</string>
+    <string name="drive_near">Hier vlakbij</string>
+    <string name="drive_today">Vandaag</string>
+    <string name="drive_empty">Niets voor vandaag.</string>
+    <!-- {n} -->
+    <string name="drive_rest">Andere taken: %1$s</string>
+    <string name="drive_add">Taak toevoegen</string>
+    <!-- {title} -->
+    <string name="drive_check">Afvinken: %1$s</string>
+    <string name="set_drive">Rijmodus</string>
+    <string name="nat_place_map">Kies op de kaart</string>
+    <string name="nat_place_recent">Laatst gebruikt</string>
+    <string name="nat_place_added">Toegevoegd. Kies de volgende plek, of tik op Gebruik deze plekken.</string>
 </resources>

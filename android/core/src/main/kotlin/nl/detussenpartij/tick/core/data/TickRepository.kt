@@ -31,6 +31,9 @@ import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.TickAddress
 import nl.detussenpartij.tick.core.calendar.Calendars
+import nl.detussenpartij.tick.core.conditions.Conditions
+import nl.detussenpartij.tick.core.places.SavedPlaces
+import nl.detussenpartij.tick.core.triggers.Triggers
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
@@ -601,6 +604,17 @@ class TickRepository(
 
     /** What Tidy up needs besides the tasks: its settings and its own changes ("looked at", which lists it skips). */
     val review = ReviewData(store, clock, ::change, ::online, renew = { engine.sync(Parts(lists = true, config = true), byUser = true) })
+
+    // ---------- the lines of a task that are calls of their own (features `places`, `hatrigger`, `condall`) ----------
+
+    /** The favourite places and the address search (public/places.js). */
+    val places = SavedPlaces(store, ::online)
+
+    /** Home Assistant triggers and which a task waits for (public/hatrigger.js). */
+    val triggers = Triggers(store, ::online)
+
+    /** "Each separately" or "all at once" per task (public/condall.js). */
+    val conditions = Conditions(store, ::online, renew = { engine.sync(Parts(tasks = true), byUser = true) })
 
     // ---------- notifications ----------
 

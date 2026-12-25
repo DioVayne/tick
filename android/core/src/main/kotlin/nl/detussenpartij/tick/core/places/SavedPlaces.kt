@@ -1,0 +1,112 @@
+package nl.detussenpartij.tick.core.places
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.calendar.OnlineCall
+import nl.detussenpartij.tick.core.data.KeptAnswer
+import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.net.number
+import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.store.LocalStore
+import java.net.URLEncoder
+import kotlin.math.roundToInt
+
+/** How a search for an address ended. */
+sealed interface GeoSearch {
+    /** The server answered; [places] may be empty ("Nothing found"). At most five. */
+    data class Results(val places: List<Found>) : GeoSearch
+
+    /** No connection (`map.search_offline`). */
+    data object Offline : GeoSearch
+
+    /** The server said no or failed: its i18n [key] (`err.geocode_busy`, `err.geocode_failed`) and own [message]. */
+    data class Failed(val key: String?, val message: String?) : GeoSearch
+}
+
+/**
+ * The favourite places and the address search of the feature `places`: the calls of public/places.js. The favourites
+ * are kept on the phone (the server's last answer), so the chooser shows them at once and without a connection, as
+ * `loadPlaces` does with its local copy. Changing them and searching need the server right now; nothing is queued.
+ * Get it with `TickRepository.places`.
+ */
+class SavedPlaces internal constructor(store: LocalStore, private val online: OnlineCall) {
+    private val kept = KeptAnswer(store, KEY)
+
+    /** The favourites in the server's order (by name), as the phone last saw them. */
+    val saved: Flow<List<SavedPlace>> = kept.flow.map(::parse).distinctUntilChanged()
+
+    /** Fetches the favourites again (`GET /api/places`); a failure leaves what the phone had. */
+    suspend fun load(): Online = online("GET", "/api/places", null) { res ->
+        res.array?.let { kept.keep(it) }
+        res.array?.size ?: 0
+    }
+
+    /** A new favourite (`savePlace`). A name that exists is refused with `err.place_exists`. */
+    suspend fun save(spot: Spot): Online = online("POST", "/api/places", buildJsonObject {
+        put("name", spot.name)
+        put("lat", spot.lat)
+        put("lng", spot.lng)
+        put("radius", spot.radius)
+    }) { 1 }.also { if (it is Online.Ok) load() }
+
+    /** Another name for a favourite (`renamePlace`). Tasks that use the place keep their copy. */
+    suspend fun rename(id: String, name: String): Online =
+        online("PATCH", "/api/places/" + enc(id), buildJsonObject { put("name", name) }) { 1 }.also { if (it is Online.Ok) load() }
+
+    /** Removes a favourite (`deletePlace`). */
+    suspend fun delete(id: String): Online = online("DELETE", "/api/places/" + enc(id), null) { 1 }.also { res ->
+        if (res is Online.Ok) {
+            // Gone on the phone at once, also when fetching the list again fails.
+            kept.change { before -> (before as? JsonArray)?.let { arr -> JsonArray(arr.filter { (it as? JsonObject)?.text("id") != id }) } }
+            load()
+        }
+    }
+
+    /**
+     * Searches an address through the Tick server (`geocode`: `GET /api/geocode`, the server asks OpenStreetMap, so
+     * the phone never talks to it). [query] must be 2 to 200 characters; shorter gives no results without asking.
+     */
+    suspend fun search(query: String): GeoSearch {
+        val q = query.trim()
+        if (q.length < MIN_QUERY) return GeoSearch.Results(emptyList())
+        var found: List<Found> = emptyList()
+        val res = online("GET", "/api/geocode?q=" + enc(q.take(MAX_QUERY)), null) { answer ->
+            found = answer.array.orEmpty().mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                Found(o.text("name") ?: return@mapNotNull null, o.number("lat") ?: return@mapNotNull null, o.number("lng") ?: return@mapNotNull null)
+            }
+            found.size
+        }
+        return when (res) {
+            is Online.Ok -> GeoSearch.Results(found)
+            Online.Offline -> GeoSearch.Offline
+            is Online.Refused -> GeoSearch.Failed(res.key, res.message)
+        }
+    }
+
+    companion object {
+        /** The named value of the store the favourites are kept under. */
+        const val KEY = "places"
+        const val MIN_QUERY = 2
+        const val MAX_QUERY = 200
+
+        private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+        internal fun parse(answer: JsonElement?): List<SavedPlace> = (answer as? JsonArray).orEmpty().mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            SavedPlace(
+                id = o.text("id") ?: return@mapNotNull null,
+                name = o.text("name").orEmpty(),
+                lat = o.number("lat") ?: return@mapNotNull null,
+                lng = o.number("lng") ?: return@mapNotNull null,
+                radius = (o.number("radius") ?: PlaceRules.RADIUS_ENTER.toDouble()).roundToInt(),
+            )
+        }
+    }
+}

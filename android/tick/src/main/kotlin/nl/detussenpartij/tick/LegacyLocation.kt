@@ -7,6 +7,13 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.sync.SyncHooks
@@ -114,6 +121,7 @@ object LegacyLocation {
             refreshGeofences(app)
             Road.subscribe(app)
         }
+        watchPlaces(app)
     }
 
     /**
@@ -130,6 +138,53 @@ object LegacyLocation {
             // The switch is off, so this takes every geofence away (Geo.active) and cancels the alarm.
             Geo.apply(app, JSONArray(), true)
             Road.unsubscribe(app)
+        }
+        synchronized(watchLock) {
+            watching?.cancel()
+            watching = null
+        }
+    }
+
+    // ---------- a place set on this phone ----------
+
+    private val watchLock = Any()
+    private var watching: Job? = null
+
+    /** How long [watchPlaces] waits after the last change; a test makes it short. */
+    @Volatile var watchDelayMs: Long = 500L
+
+    /** Registers the places with Android from what the phone has; a test counts the calls. */
+    @Volatile var applyPlaces: (Context) -> Unit = { app -> if (Geo.active(app)) Geo.applyFromCache(app, false, GeoLog.Why.CHANGED) }
+
+    /** What of a task decides where and when the phone watches: a change in any of it sets the places again. */
+    private data class Watched(val id: String, val place: String, val notified: Boolean, val remindAt: Long?, val wait: Boolean, val conditions: String?)
+
+    /**
+     * A task got a place on this phone (the composer, the detail panel), another radius, or lost its place: the
+     * places are registered with Android from what the phone has, a moment later, without waiting for the server.
+     * A synced place is registered by [LocationSync] after its round, but without a connection that round never
+     * ends well, and a place chosen then must notify all the same. `Geo.apply` only talks to Android when the set
+     * of places really changed, so following every change costs little.
+     */
+    private fun watchPlaces(app: Context) {
+        val core = TickCore.peek() ?: return
+        synchronized(watchLock) {
+            if (watching?.isActive == true) return
+            watching = core.scope.launch {
+                core.repository.openTasks
+                    .map { tasks ->
+                        tasks.filter { it.location != null }.map {
+                            Watched(it.id, it.json["location"].toString(), it.locationNotified, it.remindAt?.toEpochMilli(), it.condWait, it.json["conditions"]?.toString() + "|" + it.json["trigger_at"]?.toString())
+                        }
+                    }
+                    .distinctUntilChanged()
+                    // What the phone had when the watching began is set by startPlaces itself.
+                    .drop(1)
+                    .collectLatest {
+                        delay(watchDelayMs)
+                        background("Plekken na een wijziging") { applyPlaces(app) }
+                    }
+            }
         }
     }
 

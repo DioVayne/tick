@@ -196,11 +196,13 @@ fun TaskRow(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (row.time != null) {
-                        val tint = if (row.timePast) colors.danger else colors.bell
+                        val tint = if (row.timePast) colors.danger else if (row.wait) colors.muted else colors.bell
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Mark(TickIcons.Bell, null, tint, 13.dp)
+                            // Still waiting for a place or a trigger after its time: "from 18:00", not late (condall).
+                            val time = if (row.wait && texts.waitFrom != 0) stringResource(texts.waitFrom, row.time) else row.time
                             Text(
-                                text = if (row.late) row.time + " · " + stringResource(texts.late) else row.time,
+                                text = if (row.late) time + " · " + stringResource(texts.late) else time,
                                 style = type.meta,
                                 color = tint,
                                 fontWeight = if (row.late) FontWeight.SemiBold else null,
@@ -212,7 +214,9 @@ fun TaskRow(
                     if (row.place != null) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Mark(TickIcons.Place, null, colors.muted, 13.dp)
-                            Text(row.place, style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+                            val name = if (row.placeMore > 0 && texts.placeMore != 0) stringResource(texts.placeMore, row.place, row.placeMore.toString()) else row.place
+                            val place = if (row.wait && texts.waitPlace != 0) stringResource(texts.waitPlace, name) else name
+                            Text(place, style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (row.wait) 220.dp else 160.dp))
                         }
                     }
                     if (row.subTotal > 0) {
@@ -230,7 +234,7 @@ fun TaskRow(
         }
         if (slots.slots.isNotEmpty()) {
             // The marks of features read the task of their row from LocalRowTask.
-            CompositionLocalProvider(LocalRowTask provides row.task) {
+            CompositionLocalProvider(LocalRowTask provides row.task, LocalRowWaits provides row.wait) {
                 for (slot in slots.slots) Box(Modifier.align(Alignment.CenterVertically)) { slot(row.id) }
             }
         }

@@ -23,6 +23,9 @@ import nl.detussenpartij.tick.feature.manager.ManagerFeature
 import nl.detussenpartij.tick.feature.phone.PhoneFeature
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.feature.updates.UpdatesFeature
+import nl.detussenpartij.tick.feature.condall.CondAllFeature
+import nl.detussenpartij.tick.feature.drive.DriveFeature
+import nl.detussenpartij.tick.feature.hatrigger.HaTriggerFeature
 import nl.detussenpartij.tick.feature.voice.VoiceFeature
 
 /**
@@ -56,6 +59,11 @@ object FeatureList {
         PhoneCalFeature,
         VoiceFeature,
         UpdatesFeature,
+        // The remaining lines of a task's timeline (milestone 5C); the place line is in PlacesFeature
+        HaTriggerFeature,
+        CondAllFeature,
+        // Driving mode (milestone 5C)
+        DriveFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

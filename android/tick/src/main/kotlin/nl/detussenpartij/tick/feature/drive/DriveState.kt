@@ -1,0 +1,147 @@
+package nl.detussenpartij.tick.feature.drive
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Looper
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.core.drive.DriveDetector
+import nl.detussenpartij.tick.core.drive.DriveFix
+import nl.detussenpartij.tick.core.drive.DrivePoint
+import nl.detussenpartij.tick.core.drive.DriveRules
+
+/**
+ * Whether you drive, as the app knows it now: the state of public/driveview.js (`S`). One for the process, so the
+ * watching (the shell) and the screen see the same drive, and a rotation does not start a drive anew.
+ */
+internal object DriveState {
+    private const val PREFS = "tick-drive"
+    private const val SNOOZE = "snooze"
+
+    /** How often the detector hears the time when no location comes (standing still often gives none). */
+    const val TICK_MS = 15_000L
+
+    private var detector = DriveDetector()
+    private var snoozed = false
+    private val shown = MutableStateFlow(false)
+    private val where = MutableStateFlow<DrivePoint?>(null)
+
+    /** A drive is going on and "Not now" was not tapped for it (`active`). */
+    val active: StateFlow<Boolean> = shown
+
+    /** Where the phone is, from the last precise location; null until one came. */
+    val position: StateFlow<DrivePoint?> = where
+
+    /** The clock; a test sets its own. */
+    @Volatile var clock: () -> Long = System::currentTimeMillis
+
+    /**
+     * Where the locations come from while the app is shown: every location goes to the function given, and closing
+     * what comes back stops them. A test puts its own in.
+     */
+    @Volatile var locations: (Context, (DriveFix) -> Unit) -> AutoCloseable = ::fusedLocations
+
+    /** A location of the phone (`onFix`). */
+    @Synchronized
+    fun fix(context: Context, fix: DriveFix) {
+        if (fix.accuracy <= DriveRules.MAX_ACCURACY) where.value = DrivePoint(fix.lat, fix.lng)
+        val changed = detector.update(fix)
+        // "Not now" lasts as long as the drive does: remember the last moment of driving with the screen away.
+        if (snoozed && detector.driving) prefs(context).edit().putLong(SNOOZE, clock()).apply()
+        if (changed) changed(context)
+    }
+
+    /** No location for a while: the detector still notices that the drive is over. */
+    @Synchronized
+    fun tick(context: Context) {
+        if (detector.tick(clock())) changed(context)
+    }
+
+    private fun changed(context: Context) {
+        val prefs = prefs(context)
+        if (detector.driving) {
+            snoozed = DriveRules.snoozeValid(prefs.getLong(SNOOZE, 0L).takeIf { it > 0 }, clock())
+        } else {
+            snoozed = false
+            prefs.edit().remove(SNOOZE).apply()
+        }
+        shown.value = detector.driving && !snoozed
+    }
+
+    /** "Not now": off for this drive; at the next drive it comes back (`notNow`). */
+    @Synchronized
+    fun notNow(context: Context) {
+        snoozed = true
+        prefs(context).edit().putLong(SNOOZE, clock()).apply()
+        shown.value = false
+    }
+
+    /** Forgets the drive (the feature was switched off, a test starts). */
+    @Synchronized
+    fun reset() {
+        detector = DriveDetector()
+        snoozed = false
+        shown.value = false
+        where.value = null
+    }
+
+    /**
+     * Watches for as long as what comes back is not closed: the phone's locations and, every [TICK_MS], the time.
+     * Null when Tick may not use the location: driving mode never asks for it out of the blue.
+     */
+    fun watch(context: Context, scope: CoroutineScope): AutoCloseable? {
+        val app = context.applicationContext
+        if (!mayLocate(app)) return null
+        val stop = try {
+            locations(app) { fix(app, it) }
+        } catch (_: RuntimeException) {
+            return null
+        }
+        val timer = scope.launch {
+            while (isActive) {
+                delay(TICK_MS)
+                tick(app)
+            }
+        }
+        return AutoCloseable {
+            timer.cancel()
+            try {
+                stop.close()
+            } catch (_: Exception) {
+                // Stopping must never bring the app down.
+            }
+        }
+    }
+
+    private fun mayLocate(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}
+
+/** The phone's locations, precise and every few seconds, as `watchPosition` with `enableHighAccuracy` gives them. */
+@SuppressLint("MissingPermission")
+private fun fusedLocations(context: Context, onFix: (DriveFix) -> Unit): AutoCloseable {
+    val client = LocationServices.getFusedLocationProviderClient(context)
+    val callback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) {
+            for (l in result.locations) {
+                onFix(DriveFix(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy.toDouble() else Double.NaN, if (l.hasSpeed()) l.speed.toDouble() else null, l.time))
+            }
+        }
+    }
+    client.requestLocationUpdates(LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L).setMinUpdateIntervalMillis(2000L).build(), callback, Looper.getMainLooper())
+    return AutoCloseable { client.removeLocationUpdates(callback) }
+}

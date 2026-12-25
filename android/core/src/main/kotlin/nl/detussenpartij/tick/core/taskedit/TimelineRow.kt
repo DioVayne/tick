@@ -91,6 +91,8 @@ class RowAction(val label: String, val says: String = label, val icon: ImageVect
  * @param actions buttons at the end of the line (Clear).
  * @param pills buttons on their own line under the sentence ("Remind me in 1 hour").
  * @param body what stands under the line while it is being filled in (the field for the notes).
+ * @param chain the id of the line for "combining conditions" (`place`, `hatrigger`): when the conditions of the
+ *   task are tied together and this line follows another one, the connecting word stands above it ([LocalChainWord]).
  */
 @Composable
 fun TimelineRow(
@@ -109,10 +111,12 @@ fun TimelineRow(
     actions: List<RowAction> = emptyList(),
     pills: List<RowAction> = emptyList(),
     body: (@Composable () -> Unit)? = null,
+    chain: String? = null,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val place = LocalTimelinePlace.current
+    val word = LocalChainWord.current?.takeIf { chain != null && chain in it.linked }
     val rail = place.look == TimelineLook.Rail
     // A line is quiet until something is chosen (`.step` and `.step.on` in style.css); the value then stands out in the
     // colour of the line, a little darker so it reads well (`color-mix(in srgb, var(--c) 70%, var(--text))`).
@@ -132,6 +136,7 @@ fun TimelineRow(
     }
     val spoken = listOfNotNull(lead.takeIf { it.isNotEmpty() }, value, note).joinToString(" ")
     Column(modifier.fillMaxWidth()) {
+        if (word != null) ChainWordRow(word)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
