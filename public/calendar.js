@@ -1,5 +1,5 @@
 // Kalenderberekeningen: puur, zonder DOM. Dagen volgen de ingestelde tijdzone (zonedParts), nooit die van de browser.
-import { nextOccurrence, occurrencesBetween, parseRule, weekdayOrder, zonedParts, zonedToUtc } from './repeat.js';
+import { nextOccurrence, occurrencesBetween, parseRule, weekdayOrder, withZone, zonedParts, zonedToUtc } from './repeat.js';
 import { waits } from './condwait.js'; // condall
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -100,7 +100,7 @@ export function taskMoments(task, fromMs, toMs) {
     const after = Math.max(at, isNaN(rhythm) ? at : rhythm);
     const from = Math.max(fromMs, after + 1);
     if (freq === 'HOURLY' || freq === 'MINUTELY') return current.concat(firstPerDay(task.repeat.rule, task.repeat.start, from, toMs, current));
-    return current.concat(occurrencesBetween(task.repeat.rule, task.repeat.start, from, toMs));
+    return current.concat(withZone(task.repeat.zone, () => occurrencesBetween(task.repeat.rule, task.repeat.start, from, toMs)));
   } catch { return at >= fromMs && at < toMs ? [at] : []; }
 }
 

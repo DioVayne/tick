@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv, Env } from './index';
+import { boundKey } from './auth';
+import { confirmPassword } from './confirm';
 import { HttpError } from './errors';
 
 /**
@@ -223,6 +225,9 @@ fcmApi.post('/', async (c) => {
   const kind = b.kind === undefined ? 'token' : b.kind;
   if (kind !== 'fid' && kind !== 'token') throw new HttpError(400, 'err.invalid_fcm_token');
   const auth = c.get('auth');
+  // De app meldt zich met zijn sleutel, en dan gaat het adres met die sleutel weg. Vanuit een websessie van de app zou
+  // het nergens aan hangen en blijven als de telefoon is verwijderd: dat kan alleen met het wachtwoord.
+  if (boundKey(auth)) await confirmPassword(c, b.password);
   const userId = auth.userId;
   const keyId = auth.kind === 'token' ? auth.keyId : null;
   const locale = b.locale === 'en' || b.locale === 'nl' ? b.locale : null;

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './index';
 import { boundKey, type Auth } from './auth';
+import { confirmPassword } from './confirm';
 import { HttpError } from './errors';
 import { sessionOnly, sessionOrApp } from './guards';
 import { settingStmt, userSettingStmt, validCelebration, validDay, type Prefs } from './prefs';
@@ -159,6 +160,9 @@ settingsApi.patch('/', async (c) => {
     // Een geplakte URL kan witruimte of een BOM (U+FEFF, uit Windows) meekrijgen; trim() haalt beide weg.
     const v = typeof body.fallbackWebhook === 'string' ? body.fallbackWebhook.trim() : body.fallbackWebhook;
     if (v !== null && v !== '' && !validWebhook(v)) throw new HttpError(400, 'err.invalid_webhook');
+    // Een adres zetten vraagt vanuit de native app het wachtwoord: het blijft staan als de telefoon is verwijderd.
+    // Uitzetten of herstellen niet: dan gaat er niets naar een nieuw adres.
+    if (v) await confirmPassword(c, body.password);
     writes.push(['fallback_webhook', v as string | null]);
     // null wist de rij (de secret geldt weer); '' is een rij die hem uitzet.
     next.fallbackOverride = v !== null;

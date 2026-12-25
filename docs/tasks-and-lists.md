@@ -116,7 +116,7 @@ When attachments are set up ([SETUP.md, step 11](../SETUP.md#11-optional-attachm
 - A backup file lists attachments but does not contain them.
 
 ## The trash
-Deleting a task moves it to **Trash**, together with its subtasks. Tasks stay there for 30 days; restore them, delete them for good, or empty the trash. Emptying deletes only the tasks you own.
+Deleting a task moves it to **Trash**, together with its subtasks. Tasks stay there for 30 days; restore them, delete them for good, or empty the trash. Emptying deletes only the tasks you own, and only the ones you saw: a task that reaches the trash from another device while you confirm stays.
 
 ## Offline
 Tick works without a connection once you have opened it online and logged in. Changes are saved on the device and sent, in order, when you are back online. While something is waiting, the list says *Saving…*. Sharing, the trash, attachments and the map need a connection.
@@ -132,6 +132,7 @@ Tick does not merge edits. Each change you make is sent as "set this field to th
 - The other device shows the result the next time it refreshes (on opening Tick, or when it comes back online).
 
 Some things are protected:
+- **A list that changed meanwhile:** a task you add offline follows its list when that was renamed. Was the list deleted, and does its name now belong to a list shared with others, then the task goes to Inbox and Tick tells you, so nobody else sees it by accident.
 - **Ticking off a repeating task** is sent for one occurrence. If another device already moved the task on, the late tick does nothing, so an occurrence is never skipped twice. A tick made offline counts from the moment you ticked, not from when it reaches your Tick: tick Monday's occurrence offline in the evening and come back online on Tuesday, and Tuesday's occurrence is still there. (A tick older than a week counts as a week ago.)
 - **Undo** right after ticking a repeating task always reaches the right occurrence, also when it is sent much later.
 - **Ticking off a subtask** of a repeating task is also sent for that occurrence. If the task was already ticked off on another device, your late tick on the subtask is ignored, so the next occurrence starts with its subtasks open.
