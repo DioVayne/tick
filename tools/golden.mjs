@@ -18,7 +18,7 @@
 
 import { KeyedError, STRINGS, getLocale, setLocale } from '../public/i18n.js';
 import { BADGE_OFF_KEY, badgeLabel, dueCount, dueTasks, faviconSvg } from '../public/badge.js';
-import { startOfDay } from '../public/calendar.js';
+import { agenda, dayKey, monthGrid, parseTime, pickerDefault, quickDays, startOfDay, taskMoments, tasksByDay } from '../public/calendar.js';
 import { DAY_RESET, LAPSE_GAP_MS, lapseAt, openAfter, validReset } from '../public/lapse.js';
 import { applyListOp, findList, listColor, mergeLists, normName, pillTarget, sameName } from '../public/lists.js';
 import { countTasks, parseMarkdown, plainText, safeHref, toggleTask } from '../public/markdown.js';
@@ -1603,6 +1603,209 @@ function clock() {
   return { next, runs };
 }
 
+// ── public/calendar.js → nl.detussenpartij.tick.logic.TaskCalendar ──────────────────────────────────────────────────
+// dayKey, startOfDay (WallClock.startOfDay), quickDays, pickerDefault, monthGrid, parseTime and taskMoments here;
+// tasksByDay and agenda in agenda() below (their own file, to keep both small).
+
+/** A task as the calendar reads it. */
+const calTask = (id, remind_at, extra = {}) => ({ id, title: id, remind_at, done: 0, ...extra });
+
+/** Zones for the calendar: clock changes at night and at midnight (São Paulo, until 2018), half and quarter hours. */
+const CAL_ZONES = [AMS, 'America/New_York', 'Asia/Kolkata', 'Pacific/Chatham', 'America/Sao_Paulo', 'UTC'];
+
+function calendar() {
+  const dice = chance(1582);
+  const ymd = (text) => { const [y, m, d] = text.split('-').map(Number); return { y, m, d }; };
+
+  // dayKey
+  const keys = [];
+  for (const zone of TASK_ZONES) for (const now of [...TASK_NOWS, '2026-10-19T23:30:00Z', '1969-12-31T23:59:59.999Z', '1970-01-01T00:00:00Z']) keys.push({ zone, at: now, expect: inZone(zone, () => dayKey(Date.parse(now))) });
+  // The year is written as it is, not filled up to four digits. (Not the years 0-99: zonedParts reads them as 1900-1999, WallClock does not.)
+  for (const now of ['0999-12-31T12:00:00Z', '0100-06-15T12:00:00Z', '1000-01-01T00:00:00Z', '9999-12-31T23:59:59Z']) keys.push({ zone: 'UTC', at: now, expect: inZone('UTC', () => dayKey(Date.parse(now))) });
+
+  // startOfDay; the day may run outside the month.
+  const starts = [];
+  for (const zone of [...TASK_ZONES, 'America/Sao_Paulo', 'Pacific/Apia', 'Australia/Lord_Howe']) inZone(zone, () => {
+    const days = [[2026, 10, 25], [2026, 10, 26], [2026, 3, 29], [2026, 3, 30], [2026, 10, 0], [2026, 10, 32], [2026, 1, -1], [2026, 12, 60], [2024, 2, 29], [2025, 2, 29], [2024, 1, 366], [2018, 11, 4], [2018, 11, 5], [2019, 2, 17],
+      [2011, 12, 30], [2011, 12, 31], [2021, 3, 14], [2021, 11, 7], [2021, 4, 4], [2021, 10, 3], [1970, 1, 1], [1969, 12, 31]];
+    for (const [y, m, d] of days) starts.push({ zone, y, m, d, expect: iso(startOfDay(y, m, d)) });
+  });
+
+  // quickDays
+  const quick = [];
+  const someDays = [...Array.from({ length: 15 }, (_, i) => `2026-${i < 13 ? 10 : 11}-${pad(i < 13 ? 19 + i : i - 12)}`), '2026-12-31', '2027-01-01', '2024-02-28', '2024-02-29', '2025-02-28', '1999-12-31', '2000-02-29', '2028-12-25'];
+  for (const day of someDays) for (const week of ['mon', 'sun']) quick.push({ day, week, expect: quickDays(ymd(day), week) });
+
+  // pickerDefault
+  const picker = [];
+  for (const day of ['2026-10-21', '2026-12-31', '2024-02-28', '2024-02-29', '2025-02-28', '2026-10-31']) {
+    for (const h of [0, 1, 8, 9, 12, 14, 21, 22, 23]) {
+      for (const def of h === 23 ? ['09:00', '08:30', '00:00', '23:59', '12:05'] : ['09:00', '23:59']) {
+        const [dh, dmi] = def.split(':').map(Number);
+        picker.push({ now: `${day}T${pad(h)}:${pad(dice.below(60))}`, def, expect: pickerDefault({ ...ymd(day), h }, { h: dh, mi: dmi }) });
+      }
+    }
+  }
+
+  // monthGrid: every cell as "key/weekday/in the month", weekday 0 = Monday.
+  const grids = [];
+  const months = [];
+  for (let year = 2024; year <= 2028; year++) for (let month = 1; month <= 12; month++) months.push([year, month]);
+  months.push([2015, 2], [2021, 2], [2026, 2], [2027, 2], [1900, 2], [2000, 2], [1999, 12], [2000, 1], [1970, 1], [2100, 2], [2038, 1]);
+  for (const [year, month] of months) {
+    for (const week of ['mon', 'sun']) {
+      const weeks = monthGrid(year, month, week);
+      for (const c of weeks.flat()) if (c.key !== `${c.y}-${pad(c.m)}-${pad(c.d)}`) throw new Error(`monthGrid: ${c.key} is not ${c.y}-${c.m}-${c.d}`);
+      grids.push({ year, month, week, expect: weeks.map((w) => w.map((c) => `${c.key}/${c.wd}/${c.inMonth ? 1 : 0}`)) });
+    }
+  }
+
+  // parseTime
+  const texts = new Set(['7', '07', '715', '7.15', '7:15', '1915', '19:15', ' 23:59 ', '0', '', '24', '2400', '760', '7:5:1', 'acht', '12345',
+    '１９:１５', '１９１５', '٧', '७:१५', ' 7 ', '\ufeff7', '7\u2028', '\u00a07:15\u3000', '7 :15', '7: 15', '7 15', '7  15', '.715', '715.', ':7', '7:', '7.', ':', '.', ' ', '+7', '-7', '7e1', '0x10', '1 2 3', '12 34', '1234 ', '00000',
+    '0000', '000', '00', '2359', '2360', '2459', '0959', '959', '60', '59', '23', '1:5', '7:5', '9:5', '2:3', '0:05', '0:5', '00:5', '1.5', '2 3', 'null', 'undefined', 'NaN', '7\n15', '7\r\n15', '7\t15', '19h15', '19u15', '7pm',
+    'half 8', '7:15 uur', '19:15:00', '19.15.00', '7,15', '7;15', '7·15', '7：15', '7\u200b15', '7\u180e15', '7\u008515', '7\u001c15', '\u001c7', '７', '7²', '1²3', 'Ⅶ']);
+  for (const h of [0, 1, 7, 10, 19, 23, 24]) {
+    for (const m of [0, 5, 15, 59, 60]) {
+      for (const sep of ['', ':', '.', ' ', '\t', '\u00a0', '\u2009', '-', '::', ': ']) for (const text of [`${h}${sep}${m}`, `${h}${sep}${pad(m)}`, `${pad(h)}${sep}${pad(m)}`]) texts.add(text);
+    }
+  }
+  const times = [...texts].map((text) => ({ text, expect: parseTime(text) }));
+
+  // taskMoments
+  const moments = [];
+  const moment = (zone, task, from, to, name) => moments.push({ ...(name ? { name } : {}), zone, task, from: iso(from), to: iso(to), expect: inZone(zone, () => taskMoments(task, from, to).map(iso)) });
+  inZone(AMS, () => {
+    const from = startOfDay(2026, 10, 1), to = startOfDay(2026, 11, 1);
+    const sundays = { rule: 'FREQ=WEEKLY;BYDAY=SU', start: '2026-10-04T08:00:00Z', at: '2026-10-11T08:00:00Z' };
+    moment(AMS, calTask('a', null), from, to, 'no date');
+    moment(AMS, calTask('b', '2026-10-05T08:00:00Z', { done: 1 }), from, to, 'finished');
+    moment(AMS, calTask('c', '2026-10-05T08:00:00Z', { deleted_at: 'x' }), from, to, 'deleted');
+    moment(AMS, calTask('d', 'geen datum'), from, to, 'a date that cannot be read');
+    moment(AMS, calTask('e', '2026-10-05T08:00:00Z'), from, to, 'one time');
+    moment(AMS, calTask('f', iso(from)), from, to, 'on the first moment');
+    moment(AMS, calTask('g', iso(to)), from, to, 'on the end: outside');
+    moment(AMS, calTask('h', iso(from - 1)), from, to, 'just before');
+    moment(AMS, calTask('r', '2026-10-11T08:00:00Z', { repeat: sundays }), from, to, 'every Sunday from the time it is at, not earlier');
+    moment(AMS, calTask('w', '2026-10-14T08:00:00Z', { repeat: sundays }), from, to, 'moved to Wednesday: that day, then the Sundays after the time of the rhythm');
+    moment(AMS, calTask('v', '2026-10-08T08:00:00Z', { repeat: sundays }), from, to, 'moved earlier: that day, then the Sunday after the time of the rhythm');
+    moment(AMS, calTask('s', '2026-10-11T10:00:00Z', { repeat: sundays }), from, to, 'snoozed on the same day: the new time, not the old one too');
+    const five = { rule: 'FREQ=MINUTELY;INTERVAL=5', start: '2026-10-05T08:00:00Z', at: '2026-10-05T08:00:00Z' };
+    moment(AMS, calTask('m', '2026-10-05T08:00:00Z', { repeat: five }), Date.parse('2026-10-05T00:00:00Z'), Date.parse('2026-10-07T22:00:00Z'), 'per minute: once a day (the first), not hundreds');
+    moment(AMS, calTask('h', '2026-10-05T08:00:00Z', { repeat: { ...five, rule: 'FREQ=HOURLY;UNTIL=20261006' } }), from, to, 'per hour with an end');
+    moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { ...five, rule: 'ONZIN' } }), from, to, 'a rule that is not one: the one time');
+    moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { ...five, rule: '' } }), from, to, 'an empty rule');
+    moment(AMS, calTask('x', '2026-12-05T08:00:00Z', { repeat: { ...five, rule: 'ONZIN' } }), from, to, 'a rule that is not one, outside');
+    for (const rule of ['FREQ=DAILY', 'FREQ=HOURLY']) {
+      moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { rule, start: 'x', at: '2026-10-05T08:00:00Z' } }), from, to, `${rule}: a start that cannot be read`);
+      moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { rule, at: '2026-10-05T08:00:00Z' } }), from, to, `${rule}: no start`);
+      moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { rule, start: '2026-10-05T08:00:00Z', at: 'x' } }), from, to, `${rule}: a rhythm time that cannot be read counts as the reminder`);
+      moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { rule, start: '2026-10-05T08:00:00Z' } }), from, to, `${rule}: no rhythm time`);
+      moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { rule, start: '2026-10-05T08:00:00Z', at: '2026-10-20T08:00:00Z' } }), from, to, `${rule}: the rhythm is ahead of the reminder`);
+      moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { rule, start: '2026-10-25T08:00:00Z', at: '2026-10-05T08:00:00Z' } }), from, to, `${rule}: the series starts later`);
+      moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { rule, start: '2026-10-05T08:00:00Z', at: '2026-10-05T08:00:00Z' } }), from, startOfDay(2028, 6, 1), `${rule}: at most 400`);
+      moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { rule, start: '2026-10-05T08:00:00Z', at: '2026-10-05T08:00:00Z' } }), to, from, `${rule}: the end before the beginning`);
+      moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { done: 1, repeat: { rule, start: '2026-10-05T08:00:00Z', at: '2026-10-05T08:00:00Z' } }), from, to, `${rule}: finished`);
+    }
+    // The first time of a day is at midnight, and midnight is skipped (São Paulo) or the day has 25 hours.
+    moment('America/Sao_Paulo', calTask('sp', '2018-11-02T15:00:00Z', { repeat: { rule: 'FREQ=MINUTELY;INTERVAL=20', start: '2018-11-02T15:00:00Z', at: '2018-11-02T15:00:00Z' } }), Date.parse('2018-11-01T03:00:00Z'), Date.parse('2018-11-07T03:00:00Z'));
+    moment('America/Sao_Paulo', calTask('sp', '2019-02-15T15:00:00Z', { repeat: { rule: 'FREQ=HOURLY;INTERVAL=7', start: '2019-02-15T15:00:00Z', at: '2019-02-15T15:00:00Z' } }), Date.parse('2019-02-14T03:00:00Z'), Date.parse('2019-02-20T03:00:00Z'));
+    moment('Pacific/Apia', calTask('apia', '2011-12-28T20:00:00Z', { repeat: { rule: 'FREQ=HOURLY;INTERVAL=5', start: '2011-12-28T20:00:00Z', at: '2011-12-28T20:00:00Z' } }), Date.parse('2011-12-28T00:00:00Z'), Date.parse('2012-01-03T00:00:00Z'));
+  });
+  // Every kind of rule, where the series starts, where it is now and what is looked at.
+  for (const zone of CAL_ZONES) inZone(zone, () => {
+    for (const start of startsIn(zone)) {
+      for (const rule of [...DAY_RULES, ...STEP_RULES, ...endingRules(start)]) {
+        const sub = /HOURLY|MINUTELY/.test(rule);
+        // The time of the rhythm the task is at: the start, or a few times on.
+        let rhythm = Date.parse(start);
+        for (let k = dice.pick([0, 0, 1, 3]); k > 0; k--) { const next = outcome(() => nextOccurrence(rule, start, rhythm)); if (typeof next === 'string') rhythm = Date.parse(next); }
+        // The reminder: on the rhythm, snoozed, moved to a later or an earlier day.
+        const remind = rhythm + dice.pick([0, 0, 0, 2 * HOUR, 3 * DAY, -2 * DAY, 40 * DAY, 90 * 60_000]);
+        const p = zonedParts(remind);
+        const day = startOfDay(p.y, p.m, p.d);
+        const span = (sub ? 4 : /DAILY$|DAILY;INTERVAL=2|BYDAY=MO,TU/.test(rule) ? 9 : /YEARLY/.test(rule) ? 800 : /MONTHLY/.test(rule) ? 100 : 24) * DAY;
+        const [from, to] = dice.pick([[day - 2 * DAY, day + span], [day - 2 * DAY, day + span], [day, startOfDay(p.y, p.m, p.d + 1)], [remind + 1, remind + span], [day - span, remind], [remind, remind + 1], [remind, remind], [day + span, day + 2 * span]]);
+        const repeat = { rule, start, at: iso(rhythm), ...dice.pick([{}, {}, {}, {}, {}, { at: undefined }, { start: iso(Date.parse(start) + 30_500) }]) };
+        moment(zone, calTask('t', iso(remind), { repeat }), from, to);
+      }
+    }
+  });
+
+  return { keys, starts, quick, picker, grids, times, moments };
+}
+
+/** tasksByDay and agenda of public/calendar.js. */
+function agendas() {
+  const dice = chance(1752);
+  const titles = COLLATION_NAMES.filter((name) => inCollationTable(name));
+  const RULES = ['FREQ=DAILY', 'FREQ=DAILY;INTERVAL=3', 'FREQ=WEEKLY', 'FREQ=WEEKLY;BYDAY=MO,TH', 'FREQ=MONTHLY', 'FREQ=HOURLY;INTERVAL=5', 'FREQ=MINUTELY;INTERVAL=45', 'ONZIN'];
+  /** Tasks around `nowMs`: often at the same moment (the title decides then), some finished, deleted, waiting or repeating. */
+  const someTasks = (nowMs, n) => Array.from({ length: n }, (_, i) => {
+    const at = nowMs + dice.pick([-3 * DAY, -DAY, -DAY, -HOUR, 0, HOUR, HOUR, 6 * HOUR, DAY, DAY, 2 * DAY, 5 * DAY]) + (dice.below(3) ? 0 : dice.below(48) * 30 * 60_000);
+    const moved = dice.pick([0, 0, 2 * HOUR, 2 * DAY, -DAY]);
+    return calTask(`t${i}`, dice.below(8) === 0 ? null : iso(at), {
+      title: dice.below(3) ? dice.pick(['bellen', 'Bellen', 'bellen met Sam', 'Boodschappen', 'boodschappen 2', 'Café', 'Cafe']) : dice.pick(titles),
+      ...(dice.below(9) === 0 ? { done: 1 } : {}),
+      ...(dice.below(12) === 0 ? { deleted_at: iso(nowMs) } : {}),
+      ...(dice.below(5) === 0 ? { cond_wait: dice.below(4) > 0 } : {}),
+      ...(dice.below(10) === 0 ? { parent_id: 'p' } : {}),
+      ...(dice.below(4) === 0 ? { repeat: { rule: dice.pick(RULES), start: iso(at - moved - dice.pick([0, 7 * DAY, 28 * DAY])), at: iso(at - moved) } } : {}),
+    });
+  });
+  const pairs = (items) => items.map((i) => [i.task.id, iso(i.ms)]);
+
+  // tasksByDay: the days in the order of the Map, per day the tasks in order.
+  const byDay = [];
+  const days = (zone, tasks, from, to, name) => byDay.push({ ...(name ? { name } : {}), zone, tasks, from: iso(from), to: iso(to), expect: inZone(zone, () => [...tasksByDay(tasks, from, to).entries()].map(([key, items]) => [key, pairs(items)])) });
+  inZone(AMS, () => {
+    const from = startOfDay(2026, 10, 1), to = startOfDay(2026, 11, 1);
+    days(AMS, [calTask('a', null), calTask('b', '2026-10-05T08:00:00Z', { done: 1 }), calTask('c', '2026-10-05T08:00:00Z', { deleted_at: 'x' })], from, to, 'no date, finished and deleted are left out');
+    days(AMS, [calTask('laat', '2026-10-05T15:00:00Z'), calTask('vroeg', '2026-10-05T07:00:00Z')], from, to, 'per day in order of time');
+    days(AMS, [calTask('r', '2026-10-11T08:00:00Z', { repeat: { rule: 'FREQ=WEEKLY;BYDAY=SU', start: '2026-10-04T08:00:00Z', at: '2026-10-11T08:00:00Z' } })], from, to, 'every Sunday from the time it is at');
+    days(AMS, [calTask('h', '2026-10-05T08:00:00Z', { repeat: { rule: 'FREQ=HOURLY;UNTIL=20261006', start: '2026-10-05T08:00:00Z', at: '2026-10-05T08:00:00Z' } })], from, to, 'per hour: once a day');
+    days(AMS, [calTask('z', '2026-10-06T08:00:00Z'), calTask('a', '2026-10-05T08:00:00Z'), calTask('m', '2026-10-06T07:00:00Z')], from, to, 'the days in the order the tasks bring them');
+    days(AMS, ['werk', 'Werk', 'WERK', 'Café', 'Cafe', 'cafe', 'café', '🏠 Huis', 'Huis', '10 dingen', '9 dingen', 'werk'].map((title, i) => calTask(`t${i}`, '2026-10-05T08:00:00Z', { title })), from, to, 'at the same moment in order of title; the same title keeps its place');
+    days(AMS, [calTask('late', '2026-10-05T21:59:59.999Z'), calTask('next', '2026-10-05T22:00:00Z')], from, to, 'midnight in Amsterdam splits the days');
+    days(AMS, [], from, to, 'no tasks');
+  });
+  for (const zone of CAL_ZONES) {
+    for (const now of TASK_NOWS.slice(0, 12)) {
+      const nowMs = Date.parse(now);
+      const [from, to] = inZone(zone, () => { const p = zonedParts(nowMs); return [startOfDay(p.y, p.m, p.d - dice.below(3)), startOfDay(p.y, p.m, p.d + 1 + dice.below(8))]; });
+      days(zone, someTasks(nowMs, 9), from, to);
+    }
+  }
+
+  // agenda
+  const list = [];
+  const one = (zone, tasks, now, ahead, name) => list.push({ ...(name ? { name } : {}), zone, tasks, now, days: ahead, expect: inZone(zone, () => {
+    const a = agenda(tasks, Date.parse(now), ahead);
+    return { overdue: pairs(a.overdue), days: a.days.map((d) => ({ key: d.key, at: iso(d.ms), items: pairs(d.items) })) };
+  }) });
+  const NOW = '2026-10-19T10:00:00Z';
+  one(AMS, [calTask('oud', '2026-10-10T08:00:00Z'), calTask('nu', '2026-10-19T12:00:00Z'), calTask('later', '2026-10-22T08:00:00Z')], NOW, 30, 'overdue apart, empty days left out');
+  one(AMS, [calTask('wacht', '2026-10-10T08:00:00Z', { cond_wait: true }), calTask('oud', '2026-10-12T08:00:00Z')], NOW, 30, 'a task that waits for a place stands with today, also when today has nothing else');
+  one(AMS, [calTask('vandaag', '2026-10-19T06:00:00Z'), calTask('wacht 2', '2026-10-12T08:00:00Z', { cond_wait: true }), calTask('wacht 1', '2026-10-10T08:00:00Z', { cond_wait: true }), calTask('morgen', '2026-10-20T06:00:00Z')], NOW, 30, 'waiting tasks before today\'s own, earliest first');
+  one(AMS, [calTask('wacht nog niet', '2026-10-19T11:00:00Z', { cond_wait: true }), calTask('wacht vandaag', '2026-10-19T07:00:00Z', { cond_wait: true }), calTask('vals', '2026-10-10T08:00:00Z', { cond_wait: false })], NOW, 30, 'waiting today is an ordinary task of today');
+  one(AMS, [calTask('b', '2026-10-10T08:00:00Z'), calTask('a', '2026-10-10T08:00:00Z'), calTask('eerst', '2026-10-09T08:00:00Z')], NOW, 30, 'overdue: earliest first, the same moment keeps the given order');
+  one(AMS, [calTask('sub', '2026-10-10T08:00:00Z', { parent_id: 'x' }), calTask('af', '2026-10-10T08:00:00Z', { done: 1 }), calTask('weg', '2026-10-10T08:00:00Z', { deleted_at: 'x' }), calTask('zonder', null), calTask('stuk', 'geen datum')], NOW, 30, 'subtasks count; finished, deleted and undated tasks do not');
+  one(AMS, [calTask('elke dag', '2026-10-15T08:00:00Z', { repeat: { rule: 'FREQ=DAILY', start: '2026-10-01T08:00:00Z', at: '2026-10-15T08:00:00Z' } })], NOW, 4, 'a repeating task that is overdue also stands at its next times');
+  one(AMS, [calTask('elk uur', '2026-10-15T08:00:00Z', { cond_wait: true, repeat: { rule: 'FREQ=HOURLY', start: '2026-10-01T08:00:00Z', at: '2026-10-15T08:00:00Z' } })], NOW, 3, 'waiting and repeating per hour');
+  one(AMS, [calTask('nu', '2026-10-19T12:00:00Z'), calTask('morgen', '2026-10-20T12:00:00Z'), calTask('oud', '2026-10-18T12:00:00Z')], NOW, 1, 'one day: today alone');
+  one(AMS, [calTask('nu', '2026-10-19T12:00:00Z'), calTask('oud', '2026-10-18T12:00:00Z'), calTask('wacht', '2026-10-18T13:00:00Z', { cond_wait: true })], NOW, 0, 'no days: what is overdue, and what waits');
+  one(AMS, [calTask('nu', '2026-10-19T12:00:00Z'), calTask('oud', '2026-10-18T12:00:00Z')], NOW, -3, 'days back: nothing but what is overdue');
+  one(AMS, [calTask('begin', '2026-10-18T22:00:00Z'), calTask('net ervoor', '2026-10-18T21:59:59.999Z'), calTask('eind', '2026-11-17T22:59:59.999Z'), calTask('net erna', '2026-11-17T23:00:00Z')], NOW, 30, 'the edges: the start of today and the end of the last day');
+  one(AMS, [], NOW, 30, 'no tasks');
+  one('America/Sao_Paulo', [calTask('nacht', '2018-11-04T03:30:00Z'), calTask('gisteren', '2018-11-04T02:30:00Z'), calTask('wacht', '2018-11-03T12:00:00Z', { cond_wait: true })], '2018-11-04T15:00:00Z', 3, 'a day whose midnight is skipped');
+  one('Pacific/Apia', [calTask('voor', '2011-12-30T09:00:00Z'), calTask('na', '2011-12-31T12:00:00Z'), calTask('wacht', '2011-12-29T12:00:00Z', { cond_wait: true })], '2011-12-30T08:00:00Z', 4, 'a day that is skipped (Samoa, 30 December 2011)');
+  for (const zone of CAL_ZONES) {
+    for (const now of TASK_NOWS) one(zone, someTasks(Date.parse(now), 9), now, dice.pick([1, 3, 7, 7, 14, 30]));
+  }
+
+  return { byDay, agendas: list };
+}
+
 // ── public/markdown.js → nl.detussenpartij.tick.logic.Markdown ──────────────────────────────────────────────────────
 // parseMarkdown (the tree), plainText, countTasks, toggleTask and safeHref; renderMarkdown builds the page and is not ported.
 function markdown() {
@@ -1767,6 +1970,8 @@ const MODULES = {
   badge: { source: 'public/badge.js', build: badge, compact: true },
   review: { source: 'public/review.js', build: review, compact: true },
   clock: { source: 'public/clock.js', build: clock, compact: true },
+  calendar: { source: 'public/calendar.js', build: calendar, compact: true },
+  agenda: { source: 'public/calendar.js', build: agendas, compact: true },
   collation: { source: 'Intl.Collator and localeCompare, as public/lists.js and public/calendar.js use them', build: collation, compact: true },
 };
 
