@@ -153,6 +153,18 @@ tasks.withType(Test).configureEach {
     if (screenshots) outputs.upToDateWhen { false }
 }
 
+// For ManifestTest: the manifest as it goes into the app (that of the modules, the libraries and the preset together).
+// The one the test itself runs with is another: made for tests, without the lines of the app.
+androidComponents {
+    onVariants(selector().withBuildType('debug')) { variant ->
+        def merged = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST.INSTANCE)
+        tasks.withType(Test).matching { it.name == 'testDebugUnitTest' }.configureEach {
+            inputs.file(merged)
+            jvmArgumentProviders.add({ ["-Dtick.manifest=${merged.get().asFile.absolutePath}".toString()] } as CommandLineArgumentProvider)
+        }
+    }
+}
+
 // Push from the server (feature/push) uses Firebase Cloud Messaging. -PtickPush=off builds the app without it: no
 // Firebase library, no service, nothing of Google in the app; the feature then says "not in this build". The switch
 // is a source folder: src/push (Firebase, with its manifest lines) or src/nopush (a stub).
