@@ -65,6 +65,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
@@ -213,7 +214,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
 
     CompositionLocalProvider(LocalTimelineOverlay provides overlays) {
     Box(Modifier.fillMaxSize()) {
-        PickerFrame(title = fieldName, onDismiss = { close() }, hideKeyboard = false) {
+        PickerFrame(title = fieldName, onDismiss = { close() }, modifier = Modifier.covered(pick != null || overlays.open), hideKeyboard = false) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
                     Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(16.dp))

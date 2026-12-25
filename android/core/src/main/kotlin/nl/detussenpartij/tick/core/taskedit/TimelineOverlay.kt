@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick.core.taskedit
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -7,6 +9,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import nl.detussenpartij.tick.core.design.covered
 
 /**
  * Where the line of a feature draws what must lie over the whole screen: its chooser (a place, a trigger), a
@@ -28,7 +32,9 @@ class TimelineOverlayHost {
     /** Draws what the lines handed over, the one opened last on top. */
     @Composable
     fun Draw() {
-        for (entry in entries.toList()) entry.content()
+        val all = entries.toList()
+        // The question before a photo is deleted lies over the photo: that is covered then, like the screen itself.
+        all.forEachIndexed { i, entry -> Box(Modifier.fillMaxSize().covered(i < all.lastIndex)) { entry.content() } }
     }
 
     @Composable

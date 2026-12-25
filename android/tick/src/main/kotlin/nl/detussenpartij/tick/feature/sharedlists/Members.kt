@@ -108,7 +108,7 @@ internal fun MembersSheet(arg: String?) {
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val tall = LocalConfiguration.current.screenHeightDp
-    TickSheet(onDismiss = close) {
+    TickSheet(onDismiss = close, title = if (owner) stringResource(R.string.slist_share_title, name) else name) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = sp.page + sp.tight, end = sp.page, top = sp.page, bottom = sp.pad).semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically,

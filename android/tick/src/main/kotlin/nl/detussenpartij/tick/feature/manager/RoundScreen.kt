@@ -61,6 +61,7 @@ import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.LocalNavigator
@@ -165,6 +166,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .covered(planning || confirmDelete)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = sp.page)

@@ -236,6 +236,9 @@ internal class AppStage(
         return minOf(node.size.width, node.size.height) / density
     }
 
+    /** What a screen reader says of the sheets, questions and panels that are open, the one on top last (not the menu, which waits beside the screen). */
+    fun panes(): List<String> = nodes().filter { it.boundsInWindow.width > 0f }.mapNotNull { it.config.getOrNull(SemanticsProperties.PaneTitle) }
+
     /** Can the element that says [name] be tapped? */
     fun canClick(name: String): Boolean = named(name).any { it.clickable() }
 

@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -36,9 +38,11 @@ import androidx.compose.ui.unit.dp
  * ([onDismiss]), and so does going back, whether it is a screen of its own on the back stack or drawn inside one (then
  * the screen under it stays). Drawn in the screen itself (no window of its own), so it follows the keyboard without a
  * jump.
+ *
+ * @param title what a screen reader says when the sheet appears.
  */
 @Composable
-fun TickSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun TickSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = TickTheme.colors
     val motion = LocalMotion.current
     val shown = remember { MutableTransitionState(!motion).apply { targetState = true } }
@@ -61,7 +65,7 @@ fun TickSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Co
             exit = slideOutVertically { it },
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().sheetSurface(),
+                modifier = Modifier.fillMaxWidth().sheetSurface().semantics { if (title != null) paneTitle = title },
                 content = content,
             )
         }

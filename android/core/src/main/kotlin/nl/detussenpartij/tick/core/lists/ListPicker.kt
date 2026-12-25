@@ -65,7 +65,7 @@ fun ListPickerSheet(names: List<String>, current: String?, onPick: (String) -> U
     var adding by rememberSaveable { mutableStateOf(naming) }
     var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val tall = LocalConfiguration.current.screenHeightDp
-    TickSheet(onDismiss = onDismiss) {
+    TickSheet(onDismiss = onDismiss, title = stringResource(texts.pick)) {
         Text(
             text = stringResource(texts.pick),
             style = type.label,

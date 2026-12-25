@@ -211,7 +211,7 @@ private fun MenuSheet(name: String, names: List<String>, onDismiss: () -> Unit, 
     val sp = TickTheme.spacing
     val dot = remember(names, name) { ListColors.map(names)[name] }
     val tall = LocalConfiguration.current.screenHeightDp
-    TickSheet(onDismiss = onDismiss) {
+    TickSheet(onDismiss = onDismiss, title = name) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = sp.page + sp.tight, end = sp.page, top = sp.page, bottom = sp.pad).semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically,

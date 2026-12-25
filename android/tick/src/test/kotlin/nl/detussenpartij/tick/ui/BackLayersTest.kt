@@ -160,6 +160,30 @@ class BackLayersTest {
         }
     }
 
+    @Test fun `what lies under a picker or a question is not there for a screen reader, and what opens is said`() {
+        app(SampleTick("en"), Screen.Destination(Dest.ADD, TaskView.All.arg)) {
+            type(s(R.string.ui_new_task), "Water the garden")
+            for ((line, title) in listOf("Remind me…" to s(R.string.when_title), "Repeat" to s(R.string.rep_repeat), "In Inbox" to s(R.string.lists_pick))) {
+                assertTrue(canClick(s(R.string.ui_add)))
+                click(line)
+                assertEquals("only the picker: ${all()}", listOf(title), panes())
+                assertFalse("under $title: ${all()}", has(s(R.string.ui_add)) || has("Water the garden"))
+                back()
+            }
+        }
+        app(LinesTick("en").tick, task("passport")) {
+            click(s(R.string.add_place))
+            assertFalse(all().toString(), has("Renew the passport"))
+            click(s(R.string.map_edit_favorite_label, "Home"))
+            assertEquals(s(R.string.map_edit_favorite_label, "Home"), panes().last())
+            assertFalse(all().toString(), has(s(R.string.map_use_place)))
+            back()
+            assertTrue(has(s(R.string.map_use_place)))
+            back()
+            assertTrue(has("Renew the passport"))
+        }
+    }
+
     @Test fun `the question in a round of Tidy up`() {
         // The first card of the round is a task Alex is on too.
         val shared = """{"mine":true,"owner":{"id":"u1","name":"Sam"},"members":[{"id":"s1","name":"Alex","status":"accepted"}]}"""

@@ -360,9 +360,9 @@ class TaskEditTest {
             assertNull(OpenRequests.task.value)
             OpenRequests.accept(Intent().putExtra(Notices.EXTRA_TASK, "passport").putExtra(Notices.EXTRA_WHEN, true))
             settle()
-            assertEquals("Renew the passport", text("Title"))
             assertTrue("the reminder picker is open: ${all()}", has("Tomorrow"))
             click("Cancel")
+            assertEquals("Renew the passport", text("Title"))
             back()
             assertEquals("back to the task that was open", "Pay the energy bill", text("Title"))
         }

@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -29,6 +30,7 @@ import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickField
+import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.places.Found
 import nl.detussenpartij.tick.core.places.GeoSearch
 import nl.detussenpartij.tick.core.places.PlaceMap
@@ -175,6 +177,7 @@ internal fun PlaceChooser(current: TaskPlace?, taskId: String?, onUse: (TaskPlac
         naming = naming,
         watched = watched,
         hasMap = PlaceMap.screen != null,
+        modifier = Modifier.covered(mapOpen || saved.any { it.id == editing }),
         on = object : PlaceChooserEvents {
             override fun query(value: TextFieldValue) {
                 query = value
