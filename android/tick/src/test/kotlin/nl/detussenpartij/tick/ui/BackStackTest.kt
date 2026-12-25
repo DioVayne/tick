@@ -105,4 +105,13 @@ class BackStackTest {
         only.replace("tasks", "list:Home", null)
         assertEquals(listOf(Screen.Destination("tasks")), only.screens)
     }
+
+    @Test fun `the stack does not grow without end, and the start screen stays`() {
+        val stack = BackStack(today)
+        repeat(5_000) { stack.push(task("t$it")) }
+        assertEquals(BackStack.MAX, stack.screens.size)
+        assertEquals(today, stack.screens.first())
+        assertEquals("the last ones", task("t4999"), stack.current)
+        assertTrue(BackStack.encode(stack).length < 10_000)
+    }
 }

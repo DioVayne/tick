@@ -47,6 +47,11 @@ data class TaskRequest(val taskId: String, val pickWhen: Boolean = false)
  * The activity hands its intent to [accept] in `onCreate` (a fresh start only) and `onNewIntent`; the shell follows
  * [request] and [task] with [OpenRequestEffect]: first the screen, then the task on top of it, once someone is logged
  * in. A task the phone does not know (deleted meanwhile, another account) opens nothing: the list is where you land.
+ *
+ * **Any app on the phone can start the launcher activity with these extras**, so nothing in them is trusted: a screen
+ * only from [SCREENS] with an argument it lists (never the login, whose argument is the address the password goes to),
+ * a list name and an id only as long as the server lets them be. Anything else asks nothing, and the app stays where it
+ * was. A new way in from outside the app starts with a line in [SCREENS] and in `OpenRequestsTest`.
  */
 object OpenRequests {
     /** The widget's own name for Today (`WidgetFilter.TODAY`). */
@@ -57,6 +62,26 @@ object OpenRequests {
 
     /** The extra a place alert carries: the id of its task (`ActionReceiver.EXTRA_ID` of the copied classes). */
     const val EXTRA_PLACE_TASK = "id"
+
+    /**
+     * The screens [Notices.EXTRA_SCREEN] may name, each with the arguments ([EXTRA_ARG]) it may be opened with (null:
+     * none). Who asks for them: the app shortcut "Phone settings" and `tick://settings` ([TickLinks.PHONE]),
+     * `tick://settings?show=phonecal`, and shortcuts pinned with the first versions of this app (Settings). The two
+     * screens with invitations are reached only by the server's own target ([inviteScreen]), without an argument.
+     */
+    val SCREENS: Map<String, Set<String?>> = mapOf(
+        TickLinks.PHONE to setOf(null),
+        Dest.SETTINGS to setOf(null, TickLinks.PHONECAL),
+    )
+
+    /** The longest list name the server takes (`MAX_LIST` in src/index.ts). */
+    const val MAX_LIST = 100
+
+    /** Longer than any id of a task (a UUID, 36). */
+    const val MAX_ID = 100
+
+    /** Longer than any target the server sends (`/?task=<id>&geo=1`). */
+    const val MAX_URL = 2_000
 
     private val pending = MutableStateFlow<OpenRequest?>(null)
     private val waiting = MutableStateFlow<TaskRequest?>(null)
@@ -74,6 +99,14 @@ object OpenRequests {
      */
     fun accept(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        try {
+            take(intent)
+        } catch (_: RuntimeException) {
+            // Extras another app filled with something that cannot be read here: a plain start.
+        }
+    }
+
+    private fun take(intent: Intent) {
         parse(intent)?.let { waiting.value = it }
         val asked = read(intent) ?: return
         intent.removeExtra(Notices.EXTRA_LIST)
@@ -83,21 +116,33 @@ object OpenRequests {
         pending.value = asked
     }
 
-    /** The screen [intent] asks for, or null when it names no list and no screen (a plain start, a notification). */
+    /**
+     * The screen [intent] asks for, or null when it names no list and no screen (a plain start, a notification), or
+     * one that may not be opened from outside the app.
+     */
     fun read(intent: Intent?): OpenRequest? {
-        val list = intent?.getStringExtra(Notices.EXTRA_LIST)
-        val screen = intent?.getStringExtra(Notices.EXTRA_SCREEN)?.takeIf { it.isNotBlank() } ?: inviteScreen(intent?.getStringExtra(Notices.EXTRA_URL))
-        if (list == null && screen == null) return null
-        val arg = intent?.getStringExtra(EXTRA_ARG)?.takeIf { it.isNotBlank() && intent.getStringExtra(Notices.EXTRA_SCREEN) == screen }
-        return OpenRequest(list?.let(::view), screen, intent?.getStringExtra(Notices.EXTRA_TASK)?.takeIf { it.isNotBlank() }, arg)
+        if (intent == null) return null
+        val named = intent.getStringExtra(Notices.EXTRA_SCREEN)?.takeIf { it.isNotBlank() }
+        val arg = intent.getStringExtra(EXTRA_ARG)?.takeIf { it.isNotBlank() }
+        val view = intent.getStringExtra(Notices.EXTRA_LIST)?.let { view(it) ?: return null }
+        if (named != null && !mayOpen(named, arg)) return null
+        val screen = named ?: inviteScreen(intent.getStringExtra(Notices.EXTRA_URL))
+        if (view == null && screen == null) return null
+        return OpenRequest(view, screen, id(intent.getStringExtra(Notices.EXTRA_TASK)), arg.takeIf { named != null })
     }
 
-    /** The view a widget means with [list]. */
-    fun view(list: String): TaskView = when {
+    /** May an intent open [screen] with [arg]? Only what [SCREENS] lists. */
+    private fun mayOpen(screen: String, arg: String?): Boolean = SCREENS[screen]?.contains(arg) == true
+
+    /** The view a widget means with [list], or null when that cannot be the name of a list. */
+    fun view(list: String): TaskView? = when {
         list.isBlank() -> TaskView.All
         list == TODAY -> TaskView.Today
-        else -> TaskView.OneList(list.trim())
+        else -> list.trim().takeIf { it.length <= MAX_LIST }?.let(TaskView::OneList)
     }
+
+    /** [text] as the id of a task, or null when it cannot be one. */
+    private fun id(text: String?): String? = text?.takeIf { it.isNotBlank() && it.length <= MAX_ID && it.none(Char::isISOControl) }
 
     /**
      * Where [asked] takes the stack: the main screen to switch to and the screen to open on top, each only when it
@@ -121,7 +166,8 @@ object OpenRequests {
      * a place alert.
      */
     fun parse(task: String?, pickWhen: Boolean, url: String?, placeTask: String?): TaskRequest? {
-        val id = task?.takeIf { it.isNotBlank() } ?: taskOf(url) ?: placeTask?.takeIf { it.isNotBlank() } ?: return null
+        val id = if (!task.isNullOrBlank()) id(task) else id(taskOf(url)) ?: id(placeTask)
+        if (id == null) return null
         return TaskRequest(id, pickWhen && !task.isNullOrBlank())
     }
 
@@ -145,7 +191,7 @@ object OpenRequests {
      * with you ([Dest.SHARE_INVITES]), `/?listInvite=<id>` a list ([Dest.LIST_INVITES]). The screen fetches what waits.
      */
     fun inviteScreen(url: String?): String? = try {
-        val keys = URI(url.orEmpty()).rawQuery?.split('&')?.map { it.substringBefore('=') }.orEmpty()
+        val keys = URI(short(url)).rawQuery?.split('&')?.map { it.substringBefore('=') }.orEmpty()
         when {
             "share" in keys -> Dest.SHARE_INVITES
             "listInvite" in keys -> Dest.LIST_INVITES
@@ -155,9 +201,12 @@ object OpenRequests {
         null
     }
 
+    /** [url], or nothing when it is too long to be a target of the server. */
+    private fun short(url: String?): String = url?.takeIf { it.length <= MAX_URL }.orEmpty()
+
     /** The `task` of the query of a server target such as `/?task=<id>&geo=1`. */
     private fun taskOf(url: String?): String? = try {
-        URI(url.orEmpty()).rawQuery?.split('&')?.firstOrNull { it.startsWith("task=") }?.removePrefix("task=")?.let { URLDecoder.decode(it, Charsets.UTF_8) }?.takeIf { it.isNotBlank() }
+        URI(short(url)).rawQuery?.split('&')?.firstOrNull { it.startsWith("task=") }?.removePrefix("task=")?.let { URLDecoder.decode(it, Charsets.UTF_8) }?.takeIf { it.isNotBlank() }
     } catch (_: Exception) {
         null
     }
