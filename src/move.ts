@@ -4,6 +4,8 @@
 // van wie daar is ingelogd. De bijlagen haalt de browser één voor één binnen (`/file`), zodat elk verzoek klein blijft.
 import { Hono, type Context } from 'hono';
 import type { AppEnv, Env } from './index';
+import { boundKey } from './auth';
+import { confirmPassword } from './confirm';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { hashKey, newKey } from './keys';
@@ -67,6 +69,9 @@ const ownOrigin = (c: Context<AppEnv>): string => new URL(c.req.url).origin;
 
 moveApi.post('/code', async (c) => {
   const userId = c.get('auth').userId;
+  // Q-95: vanuit de native app alleen met het wachtwoord: de code geeft een uur lang alles, zonder inlog. Alleen dan
+  // wordt de body gelezen; een browser stuurt er geen.
+  if (boundKey(c.get('auth'))) await confirmPassword(c, (await c.req.json<Row | null>().catch(() => null))?.password);
   const secret = newKey().slice('tick_'.length);
   const created = new Date();
   const expires_at = new Date(created.getTime() + CODE_TTL_MS).toISOString();
@@ -296,14 +301,21 @@ async function codeFrom(c: Context<AppEnv>): Promise<{ base: string; body: Row }
   return { base: parseCode(body.code), body };
 }
 
+/** Zit er een webhook in het pakket? Die stuurt voortaan de herinneringen van dit account naar een ander adres. */
+const bringsWebhook = (b: Bundle): boolean => !!b.settings.fallback_webhook && validWebhook(b.settings.fallback_webhook);
+
 moveInApi.post('/preview', async (c) => {
   const { base } = await codeFrom(c);
-  return c.json(summary(c.env, await fetchBundle(base)));
+  const b = await fetchBundle(base);
+  // Q-95: in de native app zegt het antwoord of het verhuizen het wachtwoord nodig heeft (zie /import).
+  return c.json({ ...summary(c.env, b), ...(boundKey(c.get('auth')) && bringsWebhook(b) ? { needs_password: true } : {}) });
 });
 
 moveInApi.post('/import', async (c) => {
-  const { base } = await codeFrom(c);
+  const { base, body } = await codeFrom(c);
   const b = await fetchBundle(base);
+  // Q-95: vanuit de native app een webhook zetten mag alleen met het wachtwoord (src/settings-api.ts), dus ook zo.
+  if (bringsWebhook(b)) await confirmPassword(c, body.password);
   const env = c.env;
   const db = env.DB;
   const userId = c.get('auth').userId;

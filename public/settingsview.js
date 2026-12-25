@@ -7,7 +7,7 @@ import { Offline, request } from './api.js';
 import { appVersion, connectApp, isInApp, openPhoneCalendars, openPhoneSettings } from './androidapp.js';
 import { finish, isNative } from './native.js';
 import { phoneCalOffer } from './applink.js';
-import { ask } from './dialog.js';
+import { ask, askPassword } from './dialog.js';
 import { icon } from './icons.js';
 import { dateLocale, errorText, t } from './i18n.js';
 import { disablePush, forgetPush, pushState, resubscribeLocale, turnOnAndTest } from './push.js';
@@ -219,6 +219,26 @@ function modal({ title, body, buttons }) {
     document.body.append(dialog);
     dialog.showModal();
     /** @type {HTMLElement | null} */ (dialog.querySelector('input, select, button'))?.focus();
+  });
+}
+
+/**
+ * Q-95: een stap die iets maakt dat blijft werken als je de telefoon verwijdert (sleutel, verhuiscode, webhook). In een
+ * webpagina van de native app vraagt de server daar je wachtwoord bij (src/confirm.ts): `run` krijgt het dan als
+ * `{ password }` om mee te sturen, en een fout blijft in de dialoog staan. In een browser is het alleen `run()`.
+ * Geeft wat `run` gaf, of null als je annuleert of als er geen wachtwoord is (dan staat er waar het wel kan).
+ * @param {(extra?: { password: string }) => Promise<any>} run
+ */
+async function withPassword(run) {
+  if (!CONFIG.nativeSession) return run();
+  const title = t('appweb.password_title');
+  if (CONFIG.hasPassword === false) {
+    await ask({ title, text: t('err.no_password'), buttons: [{ label: t('move.close'), value: null }] });
+    return null;
+  }
+  return askPassword({
+    title, text: t('appweb.password_text'), label: t('set.delete_account_password'), confirm: t('move.next'), cancel: t('set.cancel'),
+    run: (password) => run({ password }), message: offlineText,
   });
 }
 
@@ -993,7 +1013,7 @@ async function askKey({ title, text, withKind }) {
 
 async function createKey(name, kind) {
   try {
-    return await request('POST', '/api/keys', { name, kind });
+    return await withPassword((extra) => request('POST', '/api/keys', { name, kind, ...extra }));
   } catch (e) {
     toast(t('set.key_failed', { reason: offlineText(e) }));
     return null;
@@ -1317,7 +1337,8 @@ async function restoreBackup() {
 /** Oude Tick: een verhuiscode maken en tonen, met de stappen voor de nieuwe Tick. */
 async function moveOut() {
   let r;
-  try { r = await request('POST', '/api/move/code'); } catch (e) { toast(t('move.failed', { reason: offlineText(e) })); return; }
+  try { r = await withPassword((extra) => request('POST', '/api/move/code', extra)); } catch (e) { toast(t('move.failed', { reason: offlineText(e) })); return; }
+  if (!r) return;
   const until = new Date(r.expires_at).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: getTimeZone() });
   const stop = await modal({
     title: t('move.out_title'),
@@ -1395,12 +1416,17 @@ async function moveIn() {
   });
   if (go !== 'go') return;
 
-  const box = progressBox(t('move.busy_title'));
   let r = null;
+  // Q-95: alleen in de native app, en alleen als er een webhook meekomt: dan hoort je wachtwoord bij deze stap.
+  if (p.needs_password) {
+    r = await withPassword((extra) => request('POST', '/api/move/import', { code, ...extra }));
+    if (!r) return;
+  }
+  const box = progressBox(t('move.busy_title'));
   let failed = 0;
   try {
     box.set(t('move.busy_tasks'));
-    r = await request('POST', '/api/move/import', { code });
+    r ??= await request('POST', '/api/move/import', { code });
     const files = r.files ?? [];
     for (let i = 0; i < files.length; i++) {
       box.set(t('move.busy_files', { done: fmtNum(i + 1), total: fmtNum(files.length) }), i / files.length);
@@ -1499,6 +1525,14 @@ function paintWebhook() {
     const v = input.value.trim();
     // Leeg laten terwijl hij uit de installatie komt: niets veranderen, tenzij je hem expliciet uitzet.
     if (!v && s.fallbackFromEnv) return;
+    if (v && CONFIG.nativeSession) { // Q-95: een adres zetten vraagt daar je wachtwoord; uitzetten niet
+      const saved = await withPassword((extra) => request('PATCH', '/api/settings', { fallbackWebhook: v, ...extra }));
+      if (!saved) return;
+      setSettings(saved);
+      toast(t('set.saved'), 'ok');
+      paintWebhook();
+      return;
+    }
     if (await save({ fallbackWebhook: v })) paintWebhook();
   };
   const test = btn(t('set.test'), async () => {

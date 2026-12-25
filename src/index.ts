@@ -5,9 +5,10 @@ import { Hono, type Context } from 'hono';
 import { keysApi } from './keys';
 import { pairApi, redeem } from './pair';
 import { moveApi, moveInApi, moveOut } from './move';
-import { authorize, type Auth, boundKey, clearCookie, COOKIE, dummyVerify, endSession, passwordOk, sessionCookie, sessionStillCurrent } from './auth';
+import { authorize, type Auth, boundKey, clearCookie, COOKIE, dummyVerify, endSession, hasPassword, passwordOk, sessionCookie, sessionStillCurrent } from './auth';
 import { assetLinks } from './assetlinks';
 import { contactEmail, deleteAccountPage, loginAssets, loginPage, privacyPage, termsPage } from './login';
+import { confirmPassword } from './confirm';
 import { badRequest, errorBody, HttpError } from './errors';
 import { normLocale, translate } from '../public/i18n.js';
 import { cleanLocation, cleanPlace, locColumns, locFromRow, moreSpots, type Place } from './location';
@@ -894,6 +895,8 @@ app.get('/config.js', async (c) => {
     demo: !!user.demo_until, demoAdmin: user.role === 'admin' && !boundKey(c.get('auth')) && demoAllowed(c.env),
     // Q-95: deze sessie is een webpagina in de native app (uit een weblink, src/weblogin.ts); alleen dan telt ?app=native.
     nativeSession: !!boundKey(c.get('auth')),
+    // Alleen daar: of er een wachtwoord is om te vragen (src/confirm.ts); zo niet, dan zegt de pagina waar het wel kan.
+    ...(boundKey(c.get('auth')) ? { hasPassword: hasPassword(c.env, user) } : {}),
     mailDelayed: openSignup(c.env) && !user.email_verified_at ? await mailBacklog(c.env.DB).catch(() => false) : false,
   };
   return c.body(`export default ${JSON.stringify(config)};
@@ -1666,8 +1669,11 @@ app.post('/api/inbox', async (c) => {
 });
 
 app.post('/api/push/subscribe', async (c) => {
-  const s = await body<{ endpoint: string; keys: { p256dh: string; auth: string }; locale?: string }>(c);
+  const s = await body<{ endpoint: string; keys: { p256dh: string; auth: string }; locale?: string; password?: unknown }>(c);
   if (!s?.endpoint || !s.keys?.p256dh || !s.keys?.auth || !validPushEndpoint(s.endpoint)) throw new HttpError(400, 'err.invalid_subscription');
+  // Q-95: een abonnement hangt niet aan een sleutel en krijgt elke herinnering, ook als de telefoon is verwijderd. De
+  // native app gebruikt geen web push; vanuit de app (sessie of sleutel) kan het dus alleen met het wachtwoord.
+  await confirmPassword(c, s.password);
   const userId = c.get('auth').userId;
   await c.env.DB.batch([
     c.env.DB.prepare(

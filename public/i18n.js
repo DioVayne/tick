@@ -1886,6 +1886,10 @@ export const STRINGS = {
     'err.app_key_only': 'Only the Tick app itself can open this.',
     'appweb.done_title': 'Done',
     'appweb.done_text': 'You can close this page.',
+    'err.password_needed': 'Enter your password to do this.',
+    'err.no_password': "Your account has no password, so you can't do this in the app. Open Tick in a browser and do it there.",
+    'appweb.password_title': 'Enter your password',
+    'appweb.password_text': 'What you make here keeps working, even if you remove this phone from Tick later. That is why Tick asks for your password first.',
   },
   nl: {
     'err.invalid_json': 'ongeldige JSON',
@@ -3769,6 +3773,10 @@ export const STRINGS = {
     'err.app_key_only': 'Alleen de Tick-app zelf kan dit openen.',
     'appweb.done_title': 'Klaar',
     'appweb.done_text': 'Je kunt deze pagina sluiten.',
+    'err.password_needed': 'Vul je wachtwoord in om dit te doen.',
+    'err.no_password': 'Je account heeft geen wachtwoord, dus dit kan niet in de app. Open Tick in een browser en doe het daar.',
+    'appweb.password_title': 'Vul je wachtwoord in',
+    'appweb.password_text': 'Wat je hier maakt, blijft werken, ook als je deze telefoon later uit Tick verwijdert. Daarom vraagt Tick eerst je wachtwoord.',
   },
 };
 

@@ -3,6 +3,7 @@ import type { AppEnv } from './index';
 import { dropPhoneFeeds } from './calendar';
 import { dropKeyFcmTokens } from './fcm';
 import { boundKey } from './auth';
+import { confirmPassword } from './confirm';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { setSetting } from './prefs';
@@ -67,6 +68,8 @@ keysApi.post('/', async (c) => {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > MAX_NAME) throw new HttpError(400, 'err.invalid_key_name');
   if (body.kind !== 'full' && body.kind !== 'inbox') throw new HttpError(400, 'err.invalid_key_kind');
+  // Q-95: vanuit de native app alleen met het wachtwoord: een sleutel blijft werken als de telefoon is verwijderd.
+  await confirmPassword(c, body.password);
   return c.json(await createKey(c.env.DB, c.get('auth').userId, name, body.kind), 201);
 });
 

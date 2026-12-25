@@ -41,6 +41,10 @@ export async function passwordOk(env: Env, user: Pick<User, 'role' | 'password_h
   return safeEqual(a, b);
 }
 
+/** Heeft dit account een wachtwoord om te vragen: een eigen, of (alleen de beheerder) LOGIN_PASSWORD? Zie passwordOk. */
+export const hasPassword = (env: Env, user: Pick<User, 'role' | 'password_hash'>): boolean =>
+  !!user.password_hash || (user.role === 'admin' && !!env.LOGIN_PASSWORD);
+
 let dummyHash: Promise<string> | undefined;
 
 /**

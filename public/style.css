@@ -865,6 +865,8 @@ a.menu-item { display: block; text-decoration: none; }
 .dialog::backdrop { background: var(--scrim); }
 .dialog h2 { margin: 0 0 8px; font-size: 1.0625rem; }
 .dialog p { margin: 0 0 16px; color: var(--muted); line-height: 1.4; }
+.dialog .dialog-error { margin: 0 0 12px; color: var(--danger); }
+.dialog .dialog-error:empty { display: none; }
 .dialog-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
 /* Delen: dialoog, deelblok in het detailpaneel, uitnodigingen en het kenmerk in de lijst */
