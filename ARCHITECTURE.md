@@ -334,6 +334,18 @@ The description is markdown, rendered by `markdown.js`, a line-by-line parser. S
 ## Lists
 A list is the `list` column of tasks; the table `lists` (per person) only keeps lists you created, so a new empty list survives a reload and shows on every device. Rename and delete update that row too. **Inbox** is always on top after All and cannot be renamed or deleted. The list menu (right-click, "⋯", long press on mobile) offers Rename, Merge with… and Delete…; a name that already exists asks to merge. On desktop you can drag a task onto a list in the sidebar.
 
+**Which list a request means** (`src/listref.ts`). A name can become another list between making a change offline and its arrival: Work is renamed, and a shared list gets the name Work. So a client may send the fixed id from `GET /api/lists` (`list_ids`) next to the name. `GET /api/config` has `listIds: true` when the server knows these fields; an older server ignores them. All of them are optional, `null` or `""` counts as absent, and without them the name decides as always. Not text: 400 `err.invalid_list_id`.
+
+| Request | Field | Id known | Id gone (list deleted or merged, or not yours) |
+|---|---|---|---|
+| `POST /api/tasks`, `PATCH /api/tasks/:id` | `list_id` next to `list` (ignored without `list`, with `list: "Inbox"` and on a subtask) | The task goes to that list under its present name; `list` in the answer is that name | The name is now a shared list of yours: 409 `err.list_changed` and nothing changes (also not the other fields). Otherwise by name, as without an id |
+| `POST /api/lists` | `id`: your own proposal, 12 characters `0-9a-f` (else 400 `err.invalid_list_id`) | Already made: changes nothing, `201 {name, id}` with its present name | The list is made, `201 {name, id}`; the answer decides the id: an existing list of that name keeps its own. Without `id` the answer is `{name}` as before |
+| `POST /api/lists/rename` | `id` next to `from` | Renames that list; already called `to`: `{moved: 0}` | 404 `err.list_unknown` |
+| `POST /api/lists/delete` | `id` next to `name` | Deletes that list | `200 {moved: 0, already: true}` or `{deleted: 0, already: true}`: a repeat after a lost answer leaves a new list with that name alone |
+| `POST /api/lists/clear-done`, `POST /api/shared-lists` | `id` next to `name` | That list | 404 `err.list_unknown` |
+
+An id never starts to mean a shared list by itself: accepting an invitation drops an id left behind by an own list of that name that ran empty, and renaming to such a name does too (the renamed list takes its own id along). Sharing your own list does keep its id. The PWA writes the id into the outbox when the change is made (`listId` on the op, `enqueue` in `public/store.js`); a list made offline proposes its own. A new task that gets the 409 goes to Inbox with a message (`sendOrInbox`).
+
 ## Repeating reminders
 A top-level task with a reminder can repeat daily, weekly, monthly or yearly. Completing it moves the same task on to the next occurrence.
 - **Storage:** `repeat_rule` (an RRULE subset: `FREQ`, `INTERVAL` 1-99, `BYDAY` (with a rank for months, e.g. `3SU`/`-1SU`), `BYMONTHDAY`), `repeat_start` (time of day and phase of "every 2 weeks"), `repeat_at` (the occurrence the task is on now) and `repeat_prev` (internal JSON for undo). The API shows `repeat: {rule, start, at}` or `null`.

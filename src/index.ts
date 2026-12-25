@@ -39,6 +39,7 @@ import { leaveShareStmts, notifyShareDone, notifyShareLocation, sharesApi } from
 import {
   assertMayTick, attachStmts, detachStmts, dissolveStmts, listById, listNames, listOf, listPush, type ListRef, listSharing, nameOf, notifyListDone, rejoinStmt, sharedListsApi,
 } from './sharedlists';
+import { listByIdOrName, proposedListId, resolveList } from './listref';
 import { anyCopies, type Copies, copiesFor, notifyCopyDone } from './copies';
 import { backgroundApi } from './background';
 import { type Attachment, attachmentsApi, attachmentsFor, maxAccount, maxUpload, sweepAttachments } from './attachments';
@@ -866,6 +867,8 @@ app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, t
   fcm: fcmSetup(c.env)?.config,
   // Q-95: deze Tick kent "een webpagina in de app" (POST /api/app/weblogin, src/weblogin.ts).
   webLogin: true,
+  // Q-95: `list_id` en `id` bij taken en lijsten (src/listref.ts); een oudere server negeert ze en kijkt alleen naar de naam.
+  listIds: true,
   // Q-95: deze Tick laat de sleutel van de native app de instellingen van het account lezen en wijzigen
   // (sessionOrApp in src/guards.ts); zonder dit toont de app ze alleen.
   appSettings: true }));
@@ -1065,9 +1068,13 @@ export async function createTask(env: Env, userId: string, z: Zone, b: Record<st
   const ts = now();
   const position = typeof b.position === 'number' && Number.isFinite(b.position) ? b.position : await newPosition(env.DB, userId, parent);
   // Een subtaak hoort altijd in de lijst van haar parent, en bij de eigenaar van haar parent (ook bij een gedeelde taak).
-  const list = parent ? parent.list : cleanList(b.list);
+  // Met `list_id` telt de lijst die de client bedoelde, ook als die intussen anders heet (src/listref.ts).
+  const ref = parent ? { name: parent.list, gone: false } : await resolveList(env.DB, userId, cleanList(b.list), b.list_id);
+  const list = ref.name;
   const owner = parent ? parent.user_id : userId;
   const shared = parent ? null : await listOf(env.DB, userId, list);
+  // Zijn lijst is weg en de naam is nu van een gedeelde lijst: dan nooit stil bij anderen neerzetten.
+  if (shared && ref.gone) throw new HttpError(409, 'err.list_changed');
   const insert = (tail: string) => env.DB.prepare(
     'INSERT INTO tasks (id,user_id,title,description,list,parent_id,position,remind_at,source,created_at,updated_at,loc_name,loc_lat,loc_lng,loc_radius,loc_trigger,loc_more,repeat_rule,repeat_start,repeat_at,repeat_prev) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)' + tail,
   ).bind(id, owner, title, description, list, parent?.id ?? null, position, remindAt, source, ts, ts,
@@ -1207,7 +1214,9 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
     set('duration_source', null);
     estimate = true;
   }
-  let list = 'list' in b ? cleanList(b.list) : null;
+  // Met `list_id` telt de lijst die de client bedoelde, ook als die intussen anders heet (src/listref.ts).
+  const ref = 'list' in b ? await resolveList(db, userId, cleanList(b.list), b.list_id) : null;
+  let list = ref?.name ?? null;
   let parentId = t.parent_id;
   if ('parent_id' in b) {
     // Een deelnemer verhangt geen subtaken: losmaken zou er een hoofdtaak van de eigenaar van maken.
@@ -1224,6 +1233,8 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
   // Een losgemaakte subtaak houdt haar lijst; is dat een gedeelde lijst, dan moet de nieuwe hoofdtaak er ook in.
   const target = list ?? (t.parent_id && !parentId ? overlay(t).list : null);
   const move = target !== null && !parentId ? await listMove(db, t, userId, target, outsider) : null;
+  // Zijn lijst is weg en de naam is nu van een gedeelde lijst: dan nooit stil bij anderen neerzetten.
+  if (move?.attach && ref?.gone && list !== null) throw new HttpError(409, 'err.list_changed');
   // Een deelnemer heeft lijst en volgorde van de hoofdtaak in zijn eigen deelrij; bij zijn subtaken volgt de lijst de ouder.
   const member = !!t.share_id;
   const shareSets: [string, unknown][] = [];
@@ -1312,7 +1323,7 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
       ...(move.attach ? await attachStmts(db, t, move.attach, userId, position) : []),
     ]);
     if ('position' in b) await rebalanceIfNeeded(db, (await getTask(db, userId, id))!, userId);
-    const { list: _list, position: _position, ...rest } = b;
+    const { list: _list, list_id: _listId, position: _position, ...rest } = b;
     return Object.keys(rest).length ? patchTask(c, id, rest, true) : c.json(await presentOne(c.env, userId, id));
   }
   // Eerst op naam: heeft een ander hem al, dan is dat een 409 voordat er iets anders verandert.
@@ -1484,26 +1495,43 @@ async function listIds(db: D1Database, userId: string, names: string[]): Promise
 
 /** Een nieuwe, lege lijst bewaren (bestaat hij al, dan verandert er niets). */
 app.post('/api/lists', async (c) => {
-  const name = listName((await body(c)).name, 'name');
-  if (name !== 'Inbox') {
-    await c.env.DB.prepare('INSERT INTO lists (user_id, name, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
-      .bind(c.get('auth').userId, name, now()).run();
+  const b = await body(c);
+  const name = listName(b.name, 'name');
+  const id = proposedListId(b.id);
+  if (name === 'Inbox') return c.json({ name }, 201);
+  const db = c.env.DB;
+  const userId = c.get('auth').userId;
+  if (id) {
+    // Al gemaakt (het antwoord ging verloren), misschien intussen hernoemd: dan niet nog een lijst.
+    const known = await resolveList(db, userId, name, id);
+    if (!known.gone) return c.json({ name: known.name, id }, 201);
   }
-  return c.json({ name }, 201);
+  await db.prepare('INSERT INTO lists (user_id, name, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+    .bind(userId, name, now()).run();
+  if (!id) return c.json({ name }, 201);
+  // Bestaat de naam al, dan houdt die lijst haar id; is het voorstel van een ander account, dan kiest de server er een.
+  await db.prepare('INSERT OR IGNORE INTO list_ids (user_id, name, id) VALUES (?, ?, ?)').bind(userId, name, id).run();
+  return c.json({ name, id: (await listIds(db, userId, [name])).get(name) }, 201);
 });
 
 app.post('/api/lists/rename', async (c) => {
   const b = await body(c);
-  const from = existingListName(b.from, 'from');
+  const given = existingListName(b.from, 'from');
   const to = listName(b.to, 'to');
+  if (given === 'Inbox') throw new HttpError(400, 'err.inbox_rename');
+  const db = c.env.DB;
+  const userId = c.get('auth').userId;
+  const from = await listByIdOrName(db, userId, given, b.id);
   if (from === 'Inbox') throw new HttpError(400, 'err.inbox_rename');
   if (from === to) return c.json({ moved: 0 });
   // Subtaken staan in dezelfde lijst als hun parent, dus één UPDATE dekt alles; plus je deelnames in die lijst.
-  const db = c.env.DB;
-  const userId = c.get('auth').userId;
   // Een gedeelde lijst voegt niet samen met een andere lijst: de taken zouden dan half gedeeld zijn.
   const [shared, into] = await Promise.all([listOf(db, userId, from), listOf(db, userId, to)]);
-  if (into || (shared && (await listNames(db, userId)).has(to))) throw new HttpError(400, 'err.list_shared_merge');
+  // Staat `to` alleen nog in list_ids (een lijst die leegliep en verdween), dan is dat geen samenvoegen: die oude id
+  // vervalt en de lijst neemt haar eigen id mee. Anders zou de oude id ineens deze (misschien gedeelde) lijst aanwijzen.
+  const merge = shared || await db.prepare('SELECT 1 FROM list_ids WHERE user_id = ? AND name = ?').bind(userId, to).first()
+    ? (await listNames(db, userId)).has(to) : false;
+  if (into || (shared && merge)) throw new HttpError(400, 'err.list_shared_merge');
   const res = await db.batch([
     db.prepare('UPDATE tasks SET list = ?, updated_at = ? WHERE list = ? AND user_id = ?').bind(to, now(), from, userId),
     db.prepare("UPDATE task_shares SET list = ? WHERE list = ? AND to_user = ? AND status = 'accepted'").bind(to, from, userId),
@@ -1511,6 +1539,7 @@ app.post('/api/lists/rename', async (c) => {
     db.prepare('UPDATE OR IGNORE lists SET name = ? WHERE name = ? AND user_id = ?').bind(to, from, userId),
     db.prepare('DELETE FROM lists WHERE name = ? AND user_id = ?').bind(from, userId),
     // De id gaat ook mee, zodat een bladwijzer blijft werken; bij samenvoegen houdt de bestaande lijst de zijne.
+    ...(merge ? [] : [db.prepare('DELETE FROM list_ids WHERE name = ? AND user_id = ?').bind(to, userId)]),
     db.prepare('UPDATE OR IGNORE list_ids SET name = ? WHERE name = ? AND user_id = ?').bind(to, from, userId),
     db.prepare('DELETE FROM list_ids WHERE name = ? AND user_id = ?').bind(from, userId),
     // Je naam van een gedeelde lijst is je eigen; die van de eigenaar geldt ook voor wie nog uitgenodigd is.
@@ -1524,11 +1553,15 @@ app.post('/api/lists/rename', async (c) => {
 
 app.post('/api/lists/delete', async (c) => {
   const b = await body(c);
-  const name = existingListName(b.name, 'name');
-  if (name === 'Inbox') throw new HttpError(400, 'err.inbox_delete');
+  const given = existingListName(b.name, 'name');
+  if (given === 'Inbox') throw new HttpError(400, 'err.inbox_delete');
   const db = c.env.DB;
   const userId = c.get('auth').userId;
   if (b.tasks !== 'inbox' && b.tasks !== 'delete') throw new HttpError(400, 'err.tasks_option');
+  const { name, gone } = await resolveList(db, userId, given, b.id);
+  // Die lijst is er niet meer (meestal: al verwijderd, maar het antwoord ging verloren). Wat nu zo heet, is een andere.
+  if (gone) return c.json({ [b.tasks === 'inbox' ? 'moved' : 'deleted']: 0, already: true });
+  if (name === 'Inbox') throw new HttpError(400, 'err.inbox_delete');
   // Een gedeelde lijst verwijdert alleen de eigenaar, en dan voor iedereen; een lid vertrekt.
   const shared = await listOf(db, userId, name);
   if (shared && shared.role !== 'owner') throw new HttpError(400, 'err.shared_list_leave');
@@ -1568,9 +1601,10 @@ app.post('/api/lists/delete', async (c) => {
 
 /** De afgevinkte hoofdtaken die jij in lijst `name` ziet naar de prullenbak; in een gedeelde lijst voor iedereen. */
 app.post('/api/lists/clear-done', async (c) => {
-  const name = existingListName((await body(c)).name, 'name');
+  const b = await body(c);
   const db = c.env.DB;
   const userId = c.get('auth').userId;
+  const name = await listByIdOrName(db, userId, existingListName(b.name, 'name'), b.id);
   const rows = await visibleTasks(db, userId, 't.done = 1 AND t.deleted_at IS NULL AND t.parent_id IS NULL AND COALESCE(s.list, t.list) = ?', [name]);
   if (!rows.length) return c.json({ deleted: 0 });
   // Zoals trashStmts, maar in één statement voor alle taken: D1 telt elk statement als query.
