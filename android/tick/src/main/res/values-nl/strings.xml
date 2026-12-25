@@ -1421,7 +1421,7 @@
     <!-- {n}, {total} -->
     <string name="nat_welcome_step">Stap %1$s van %2$s</string>
     <string name="nat_welcome_skip">Overslaan</string>
-    <string name="nat_welcome_later">Later</string>
+    <string name="nat_welcome_later">Alles overslaan</string>
     <string name="nat_welcome_end">Dat was alles. Later wijzigen kan in Instellingen, bij Tick op deze telefoon.</string>
     <string name="nat_line_welcome">Een korte rondgang langs wat deze telefoon moet toestaan, één keer na het inloggen.</string>
 </resources>

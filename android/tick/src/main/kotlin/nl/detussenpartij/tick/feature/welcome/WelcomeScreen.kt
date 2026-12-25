@@ -72,7 +72,7 @@ internal fun WelcomeScreen() {
     var from by rememberSaveable { mutableIntStateOf(0) }
     val at = Welcome.next(steps, from, ask.facts)
 
-    // Leaving in any way ("Done", "Later", back) ends it for this account; a turn of the phone does not.
+    // Leaving in any way ("Done", "Skip all", back) ends it for this account; a turn of the phone does not.
     val who = account as? AccountState.LoggedIn
     val store = remember(context) { WelcomeStore(context) }
     DisposableEffect(who) {

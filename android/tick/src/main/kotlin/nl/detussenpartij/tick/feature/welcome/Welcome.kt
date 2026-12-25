@@ -45,7 +45,7 @@ internal object Welcome {
 /**
  * What the phone remembers about the walk. A walk is due after a login ([arm], called when the data of an account
  * was just removed from the phone: that is a logout, and the moment before every new login), and once per account:
- * after "Done", "Later" or going back it never comes again for that account ([done]).
+ * after "Done", "Skip all" or going back it never comes again for that account ([done]).
  */
 internal class WelcomeStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("tick-welcome", Context.MODE_PRIVATE)

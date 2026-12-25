@@ -29,7 +29,7 @@ import nl.detussenpartij.tick.core.sync.SyncHooks
  *
  * It comes once per account on this phone, the first time the app's screens show after a login, when the first
  * refresh is done (only then the phone knows which features this Tick has). A step is there only when its feature is
- * on and the phone does not allow it yet; with nothing to ask there is no walk. After "Done", "Later" or going back
+ * on and the phone does not allow it yet; with nothing to ask there is no walk. After "Done", "Skip all" or going back
  * it never comes again for that account: everything it asks stays under Settings → Tick on this phone, with the same
  * way of asking (`rememberPhoneAsk`).
  *

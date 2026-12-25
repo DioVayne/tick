@@ -1421,7 +1421,7 @@
     <!-- {n}, {total} -->
     <string name="nat_welcome_step">Step %1$s of %2$s</string>
     <string name="nat_welcome_skip">Skip</string>
-    <string name="nat_welcome_later">Later</string>
+    <string name="nat_welcome_later">Skip all</string>
     <string name="nat_welcome_end">That was all. You can change this later in Settings, under Tick on this phone.</string>
     <string name="nat_line_welcome">A short walk past what this phone must allow, once after you log in.</string>
 </resources>
