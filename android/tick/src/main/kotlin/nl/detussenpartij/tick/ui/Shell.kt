@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -167,8 +168,8 @@ fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskAct
 }
 
 /**
- * The frame around every screen, as the web app on a phone: the title with a quiet mark for the sync on top, the
- * current screen, the bottom bar, and the drawer with the lists behind "More". It knows no feature: the screens come
+ * The frame around every screen, as the web app on a phone: the title with a quiet mark for the sync and the button
+ * light/dark on top, the current screen, the bottom bar, and the drawer with the lists behind "More". It knows no feature: the screens come
  * from the enabled features in [features] by the ids in [Dest], and an entry whose screen does not exist is not shown.
  *
  * The back stack, the open drawer, each screen's own state (where its list was scrolled to) and a sheet on top (the
@@ -294,6 +295,13 @@ fun Shell(
                         if (searchFrom != null) BarAction(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(Dest.SEARCH, searchFrom.arg) }
                         val menuOf = view?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }
                         if (menuOf != null) BarAction(TickIcons.More, stringResource(R.string.lists_menu_named, menuOf)) { backStack.open(Dest.LIST_MENU, menuOf) }
+                        // Light or dark in one tap, as the web app has it at the right end of its top bar: always the
+                        // last one, so it stands in the same place on every screen. It changes the same choice as
+                        // Settings → Display (the look kept on this phone), so the whole app follows at once.
+                        val look = LocalLookStore.current
+                        ShellNav.themeSwitch(shown, dark = TickTheme.colors.isDark)?.let { switch ->
+                            BarAction(switch.icon, stringResource(switch.label)) { look.setMode(switch.to) }
+                        }
                     }
                     Box(
                         Modifier.weight(1f).fillMaxWidth()
@@ -402,9 +410,23 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable RowSc
     }
 }
 
+/** The moon makes the screen dark, the sun makes it light: the icons of `#btn-lightdark` in public/index.html. */
+internal val ThemeSwitch.icon: ImageVector
+    get() = when (this) {
+        ThemeSwitch.ToDark -> TickIcons.Moon
+        ThemeSwitch.ToLight -> TickIcons.Sun
+    }
+
+/** What a tap does, in the web app's own words ("Dark screen", "Light screen"): the name a screen reader says. */
+internal val ThemeSwitch.label: Int
+    @StringRes get() = when (this) {
+        ThemeSwitch.ToDark -> R.string.ui_theme_dark
+        ThemeSwitch.ToLight -> R.string.ui_theme_light
+    }
+
 /** A round button in the top bar: an icon, 48 dp to touch, and what it does for a screen reader. */
 @Composable
-private fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+internal fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

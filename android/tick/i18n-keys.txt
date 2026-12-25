@@ -4,7 +4,7 @@
 # In Kotlin a key is R.string.<key with dots as underscores>: today.title is R.string.today_title.
 # Keys that start with nat. are texts only the native app has (no counterpart in the web app).
 
-# The shell (ui/): the bottom bar, the drawer, the top bar with the sync mark
+# The shell (ui/): the bottom bar, the drawer, the top bar with the sync mark and the button light/dark
 bb.nav
 bb.tasks
 bb.today
@@ -22,6 +22,8 @@ render.pending_offline
 nat.back
 nat.syncing
 nat.refused
+ui.theme_dark
+ui.theme_light
 
 # A task row and the undo tray (core/tasklist, through TaskTexts)
 render.check_named
@@ -1055,6 +1057,7 @@ help.menu_h
 help.today_h
 help.today
 help.search_h
+help.theme_h
 help.check_h
 help.check
 help.list_h
@@ -1119,6 +1122,7 @@ nat.line_celebrate
 nat.line_news
 nat.help_menu
 nat.help_search
+nat.help_theme
 nat.help_list
 nat.help_drag
 nat.help_manager

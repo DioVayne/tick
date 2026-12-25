@@ -1,10 +1,12 @@
 package nl.detussenpartij.tick.ui
 
+import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.sync.AsideChange
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.drive.DriveFeature
 import nl.detussenpartij.tick.logic.Slot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,5 +117,30 @@ class ShellNavTest {
         assertFalse(ShellNav.moreSelected(tasks(), listOf("calendar", "manager")))
         assertEquals(ShellNav.SlotState(Slot.TASKS, back = tasks()), ShellNav.slot(listOf(tasks(), search)))
         assertEquals("a new task from the search goes to the list underneath", TaskView.OneList("Home"), ShellNav.addView(listOf(tasks(TaskView.OneList("Home")), search)))
+    }
+
+    // ---------- the button light/dark (`toggleTheme` in public/settingsview.js) ----------
+
+    @Test fun `the button light or dark gives the other one than what is on the screen, never Automatic`() {
+        assertEquals("a light screen: a tap makes it dark", ThemeSwitch.ToDark, ShellNav.themeSwitch(today, dark = false))
+        assertEquals("a dark screen: a tap makes it light", ThemeSwitch.ToLight, ShellNav.themeSwitch(today, dark = true))
+        assertEquals(ThemeMode.Dark, ThemeSwitch.ToDark.to)
+        assertEquals(ThemeMode.Light, ThemeSwitch.ToLight.to)
+        assertFalse("Automatic comes back in Settings, not with the button", ThemeSwitch.entries.any { it.to == ThemeMode.Auto })
+    }
+
+    @Test fun `every screen of the top bar has the button, driving mode has not`() {
+        val screens = listOf(
+            today, tasks(), tasks(TaskView.Inbox), tasks(TaskView.OneList("Home")), done, settings, Screen.Destination(Dest.SETTINGS, "display"),
+            Screen.Destination(Dest.SEARCH, TaskView.All.arg), Screen.Destination(Dest.TRASH), Screen.Destination("calendar"), Screen.Destination("manager"),
+            Screen.Destination("help"), Screen.Destination("phone"), Screen.Destination("devices"),
+        )
+        for (screen in screens) for (dark in listOf(false, true)) {
+            assertEquals("$screen", if (dark) ThemeSwitch.ToLight else ThemeSwitch.ToDark, ShellNav.themeSwitch(screen, dark))
+        }
+        // The id the feature itself gives its screen.
+        val drive = Screen.Destination(DriveFeature.DEST)
+        assertNull(ShellNav.themeSwitch(drive, dark = false))
+        assertNull(ShellNav.themeSwitch(drive, dark = true))
     }
 }
