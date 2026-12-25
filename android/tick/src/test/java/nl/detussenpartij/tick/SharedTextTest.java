@@ -62,4 +62,21 @@ public class SharedTextTest {
         assertTrue(s.title.endsWith("…"));
         assertEquals(b.toString(), s.description);
     }
+
+    /** Een andere app kan sturen wat ze wil: wat hier uitkomt neemt de server aan (src/index.ts), zonder een halve emoji. */
+    @Test public void tooMuch() {
+        String much = new String(new char[200_000]).replace("\0", "\uD83D\uDE00 woord ");
+        for (SharedText s : new SharedText[] {
+            SharedText.of(null, much), SharedText.of(much, much), SharedText.of(much, null),
+            SharedText.of(null, "https://example.com/" + new String(new char[50_000]).replace('\0', 'a')),
+        }) {
+            assertTrue(s.title.length() <= 500);
+            assertTrue(s.description.length() <= 10_000);
+            assertTrue(s.title.endsWith("…"));
+            assertTrue(s.description.endsWith("…"));
+            assertTrue(!Character.isHighSurrogate(s.description.charAt(s.description.length() - 2)));
+        }
+        String fits = new String(new char[9_000]).replace('\0', 'a');
+        assertEquals("a\n" + fits, "a\n" + SharedText.of("a", fits).description);
+    }
 }

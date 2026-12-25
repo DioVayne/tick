@@ -55,6 +55,8 @@ import java.util.TreeSet;
 public class QuickAddActivity extends Activity {
     /** Weergave van de widget waar de + op zat: een lijstnaam, WidgetFilter.TODAY of leeg. */
     static final String EXTRA_VIEW = "view";
+    /** De langste lijstnaam die de server aanneemt (MAX_LIST in src/index.ts). */
+    private static final int MAX_LIST = 100;
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault());
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault());
@@ -198,6 +200,15 @@ public class QuickAddActivity extends Activity {
         super.attachBaseContext(nl.detussenpartij.tick.core.design.AppLocale.INSTANCE.wrapWaiting(base));
     }
 
+    /** Een tekst uit de intent, of null; ook als een andere app er iets in stopte dat hier niet te lezen is. */
+    private CharSequence extra(String name) {
+        try {
+            return getIntent().getCharSequenceExtra(name);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -240,7 +251,9 @@ public class QuickAddActivity extends Activity {
         });
         scrim.setOnClickListener(v -> finishAndRemoveTask());
 
-        String view = getIntent().getStringExtra(EXTRA_VIEW);
+        // Het deelmenu staat open voor elke app: wat niet te lezen is, of geen lijstnaam kan zijn, telt niet.
+        CharSequence givenView = extra(EXTRA_VIEW);
+        String view = givenView == null || givenView.toString().trim().length() > MAX_LIST ? null : givenView.toString();
         // Vanuit Vandaag: anders zou de nieuwe taak niet in die widget staan.
         fromToday = WidgetFilter.TODAY.equals(view);
         if (!fromToday && view != null && !view.isEmpty()) list = WidgetFilter.normName(view);
@@ -255,8 +268,8 @@ public class QuickAddActivity extends Activity {
 
         // Delen vanuit een andere app: paginatitel (onderwerp) als titel, de link in de omschrijving (SharedText).
         // Sommige apps sturen opgemaakte tekst (CharSequence): getStringExtra zou dan null geven.
-        CharSequence sharedText = getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT);
-        CharSequence sharedSubject = getIntent().getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+        CharSequence sharedText = extra(Intent.EXTRA_TEXT);
+        CharSequence sharedSubject = extra(Intent.EXTRA_SUBJECT);
         String shared = sharedText == null ? null : sharedText.toString();
         SharedText fromShare = SharedText.of(sharedSubject == null ? null : sharedSubject.toString(), shared);
         if (fromShare != null) {
