@@ -23,7 +23,7 @@ import { onAgenda, startAgenda } from './agenda.js';
 import { initBottomBar } from './bottombar.js';
 import { onAgendaOpen, tickTodayAgenda } from './todayagenda.js';
 import { onMinute, startClock } from './clock.js';
-import { finish as finishNative, finishPlace, isNative, leaveNative, mapRequest, nativeSection } from './native.js';
+import { finish as finishNative, finishPlace, isNative, leaveNative, linkedSection, mapRequest, nativeSection } from './native.js';
 import { pickOnMap } from './map.js';
 
 on('change', () => { render(); refreshCalendar(); updateBadge(); });
@@ -225,9 +225,11 @@ const reloaded = !!location.hash && history.state?.hash === location.hash;
 if (startRoute && !reloaded) history.replaceState(null, '', location.pathname);
 if (startRoute) goTo(startRoute, { push: !reloaded });
 // Q-62: de korte link /cal ("Doe dit op je computer" in Instellingen › Agenda's) komt hier als ?settings=calendar.
-if (!startRoute && params.get('settings') === 'calendar') {
+// Niet als pagina in de native app: daar opent hetzelfde adres alleen dat blok (hieronder).
+const linked = startRoute ? null : linkedSection(params);
+if (linked) {
   history.replaceState(null, '', '/');
-  openSettings({ section: 'calendar' });
+  openSettings({ section: linked });
 }
 // Q-95: als webpagina in de native app (/?settings=account&app=native): alleen dat blok, zonder eigen stap. Het adres
 // blijft staan, zodat herladen (ook na draaien van het scherm) hier weer uitkomt.
