@@ -230,7 +230,9 @@ fun Shell(
     }
     // The screens features put in the bar (the Calendar, Tidy up), from the bar or the drawer: a page in front of the
     // task screen underneath, as in the web app, so back goes to the tasks again.
+    // An entry its feature does not offer right now is left out (Destination.offered: Tidy up, switched off for the account).
     val pages = remember(byId) { byId.values.filter { it.place == NavPlace.BottomBar && it.id != Dest.TODAY && it.id != Dest.TASKS }.sortedBy { it.order } }
+        .filter { it.offered?.invoke() ?: true }
     // The other screens features put in the menu (Help), under Settings.
     val sidebar = remember(byId) { byId.values.filter { it.place == NavPlace.Sidebar && it.id != Dest.SETTINGS && it.id != Dest.TRASH }.sortedBy { it.order } }
     // Something new waits in the menu (the dot of "What's new" at Settings): "More" shows it too.

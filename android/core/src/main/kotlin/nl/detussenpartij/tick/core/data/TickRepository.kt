@@ -66,6 +66,7 @@ import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebLink
+import java.io.File
 import java.net.URLEncoder
 import java.text.Collator
 import java.time.Instant
@@ -690,6 +691,17 @@ class TickRepository(
 
     /** How a tick is celebrated, as set in the web app (`celebration` in `/config.js`: `confetti`, `animals`, `pixel` or `off`); null until the server said. */
     val celebration: Flow<String?> = store.meta(Meta.WEB_CONFIG).map { web -> parse(web)?.text("celebration") }.distinctUntilChanged()
+
+    /**
+     * Fetches a file of this Tick's own server into [into] (`GET` [path], with the app's key): a picture of the party
+     * of a tick (`/feest/…`), which the web app loads the same way. True when [into] is there and complete; after
+     * anything else no file is left behind. Only a path on the server itself, never another address.
+     */
+    suspend fun fetchFile(path: String, into: File, timeoutMs: Int): Boolean = withContext(io) {
+        if (!path.startsWith("/") || path.startsWith("//") || ".." in path) return@withContext false
+        val account = accounts.load() ?: return@withContext false
+        engine.api.download(account.base, path, into, Auth.Key(account.token), connectTimeoutMs = timeoutMs, readTimeoutMs = timeoutMs) is ApiResult.Ok
+    }
     // ---------- the lines of a task that are calls of their own (features `places`, `hatrigger`, `condall`) ----------
 
     /** The favourite places and the address search (public/places.js). */

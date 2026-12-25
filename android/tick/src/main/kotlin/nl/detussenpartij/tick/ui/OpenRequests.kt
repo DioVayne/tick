@@ -21,8 +21,9 @@ import java.net.URLDecoder
  * @property view the screen with tasks to bring up (the widget's title or one of its rows), or null.
  * @property screen the id of another screen to open on top (the app shortcut "Phone settings": [Dest.SETTINGS]), or null.
  * @property task the id of the task that was tapped, or null; it opens through its own [TaskRequest].
+ * @property arg what [screen] is opened with, or null (Settings: the id of the block to show).
  */
-data class OpenRequest(val view: TaskView? = null, val screen: String? = null, val task: String? = null)
+data class OpenRequest(val view: TaskView? = null, val screen: String? = null, val task: String? = null, val arg: String? = null)
 
 /**
  * A task something outside the app asked it to open (a notification, a row of the widget), and for the button
@@ -36,7 +37,9 @@ data class TaskRequest(val taskId: String, val pickWhen: Boolean = false)
  *
  * - [Notices.EXTRA_LIST] (`tick.open.list`): the screen to show, as the widget names its view: a list name, `@today`
  *   for Today, an empty text for all tasks.
- * - [Notices.EXTRA_SCREEN] (`tick.open.screen`): the id of a screen to open on top (`settings`).
+ * - [Notices.EXTRA_SCREEN] (`tick.open.screen`): the id of a screen to open on top (`settings`), with
+ *   [EXTRA_ARG] (`tick.open.arg`) what to open it with: the block of Settings a link of the web app names
+ *   ([TickLinks], through [LinkActivity]).
  * - [Notices.EXTRA_TASK] (`tick.open.task`, with [Notices.EXTRA_WHEN]) of a reminder, a push notification or a widget
  *   row; the `task` in the server's own target [Notices.EXTRA_URL] (`/?task=<id>&geo=1`); or the `id` of a place alert
  *   ([EXTRA_PLACE_TASK]): the task to open on top.
@@ -48,6 +51,9 @@ data class TaskRequest(val taskId: String, val pickWhen: Boolean = false)
 object OpenRequests {
     /** The widget's own name for Today (`WidgetFilter.TODAY`). */
     const val TODAY = "@today"
+
+    /** What the screen of [Notices.EXTRA_SCREEN] is opened with. */
+    const val EXTRA_ARG = "tick.open.arg"
 
     /** The extra a place alert carries: the id of its task (`ActionReceiver.EXTRA_ID` of the copied classes). */
     const val EXTRA_PLACE_TASK = "id"
@@ -72,6 +78,7 @@ object OpenRequests {
         val asked = read(intent) ?: return
         intent.removeExtra(Notices.EXTRA_LIST)
         intent.removeExtra(Notices.EXTRA_SCREEN)
+        intent.removeExtra(EXTRA_ARG)
         if (inviteScreen(intent.getStringExtra(Notices.EXTRA_URL)) != null) intent.removeExtra(Notices.EXTRA_URL)
         pending.value = asked
     }
@@ -81,7 +88,8 @@ object OpenRequests {
         val list = intent?.getStringExtra(Notices.EXTRA_LIST)
         val screen = intent?.getStringExtra(Notices.EXTRA_SCREEN)?.takeIf { it.isNotBlank() } ?: inviteScreen(intent?.getStringExtra(Notices.EXTRA_URL))
         if (list == null && screen == null) return null
-        return OpenRequest(list?.let(::view), screen, intent?.getStringExtra(Notices.EXTRA_TASK)?.takeIf { it.isNotBlank() })
+        val arg = intent?.getStringExtra(EXTRA_ARG)?.takeIf { it.isNotBlank() && intent.getStringExtra(Notices.EXTRA_SCREEN) == screen }
+        return OpenRequest(list?.let(::view), screen, intent?.getStringExtra(Notices.EXTRA_TASK)?.takeIf { it.isNotBlank() }, arg)
     }
 
     /** The view a widget means with [list]. */
@@ -155,6 +163,60 @@ object OpenRequests {
     }
 }
 
+/** What a link of the web app asks of the app ([TickLinks]). */
+sealed interface TickLink {
+    /** Show the screen [screen], opened with [arg] (Settings: the id of a block). */
+    data class Open(val screen: String, val arg: String? = null) : TickLink
+
+    /** Refresh now, with nothing on the screen. [task] and [since]: the task the web app just changed and when it was changed before that. */
+    data class Sync(val task: String? = null, val since: String? = null) : TickLink
+
+    /** The pairing link: `PairActivity` handles it (and reads it itself, with `PairLink`). */
+    data object Pair : TickLink
+}
+
+/**
+ * The links with which the web app opens the app, the same three the current app answers (its manifest):
+ *
+ * | Link | What it does there | Here |
+ * |---|---|---|
+ * | `tick://settings` | "Tick on this phone" (`MainActivity`) | the screen "Tick on this phone" |
+ * | `tick://settings?show=phonecal` | that screen, at "Calendars on this phone" | Settings, the block "Calendars on this phone" |
+ * | `tick://sync?task=…&since=…` | refresh at once, nothing shown (`SyncActivity`) | the same ([LinkActivity]) |
+ * | `tick://pair?code=…&base=…&nonce=…` | pair this phone (`PairActivity`) | `PairActivity`, which has no filter yet |
+ *
+ * Reading a link is pure, so it can be tested without a phone.
+ */
+object TickLinks {
+    /** The screen "Tick on this phone" (`LegacyPhone.SCREEN`). */
+    const val PHONE = "phone"
+
+    /** The block "Calendars on this phone" of Settings (the id of the feature `phonecal`). */
+    const val PHONECAL = "phonecal"
+
+    /**
+     * What [link] asks, or null: not a link of the scheme [scheme] (`tick`, or `tick-next` while this app lives next
+     * to the current one), or one this app does not know.
+     */
+    fun read(link: String?, scheme: String): TickLink? {
+        val uri = try {
+            URI(link.orEmpty())
+        } catch (_: Exception) {
+            return null
+        }
+        if (!uri.scheme.equals(scheme, ignoreCase = true)) return null
+        val query = uri.rawQuery.orEmpty().split('&').filter { it.isNotEmpty() }.associate { part ->
+            part.substringBefore('=') to URLDecoder.decode(part.substringAfter('=', ""), Charsets.UTF_8)
+        }
+        return when (uri.host?.lowercase()) {
+            "settings" -> if (query["show"] == PHONECAL) TickLink.Open(Dest.SETTINGS, PHONECAL) else TickLink.Open(PHONE)
+            "sync" -> TickLink.Sync(query["task"]?.takeIf { it.isNotBlank() }, query["since"]?.takeIf { it.isNotBlank() })
+            "pair" -> TickLink.Pair
+            else -> null
+        }
+    }
+}
+
 /**
  * Brings the stack to what was asked from outside the app ([OpenRequests]); one line in the shell, which only draws
  * this when someone is logged in. First the screen (the widget's list, a shortcut's screen), then the task on top of
@@ -170,7 +232,7 @@ fun OpenRequestEffect(backStack: BackStack, has: (String) -> Boolean) {
         asked?.let { request ->
             val (main, top) = OpenRequests.route(request, has)
             if (main != null) backStack.switchTo(main)
-            if (top != null) backStack.open(top)
+            if (top != null) backStack.open(top, request.arg)
             OpenRequests.done(request)
         }
         val ask = wanted ?: return@LaunchedEffect

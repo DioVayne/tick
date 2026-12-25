@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick
 
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,28 +17,46 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.pickers.TimePicker
 import nl.detussenpartij.tick.core.pickers.rememberTimePickerState
+import nl.detussenpartij.tick.core.settings.AccountPrefs
+import nl.detussenpartij.tick.core.settings.AccountSettings
+import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.web.rememberRelogin
 import java.time.LocalTime
 
 /*
  * The parts the rows of an account setting are made of (the features timeprefs and devices, the overdue reminder in
- * reminders, and "log in again" in manager and calendar): a setting with its value, a switch, a choice between a few,
+ * reminders, the celebration, driving mode and Tidy up inside Display, and "log in again" in manager and calendar): a
+ * setting with its value, a switch, a choice between a few,
  * the line that says why something cannot be changed, and the window to pick a time. Drawn with the design system of
  * :core, so they follow the theme and the text size.
  *
@@ -96,6 +115,88 @@ internal fun SettingSwitch(label: String, on: Boolean, note: String?, enabled: B
             if (note != null) Text(note, style = TickTheme.type.meta, color = colors.muted)
         }
         Switch(checked = on, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/**
+ * A switch under a heading that names it already (a block inside Display): what it does on the left, the switch on
+ * the right, the whole row to tap. A screen reader hears [name], on or off, and the note.
+ */
+@Composable
+internal fun NamedSwitch(name: String, on: Boolean, note: String?, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = TickTheme.colors
+    val sp = TickTheme.spacing
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .semantics { contentDescription = name }
+            .heightIn(min = 56.dp)
+            .padding(vertical = sp.tight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(sp.block),
+    ) {
+        Text(note.orEmpty(), style = TickTheme.type.meta, color = colors.muted, modifier = Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/**
+ * A switch of the account that stands inside Display under its own heading (driving mode, Tidy up): what the phone
+ * has, changed with one `PATCH /api/settings`, and "Saved" or why not afterwards. On a Tick that does not take
+ * settings from the app only the line that says where to change it.
+ *
+ * @param name what a screen reader calls the switch (the heading above it).
+ * @param read the value in the settings as the phone has them.
+ * @param save sends the change; [after] hears how it went (the answer of the server and what was asked).
+ */
+@Composable
+internal fun AccountSwitch(
+    name: String,
+    note: String,
+    read: (AccountPrefs) -> Boolean,
+    save: suspend (AccountSettings, Boolean) -> Online,
+    after: (Boolean, Online) -> Unit = { _, _ -> },
+) {
+    val context = LocalContext.current
+    val settings = LocalRepository.current.settings
+    val scope = LocalEditScope.current
+    val stored by settings.prefs.collectAsStateWithLifecycle(null)
+    val gate by settings.gate.collectAsStateWithLifecycle(null)
+    val access by settings.access.collectAsStateWithLifecycle(null)
+    val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(ServerConfig.NONE)
+    var pending by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(access, config) { if (access == SettingsAccess.OK && config.flag(AccountSettings.SERVER_FLAG)) settings.load() }
+    val prefs = stored ?: return
+    val now = gate ?: return
+    AccountSwitchContent(
+        name = name,
+        note = note,
+        on = pending ?: read(prefs),
+        gate = now,
+        saving = pending != null,
+        onChange = { want ->
+            if (pending == null) {
+                pending = want
+                scope.launch {
+                    val res = save(settings, want)
+                    pending = null
+                    Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
+                    after(want, res)
+                }
+            }
+        },
+        onLogin = rememberRelogin(),
+    )
+}
+
+/** [AccountSwitch] without its wiring: drawn from what it is given, so a test or a screenshot can show every state. */
+@Composable
+internal fun AccountSwitchContent(name: String, note: String, on: Boolean, gate: SettingsGate, saving: Boolean, onChange: (Boolean) -> Unit, onLogin: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
+        GateNote(gate, onLogin, offline = false)
+        // A Tick that keeps its settings for the browser: the line above says so, and there is nothing to switch.
+        if (gate != SettingsGate.WEB_ONLY) NamedSwitch(name, on, gateNote(gate, note), enabled = gate == SettingsGate.OPEN && !saving, onChange = onChange)
     }
 }
 

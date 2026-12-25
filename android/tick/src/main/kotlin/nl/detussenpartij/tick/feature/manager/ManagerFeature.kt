@@ -13,28 +13,52 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import nl.detussenpartij.tick.AccountSwitch
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.NavPlace
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.core.settings.AccountSettings
 
 /**
  * Tidy up, the Tickmanager of the web app (public/manager.js): tasks that were not looked at for a long time come
  * back one by one, and for each the person chooses: schedule it, move it to the top, leave it, or delete it. In the
  * bottom bar right of the "+", with the number of old tasks, and in the drawer.
  *
- * Off when the person switched the Tickmanager off in the web app's settings (`tickmanager` in `/config.js`), as the
- * entry of the web app is; and the user can switch it off on this phone.
+ * Its entries are gone when the person switched the Tickmanager off for the account (`tickmanager` in `/config.js`),
+ * as those of the web app are; "Show Tickmanager" in Settings → Display ([ManagerSettings]) changes that for every
+ * device, and the user can switch the feature off on this phone alone.
  */
 object ManagerFeature : Feature {
     override val id = "manager"
     override val name: (@Composable () -> String) = { stringResource(R.string.bb_manager) }
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_manager) }
 
-    override fun available(ctx: FeatureContext): Boolean = ctx.server.flags["tickmanager"] != false
+    /**
+     * There while the account shows the Tickmanager, and on a Tick that lets the app change that also while it does
+     * not: its switch in Settings must stay to bring it back. The entries follow the account ([shown]).
+     */
+    override fun available(ctx: FeatureContext): Boolean = shown(ctx.server) || ctx.server.flag(AccountSettings.SERVER_FLAG)
+
+    /** Does the account show the Tickmanager? Yes until the server says no, as `CONFIG.tickmanager !== false`. */
+    internal fun shown(server: ServerConfig): Boolean = server.flags[FLAG] != false
+
+    /** "Show Tickmanager", drawn inside Display under "On all your devices". */
+    override val settingsSection = SettingsSection(
+        id = "manager",
+        title = { stringResource(R.string.set_tickmanager) },
+        order = 80,
+        group = SettingsGroup.Display,
+        content = { ManagerSettings() },
+    )
 
     override fun destinations() = listOf(
         Destination(
@@ -46,6 +70,7 @@ object ManagerFeature : Feature {
             title = { stringResource(R.string.mgr_title) },
             content = { ManagerScreen() },
             mark = { managerMark() },
+            offered = { shownNow() },
         ),
         // The round covers the whole app (no bottom bar while it runs); going back stops it.
         Destination(
@@ -59,6 +84,26 @@ object ManagerFeature : Feature {
 
     const val DEST = "manager"
     const val ROUND = "manager-round"
+    private const val FLAG = "tickmanager"
+}
+
+/** Does the account show the Tickmanager right now? Follows the setting the moment it is changed. */
+@Composable
+private fun shownNow(): Boolean {
+    val start = LocalFeatures.current?.context?.server ?: ServerConfig.NONE
+    val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(start)
+    return ManagerFeature.shown(config)
+}
+
+/** "Show Tickmanager" (`managerRow` in public/settingsview.js): on the account, so for every device. */
+@Composable
+internal fun ManagerSettings() {
+    AccountSwitch(
+        name = stringResource(R.string.set_tickmanager),
+        note = stringResource(R.string.set_tickmanager_note),
+        read = { it.tickmanager },
+        save = { settings, on -> settings.setTickmanager(on) },
+    )
 }
 
 /** The number of old tasks on the entry in the bar, what a screen reader says for it, and the warm colour of its icon. */

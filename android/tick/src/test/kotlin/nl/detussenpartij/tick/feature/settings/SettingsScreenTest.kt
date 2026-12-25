@@ -169,8 +169,8 @@ class SettingsScreenTest {
             for (name in listOf(choice(R.string.set_language, R.string.set_lang_en), choice(R.string.set_font, R.string.set_font_s), choice(R.string.set_density, R.string.set_density_compact))) {
                 assertTrue("$name is ${touchSize(name)} dp", touchSize(name) >= 48f)
             }
-            // Nothing saved on the account is drawn here until a feature brings it.
-            assertFalse(has(s(R.string.nat_display_account)))
+            // What is saved on the account comes after it, each under its own name (DisplayAccountTest taps them).
+            assertTrue("on the account: ${all()}", isHeading(s(R.string.nat_display_account)) && isHeading(s(R.string.set_celebrate)))
         }
     }
 

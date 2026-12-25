@@ -11,6 +11,7 @@ import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.logic.Markdown
 import java.time.Instant
 
 /** Someone with an account on this Tick, as far as sharing shows them: an id and a name. */
@@ -45,6 +46,154 @@ data class TaskShare(val owner: Person, val mine: Boolean, val members: List<Sha
             }
             return TaskShare(owner, o.flag("mine") == true, members)
         }
+    }
+}
+
+/** How a task goes to someone else (`mode` of `POST /api/shares`). */
+enum class ShareMode(val key: String) {
+    /** One task for everyone on it: done is done for all. */
+    SHARED("shared"),
+
+    /** Everyone their own copy; you see how far the others are. */
+    COPY("copy"),
+}
+
+/**
+ * Someone else's copy of a task, as far as you may see it (`copies.members` of a task): never what is in it, only
+ * that it is done and how far it is.
+ *
+ * @property progress how far, 0 to 1; null when there is nothing to count (no subtasks, no checklist).
+ */
+data class CopyMember(val name: String, val done: Boolean, val doneAt: Instant?, val progress: Double?)
+
+/**
+ * The copies of a task (`copies` of a top-level task in `GET /api/tasks`, src/copies.ts): everyone has a task of their
+ * own, and sees of the others only the name, done and how far.
+ *
+ * @property members the others who took their copy.
+ * @property pending the names of who was offered a copy and did not answer yet.
+ * @property selfTotal how many subtasks your own copy has, completed ones included (the phone only keeps the open ones).
+ * @property from who sent you this copy; null on a task you sent copies of yourself.
+ */
+data class Copies(val members: List<CopyMember>, val pending: List<String>, val selfTotal: Int, val from: String?) {
+    companion object {
+        // The JSON is only read for a task that has the field at all.
+        private const val FIELD = "\"copies\":{"
+
+        /** The `copies` of [task], or null: a subtask never has them, and most tasks are nobody's copy. */
+        fun of(task: Task): Copies? {
+            if (task.parentId != null || FIELD !in task.raw) return null
+            val o = task.json.child("copies") ?: return null
+            val members = (o["members"] as? JsonArray).orEmpty().mapNotNull { el ->
+                val m = el as? JsonObject ?: return@mapNotNull null
+                CopyMember(m.text("name").orEmpty(), m.flag("done") == true, IsoTime.parse(m.text("done_at")), m.number("progress"))
+            }
+            val pending = (o["pending"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.text("name") }
+            return Copies(members, pending, o.child("self")?.number("total")?.toInt() ?: 0, o.text("from")?.takeIf { it.isNotBlank() })
+        }
+    }
+}
+
+/** How someone is on a task already (`currentShare` in public/share.js): in which form, and whether they said yes. */
+data class CurrentShare(val mode: ShareMode, val accepted: Boolean)
+
+/** What the mark of the copies on a row says (`copyLabel` in public/copies.js). */
+sealed interface CopyMark {
+    /** "Copy, also with Alex": who took theirs. */
+    data class With(val names: String) : CopyMark
+
+    /** "Copy, waiting for Alex": nobody took theirs yet. An empty name: "…", as the web app writes it. */
+    data class Waiting(val names: String) : CopyMark
+
+    /** "Copy, also with Alex; waiting for Sanne". */
+    data class Both(val names: String, val waiting: String) : CopyMark
+}
+
+/** The sentence of the line "Copies" in a task (`copyHeading` in public/copies.js). */
+sealed interface CopyHeading {
+    /** "Copy from Alex": a copy you were sent. */
+    data class From(val name: String) : CopyHeading
+
+    /** "Copy sent to Alex, Sanne": a task of your own that you sent copies of. */
+    data class SentTo(val names: String) : CopyHeading
+
+    /** "Copies": someone on a shared task that has copies. */
+    data object Plain : CopyHeading
+}
+
+/** The rules of the copies of a task that need no screen and no server (public/copies.js and `currentShare` in share.js). */
+object CopyRules {
+    /**
+     * How the person with this [id] or [name] is on [task] already, or null (`currentShare`): shared and waiting are
+     * in the task's `share` (with ids), copies in `copies` (names only, or the e-mail address on an open Tick).
+     */
+    fun current(task: Task, id: String?, name: String): CurrentShare? {
+        fun same(n: String) = n.trim().equals(name.trim(), ignoreCase = true)
+        val share = TaskShare.of(task)?.takeIf { it.mine }
+        share?.members?.firstOrNull { (id != null && it.userId == id) || same(it.name) }?.let { return CurrentShare(ShareMode.SHARED, it.accepted) }
+        val copies = Copies.of(task) ?: return null
+        if (copies.pending.any(::same)) return CurrentShare(ShareMode.COPY, accepted = false)
+        if (copies.members.any { same(it.name) }) return CurrentShare(ShareMode.COPY, accepted = true)
+        return null
+    }
+
+    /**
+     * The form that stands ready for someone who is on the task already ([current]), as the share dialog of the web
+     * app chooses it: the other one. Null when there is nothing to change: nobody yet, or a copy that was taken (a
+     * copy of their own is not shared again; they delete it first).
+     */
+    fun other(current: CurrentShare?): ShareMode? = when {
+        current == null || (current.mode == ShareMode.COPY && current.accepted) -> null
+        current.mode == ShareMode.SHARED -> ShareMode.COPY
+        else -> ShareMode.SHARED
+    }
+
+    /**
+     * The people a tap can do something for when sending [task] in the form [mode]: everyone on this Tick ([people])
+     * but who has the task in that form already, or took a copy (the server refuses those: `err.share_exists`,
+     * `err.copy_exists`). Someone on it in the other form is offered: a tap changes their invitation, or gives them
+     * a copy instead ([other]). [inList]: the ids of who is in the task's shared list; they have the task already.
+     */
+    fun offer(people: List<Person>, task: Task, mode: ShareMode, inList: Collection<String> = emptyList()): List<Person> = people.filter { p ->
+        if (p.id in inList) return@filter false
+        val now = current(task, p.id, p.name)
+        now == null || other(now) == mode
+    }
+
+    /**
+     * How far, in quarters of a hundred (`amount`): 0, 25, 50 or 75. A little counts as a quarter already, and
+     * "done" is never said from the progress alone (the copy says so itself).
+     */
+    fun quarter(progress: Double): Int = if (progress > 0 && progress < 0.125) 25 else minOf(75, Math.floor(progress * 4 + 0.5).toInt() * 25)
+
+    /** The mark on a row (`copyLabel`). */
+    fun mark(copies: Copies): CopyMark {
+        val names = copies.members.joinToString(", ") { it.name }
+        val waiting = copies.pending.joinToString(", ")
+        return when {
+            names.isNotEmpty() && waiting.isNotEmpty() -> CopyMark.Both(names, waiting)
+            names.isNotEmpty() -> CopyMark.With(names)
+            else -> CopyMark.Waiting(waiting.ifEmpty { "…" })
+        }
+    }
+
+    /** The sentence of the line in a task (`copyHeading`); [share] is the task's own share, if it is shared too. */
+    fun heading(copies: Copies, share: TaskShare?): CopyHeading {
+        copies.from?.let { return CopyHeading.From(it) }
+        val names = (copies.members.map { it.name } + copies.pending).joinToString(", ")
+        return if ((share == null || share.mine) && names.isNotEmpty()) CopyHeading.SentTo(names) else CopyHeading.Plain
+    }
+
+    /**
+     * How far your own copy is, 0 to 1, or null when there is nothing to count (`ownProgress`): the checklist items
+     * of the [description] and the subtasks. The phone keeps only the open subtasks ([openKids]); how many there are
+     * in all comes from the server ([Copies.selfTotal]), so a subtask ticked here counts at once.
+     */
+    fun ownProgress(description: String, selfTotal: Int, openKids: Int): Double? {
+        val list = Markdown.countTasks(description)
+        val total = maxOf(selfTotal, openKids)
+        val all = list.total + total
+        return if (all == 0) null else (list.done + total - openKids).toDouble() / all
     }
 }
 
@@ -138,10 +287,15 @@ object ShareRules {
 
     /**
      * Does the line "Together with" belong to [task] (`shareShown` in detail.js)? Never on a subtask; on a completed
-     * task only when it is shared. A task in a shared list is shared through its list (the web app offers a copy
-     * there, which this app does not send): no line.
+     * task only when it is shared. A task in a shared list is shared through its list: there only the owner of the
+     * list has the line, to send someone a copy ([listMine]: the list is a shared list of who is logged in; null: the
+     * app does not know the list).
      */
-    fun shareShown(task: Task): Boolean = task.parentId == null && !inSharedList(task) && (has(task, "share") || !task.done)
+    fun shareShown(task: Task, listMine: Boolean? = null): Boolean = when {
+        task.parentId != null -> false
+        inSharedList(task) -> listMine == true && !task.done
+        else -> has(task, "share") || !task.done
+    }
 
     /** May who is logged in invite and remove people on [task]? Only its owner: a task that is not shared yet is your own. */
     fun owner(task: Task): Boolean = TaskShare.of(task)?.mine ?: true

@@ -6,12 +6,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.calendar.OnlineCall
@@ -68,12 +71,16 @@ enum class SettingsGate {
 
 /**
  * The settings of the account the app has rows of its own for: the block "Time" of the web app's Settings
- * (`paintLangTime` in public/settingsview.js) and the daily reminder of overdue tasks (`overdueRow`).
+ * (`paintLangTime` in public/settingsview.js), the daily reminder of overdue tasks (`overdueRow`), and the ones that
+ * belong to a feature: the party of a tick, driving mode and Tidy up (`celebrationRow`, `driveRow`, `managerRow`).
  *
  * @property timeZone the time zone as the server has it (`Europe/Amsterdam`); null until the server said.
  * @property reminderTime the time a date without a time gets.
  * @property dayReset when a repeating task that still waits lapses.
  * @property overdueTime when the daily reminder of overdue tasks comes; null: it is off.
+ * @property celebration the small party of a tick (`celebrationRow`): confetti, critters, the pixel party or nothing.
+ * @property driveMode driving mode is on for the account (`driveRow`).
+ * @property tickmanager Tidy up is on for the account (`managerRow`).
  */
 data class AccountPrefs(
     val timeZone: String? = null,
@@ -81,7 +88,28 @@ data class AccountPrefs(
     val dayReset: LocalTime = Lapse.DEFAULT_RESET,
     val weekStart: WeekStart = WeekStart.MON,
     val overdueTime: LocalTime? = AccountSettings.OVERDUE_DEFAULT,
+    val celebration: Celebration = Celebration.CONFETTI,
+    val driveMode: Boolean = true,
+    val tickmanager: Boolean = true,
 )
+
+/** What a tick is celebrated with (`celebration` in `/config.js` and `GET /api/settings`; `SETS` in public/celebrate.js). */
+enum class Celebration(val key: String) {
+    CONFETTI("confetti"),
+
+    /** One of 150 little critters on a coin. */
+    ANIMALS("animals"),
+
+    /** One of 150 pixel animations. */
+    PIXEL("pixel"),
+    OFF("off"),
+    ;
+
+    companion object {
+        /** The choice the server names; one it does not know (or none) is the confetti, as in the web app. */
+        fun of(key: String?): Celebration = entries.firstOrNull { it.key == key } ?: CONFETTI
+    }
+}
 
 /**
  * The settings that live on the account, read and changed from the app (`GET` and `PATCH /api/settings`, which the
@@ -114,6 +142,12 @@ class AccountSettings internal constructor(
 
     /** May they be changed from the app? */
     val access: Flow<SettingsAccess> = combine(appLogin, store.meta(Meta.CONFIG)) { app, config -> access(app, config) }.distinctUntilChanged()
+
+    /**
+     * The day (`YYYY-MM-DD`) the account has seen "What's new" up to (`newsSeen` in `/config.js`; for an account that
+     * never opened it, the day it was made), or null while the phone has no `/config.js` yet.
+     */
+    val newsSeen: Flow<String?> = store.meta(Meta.WEB_CONFIG).map { web -> day(parse(web)?.text("newsSeen")) }.distinctUntilChanged().flowOn(io)
 
     private val reached = MutableStateFlow(true)
 
@@ -157,6 +191,31 @@ class AccountSettings internal constructor(
     /** The daily reminder of overdue tasks: at [time], or off with null. */
     suspend fun setOverdueTime(time: LocalTime?): Online = save { if (time == null) put("overdueTime", JsonNull) else put("overdueTime", hhmm(time)) }
 
+    /** What a tick is celebrated with, on every device of the account. */
+    suspend fun setCelebration(kind: Celebration): Online = save { put("celebration", kind.key) }
+
+    /** Driving mode on or off for the account: the web app and every phone follow. */
+    suspend fun setDriveMode(on: Boolean): Online = save { put("driveMode", on) }
+
+    /** Tidy up (the Tickmanager) on or off for the account. */
+    suspend fun setTickmanager(on: Boolean): Online = save { put("tickmanager", on) }
+
+    /**
+     * "What's new" was read up to [day] (`markNewsSeen` in public/whatsnew.js): tells the account, so the dot is gone
+     * on every device. Never an older day than the account has, and then without asking the server. Nothing else is
+     * fetched again: only the day itself is taken over.
+     */
+    suspend fun setNewsSeen(day: String): Online {
+        val wanted = day(day) ?: return Online.Refused(null, null)
+        val has = newsSeen.first()
+        if (has != null && has >= wanted) return Online.Ok(0)
+        val owner = store.read { it.meta(Meta.OWNER) }
+        return call("PATCH", "/api/settings", buildJsonObject { put("newsSeen", wanted) }) { answer ->
+            answer.obj?.let { adopt(owner, it) }
+            1
+        }
+    }
+
     private suspend fun save(tasks: Boolean = false, body: JsonObjectBuilder.() -> Unit): Online {
         val owner = store.read { it.meta(Meta.OWNER) }
         val res = call("PATCH", "/api/settings", buildJsonObject(body)) { answer ->
@@ -182,7 +241,10 @@ class AccountSettings internal constructor(
             // Only on top of a `/config.js` the phone has: the sync brings the rest of it (who is logged in, what is on).
             val web = parse(tx.meta(Meta.WEB_CONFIG))
             if (web != null) {
-                val merged = JsonObject(web + SHARED.mapNotNull { name -> answer[name]?.let { name to it } })
+                // The day the news was seen: only a real day, and never back in time (`/config.js` gives the day the
+                // account was made where the settings themselves have none).
+                val seen = day((answer["newsSeen"] as? JsonPrimitive)?.takeIf { it.isString }?.content)?.takeIf { it > day(web.text("newsSeen")).orEmpty() }
+                val merged = JsonObject(web + SHARED.mapNotNull { name -> answer[name]?.let { name to it } } + listOfNotNull(seen?.let { "newsSeen" to JsonPrimitive(it) }))
                 if (merged != web) tx.setMeta(Meta.WEB_CONFIG, merged.toString())
                 // A zone this phone does not know is not kept (as the sync does): the phone's own zone is used then.
                 WebConfig.zone(merged)?.let { zone -> if (tx.meta(Meta.ZONE) != zone.id) tx.setMeta(Meta.ZONE, zone.id) }
@@ -244,8 +306,17 @@ class AccountSettings internal constructor(
                     answer["overdueTime"] is JsonNull -> null
                     else -> answer.text("overdueTime")?.takeIf(Lapse::validReset)?.let(LocalTime::parse) ?: OVERDUE_DEFAULT
                 },
+                celebration = Celebration.of(config?.text("celebration") ?: answer?.text("celebration")),
+                // On unless the account switched it off, as the server's own default (src/prefs.ts).
+                driveMode = (config?.flag("driveMode") ?: answer?.flag("driveMode")) != false,
+                tickmanager = (config?.flag("tickmanager") ?: answer?.flag("tickmanager")) != false,
             )
         }
+
+        private val DAY = Regex("""\d{4}-\d{2}-\d{2}""")
+
+        /** [text] when it is a day as the server writes it (`YYYY-MM-DD`), else null. */
+        internal fun day(text: String?): String? = text?.takeIf { DAY.matches(it) }
 
         /** A time as the server takes it: "07:05". */
         fun hhmm(time: LocalTime): String = time.hour.toString().padStart(2, '0') + ":" + time.minute.toString().padStart(2, '0')

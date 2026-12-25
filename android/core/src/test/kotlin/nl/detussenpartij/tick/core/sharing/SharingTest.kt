@@ -96,6 +96,10 @@ class SharingTest {
         assertTrue(ShareRules.shareShown(task("a").asTask()))
         assertFalse(ShareRules.shareShown(task("b", "parent_id" to str("a")).asTask()))
         assertFalse(ShareRules.shareShown(task("c", inList).asTask()))
+        // In a shared list only the owner of the list has the line (to send someone outside it a copy), while the task is open.
+        assertTrue(ShareRules.shareShown(task("c", inList).asTask(), listMine = true))
+        assertFalse(ShareRules.shareShown(task("c", inList).asTask(), listMine = false))
+        assertFalse(ShareRules.shareShown(task("c", inList, "done" to bool(true)).asTask(), listMine = true))
         assertFalse(ShareRules.shareShown(task("d", "done" to bool(true)).asTask()))
         assertTrue(ShareRules.shareShown(task("e", "done" to bool(true), "share" to share(true, sam, Triple("u2", "Alex", "accepted"))).asTask()))
         // Only the owner invites and removes people; a task that is not shared yet is your own.
@@ -279,7 +283,7 @@ class SharingTest {
         rig.server.put(task("a"))
         rig.repo.refresh()
         rig.transport.clear()
-        assertEquals(Online.Ok(1), rig.repo.sharing.invite("a", "to_user" to "u2"))
+        assertEquals(Invited.Done(Invited.Change.SENT), rig.repo.sharing.invite("a", "to_user" to "u2"))
         val post = rig.transport.requests.first()
         assertEquals("POST /api/shares", post.line())
         assertEquals(obj("""{"task_id":"a","mode":"shared","to_user":"u2"}"""), obj(post.body!!))
@@ -294,24 +298,50 @@ class SharingTest {
         val world = World()
         val rig = rig(world)
         world.refuse = refusal(404, "err.share_user_unknown", "There is no account with that name or email address.")
-        assertEquals(Online.Refused("err.share_user_unknown", "There is no account with that name or email address."), rig.repo.sharing.invite("a", "to" to "nobody"))
+        assertEquals(
+            Invited.Failed(Online.Refused("err.share_user_unknown", "There is no account with that name or email address.")),
+            rig.repo.sharing.invite("a", "to" to "nobody"),
+        )
         assertEquals(listOf("POST /api/shares"), rig.transport.lines())
         rig.server.offline = true
-        assertEquals(Online.Offline, rig.repo.sharing.invite("a", "to_user" to "u2"))
+        assertEquals(Invited.Failed(Online.Offline), rig.repo.sharing.invite("a", "to_user" to "u2"))
     }
 
-    @Test fun `sharing a task that was made a moment ago waits for the server to know it - afterCreate in composer js`() = runBlocking {
+    // ---------- a copy of their own (test/delen-omzetten.test.ts, the share dialog of public/share.js) ----------
+
+    @Test fun `a copy is asked for with mode copy`() = runBlocking {
         val rig = rig()
-        rig.server.offline = true
-        val id = rig.repo.addTask("Plan the trip")!!
-        assertEquals(Online.Offline, rig.repo.sharing.inviteNew(id, "to_user" to "u2"))
-        assertFalse(rig.transport.lines().any { it.startsWith("POST /api/shares") })
-        // With a connection: first the task itself, then the invitation.
-        rig.server.offline = false
+        assertEquals(Invited.Done(Invited.Change.SENT), rig.repo.sharing.invite("a", "to_user" to "u2", ShareMode.COPY))
+        assertEquals(obj("""{"task_id":"a","mode":"copy","to_user":"u2"}"""), obj(rig.transport.requests.first().body!!))
+    }
+
+    @Test fun `an invitation that waits gets the other form - een openstaande uitnodiging als gedeeld wordt een kopie-uitnodiging`() = runBlocking {
+        val world = World()
+        val rig = rig(world)
+        world.refuse = json("""{"id":"s1","mode":"copy","status":"pending","changed":"mode"}""")
+        assertEquals(Invited.Done(Invited.Change.MODE), rig.repo.sharing.invite("a", "to_user" to "u2", ShareMode.COPY))
+        // The tasks are fetched again: the mark on the row changes from "Waiting for" to "Copy, waiting for".
+        assertTrue("GET /api/tasks" in rig.transport.lines())
+    }
+
+    @Test fun `someone who joined gets a copy only after a yes - een geaccepteerde gedeelde taak vraagt eerst om bevestiging`() = runBlocking {
+        val world = World()
+        val rig = rig(world)
+        world.refuse = refusal(428, Sharing.CONFIRM_KEY, "Make it a copy?")
+        assertEquals(Invited.Confirm, rig.repo.sharing.invite("a", "to_user" to "u2", ShareMode.COPY))
+        assertEquals(listOf("POST /api/shares"), rig.transport.lines())
+        // With the yes: `convert`, and the server says it made the copy.
+        world.refuse = json("""{"ok":true,"changed":"copy"}""")
         rig.transport.clear()
-        assertEquals(Online.Ok(1), rig.repo.sharing.inviteNew(id, "to_user" to "u2"))
-        val writes = rig.transport.writes()
-        assertEquals(listOf("POST /api/tasks", "POST /api/shares"), writes)
+        assertEquals(Invited.Done(Invited.Change.COPY), rig.repo.sharing.invite("a", "to_user" to "u2", ShareMode.COPY, convert = true))
+        assertEquals(obj("""{"task_id":"a","mode":"copy","to_user":"u2","convert":true}"""), obj(rig.transport.requests.first().body!!))
+    }
+
+    @Test fun `what the server refuses about a copy is said in its words - dezelfde vorm nog eens blijft een 409`() = runBlocking {
+        val world = World()
+        val rig = rig(world)
+        world.refuse = refusal(409, "err.copy_exists", "Alex already has a copy of this task.")
+        assertEquals(Invited.Failed(Online.Refused("err.copy_exists", "Alex already has a copy of this task.")), rig.repo.sharing.invite("a", "to_user" to "u2", ShareMode.COPY))
     }
 
     @Test fun `accepting, declining and ending a share`() = runBlocking {

@@ -1,9 +1,5 @@
 package nl.detussenpartij.tick.core.taskedit
 
-import kotlinx.coroutines.CancellationException
-import java.util.concurrent.CopyOnWriteArrayList
-import androidx.compose.ui.platform.LocalContext
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -15,7 +11,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -36,7 +31,6 @@ import java.time.Instant
 class TaskEdits(
     private val repo: TickRepository,
     private val scope: CoroutineScope,
-    private val context: Context? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /** Sends one group of fields of [task]. */
@@ -86,17 +80,17 @@ class TaskEdits(
         return scope.launch { repo.addTask(title, parentId = parent.id) }
     }
 
-    /** What Save of the composer made: the task, then its subtasks under it. [onAdded] gets the id of the task. */
+    /**
+     * What Save of the composer made: the task, then its subtasks under it. [onAdded] gets the id of the task; that is
+     * where the composer runs what features do with a new task ([AfterCreates], with [NewTask.later]).
+     */
     fun add(task: NewTask, onAdded: (id: String) -> Unit = {}): Job = scope.launch {
-        // What a line of a feature put aside for after (`@…`, see [NewTaskHooks]) is not a field of the task. The
-        // composer already took those out of `more` and kept them in [NewTask.later] (for [AfterCreates], the other
-        // way a feature acts on a new task); a caller that left them in `more` is covered too.
-        val inMore = task.more.filterKeys { it.startsWith(NewTaskHooks.ASIDE) }
-        val aside = inMore + task.later
-        val id = repo.addTask(task.title, task.list, task.remind, more = if (inMore.isEmpty()) task.more else JsonObject(task.more - inMore.keys)) ?: return@launch
+        // What a line of a feature kept for after (`@…`) is not a field of the task: the composer took those out of
+        // `more` already; a caller that left one in does not send it either.
+        val more = if (task.more.keys.none { it.startsWith(AfterCreates.PREFIX) }) task.more else JsonObject(task.more.filterKeys { !it.startsWith(AfterCreates.PREFIX) })
+        val id = repo.addTask(task.title, task.list, task.remind, more = more) ?: return@launch
         for (sub in task.subtasks) repo.addTask(sub, parentId = id)
         onAdded(id)
-        if (aside.isNotEmpty()) NewTaskHooks.run(NewTaskEvent(context, repo, id, task.title, JsonObject(aside)))
     }
 
     /**
@@ -137,44 +131,5 @@ fun rememberTaskEdits(): TaskEdits {
     val repo = LocalRepository.current
     val scope = LocalEditScope.current
     val clock = LocalClock.current
-    val context = LocalContext.current.applicationContext
-    return remember(repo, scope, clock, context) { TaskEdits(repo, scope, context, clock) }
-}
-
-/**
- * A task the composer has just made, with what lines of features put aside for this moment.
- *
- * @property context the application, for a short message over the screen; null in a test without one.
- * @property aside the fields of the composer whose name starts with [NewTaskHooks.ASIDE], by that name.
- */
-class NewTaskEvent(val context: Context?, val repo: TickRepository, val taskId: String, val title: String, val aside: JsonObject)
-
-/**
- * Work that features hang on a new task of the composer, for what can only happen once the task exists (sharing it:
- * the server must know the task first). A line of a feature puts what it needs under a field name that starts with
- * [ASIDE] (`LocalTimelineScope.put("@share", …)`): such a field is never sent with the task, it is kept in the draft
- * like every other field, and every hook gets it once the task was made.
- *
- * The list is static, as `SyncHooks`: a feature adds its hook when the app's list of features is made. A hook that
- * throws does not stop the others.
- *
- * There is a second way to the same moment, [AfterCreate] (a feature's object implements it; it first waits for a
- * round with the server). Both use the same `@` and both run; a hook only reads its own field. To be made one.
- */
-object NewTaskHooks {
-    const val ASIDE = "@"
-
-    val afterAdd = CopyOnWriteArrayList<suspend (NewTaskEvent) -> Unit>()
-
-    internal suspend fun run(event: NewTaskEvent) {
-        for (hook in afterAdd) {
-            try {
-                hook(event)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // one feature's trouble: the task is there, the others go on
-            }
-        }
-    }
+    return remember(repo, scope, clock) { TaskEdits(repo, scope, clock) }
 }

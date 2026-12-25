@@ -6,7 +6,11 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.WatchesShell
+import nl.detussenpartij.tick.core.settings.AccountSettings
 
 /**
  * Driving mode (public/drive.js and driveview.js): while Tick is on the screen and the phone notices you drive
@@ -17,17 +21,37 @@ import nl.detussenpartij.tick.core.feature.WatchesShell
  * The location is only used on the phone, only while Tick is shown, and only when Tick may already use it: this
  * feature never asks for a permission. Nothing is spoken, as in the web app.
  *
- * It exists when the account has driving mode on (the setting "Driving mode" of Tick in the browser, `driveMode` in
- * `/config.js`), and the user can switch it off on this phone under Settings → Features. "Never" on the screen does
- * the latter: the account's own setting can only be changed in the browser (the server does not take it from the
- * app's key).
+ * Two switches, and which is which:
+ * - **the account's** (`driveMode` in `/config.js`, "Driving mode" in Settings → Display under "On all your
+ *   devices", [DriveSettings]): off there is off on every device, as in the web app. "Never" on the screen turns
+ *   this one off, as the web app does;
+ * - **this phone's** (Settings → Features): the feature off on this phone alone.
+ *
+ * On a Tick that does not take settings from the app (an older server) the account's switch can only be changed in
+ * the browser; "Never" then switches the feature off on this phone.
  */
 object DriveFeature : Feature, WatchesShell {
     override val id = "drive"
     override val name: (@Composable () -> String) = { stringResource(R.string.set_drive) }
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_drive) }
 
-    override fun available(ctx: FeatureContext): Boolean = ctx.server.flag("driveMode")
+    /**
+     * There while the account has driving mode on, and on a Tick that lets the app change that also while it is
+     * off: its switch in Settings must stay to turn it on again. The watching follows the account ([on]).
+     */
+    override fun available(ctx: FeatureContext): Boolean = on(ctx.server) || ctx.server.flag(AccountSettings.SERVER_FLAG)
+
+    /** Has the account driving mode on? */
+    internal fun on(server: ServerConfig): Boolean = server.flag(FLAG)
+
+    /** "Driving mode", drawn inside Display under "On all your devices". */
+    override val settingsSection = SettingsSection(
+        id = "drive",
+        title = { stringResource(R.string.set_drive) },
+        order = 70,
+        group = SettingsGroup.Display,
+        content = { DriveSettings() },
+    )
 
     override fun destinations() = listOf(
         Destination(
@@ -46,4 +70,5 @@ object DriveFeature : Feature, WatchesShell {
     override fun stop() = DriveState.reset()
 
     const val DEST = "drive"
+    private const val FLAG = "driveMode"
 }
