@@ -253,6 +253,9 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
         settle()
     }
 
+    /** Where the cursor stands in the field that says [name]. */
+    fun cursor(name: String): Int? = field(name).config.getOrNull(SemanticsProperties.TextSelectionRange)?.end
+
     /** What the field that says [name] holds. */
     fun text(name: String): String = field(name).config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
 
