@@ -107,6 +107,8 @@ class SyncEngine(
 
     // Raised when the account changes: a round that started for the old account stops writing.
     @Volatile private var epoch = 0
+    // Automatic rounds hold back from [failedAt] until [retryAt].
+    @Volatile private var failedAt = 0L
     @Volatile private var retryAt = 0L
     @Volatile private var failures = 0
 
@@ -286,7 +288,8 @@ class SyncEngine(
 
     private suspend fun round(parts: Parts, byUser: Boolean): SyncResult {
         val account = accounts.load() ?: return SyncResult.NoAccount
-        if (!byUser && clock() < retryAt) {
+        // Not simply "before retryAt": a clock that was ahead and is set back would hold up the rounds for that long.
+        if (!byUser && clock() in failedAt until retryAt) {
             // Held back, but not forgotten: a change that waits is sent by the flush job, also when nothing else happens.
             if (store.read { tx -> tx.ops().any { it.waiting } }) onWaiting()
             return SyncResult.Skipped
@@ -428,7 +431,8 @@ class SyncEngine(
     private suspend fun fetch(account: Account, mine: Int, want: Parts, byUser: Boolean, answers: List<Pair<OutboxOp, JsonObject?>>): SyncResult {
         val key = Auth.Key(account.token)
         val now = clock()
-        val configDue = want.config && (byUser || now - (store.read { it.meta(Meta.CONFIG_AT) }?.toLongOrNull() ?: 0L) >= CONFIG_EVERY_MS)
+        val configAge = now - (store.read { it.meta(Meta.CONFIG_AT) }?.toLongOrNull() ?: 0L)
+        val configDue = want.config && (byUser || configAge !in 0 until CONFIG_EVERY_MS)
         fun get(path: String) = api.call(account.base, "GET", path, auth = key)
         // All at once: every request is a trip over the network.
         val results = coroutineScope {
@@ -558,13 +562,18 @@ class SyncEngine(
             is ApiResult.Refused -> res.error
             else -> ServerError.NONE
         }
-        failures++
-        val wait = (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(if (offline) MAX_OFFLINE_BACKOFF_MS else MAX_SERVER_BACKOFF_MS)
-        retryAt = clock() + wait
+        holdBack(if (offline) MAX_OFFLINE_BACKOFF_MS else MAX_SERVER_BACKOFF_MS)
         val key = if (offline) null else error.key ?: SyncState.LOAD_FAILED
         status.update { it.copy(offline = offline, errorKey = key, errorMessage = if (offline) null else error.message) }
         if (store.read { tx -> tx.ops().any { it.waiting } }) onWaiting()
         return if (offline) SyncResult.Offline else SyncResult.Failed(key ?: SyncState.LOAD_FAILED)
+    }
+
+    /** One more failure in a row: automatic rounds wait [BACKOFF_MS], doubling, up to [max]. */
+    private fun holdBack(max: Long) {
+        failures++
+        failedAt = clock()
+        retryAt = failedAt + (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(max)
     }
 
     /**
@@ -572,8 +581,7 @@ class SyncEngine(
      * failed round, instead of taking the app down. Only the kind of error is kept, never what was being stored.
      */
     private fun broken(e: Exception): SyncResult {
-        failures++
-        retryAt = clock() + (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(MAX_SERVER_BACKOFF_MS)
+        holdBack(MAX_SERVER_BACKOFF_MS)
         status.update { it.copy(errorKey = SyncState.LOAD_FAILED, errorMessage = e.javaClass.simpleName) }
         return SyncResult.Failed(SyncState.LOAD_FAILED)
     }

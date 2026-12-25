@@ -150,7 +150,8 @@ class SyncTriggers(private val app: Application, private val engine: SyncEngine,
     /** The app came to the front: a full round, but not twice within [FRONT_EVERY_MS] (flipping between apps). */
     private fun front() {
         val now = clock()
-        if (now - lastFront < FRONT_EVERY_MS) return
+        // A clock that was set back does not count as "a moment ago".
+        if (now - lastFront in 0 until FRONT_EVERY_MS) return
         lastFront = now
         scope.launch { engine.sync(Parts.ALL) }
     }

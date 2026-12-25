@@ -510,6 +510,20 @@ class SyncEngineTest {
         assertFalse(rig.engine.wantsNetwork)
     }
 
+    @Test fun `a clock that is set back does not hold up the rounds, nor the server's settings`() = runBlocking {
+        val day = 24 * 60 * 60_000L
+        rig.now += day // the clock is ahead
+        assertEquals(SyncResult.Ok, rig.engine.sync(Parts.ALL))
+        server.offline = true
+        assertEquals(SyncResult.Offline, rig.engine.sync(Parts.ALL))
+        assertEquals(SyncResult.Skipped, rig.engine.sync(Parts.ALL))
+        server.offline = false
+        transport.clear()
+        rig.now += SyncEngine.BACKOFF_MS - day // put right
+        assertEquals(SyncResult.Ok, rig.engine.sync(Parts.ALL))
+        assertTrue(transport.lines().toString(), "GET /api/config" in transport.lines())
+    }
+
     /** Mirrors store.test.ts 'een mislukte ronde houdt de volgende rondes niet tegen'. */
     @Test fun `a failed round does not hold up the next ones`() = runBlocking {
         server.put(task("a"))
