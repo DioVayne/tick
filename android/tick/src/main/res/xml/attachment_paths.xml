@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app's file provider can reach: the one folder with files of attachments under the cache directory, and
+     nothing else (AttachPaths in feature/attachments). -->
+<paths>
+    <cache-path name="attachments" path="attachments/" />
+</paths>

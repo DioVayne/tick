@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
 
@@ -98,6 +99,68 @@ class ApiTest {
         transport.handler = { throw IOException("no network") }
         assertEquals(ApiResult.Offline, api.upload(base, "/api/voice/tasks", "audio/mp4", data))
         assertEquals("without an address nothing is sent", ApiResult.Offline, Api(FakeTransport { error("not called") }).upload("", "/x", "audio/mp4", data))
+    }
+
+    // ---------- files (attachments) ----------
+
+    @Test fun `a file goes as the body of a POST, with its type, and the answer is read as any other`() {
+        val file = File.createTempFile("tick-api", ".txt").also { it.writeText("hello") }
+        try {
+            transport.handler = { json("""{"id":"att-1","name":"note.txt"}""", 201) }
+            val heard = ArrayList<Long>()
+            val res = api.uploadFile(base, "/api/tasks/a/attachments?name=note.txt", "text/plain", file, Auth.Key("tick_secret")) { sent, _ -> heard += sent } as ApiResult.Ok
+            assertEquals("att-1", res.obj!!.text("id"))
+            val sent = transport.requests.single()
+            assertEquals("POST", sent.method)
+            assertEquals("https://tick.test/api/tasks/a/attachments?name=note.txt", sent.url)
+            assertEquals("text/plain", sent.headers["Content-Type"])
+            assertEquals("Bearer tick_secret", sent.headers["Authorization"])
+            assertEquals(file, sent.file)
+            assertNull(sent.body)
+            assertNull(sent.bytes)
+            assertEquals("a slow line has a minute between two answers of the server", Api.TRANSFER_TIMEOUT_MS, sent.readTimeoutMs)
+            sent.onSent!!.invoke(5, 5)
+            assertEquals(listOf(5L), heard)
+
+            transport.handler = { json("""{"error":"Too big","key":"err.file_too_big","vars":{"max":10}}""", 413) }
+            val refused = api.uploadFile(base, "/api/tasks/a/attachments?name=note.txt", "text/plain", file) as ApiResult.Refused
+            assertEquals(413, refused.status)
+            assertEquals(ServerError("err.file_too_big", mapOf("max" to "10"), "Too big"), refused.error)
+            transport.handler = { throw IOException("no route to host") }
+            assertEquals(ApiResult.Offline, api.uploadFile(base, "/x", "text/plain", file))
+            assertEquals(ApiResult.Offline, api.uploadFile("", "/x", "text/plain", file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun `a download is saved under its own name only when it is complete`() {
+        val dir = java.nio.file.Files.createTempDirectory("tick-api").toFile()
+        try {
+            val into = File(dir, "deep/er/photo.jpg")
+            transport.handler = { HttpResponse(200, "", bytes = byteArrayOf(1, 2, 3)) }
+            val ok = api.download(base, "/api/attachments/att-1", into, Auth.Key("tick_secret"))
+            assertTrue(ok.toString(), ok is ApiResult.Ok)
+            assertEquals(listOf<Byte>(1, 2, 3), into.readBytes().toList())
+            val asked = transport.requests.single()
+            assertEquals("GET", asked.method)
+            assertEquals("Bearer tick_secret", asked.headers["Authorization"])
+            assertEquals("the transport writes to a name that is not the file yet", File(dir, "deep/er/photo.jpg.part"), asked.into)
+            assertEquals(listOf("photo.jpg"), into.parentFile!!.list()!!.toList())
+
+            // Refused, failed, no connection, an answer without a file: nothing is left, not even the half file.
+            val other = File(dir, "other/file.pdf")
+            transport.handler = { r -> r.into!!.writeText("half"); json("""{"error":"Gone","key":"err.not_found","vars":{}}""", 404) }
+            assertEquals("err.not_found", (api.download(base, "/api/attachments/att-2", other) as ApiResult.Refused).error.key)
+            transport.handler = { r -> r.into!!.writeText("half"); throw IOException("connection reset") }
+            assertEquals(ApiResult.Offline, api.download(base, "/api/attachments/att-2", other))
+            transport.handler = { json("", 200) }
+            assertEquals(ApiResult.Failed(200, ServerError.NONE), api.download(base, "/api/attachments/att-2", other))
+            assertEquals(ApiResult.Offline, api.download("", "/api/attachments/att-2", other))
+            assertEquals(emptyList<String>(), other.parentFile!!.list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test fun `config js - the object inside the module`() {

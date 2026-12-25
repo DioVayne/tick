@@ -311,7 +311,8 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                             )
                         }
                     }
-                    for (line in lines.filter { it.order >= TimelineOrder.NOTES }) OwnCard(line, task.id)
+                    // A line that is a section draws its own heading and cards (attachments).
+                    for (line in lines.filter { it.order >= TimelineOrder.NOTES }) if (line.section) line.content(task.id) else OwnCard(line, task.id)
                 }
                 Spacer(Modifier.height(16.dp))
             }

@@ -1,0 +1,227 @@
+package nl.detussenpartij.tick.feature.attachments
+
+import androidx.annotation.StringRes
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.attachments.AttachResult
+import nl.detussenpartij.tick.core.attachments.Attachment
+import nl.detussenpartij.tick.core.net.ServerError
+import java.io.File
+import java.math.RoundingMode
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+
+/** A text of the app with what goes into it; an argument that is a [Say] itself is put into words first. */
+internal data class Say(@param:StringRes val id: Int, val args: List<Any> = emptyList())
+
+/** The size of a file as text (`fmtSize` in public/attachments.js): B, kB or MB, the number as the language writes it. */
+internal object Sizes {
+    fun of(bytes: Long, locale: Locale): Say {
+        // `toLocaleString(lang, { maximumFractionDigits })`: grouped, and a half rounds away from zero.
+        fun nf(value: Double, digits: Int): String = NumberFormat.getNumberInstance(locale).apply {
+            maximumFractionDigits = digits
+            minimumFractionDigits = 0
+            roundingMode = RoundingMode.HALF_UP
+        }.format(value)
+        return when {
+            bytes < 1024 -> Say(R.string.att_bytes, listOf(nf(bytes.toDouble(), 0)))
+            bytes < 1024 * 1024 -> Say(R.string.att_kb, listOf(nf(bytes / 1024.0, 0)))
+            else -> Say(R.string.att_mb, listOf(nf(bytes / 1024.0 / 1024.0, 1)))
+        }
+    }
+}
+
+/**
+ * What happens to a file before it is sent (`prepare` in public/attachments.js): a JPEG is always decoded and saved
+ * again (which drops its EXIF data, the place it was taken included), a PNG or WebP only when it is large, and
+ * everything else goes as it is.
+ */
+internal object Prepare {
+    /** The longest side of a photo that is saved again, and the JPEG quality (0.85 in the web app). */
+    const val MAX_SIDE = 2560
+    const val QUALITY = 85
+
+    /** Smaller PNGs and WebPs stay as they are. */
+    const val KEEP_BELOW = 300L * 1024
+
+    /** The types that are saved again as JPEG (`RECODE`). */
+    val RECODE: Set<String> = setOf("image/jpeg", "image/png", "image/webp")
+
+    /** Is this a picture whose size in pixels is worth measuring? An SVG is a text file: it goes as it is. */
+    fun measured(mime: String): Boolean = mime.startsWith("image/") && mime != "image/svg+xml"
+
+    /**
+     * @property recode decode and save again as JPEG, [width] × [height] pixels.
+     * @property scale how much smaller the saved photo is (1 = as large as it was).
+     */
+    data class Plan(val recode: Boolean, val width: Int, val height: Int, val scale: Double)
+
+    /** What to do with a picture of [mime] that is [size] bytes and [width] × [height] pixels (as it is shown: turned upright). */
+    fun plan(mime: String, size: Long, width: Int, height: Int): Plan {
+        val scale = min(1.0, MAX_SIDE.toDouble() / max(width, height))
+        val recode = mime in RECODE && (mime == "image/jpeg" || size > KEEP_BELOW || scale < 1)
+        if (!recode) return Plan(false, width, height, 1.0)
+        return Plan(true, max(1, Math.round(width * scale).toInt()), max(1, Math.round(height * scale).toInt()), scale)
+    }
+
+    /**
+     * After saving again: is the original the better one to send? A small PNG that grew as a JPEG, and cannot carry
+     * EXIF data anyway. A JPEG is never sent as it was.
+     */
+    fun keepOriginal(mime: String, scale: Double, savedSize: Long, originalSize: Long): Boolean = mime != "image/jpeg" && scale == 1.0 && savedSize >= originalSize
+
+    /** The name of a photo that was saved again: its extension becomes `.jpg` (`name.replace(/\.[^.]*$/, '') + '.jpg'`). */
+    fun jpgName(name: String): String = name.replace(Regex("\\.[^.]*$"), "") + ".jpg"
+
+    /**
+     * How coarsely a picture of [width] × [height] can be read (1, 2, 4, …: every n-th pixel) and still be at least
+     * [wantWidth] × [wantHeight]: a 48-megapixel photo is never whole in memory.
+     */
+    fun sample(width: Int, height: Int, wantWidth: Int, wantHeight: Int): Int {
+        var n = 1
+        while (width / (n * 2) >= wantWidth && height / (n * 2) >= wantHeight) n *= 2
+        return n
+    }
+}
+
+/** The block as it is ordered (`fillAttachmentsBox`): the pictures as thumbnails first, then the other files as lines. */
+internal data class AttachList(val images: List<Attachment>, val files: List<Attachment>) {
+    val empty: Boolean get() = images.isEmpty() && files.isEmpty()
+
+    companion object {
+        fun of(all: List<Attachment>): AttachList = AttachList(all.filter { it.isImage }, all.filter { !it.isImage })
+    }
+}
+
+/**
+ * The large view (`openViewer`): which photo shows, and what previous, next and a delete do to that.
+ *
+ * @property index the place of the photo that shows; -1 when there is nothing to show (the view closes).
+ */
+internal object ViewerRules {
+    /** Previous and next go round (`(n + images.length) % images.length`). */
+    fun step(index: Int, by: Int, count: Int): Int = if (count <= 0) -1 else ((index + by) % count + count) % count
+
+    /**
+     * Where the view stands in [ids] when it showed [shown] at [index]: on that photo while it is there, else (it was
+     * deleted) on the one that took its place, the last when it was the last; -1 when none is left.
+     */
+    fun place(ids: List<String>, shown: String?, index: Int): Int {
+        if (ids.isEmpty()) return -1
+        val at = ids.indexOf(shown)
+        return if (at >= 0) at else min(max(index, 0), ids.size - 1)
+    }
+}
+
+/** The words for what went wrong, as the web app says them. */
+internal object AttachText {
+    /** The server's error keys the app has its own text for; each takes the server's numbers. */
+    private val KNOWN: Map<String, Pair<Int, List<String>>> = mapOf(
+        "err.file_too_big" to (R.string.err_file_too_big to listOf("max")),
+        "err.storage_full" to (R.string.err_storage_full to listOf("max")),
+        "err.too_many_files" to (R.string.err_too_many_files to listOf("max")),
+        "err.length_required" to (R.string.err_length_required to emptyList()),
+        "err.not_found" to (R.string.err_not_found to emptyList()),
+        "err.forbidden" to (R.string.err_forbidden to emptyList()),
+        "err.unauthorized" to (R.string.err_unauthorized to emptyList()),
+        "err.server" to (R.string.err_server to emptyList()),
+    )
+
+    /** "This file is too big (at most 10 MB)." before anything is sent, in the web app's words. */
+    fun tooBig(maxMb: Int): Say = Say(R.string.err_file_too_big, listOf(maxMb.toString()))
+
+    /**
+     * Why the server refused (`errorText` in public/i18n.js): its key in the app's own language with its numbers,
+     * else the server's own sentence, else the number of the answer. Null as key and text: only the number is left.
+     */
+    fun refused(status: Int, error: ServerError): Any {
+        val known = KNOWN[error.key]
+        if (known != null && known.second.all { it in error.vars }) return Say(known.first, known.second.map { whole(error.vars.getValue(it)) })
+        return error.message?.trim()?.takeIf { it.isNotEmpty() } ?: error.key ?: status.toString()
+    }
+
+    /** Why [result] is not a success: no connection in the words of this feature, or the server's reason. */
+    fun reason(result: AttachResult): Any? = when (result) {
+        is AttachResult.Ok -> null
+        AttachResult.Offline -> Say(R.string.att_offline)
+        is AttachResult.Refused -> refused(result.status, result.error)
+    }
+
+    /** "… was not added: …" (`att.failed`). */
+    fun failed(name: String, reason: Any): Say = Say(R.string.att_failed, listOf(name, reason))
+
+    // The server writes its megabytes as a number; "10.0" reads worse than "10".
+    private fun whole(number: String): String = number.toDoubleOrNull()?.takeIf { it == Math.floor(it) && it < 1e15 }?.toLong()?.toString() ?: number
+}
+
+/**
+ * Where the app keeps files of attachments: one folder under its cache, and nothing outside it. The folder is the
+ * only one the app's file provider can reach (res/xml/attachment_paths.xml), so a file that is handed to another app
+ * (a document to open, the place for the camera to put a photo) is always one from here.
+ *
+ * - `<owner>/<attachment id>/<name>`: a file fetched from the server, under whose account it was fetched.
+ * - `out/<key>…`: a photo that is being made ready to send; gone when the upload ends.
+ * - `camera/<key>.jpg`: where the camera puts a new photo; gone after the upload.
+ *
+ * Everything goes when the account leaves the phone ([wipe]), and the system may empty a cache when it needs room.
+ */
+internal object AttachPaths {
+    /** The name of the folder under the cache directory; also in res/xml/attachment_paths.xml. */
+    const val FOLDER = "attachments"
+
+    /** What follows the application id in the authority of the file provider; also in the manifest. */
+    const val AUTHORITY_SUFFIX = ".files"
+
+    private const val MAX_NAME = 120
+
+    fun root(cacheDir: File): File = File(cacheDir, FOLDER)
+
+    /** The fetched file of an attachment. */
+    fun fetched(root: File, owner: String, attachmentId: String, name: String): File = inside(root, plain(owner), plain(attachmentId), fileName(name))
+
+    /** A file the app writes before an upload. */
+    fun outgoing(root: File, key: String, extension: String = ""): File = inside(root, "out", plain(key) + extension)
+
+    /** Where the camera puts the photo with this key. */
+    fun camera(root: File, key: String): File = inside(root, "camera", plain(key) + ".jpg")
+
+    /**
+     * A name that is safe as the name of one file: no folders, no control characters, no leading dots (so never `.`
+     * or `..`), not endless. The extension stays, because other apps read the kind of file from it.
+     */
+    fun fileName(name: String): String {
+        val base = name.substringAfterLast('/').substringAfterLast('\\')
+        val clean = base.filter { it.code >= 0x20 && it.code != 0x7f && it !in "/\\:*?\"<>|" }.trim().trimStart('.').trim()
+        if (clean.isEmpty()) return "file"
+        if (clean.length <= MAX_NAME) return clean
+        val ext = clean.substringAfterLast('.', "").takeIf { it.length in 1..10 && '.' in clean }?.let { ".$it" }.orEmpty()
+        return clean.take(MAX_NAME - ext.length) + ext
+    }
+
+    /** Letters, digits, `-` and `_` only: an id or a key as a folder name. */
+    fun plain(text: String): String = text.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }.take(80).ifEmpty { "x" }
+
+    /** [parts] under [root]; refuses anything that would not end up inside it. */
+    fun inside(root: File, vararg parts: String): File {
+        val file = parts.fold(root) { dir, part -> File(dir, part) }
+        require(owns(root, file)) { "outside the attachments folder" }
+        return file
+    }
+
+    /** Is [file] inside [root] (and not [root] itself), also after `..` and links are followed? */
+    fun owns(root: File, file: File): Boolean {
+        val base = root.canonicalFile
+        var dir = file.canonicalFile.parentFile
+        while (dir != null) {
+            if (dir == base) return true
+            dir = dir.parentFile
+        }
+        return false
+    }
+
+    /** Removes everything the app kept of attachments. */
+    fun wipe(cacheDir: File) {
+        root(cacheDir).deleteRecursively()
+    }
+}

@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketException
@@ -107,6 +108,70 @@ class UrlConnectionTransportTest {
         answer = { Answer(200, """{"ok":true}""", listOf("Set-Cookie: tick_session=abc; Path=/; HttpOnly", "Set-Cookie: other=1")) }
         val ok = api.call(base, "POST", "/login", TickJson.parseToJsonElement("{}")) as ApiResult.Ok
         assertEquals(setOf("tick_session=abc; Path=/; HttpOnly", "other=1"), ok.headers("set-cookie").toSet())
+    }
+
+    // ---------- files (attachments) ----------
+
+    @Test fun `a file is sent as it is read, with its length, and the progress is heard up to the end`() {
+        val text = "0123456789".repeat(5000) // 50 kB: several pieces
+        val file = File.createTempFile("tick-up", ".txt").also { it.writeText(text) }
+        try {
+            answer = { Answer(201, """{"id":"att-1"}""") }
+            val heard = ArrayList<Pair<Long, Long>>()
+            val res = api.uploadFile(base, "/api/tasks/a/attachments?name=n.txt", "text/plain", file, Auth.Key("tick_k")) { sent, total -> heard += sent to total }
+            assertEquals("att-1", (res as ApiResult.Ok).obj!!.text("id"))
+            val request = seen.single()
+            assertEquals("POST /api/tasks/a/attachments?name=n.txt", request.line)
+            assertEquals(text, request.body)
+            assertEquals("50000", request.headers["content-length"])
+            assertEquals("text/plain", request.headers["content-type"])
+            assertEquals("Bearer tick_k", request.headers["authorization"])
+            assertNull("not in pieces: the server refuses an upload without a length (411)", request.headers["transfer-encoding"])
+            assertTrue("in several steps: $heard", heard.size > 2)
+            assertEquals(heard.map { it.first }.sorted(), heard.map { it.first })
+            assertEquals(50000L to 50000L, heard.last())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun `the server's refusal of a file comes back with its key, and a 401 as not logged in`() {
+        val file = File.createTempFile("tick-up", ".txt").also { it.writeText("hello") }
+        try {
+            answer = { Answer(413, """{"error":"Too big","key":"err.file_too_big","vars":{"max":2}}""") }
+            val refused = api.uploadFile(base, "/api/tasks/a/attachments?name=n.txt", "text/plain", file) as ApiResult.Refused
+            assertEquals(413, refused.status)
+            assertEquals(ServerError("err.file_too_big", mapOf("max" to "2"), "Too big"), refused.error)
+            // A streamed body cannot be sent again, so Java gives no answer to read on a 401: the status is what is left.
+            answer = { Answer(401, """{"error":"No","key":"err.unauthorized","vars":{}}""") }
+            val res = api.uploadFile(base, "/api/tasks/a/attachments?name=n.txt", "text/plain", file, Auth.Key("tick_old"))
+            assertTrue(res.toString(), res is ApiResult.Unauthorized)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun `a download is written to the file as it comes in, and an error answer is read as one`() {
+        val dir = java.nio.file.Files.createTempDirectory("tick-down").toFile()
+        try {
+            val text = "abcdefghij".repeat(4000)
+            answer = { Answer(200, text, listOf("Content-Type: image/png")) }
+            val into = File(dir, "a/photo.png")
+            val ok = api.download(base, "/api/attachments/att-1", into, Auth.Key("tick_k"))
+            assertTrue(ok.toString(), ok is ApiResult.Ok)
+            assertEquals(text, into.readText())
+            assertEquals("", (ok as ApiResult.Ok).body)
+            assertEquals("GET /api/attachments/att-1", seen.single().line)
+            assertEquals("Bearer tick_k", seen.single().headers["authorization"])
+            assertEquals(listOf("photo.png"), into.parentFile!!.list()!!.toList())
+
+            answer = { Answer(404, """{"error":"Gone","key":"err.not_found","vars":{}}""") }
+            val gone = File(dir, "b/gone.png")
+            assertEquals("err.not_found", (api.download(base, "/api/attachments/att-2", gone) as ApiResult.Refused).error.key)
+            assertEquals(emptyList<String>(), gone.parentFile!!.list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test fun `a redirect is not followed and nothing listening is Offline`() {

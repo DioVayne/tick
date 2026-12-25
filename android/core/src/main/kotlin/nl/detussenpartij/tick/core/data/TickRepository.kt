@@ -30,6 +30,7 @@ import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.TickAddress
+import nl.detussenpartij.tick.core.attachments.Attachments
 import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.conditions.Conditions
 import nl.detussenpartij.tick.core.places.SavedPlaces
@@ -615,6 +616,11 @@ class TickRepository(
 
     /** "Each separately" or "all at once" per task (public/condall.js). */
     val conditions = Conditions(store, ::online, renew = { engine.sync(Parts(tasks = true), byUser = true) })
+
+    // ---------- attachments (feature `attachments`) ----------
+
+    /** Photos and files on a task: adding, deleting and fetching them, with a connection only. */
+    val attachments = Attachments(store, accounts, engine, io)
 
     // ---------- notifications ----------
 
