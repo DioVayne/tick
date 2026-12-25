@@ -26,6 +26,9 @@ data class SyncState(
     val aside: List<AsideChange> = emptyList(),
     val waitingSince: Long? = null,
 ) {
+    /** Every change the server does not have: those that wait and those that were set aside. All of it is lost at a logout. */
+    val unsent: Int get() = waiting + aside.size
+
     companion object {
         /** The i18n key (as in `public/i18n.js`) for "could not load", when the server gave no key of its own. */
         const val LOAD_FAILED = "store.load_failed"
@@ -88,7 +91,7 @@ sealed interface SyncResult {
     /** No connection; the changes wait. */
     data object Offline : SyncResult
 
-    /** The key is no longer valid: the account was forgotten on this phone. */
+    /** The key is no longer valid: the account was forgotten on this phone (what was not sent is kept for the same person). */
     data object Unauthorized : SyncResult
 
     /** The server failed (or a change keeps failing); tried again later. */

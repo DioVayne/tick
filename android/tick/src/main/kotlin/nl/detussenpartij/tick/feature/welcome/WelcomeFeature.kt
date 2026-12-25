@@ -45,7 +45,7 @@ object WelcomeFeature : Feature, WatchesShell {
     init {
         // The data of an account left the phone: a logout, or the moment before a new login. The next account that
         // shows is one that just logged in.
-        SyncHooks.accountWiped += { context -> WelcomeStore(context).arm() }
+        SyncHooks.accountWiped += { context -> if (!mayReturn) WelcomeStore(context).arm() }
     }
 
     override fun destinations() = listOf(

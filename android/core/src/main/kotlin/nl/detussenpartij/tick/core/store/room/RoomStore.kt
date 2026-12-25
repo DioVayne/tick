@@ -16,6 +16,7 @@ import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.store.Aside
 import nl.detussenpartij.tick.core.store.DONE_ORDER
 import nl.detussenpartij.tick.core.store.LocalStore
+import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.OPEN_ORDER
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.store.OutboxOp
@@ -47,12 +48,22 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
 
     override suspend fun <T> write(block: (StoreTx) -> T): T = withContext(io) { db.runInTransaction(Callable { block(tx) }) }
 
-    override suspend fun wipe() = withContext(io) {
-        db.runInTransaction(Runnable {
+    override suspend fun wipe(atMost: Int): Boolean = withContext(io) {
+        db.runInTransaction(Callable {
+            if (db.outbox().count() > atMost) return@Callable false
             db.tasks().clear()
             db.lists().clear()
             db.outbox().clear()
             db.meta().clear()
+            true
+        })
+    }
+
+    override suspend fun wipeButUnsent() = withContext(io) {
+        db.runInTransaction(Runnable {
+            db.tasks().clear()
+            db.lists().clear()
+            db.meta().clearBut(listOf(Meta.OWNER, Meta.DEVICE))
         })
     }
 

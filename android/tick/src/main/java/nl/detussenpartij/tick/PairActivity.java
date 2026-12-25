@@ -93,13 +93,52 @@ public class PairActivity extends Activity {
         busy = true;
         final Context app = getApplicationContext();
         new Thread(() -> {
-            boolean ok = LegacyPhone.pair(app, step.base, step.code);
-            runOnUiThread(() -> done(ok));
+            Paired result = LegacyPhone.pair(app, step.base, step.code);
+            runOnUiThread(() -> done(result));
         }).start();
     }
 
-    private void done(boolean linked) {
-        if (!linked) {
+    /**
+     * De code is van een ander account en op deze telefoon staan nog wijzigingen die niet verstuurd zijn: eerst vragen,
+     * met hoeveel er verloren gaan. Terug laat alles staan.
+     */
+    private void askToLose(Paired result) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.nat_lose_title)
+                .setMessage(loseMessage(this, result))
+                .setPositiveButton(R.string.nat_lose_ok, (dlg, w) -> anyway(result.lose))
+                .setNegativeButton(R.string.dialog_cancel, (dlg, w) -> back())
+                .setOnCancelListener(dlg -> back())
+                .show();
+    }
+
+    static String loseMessage(Context c, Paired result) {
+        return c.getString(result.sure ? R.string.nat_lose_other : R.string.nat_lose_unknown, String.valueOf(result.lose));
+    }
+
+    private void anyway(int agreed) {
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            Paired result = LegacyPhone.pairAnyway(app, agreed);
+            runOnUiThread(() -> done(result));
+        }).start();
+    }
+
+    private void back() {
+        final Context app = getApplicationContext();
+        new Thread(() -> LegacyPhone.pairCancel(app)).start();
+        Toast.makeText(app, R.string.nat_lose_kept, Toast.LENGTH_LONG).show();
+        finish();
+    }
+
+    private void done(Paired result) {
+        if (result.lose > 0) {
+            // Weg van dit scherm zonder antwoord: dan gaat er niets verloren.
+            if (isFinishing() || isDestroyed()) back();
+            else askToLose(result);
+            return;
+        }
+        if (!result.ok) {
             // Ook als je het scherm intussen verliet: de melding gaat via de app-context, dus die komt toch.
             failed(getApplicationContext());
             finish();

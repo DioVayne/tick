@@ -204,6 +204,17 @@ class Reminders(
     }
 
     /**
+     * The data of an account went from the phone: every notification of the app goes, whatever the switch of the
+     * reminders says, and nothing rings any more. What was shown is forgotten too, unless the same person may come
+     * back ([mayReturn]): then a reminder that was shown does not come again.
+     */
+    fun wiped(mayReturn: Boolean) {
+        board.cancelAll()
+        alarm.set(null)
+        if (!mayReturn) ledger.replace(emptyMap())
+    }
+
+    /**
      * Plans anew; see the class. Safe to call from anywhere, any number of times. [fresh]: the alarm that was set went
      * off or may be gone, so it is set again whatever the app remembers.
      */

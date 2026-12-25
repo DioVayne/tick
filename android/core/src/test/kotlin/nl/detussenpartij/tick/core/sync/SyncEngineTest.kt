@@ -456,7 +456,7 @@ class SyncEngineTest {
     // ---------- 401 ----------
 
     /** Mirrors Outbox.java (401 = STOP, the key is gone) and store-opzij.test.ts 'een 401 telt ook niet'. */
-    @Test fun `401 stops everything and forgets the account`() = runBlocking {
+    @Test fun `401 stops everything and forgets the account, but not what was never sent`() = runBlocking {
         server.put(task("a"))
         rig.repo.refresh()
         server.offline = true
@@ -469,7 +469,8 @@ class SyncEngineTest {
         assertNull(rig.accounts.load())
         assertEquals("the address stays", "https://tick.test", rig.accounts.base())
         assertEquals(emptyList<String>(), rig.titles())
-        assertEquals(SyncState(), rig.state())
+        assertEquals("kept for the same person (LoginAgainTest)", 1, rig.state().unsent)
+        assertEquals(null, rig.state().lastSync)
         assertEquals(null, rig.store.read { it.meta(Meta.CONFIG) })
         assertEquals(listOf(true, false), rig.accountEvents)
         // Nothing more is sent.

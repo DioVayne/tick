@@ -18,8 +18,9 @@ import nl.detussenpartij.tick.core.nav.LocalNavigator
  * in the app, change a setting of the account). One action for all of them.
  *
  * It opens the app's own login for the same Tick; that replaces the key on this phone when it succeeds and changes
- * nothing when it is closed. First what still waits is sent: a new login starts with a fresh copy. Without an answer
- * the login opens anyway after a moment (it needs the connection itself). A second tap while it waits does nothing.
+ * nothing when it is closed. First what still waits is sent. The same person keeps it anyway (`TickRepository`), but
+ * somebody else who logs in here would lose it. Without an answer the login opens after a moment (it needs the
+ * connection itself). A second tap while it waits does nothing.
  */
 @Composable
 fun rememberRelogin(): () -> Unit {
