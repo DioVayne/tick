@@ -43,6 +43,9 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
      */
     @Volatile var keyMayChange = false
 
+    /** True: the server says it takes the account's settings from the app's own key (`appSettings` in `GET /api/config`). */
+    @Volatile var appSettings = false
+
     /** The Tickmanager setting of the web app; false takes Tidy up out of the app. */
     @Volatile var tickmanager = true
 
@@ -141,6 +144,7 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
         if (request.method != "GET") asked += request.method + " " + path
         return when {
             request.method == "GET" && path == "/config.js" -> HttpResponse(200, "export default " + config() + ";\n")
+            request.method == "GET" && path == "/api/config" && appSettings -> HttpResponse(200, """{"vapidPublicKey":"x","testFeatures":[],"appSettings":true}""")
             // The open tasks, with when each was made and looked at.
             request.method == "GET" && path == "/api/tasks" && "deleted=1" !in query && "done=1" !in query && "q=" !in query -> {
                 val res = inner.send(request)
@@ -191,11 +195,12 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
  *
  * @param setup what this server is like, before the app asks it anything.
  * @param fetch fetch the appointments once, as the Calendar does when it opens.
+ * @param kind the kind of the key that is logged in (see [SampleTick]).
  */
-internal class PlanTick(lang: String = "en", empty: Boolean = false, fetch: Boolean = true, setup: PlanServer.() -> Unit = {}) {
+internal class PlanTick(lang: String = "en", empty: Boolean = false, fetch: Boolean = true, kind: String = "", setup: PlanServer.() -> Unit = {}) {
     lateinit var plan: PlanServer
         private set
-    val tick = SampleTick(lang, empty = empty, wrap = { inner -> PlanServer(inner, lang).also { it.setup(); plan = it } })
+    val tick = SampleTick(lang, empty = empty, wrap = { inner -> PlanServer(inner, lang).also { it.setup(); plan = it } }, kind = kind)
 
     init {
         if (fetch) runBlocking { tick.repo.calendars.refresh() }

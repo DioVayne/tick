@@ -52,10 +52,12 @@ internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
  * @param empty a Tick without tasks.
  * @param loggedIn false for the login screens.
  * @param wrap a server in front of the sample one, that answers more than it does (see `PlanServer`).
+ * @param kind the kind of the key that is logged in: `Account.KIND_APP` for the key of the app itself, empty for a
+ *   login from before that existed (or a pasted key).
  */
-internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }) {
+internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "") {
     val server = SampleServer(if (empty) emptyList() else SampleData.tasks(lang))
-    private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1") else null, base = "")
+    private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1", kind) else null, base = "")
     private val store = MemoryStore()
     private val api = Api(wrap(server))
     private var ids = 0

@@ -1,0 +1,124 @@
+package nl.detussenpartij.tick.feature.reminders
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.GateNote
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.SettingRow
+import nl.detussenpartij.tick.SettingSwitch
+import nl.detussenpartij.tick.TimeDialog
+import nl.detussenpartij.tick.afterSave
+import nl.detussenpartij.tick.clock
+import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.settings.AccountSettings
+import nl.detussenpartij.tick.core.settings.SettingsAccess
+import nl.detussenpartij.tick.core.settings.SettingsGate
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.web.rememberRelogin
+import nl.detussenpartij.tick.gateNote
+import java.time.LocalTime
+
+/*
+ * Q-95, milestone 6A: the one thing of the Notifications block that lives on the account and not on this phone, the
+ * daily reminder of overdue tasks (`overdueRow` in public/settingsview.js): on or off, and at what time. It counts
+ * for every device of the account. Added to the block of this feature by one call in RemindersSettings; everything
+ * of it is in this file.
+ */
+
+/**
+ * What the rows show.
+ *
+ * @property time when the reminder comes; null: it is off.
+ * @property gate may it be changed now, and if not, why.
+ * @property saving a change is on its way.
+ */
+internal data class OverdueView(val time: LocalTime?, val gate: SettingsGate, val saving: Boolean = false)
+
+/**
+ * The rows of the overdue reminder, wired to the account's settings. Nothing on a Tick that does not let the app
+ * change settings (an older server): the web app has them there.
+ */
+@Composable
+internal fun OverdueSettings() {
+    val context = LocalContext.current
+    val settings = LocalRepository.current.settings
+    val scope = LocalEditScope.current
+    val stored by settings.prefs.collectAsStateWithLifecycle(null)
+    val gate by settings.gate.collectAsStateWithLifecycle(null)
+    val access by settings.access.collectAsStateWithLifecycle(null)
+    val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(ServerConfig.NONE)
+    // What is being saved, shown at once: a time, or off.
+    var pending by remember { mutableStateOf<Pending?>(null) }
+
+    // The block "Time" asks too when it is on the screen; the two cost one request.
+    LaunchedEffect(access, config) { if (access == SettingsAccess.OK && config.flag(AccountSettings.SERVER_FLAG)) settings.load() }
+
+    // Only on a Tick that says it takes settings from the app, as the blocks "Time" and "Devices".
+    if (!config.flag(AccountSettings.SERVER_FLAG)) return
+    val prefs = stored ?: return
+    val now = gate ?: return
+    val saving = pending
+    OverdueContent(
+        view = OverdueView(if (saving != null) saving.time else prefs.overdueTime, now, saving = saving != null),
+        onChange = { time ->
+            if (pending == null) {
+                pending = Pending(time)
+                scope.launch {
+                    val res = settings.setOverdueTime(time)
+                    pending = null
+                    Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
+                }
+            }
+        },
+        onLogin = rememberRelogin(),
+    )
+}
+
+private class Pending(val time: LocalTime?)
+
+/** The rows without their wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
+@Composable
+internal fun OverdueContent(view: OverdueView, onChange: (LocalTime?) -> Unit, onLogin: () -> Unit) {
+    val open = view.gate == SettingsGate.OPEN && !view.saving
+    var asking by rememberSaveable { mutableStateOf(false) }
+    // Switched on again: the time it had a moment ago, as the web app keeps it in its field.
+    var last by remember { mutableStateOf(view.time ?: AccountSettings.OVERDUE_DEFAULT) }
+    LaunchedEffect(view.time) { view.time?.let { last = it } }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+        GateNote(view.gate, onLogin, offline = false)
+        SettingSwitch(
+            label = stringResource(R.string.set_overdue),
+            on = view.time != null,
+            note = gateNote(view.gate, stringResource(R.string.set_overdue_note)),
+            enabled = open,
+        ) { on -> onChange(if (on) last else null) }
+        SettingRow(
+            label = stringResource(R.string.set_overdue_time),
+            value = clock(view.time ?: last),
+            note = null,
+            enabled = open && view.time != null,
+        ) { asking = true }
+    }
+    if (asking) {
+        TimeDialog(stringResource(R.string.set_overdue_time), view.time ?: last, onDismiss = { asking = false }) { time ->
+            asking = false
+            if (time != view.time) onChange(time)
+        }
+    }
+}

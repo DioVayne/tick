@@ -1151,4 +1151,56 @@
     <string name="nat_att_unreadable">Dit bestand kon niet gelezen worden.</string>
     <string name="nat_att_no_app">Deze telefoon heeft hier geen app voor.</string>
     <string name="nat_att_no_camera">Deze telefoon heeft geen camera-app.</string>
+    <string name="nat_set_relogin">Log opnieuw in om dit te wijzigen.</string>
+    <string name="nat_set_unknown">Nog niet bekend</string>
+    <string name="nat_tz_search">Zoek een plaats</string>
+    <string name="nat_tz_none">Geen tijdzone gevonden.</string>
+    <string name="nat_dev_note">De browsers en telefoons die aan je account gekoppeld zijn.</string>
+    <string name="nat_dev_this_phone">Deze telefoon</string>
+    <string name="nat_dev_browsers">Browsers met meldingen</string>
+    <string name="set_time_block">Tijd</string>
+    <string name="set_timezone">Tijdzone</string>
+    <string name="set_timezone_device">Van dit apparaat</string>
+    <string name="set_reminder_time">Herinnering zonder tijd</string>
+    <string name="set_reminder_time_note">Geldt als je alleen een datum kiest</string>
+    <string name="set_day_reset">Wanneer verloopt een taak?</string>
+    <string name="set_day_reset_pre">Na</string>
+    <string name="set_day_reset_post">uur</string>
+    <string name="set_day_reset_note">Een herhalende taak met “én” die dan nog wacht, schuift door naar de volgende keer</string>
+    <string name="set_week_start">Week begint op</string>
+    <string name="set_week_mon">Maandag</string>
+    <string name="set_week_sun">Zondag</string>
+    <string name="set_overdue">Dagelijks herinneren aan verlopen taken</string>
+    <string name="set_overdue_time">Tijd van de herinnering aan verlopen taken</string>
+    <string name="set_overdue_note">Afvinken of naar morgen, meteen vanuit de melding</string>
+    <!-- {reason} -->
+    <string name="set_load_failed">Instellingen laden mislukt: %1$s</string>
+    <string name="set_loading">Laden…</string>
+    <string name="set_devices">Apparaten</string>
+    <!-- {browser}, {os} -->
+    <string name="set_device_name">%1$s op %2$s</string>
+    <string name="set_browser_unknown">Onbekende browser</string>
+    <!-- {date} -->
+    <string name="set_signed_up">Aangemeld op %1$s</string>
+    <string name="set_remove">Verwijderen</string>
+    <string name="set_remove_browser_title">Deze browser verwijderen?</string>
+    <string name="set_remove_browser_text">Hij krijgt dan geen meldingen meer. In die browser kun je ze weer aanzetten.</string>
+    <string name="set_phones">Android-telefoons</string>
+    <string name="set_no_phones">Nog geen telefoon gekoppeld.</string>
+    <string name="set_phone_install">Telefoon (uit de installatie)</string>
+    <!-- {when} -->
+    <string name="set_seen">laatst gezien %1$s</string>
+    <string name="set_never_seen">nog niet gezien</string>
+    <string name="set_status_needs_app">voor de status is de Tick Android-app 1.2 of nieuwer nodig</string>
+    <string name="set_notif_on">meldingen aan</string>
+    <string name="set_notif_off">meldingen uit</string>
+    <!-- {value} -->
+    <string name="set_location">locatie: %1$s</string>
+    <string name="set_loc_always">altijd</string>
+    <string name="set_loc_foreground">alleen tijdens gebruik</string>
+    <string name="set_loc_off">uit</string>
+    <!-- {version} -->
+    <string name="set_app_version">app %1$s</string>
+    <string name="set_fix_location">Locatieherinneringen hebben altijd toegang tot je locatie nodig. Open Instellingen → Apps → Tick → Locatie → Altijd toestaan.</string>
+    <string name="set_fix_notifications">Meldingen staan uit voor Tick. Open Instellingen → Apps → Tick → Meldingen en zet ze aan.</string>
 </resources>

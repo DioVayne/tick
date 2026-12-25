@@ -32,6 +32,8 @@ import nl.detussenpartij.tick.feature.voice.VoiceFeature
 import nl.detussenpartij.tick.feature.celebrate.CelebrateFeature
 import nl.detussenpartij.tick.feature.share.ShareFeature
 import nl.detussenpartij.tick.feature.sharedlists.SharedListsFeature
+import nl.detussenpartij.tick.feature.timeprefs.TimePrefsFeature
+import nl.detussenpartij.tick.feature.devices.DevicesFeature
 
 /**
  * Every feature of the app, one line each. This list and the feature's own package are the only places that know
@@ -64,6 +66,9 @@ object FeatureList {
         PhoneCalFeature,
         VoiceFeature,
         UpdatesFeature,
+        // The settings that live on the account: time, and the devices of the account (milestone 6A)
+        TimePrefsFeature,
+        DevicesFeature,
         // The Tick's own pages inside the app, for the rarely used screens (core/web)
         WebPagesFeature,
         // Sharing: lists and tasks with others, and the small party of a tick (milestone 5)

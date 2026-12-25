@@ -12,11 +12,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,17 +21,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebPage
 import nl.detussenpartij.tick.core.web.WebTexts
+import nl.detussenpartij.tick.core.web.rememberRelogin
 
 /** The app's texts for the page host of `:core` (it has none of its own). */
 internal val WebPageTexts = WebTexts(
@@ -60,7 +54,6 @@ internal fun WebPageScreen(entry: WebPageEntry?) {
         LaunchedEffect(Unit) { nav.back() }
         return
     }
-    var busy by remember { mutableStateOf(false) }
     WebPage(
         path = entry.path,
         title = stringResource(entry.title),
@@ -71,25 +64,10 @@ internal fun WebPageScreen(entry: WebPageEntry?) {
             // A key that is gone gives a 401, and that logs the app out the usual way.
             if (WebAddress.accountMayHaveChanged(reason)) scope.launch { repo.refresh() }
         },
-        onLogin = {
-            // The app's own login, for the same Tick; it replaces the key on this phone when it succeeds and changes
-            // nothing when it is closed. First send what still waits: a new login starts with a fresh copy. Without
-            // an answer the login opens anyway after a moment (it needs the connection itself).
-            val base = (repo.account.value as? AccountState.LoggedIn)?.base
-            if (base != null && !busy) {
-                busy = true
-                scope.launch {
-                    withTimeoutOrNull(SEND_FIRST_MS) { repo.refresh() }
-                    busy = false
-                    nav.open(Dest.LOGIN, base)
-                }
-            }
-        },
+        // The app's own login, for the same Tick (the one action for "log in again", shared with the settings of the account).
+        onLogin = rememberRelogin(),
     )
 }
-
-// How long "Log in again" waits for the changes that still have to be sent.
-private const val SEND_FIRST_MS = 5_000L
 
 /** The block in Settings: one row per page. */
 @Composable

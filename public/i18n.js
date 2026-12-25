@@ -2275,6 +2275,14 @@ export const STRINGS = {
     'nat.att_unreadable': "This file could not be read.",
     'nat.att_no_app': "This phone has no app for this.",
     'nat.att_no_camera': "This phone has no camera app.",
+    // Q-95: the settings of the account in the native app (features timeprefs and devices, the overdue reminder)
+    'nat.set_relogin': 'Log in again to change this.',
+    'nat.set_unknown': 'Not known yet',
+    'nat.tz_search': 'Search for a place',
+    'nat.tz_none': 'No time zone found.',
+    'nat.dev_note': 'The browsers and phones that are linked to your account.',
+    'nat.dev_this_phone': 'This phone',
+    'nat.dev_browsers': 'Browsers with notifications',
   },
   nl: {
     'err.invalid_json': 'ongeldige JSON',
@@ -4546,6 +4554,14 @@ export const STRINGS = {
     'nat.att_unreadable': "Dit bestand kon niet gelezen worden.",
     'nat.att_no_app': "Deze telefoon heeft hier geen app voor.",
     'nat.att_no_camera': "Deze telefoon heeft geen camera-app.",
+    // Q-95: de instellingen van het account in de native app (functies timeprefs en devices, de melding van verlopen taken)
+    'nat.set_relogin': 'Log opnieuw in om dit te wijzigen.',
+    'nat.set_unknown': 'Nog niet bekend',
+    'nat.tz_search': 'Zoek een plaats',
+    'nat.tz_none': 'Geen tijdzone gevonden.',
+    'nat.dev_note': 'De browsers en telefoons die aan je account gekoppeld zijn.',
+    'nat.dev_this_phone': 'Deze telefoon',
+    'nat.dev_browsers': 'Browsers met meldingen',
   },
 };
 
