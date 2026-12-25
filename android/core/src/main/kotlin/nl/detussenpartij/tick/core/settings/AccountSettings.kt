@@ -68,12 +68,16 @@ enum class SettingsGate {
 
 /**
  * The settings of the account the app has rows of its own for: the block "Time" of the web app's Settings
- * (`paintLangTime` in public/settingsview.js) and the daily reminder of overdue tasks (`overdueRow`).
+ * (`paintLangTime` in public/settingsview.js), the daily reminder of overdue tasks (`overdueRow`), and the ones that
+ * belong to a feature: the party of a tick, driving mode and Tidy up (`celebrationRow`, `driveRow`, `managerRow`).
  *
  * @property timeZone the time zone as the server has it (`Europe/Amsterdam`); null until the server said.
  * @property reminderTime the time a date without a time gets.
  * @property dayReset when a repeating task that still waits lapses.
  * @property overdueTime when the daily reminder of overdue tasks comes; null: it is off.
+ * @property celebration the small party of a tick (`celebrationRow`): confetti, critters, the pixel party or nothing.
+ * @property driveMode driving mode is on for the account (`driveRow`).
+ * @property tickmanager Tidy up is on for the account (`managerRow`).
  */
 data class AccountPrefs(
     val timeZone: String? = null,
@@ -81,7 +85,28 @@ data class AccountPrefs(
     val dayReset: LocalTime = Lapse.DEFAULT_RESET,
     val weekStart: WeekStart = WeekStart.MON,
     val overdueTime: LocalTime? = AccountSettings.OVERDUE_DEFAULT,
+    val celebration: Celebration = Celebration.CONFETTI,
+    val driveMode: Boolean = true,
+    val tickmanager: Boolean = true,
 )
+
+/** What a tick is celebrated with (`celebration` in `/config.js` and `GET /api/settings`; `SETS` in public/celebrate.js). */
+enum class Celebration(val key: String) {
+    CONFETTI("confetti"),
+
+    /** One of 150 little critters on a coin. */
+    ANIMALS("animals"),
+
+    /** One of 150 pixel animations. */
+    PIXEL("pixel"),
+    OFF("off"),
+    ;
+
+    companion object {
+        /** The choice the server names; one it does not know (or none) is the confetti, as in the web app. */
+        fun of(key: String?): Celebration = entries.firstOrNull { it.key == key } ?: CONFETTI
+    }
+}
 
 /**
  * The settings that live on the account, read and changed from the app (`GET` and `PATCH /api/settings`, which the
@@ -156,6 +181,15 @@ class AccountSettings internal constructor(
 
     /** The daily reminder of overdue tasks: at [time], or off with null. */
     suspend fun setOverdueTime(time: LocalTime?): Online = save { if (time == null) put("overdueTime", JsonNull) else put("overdueTime", hhmm(time)) }
+
+    /** What a tick is celebrated with, on every device of the account. */
+    suspend fun setCelebration(kind: Celebration): Online = save { put("celebration", kind.key) }
+
+    /** Driving mode on or off for the account: the web app and every phone follow. */
+    suspend fun setDriveMode(on: Boolean): Online = save { put("driveMode", on) }
+
+    /** Tidy up (the Tickmanager) on or off for the account. */
+    suspend fun setTickmanager(on: Boolean): Online = save { put("tickmanager", on) }
 
     private suspend fun save(tasks: Boolean = false, body: JsonObjectBuilder.() -> Unit): Online {
         val owner = store.read { it.meta(Meta.OWNER) }
@@ -244,6 +278,10 @@ class AccountSettings internal constructor(
                     answer["overdueTime"] is JsonNull -> null
                     else -> answer.text("overdueTime")?.takeIf(Lapse::validReset)?.let(LocalTime::parse) ?: OVERDUE_DEFAULT
                 },
+                celebration = Celebration.of(config?.text("celebration") ?: answer?.text("celebration")),
+                // On unless the account switched it off, as the server's own default (src/prefs.ts).
+                driveMode = (config?.flag("driveMode") ?: answer?.flag("driveMode")) != false,
+                tickmanager = (config?.flag("tickmanager") ?: answer?.flag("tickmanager")) != false,
             )
         }
 

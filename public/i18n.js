@@ -2283,6 +2283,16 @@ export const STRINGS = {
     'nat.dev_note': 'The browsers and phones that are linked to your account.',
     'nat.dev_this_phone': 'This phone',
     'nat.dev_browsers': 'Browsers with notifications',
+    // Q-95: what the features of the native app still missed (copies, settings of the account per feature, the walk after logging in)
+    'nat.copy_for': 'A copy for',
+    'nat.drive_off_phone': 'Driving mode is off on this phone. You can turn it back on in Settings.',
+    'nat.drive_no_fix': 'Tick is not getting your location, so driving mode cannot work. Check that location is on on this phone and that Tick may use it.',
+    'nat.welcome_title': 'Set up this phone',
+    'nat.welcome_intro': 'Tick works best when this phone allows a few things. You can skip each one and allow it later in Settings.',
+    'nat.welcome_step': 'Step {n} of {total}',
+    'nat.welcome_skip': 'Skip',
+    'nat.welcome_later': 'Later',
+    'nat.welcome_end': 'That was all. You can change this later in Settings, under Tick on this phone.',
   },
   nl: {
     'err.invalid_json': 'ongeldige JSON',
@@ -4562,6 +4572,16 @@ export const STRINGS = {
     'nat.dev_note': 'De browsers en telefoons die aan je account gekoppeld zijn.',
     'nat.dev_this_phone': 'Deze telefoon',
     'nat.dev_browsers': 'Browsers met meldingen',
+    // Q-95: wat de functies van de native app nog misten (kopieën, instellingen van het account per functie, de rondgang na het inloggen)
+    'nat.copy_for': 'Een kopie voor',
+    'nat.drive_off_phone': 'Rijmodus staat uit op deze telefoon. Weer aanzetten kan in Instellingen.',
+    'nat.drive_no_fix': 'Tick krijgt je locatie niet binnen, dus de rijmodus kan niet werken. Kijk of locatie aan staat op deze telefoon en of Tick hem mag gebruiken.',
+    'nat.welcome_title': 'Deze telefoon instellen',
+    'nat.welcome_intro': 'Tick werkt het best als deze telefoon een paar dingen toestaat. Je kunt elke stap overslaan en het later toestaan in Instellingen.',
+    'nat.welcome_step': 'Stap {n} van {total}',
+    'nat.welcome_skip': 'Overslaan',
+    'nat.welcome_later': 'Later',
+    'nat.welcome_end': 'Dat was alles. Later wijzigen kan in Instellingen, bij Tick op deze telefoon.',
   },
 };
 

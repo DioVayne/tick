@@ -1203,4 +1203,65 @@
     <string name="set_app_version">app %1$s</string>
     <string name="set_fix_location">Locatieherinneringen hebben altijd toegang tot je locatie nodig. Open Instellingen → Apps → Tick → Locatie → Altijd toestaan.</string>
     <string name="set_fix_notifications">Meldingen staan uit voor Tick. Open Instellingen → Apps → Tick → Meldingen en zet ze aan.</string>
+    <string name="share_mode_label">Hoe</string>
+    <string name="share_mode_shared">Gedeeld</string>
+    <string name="share_mode_shared_hint">Eén taak voor jullie samen: afgevinkt is afgevinkt voor iedereen.</string>
+    <string name="share_mode_copy">Kopie</string>
+    <string name="share_mode_copy_hint">Die krijgt een eigen exemplaar; jullie zien elkaars voortgang.</string>
+    <!-- {name} -->
+    <string name="share_changed">Uitnodiging voor %1$s aangepast.</string>
+    <!-- {name} -->
+    <string name="share_converted">%1$s heeft nu een eigen exemplaar.</string>
+    <string name="share_to_copy_title">Er een kopie van maken?</string>
+    <!-- {name}, {title} -->
+    <string name="share_to_copy_confirm">%1$s krijgt een eigen exemplaar van “%2$s”, zoals hij nu is, op dezelfde plek. Daarna vinkt ieder zijn eigen af en lopen wijzigingen niet meer gelijk.</string>
+    <string name="share_to_copy_button">Kopie maken</string>
+    <string name="share_with_someone">Delen met iemand</string>
+    <string name="copy_heading">Kopieën</string>
+    <!-- {when} -->
+    <string name="copy_done_at">✓ klaar, %1$s</string>
+    <string name="copy_done">✓ klaar</string>
+    <!-- {name} -->
+    <string name="copy_aria_done">%1$s: klaar</string>
+    <!-- {name}, {amount} -->
+    <string name="copy_aria_progress">%1$s: %2$s</string>
+    <!-- {name} -->
+    <string name="copy_aria_none">%1$s: bezig</string>
+    <string name="copy_amount_0">nog niet begonnen</string>
+    <string name="copy_amount_25">een kwart</string>
+    <string name="copy_amount_50">ongeveer de helft</string>
+    <string name="copy_amount_75">bijna klaar</string>
+    <string name="copy_from">Kopie van</string>
+    <string name="copy_sent_to">Kopie gestuurd aan</string>
+    <string name="copy_hint">Ieder vinkt zijn eigen exemplaar af.</string>
+    <!-- {names} -->
+    <string name="copy_row_with">Kopie, ook bij %1$s</string>
+    <!-- {names} -->
+    <string name="copy_row_waiting">Kopie, wacht op %1$s</string>
+    <!-- {names}, {waiting} -->
+    <string name="copy_row_both">Kopie, ook bij %1$s; wacht op %2$s</string>
+    <string name="nat_copy_for">Een kopie voor</string>
+    <string name="set_celebrate">Bij afvinken</string>
+    <string name="set_celebrate_confetti">Confetti</string>
+    <string name="set_celebrate_animals">Diertjes</string>
+    <string name="set_celebrate_pixel">Pixelpret</string>
+    <string name="set_celebrate_off">Niets</string>
+    <string name="set_celebrate_try">Probeer</string>
+    <string name="set_celebrate_note">Een klein feestje als je een taak afvinkt: confetti, een van 150 diertjes op een muntje of een van 150 pixelfilmpjes. Staat \"beweging beperken\" aan op je apparaat, dan blijft het rustig · Op al je apparaten</string>
+    <string name="set_drive_note">Merkt Tick dat je rijdt, dan wordt het scherm groter en eenvoudiger. Gebruikt je locatie alleen op dit apparaat en alleen zolang Tick open is · Op al je apparaten</string>
+    <string name="set_tickmanager">Tickmanager tonen</string>
+    <string name="set_tickmanager_note">Opruimen onderin op je telefoon, de oranje knop op een tablet, het item onder Inbox en de kaart naast je lijst, voor taken waar je al een tijd niet naar keek · Op al je apparaten</string>
+    <string name="drive_off_done">Rijmodus staat uit. Weer aanzetten kan in Instellingen.</string>
+    <!-- {reason} -->
+    <string name="drive_off_failed">Rijmodus uitzetten mislukt: %1$s</string>
+    <string name="drive_no_fix_ok">OK</string>
+    <string name="nat_drive_off_phone">Rijmodus staat uit op deze telefoon. Weer aanzetten kan in Instellingen.</string>
+    <string name="nat_drive_no_fix">Tick krijgt je locatie niet binnen, dus de rijmodus kan niet werken. Kijk of locatie aan staat op deze telefoon en of Tick hem mag gebruiken.</string>
+    <string name="nat_welcome_title">Deze telefoon instellen</string>
+    <string name="nat_welcome_intro">Tick werkt het best als deze telefoon een paar dingen toestaat. Je kunt elke stap overslaan en het later toestaan in Instellingen.</string>
+    <!-- {n}, {total} -->
+    <string name="nat_welcome_step">Stap %1$s van %2$s</string>
+    <string name="nat_welcome_skip">Overslaan</string>
+    <string name="nat_welcome_later">Later</string>
+    <string name="nat_welcome_end">Dat was alles. Later wijzigen kan in Instellingen, bij Tick op deze telefoon.</string>
 </resources>

@@ -1203,4 +1203,65 @@
     <string name="set_app_version">app %1$s</string>
     <string name="set_fix_location">Location reminders need location access all the time. Open Settings → Apps → Tick → Location → Allow all the time.</string>
     <string name="set_fix_notifications">Notifications are off for Tick. Open Settings → Apps → Tick → Notifications and turn them on.</string>
+    <string name="share_mode_label">How</string>
+    <string name="share_mode_shared">Shared</string>
+    <string name="share_mode_shared_hint">One task for both of you: done is done for everyone.</string>
+    <string name="share_mode_copy">Copy</string>
+    <string name="share_mode_copy_hint">They get their own copy; you see each other\'s progress.</string>
+    <!-- {name} -->
+    <string name="share_changed">Invitation for %1$s changed.</string>
+    <!-- {name} -->
+    <string name="share_converted">%1$s now has their own copy.</string>
+    <string name="share_to_copy_title">Make it a copy?</string>
+    <!-- {name}, {title} -->
+    <string name="share_to_copy_confirm">%1$s gets their own copy of “%2$s”, as it is now, in the same place. From then on you each tick off your own and changes no longer sync.</string>
+    <string name="share_to_copy_button">Make a copy</string>
+    <string name="share_with_someone">Share with someone</string>
+    <string name="copy_heading">Copies</string>
+    <!-- {when} -->
+    <string name="copy_done_at">✓ done, %1$s</string>
+    <string name="copy_done">✓ done</string>
+    <!-- {name} -->
+    <string name="copy_aria_done">%1$s: done</string>
+    <!-- {name}, {amount} -->
+    <string name="copy_aria_progress">%1$s: %2$s</string>
+    <!-- {name} -->
+    <string name="copy_aria_none">%1$s: busy</string>
+    <string name="copy_amount_0">not started</string>
+    <string name="copy_amount_25">a quarter</string>
+    <string name="copy_amount_50">about half</string>
+    <string name="copy_amount_75">almost done</string>
+    <string name="copy_from">Copy from</string>
+    <string name="copy_sent_to">Copy sent to</string>
+    <string name="copy_hint">Everyone ticks off their own copy.</string>
+    <!-- {names} -->
+    <string name="copy_row_with">Copy, also with %1$s</string>
+    <!-- {names} -->
+    <string name="copy_row_waiting">Copy, waiting for %1$s</string>
+    <!-- {names}, {waiting} -->
+    <string name="copy_row_both">Copy, also with %1$s; waiting for %2$s</string>
+    <string name="nat_copy_for">A copy for</string>
+    <string name="set_celebrate">When you tick off</string>
+    <string name="set_celebrate_confetti">Confetti</string>
+    <string name="set_celebrate_animals">Critters</string>
+    <string name="set_celebrate_pixel">Pixel party</string>
+    <string name="set_celebrate_off">Nothing</string>
+    <string name="set_celebrate_try">Try it</string>
+    <string name="set_celebrate_note">A small party when you tick off a task: confetti, one of 150 little critters on a coin, or one of 150 pixel animations. With reduced motion on your device it stays calm · On all your devices</string>
+    <string name="set_drive_note">When Tick notices you are driving, the screen gets bigger and simpler. Uses your location only on this device and only while Tick is open · On all your devices</string>
+    <string name="set_tickmanager">Show Tickmanager</string>
+    <string name="set_tickmanager_note">Tidy up at the bottom of your phone, the orange button on a tablet, the item under Inbox and the card next to your list, for tasks you have not looked at in a while · On all your devices</string>
+    <string name="drive_off_done">Driving mode is off. You can turn it back on in Settings.</string>
+    <!-- {reason} -->
+    <string name="drive_off_failed">Turning driving mode off failed: %1$s</string>
+    <string name="drive_no_fix_ok">OK</string>
+    <string name="nat_drive_off_phone">Driving mode is off on this phone. You can turn it back on in Settings.</string>
+    <string name="nat_drive_no_fix">Tick is not getting your location, so driving mode cannot work. Check that location is on on this phone and that Tick may use it.</string>
+    <string name="nat_welcome_title">Set up this phone</string>
+    <string name="nat_welcome_intro">Tick works best when this phone allows a few things. You can skip each one and allow it later in Settings.</string>
+    <!-- {n}, {total} -->
+    <string name="nat_welcome_step">Step %1$s of %2$s</string>
+    <string name="nat_welcome_skip">Skip</string>
+    <string name="nat_welcome_later">Later</string>
+    <string name="nat_welcome_end">That was all. You can change this later in Settings, under Tick on this phone.</string>
 </resources>

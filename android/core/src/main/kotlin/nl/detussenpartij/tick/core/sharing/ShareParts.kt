@@ -159,9 +159,22 @@ fun MemberRow(name: String, state: String?, modifier: Modifier = Modifier, actio
     }
 }
 
-/** A question in the place where it was asked: [text], then Cancel and the button that goes through with it. */
+/**
+ * A question in the place where it was asked: [text], then Cancel and the button that goes through with it: red when
+ * it takes something away ([danger]), else the plain filled one.
+ */
 @Composable
-fun ConfirmBox(text: String, confirm: String, cancel: String, busy: Boolean, modifier: Modifier = Modifier, title: String? = null, onConfirm: () -> Unit, onCancel: () -> Unit) {
+fun ConfirmBox(
+    text: String,
+    confirm: String,
+    cancel: String,
+    busy: Boolean,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    danger: Boolean = true,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
     val colors = TickTheme.colors
     val shape = TickTheme.shapes.control
     Column(
@@ -172,7 +185,7 @@ fun ConfirmBox(text: String, confirm: String, cancel: String, busy: Boolean, mod
         Text(text, style = TickTheme.type.label, color = colors.text)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             ShareButton(cancel, enabled = !busy, onClick = onCancel)
-            ShareButton(confirm, danger = true, enabled = !busy, onClick = onConfirm)
+            ShareButton(confirm, primary = !danger, danger = danger, enabled = !busy, onClick = onConfirm)
         }
     }
 }
