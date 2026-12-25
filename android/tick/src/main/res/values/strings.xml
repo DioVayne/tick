@@ -1151,4 +1151,47 @@
     <string name="nat_att_unreadable">This file could not be read.</string>
     <string name="nat_att_no_app">This phone has no app for this.</string>
     <string name="nat_att_no_camera">This phone has no camera app.</string>
+    <string name="nat_web_calendar">Calendars</string>
+    <string name="nat_web_calendar_note">Link a calendar with its address, so your appointments show up in Tick</string>
+    <string name="nat_web_hatrigger">Home Assistant</string>
+    <string name="nat_web_hatrigger_note">The link with Home Assistant, and who may use your triggers</string>
+    <string name="nat_web_advanced">Advanced</string>
+    <string name="nat_web_advanced_note">Keys and a webhook, for links with other apps</string>
+    <string name="nat_web_ai">AI features</string>
+    <string name="nat_web_ai_note">The AI features that are on for you, and your credit for today</string>
+    <string name="nat_web_admin">Administration</string>
+    <string name="nat_web_admin_note">Opens this Tick in your browser. Log in there to manage accounts and reports.</string>
+    <string name="nat_opens_in_browser">Opens in your browser</string>
+    <string name="nat_login_demo">Try it first (demo)</string>
+    <string name="nat_forgot_note">Asked for a new password? Open the link in the email, choose a password and then log in here.</string>
+    <string name="nat_signup_ready">Your account is ready.</string>
+    <string name="nat_signup_verify">Your account is ready. Confirm your email address with the link in the email you got.</string>
+    <string name="nat_signup_login">Your account was made. Log in here with your email address and password.</string>
+    <string name="map_pinned_place">Pinned place</string>
+    <string name="report_button">Report</string>
+    <!-- {title} -->
+    <string name="report_title">Report \"%1$s\"</string>
+    <string name="report_intro">The administrator of this Tick will look at it. It disappears from your Tick right away.</string>
+    <string name="report_reason_label">Why?</string>
+    <string name="report_reason_spam">Spam</string>
+    <string name="report_reason_spam_hint">Advertising or unwanted messages</string>
+    <string name="report_reason_inappropriate">Inappropriate</string>
+    <string name="report_reason_inappropriate_hint">Offensive, hateful or explicit</string>
+    <string name="report_reason_illegal">Illegal</string>
+    <string name="report_reason_illegal_hint">Against the law</string>
+    <string name="report_reason_other">Something else</string>
+    <string name="report_reason_other_hint">Explain below</string>
+    <string name="report_note_label">Note (optional)</string>
+    <!-- {name} -->
+    <string name="report_also_block">Also block %1$s</string>
+    <string name="report_send">Report</string>
+    <string name="report_block_only">Only block</string>
+    <!-- {name} -->
+    <string name="report_block_title">Block %1$s?</string>
+    <!-- {name} -->
+    <string name="report_block_text">Everything you share with %1$s stops, and their invitations no longer reach you. They are not told.</string>
+    <string name="report_block_button">Block</string>
+    <string name="report_thanks">Thanks, we will look at your report.</string>
+    <!-- {name} -->
+    <string name="report_blocked">%1$s is blocked.</string>
 </resources>

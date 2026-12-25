@@ -187,6 +187,12 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
         settle()
     }
 
+    /** The first view of [type] on the screen (the web view of a page host), or null. */
+    fun <T : View> view(type: Class<T>): T? {
+        fun walk(v: View): T? = if (type.isInstance(v)) type.cast(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { walk(g.getChildAt(it)) } }
+        return walk(activity.window.decorView)
+    }
+
     /** The back button or gesture of the phone. */
     fun back() {
         activity.onBackPressedDispatcher.onBackPressed()

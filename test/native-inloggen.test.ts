@@ -126,3 +126,47 @@ describe('aanmelden in de app eindigt met een sleutel van de app', () => {
     expect((await callWith(env, '/signup', { method: 'POST', json: { name: 'A', email: fresh(), password: 'lang-genoeg-1' } })).status).toBe(404);
   });
 });
+
+describe('melden en blokkeren met de sleutel van de app (alleen op een openbare Tick)', () => {
+  /** a deelt een taak met b; b neemt aan en heeft een sleutel van de app. */
+  async function shared() {
+    const a = await createUser({ name: `Alex ${crypto.randomUUID().slice(0, 6)}`, email: fresh() });
+    const b = await createUser({ name: `Sanne ${crypto.randomUUID().slice(0, 6)}`, email: fresh() });
+    const t = await json<{ id: string }>(await callWith(openEnv, '/api/tasks', { method: 'POST', json: { title: 'Samen', list: 'Thuis' }, cookie: a.cookie }));
+    expect((await callWith(openEnv, '/api/shares', { method: 'POST', json: { task_id: t.id, mode: 'shared', to: b.email }, cookie: a.cookie })).status).toBe(201);
+    const [inv] = await json<{ id: string }[]>(await callWith(openEnv, '/api/shares/incoming', { cookie: b.cookie }));
+    await callWith(openEnv, `/api/shares/${inv.id}/accept`, { method: 'POST', json: {}, cookie: b.cookie });
+    const { key } = await appKeyFrom(openEnv, b.cookie);
+    return { a, b, t, key: key!.key };
+  }
+
+  it('een gedeelde taak melden (met blokkeren) werkt met de sleutel; het delen stopt', async () => {
+    const { a, b, t, key } = await shared();
+    const res = await withKey(openEnv, '/api/reports', key, { task_id: t.id, reason: 'spam', note: 'stuurt steeds dingen', block: true });
+    expect(res.status).toBe(201);
+    const report = await env.DB.prepare('SELECT reason, note, reported_id FROM reports WHERE reporter_id = ?').bind(b.id).first<{ reason: string; note: string; reported_id: string }>();
+    expect(report).toEqual({ reason: 'spam', note: 'stuurt steeds dingen', reported_id: a.id });
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM blocks WHERE user_id = ? AND blocked_id = ?').bind(b.id, a.id).first<{ n: number }>()).toEqual({ n: 1 });
+    // De taak is weg uit de Tick van de melder.
+    const mine = await json<{ id: string }[]>(await withKey(openEnv, '/api/tasks', key));
+    expect(mine.some((x) => x.id === t.id)).toBe(false);
+  });
+
+  it('alleen blokkeren werkt ook met de sleutel', async () => {
+    const { a, b, t, key } = await shared();
+    expect((await withKey(openEnv, '/api/blocks', key, { task_id: t.id })).status).toBeLessThan(300);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM blocks WHERE user_id = ? AND blocked_id = ?').bind(b.id, a.id).first<{ n: number }>()).toEqual({ n: 1 });
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE reporter_id = ?').bind(b.id).first<{ n: number }>()).toEqual({ n: 0 });
+  });
+
+  it('wat de server weigert, weigert hij ook de app: eigen taak, onbekende reden, besloten Tick', async () => {
+    const { a, t, key } = await shared();
+    const own = await appKeyFrom(openEnv, a.cookie);
+    expect((await withKey(openEnv, '/api/reports', own.key!.key, { task_id: t.id, reason: 'spam', block: false })).status).toBeGreaterThanOrEqual(400);
+    expect((await withKey(openEnv, '/api/reports', key, { task_id: t.id, reason: 'omdat', block: false })).status).toBe(400);
+    // Op een besloten Tick bestaan melden en blokkeren niet: de app toont de knop daar niet (openSignup is uit).
+    expect((await withKey(env, '/api/reports', key, { task_id: t.id, reason: 'spam', block: false })).status).toBe(404);
+    expect((await withKey(env, '/api/blocks', key, { task_id: t.id })).status).toBe(404);
+  });
+});
+

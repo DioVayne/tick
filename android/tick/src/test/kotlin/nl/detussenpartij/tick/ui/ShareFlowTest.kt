@@ -363,4 +363,90 @@ class ShareFlowTest {
         assertEquals(listOf("Alex"), ListMenuRules.losers(mine))
         assertEquals(emptyList<String>(), ListMenuRules.losers(plain))
     }
+
+    // ---------- reporting and blocking (a public Tick) ----------
+
+    private fun report(lang: String) = s(R.string.report_button) + ": Alex"
+
+    @Test fun `a task someone shared with you can be reported - why, a note, and blocking with it`() = both { lang ->
+        val share = ShareTick(lang) { public = true }
+        val title = share.open().first { it.id == "parcel" }.title
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "parcel")) {
+            click(report(lang))
+            assertTrue("the sheet: ${all()}", has(s(R.string.report_title, title)) && has(s(R.string.report_intro)) && has(s(R.string.report_also_block, "Alex")))
+            for (reason in listOf(R.string.report_reason_spam, R.string.report_reason_inappropriate, R.string.report_reason_illegal, R.string.report_reason_other)) assertTrue(canClick(s(reason)))
+            click(s(R.string.report_reason_inappropriate))
+            type(s(R.string.report_note_label), "  keeps sending things ")
+            click(s(R.string.report_send), last = true)
+            assertEquals("POST /api/reports", share.share.asked.last())
+            assertEquals("""{"task_id":"parcel","reason":"inappropriate","note":"keeps sending things","block":true}""", share.share.lastReport.toString())
+            assertEquals(s(R.string.report_thanks), toast())
+            assertEquals(listOf("Alex"), share.share.blocked.map { it.name })
+            // The server ended the sharing: the task is gone from Sam's Tick, and the panel with it.
+            assertTrue(share.open().none { it.id == "parcel" })
+            assertFalse(has(s(R.string.report_intro)))
+        }
+    }
+
+    @Test fun `reporting without blocking, with the first reason and no note`() = both { lang ->
+        val share = ShareTick(lang) { public = true }
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "parcel")) {
+            click(report(lang))
+            click(s(R.string.report_also_block, "Alex"))
+            click(s(R.string.report_send), last = true)
+            assertEquals("""{"task_id":"parcel","reason":"spam","note":"","block":false}""", share.share.lastReport.toString())
+            assertEquals(emptyList<String>(), share.share.blocked.map { it.name })
+            assertEquals(listOf("parcel" to "spam"), share.share.reports)
+        }
+    }
+
+    @Test fun `only blocking asks first, and Cancel changes nothing`() = both { lang ->
+        val share = ShareTick(lang) { public = true }
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "parcel")) {
+            click(report(lang))
+            click(s(R.string.report_block_only))
+            assertTrue("asked: ${all()}", has(s(R.string.report_block_title, "Alex")) && has(s(R.string.report_block_text, "Alex")))
+            click(s(R.string.dialog_cancel), last = true)
+            assertTrue("back at the reasons", has(s(R.string.report_intro)))
+            assertEquals(emptyList<String>(), share.share.asked)
+            click(s(R.string.report_block_only))
+            click(s(R.string.report_block_button))
+            assertEquals("POST /api/blocks", share.share.asked.last())
+            assertEquals("""{"task_id":"parcel"}""", share.share.lastReport.toString())
+            assertEquals(s(R.string.report_blocked, "Alex"), toast())
+            assertEquals(emptyList<Pair<String, String>>(), share.share.reports)
+            assertTrue(share.open().none { it.id == "parcel" })
+        }
+    }
+
+    @Test fun `a Tick of your own has no reporting, and your own task is never reported`() = both { lang ->
+        val home = ShareTick(lang)
+        app(home, lang, tasks(), Screen.Destination(Dest.TASK, "parcel")) {
+            assertTrue(has(s(R.string.share_owner)))
+            assertFalse("not a public Tick: ${all()}", all().any { it.startsWith(s(R.string.report_button)) })
+        }
+        val open = ShareTick(lang) { public = true }
+        app(open, lang, tasks(), Screen.Destination(Dest.TASK, "birthday")) {
+            assertTrue(has(s(R.string.share_accepted)))
+            assertFalse("your own task: ${all()}", all().any { it.startsWith(s(R.string.report_button)) })
+        }
+    }
+
+    @Test fun `without a connection the report waits in the sheet, and closing it reports nothing`() = both { lang ->
+        val share = ShareTick(lang) { public = true }
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "parcel")) {
+            share.tick.server.offline = true
+            click(report(lang))
+            click(s(R.string.report_send), last = true)
+            assertTrue("said in the sheet: ${all()}", has(s(R.string.share_online_only)) && has(s(R.string.report_intro)))
+            click(s(R.string.dialog_cancel), last = true)
+            assertFalse(has(s(R.string.report_intro)))
+            share.tick.server.offline = false
+            assertEquals(emptyList<Pair<String, String>>(), share.share.reports)
+            assertTrue(share.open().any { it.id == "parcel" })
+            // Opened again it starts clean.
+            click(report(lang))
+            assertFalse(has(s(R.string.share_online_only)))
+        }
+    }
 }

@@ -30,6 +30,7 @@ import nl.detussenpartij.tick.core.tasklist.LocalRowPeek
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.core.tasklist.RowPeek
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.account.LoginOffers
 import nl.detussenpartij.tick.feature.account.LoginDraft
 import nl.detussenpartij.tick.feature.account.LoginPreview
 import nl.detussenpartij.tick.feature.account.LoginScreen
@@ -92,6 +93,29 @@ class ScreenshotTest {
             }
         } finally {
             LoginDraft.secret = ""
+        }
+    }
+
+    /** A public Tick: forgot password and making an account open in the app, the demo in the browser (and says so). */
+    @Test fun `login, what the Tick offers someone without an account`() {
+        val all = LoginOffers(known = true, signup = true, forgot = true, demo = true)
+        for (lang in listOf("en", "nl")) for (night in listOf(false, true)) {
+            shot("login-offers", lang, night, SampleTick(loggedIn = false)) { LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, email = "sam@example.com", offers = all)) }
+        }
+        shot("login-offers", "nl", false, SampleTick(loggedIn = false), fontScale = 1.5f) { LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, email = "sam@example.com", offers = all)) }
+        // A Tick of your own offers none of it.
+        shot("login-offers-none", "nl", false, SampleTick(loggedIn = false)) { LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, email = "sam@example.com", offers = LoginOffers(known = true))) }
+    }
+
+    @Test fun `login, back from asking a new password`() {
+        val offers = LoginOffers(known = true, signup = true, forgot = true)
+        for ((lang, night) in listOf("nl" to false, "en" to true)) {
+            shot("login-forgot-note", lang, night, SampleTick(loggedIn = false)) {
+                LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, email = "sam@example.com", offers = offers, note = Message(R.string.nat_forgot_note)))
+            }
+        }
+        shot("login-signup-note", "nl", false, SampleTick(loggedIn = false), fontScale = 1.5f) {
+            LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, email = "sam@example.com", offers = offers, note = Message(R.string.nat_signup_login)))
         }
     }
 
