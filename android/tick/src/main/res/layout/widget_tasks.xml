@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- De achtergrond (getint in Ruim, vlak in Compact) zet TaskWidgetProvider; widget_bg staat hier voor de eerste opbouw. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:paddingStart="2dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="2dp"
+    android:paddingBottom="2dp">
+
+    <!-- Kop: titel, verversen en toevoegen. Een eigen bestand, zodat het voorbeeld in SettingsActivity dezelfde kop toont. -->
+    <include layout="@layout/widget_header" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ListView
+            android:id="@+id/list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@null"
+            android:dividerHeight="0dp" />
+    </FrameLayout>
+</LinearLayout>

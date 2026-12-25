@@ -7,9 +7,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.TickJson
@@ -20,8 +23,8 @@ import nl.detussenpartij.tick.core.sync.SyncResult
 import org.json.JSONObject
 
 /**
- * Where the classes copied from the old app (`src/main/java`: Geo, GeofenceReceiver, SafetyNet, Road, …) get their
- * data in the new app. The old app kept the answer of `GET /api/tasks` as text (`Prefs.cache`) and wrote to the server
+ * Where the classes copied from the old app (`src/main/java`: Geo, GeofenceReceiver, SafetyNet, Road, …, and since
+ * milestone 4A the widget, Quick add and the agenda picker) get their data in the new app. The old app kept the answer of `GET /api/tasks` as text (`Prefs.cache`) and wrote to the server
  * itself (`Api.call`); here the tasks come from the data layer of `:core` (each task still as the server's own JSON,
  * with the changes made on this phone on top) and every write goes through the repository and its outbox.
  *
@@ -119,8 +122,149 @@ class LegacyTasks(
         false
     }
 
+    // ---------- the widget, Quick add and the agenda picker (milestone 4A) ----------
+
+    /**
+     * What the widget shows, in one read: the open tasks and how the phone and the server stand. Replaces what the old
+     * app read from `Prefs` one by one (`cache`, `token`, `userId`, `outbox`, `outboxNote`, `syncError`, `syncOffline`,
+     * `lastSync`).
+     *
+     * @property cache the open tasks, as [LegacyTasks.cache].
+     * @property paired somebody is logged in on this phone.
+     * @property userId who, or empty.
+     * @property waiting how many changes the widget names as waiting: none while the newest was made a moment ago and
+     *   nothing failed, all of them once a round failed or the oldest waits longer than `WidgetStatus.QUIET_MS` (the
+     *   rule of the old `Outbox.waiting`).
+     * @property error the last round failed; [offline] says it was the connection, otherwise [errorText] is what the
+     *   server said (may be empty).
+     * @property lastSync when the tasks were last fetched (ms), or 0.
+     * @property noteTitle the task of the change the server refused last, or null when there is none; [noteStatus] is
+     *   the HTTP status that stopped it and [noteAt] when (ms). The change itself is kept under Settings in the app.
+     */
+    class Widget(
+        @JvmField val cache: String,
+        @JvmField val paired: Boolean,
+        @JvmField val userId: String,
+        @JvmField val waiting: Int,
+        @JvmField val error: Boolean,
+        @JvmField val offline: Boolean,
+        @JvmField val errorText: String,
+        @JvmField val lastSync: Long,
+        @JvmField val noteTitle: String?,
+        @JvmField val noteStatus: Int,
+        @JvmField val noteAt: Long,
+    )
+
+    /** See [Widget]. [now] is the moment the widget is drawn (ms). Blocks; never throws. */
+    fun widget(now: Long): Widget = try {
+        runBlocking {
+            repo.load()
+            val account = repo.account.value as? AccountState.LoggedIn
+            val state = repo.syncState.first()
+            val failed = state.offline || state.errorKey != null
+            val since = state.waitingSince
+            val named = state.waiting > 0 && (failed || (since != null && now - since > WidgetStatus.QUIET_MS))
+            val note = state.aside.maxByOrNull { it.at }
+            Widget(
+                cache = json(repo.openTasks.first()),
+                paired = account != null,
+                userId = account?.userId.orEmpty(),
+                waiting = if (named) state.waiting else 0,
+                error = failed,
+                offline = state.offline,
+                errorText = state.errorMessage.orEmpty(),
+                lastSync = state.lastSync ?: 0,
+                noteTitle = note?.title,
+                noteStatus = note?.status ?: 0,
+                noteAt = note?.at ?: 0,
+            )
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Stand voor de widget lezen mislukt", e)
+        Widget("[]", paired = true, userId = "", waiting = 0, error = false, offline = false, errorText = "", lastSync = 0, noteTitle = null, noteStatus = 0, noteAt = 0)
+    }
+
+    /**
+     * The names of all lists: the server's (also empty and shared ones) and those of tasks made on this phone. The old
+     * app asked `GET /api/lists` each time; the data layer keeps them and fetches them with a full round.
+     */
+    fun lists(): List<String> = try {
+        runBlocking { repo.lists.first().map { it.name } }
+    } catch (e: Exception) {
+        Log.w(TAG, "Lijsten lezen mislukt", e)
+        emptyList()
+    }
+
+    /**
+     * A new task from Quick add: in the open tasks at once (so in the widget), sent now or when there is a connection
+     * again. [list] null or empty is Inbox; [remindAt] is an ISO time or null; [more] is a JSON object with the other
+     * fields the server takes on creation (`description`, `repeat` as a rule, `location`). Returns the id of the task,
+     * or null when it could not be kept (no title, nobody logged in, the database).
+     */
+    fun add(title: String, list: String?, remindAt: String?, more: String): String? = try {
+        runBlocking {
+            val extra = TickJson.parseToJsonElement(more.ifBlank { "{}" }) as? JsonObject ?: JsonObject(emptyMap())
+            repo.addTask(title, list?.takeIf { it.isNotBlank() } ?: Task.INBOX, IsoTime.parse(remindAt), more = extra)
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Taak toevoegen mislukt", e)
+        null
+    }
+
+    /** Does the server's settings say [name] (`calendarFeeds`, …)? False until the first answer of the server is in. */
+    fun serverFlag(name: String): Boolean = try {
+        runBlocking { repo.serverConfig.first().flag(name) }
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * The refresh button of the widget: sends what waits (also after a round failed a moment ago) and fetches the
+     * tasks and the lists, waited for. True when the phone now has what the server has; how it stands otherwise is in
+     * [widget].
+     */
+    fun refresh(): Boolean = try {
+        runBlocking { engine.sync(REFRESH, byUser = true) } == SyncResult.Ok
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * The answer of a request that is not a change of a task (`GET /api/places`, `GET /api/geocode`,
+     * `POST /api/calendar/refresh`).
+     *
+     * @property status the HTTP status; [OFFLINE] when there was no answer and [NO_ACCOUNT] when nobody is logged in.
+     * @property body the answer as text (empty unless [ok]).
+     */
+    class Answer(@JvmField val status: Int, @JvmField val body: String) {
+        val ok: Boolean get() = status in 200..299
+
+        companion object {
+            const val OFFLINE = 0
+            const val NO_ACCOUNT = -1
+        }
+    }
+
+    /** [method] [path] as the logged-in account, with the JSON text [body] or null. Not queued. Blocks; never throws. */
+    fun call(method: String, path: String, body: String?): Answer = try {
+        when (val r = runBlocking { engine.call(method, path, body?.let(TickJson::parseToJsonElement)) }) {
+            null -> Answer(Answer.NO_ACCOUNT, "")
+            is ApiResult.Ok -> Answer(r.status, r.body)
+            is ApiResult.Unauthorized -> Answer(401, "")
+            is ApiResult.Offline -> Answer(Answer.OFFLINE, "")
+            is ApiResult.Refused -> Answer(r.status, "")
+            is ApiResult.Failed -> Answer(if (r.status in 100..599) r.status else 500, "")
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "$method $path mislukt", e)
+        Answer(Answer.OFFLINE, "")
+    }
+
     companion object {
         private const val TAG = "Tick"
+
+        /** What the refresh button fetches: the tasks, and the lists for the pickers of the widget and Quick add. */
+        private val REFRESH = Parts(tasks = true, lists = true)
 
         /** In tests: the adapter every class gets, instead of the one on the app's data layer. */
         @JvmStatic

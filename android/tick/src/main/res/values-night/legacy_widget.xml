@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#181C22</color>
+    <color name="widget_text">#E6E8EB</color>
+    <color name="widget_muted">#8B93A1</color>
+    <!-- Behind the list pill: darker than the widget, so the coloured name stands out. -->
+    <color name="widget_pill">#0E1014</color>
+    <!-- A tile per task: a little lighter than widget_bg. -->
+    <color name="widget_tile">#20252D</color>
+    <color name="overdue">#FF7B72</color>
+    <!-- The widget (see values/legacy_widget.xml): cards clearly lighter than the widget, and a lighter blue, so Undo
+         and the plus stay readable on dark (contrast at least 4.5:1). -->
+    <color name="widget_tint">#0F1216</color>
+    <color name="widget_card">#242B35</color>
+    <color name="widget_tag">#12161B</color>
+    <color name="widget_rule">#2A313B</color>
+    <color name="widget_accent">#6CB0FF</color>
+    <color name="agenda_tip">#FBBF24</color>
+</resources>

@@ -15,7 +15,20 @@ package nl.detussenpartij.tick;
  *     {@code .DISMISSED}; extra's {@code id}, {@code key}, {@code fromNotification}, {@code tickedAt}.
  * <li>{@code .PlaceCheck$Receiver}: de proefmelding, request-code en meldings-id 0x71C4.
  * <li>{@code .BootReceiver} (exported): BOOT_COMPLETED en MY_PACKAGE_REPLACED. Na de update naar deze app zet hij de
- *     geofences opnieuw, zonder dat de app geopend hoeft te worden.
+ *     geofences opnieuw en bouwt hij de widgets opnieuw op, zonder dat de app geopend hoeft te worden.
+ * <li>{@code .TaskWidgetProvider} (exported): de widget. Een widget op het startscherm hoort bij deze klassenaam; met
+ *     een andere naam is hij na de overstap weg. Zijn verversalarm: actie {@code <applicationId>.REFRESH},
+ *     request-code 3 (immutable); de knop Verversen: dezelfde actie met extra {@code manual}, request-code 4.
+ * <li>{@code .TaskListService}: de lijst van de widget (BIND_REMOTEVIEWS); de intent draagt het widget-id en zichzelf
+ *     als data-URI, zodat elke widget zijn eigen adapter heeft.
+ * <li>{@code .SettingsActivity} (exported): APPWIDGET_CONFIGURE; res/xml/widget_info.xml noemt hem met zijn volle naam.
+ * <li>{@code .WidgetClickActivity}: het doel van elke tik in de lijst (het sjabloon, request-code 0, mutable; de rij
+ *     vult {@code id}, {@code action} en {@code tickedAt} in) en stuurt afvinken en ongedaan maken door naar
+ *     {@code .ActionReceiver} (DONE en UNDO, hierboven). De titel van een widget heeft request-code
+ *     {@code 2000 + widget-id}, de plus {@code 1000 + widget-id}.
+ * <li>{@code .QuickAddActivity} (exported): delen naar Tick ({@code SEND}, {@code text/plain}) en de snelkoppeling
+ *     "Nieuwe taak" onder het app-icoon (id {@code quick_add}; een vastgezette snelkoppeling wijst naar deze klasse).
+ *     De andere snelkoppeling heeft id {@code phone_settings} en opent de app zelf.
  * </ul>
  *
  * <p><b>Meldingen</b>: kanaal {@code locatie} (Notify.CHANNEL; de gebruiker kan het kanaal zelf ingesteld hebben);
@@ -39,6 +52,13 @@ package nl.detussenpartij.tick;
  * <li>{@code arrivals} (metingen) en {@code roadOn} (de schakelaar van onderweg): horen bij het toestel en blijven
  *     staan als het account vergeten wordt; al het andere hierboven gaat dan weg (Prefs.wipeAccountData).
  * <li>{@code base}, {@code token}, {@code userId}: de login, van :core (PrefsAccountStore); Prefs leest alleen token.
+ * <li>De widget, per widget-id: {@code widget_<id>_view} (wat hij toont: leeg voor alles, {@code @today} of een
+ *     lijstnaam), {@code widget_<id>_font}, {@code widget_<id>_spacing}, {@code widget_<id>_mode}; daarvoor, één keer
+ *     over te zetten (Prefs.migrateLook): {@code fontSp} en {@code spacingDp}. En {@code quickKeepOpen} ("Hierna nog een
+ *     toevoegen"). Ze horen bij het toestel en blijven staan als het account vergeten wordt.
+ * <li>{@code pending} (net afgevinkt in de widget: taak-id naar het tijdstip van de tik), {@code quickDraft} (het
+ *     concept van snel toevoegen), {@code agenda} (de afspraken van "Kies in je agenda"), {@code lastSync}: horen bij
+ *     het account en gaan dan weg.
  * </ul>
  * Bestand {@code tick_placecheck}: {@code requested}, {@code fired}, {@code shown}, {@code locked} (de proefmelding).
  *
@@ -50,6 +70,12 @@ package nl.detussenpartij.tick;
  * <li>Het bestand {@code tick_features} (testfeatures van de server) wordt niet meer gelezen: dat doet het register
  *     van functies. De schakelaar van de gebruiker staat in {@code tick_features_user} (sleutel {@code places}).
  * <li>De jobs van de oude app hadden id 1 tot en met 4; :core gebruikt 101 en 102. Bij de overstap de oude opzeggen.
+ * <li>De widget las {@code cache}, {@code syncError}, {@code syncOffline} en {@code outboxNote*}; hier komt dat uit de
+ *     gegevenslaag (LegacyTasks.widget). {@code pendingRemind} (herinneringen van net afgevinkte taken) wordt niet meer
+ *     geschreven, wel opgeruimd; nieuw is {@code pendingShown}: de lijst zoals de widget hem toonde bij de laatste
+ *     tik, zodat een afgevinkte rij op zijn plek blijft staan terwijl de gegevenslaag de taak al weg heeft.
+ * <li>Een tik in de widget opende de web-app op {@code /?app=android&task=<id>} of {@code &list=<naam>} (StartUrl, niet meegekomen); hier
+ *     opent hij de app zelf met de extra's {@code tick.open.task} en {@code tick.open.list} (Launch, Notices).
  * </ul>
  */
 final class LegacyInvariants {
@@ -64,6 +90,19 @@ final class LegacyInvariants {
     };
     /** Request-codes van de PendingIntents: geofences, rijden en fietsen, de wekker van condall, de proefmelding. */
     static final int GEOFENCES = 4, ACTIVITY = 5, CONDALL = 7, PLACECHECK = 0x71C4;
+
+    /**
+     * De widget. Request-codes: zijn verversalarm, de knop Verversen, en per widget (plus het widget-id) de plus en
+     * de titel. Het alarm en de knop zijn broadcasts naar TaskWidgetProvider en delen de nummers 3 en 4 dus niet met
+     * GEOFENCES hierboven (een PendingIntent is per doel).
+     */
+    static final int WIDGET_REFRESH = 3, WIDGET_MANUAL = 4, WIDGET_ADD = 1000, WIDGET_HEADER = 2000;
+    /** Sleutels van de widget en snel toevoegen die bij het toestel horen; {@code %d} is het widget-id. */
+    static final String[] WIDGET_KEPT = {"widget_%d_view", "widget_%d_font", "widget_%d_spacing", "widget_%d_mode", "quickKeepOpen"};
+    /** Sleutels van de widget en snel toevoegen die bij het account horen en weggaan als dat vergeten wordt. */
+    static final String[] WIDGET_WIPED = {"pending", "pendingShown", "quickDraft", "agenda", "lastSync"};
+    /** De ids van de snelkoppelingen onder het app-icoon. */
+    static final String[] SHORTCUTS = {"quick_add", "phone_settings"};
 
     private LegacyInvariants() {}
 }

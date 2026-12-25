@@ -293,4 +293,177 @@
     <string name="nat_placecheck_status_none">Nog geen proef gedaan.</string>
     <string name="nat_placecheck_status_waiting">Wacht op de proefmelding…</string>
     <string name="nat_placecheck_title">Plekmeldingen controleren</string>
+    <string name="apick_allday">Hele dag</string>
+    <string name="apick_busy">Afspraak</string>
+    <string name="cal_busy">Bezet</string>
+    <string name="detail_clear">Wissen</string>
+    <string name="apick_close">Sluiten</string>
+    <!-- {when} -->
+    <string name="apick_current">Staat nu op %1$s</string>
+    <string name="apick_free">Vrij</string>
+    <string name="apick_info">Ter info</string>
+    <string name="cal_info_label">ter info</string>
+    <string name="apick_more">Meer dagen</string>
+    <string name="apick_more_sub">+2 weken</string>
+    <string name="apick_other">Andere datum…</string>
+    <string name="apick_tip">Suggestie</string>
+    <string name="apick_today">vandaag</string>
+    <string name="apick_tomorrow">morgen</string>
+    <string name="render_check">Afvinken</string>
+    <string name="render_ha_wait">Wacht op een Home Assistant-trigger</string>
+    <!-- {names} -->
+    <string name="share_with">Gedeeld met %1$s</string>
+    <string name="add_list">Lijst</string>
+    <string name="add_description">Omschrijving</string>
+    <string name="map_on_arrive">Bij aankomst</string>
+    <string name="map_on_leave">Bij vertrek</string>
+    <string name="ui_search">Zoeken</string>
+    <string name="add_repeat">Herhalen</string>
+    <string name="rep_daily_one">Elke dag</string>
+    <string name="add_arrive">Als ik aankom bij</string>
+    <string name="add_leave">Als ik vertrek bij</string>
+    <string name="add_place">Herinner me op een plek</string>
+    <string name="add_when">Herinner me…</string>
+    <string name="add_when_set">Herinner me</string>
+    <string name="set_done">Klaar</string>
+    <string name="set_density_compact">Compact</string>
+    <string name="set_density_roomy">Ruim</string>
+    <string name="set_preview">Voorbeeld</string>
+    <string name="render_undo">Ongedaan maken</string>
+    <string name="voice_button">Taken inspreken</string>
+    <string name="demo_l_groceries">Boodschappen</string>
+    <string name="demo_l_work">Werk</string>
+    <string name="set_phone_settings">Telefooninstellingen</string>
+    <string name="nat_widget_settings">Widget-instellingen</string>
+    <string name="nat_widget_view_label">Deze widget toont</string>
+    <string name="nat_widget_view_all">Alle taken</string>
+    <string name="nat_widget_view_today_long">Vandaag en te laat</string>
+    <string name="nat_widget_section_pinned">Vastgezet</string>
+    <string name="nat_widget_section_other">Overige taken</string>
+    <string name="nat_widget_time_yesterday">gisteren</string>
+    <string name="nat_widget_time_tomorrow">morgen</string>
+    <!-- {time} -->
+    <string name="nat_widget_time_desc">Herinnering %1$s</string>
+    <string name="nat_widget_empty">Niets te doen</string>
+    <string name="nat_widget_empty_today">Niets gepland voor vandaag</string>
+    <string name="nat_widget_empty_list">Niets in deze lijst</string>
+    <string name="nat_widget_refreshing">Bezig met verversen…</string>
+    <string name="nat_widget_refreshed">Bijgewerkt ✓</string>
+    <!-- {time} -->
+    <string name="nat_widget_synced_at">Bijgewerkt %1$s</string>
+    <string name="nat_widget_off">De widget staat uit</string>
+    <string name="nat_widget_off_hint">Zet hem aan in Tick: Instellingen, Functies.</string>
+    <string name="nat_widget_help">Tick op je startscherm: je taken, een rondje om ze af te vinken en een plus voor een nieuwe. Houd het startscherm ingedrukt, kies Widgets en dan Tick.</string>
+    <!-- {n} -->
+    <string name="nat_widget_count_one">%1$s widget op je startscherm</string>
+    <!-- {n} -->
+    <string name="nat_widget_count_many">%1$s widgets op je startscherm</string>
+    <string name="nat_refresh">Vernieuwen</string>
+    <!-- {time} -->
+    <string name="nat_refresh_synced">Verversen (bijgewerkt %1$s)</string>
+    <string name="nat_status_pair">Log in om je taken te zien</string>
+    <string name="nat_status_offline">Geen verbinding</string>
+    <string name="nat_status_retry">opnieuw proberen</string>
+    <string name="nat_status_add">Taak toevoegen</string>
+    <!-- {n} -->
+    <string name="nat_outbox_waiting_one">%1$s wijziging wacht op verbinding</string>
+    <!-- {n} -->
+    <string name="nat_outbox_waiting_many">%1$s wijzigingen wachten op verbinding</string>
+    <!-- {title}, {reason} -->
+    <string name="nat_outbox_dropped">Niet opgeslagen: ‘%1$s’ (%2$s)</string>
+    <string name="nat_outbox_gone">taak niet meer beschikbaar voor jou</string>
+    <!-- {reason} -->
+    <string name="nat_sync_failed">Niet bijgewerkt: %1$s</string>
+    <string name="nat_error_offline">geen verbinding</string>
+    <!-- {code} -->
+    <string name="nat_error_server">serverfout %1$s</string>
+    <string name="nat_error_no_key">niet ingelogd</string>
+    <!-- {title} -->
+    <string name="nat_undo_task">Afvinken van %1$s ongedaan maken</string>
+    <string name="nat_undo_too_late">Te laat om ongedaan te maken</string>
+    <string name="nat_meta_place">Locatie</string>
+    <!-- {name} -->
+    <string name="nat_meta_doer">%1$s doet dit</string>
+    <string name="nat_meta_shared">Gedeeld</string>
+    <!-- {name}, {n} -->
+    <string name="nat_meta_shared_with_more_one">Gedeeld met %1$s en %2$s ander</string>
+    <!-- {name}, {n} -->
+    <string name="nat_meta_shared_with_more_many">Gedeeld met %1$s en %2$s anderen</string>
+    <!-- {n} -->
+    <string name="nat_meta_subtasks_open_one">%1$s subtaak open</string>
+    <!-- {n} -->
+    <string name="nat_meta_subtasks_open_many">%1$s subtaken open</string>
+    <string name="nat_settings_no_widgets">Er staat nog geen Tick-widget op je startscherm. Houd het startscherm ingedrukt, kies Widgets en dan Tick.</string>
+    <string name="nat_settings_pick_widget">Welke widget?</string>
+    <!-- {view}, {size} -->
+    <string name="nat_settings_widget_item">%1$s (%2$s)</string>
+    <string name="nat_settings_layout_label">Weergave</string>
+    <!-- {layout} -->
+    <string name="nat_settings_layout_auto">Automatisch, naar de grootte (nu %1$s)</string>
+    <string name="nat_settings_layout_hint">Compact: één regel per taak met alleen de tijd. Ruim: twee regels, alle icoontjes en kopjes tussen de groepen.</string>
+    <!-- {n} -->
+    <string name="nat_settings_font">Tekstgrootte: %1$s sp</string>
+    <!-- {n} -->
+    <string name="nat_settings_spacing">Regelafstand: %1$s dp extra</string>
+    <string name="nat_settings_reset">Standaard herstellen</string>
+    <string name="nat_preview_task_long">Tandarts bellen om de afspraak naar volgende week te verzetten</string>
+    <string name="nat_preview_task_short">Brood kopen</string>
+    <string name="nat_preview_task_work">Presentatie voor het teamoverleg van donderdag afmaken met de nieuwe cijfers</string>
+    <string name="nat_preview_list_home">Thuis</string>
+    <string name="nat_preview_person">Sanne</string>
+    <string name="nat_quick_title">Snel toevoegen</string>
+    <string name="nat_quick_help">Een klein venster voor een nieuwe taak, zonder Tick te openen: via de plus van de widget, door het app-icoon ingedrukt te houden, of door vanuit een andere app een tekst of link met Tick te delen.</string>
+    <string name="nat_quick_open">Nu een taak toevoegen</string>
+    <string name="nat_quick_hint">Nieuwe taak...</string>
+    <string name="nat_quick_added">Toegevoegd</string>
+    <!-- {title} -->
+    <string name="nat_quick_added_named">Toegevoegd: %1$s</string>
+    <!-- {reason} -->
+    <string name="nat_quick_failed">Niet toegevoegd (%1$s). Je tekst staat er nog, dus je kunt het opnieuw proberen.</string>
+    <string name="nat_quick_keep_open">Hierna nog een toevoegen</string>
+    <string name="nat_quick_more">Meer opties</string>
+    <string name="nat_quick_less">Minder opties</string>
+    <string name="nat_quick_draft_restored">Concept teruggezet</string>
+    <string name="nat_quick_draft_discard">Weggooien</string>
+    <string name="nat_quick_remind_clear">Herinnering weghalen</string>
+    <string name="nat_quick_remind_none_today">Geen herinnering, dus deze taak staat niet in Vandaag</string>
+    <!-- {day}, {time} -->
+    <string name="nat_quick_remind_on">Herinnering %1$s om %2$s</string>
+    <!-- {time} -->
+    <string name="nat_quick_remind_today">Herinnering vandaag om %1$s</string>
+    <!-- {time} -->
+    <string name="nat_quick_remind_tomorrow">Herinnering morgen om %1$s</string>
+    <!-- {time} -->
+    <string name="nat_quick_value_today">vandaag %1$s</string>
+    <!-- {time} -->
+    <string name="nat_quick_value_tomorrow">morgen %1$s</string>
+    <string name="nat_quick_repeat_none">Niet herhalen</string>
+    <!-- {day} -->
+    <string name="nat_quick_repeat_weekly">Elke %1$s</string>
+    <!-- {day} -->
+    <string name="nat_quick_repeat_biweekly">Om de week op %1$s</string>
+    <!-- {day} -->
+    <string name="nat_quick_repeat_monthly">Elke maand op dag %1$s</string>
+    <!-- {date} -->
+    <string name="nat_quick_repeat_yearly">Elk jaar op %1$s</string>
+    <string name="nat_quick_place">Plek</string>
+    <string name="nat_quick_place_clear">Plek weghalen</string>
+    <string name="nat_quick_place_here">Mijn huidige locatie</string>
+    <!-- {time} -->
+    <string name="nat_quick_place_here_name">Locatie van %1$s</string>
+    <string name="nat_quick_place_locating">Je locatie opzoeken…</string>
+    <string name="nat_quick_place_no_location">Je locatie is niet gevonden. Staat locatie aan?</string>
+    <string name="nat_quick_place_no_permission">Tick mag je locatie nog niet altijd gebruiken, dus deze plek meldt niets. Sta het toe in Tick, onder Instellingen.</string>
+    <!-- {query} -->
+    <string name="nat_quick_place_nothing_found">Niets gevonden voor “%1$s”.</string>
+    <string name="nat_quick_place_search">Adres zoeken</string>
+    <!-- {reason} -->
+    <string name="nat_quick_place_search_failed">Zoeken mislukt (%1$s).</string>
+    <string name="nat_quick_place_search_hint">Adres of naam van een plek</string>
+    <string name="nat_quick_place_searching">Zoeken…</string>
+    <string name="nat_agenda_prev">Vorige dagen</string>
+    <string name="nat_agenda_next">Volgende dagen</string>
+    <!-- {n} -->
+    <string name="nat_agenda_src_n">Agenda %1$s</string>
+    <string name="nat_agenda_task">· taak in Tick</string>
 </resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Achtergrond van de widget in Ruim: een lichte tint, zodat de witte kaartjes (tile_bg) eruit springen. Compact gebruikt
+     widget_bg (vlak, met lijntjes). TaskWidgetProvider kiest. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_tint" />
+    <corners android:radius="24dp" />
+</shape>

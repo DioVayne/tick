@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the widget, Quick add and the agenda picker of the old app draw with (milestone 4A; their layouts and
+     drawables are copied as they were, so the names are the old ones). Night values: values-night/legacy_widget.xml. -->
+<resources>
+    <color name="accent">#1F6FEB</color>
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_text">#1B1F24</color>
+    <color name="widget_muted">#6B7280</color>
+    <color name="widget_tile">#F2F4F7</color>
+    <color name="widget_pill">#E3E7EC</color>
+    <color name="overdue">#D1242F</color>
+    <!-- Only the widget (Quick add uses widget_bg, widget_tile and widget_pill). Roomy: white cards (widget_card) on a
+         tinted widget (widget_tint); Compact: flat (widget_bg) with thin rules (widget_rule). widget_tag is the list
+         pill, widget_accent the blue of Undo, the plus and the tick. -->
+    <color name="widget_tint">#E7EBF1</color>
+    <color name="widget_card">#FFFFFF</color>
+    <color name="widget_tag">#EEF1F5</color>
+    <color name="widget_rule">#E3E7EC</color>
+    <color name="widget_accent">#1F6FEB</color>
+    <!-- Pick in your agenda (AgendaPickView): the yellow suggestions of the planner. -->
+    <color name="agenda_tip">#B45309</color>
+
+    <!-- SettingsActivity (one widget's settings): the phone's own look with a title bar, as in the old app. -->
+    <style name="LegacyTheme" parent="@android:style/Theme.DeviceDefault.DayNight" />
+    <!-- QuickAddActivity: a panel at the bottom over a dark haze (the layout draws both). DayNight, so the date, time
+         and list pickers follow dark mode. -->
+    <style name="QuickAddTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowSoftInputMode">stateVisible|adjustResize</item>
+    </style>
+    <!-- A quick button in the popup (chip_bg): chosen, it turns blue with white text. -->
+    <style name="QuickChip">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@drawable/chip_bg</item>
+        <item name="android:textColor">@color/chip_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:drawablePadding">6dp</item>
+        <item name="android:drawableTint">@color/chip_text</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

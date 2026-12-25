@@ -293,4 +293,177 @@
     <string name="nat_placecheck_status_none">No test yet.</string>
     <string name="nat_placecheck_status_waiting">Waiting for the test notification…</string>
     <string name="nat_placecheck_title">Check place notifications</string>
+    <string name="apick_allday">All day</string>
+    <string name="apick_busy">Appointment</string>
+    <string name="cal_busy">Busy</string>
+    <string name="detail_clear">Clear</string>
+    <string name="apick_close">Close</string>
+    <!-- {when} -->
+    <string name="apick_current">Set for %1$s</string>
+    <string name="apick_free">Free</string>
+    <string name="apick_info">For info only</string>
+    <string name="cal_info_label">for info</string>
+    <string name="apick_more">More days</string>
+    <string name="apick_more_sub">+2 weeks</string>
+    <string name="apick_other">Other date…</string>
+    <string name="apick_tip">Suggestion</string>
+    <string name="apick_today">today</string>
+    <string name="apick_tomorrow">tomorrow</string>
+    <string name="render_check">Complete</string>
+    <string name="render_ha_wait">Waits for a Home Assistant trigger</string>
+    <!-- {names} -->
+    <string name="share_with">Shared with %1$s</string>
+    <string name="add_list">List</string>
+    <string name="add_description">Description</string>
+    <string name="map_on_arrive">On arrival</string>
+    <string name="map_on_leave">On leaving</string>
+    <string name="ui_search">Search</string>
+    <string name="add_repeat">Repeat</string>
+    <string name="rep_daily_one">Every day</string>
+    <string name="add_arrive">When I arrive at</string>
+    <string name="add_leave">When I leave</string>
+    <string name="add_place">Remind me at a place</string>
+    <string name="add_when">Remind me…</string>
+    <string name="add_when_set">Remind me</string>
+    <string name="set_done">Done</string>
+    <string name="set_density_compact">Compact</string>
+    <string name="set_density_roomy">Roomy</string>
+    <string name="set_preview">Preview</string>
+    <string name="render_undo">Undo</string>
+    <string name="voice_button">Speak tasks</string>
+    <string name="demo_l_groceries">Groceries</string>
+    <string name="demo_l_work">Work</string>
+    <string name="set_phone_settings">Phone settings</string>
+    <string name="nat_widget_settings">Widget settings</string>
+    <string name="nat_widget_view_label">This widget shows</string>
+    <string name="nat_widget_view_all">All tasks</string>
+    <string name="nat_widget_view_today_long">Today and overdue</string>
+    <string name="nat_widget_section_pinned">Pinned</string>
+    <string name="nat_widget_section_other">Other tasks</string>
+    <string name="nat_widget_time_yesterday">yesterday</string>
+    <string name="nat_widget_time_tomorrow">tomorrow</string>
+    <!-- {time} -->
+    <string name="nat_widget_time_desc">Reminder %1$s</string>
+    <string name="nat_widget_empty">Nothing to do</string>
+    <string name="nat_widget_empty_today">Nothing planned for today</string>
+    <string name="nat_widget_empty_list">Nothing in this list</string>
+    <string name="nat_widget_refreshing">Refreshing…</string>
+    <string name="nat_widget_refreshed">Up to date ✓</string>
+    <!-- {time} -->
+    <string name="nat_widget_synced_at">Updated %1$s</string>
+    <string name="nat_widget_off">The widget is switched off</string>
+    <string name="nat_widget_off_hint">Turn it on in Tick: Settings, Features.</string>
+    <string name="nat_widget_help">Tick on your home screen: your tasks, a circle to complete them and a plus for a new one. Long-press the home screen, choose Widgets and then Tick.</string>
+    <!-- {n} -->
+    <string name="nat_widget_count_one">%1$s widget on your home screen</string>
+    <!-- {n} -->
+    <string name="nat_widget_count_many">%1$s widgets on your home screen</string>
+    <string name="nat_refresh">Refresh</string>
+    <!-- {time} -->
+    <string name="nat_refresh_synced">Refresh (updated %1$s)</string>
+    <string name="nat_status_pair">Log in to see your tasks</string>
+    <string name="nat_status_offline">No connection</string>
+    <string name="nat_status_retry">try again</string>
+    <string name="nat_status_add">Add a task</string>
+    <!-- {n} -->
+    <string name="nat_outbox_waiting_one">%1$s change waiting for connection</string>
+    <!-- {n} -->
+    <string name="nat_outbox_waiting_many">%1$s changes waiting for connection</string>
+    <!-- {title}, {reason} -->
+    <string name="nat_outbox_dropped">Not saved: “%1$s” (%2$s)</string>
+    <string name="nat_outbox_gone">task no longer available to you</string>
+    <!-- {reason} -->
+    <string name="nat_sync_failed">Not updated: %1$s</string>
+    <string name="nat_error_offline">no connection</string>
+    <!-- {code} -->
+    <string name="nat_error_server">server error %1$s</string>
+    <string name="nat_error_no_key">not logged in</string>
+    <!-- {title} -->
+    <string name="nat_undo_task">Undo completing %1$s</string>
+    <string name="nat_undo_too_late">Too late to undo</string>
+    <string name="nat_meta_place">Location</string>
+    <!-- {name} -->
+    <string name="nat_meta_doer">%1$s is doing this</string>
+    <string name="nat_meta_shared">Shared</string>
+    <!-- {name}, {n} -->
+    <string name="nat_meta_shared_with_more_one">Shared with %1$s and %2$s other</string>
+    <!-- {name}, {n} -->
+    <string name="nat_meta_shared_with_more_many">Shared with %1$s and %2$s others</string>
+    <!-- {n} -->
+    <string name="nat_meta_subtasks_open_one">%1$s subtask open</string>
+    <!-- {n} -->
+    <string name="nat_meta_subtasks_open_many">%1$s subtasks open</string>
+    <string name="nat_settings_no_widgets">There is no Tick widget on your home screen yet. Long-press the home screen, choose Widgets and then Tick.</string>
+    <string name="nat_settings_pick_widget">Which widget?</string>
+    <!-- {view}, {size} -->
+    <string name="nat_settings_widget_item">%1$s (%2$s)</string>
+    <string name="nat_settings_layout_label">Layout</string>
+    <!-- {layout} -->
+    <string name="nat_settings_layout_auto">Automatic, by size (now %1$s)</string>
+    <string name="nat_settings_layout_hint">Compact: one line per task with only the time. Roomy: two lines, all icons and headings between groups.</string>
+    <!-- {n} -->
+    <string name="nat_settings_font">Text size: %1$s sp</string>
+    <!-- {n} -->
+    <string name="nat_settings_spacing">Line spacing: %1$s dp extra</string>
+    <string name="nat_settings_reset">Restore defaults</string>
+    <string name="nat_preview_task_long">Call the dentist to move the appointment to next week</string>
+    <string name="nat_preview_task_short">Buy bread</string>
+    <string name="nat_preview_task_work">Finish the slides for Thursday’s team meeting with the new figures</string>
+    <string name="nat_preview_list_home">Home</string>
+    <string name="nat_preview_person">Sam</string>
+    <string name="nat_quick_title">Quick add</string>
+    <string name="nat_quick_help">A small window for a new task, without opening Tick: from the plus of the widget, by long-pressing the app icon, or by sharing a text or a link to Tick from another app.</string>
+    <string name="nat_quick_open">Add a task now</string>
+    <string name="nat_quick_hint">New task…</string>
+    <string name="nat_quick_added">Added</string>
+    <!-- {title} -->
+    <string name="nat_quick_added_named">Added: %1$s</string>
+    <!-- {reason} -->
+    <string name="nat_quick_failed">Not added (%1$s). Your text is still here, so you can try again.</string>
+    <string name="nat_quick_keep_open">Add another one after this</string>
+    <string name="nat_quick_more">More options</string>
+    <string name="nat_quick_less">Fewer options</string>
+    <string name="nat_quick_draft_restored">Draft restored</string>
+    <string name="nat_quick_draft_discard">Discard</string>
+    <string name="nat_quick_remind_clear">Remove reminder</string>
+    <string name="nat_quick_remind_none_today">No reminder, so this task will not show in Today</string>
+    <!-- {day}, {time} -->
+    <string name="nat_quick_remind_on">Reminder %1$s at %2$s</string>
+    <!-- {time} -->
+    <string name="nat_quick_remind_today">Reminder today at %1$s</string>
+    <!-- {time} -->
+    <string name="nat_quick_remind_tomorrow">Reminder tomorrow at %1$s</string>
+    <!-- {time} -->
+    <string name="nat_quick_value_today">today %1$s</string>
+    <!-- {time} -->
+    <string name="nat_quick_value_tomorrow">tomorrow %1$s</string>
+    <string name="nat_quick_repeat_none">No repeat</string>
+    <!-- {day} -->
+    <string name="nat_quick_repeat_weekly">Every %1$s</string>
+    <!-- {day} -->
+    <string name="nat_quick_repeat_biweekly">Every other %1$s</string>
+    <!-- {day} -->
+    <string name="nat_quick_repeat_monthly">Monthly on day %1$s</string>
+    <!-- {date} -->
+    <string name="nat_quick_repeat_yearly">Every year on %1$s</string>
+    <string name="nat_quick_place">Place</string>
+    <string name="nat_quick_place_clear">Remove place</string>
+    <string name="nat_quick_place_here">My current location</string>
+    <!-- {time} -->
+    <string name="nat_quick_place_here_name">Location of %1$s</string>
+    <string name="nat_quick_place_locating">Finding your location…</string>
+    <string name="nat_quick_place_no_location">Could not find your location. Is location on?</string>
+    <string name="nat_quick_place_no_permission">Tick may not use your location all the time yet, so this place will not notify you. Allow it in Tick, under Settings.</string>
+    <!-- {query} -->
+    <string name="nat_quick_place_nothing_found">Nothing found for “%1$s”.</string>
+    <string name="nat_quick_place_search">Search for an address</string>
+    <!-- {reason} -->
+    <string name="nat_quick_place_search_failed">Search failed (%1$s).</string>
+    <string name="nat_quick_place_search_hint">Address or name of a place</string>
+    <string name="nat_quick_place_searching">Searching…</string>
+    <string name="nat_agenda_prev">Previous days</string>
+    <string name="nat_agenda_next">Next days</string>
+    <!-- {n} -->
+    <string name="nat_agenda_src_n">Calendar %1$s</string>
+    <string name="nat_agenda_task">· task in Tick</string>
 </resources>

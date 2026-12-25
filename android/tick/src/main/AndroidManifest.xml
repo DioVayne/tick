@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Tick Next: the native app, installed next to the current app until the switch-over (docs/native-plan.md). So it
-     must not claim anything the current app claims: no tick:// links, no https links, no share target, no widget.
-     Only the launcher icon. -->
+     must not claim the links the current app claims: no tick:// links, no https links. It does offer its own widget
+     and its own entry in the share sheet (milestone 4A), next to those of the current app while both are installed. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -49,5 +49,51 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- The widget, Quick add and the agenda picker (milestone 4A; the classes in src/main/java, copied from the
+             current app). The names are the ones the current app uses: at the switch-over the widgets on the home
+             screen, their settings and pinned shortcuts keep working (LegacyInvariants). -->
+        <receiver android:name=".TaskWidgetProvider" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+        <service
+            android:name=".TaskListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <!-- The settings of one widget; also what the launcher opens for a widget (long-press → settings). -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/LegacyTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".WidgetClickActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- Quick add. Switched off (the feature quickadd) the app disables this component, and with it the share
+             target (LegacyWidget.quickAdd). -->
+        <activity
+            android:name=".QuickAddActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/QuickAddTheme">
+            <!-- Share from other apps: the text becomes the title of a new task. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

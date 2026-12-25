@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Andere datum…" onder het rooster (Q-59, zoals .apick-other in de web-app): accentrand, licht blauw gevuld. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#331F6FEB">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="10dp" />
+            <solid android:color="#1A1F6FEB" />
+            <stroke android:width="1.5dp" android:color="@color/accent" />
+        </shape>
+    </item>
+</ripple>

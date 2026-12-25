@@ -8,8 +8,8 @@ import android.net.NetworkCapabilities;
 import android.util.Log;
 
 /**
- * Na een herstart of een app-update: de geofences opnieuw zetten (die zijn weg), eerst met de taken die de telefoon
- * al had en dan na een sync. (De oude app bouwde hier ook de widgets opnieuw op; dat komt terug met de widget. De
+ * Na een herstart of een app-update: de widgets opnieuw opbouwen (hun tikacties en het verversalarm zijn weg) en de
+ * geofences opnieuw zetten (die zijn ook weg), eerst met de taken die de telefoon al had en dan na een sync. (De
  * periodieke job plant :core zelf, en die blijft staan na een herstart.)
  */
 public class BootReceiver extends BroadcastReceiver {
@@ -33,20 +33,26 @@ public class BootReceiver extends BroadcastReceiver {
 
     /** Wat er na een herstart of update gebeurt. Blokkeert (database, en met refresh het netwerk). */
     static void restart(Context app, boolean refresh) {
-        // Staat de functie plekmeldingen uit, dan start er niets.
-        if (!Features.on(app, Features.PLACES)) return;
-        try {
-            // Een stand onderweg van voor de herstart geldt niet meer; het nieuwe abonnement levert de huidige stand.
-            Prefs.clearRoad(app);
-            Geo.applyFromCache(app, true);
-            Road.subscribe(app);
-        } catch (RuntimeException e) {
-            // Plekken mogen het verversen hieronder nooit tegenhouden.
-            Log.w("Tick", "Plekken opnieuw zetten mislukt", e);
+        // Widgets: verse tikacties en lijstkoppeling, en het verversalarm (dat is na een herstart weg). Met de functie
+        // widget uit tekent repair alleen de regel "staat uit".
+        TaskWidgetProvider.repair(app);
+        LegacyWidget.watch(app);
+        // Staat de functie plekmeldingen uit, dan start daarvan niets.
+        boolean places = Features.on(app, Features.PLACES);
+        if (places) {
+            try {
+                // Een stand onderweg van voor de herstart geldt niet meer; het nieuwe abonnement levert de huidige stand.
+                Prefs.clearRoad(app);
+                Geo.applyFromCache(app, true);
+                Road.subscribe(app);
+            } catch (RuntimeException e) {
+                // Plekken mogen het verversen hieronder nooit tegenhouden.
+                Log.w("Tick", "Plekken opnieuw zetten mislukt", e);
+            }
         }
         // Zonder netwerk nu: de periodieke job ververst zodra er wel netwerk is. Na de sync zet LocationSync de
-        // geofences voor wat er veranderd is.
-        if (refresh) LegacyTasks.of(app).sync();
+        // geofences voor wat er veranderd is en tekent LegacyWidget de widgets opnieuw.
+        if (refresh && (places || LegacyWidget.on(app))) LegacyTasks.of(app).sync();
     }
 
     private static boolean online(Context c) {
