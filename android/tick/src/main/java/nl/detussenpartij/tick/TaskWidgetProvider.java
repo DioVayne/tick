@@ -312,6 +312,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
                 : Launch.list(c, view);
         rv.setOnClickPendingIntent(R.id.btn_add, PendingIntent.getActivity(c, 1000 + widgetId, add,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        rv.setContentDescription(R.id.btn_add, c.getString(R.string.ui_new_task)); // taal van de app, zie WidgetRows.bindWords
         rv.setOnClickPendingIntent(R.id.btn_refresh, manualRefreshIntent(c));
         // De tijd van de laatste verversing staat niet meer in beeld (alleen als hij oud is, zie WidgetStatus), maar
         // een schermlezer hoort hem bij de knop.

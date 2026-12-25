@@ -529,9 +529,9 @@ class SyncEngineTest {
         rig.repo.refresh()
         assertEquals("nothing waits: no job", 0, asked)
         rig.repo.addTask("Milk")
-        assertEquals(0, asked) // held back: the round was skipped
+        assertEquals("held back: the round was skipped, but the change does not wait for nothing", 1, asked)
         rig.repo.refresh()
-        assertEquals(1, asked)
+        assertEquals(2, asked)
     }
 
     // Not in store.js (there a failing IndexedDB only costs the offline copy): on the phone the database is all there

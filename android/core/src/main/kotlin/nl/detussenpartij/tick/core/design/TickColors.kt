@@ -120,6 +120,9 @@ object TickPalettes {
 
     /** The palette with this id, or [Standard] for a name this version does not know. */
     fun byId(id: String?): TickPalette = all.firstOrNull { it.id == id } ?: Standard
+
+    /** The palette these colours come from (what a page of the Tick inside the app has to take over). */
+    fun of(colors: TickColors): TickPalette = all.firstOrNull { it.light === colors || it.dark === colors } ?: Standard
 }
 
 /** Light, dark, or whatever the phone says (`data-theme` in the PWA). */

@@ -11,6 +11,8 @@ import android.net.http.SslError
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
@@ -24,6 +26,8 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import nl.detussenpartij.tick.core.account.Login
+import nl.detussenpartij.tick.core.design.TickPalette
+import nl.detussenpartij.tick.core.design.TickPalettes
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -228,9 +232,17 @@ object WebHost {
      * - no plain-http parts in an https page;
      * - Safe Browsing stays on;
      * - no new windows, no location for the page, no cookies for other sites.
+     *
+     * It also says that the page is as high as its room. Without layout parameters of its own the view gets "as high
+     * as its content" from Compose, and then a page host answers 0 for the height of the window (`vh` in CSS): the
+     * panel of the map (`max-height: 55vh`), with the button that chooses the place, was not there at all.
+     *
+     * And a finger that comes down on the page belongs to the page, whichever way it goes: a drag sideways moved the
+     * map a little and then pulled the app's drawer open over it.
      */
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     fun configure(view: WebView) {
+        view.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         with(view.settings) {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -244,22 +256,46 @@ object WebHost {
             mediaPlaybackRequiresUserGesture = true
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
+        view.setOnTouchListener { page, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) page.parent?.requestDisallowInterceptTouchEvent(true)
+            false
+        }
     }
 
     /** The extra header the one-time link is opened with ([WebAddress.APP_HEADER]). */
     val linkHeaders: Map<String, String> = mapOf(WebAddress.APP_HEADER to WebAddress.APP_HEADER_VALUE)
 
     /**
-     * Sets the theme of the page that is shown to the app's (`data-theme`, as `public/theme.js` does), for when the
-     * app's theme changed after the page was opened. Fixed text: nothing from outside goes into the script.
+     * Sets the theme of the page that is shown to the app's (`data-theme` and `data-palette`, as `public/theme.js`
+     * does): the colour theme is not in the address, and both can change after the page was opened. The colour theme
+     * goes into the page host's own storage too, so the next page starts with it. Fixed text: nothing from outside
+     * goes into the script ([palette] is one of the app's own).
      */
-    fun applyTheme(view: WebView, dark: Boolean) {
+    fun applyTheme(view: WebView, dark: Boolean, palette: TickPalette) = view.evaluateJavascript(themeScript(dark, palette), null)
+
+    internal fun themeScript(dark: Boolean, palette: TickPalette): String {
         val theme = if (dark) "dark" else "light"
-        view.evaluateJavascript(
-            "(function(){try{sessionStorage.setItem('tick.nativeTheme','$theme')}catch(e){}document.documentElement.dataset.theme='$theme'})()",
-            null,
-        )
+        val (store, show) = if (palette.id == TickPalettes.Standard.id) {
+            "localStorage.removeItem('tick.palette')" to "delete r.palette"
+        } else {
+            "localStorage.setItem('tick.palette','${palette.id}')" to "r.palette='${palette.id}'"
+        }
+        return "(function(){try{sessionStorage.setItem('tick.nativeTheme','$theme');$store}catch(e){}" +
+            "var r=document.documentElement.dataset;r.theme='$theme';$show})()"
     }
+
+    /**
+     * The back button while a question of the page is open ("Restore backup?"): that question closes as with Escape,
+     * not the whole page, as the phone's browser does it for the web app. [then] hears whether there was one; it is
+     * called on the main thread, and never when the page does not answer any more. Fixed text: nothing from outside
+     * goes into the script, and the only thing that comes back is yes or no.
+     */
+    fun closeDialog(view: WebView, then: (Boolean) -> Unit) = view.evaluateJavascript(CLOSE_DIALOG) { then(it == "true") }
+
+    // `cancel` first, as for Escape: a dialog that has something to do on closing hears it, and may refuse.
+    internal const val CLOSE_DIALOG =
+        "(function(){var d=Array.prototype.slice.call(document.querySelectorAll('dialog[open]')).pop();if(!d)return false;" +
+            "if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close();return true})()"
 
     /**
      * Opens [url] in the phone's browser. Only a plain web address ([WebTarget.EXTERNAL]); the intent names no app and

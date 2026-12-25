@@ -5,6 +5,7 @@ import android.app.job.JobScheduler
 import android.content.Context
 import android.content.pm.PackageManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,6 +42,11 @@ class SyncJobsTest {
         SyncJobs.schedulePeriodic(context)
         SyncJobs.cancel(context)
         assertEquals(emptyList<JobInfo>(), scheduler.allPendingJobs)
+    }
+
+    @Test fun `job 102 comes back until the change is sent, also when the engine held the round back`() {
+        for (result in listOf(SyncResult.Offline, SyncResult.Failed("err.x"), SyncResult.Skipped)) assertTrue("$result", SyncJobService.again(result))
+        for (result in listOf(SyncResult.Ok, SyncResult.Unauthorized, SyncResult.NoAccount)) assertFalse("$result", SyncJobService.again(result))
     }
 
     @Test fun `the manifest declares the service and what the jobs need`() {

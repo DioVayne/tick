@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.core.data
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -281,13 +282,20 @@ class TickRepository(
      * itself stays valid on the server until it is removed there (Settings → Devices in the web app): an API key
      * cannot revoke itself.
      */
-    suspend fun logout() = withContext(io) {
+    suspend fun logout() = finish {
         load()
         val account = accounts.load()
         // While the key still works: take this phone's push address off the server (no answer: FCM tells the server later).
         if (account != null) dropPush(account, Api.CONNECT_TIMEOUT_MS / 2)
         forget(account)
     }
+
+    /**
+     * Does [work] to the end and waits for it, also when the caller goes away half-way. A screen that asks for a round
+     * and closes (the page that removed the account does just that) took the round with it: the server had already
+     * said that the key is gone, and nobody listened, so the tasks of a removed account stayed on the phone.
+     */
+    private suspend fun <T> finish(work: suspend () -> T): T = scope.async(io) { work() }.await()
 
     /** Forgets [account]; when another login took its place meanwhile, nothing happens. */
     private suspend fun forget(account: Account?) {
@@ -339,9 +347,9 @@ class TickRepository(
     // ---------- sync ----------
 
     /** The user asked for fresh data: sends what waits and fetches everything. Returns when that round has ended. */
-    suspend fun refresh(): SyncResult {
+    suspend fun refresh(): SyncResult = finish {
         load()
-        return engine.sync(Parts.ALL, byUser = true)
+        engine.sync(Parts.ALL, byUser = true)
     }
 
     /** Tries a change that was set aside ([SyncState.aside]) again. */
