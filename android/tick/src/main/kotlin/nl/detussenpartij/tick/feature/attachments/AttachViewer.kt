@@ -53,6 +53,12 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
+ * How dark the screen under the photo goes. The web app has 0.92; on a phone the task's own buttons then read through
+ * the bar with Download and Delete, so here it is nearly black.
+ */
+private const val SCRIM = 0.96f
+
+/**
  * A photo large, over the whole screen (`openViewer` in public/attachments.js): previous and next when the task has
  * more photos (going round), its name and size, and Download, Delete and Close under it. Going back closes this view
  * and leaves the task open; a swipe to the side goes to the next or the previous photo.
@@ -79,7 +85,7 @@ internal fun AttachViewer(
     val ink = Color.White
     Column(
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.92f))
+            .background(Color.Black.copy(alpha = SCRIM))
             // What lies under the view is not to be tapped or read while it is open.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -97,6 +103,8 @@ internal fun AttachViewer(
             contentAlignment = Alignment.Center,
         ) {
             val side = with(LocalDensity.current) { max(maxWidth.roundToPx(), maxHeight.roundToPx()) }.coerceIn(256, 2048)
+            // A text in the middle stays clear of the buttons at the sides.
+            val beside = if (many) 68.dp else 24.dp
             when (val picture = picture(hub, a, side, fit = true)) {
                 is Picture.Ready -> Image(
                     picture.bitmap.asImageBitmap(),
@@ -109,9 +117,15 @@ internal fun AttachViewer(
                     style = TickTheme.type.body,
                     color = ink,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.padding(horizontal = beside, vertical = 24.dp),
                 )
-                Picture.Loading -> Text(stringResource(R.string.nat_att_loading, a.name), style = TickTheme.type.meta, color = ink.copy(alpha = 0.7f), modifier = Modifier.padding(24.dp))
+                Picture.Loading -> Text(
+                    stringResource(R.string.nat_att_loading, a.name),
+                    style = TickTheme.type.meta,
+                    color = ink.copy(alpha = 0.7f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = beside, vertical = 24.dp),
+                )
             }
             if (many) {
                 RoundButton(AttachIcons.Previous, stringResource(R.string.att_prev), Modifier.align(Alignment.CenterStart)) { step(-1) }

@@ -33,6 +33,7 @@ import java.io.File
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
+import kotlin.concurrent.thread
 
 /**
  * A Tick server that keeps files, in front of the [SampleServer] (which answers the rest): `attachments` in
@@ -62,7 +63,13 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
 
     private var ids = 0
 
+    private companion object {
+        /** The route a file is uploaded to; its group is the task. */
+        val UPLOAD = Regex("^/api/tasks/([^/]+)/attachments$")
+    }
+
     /** Puts a file on a task as if it was uploaded before; returns its id. */
+    @Synchronized
     fun put(taskId: String, name: String, mime: String, bytes: ByteArray, width: Int? = null, height: Int? = null): String {
         val id = "att-${++ids}"
         files[id] = Stored(
@@ -82,19 +89,34 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
         return id
     }
 
+    @Synchronized
     fun of(taskId: String): List<JsonObject> = files.values.filter { it.taskId == taskId }.map { it.meta }
 
     private fun refusal(status: Int, key: String, text: String, max: Int? = null) =
         HttpResponse(status, buildJsonObject { put("error", text); put("key", key); put("vars", buildJsonObject { if (max != null) put("max", max) }) }.toString())
 
-    @Synchronized
     override fun send(request: HttpRequest): HttpResponse {
         if (inner.offline) throw IOException("no network")
+        // A file on its way: part of it is sent, then the test may look (or hold it there). That is before the lock of
+        // the answer: a server goes on answering others while one upload takes its time.
+        val file = request.file
+        if (request.method == "POST" && file != null && UPLOAD.matches(URI(request.url).rawPath)) {
+            // What was sent is reported from a thread of its own, as a network stack does. In these tests whoever
+            // listens is woken on the thread that reports; from the thread that sends, the screen would only hear of
+            // it after the answer, and a test that holds the answer would see an empty bar.
+            thread(name = "attach-server-progress") { request.onSent?.invoke(file.length() * 2 / 5, file.length()) }.join()
+            onUpload(request)
+        }
+        return answer(request)
+    }
+
+    @Synchronized
+    private fun answer(request: HttpRequest): HttpResponse {
         val uri = URI(request.url)
         val path = uri.rawPath
         val query = uri.rawQuery.orEmpty()
         val params = query.split('&').filter { '=' in it }.associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
-        val upload = Regex("^/api/tasks/([^/]+)/attachments$").find(path)
+        val upload = UPLOAD.find(path)
         val one = path.removePrefix("/api/attachments/").takeIf { path.startsWith("/api/attachments/") }
         if (upload != null || one != null) asked += "${request.method} $path${if (query.isEmpty()) "" else "?$query"}"
         return when {
@@ -108,8 +130,6 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
             }
             request.method == "POST" && upload != null -> {
                 val file = checkNotNull(request.file) { "an attachment goes as a file, not as text" }
-                request.onSent?.invoke(file.length() * 2 / 5, file.length())
-                onUpload(request)
                 refuse?.let { return it }
                 val taskId = upload.groupValues[1]
                 if (file.length() > maxUploadMb * 1024L * 1024L) return refusal(413, "err.file_too_big", "This file is too big (at most $maxUploadMb MB).", maxUploadMb)
