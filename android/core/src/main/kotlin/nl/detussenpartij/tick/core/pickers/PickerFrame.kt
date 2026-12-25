@@ -91,7 +91,6 @@ fun PickerFrame(
     hideKeyboard: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
     if (hideKeyboard) {
         val keyboard = LocalSoftwareKeyboardController.current
         LaunchedEffect(Unit) { keyboard?.hide() }
@@ -122,6 +121,8 @@ fun PickerFrame(
     val shape = TickTheme.shapes.sheet
     val motion = LocalMotion.current
     val shown = remember { MutableTransitionState(!motion).apply { targetState = true } }
+    // The sheet above has its own.
+    BackHandler(onBack = onDismiss)
     Box(modifier.fillMaxSize()) {
         Box(
             Modifier
