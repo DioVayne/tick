@@ -49,7 +49,7 @@ A line you filled in shows your choice in color, with *Clear* behind it. Press E
 ### A date in your text
 You can also type the day and time in the title, the way you would say it: *call dentist tomorrow 15:00*, *meeting at 3pm*, *gym on friday*, *birthday 24 nov*, *oven off in 2 hours*. Tick sees it while you type and fills in **Remind me…** with that moment, marked *from your text*. When you add the task, those words leave the title, so it becomes *call dentist* with a reminder tomorrow at 15:00.
 
-- It understands Dutch and English, whatever language the app is in: *morgen*, *overmorgen*, *vandaag*, *vanavond*, *volgende week*, a weekday, *over 3 dagen*, *over een kwartier*, a date such as *24 nov*, *3-2* or *1 mei 2027*, and times such as *15:00*, *om 1500*, *om 3 uur*, *half 4* or *8pm*.
+- It understands Dutch and English, whatever language the app is in: *morgen*, *overmorgen*, *vandaag*, *vanavond*, *volgende week*, a weekday, *over 3 dagen*, *over een kwartier*, a date such as *24 nov*, *3-2* or *1 mei 2027*, and times such as *15:00*, *om 1500*, *om 3 uur*, *half 4* (15:30), *half 1* (12:30) or *8pm*.
 - A day without a time gets your *reminder without a time* setting (09:00 unless you changed it, see [Settings](settings.md#time)); *today* without a time is the next whole hour once that time has passed. A time without a day is today, or tomorrow when that time has already passed. A date without a year that has passed this year is next year.
 - Numbers on their own are left alone: *1500 flyers* stays a title, but *om 1500* or *morgen 1500* is a time.
 - Not what you meant? Tap **Ignore**: the words stay in the title and the task gets no reminder from them. Picking a time yourself under **Remind me…** always wins over the text.
@@ -107,7 +107,7 @@ Open tasks are found straight away, on your device. Completed tasks come from th
 The notes of a task are markdown: headings, **bold**, *italics*, lists, links, quotes, code and checklists. A checklist line (`- [ ] milk`) becomes a box you can tick in the read view. Tables, images and HTML are shown as plain text.
 
 ## Attachments (optional)
-When attachments are set up ([SETUP.md, step 11](../SETUP.md#11-optional-attachments)), a task gets **📎 Add photo or file**. You can also paste or drop files on the task. Photos are scaled down and lose their EXIF data (such as where they were taken) before they are uploaded. Tap a photo for a large view with previous/next, Download and Delete.
+When attachments are set up ([SETUP.md, step 11](../SETUP.md#11-optional-attachments)), a task gets **📎 Add photo or file**. You can also paste or drop files on the task. Photos are scaled down and lose their EXIF data (such as where they were taken) before they are uploaded. That includes HEIC photos in Safari; other browsers can't read HEIC and upload the file as it is, location included. Tap a photo for a large view with previous/next, Download and Delete.
 
 - At most 20 files per task, each up to 10 MB unless your Tick sets another limit.
 - Your Tick may also limit the total per account (for example 100 MB). Settings › Data › **Storage** shows how much you use. What you upload to a task someone shared with you counts for you.
@@ -119,7 +119,7 @@ When attachments are set up ([SETUP.md, step 11](../SETUP.md#11-optional-attachm
 Deleting a task moves it to **Trash**, together with its subtasks. Tasks stay there for 30 days; restore them, delete them for good, or empty the trash. Emptying deletes only the tasks you own, and only the ones you saw: a task that reaches the trash from another device while you confirm stays.
 
 ## Offline
-Tick works without a connection once you have opened it online and logged in. Changes are saved on the device and sent, in order, when you are back online. While something is waiting, the list says *Saving…*. Sharing, the trash, attachments and the map need a connection.
+Tick works without a connection once you have opened it online and logged in. Changes are saved on the device and sent, in order, when you are back online. While something is waiting, the list says *Saving…*. Is the storage of the device full, then Tick says so and keeps your latest changes only as long as it stays open: leave it open until you are online again. Sharing, the trash, attachments and the map need a connection.
 
 ### Editing on several devices
 Tick does not merge edits. Each change you make is sent as "set this field to this value", per field, and the **newest change wins**: the one you made last, not the one that reaches your Tick last.
@@ -140,7 +140,7 @@ Some things are protected:
 - **"I'll take it"** in a shared list: if someone else took the task first, yours is refused with a message.
 
 ### "Could not be saved"
-If your Tick keeps answering with an error to one change (5 tries, for more than 10 minutes) while it handles the rest normally, Tick sets that change aside so the changes after it can still go through, and tells you: *A change to "…" could not be saved*. The list then shows what your Tick actually has, so check that task and make the change again. Changes that depend on it (for example a subtask under a new task that could not be saved) are dropped with it, without a message each. Being offline never counts, and neither does a Tick that is down altogether (every request fails): then all changes wait as long as needed.
+If your Tick keeps answering with an error to one change (5 tries, for more than 10 minutes) while it handles the rest normally, Tick sets that change aside so the changes after it can still go through, and tells you: *A change to "…" could not be saved*. The list then shows what your Tick actually has, so check that task and make the change again. Changes that depend on it (for example a subtask under a new task that could not be saved) are dropped with it, without a message each. Being offline or a Tick that is too busy for a moment never counts, and neither does a Tick that is down altogether (every request fails): then all changes wait as long as needed.
 
 ## Bookmarks
 The address in the browser follows what you see (`#/inbox`, `#/calendar`, `#/task/…`), so you can bookmark a list, the calendar or a single task.
