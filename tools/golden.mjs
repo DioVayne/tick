@@ -7,6 +7,7 @@
 //
 //   node tools/golden.mjs           write the fixtures
 //   node tools/golden.mjs --check   exit 1 when a committed fixture differs from what the JavaScript gives now
+//   node tools/golden.mjs --collation   write the table of the Kotlin text order again (see "Intl.Collator" below)
 //
 // Adding a module: write a function like today() below that returns { cases… }, add it to MODULES, run the script,
 // and read the file in a Kotlin test with Golden.load("<module>") (android/logic/src/test/.../Golden.kt).
@@ -17,6 +18,7 @@
 
 import { KeyedError, STRINGS, getLocale, setLocale } from '../public/i18n.js';
 import { DAY_RESET, LAPSE_GAP_MS, lapseAt, openAfter, validReset } from '../public/lapse.js';
+import { applyListOp, findList, listColor, mergeLists, normName, pillTarget, sameName } from '../public/lists.js';
 import { countTasks, parseMarkdown, plainText, safeHref, toggleTask } from '../public/markdown.js';
 import { findDate } from '../public/quickdate.js';
 import {
@@ -843,6 +845,485 @@ function quickdate() {
   return { contexts, find };
 }
 
+// ── Intl.Collator → nl.detussenpartij.tick.logic.Collation ─────────────────────────────────────────────────────────
+// lists.js and calendar.js compare names and titles with Intl.Collator and localeCompare: the order of ICU, which for
+// nl and en is the common order of CLDR with nothing added. Nothing the Kotlin port may use gives that order
+// (java.text.Collator on a JVM skips spaces and hyphens, for one), so the port carries a table: for every character of
+// COLLATION_RANGES its weights on three levels (the letter; accents; capitals and other variants). The table is not
+// copied from the data of ICU. It is measured: collationModel() asks Intl.Collator how characters compare and works
+// the weights out from the answers. The fixtures of collation() below then check the Kotlin side against Intl.Collator.
+//
+//   node tools/golden.mjs --collation   write CollationTable.kt again (after a change to COLLATION_RANGES, or to follow
+//                                       a newer ICU: the header of the file says which one it was measured on)
+
+/** Where the table is written, from the repo root. */
+export const COLLATION_TABLE = 'android/logic/src/main/kotlin/nl/detussenpartij/tick/logic/CollationTable.kt';
+
+/** The blocks of characters the table knows, as [first, last]. */
+export const COLLATION_RANGES = [
+  [0x0000, 0x036f], // Latin, with the letters of every European alphabet, spacing accents and the combining accents
+  [0x0370, 0x03ff], [0x1f00, 0x1fff], // Greek
+  [0x0400, 0x052f], // Cyrillic
+  [0x1e00, 0x1eff], // more Latin letters with accents
+  [0x2000, 0x206f], [0x20a0, 0x20c0], [0x20d0, 0x20ff], [0x2100, 0x23ff], [0x2460, 0x27bf], [0x2900, 0x297f], [0x2b00, 0x2bff], // punctuation, money, arrows, signs
+  [0x3000, 0x303f], [0x3297, 0x3299], [0xfb00, 0xfb06], [0xfe00, 0xfe0f], [0xfeff, 0xfeff], [0xff01, 0xff5e], [0xfff9, 0xfffd], // signs and letters of full width, ligatures
+  [0x1f000, 0x1faff], [0xe0020, 0xe007f], // emoji
+];
+
+/** How many places of the tertiary scale lie between two variants of a letter; a character that lies between two takes one. */
+const T_STEP = 64;
+
+/**
+ * The weights of every character of COLLATION_RANGES, measured on Intl.Collator.
+ * @returns {{ entries: Map<string, number[][]>, skipped: string[] }} per character (or two that count as one letter) its
+ *   elements [primary, secondary, tertiary]; `skipped` are characters the measuring could not place
+ */
+export function collationModel() {
+  const base = new Intl.Collator('nl', { sensitivity: 'base' });
+  const accent = new Intl.Collator('nl', { sensitivity: 'accent' });
+  const variant = new Intl.Collator('nl', { sensitivity: 'variant' });
+  const isMark = (c) => /\p{M}/u.test(c);
+  const HIGHEST = '\uffff'; // sorts after every character there is
+
+  // 1. The units: characters that stay whole when a text is taken apart (NFD), and the few that come apart but are a
+  //    letter of their own all the same (й is и with a breve, and not an и).
+  const units = [];
+  for (const [first, last] of COLLATION_RANGES) {
+    for (let cp = first; cp <= last; cp++) {
+      const c = String.fromCodePoint(cp);
+      if (!/\P{Cn}/u.test(c) || (cp >= 0xd800 && cp <= 0xdfff)) continue;
+      const apart = c.normalize('NFD');
+      if (apart === c) units.push(c);
+      else if (base.compare(c, [...apart].filter((x) => !isMark(x)).join('')) !== 0 && !units.includes(apart)) units.push(apart);
+      // Two characters that together are one letter with something extra: "l·" is ŀ, and not an l and a dot. A scan
+      // of every pair of characters of these ranges (ICU 77) found no others than the ones these two rules find.
+      const wide = [...c.normalize('NFKD')];
+      if (wide.length === 2 && wide.join('') !== apart && base.compare(wide.join(''), wide[0]) === 0 && base.compare(wide[1], '') !== 0 && !units.includes(wide.join(''))) units.push(wide.join(''));
+    }
+  }
+
+  // 2. What a unit is: nothing at all, an accent (it counts from the second level on), or something with a place in the alphabet.
+  /** @type {Map<string, any>} */
+  const model = new Map();
+  const skipped = [];
+  const marks = [], prim = [];
+  for (const u of units) {
+    if (base.compare(u, '') !== 0) prim.push(u);
+    else if (variant.compare(u, '') === 0) model.set(u, { ces: [] });
+    else if (accent.compare(u, '') === 0) skipped.push(u);
+    else marks.push(u);
+  }
+
+  // 3. Accents: their order on the second level, and within the same weight on the third.
+  marks.sort((x, y) => accent.compare('a' + x, 'a' + y) || variant.compare('a' + x, 'a' + y));
+  const markReps = []; // one accent per secondary weight, lightest first
+  let t = 0;
+  marks.forEach((m, i) => {
+    const prev = marks[i - 1];
+    if (i === 0 || accent.compare('a' + prev, 'a' + m) !== 0) { markReps.push(m); t = 0; } else if (variant.compare('a' + prev, 'a' + m) !== 0) t++;
+    model.set(m, { ces: [[0, markReps.length, t * T_STEP]] });
+  });
+
+  // 4. Places in the alphabet. Sorted on the first level, a unit is the same letter as the one before it, a new letter,
+  //    or several letters at once (æ is a and e): that one sorts before "the letter before it, then the highest character".
+  prim.sort((x, y) => base.compare(x, y) || variant.compare(x, y) || (x < y ? -1 : 1));
+  const atoms = []; // per primary weight the plainest unit that has it
+  const several = [];
+  for (const u of prim) {
+    const last = atoms[atoms.length - 1];
+    if (last !== undefined && base.compare(u, last) === 0) model.set(u, { atoms: [atoms.length - 1] });
+    else if (last !== undefined && base.compare(u, last + HIGHEST) < 0) several.push(u);
+    else { atoms.push(u); model.set(u, { atoms: [atoms.length - 1] }); }
+  }
+  for (const u of several) {
+    let prefix = '';
+    const ids = [];
+    for (let depth = 0; depth < 20; depth++) {
+      let lo = 0, hi = atoms.length - 1, best = -1;
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (base.compare(prefix + atoms[mid], u) <= 0) { best = mid; lo = mid + 1; } else hi = mid - 1; }
+      if (best < 0) break;
+      prefix += atoms[best];
+      ids.push(best);
+      if (base.compare(prefix, u) === 0) { model.set(u, { atoms: ids }); break; }
+      if (base.compare(u, prefix + HIGHEST) >= 0) break;
+    }
+    if (!model.has(u)) skipped.push(u);
+  }
+  const known = prim.filter((u) => model.has(u));
+  const plain = (m) => m.atoms.map((a) => atoms[a]);
+
+  // 5. A difference on the second level that is not a loose accent: ø is an o and something. Where that something
+  //    stands (after which letter), and which accent it equals; when none does, it is a weight of its own (ß, æ, ‘).
+  const own = []; // units with a weight of their own
+  for (const u of known) {
+    const m = model.get(u);
+    const letters = plain(m);
+    if (accent.compare(u, letters.join('')) === 0) continue;
+    for (let slot = 1; slot <= letters.length && !m.tail; slot++) {
+      const head = letters.slice(0, slot).join(''), rest = letters.slice(slot).join('');
+      if (accent.compare(u, head + markReps[0] + rest) < 0) continue; // nothing after this letter
+      let lo = 0, hi = markReps.length - 1, below = 0, same = -1;
+      while (lo <= hi && same < 0) {
+        const mid = (lo + hi) >> 1;
+        const c = accent.compare(head + markReps[mid] + rest, u);
+        if (c === 0) same = mid; else if (c < 0) { below = mid + 1; lo = mid + 1; } else hi = mid - 1;
+      }
+      if (same >= 0) m.tail = { slot, s: same + 1 };
+      else if (below === markReps.length) { m.tail = { slot, s: 0 }; own.push(u); }
+    }
+    if (!m.tail) { model.delete(u); skipped.push(u); }
+  }
+  // Two weights of their own are the same, or in an order, when two texts can be made in which they meet in the same place.
+  const meet = (u, v) => {
+    const a = model.get(u), b = model.get(v);
+    const la = plain(a), lb = plain(b);
+    const beforeA = la.slice(0, a.tail.slot), beforeB = lb.slice(0, b.tail.slot), afterA = la.slice(a.tail.slot), afterB = lb.slice(b.tail.slot);
+    const nb = Math.min(beforeA.length, beforeB.length), na = Math.min(afterA.length, afterB.length);
+    if (beforeA.slice(beforeA.length - nb).join() !== beforeB.slice(beforeB.length - nb).join() || afterA.slice(0, na).join() !== afterB.slice(0, na).join()) return null;
+    return accent.compare(beforeB.slice(0, beforeB.length - nb).join('') + u + afterB.slice(na).join(''), beforeA.slice(0, beforeA.length - nb).join('') + v + afterA.slice(na).join(''));
+  };
+  const ownGroups = [];
+  for (const u of own) {
+    const group = ownGroups.find((g) => meet(u, g[0]) === 0);
+    if (group) { group.push(u); continue; }
+    const at = ownGroups.findIndex((g) => (meet(u, g[0]) ?? 1) < 0);
+    ownGroups.splice(at < 0 ? ownGroups.length : at, 0, [u]);
+  }
+  ownGroups.forEach((g, i) => { for (const u of g) model.get(u).tail.s = markReps.length + 1 + i; });
+  for (const u of own) for (const v of own) { const c = meet(u, v); if (c !== null && Math.sign(c) !== Math.sign(model.get(u).tail.s - model.get(v).tail.s)) throw new Error(`collation: the weights of ${u} and ${v} do not fit`); }
+
+  // 6. The third level. Units with the same letters and the same second level differ only here (a, A, ª, ａ): their
+  //    order among each other is their weight.
+  const classes = new Map();
+  for (const u of known) {
+    const m = model.get(u);
+    if (!m) continue;
+    const key = m.atoms.join('.') + '|' + (m.tail ? m.tail.slot + ':' + m.tail.s : '');
+    if (!classes.has(key)) classes.set(key, []);
+    classes.get(key).push(u);
+  }
+  for (const list of classes.values()) {
+    for (const u of list) if (accent.compare(u, list[0]) !== 0) throw new Error(`collation: ${u} and ${list[0]} should be the same up to the second level`);
+    list.sort((x, y) => variant.compare(x, y));
+    let rank = 0;
+    list.forEach((u, i) => { if (i && variant.compare(list[i - 1], u) !== 0) rank++; model.get(u).rank = rank; });
+  }
+  const variantsOf = (a) => classes.get(a + '|') ?? [atoms[a]];
+  for (const u of known) {
+    const m = model.get(u);
+    if (!m) continue;
+    m.ts = m.atoms.map(() => 0);
+    const ownTail = m.tail && m.tail.s > markReps.length;
+    if (m.atoms.length === 1 && !m.tail) { m.ts[0] = m.rank * T_STEP; continue; }
+    // A weight of its own cannot be written with other characters: only its own variants can stand in its place.
+    if (ownTail) { m.ts[0] = m.rank * T_STEP; continue; }
+    // Several letters (ĳ, ½, ‼) or a letter with an accent built in (ø): per letter, the variant it is written with,
+    // found by comparing with the text written out. When no variant fits, the letter lies between two.
+    const spell = (xs) => xs.map((x, i) => x + (m.tail && m.tail.slot === i + 1 ? markReps[m.tail.s - 1] : '')).join('');
+    const picks = plain(m);
+    for (let i = 0; i < picks.length; i++) {
+      const options = variantsOf(m.atoms[i]);
+      for (const c of options) {
+        const trial = picks.slice();
+        trial[i] = c;
+        if (variant.compare(spell(trial), u) > 0) break;
+        picks[i] = c;
+      }
+      m.ts[i] = model.get(picks[i]).rank * T_STEP;
+      const highest = picks.map((x, j) => (j > i ? variantsOf(m.atoms[j]).at(-1) : x));
+      if (variant.compare(spell(highest), u) < 0) { m.ts[i] += T_STEP / 2 + Math.min(m.rank, T_STEP / 2 - 1); break; }
+    }
+  }
+
+  // 7. The elements per unit.
+  const entries = new Map();
+  for (const u of units) {
+    const m = model.get(u);
+    if (!m) continue;
+    if (m.ces) { entries.set(u, m.ces); continue; }
+    const ces = [];
+    m.atoms.forEach((a, i) => {
+      ces.push([a + 1, 0, m.ts[i]]);
+      if (m.tail && m.tail.slot === i + 1) ces.push([0, m.tail.s, 0]);
+    });
+    entries.set(u, ces);
+  }
+  return { entries, skipped };
+}
+
+/** Compare two texts with the table, the way Collation.kt does: `level` 1 letters, 2 accents too, 3 variants too. */
+export function collationCompare(entries, x, y, level) {
+  const elements = (text) => {
+    const cps = [...text.normalize('NFD')];
+    const out = [];
+    for (let i = 0; i < cps.length; i++) {
+      const two = i + 1 < cps.length ? entries.get(cps[i] + cps[i + 1]) : undefined;
+      if (two) { out.push(...two); i++; continue; }
+      const one = entries.get(cps[i]);
+      if (!one) throw new Error(`collation: U+${cps[i].codePointAt(0).toString(16)} is not in the table`);
+      out.push(...one);
+    }
+    return out;
+  };
+  const order = (a, b) => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return Math.sign(a.length - b.length); };
+  const a = elements(x), b = elements(y);
+  return order(a.map((e) => e[0]).filter(Boolean), b.map((e) => e[0]).filter(Boolean))
+    || (level > 1 ? order(a.map((e) => e[1]), b.map((e) => e[1])) : 0)
+    || (level > 2 ? order(a.map((e) => e[2]), b.map((e) => e[2])) : 0);
+}
+
+/**
+ * CollationTable.kt as text. Per character `<code point in hex>=<elements>`, with `+` between the code points of two
+ * that count as one; an element is `<primary>` or `-<secondary>` (an accent), with `~<tertiary>` when that is not 0;
+ * numbers in base 36. `<first>..<last>=<primary>` is a row of characters with one element each, counting up; with
+ * nothing after the `=` they have no element: they do not count at all.
+ * @returns {string}
+ */
+export function collationTable() {
+  const { entries, skipped } = collationModel();
+  // Before it is written the table is tried on texts made by chance: it must give what Intl.Collator gives.
+  const collators = ['base', 'accent', 'variant'].map((sensitivity) => new Intl.Collator('nl', { sensitivity }));
+  const english = ['base', 'accent', 'variant'].map((sensitivity) => new Intl.Collator('en', { sensitivity }));
+  const pool = [...entries.keys()];
+  const dice = chance(77);
+  const text = () => { let out = ''; for (let n = 1 + dice.below(4); n > 0; n--) out += dice.below(3) ? dice.pick([...'abcxyzABZ019 -_.,!(']) : dice.pick(pool); return out; };
+  const capital = (c) => ([...c.toUpperCase().normalize('NFD')].every((k) => entries.has(k)) ? c.toUpperCase() : c);
+  for (let i = 0; i < 200_000; i++) {
+    const x = text();
+    const y = dice.below(2) ? text() : [...x].map((c) => (dice.below(4) ? c : dice.below(2) ? capital(c) : dice.pick(pool))).join('');
+    for (const level of [1, 2, 3]) {
+      const icu = Math.sign(collators[level - 1].compare(x, y));
+      if (icu !== Math.sign(english[level - 1].compare(x, y))) throw new Error(`collation: nl and en differ on ${JSON.stringify([x, y])}`);
+      if (collationCompare(entries, x, y, level) !== icu) throw new Error(`collation: the table gives another answer than Intl.Collator for ${JSON.stringify([x, y])} on level ${level}`);
+    }
+  }
+
+  const n = (v) => v.toString(36);
+  const element = ([p, s, t]) => (p ? n(p) : '-' + n(s)) + (t ? '~' + n(t) : '');
+  const rows = [];
+  const singles = [...entries].filter(([u]) => [...u].length === 1).map(([u, ces]) => [u.codePointAt(0), ces]).sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < singles.length; i++) {
+    const [cp, ces] = singles[i];
+    const plain = (k) => singles[k] && singles[k][1].length === 1 && singles[k][1][0][0] > 0 && singles[k][1][0][2] === 0;
+    const nothing = (k) => singles[k] && singles[k][1].length === 0;
+    let j = i;
+    if (plain(i)) while (plain(j + 1) && singles[j + 1][0] === singles[j][0] + 1 && singles[j + 1][1][0][0] === singles[j][1][0][0] + 1) j++;
+    if (nothing(i)) while (nothing(j + 1) && singles[j + 1][0] === singles[j][0] + 1) j++;
+    if (j > i) { rows.push(`${cp.toString(16)}..${singles[j][0].toString(16)}=${ces.length ? n(ces[0][0]) : ''}`); i = j; continue; }
+    rows.push(`${cp.toString(16)}=${ces.map(element).join(',')}`);
+  }
+  for (const [u, ces] of entries) if ([...u].length > 1) rows.push(`${[...u].map((c) => c.codePointAt(0).toString(16)).join('+')}=${ces.map(element).join(',')}`);
+  const lines = [];
+  let line = '';
+  for (const row of rows) {
+    if (line.length + row.length + 1 > 150) { lines.push(line); line = ''; }
+    line += (line ? ' ' : '') + row;
+  }
+  if (line) lines.push(line);
+  const ranges = COLLATION_RANGES.map(([a, b]) => `U+${a.toString(16).toUpperCase().padStart(4, '0')}-${b.toString(16).toUpperCase().padStart(4, '0')}`).join(', ');
+  return `package nl.detussenpartij.tick.logic
+
+/**
+ * The weights of [Collation]: generated by \`node tools/golden.mjs --collation\`. Do not edit: change the script and run
+ * it again.
+ *
+ * Measured on Intl.Collator for nl (ICU ${process.versions.icu}, Unicode ${process.versions.unicode}): ${entries.size} characters of
+ * ${ranges}.
+ * Not in it, though in those ranges (the measuring could not place them): ${skipped.map((u) => 'U+' + u.codePointAt(0).toString(16).toUpperCase()).join(', ') || 'none'}.
+ *
+ * Per character \`<code point in hex>=<elements>\`, with \`+\` between the code points of two that count as one. An
+ * element is \`<primary>\` or \`-<secondary>\` (an accent), with \`~<tertiary>\` when that is not 0; numbers in base 36.
+ * \`<first>..<last>=<primary>\` is a row of characters with one element each, counting up; with nothing after the
+ * \`=\` they have no element: they do not count at all.
+ */
+internal object CollationTable {
+    val ROWS: List<String> = listOf(
+${lines.map((l) => `        "${l}",`).join('\n')}
+    )
+}
+`;
+}
+
+/** Is every character of `text` one the table of the Kotlin text order knows? (The fixtures stay inside it; see Collation.kt for the rest.) */
+function inCollationTable(text) {
+  const out = new Set([0x1f240, 0x1f243, 0x1f244, 0x1f246, 0x1f247, 0x1f248, 0x3032, 0x3034]); // "Not in it" in CollationTable.kt
+  return [...text.normalize('NFD')].every((c) => { const cp = c.codePointAt(0); return !out.has(cp) && COLLATION_RANGES.some(([a, b]) => cp >= a && cp <= b); });
+}
+
+/** Names of lists and titles as people write them, in Dutch and English, with what makes sorting hard. */
+const COLLATION_NAMES = ['Inbox', 'Werk', 'werk', 'WERK', 'Werken', 'werk ', ' Werk', 'Thuis', 'Thuis (gedeeld)', 'thuis', 'Boodschappen', 'boodschappen 2', 'Boodschappen-oud', 'Café', 'Cafe', 'CAFÉ', 'café',
+  'Cafe\u0301', 'Ideeën', 'Ideeen', 'ideeën', 'Privé', 'Prive', 'privé', 'één', 'een', 'Eén', 'EEN', '2026', '2025 plannen', '10 dingen', '9 dingen', '1e lijst', '100', '#project', '@home', '@Home', '_archief',
+  '-concept', '(oud)', '[test]', 'Vakantie – Italië', 'Vakantie - Italië', 'Vakantie — Italië', 'vakantie italië', 'IJsland', 'ijsland', 'Ĳsland', 'ĳsland', 'Ijsland', 'Zoë', 'Zoe', 'zoë', 'naïef', 'naief',
+  'Über', 'Uber', 'Straße', 'Strasse', 'STRASSE', 'strasse', 'Ærø', 'Aero', 'Smørrebrød', 'Smorrebrod', 'Łódź', 'Lodz', 'Æther', 'Œuvre', 'Oeuvre', 'ångström', 'Angstrom', 'Niño', 'Nino', 'niño', 'façade',
+  'facade', 'crème brûlée', 'creme brulee', 'Sam & Alex', 'Sam en Alex', 'Sam’s lijst', "Sam's lijst", 'Sam‘s lijst', '“Later”', '"Later"', 'Later…', 'Later...', 'To-do', 'Todo', 'To do', 'todo', 'TODO',
+  '🏠 Huis', '🏡 Huis', 'Huis 🏠', 'Huis', '🛒 Boodschappen', '🎉 Feest', '❤️ Liefde', '❤ Liefde', '👍', '👍🏽', '🇳🇱 Nederland', '🇬🇧 Engels', '1️⃣ Eerst', '✅ Klaar', '✔ Klaar', '★ Favorieten', '☆ Favorieten',
+  '👨‍👩‍👧 Gezin', '👨 Gezin', '€ Geld', '$ Geld', '£ Geld', '50%', '50 %', '½ liter', '1/2 liter', '1⁄2 liter', '²', '2', '№ 1', 'No 1', 'no 1', '™', 'TM', 'tm', 'Ελλάδα', 'ελλάδα', 'Ελλαδα', 'Москва',
+  'москва', 'Ёлка', 'Елка', 'Йод', 'Иод', 'Й', 'И\u0306', 'и', '', ' ', '  ', '\t', 'a', 'A', 'á', 'Á', 'à', 'ä', 'â', 'ã', 'å', 'ā', 'ab', 'aB', 'Ab', 'AB', 'a b', 'a-b', 'a_b', 'a.b', 'a,b', 'a\u00a0b',
+  'a\u00adb', 'a\u200bb', 'a\ufeffb', 'ab\u0301', 'a\u0301b', 'a\u0301\u0328', 'ą\u0301', 'col·lega', 'collega', 'col.lega', 'Col·lega', 'COL·LEGA', 'coŀlega', 'paral·lel', 'parallel', 'l·', 'l', 'L·', '·',
+  'ｗｅｒｋ', 'Ｗｅｒｋ', 'ⓦerk', 'ﬁets', 'fiets', 'Fiets', 'ǆ', 'ǅ', 'Ǆ', 'dž', 'Dž', 'DŽ', 'dz', 'ſ', 's', 'S', 'ss', 'sS', 'Ss', 'SS', 'ß', 'ẞ', 'ı', 'i', 'İ', 'I', 'ð', 'đ', 'd', 'þ', 'th', 'Þ', 'ŋ', 'n', 'ñ',
+  'bellen', 'Bellen', 'BELLEN', 'bellen met Sam', 'Bellen met Alex', 'bellen: Sanne', 'bellen; Sanne', 'bellen, Sanne', 'bellen. Sanne', 'bellen! Sanne', 'bellen? Sanne', 'bellen (Sanne)', 'bellen/mailen'];
+
+// ── Intl.Collator, localeCompare → nl.detussenpartij.tick.logic.Collation ─────────────────────────────────────────
+// How two texts compare on the three levels the PWA uses: sensitivity 'base' and 'accent' (lists.js) and 'variant',
+// which is what localeCompare does (calendar.js).
+function collation() {
+  const levels = ['base', 'accent', 'variant'].map((sensitivity) => new Intl.Collator('nl', { sensitivity }));
+  const english = ['base', 'accent', 'variant'].map((sensitivity) => new Intl.Collator('en', { sensitivity }));
+  const signs = (a, b) => levels.map((c, i) => {
+    const sign = Math.sign(c.compare(a, b));
+    if (sign !== Math.sign(english[i].compare(a, b))) throw new Error(`collation: nl and en differ on ${JSON.stringify([a, b])}`);
+    return sign;
+  });
+  /** The characters of a block that has been full for many versions of Unicode: every runtime knows them. */
+  const chars = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => String.fromCodePoint(first + i));
+  const dice = chance(1234);
+
+  const blocks = {
+    'ASCII': chars(0x00, 0x7f),
+    'Latin with accents': chars(0x80, 0x24f),
+    'more Latin with accents': chars(0x1e00, 0x1eff),
+    'an e with every accent': chars(0x300, 0x36f).flatMap((m, i, all) => ['e' + m, 'E' + m, ('o' + m + all[(i * 7 + 3) % all.length]).normalize('NFD')]),
+    'Greek and Cyrillic': [...chars(0x386, 0x38a), ...chars(0x38e, 0x3a1), ...chars(0x3a3, 0x3ce), ...chars(0x400, 0x45f), 'ґ', 'Ґ', 'ә', 'Ә', 'ў', 'Ў'],
+    'punctuation and signs': [...chars(0x2000, 0x2027), ...chars(0x2030, 0x205e), ...chars(0x20a0, 0x20ac), ...chars(0x2150, 0x217f), ...chars(0x2190, 0x21ff), ...chars(0x2460, 0x24ff), ...chars(0x2600, 0x26ff),
+      ...chars(0x2701, 0x27bf), ...chars(0xfb00, 0xfb06), ...chars(0xff01, 0xff5e), '™', '№', '℃', 'Å', 'Ω', 'K', 'ℓ', '℮'],
+    'emoji': [...chars(0x1f300, 0x1f5ff), ...chars(0x1f600, 0x1f64f), ...chars(0x1f680, 0x1f6c5), '🇳🇱', '🇧🇪', '🇬🇧', '🇺🇸', '1️⃣', '2️⃣', '#️⃣', '❤️', '❤', '☀️', '☀', '👍🏻', '👍🏿', '👨‍👩‍👧', '👩‍💻', '🏳️‍🌈'],
+    'names and titles': COLLATION_NAMES,
+  };
+  const pool = Object.values(blocks).flat().filter((c) => [...c].length === 1);
+  for (let k = 1; k <= 6; k++) {
+    blocks[`texts made by chance ${k}`] = Array.from({ length: 220 }, () => {
+      let text = '';
+      for (let n = 1 + dice.below(4); n > 0; n--) text += dice.below(3) ? dice.pick([...'abcdeéEnorstzABZ019 -_.,!(']) : dice.pick(pool);
+      return text;
+    });
+  }
+  for (const [name, list] of Object.entries(blocks)) for (const text of list) if (!inCollationTable(text)) throw new Error(`collation: ${JSON.stringify(text)} in "${name}" is outside the table`);
+
+  // Each block in order: two texts next to each other, and how they compare on every level. Together that is the
+  // whole order of the block, on all three.
+  const pairs = [];
+  const seen = new Set();
+  const pair = (a, b) => { const key = a + '\n' + b; if (a !== b && !seen.has(key)) { seen.add(key); pairs.push({ a, b, expect: signs(a, b) }); } };
+  for (const list of Object.values(blocks)) {
+    const sorted = [...new Set(list)].sort(levels[2].compare);
+    for (let i = 1; i < sorted.length; i++) pair(sorted[i - 1], sorted[i]);
+  }
+  // Each character against the same thing written another way: taken apart, in capitals, in small letters.
+  for (const c of new Set([...pool, ...COLLATION_NAMES])) {
+    for (const other of [c.normalize('NFD'), c.normalize('NFKD'), c.normalize('NFKC'), c.toUpperCase(), c.toLowerCase(), c.normalize('NFKD').toLowerCase(), c + c]) if (inCollationTable(other)) pair(c, other);
+  }
+  for (const a of ['a', 'A', 'á', 'ab', 'a b', 'werk', 'Werk', 'é', 'ß', 'ĳ', 'й', '🏠', '1', '-', ' ', '']) for (const b of COLLATION_NAMES) pair(a, b);
+
+  // Whole lists sorted (a stable sort): the place of every text of `list` in the sorted list.
+  const sorts = [];
+  for (const name of ['names and titles', 'texts made by chance 1', 'texts made by chance 2', 'ASCII']) {
+    const list = blocks[name];
+    const order = (c) => list.map((_, i) => i).sort((i, j) => c.compare(list[i], list[j]));
+    sorts.push({ name, list, expect: { base: order(levels[0]), accent: order(levels[1]), variant: order(levels[2]) } });
+  }
+  return { pairs, sorts };
+}
+
+// ── public/lists.js → nl.detussenpartij.tick.logic.Lists ────────────────────────────────────────────────────────────
+// The names come from COLLATION_NAMES: lists.js compares and sorts them with Intl.Collator (see collation() above).
+function lists() {
+  const dice = chance(31);
+  const NAMES = COLLATION_NAMES;
+  const SPACES = ['', '', ' ', '  ', '\t', '\n', '\u00a0', '\u3000', '\ufeff', ' \u2003 '];
+  const spaced = (name) => dice.pick(SPACES) + name + dice.pick(SPACES);
+  const some = (n, from = NAMES) => Array.from({ length: n }, () => dice.pick(from));
+
+  // normName
+  const norm = [null, undefined, '', ' ', '\t\n', '\u00a0', '\ufeff\u3000', '\u200b', 'Inbox', ' Inbox ', 'inbox', 'INBOX', 'Werk', '  Werk', 'Werk\t', 'We rk', '\u00a0Werk\u00a0', '0', ' é ', '🏠', '\u0085x']
+    .map((name) => ({ name: name ?? null, expect: normName(name) }));
+
+  // sameName: the examples of test/lists.test.ts, every name against a few others, and against itself with spaces and in capitals.
+  const same = [];
+  const seen = new Set();
+  const isSame = (a, b) => { const key = a + '\n' + b; if (!seen.has(key)) { seen.add(key); same.push({ a, b, expect: sameName(a, b) }); } };
+  isSame('werk ', 'Werk'); isSame('Werk', 'Werken'); isSame('Cafe', 'Café');
+  const sorted = [...new Set(NAMES)].sort(new Intl.Collator('nl').compare);
+  for (let i = 0; i < sorted.length; i++) {
+    const name = sorted[i];
+    if (i) { isSame(sorted[i - 1], name); isSame(name, sorted[i - 1]); }
+    for (const other of [spaced(name), name.toUpperCase(), name.toLowerCase(), name.normalize('NFD'), ' ' + name + '\u00a0', name + ' x', dice.pick(NAMES), 'Inbox', '']) if (inCollationTable(other)) isSame(name, other);
+  }
+  for (const a of SPACES) for (const b of SPACES) isSame(a, b);
+
+  // findList and pillTarget
+  const find = [{ names: ['Inbox', 'Werk'], name: ' werk' }];
+  const pill = [];
+  const sidebar = ['Inbox', 'Werk', 'Thuis (gedeeld)'];
+  for (const [name, view] of [['werk', { list: null }], ['Thuis (gedeeld)', { list: null }], ['Van een ander', { list: null }], ['Werk', { list: 'Werk' }], ['Werk', { list: 'Werk', showDone: true }],
+    ['Werk', { list: 'Werk', showTrash: true }], ['Werk', { list: 'Werk', showToday: true }], ['Werk', { list: 'Inbox' }], ['Werk', { list: ' WERK ' }], ['werk', { list: 'Wérk' }], ['Inbox', { list: 'inbox' }], ['', { list: null }]]) {
+    pill.push({ name, names: sidebar, view });
+  }
+  for (let i = 0; i < 260; i++) {
+    const names = ['Inbox', ...some(dice.below(7))];
+    const from = [...names, ...some(3)];
+    const name = dice.pick([dice.pick(from), spaced(dice.pick(from)), dice.pick(from).toUpperCase(), dice.pick(from).toLowerCase()]);
+    find.push({ names, name: inCollationTable(name) ? name : 'Werk' });
+    const view = { list: dice.pick([null, null, dice.pick(from), spaced(dice.pick(from)), dice.pick(from).toLowerCase()]) };
+    for (const flag of ['showDone', 'showTrash', 'showToday']) if (dice.below(7) === 0) view[flag] = dice.below(4) > 0;
+    pill.push({ name: dice.pick(from), names, view });
+  }
+  for (const c of find) c.expect = findList(c.names, c.name) ?? null;
+  for (const c of pill) c.expect = pillTarget(c.name, c.names, c.view);
+
+  // mergeLists
+  const t = (id, list, extra = {}) => ({ id, list, done: false, parent_id: null, ...extra });
+  const shared = { id: 'L1', mine: true, owner: { id: 'u1', name: 'Sam' }, members: [], notify_done: false };
+  const merge = [
+    { name: 'Inbox first, counts from the tasks, lists with only finished tasks from the server, new lists too',
+      server: [{ name: 'Archief', open: 0 }, { name: 'Werk', open: 9 }], tasks: [t('1', 'Werk'), t('2', 'Werk', { parent_id: '1' }), t('3', 'Inbox')], extra: ['Nieuw'] },
+    { name: 'Werk and werk from old data are two lists', server: [], tasks: [t('1', 'Werk'), t('2', 'werk')], extra: [] },
+    { name: 'shared from the server is kept, like the id', server: [{ name: 'Boodschappen', open: 0, id: 'L1', shared }, { name: 'Werk', open: 0, id: 'L2', shared: null }], tasks: [], extra: [] },
+    { name: 'nothing at all', server: [], tasks: [], extra: [] },
+    { name: 'the Inbox of the server keeps its id', server: [{ name: 'Inbox', open: 4, id: 'L0' }], tasks: [t('1', 'Inbox', { done: true }), t('2', 'Inbox')], extra: ['Inbox'] },
+    { name: 'inbox in small letters is a list of its own', server: [], tasks: [t('1', 'inbox'), t('2', ' Inbox'), t('3', 'Inbox')], extra: ['INBOX'] },
+    { name: 'the same name twice from the server: the last id', server: [{ name: 'Werk', open: 0, id: 'L1' }, { name: 'Werk', open: 0, id: 'L2', shared }, { name: 'Werk', open: 0, id: '' }], tasks: [], extra: ['Werk'] },
+    { name: 'done as the API writes it: 0 and 1', server: [], tasks: [t('1', 'Werk', { done: 0 }), t('2', 'Werk', { done: 1 }), t('3', 'Thuis', { done: 1 })], extra: [] },
+  ];
+  for (let i = 0; i < 220; i++) {
+    const names = some(2 + dice.below(8));
+    merge.push({
+      server: some(dice.below(6), names).map((name, k) => ({ name, open: dice.below(9), ...(dice.below(3) ? { id: `L${k}` } : {}), ...(dice.below(4) === 0 ? { shared: dice.pick([shared, null, { id: `S${k}`, mine: false }]) } : {}) })),
+      tasks: Array.from({ length: dice.below(14) }, (_, k) => t(`t${k}`, dice.pick([...names, 'Inbox']), { done: dice.below(3) === 0 })),
+      extra: some(dice.below(3), names),
+    });
+  }
+  for (const c of merge) c.expect = mergeLists(c.server, c.tasks, c.extra);
+
+  // applyListOp
+  const ops = [
+    { name: 'renaming touches only exactly that list', tasks: [t('1', 'Wekr'), t('2', 'wekr')], op: { type: 'list-rename', from: 'Wekr', to: 'Werk' } },
+    { name: 'deleting: to the Inbox', tasks: [t('1', 'Thuis'), t('2', 'Thuis', { parent_id: '1' }), t('3', 'Werk')], op: { type: 'list-delete', name: 'Thuis', tasks: 'inbox' } },
+    { name: 'deleting: gone, subtasks too', tasks: [t('1', 'Thuis'), t('2', 'Thuis', { parent_id: '1' }), t('3', 'Werk')], op: { type: 'list-delete', name: 'Thuis', tasks: 'delete' } },
+    { name: 'a subtask in another list goes with its task, the subtask of that one stays',
+      tasks: [t('1', 'Thuis'), t('2', 'Werk', { parent_id: '1' }), t('3', 'Werk', { parent_id: '2' }), t('4', 'Werk')], op: { type: 'list-delete', name: 'Thuis', tasks: 'delete' } },
+    { name: 'a create in the old list before the renaming ends in the new list', tasks: [t('1', 'Wekr')], op: { type: 'list-rename', from: 'Wekr', to: 'Werk' } },
+    { name: 'no tasks', tasks: [], op: { type: 'list-delete', name: 'Thuis', tasks: 'delete' } },
+  ];
+  for (let i = 0; i < 200; i++) {
+    const names = ['Inbox', ...some(1 + dice.below(4))];
+    const tasks = Array.from({ length: dice.below(12) }, (_, k) => t(`t${k}`, dice.pick(names), { parent_id: k && dice.below(3) === 0 ? `t${dice.below(k)}` : null }));
+    const name = dice.pick([...names, dice.pick(names).toLowerCase(), 'Nergens']);
+    ops.push({ tasks, op: dice.pick([{ type: 'list-rename', from: name, to: dice.pick([...names, 'Nieuw']) }, { type: 'list-delete', name, tasks: 'inbox' }, { type: 'list-delete', name, tasks: 'delete' }]) });
+  }
+  for (const c of ops) c.expect = applyListOp(c.tasks, c.op);
+
+  // listColor: for every list of the sidebar, and for a name that is not in it.
+  const colors = [];
+  const color = (names) => colors.push({ names, expect: Object.fromEntries([...new Set([...names, 'Los', ' inbox ', 'Inbox ', ''])].map((name) => [name, listColor(name, names)])) });
+  color([]); color(['Inbox']); color(['Inbox', 'Werk']); color(['Werk', 'werk', 'WERK', ' Werk ']); color(['Werk', 'Werk', 'Thuis', 'Werk']);
+  color(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n']); color(Array.from({ length: 40 }, (_, i) => `Lijst ${i + 1}`));
+  color(['ΟΔΟΣ', 'οδος', 'İstanbul', 'istanbul', 'I', 'ı', 'ǅ', 'Straße', 'STRASSE', '🏠 Huis', '👨‍👩‍👧 Gezin', 'Ĳsland']);
+  color(NAMES.slice(0, 13)); color(NAMES.slice(0, 14)); color(NAMES.slice(0, 15)); color(NAMES.slice(0, 29)); color(NAMES);
+  for (let i = 0; i < 160; i++) color(some(dice.below(20)).map((name) => (dice.below(9) ? name : spaced(name))));
+
+  return { norm, same, find, pill, merge, ops, colors };
+}
+
 // ── public/markdown.js → nl.detussenpartij.tick.logic.Markdown ──────────────────────────────────────────────────────
 // parseMarkdown (the tree), plainText, countTasks, toggleTask and safeHref; renderMarkdown builds the page and is not ported.
 function markdown() {
@@ -1003,6 +1484,8 @@ const MODULES = {
   lapse: { source: 'public/lapse.js', build: lapse, compact: true },
   quickdate: { source: 'public/quickdate.js', build: quickdate, compact: true },
   markdown: { source: 'public/markdown.js', build: markdown, compact: true },
+  lists: { source: 'public/lists.js', build: lists, compact: true },
+  collation: { source: 'Intl.Collator and localeCompare, as public/lists.js and public/calendar.js use them', build: collation, compact: true },
 };
 
 /**
@@ -1036,6 +1519,12 @@ async function main() {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const { fileURLToPath } = await import('node:url');
+  if (process.argv.includes('--collation')) {
+    const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', COLLATION_TABLE);
+    fs.writeFileSync(file, collationTable());
+    console.log(`wrote ${path.relative(process.cwd(), file)}`);
+    return;
+  }
   const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', FIXTURE_DIR);
   const check = process.argv.includes('--check');
   let stale = 0;
