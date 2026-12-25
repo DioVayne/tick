@@ -14,6 +14,8 @@ import nl.detussenpartij.tick.feature.placecheck.PlaceCheckFeature
 import nl.detussenpartij.tick.feature.places.PlacesFeature
 import nl.detussenpartij.tick.feature.road.RoadFeature
 import nl.detussenpartij.tick.feature.today.TodayFeature
+import nl.detussenpartij.tick.feature.calendar.CalendarFeature
+import nl.detussenpartij.tick.feature.manager.ManagerFeature
 
 /**
  * Every feature of the app, one line each. This list and the feature's own package are the only places that know
@@ -33,6 +35,9 @@ object FeatureList {
         RoadFeature,
         BatteryFeature,
         PlaceCheckFeature,
+        // The Calendar and Tidy up (milestone 5)
+        CalendarFeature,
+        ManagerFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

@@ -55,10 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -207,12 +210,28 @@ fun Shell(
         backStack.open(id, arg)
         scope.launch { drawer.close() }
     }
+    // The screens features put in the bar (the Calendar, Tidy up), from the bar or the drawer: a page in front of the
+    // task screen underneath, as in the web app, so back goes to the tasks again.
+    val pages = remember(byId) { byId.values.filter { it.place == NavPlace.BottomBar && it.id != Dest.TODAY && it.id != Dest.TASKS }.sortedBy { it.order } }
+    fun page(id: String) {
+        val under = below.lastOrNull(ShellNav::isTaskScreen)
+        if (under != null) {
+            backStack.popTo(under)
+            backStack.open(id)
+        } else {
+            backStack.switchTo(Screen.Destination(id))
+        }
+        scope.launch { drawer.close() }
+    }
 
     BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
 
     CompositionLocalProvider(LocalNavigator provides backStack) {
+        // An overlay that covers the whole app (Destination.covers): the screen under it is silent and the drawer stays shut.
+        val covered = overlay?.let { byId[it.id]?.covers } == true
         ModalNavigationDrawer(
             drawerState = drawer,
+            gesturesEnabled = !covered || drawer.isOpen,
             drawerContent = {
                 Drawer(
                     drawer = drawer,
@@ -226,13 +245,15 @@ fun Shell(
                     open = shown.id.takeIf { overlay == null },
                     onView = { go(ShellNav.screen(it)) },
                     onOpen = { over(it.id) },
+                    pages = pages,
+                    onPage = { page(it.id) },
                     onNewList = if (Dest.NEW_LIST in byId) ({ over(Dest.NEW_LIST) }) else null,
                     onListMenu = if (Dest.LIST_MENU in byId) ({ name -> over(Dest.LIST_MENU, name) }) else null,
                 )
             },
         ) {
             Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)) {
                     TopBar(
                         title = screen.title?.invoke(shown.arg) ?: screen.label(),
                         onBack = if (at > 0) ({ backStack.popTo(below[at - 1]) }) else null,
@@ -261,9 +282,9 @@ fun Shell(
                         // With both task screens the slot points at the other one and is never "here"; with one it is a plain entry.
                         slotSelected = !(hasToday && hasTasks) && ShellNav.isTaskScreen(shown),
                         counts = counts,
-                        entries = remember(byId) { byId.values.filter { it.place == NavPlace.BottomBar && it.id != Dest.TODAY && it.id != Dest.TASKS }.sortedBy { it.order } },
+                        entries = pages,
                         current = shown.id,
-                        moreSelected = ShellNav.moreSelected(shown),
+                        moreSelected = ShellNav.moreSelected(shown, pages.map { it.id }),
                         onSlot = {
                             val back = slot.back
                             when {
@@ -272,7 +293,7 @@ fun Shell(
                                 else -> backStack.switchTo(tasks())
                             }
                         },
-                        onOpen = { backStack.switchTo(Screen.Destination(it.id)) },
+                        onOpen = { page(it.id) },
                         onAdd = if (Dest.ADD !in byId) null else ({
                             // From a page (Settings, Completed) first back to the tasks, as the web app does.
                             val under = below.lastOrNull(ShellNav::isTaskScreen)
@@ -443,9 +464,7 @@ private fun BottomBar(
                 )
                 null -> Unit
             }
-            for (entry in entries) if (entry.order < 50) {
-                BarItem(entry.label(), entry.icon, selected = entry.id == current, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f))
-            }
+            for (entry in entries) if (entry.order < 50) EntryItem(entry, current, surface, onOpen)
             if (onAdd != null) {
                 val add = stringResource(R.string.ui_new_task)
                 Box(Modifier.weight(1f).heightIn(min = 58.dp), contentAlignment = Alignment.Center) {
@@ -468,12 +487,25 @@ private fun BottomBar(
                     }
                 }
             }
-            for (entry in entries) if (entry.order >= 50) {
-                BarItem(entry.label(), entry.icon, selected = entry.id == current, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f))
-            }
+            for (entry in entries) if (entry.order >= 50) EntryItem(entry, current, surface, onOpen)
             BarItem(stringResource(R.string.bb_more), TickIcons.Menu, selected = moreSelected, onClick = onMore, modifier = Modifier.weight(1f))
         }
     }
+}
+
+/**
+ * The entry of a screen a feature put in the bar, with its own mark when it has one ([Destination.mark]): a quiet grey
+ * number, what a screen reader says, another colour for the icon (as "Tidy up" in public/bottombar.css).
+ */
+@Composable
+private fun RowScope.EntryItem(entry: Destination, current: String, surface: Color, onOpen: (Destination) -> Unit) {
+    val colors = TickTheme.colors
+    val mark = entry.mark?.invoke()
+    BarItem(
+        entry.label(), entry.icon, selected = entry.id == current, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f),
+        badge = ShellNav.badge(mark?.count ?: 0), badgeColor = colors.text.copy(alpha = 0.09f).compositeOver(surface),
+        description = mark?.description, badgeInk = colors.text.copy(alpha = 0.7f), iconTint = mark?.tint,
+    )
 }
 
 /** One entry of the bottom bar, with an optional number on its icon. */
@@ -487,6 +519,8 @@ private fun BarItem(
     badge: String? = null,
     badgeColor: Color = Color.Unspecified,
     description: String? = null,
+    badgeInk: Color = Color.Unspecified,
+    iconTint: Color? = null,
 ) {
     val colors = TickTheme.colors
     val tint = if (selected) colors.link else colors.muted
@@ -505,13 +539,13 @@ private fun BarItem(
         verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.hair, Alignment.CenterVertically),
     ) {
         Box {
-            if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+            if (icon != null) Icon(icon, contentDescription = null, tint = if (selected) tint else iconTint ?: tint, modifier = Modifier.size(24.dp))
             if (badge != null) {
                 Text(
                     text = badge,
                     style = TickTheme.type.tiny,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (colors.isDark && badgeColor == colors.muted) colors.bg else Color.White,
+                    color = badgeInk.takeOrElse { if (colors.isDark && badgeColor == colors.muted) colors.bg else Color.White },
                     maxLines = 1,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -542,6 +576,7 @@ private fun BarItem(
  *
  * @param current the view on the screen, to mark its row; null when another screen (or a sheet) is in front.
  * @param open the id of the screen that is drawn, to mark the row of a page (Settings, the trash).
+ * @param pages the screens features put in the bottom bar, which the drawer offers too.
  */
 @Composable
 private fun Drawer(
@@ -556,6 +591,8 @@ private fun Drawer(
     open: String?,
     onView: (TaskView) -> Unit,
     onOpen: (Destination) -> Unit,
+    pages: List<Destination>,
+    onPage: (Destination) -> Unit,
     onNewList: (() -> Unit)?,
     onListMenu: ((String) -> Unit)?,
 ) {
@@ -608,6 +645,10 @@ private fun Drawer(
                 item(key = "done") {
                     DrawerRow(stringResource(R.string.ui_completed), current == TaskView.Done, { onView(TaskView.Done) }, icon = TickIcons.Done)
                 }
+            }
+            // The screens of the bar are here too, by their own name and with their number (the Calendar, Tidy up).
+            items(pages, key = { "page:" + it.id }) { page ->
+                DrawerRow(page.title?.invoke(null) ?: page.label(), open == page.id, { onPage(page) }, icon = page.icon, count = page.mark?.invoke()?.count ?: 0)
             }
             if (trash != null) item(key = "trash") {
                 DrawerRow(trash.label(), open == trash.id, { onOpen(trash) }, icon = trash.icon ?: TickIcons.Trash)

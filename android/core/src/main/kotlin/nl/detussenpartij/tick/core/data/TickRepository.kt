@@ -30,6 +30,7 @@ import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.TickAddress
+import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
@@ -44,6 +45,7 @@ import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.notify.PushAddress
 import nl.detussenpartij.tick.core.notify.PushConfig
+import nl.detussenpartij.tick.core.review.ReviewData
 import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.OpType
@@ -562,6 +564,14 @@ class TickRepository(
     }
 
     private fun update(t: Task, body: JsonObject) = OutboxOp(type = OpType.UPDATE, taskId = t.id, body = body.toString(), at = clock(), title = t.title)
+
+    // ---------- the Calendar and Tidy up (features `calendar` and `manager`) ----------
+
+    /** The appointments of the linked calendars: the server's last answer, kept on the phone, and fetching it again. */
+    val calendars = Calendars(store, io, clock, ::online)
+
+    /** What Tidy up needs besides the tasks: its settings and its own changes ("looked at", which lists it skips). */
+    val review = ReviewData(store, clock, ::change, ::online, renew = { engine.sync(Parts(lists = true, config = true), byUser = true) })
 
     // ---------- notifications ----------
 

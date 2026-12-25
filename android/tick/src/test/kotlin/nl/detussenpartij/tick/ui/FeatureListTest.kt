@@ -3,7 +3,10 @@ package nl.detussenpartij.tick.ui
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.NavPlace
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.feature.calendar.CalendarFeature
+import nl.detussenpartij.tick.feature.manager.ManagerFeature
 import nl.detussenpartij.tick.feature.today.TodayFeature
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,7 +44,35 @@ class FeatureListTest {
     @Test fun `a feature the user switched off contributes no screen`() {
         val r = registry(off = setOf(TodayFeature.id))
         assertNull(r.destination(Dest.TODAY))
-        assertEquals("the tasks are still there to start on", listOf(Dest.TASKS), r.destinations(NavPlace.BottomBar).map { it.id })
+        assertEquals("the tasks are still there to start on", Dest.TASKS, r.destinations(NavPlace.BottomBar).first().id)
+        assertFalse(Dest.TODAY in r.destinations(NavPlace.BottomBar).map { it.id })
+    }
+
+    /** The bar of the web app (public/bottombar.js): the slot, Calendar, "+", Tidy up, More. */
+    @Test fun `the Calendar and Tidy up are in the bar, each with its own switch`() {
+        val r = registry()
+        assertEquals(listOf(Dest.TODAY, Dest.TASKS, CalendarFeature.DEST, ManagerFeature.DEST), r.destinations(NavPlace.BottomBar).map { it.id })
+        assertTrue(listOf(CalendarFeature.id, ManagerFeature.id).all { id -> id in r.switchable().map { it.id } })
+        // The round of Tidy up covers the app: no bar while it runs.
+        val round = r.destination(ManagerFeature.ROUND)!!
+        assertTrue(round.overlay && round.covers)
+        assertNotNull("the number of old tasks on the entry", r.destination(ManagerFeature.DEST)!!.mark)
+        val off = registry(off = setOf(CalendarFeature.id, ManagerFeature.id))
+        assertEquals(listOf(Dest.TODAY, Dest.TASKS), off.destinations(NavPlace.BottomBar).map { it.id })
+        assertNull(off.destination(ManagerFeature.ROUND))
+    }
+
+    /** `openManager`: "uitgezet in de instellingen: de gewone lijst blijft" (`tickmanager` in /config.js). */
+    @Test fun `Tidy up follows the Tickmanager setting of the web app, the Calendar is always there`() {
+        val r = registry()
+        r.setServerConfig(ServerConfig(flags = mapOf("tickmanager" to false, "calendarFeeds" to false)))
+        assertFalse(r.isEnabled(ManagerFeature.id))
+        assertTrue("without linked calendars it shows the tasks", r.isEnabled(CalendarFeature.id))
+        r.setServerConfig(ServerConfig(flags = mapOf("tickmanager" to true)))
+        assertTrue(r.isEnabled(ManagerFeature.id))
+        // A server that does not say: on, as the web app's default.
+        r.setServerConfig(ServerConfig.NONE)
+        assertTrue(r.isEnabled(ManagerFeature.id))
     }
 
     @Test fun `only what the app can do without has a switch`() {

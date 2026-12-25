@@ -92,6 +92,11 @@ class LocalRules(
                 }
             }
             OpType.UPDATE -> update(table, op)
+            // Looked at in a round of Tidy up (`reviewed` in store.js): the task counts as seen from that moment.
+            OpType.REVIEWED -> {
+                val t = table.task(op.taskId) ?: return
+                table.change(t) { put("reviewed_at", JsonPrimitive(IsoTime.format(op.at))) }
+            }
             // The lists themselves are ListRules' work; here what a list change does to the tasks (`applyListOp` in lists.js).
             OpType.LIST_CREATE -> Unit
             OpType.LIST_RENAME -> {

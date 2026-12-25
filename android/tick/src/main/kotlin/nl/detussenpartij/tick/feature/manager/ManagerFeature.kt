@@ -1,0 +1,90 @@
+package nl.detussenpartij.tick.feature.manager
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.BarMark
+import nl.detussenpartij.tick.core.feature.Destination
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.NavPlace
+
+/**
+ * Tidy up, the Tickmanager of the web app (public/manager.js): tasks that were not looked at for a long time come
+ * back one by one, and for each the person chooses: schedule it, move it to the top, leave it, or delete it. In the
+ * bottom bar right of the "+", with the number of old tasks, and in the drawer.
+ *
+ * Off when the person switched the Tickmanager off in the web app's settings (`tickmanager` in `/config.js`), as the
+ * entry of the web app is; and the user can switch it off on this phone.
+ */
+object ManagerFeature : Feature {
+    override val id = "manager"
+
+    override fun available(ctx: FeatureContext): Boolean = ctx.server.flags["tickmanager"] != false
+
+    override fun destinations() = listOf(
+        Destination(
+            id = DEST,
+            label = { stringResource(R.string.bb_manager) },
+            icon = ManagerIcons.Bolt,
+            place = NavPlace.BottomBar,
+            order = 60,
+            title = { stringResource(R.string.mgr_title) },
+            content = { ManagerScreen() },
+            mark = { managerMark() },
+        ),
+        // The round covers the whole app (no bottom bar while it runs); going back stops it.
+        Destination(
+            id = ROUND,
+            label = { stringResource(R.string.mgr_round) },
+            overlay = true,
+            covers = true,
+            content = { RoundScreen() },
+        ),
+    )
+
+    const val DEST = "manager"
+    const val ROUND = "manager-round"
+}
+
+/** The number of old tasks on the entry in the bar, what a screen reader says for it, and the warm colour of its icon. */
+@Composable
+private fun managerMark(): BarMark {
+    val data = rememberManagerData()
+    val page by remember(data) { data.page }.collectAsStateWithLifecycle(null)
+    val n = page?.stale?.size ?: 0
+    val colors = TickTheme.colors
+    val description = when (n) {
+        0 -> null
+        1 -> stringResource(R.string.bb_manager_count_one)
+        else -> stringResource(R.string.bb_manager_count, n)
+    }
+    return BarMark(count = n, description = description, tint = lerp(colors.text, colors.manager, 0.55f))
+}
+
+internal object ManagerIcons {
+    /** The lightning bolt of the web app's entry (`bolt` in public/icons.js). */
+    val Bolt: ImageVector by lazy {
+        ImageVector.Builder(name = "bolt", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .addPath(
+                pathData = addPathNodes("M13 2 4 14h7l-1 8 9-12h-7l1-8z"),
+                stroke = SolidColor(Color.Black), // replaced by the tint of Icon()
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+            .build()
+    }
+}

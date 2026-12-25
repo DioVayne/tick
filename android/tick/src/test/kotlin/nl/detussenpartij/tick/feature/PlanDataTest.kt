@@ -1,0 +1,201 @@
+package nl.detussenpartij.tick.feature
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.calendar.CalendarLoad
+import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.tasklist.TaskData
+import nl.detussenpartij.tick.feature.calendar.CalendarData
+import nl.detussenpartij.tick.feature.calendar.CalendarFrame
+import nl.detussenpartij.tick.feature.calendar.CalendarModel
+import nl.detussenpartij.tick.feature.calendar.CalendarView
+import nl.detussenpartij.tick.feature.calendar.DayItem
+import nl.detussenpartij.tick.feature.manager.ListLine
+import nl.detussenpartij.tick.feature.manager.ManagerData
+import nl.detussenpartij.tick.feature.manager.ManagerPage
+import nl.detussenpartij.tick.logic.WeekStart
+import nl.detussenpartij.tick.screenshots.NOW
+import nl.detussenpartij.tick.screenshots.PlanTick
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+
+/**
+ * The two state holders, [CalendarData] and [ManagerData], on the app's real data layer and sync against a small Tick
+ * server in memory ([PlanTick]): what the screens are given, and when they are given something new.
+ *
+ * [CalendarData] is what `render` in public/calendarview.js reads together (the open tasks, `calendarOn` and the
+ * appointments of public/agenda.js); [ManagerData] is `buildPage` and `staleShown` in public/manager.js. The sums
+ * behind them have their own tests (CalendarLogicTest, ManagerLogicTest, and `:logic` after test/calendar.test.ts,
+ * test/agenda.test.ts and test/review.test.ts).
+ */
+class PlanDataTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val january = YearMonth.of(2030, 1)
+    private val today = LocalDate.of(2030, 1, 9)
+
+    @After fun stop() = scope.cancel()
+
+    private fun calendar(plan: PlanTick): CalendarData {
+        val t = plan.tick
+        return CalendarData(t.repo, TaskData(t.repo, t.actions.ticks, { NOW }, "en", Dispatchers.Unconfined), t.actions.ticks, { NOW }, "en", Dispatchers.Unconfined)
+    }
+
+    /** Everything [flow] gives from now on, as a screen that stays open sees it. */
+    private fun <T> seen(flow: Flow<T>): List<T> = ArrayList<T>().also { all -> scope.launch { flow.collect { all += it } } }
+
+    private fun CalendarModel.titles(): List<String> = items.map { if (it is DayItem.TaskItem) it.row.title else (it as DayItem.EventItem).event.title }
+
+    // ---------- the Calendar ----------
+
+    @Test fun `the Calendar starts from what the phone has - the day it is, the month and the chosen day`() = runBlocking {
+        val data = calendar(PlanTick())
+        assertEquals(CalendarFrame(today, WeekStart.MON, ZoneId.of("Europe/Amsterdam")), data.frame.first())
+        val m = data.model(MutableStateFlow(CalendarView(january, today))).first()
+        assertEquals(today, m.today)
+        assertEquals("Wednesday 9 January", m.dayTitle)
+        assertEquals(listOf("Pay the energy bill"), m.overdue.map { it.row.title })
+        assertEquals(
+            listOf("Working from home", "Take the vitamins", "Call Sanne about the weekend", "Prepare the team meeting", "Project review", "Water the plants", "Choir rehearsal"),
+            m.titles(),
+        )
+        assertEquals(4 to 3, m.cells.getValue(today).let { it.tasks to it.events })
+        assertEquals(1 to 1, m.cells.getValue(LocalDate.of(2030, 1, 10)).let { it.tasks to it.events })
+        assertTrue(m.loaded && m.linked)
+        assertEquals(NOW, m.fetchedAt)
+        assertTrue(m.tray.isEmpty())
+    }
+
+    @Test fun `another day or month gives a new screen, the same view does not`() {
+        val view = MutableStateFlow(CalendarView(january, today))
+        val plan = PlanTick()
+        val models = seen(calendar(plan).model(view))
+        assertEquals(1, models.size)
+        view.value = CalendarView(january, LocalDate.of(2030, 1, 10))
+        assertEquals(2, models.size)
+        assertEquals(listOf("Take the vitamins", "Dentist"), models.last().titles())
+        assertTrue(models.last().overdue.isEmpty())
+        // The month after: its days are counted too.
+        view.value = CalendarView(YearMonth.of(2030, 4), LocalDate.of(2030, 1, 10))
+        assertEquals(3, models.size)
+        assertEquals(1, models.last().cells.getValue(LocalDate.of(2030, 4, 15)).tasks)
+        assertNull(models[1].cells[LocalDate.of(2030, 4, 15)])
+        // Fetching again what the phone already has changes nothing on the screen.
+        runBlocking {
+            plan.tick.repo.refresh()
+            plan.tick.repo.calendars.refresh()
+        }
+        assertEquals(3, models.size)
+    }
+
+    @Test fun `a tick moves a task to the tray, Undo brings it back`() {
+        val plan = PlanTick()
+        val models = seen(calendar(plan).model(MutableStateFlow(CalendarView(january, today))))
+        plan.tick.tick("call")
+        assertFalse("Call Sanne about the weekend" in models.last().titles())
+        assertEquals(listOf("Call Sanne about the weekend"), models.last().tray.map { it.title })
+        assertEquals(3, models.last().cells.getValue(today).tasks)
+        plan.tick.actions.undo("call")
+        assertTrue("Call Sanne about the weekend" in models.last().titles())
+        assertTrue(models.last().tray.isEmpty())
+    }
+
+    /** `calendarOn` in public/agenda.js: appointments the phone kept count only while this Tick has linked calendars. */
+    @Test fun `appointments count only while the Tick has linked calendars`() {
+        val plan = PlanTick()
+        val models = seen(calendar(plan).model(MutableStateFlow(CalendarView(january, today))))
+        assertEquals(3, models.last().cells.getValue(today).events)
+        // The administrator turned linked calendars off: the kept appointments are not shown any more.
+        plan.plan.calendars = false
+        runBlocking { plan.tick.repo.refresh() }
+        assertEquals(0, models.last().cells.getValue(today).events)
+        assertEquals(listOf("Take the vitamins", "Call Sanne about the weekend", "Prepare the team meeting", "Water the plants"), models.last().titles())
+        assertFalse(models.last().linked)
+        assertEquals(CalendarLoad.OFF, runBlocking { plan.tick.repo.calendars.refresh() })
+    }
+
+    @Test fun `without a connection the Calendar shows the tasks and the appointments of last time`() = runBlocking {
+        val plan = PlanTick()
+        plan.tick.server.offline = true
+        assertEquals(CalendarLoad.OFFLINE, plan.tick.repo.calendars.refresh())
+        val m = calendar(plan).model(MutableStateFlow(CalendarView(january, LocalDate.of(2030, 1, 10)))).first()
+        assertEquals(listOf("Take the vitamins", "Dentist"), m.titles())
+        assertEquals(NOW, m.fetchedAt)
+        assertEquals(CalendarLoad.OFFLINE, plan.tick.repo.calendars.lastLoad.value)
+        // A phone that never reached the server: the tasks it has, no appointments, not "loaded".
+        val never = PlanTick(fetch = false, setup = { linked = true })
+        never.tick.server.offline = true
+        val first = calendar(never).model(MutableStateFlow(CalendarView(january, today))).first()
+        assertFalse(first.loaded)
+        assertEquals(0, first.cells.getValue(today).events)
+        assertEquals(4, first.cells.getValue(today).tasks)
+    }
+
+    // ---------- Tidy up ----------
+
+    @Test fun `Tidy up counts the old tasks of the phone, the one seen longest ago first`() = runBlocking {
+        val page = ManagerData(PlanTick().tick.repo, { NOW }, Dispatchers.Unconfined).page.first()
+        assertEquals(listOf("birthday", "shopping", "parcel"), page.stale)
+        assertEquals(30 to 90, page.newDays to page.seenDays)
+        assertEquals(
+            listOf(ListLine("Inbox", "list-Inbox", 1, true), ListLine("Groceries", "list-Groceries", 1, true), ListLine("Home", "list-Home", 1, true), ListLine("Work", "list-Work", 0, true)),
+            page.lists,
+        )
+    }
+
+    @Test fun `a task that was looked at, a list that is left alone and other day settings change the page`() {
+        val plan = PlanTick(fetch = false, setup = { keyMayChange = true })
+        val repo = plan.tick.repo
+        val pages: List<ManagerPage> = seen(ManagerData(repo, { NOW }, Dispatchers.Unconfined).page)
+        assertEquals(1, pages.size)
+        runBlocking { repo.review.markReviewed("birthday") }
+        assertEquals(listOf("shopping", "parcel"), pages.last().stale)
+        assertEquals(listOf("POST /api/tasks/birthday/reviewed"), plan.plan.asked)
+
+        assertTrue(runBlocking { repo.review.setListIncluded("list-Groceries", false) } is Online.Ok)
+        assertEquals(listOf("parcel"), pages.last().stale)
+        // The row still says what including it would bring.
+        assertEquals(ListLine("Groceries", "list-Groceries", 1, false), pages.last().lists.first { it.name == "Groceries" })
+
+        assertTrue(runBlocking { repo.review.saveDays(newDays = 45) } is Online.Ok)
+        assertEquals(emptyList<String>(), pages.last().stale)
+        assertEquals(45, pages.last().newDays)
+        // Nothing new on the screen when the server says the same again.
+        val before = pages.size
+        runBlocking { repo.refresh() }
+        assertEquals(before, pages.size)
+    }
+
+    @Test fun `Tidy up works from the phone's own data without a connection`() {
+        val plan = PlanTick(fetch = false)
+        plan.tick.server.offline = true
+        val repo = plan.tick.repo
+        val pages = seen(ManagerData(repo, { NOW }, Dispatchers.Unconfined).page)
+        assertEquals(listOf("birthday", "shopping", "parcel"), pages.last().stale)
+        runBlocking { repo.review.markReviewed("birthday") }
+        assertEquals(listOf("shopping", "parcel"), pages.last().stale)
+        assertTrue(plan.plan.asked.isEmpty())
+        // The settings need the server, as in the web app.
+        assertEquals(Online.Offline, runBlocking { repo.review.setListIncluded("list-Groceries", false) })
+        assertEquals(Online.Offline, runBlocking { repo.review.saveDays(newDays = 45) })
+        assertEquals(30, pages.last().newDays)
+        // Sent as soon as the server is there again.
+        plan.tick.server.offline = false
+        runBlocking { repo.refresh() }
+        assertEquals(setOf("birthday"), plan.plan.reviewed.keys)
+        assertEquals(listOf("shopping", "parcel"), pages.last().stale)
+    }
+}

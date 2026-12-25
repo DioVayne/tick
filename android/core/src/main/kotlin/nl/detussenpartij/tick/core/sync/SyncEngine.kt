@@ -385,6 +385,7 @@ class SyncEngine(
             OpType.CREATE -> api.call(base, "POST", "/api/tasks", op.bodyJson, key)
             OpType.DELETE -> api.call(base, "DELETE", path, auth = key)
             OpType.RESTORE -> api.call(base, "POST", "$path/restore", JsonObject(emptyMap()), key)
+            OpType.REVIEWED -> api.call(base, "POST", "$path/reviewed", JsonObject(emptyMap()), key)
             OpType.LIST_CREATE -> api.call(base, "POST", "/api/lists", op.bodyJson, key)
             OpType.LIST_RENAME -> api.call(base, "POST", "/api/lists/rename", op.bodyJson, key)
             OpType.LIST_DELETE -> api.call(base, "POST", "/api/lists/delete", op.bodyJson, key)
@@ -588,7 +589,8 @@ class SyncEngine(
 
         /** Whether the server's answer to this change is enough (no new list of tasks needed). `lightOp` in store.js. */
         fun lightOp(op: OutboxOp): Boolean = when (op.type) {
-            OpType.CREATE -> true
+            // Looked at (Tidy up): nothing but the task's own mark changes, and the phone has set that already.
+            OpType.CREATE, OpType.REVIEWED -> true
             OpType.UPDATE -> op.bodyJson.keys.all { it in LIGHT_FIELDS }
             else -> false
         }

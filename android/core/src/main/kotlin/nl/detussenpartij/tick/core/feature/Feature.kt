@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.core.feature
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
@@ -81,6 +82,9 @@ interface Feature {
  * @property overlay drawn over the screen below instead of in its place (a sheet): that screen stays visible, and
  *   going back closes the overlay.
  * @property content the screen; `arg` is what the opener passed (a task id, a list id) or null.
+ * @property mark what its entry in the bar shows besides the icon and the name (a number); null for nothing.
+ * @property covers an [overlay] that covers the whole app (the round of Tidy up): while it is open the screen under
+ *   it is not there for a screen reader either, and the drawer does not open with a swipe.
  */
 class Destination(
     val id: String,
@@ -91,7 +95,19 @@ class Destination(
     val title: (@Composable (arg: String?) -> String)? = null,
     val overlay: Boolean = false,
     val content: @Composable (arg: String?) -> Unit,
+    val mark: (@Composable () -> BarMark?)? = null,
+    val covers: Boolean = false,
 )
+
+/**
+ * What the entry of a [Destination] in the bottom bar shows besides its icon and its name, as the entry "Tidy up" of
+ * public/bottombar.js with its number of old tasks.
+ *
+ * @property count the number on the icon, drawn quietly (grey), and behind the name in the drawer; 0 for none.
+ * @property description what a screen reader says for the entry instead of its name ("Tidy up: 7 old tasks").
+ * @property tint the colour of the icon while the entry is not the current one; null for the bar's own grey.
+ */
+class BarMark(val count: Int = 0, val description: String? = null, val tint: Color? = null)
 
 /** Where the shell shows the entry of a [Destination]. */
 enum class NavPlace { BottomBar, Sidebar, None }
