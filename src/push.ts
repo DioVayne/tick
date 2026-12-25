@@ -279,6 +279,33 @@ export async function stillDue(env: Env, id: string, remindAt?: string | null): 
 
 export const RETRY_WINDOW_MS = 15 * 60_000;
 
+/** Zo lang houdt een ronde een herinnering aan één persoon vast terwijl hij verstuurt; breekt hij af, dan verloopt dat. */
+const LEASE_MS = 3 * 60_000;
+
+/**
+ * Claimt de herinnering `remindAt` van een taak voor één persoon, vlak voor het versturen: de rij in `reminder_sent`
+ * krijgt 'lease <tot wanneer> <remind_at>'. Geeft die waarde, of null als er niets te sturen is: een andere ronde is
+ * ermee bezig of klaar, of de taak is intussen afgevinkt, verwijderd of verzet.
+ */
+async function claimReminder(db: D1Database, taskId: string, userId: string, remindAt: string): Promise<string | null> {
+  const now = Date.now();
+  const lease = `lease ${new Date(now + LEASE_MS).toISOString()} ${remindAt}`;
+  const row = await db.prepare(
+    `INSERT INTO reminder_sent (task_id, user_id, remind_at)
+     SELECT id, ?2, ?3 FROM tasks WHERE id = ?1 AND done = 0 AND deleted_at IS NULL AND remind_at = ?4
+     ON CONFLICT (task_id, user_id) DO UPDATE SET remind_at = excluded.remind_at
+     WHERE reminder_sent.remind_at != ?4
+       AND NOT (substr(reminder_sent.remind_at, 1, 6) = 'lease ' AND substr(reminder_sent.remind_at, 32) = ?4 AND substr(reminder_sent.remind_at, 7, 24) > ?5)
+     RETURNING task_id`,
+  ).bind(taskId, userId, lease, remindAt, new Date(now).toISOString()).first();
+  return row ? lease : null;
+}
+
+/** Heeft deze persoon een browser of app om een melding naartoe te sturen? */
+const hasDevices = async (db: D1Database, userId: string): Promise<boolean> =>
+  !!(await db.prepare('SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE user_id = ?1) OR EXISTS (SELECT 1 FROM fcm_tokens WHERE user_id = ?1) AS yes')
+    .bind(userId).first<{ yes: number }>())?.yes;
+
 /** Verstuurt naar de abonnementen van één gebruiker; in de tests te vervangen. */
 export type Sender = typeof sendToAll;
 
@@ -286,7 +313,8 @@ export type Sender = typeof sendToAll;
  * Stuurt de verlopen herinneringen. Per taak naar de eigenaar en iedereen die de taak gedeeld kreeg, ieder naar zijn
  * eigen abonnementen en (als er bij hem niets aankwam) zijn eigen fallback-webhook. `reminder_sent` onthoudt per
  * persoon voor welke remind_at hij klaar is (bezorgd, of opgegeven na het retry-venster); `notified` gaat pas op 1
- * als iedereen klaar is. Een nieuwe remind_at (snoozen, doorschuiven, wijzigen) telt vanzelf als nog niet gemeld.
+ * als iedereen klaar is. Tijdens het versturen staat er een claim in (claimReminder), zodat twee rondes door elkaar niet
+ * dubbel melden; mislukt het, dan gaat die weer weg. Een nieuwe remind_at (snoozen, doorschuiven, wijzigen) telt vanzelf als nog niet gemeld.
  */
 export async function runReminders(env: Env, install: InstallPrefs, send: Sender = pushRound()): Promise<void> {
   let due = (await env.DB.prepare(
@@ -297,11 +325,15 @@ export async function runReminders(env: Env, install: InstallPrefs, send: Sender
   due = due.filter((t) => !gated.has(t.id));
 
   // Per gebruiker één keer lezen per run (ook als twee taken tegelijk naar hem vragen); null = de gebruiker bestaat niet meer.
-  const people = new Map<string, Promise<UserPrefs | null>>();
-  const prefsOf = (userId: string) => {
+  const people = new Map<string, Promise<{ prefs: UserPrefs; reachable: boolean } | null>>();
+  const personOf = (userId: string) => {
     let p = people.get(userId);
     if (!p) {
-      p = getUser(env.DB, userId).then((user) => (user ? loadUserPrefs(env, user) : null));
+      p = getUser(env.DB, userId).then(async (user) => {
+        if (!user) return null;
+        const [prefs, devices] = await Promise.all([loadUserPrefs(env, user), hasDevices(env.DB, userId)]);
+        return { prefs, reachable: devices || !!prefs.fallbackWebhook };
+      });
       people.set(userId, p);
     }
     return p;
@@ -319,26 +351,41 @@ export async function runReminders(env: Env, install: InstallPrefs, send: Sender
     let pending = 0;
     for (const { user_id: userId } of rows) {
       if (done.has(userId)) continue;
-      const prefs = await prefsOf(userId);
-      if (!prefs) continue; // een verdwenen account: niets te sturen, en niet elke minuut opnieuw proberen
+      const person = await personOf(userId);
+      if (!person) continue; // een verdwenen account: niets te sturen, en niet elke minuut opnieuw proberen
       // Intussen afgevinkt, verwijderd of verzet (ook tijdens het versturen naar een vorige ontvanger): niet meer sturen.
       // Niets vastleggen: een nieuwe remind_at komt vanzelf in een volgende ronde.
       if (!(await stillDue(env, t.id, t.remind_at))) return;
+      // Kan er iets aankomen, dan eerst claimen; anders valt er niets dubbel te sturen en scheelt het schrijfacties.
+      const lease = person.reachable ? await claimReminder(env.DB, t.id, userId, t.remind_at) : null;
+      if (person.reachable && !lease) { pending++; continue; }
+      const release = () => env.DB.prepare('DELETE FROM reminder_sent WHERE task_id = ? AND user_id = ? AND remind_at = ?').bind(t.id, userId, lease).run();
       let delivered = false;
-      {
+      try {
         const { ok, total } = await send(env, userId, (locale) => reminderPayload(t, locale), install.defaultLocale);
         delivered = ok > 0;
         // Geen abonnement of na 15 minuten nog niets aangekomen: via de fallback-webhook van deze persoon (instelling, of
         // FALLBACK_WEBHOOK voor de beheerder), een generieke webhook die {title, body, taskId, url} als JSON krijgt, in de standaardtaal.
-        if (!delivered && (total === 0 || overdue) && prefs.fallbackWebhook) {
-          delivered = await postWebhook(prefs.fallbackWebhook, reminderPayload(t, install.defaultLocale));
+        if (!delivered && (total === 0 || overdue) && person.prefs.fallbackWebhook) {
+          delivered = await postWebhook(person.prefs.fallbackWebhook, reminderPayload(t, install.defaultLocale));
         }
+      } catch (e) {
+        // De volgende minuut opnieuw; de andere ontvangers en taken gaan gewoon door.
+        console.error('herinnering versturen mislukt', (e as Error).message);
+        if (lease) await release().catch(() => {}); // lukt dat niet, dan verloopt de claim
+        pending++;
+        continue;
       }
       // Bezorgd, of na het retry-venster nog onbezorgd: niet eindeloos blijven proberen.
-      if (delivered || overdue) {
+      if ((delivered || overdue) && lease) {
+        await env.DB.prepare('UPDATE reminder_sent SET remind_at = ? WHERE task_id = ? AND user_id = ? AND remind_at = ?').bind(t.remind_at, t.id, userId, lease).run();
+      } else if (delivered || overdue) {
         await env.DB.prepare('INSERT INTO reminder_sent (task_id, user_id, remind_at) VALUES (?, ?, ?) ' +
           'ON CONFLICT (task_id, user_id) DO UPDATE SET remind_at = excluded.remind_at').bind(t.id, userId, t.remind_at).run();
-      } else pending++;
+      } else {
+        if (lease) await release();
+        pending++;
+      }
     }
     if (!pending) await env.DB.prepare('UPDATE tasks SET notified = 1 WHERE id = ? AND remind_at = ?').bind(t.id, t.remind_at).run();
   });
