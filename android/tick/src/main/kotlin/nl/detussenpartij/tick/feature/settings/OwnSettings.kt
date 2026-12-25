@@ -213,7 +213,7 @@ private fun LogoutBlock() {
                 TextButton(onClick = {
                     confirm = false
                     // More that was not sent than the question said: ask again, with the right number.
-                    scope.launch { if (!repo.logout(agreed = sync.unsent)) confirmLogout = true }
+                    scope.launch { if (!repo.logout(agreed = sync.unsent)) confirm = true }
                 }) { Text(stringResource(R.string.ui_logout), color = colors.danger) }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.dialog_cancel)) } },
