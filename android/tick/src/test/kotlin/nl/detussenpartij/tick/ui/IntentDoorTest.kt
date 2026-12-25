@@ -124,7 +124,7 @@ class IntentDoorTest {
         start.newIntent(intent(Dest.LOGIN, other.base))
         // A good request after it shows that the app had the time to answer both.
         start.newIntent(intent(TickLinks.PHONE, null))
-        val phone = s(R.string.nat_phone_title)
+        val phone = s(R.string.nat_phone_perms_title)
         val all = screen(start.get()) { phone in it }
         assertTrue("Tick on this phone opens: $all", phone in all)
         assertNoLogin(all)

@@ -6,6 +6,7 @@ import android.os.BadParcelableException
 import android.os.Bundle
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.tasklist.TaskView
@@ -142,7 +143,7 @@ class OpenRequestsTest {
         val screens = FeatureRegistry.destinations(FeatureList.all).map { it.id }
         assertTrue("the login is one of them", Dest.LOGIN in screens)
         assertTrue("and so is all that is reachable", screens.containsAll(reachable.map { it.first }))
-        val blocks = FeatureList.all.map { it.id } + FeatureList.all.mapNotNull { it.settingsSection?.id }
+        val blocks = FeatureList.all.map { it.id } + FeatureList.all.flatMap { feature -> feature.settings(ServerConfig.NONE).map { it.id } }
         val args = blocks + screens + listOf(null, "https://evil.example", "t1", "Home", TaskView.All.arg)
         val found = HashSet<Pair<String?, String?>>()
         for (screen in screens + listOf("", "nothing")) for (arg in args.distinct()) {
