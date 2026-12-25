@@ -17,6 +17,8 @@
 // between copies (tzdata 2026f moved Cuba's clock change of November 2026 after the fact; Node still had 2026e).
 
 import { KeyedError, STRINGS, getLocale, setLocale } from '../public/i18n.js';
+import { BADGE_OFF_KEY, badgeLabel, dueCount, dueTasks, faviconSvg } from '../public/badge.js';
+import { startOfDay } from '../public/calendar.js';
 import { DAY_RESET, LAPSE_GAP_MS, lapseAt, openAfter, validReset } from '../public/lapse.js';
 import { applyListOp, findList, listColor, mergeLists, normName, pillTarget, sameName } from '../public/lists.js';
 import { countTasks, parseMarkdown, plainText, safeHref, toggleTask } from '../public/markdown.js';
@@ -1324,6 +1326,64 @@ function lists() {
   return { norm, same, find, pill, merge, ops, colors };
 }
 
+// ── Shared by badge(), review() and calendar() ──────────────────────────────────────────────────────────────────────
+
+/** Time zones with every kind of offset: whole and half hours, three quarters, east of the date line. */
+const TASK_ZONES = [AMS, 'UTC', 'America/New_York', 'Asia/Kolkata', 'Pacific/Kiritimati', 'Pacific/Chatham', 'America/St_Johns'];
+
+/** Moments to look from: around midnight here and there, and the nights the clock changes in Amsterdam and New York. */
+const TASK_NOWS = ['2026-10-21T10:00:00Z', '2026-10-21T22:30:00Z', '2026-10-20T21:59:59.999Z', '2026-10-20T22:00:00Z', '2026-03-28T23:30:00Z', '2026-03-29T00:59:59.999Z', '2026-03-29T01:00:00Z', '2026-03-29T12:00:00Z',
+  '2026-10-24T23:30:00Z', '2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z', '2026-10-25T23:00:00Z', '2026-03-08T06:59:59Z', '2026-03-08T07:00:00Z', '2026-11-01T05:30:00Z', '2026-11-01T06:30:00Z', '2026-01-01T00:00:00Z',
+  '2025-12-31T23:59:59Z', '2024-02-29T12:00:00Z', '2026-06-15T13:45:00Z'];
+
+// ── public/badge.js → nl.detussenpartij.tick.logic.Badge ────────────────────────────────────────────────────────────
+// dueCount, dueTasks, badgeLabel and faviconSvg. Drawing the number (startBadge, updateBadge, setBadgeOff, badgeOff) is the page's.
+function badge() {
+  const dice = chance(404);
+  const t = (id, remind_at, extra = {}) => ({ id, remind_at, done: 0, parent_id: null, ...extra });
+  const due = [
+    { name: 'today and overdue count, tomorrow and no date do not', zone: AMS, now: '2026-10-21T10:00:00Z',
+      tasks: [t('te laat', '2026-10-19T08:00:00Z'), t('vanochtend', '2026-10-21T06:00:00Z'), t('vanavond', '2026-10-21T20:00:00Z'), t('morgen', '2026-10-22T07:00:00Z'), t('zonder', null)] },
+    { name: 'the day follows the time zone: 23:30 UTC is tomorrow in Amsterdam', zone: AMS, now: '2026-10-21T10:00:00Z', tasks: [t('laat', '2026-10-21T22:30:00Z')] },
+    { name: 'the day follows the time zone: the same task in UTC', zone: 'UTC', now: '2026-10-21T10:00:00Z', tasks: [t('laat', '2026-10-21T22:30:00Z')] },
+    { name: 'last night in Amsterdam is overdue', zone: AMS, now: '2026-10-21T10:00:00Z', tasks: [t('gisteravond', '2026-10-20T21:30:00Z')] },
+    { name: 'subtasks, finished and deleted tasks do not count', zone: AMS, now: '2026-10-21T10:00:00Z',
+      tasks: [t('sub', '2026-10-21T06:00:00Z', { parent_id: 'x' }), t('af', '2026-10-21T06:00:00Z', { done: 1 }), t('weg', '2026-10-21T06:00:00Z', { deleted_at: '2026-10-21T07:00:00Z' })] },
+    { name: 'a task that waits for a place after its time counts, but is not overdue', zone: AMS, now: '2026-10-21T10:00:00Z',
+      tasks: [t('wacht', '2026-10-19T08:00:00Z', { cond_wait: true }), t('wacht niet', '2026-10-19T09:00:00Z', { cond_wait: false }), t('wacht vandaag', '2026-10-21T08:00:00Z', { cond_wait: true })] },
+    { name: 'the same moment keeps the given order', zone: AMS, now: '2026-10-21T10:00:00Z',
+      tasks: [t('b', '2026-10-21T12:00:00Z'), t('a', '2026-10-21T12:00:00Z'), t('eerst', '2026-10-21T11:59:59Z'), t('c', '2026-10-21T12:00:00.000Z')] },
+    { name: 'no tasks', zone: AMS, now: '2026-10-21T10:00:00Z', tasks: [] },
+  ];
+  for (const zone of TASK_ZONES) {
+    for (const now of TASK_NOWS) {
+      const nowMs = Date.parse(now);
+      const [start, end] = inZone(zone, () => { const p = zonedParts(nowMs); return [startOfDay(p.y, p.m, p.d), startOfDay(p.y, p.m, p.d + 1)]; });
+      // Around the edges of today, around now, and days away.
+      const moments = [start - 1, start, start + 1, end - 1, end, end + 1, nowMs - 1, nowMs, nowMs + 1, start - DAY, end + DAY, start - 30 * DAY];
+      for (let k = 0; k < 2; k++) {
+        const tasks = Array.from({ length: 9 }, (_, i) => {
+          const at = dice.below(3) ? dice.pick(moments) : nowMs + (dice.below(96) - 48) * HOUR + dice.below(60) * 60_000;
+          return t(`t${i}`, dice.below(9) ? iso(at) : null, {
+            ...(dice.below(7) === 0 ? { done: dice.pick([1, true]) } : dice.below(5) === 0 ? { done: false } : {}),
+            ...(dice.below(9) === 0 ? { parent_id: 'p1' } : {}),
+            ...(dice.below(9) === 0 ? { deleted_at: iso(nowMs - HOUR) } : dice.below(6) === 0 ? { deleted_at: null } : {}),
+            ...(dice.below(4) === 0 ? { cond_wait: dice.below(3) > 0 } : {}),
+          });
+        });
+        due.push({ zone, now, tasks });
+      }
+    }
+  }
+  for (const c of due) {
+    const nowMs = Date.parse(c.now);
+    c.expect = inZone(c.zone, () => { const d = dueTasks(c.tasks, nowMs); return { ...dueCount(c.tasks, nowMs), tasks: d.tasks.map((x) => x.id), today: iso(d.today) }; });
+  }
+
+  const labels = [-5, -1, 0, 1, 2, 9, 10, 11, 42, 98, 99, 100, 101, 140, 999, 1000, 123456].flatMap((n) => [false, true].map((late) => ({ n, late, expect: { label: badgeLabel(n), svg: faviconSvg(n, late) } })));
+  return { offKey: BADGE_OFF_KEY, due, labels };
+}
+
 // ── public/markdown.js → nl.detussenpartij.tick.logic.Markdown ──────────────────────────────────────────────────────
 // parseMarkdown (the tree), plainText, countTasks, toggleTask and safeHref; renderMarkdown builds the page and is not ported.
 function markdown() {
@@ -1485,6 +1545,7 @@ const MODULES = {
   quickdate: { source: 'public/quickdate.js', build: quickdate, compact: true },
   markdown: { source: 'public/markdown.js', build: markdown, compact: true },
   lists: { source: 'public/lists.js', build: lists, compact: true },
+  badge: { source: 'public/badge.js', build: badge, compact: true },
   collation: { source: 'Intl.Collator and localeCompare, as public/lists.js and public/calendar.js use them', build: collation, compact: true },
 };
 

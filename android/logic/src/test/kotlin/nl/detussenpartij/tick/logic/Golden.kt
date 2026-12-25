@@ -46,6 +46,9 @@ class Golden private constructor(private val module: String, private val root: J
         return cases.mapIndexed { i, el -> Case("$module.$group[$i]", el.jsonObject) }
     }
 
+    /** A value of the file that is not a list of cases: a constant of the JavaScript module. */
+    fun value(key: String): JsonElement = root[key] ?: throw AssertionError("golden/$module.json has no \"$key\"")
+
     /** One case: its inputs by name, and what the JavaScript answered under "expect". */
     class Case(private val where: String, val json: JsonObject) {
         /** Where the case is, with its "name" or else the text it is about ("text", "src" or "url"). */
