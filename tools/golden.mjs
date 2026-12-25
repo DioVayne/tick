@@ -23,6 +23,7 @@ import { DAY_RESET, LAPSE_GAP_MS, lapseAt, openAfter, validReset } from '../publ
 import { applyListOp, findList, listColor, mergeLists, normName, pillTarget, sameName } from '../public/lists.js';
 import { countTasks, parseMarkdown, plainText, safeHref, toggleTask } from '../public/markdown.js';
 import { findDate } from '../public/quickdate.js';
+import { DAY as REVIEW_DAY, isStale, nextIndex, reviewPrefsOf, staleDays, staleTasks, topOf } from '../public/review.js';
 import {
   buildRule, chipDays, customState, describeRule, formatRule, fromWallInput, getDefaultTime, getTimeZone, isSubDay, nextOccurrence,
   normalizeRule, occurrencesBetween, parseRule, quickRules, setDefaultTime, setTimeZone, setWeekStart, toWallInput, untilOf, wallToUtc,
@@ -1384,6 +1385,98 @@ function badge() {
   return { offKey: BADGE_OFF_KEY, due, labels };
 }
 
+// ── public/review.js → nl.detussenpartij.tick.logic.Review ──────────────────────────────────────────────────────────
+function review() {
+  const dice = chance(2611);
+  const NOW = Date.parse('2026-11-03T12:00:00Z');
+  const P = { on: true, newDays: 14, seenDays: 30 };
+  let n = 0;
+  const t = (o = {}) => ({ id: `t${++n}`, list: 'Werk', parent_id: null, done: false, pinned: false, repeat: null, remind_at: null, created_at: iso(NOW - 100 * DAY), reviewed_at: null, position: 5_000_000, ...o });
+
+  const prefs = [{}, { tickmanager: false }, { tickmanager: true }, { tickmanager: null }, { reviewNewDays: 7, reviewSeenDays: 60 }, { reviewNewDays: 0, reviewSeenDays: 0 }, { reviewNewDays: null, reviewSeenDays: 1 },
+    { tickmanager: false, reviewNewDays: 3 }, { reviewSeenDays: 365 }].map((config) => ({ config, expect: reviewPrefsOf(config) }));
+
+  // isStale, staleTasks and staleDays: the examples of test/review.test.ts, then tasks around every limit.
+  const stale = [
+    { name: 'never looked at: old from exactly 14 days', tasks: [t({ created_at: iso(NOW - 14 * DAY) }), t({ created_at: iso(NOW - 14 * DAY + 1) })] },
+    { name: 'looked at: old from exactly 30 days, also when it was made long ago', tasks: [t({ reviewed_at: iso(NOW - 30 * DAY) }), t({ reviewed_at: iso(NOW - 29 * DAY) })] },
+    { name: 'other limits follow the settings', prefs: { on: true, newDays: 3, seenDays: 3 }, tasks: [t({ created_at: iso(NOW - 3 * DAY) }), t({ reviewed_at: iso(NOW - 3 * DAY) })] },
+    { name: 'these never count', skipped: ['Thuis'],
+      tasks: [t({ pinned: true }), t({ repeat: { rule: 'FREQ=DAILY' } }), t({ remind_at: iso(NOW + 60_000) }), t({ parent_id: 'x' }), t({ done: true }), t({ list: 'Thuis' }), t({ list: 'thuis' })] },
+    { name: 'a reminder that has passed counts', tasks: [t({ remind_at: iso(NOW - 60_000) }), t({ remind_at: iso(NOW) }), t({ remind_at: iso(NOW + 1) })] },
+    { name: 'a shared list: looked at by someone else counts too', tasks: [t({ share: { with: 'x' }, reviewed_at: iso(NOW - 2 * DAY) })] },
+    { name: 'oldest first, by id at the same moment, what is not old drops out',
+      tasks: [t({ id: 'e', created_at: iso(NOW - 50 * DAY) }), t({ id: 'a', created_at: iso(NOW - 50 * DAY) }), t({ id: 'd', created_at: iso(NOW - DAY) }),
+        t({ id: 'c', created_at: iso(NOW - 99 * DAY), reviewed_at: iso(NOW - 40 * DAY) }), t({ id: 'b', created_at: iso(NOW - 90 * DAY) })] },
+    { name: 'days are rounded down, also for a task from the future', tasks: [t({ created_at: iso(NOW - 20.9 * DAY) }), t({ reviewed_at: iso(NOW - 3 * DAY) }), t({ created_at: iso(NOW + 1) }), t({ created_at: iso(NOW + 3 * DAY) })] },
+    { name: 'the id decides in the order of its characters', tasks: ['b', 'B', 'a10', 'a9', 'é', 'z', '🏠', '\uffee', ''].map((id) => t({ id })) },
+    { name: 'the Tickmanager off changes nothing here', prefs: { on: false, newDays: 14, seenDays: 30 }, tasks: [t(), t({ created_at: iso(NOW - DAY) })] },
+    { name: 'no tasks', tasks: [] },
+  ];
+  for (let i = 0; i < 150; i++) {
+    const now = NOW + dice.below(400) * DAY + dice.below(DAY);
+    const p = { on: true, newDays: dice.pick([14, 14, 7, 1, 0, 30, 90]), seenDays: dice.pick([30, 30, 14, 1, 0, 60, 365]) };
+    const edge = (days) => now - days * DAY + dice.pick([-1, 0, 0, 1, 1000, -1000, dice.below(DAY) - DAY / 2]);
+    const lists = ['Werk', 'Thuis', 'Inbox', 'werk'];
+    const tasks = Array.from({ length: 8 }, (_, k) => {
+      const seen = dice.below(3) === 0;
+      return t({
+        id: dice.below(12) ? `t${k}` : dice.pick(['A', 'a', 'Z', 'é']),
+        list: dice.pick(lists),
+        created_at: iso(seen ? now - (p.newDays + 5 + dice.below(300)) * DAY : dice.below(4) ? edge(p.newDays) : now - dice.below(120) * DAY),
+        reviewed_at: seen ? iso(dice.below(4) ? edge(p.seenDays) : now - dice.below(120) * DAY) : null,
+        ...(dice.below(10) === 0 ? { done: dice.pick([true, 1]) } : {}),
+        ...(dice.below(12) === 0 ? { parent_id: 'p' } : {}),
+        ...(dice.below(12) === 0 ? { pinned: dice.pick([true, 1]) } : {}),
+        ...(dice.below(12) === 0 ? { repeat: { rule: 'FREQ=WEEKLY' } } : {}),
+        ...(dice.below(5) === 0 ? { remind_at: iso(now + dice.pick([-DAY, -1, 0, 1, DAY])) } : {}),
+      });
+    });
+    stale.push({ now: iso(now), prefs: p, skipped: dice.below(3) === 0 ? [dice.pick(lists)] : [], tasks });
+  }
+  for (const c of stale) {
+    c.now ??= iso(NOW); c.prefs ??= P; c.skipped ??= [];
+    const now = Date.parse(c.now), skipped = new Set(c.skipped);
+    c.expect = { order: staleTasks(c.tasks, c.prefs, skipped, now).map((x) => x.id), stale: c.tasks.map((x) => isStale(x, c.prefs, skipped, now)), days: c.tasks.map((x) => staleDays(x, now)) };
+  }
+
+  // topOf
+  const me = t({ id: 'me', position: 9_000_000 });
+  const top = [
+    { name: 'the lowest position of the others minus a million', task: me, tasks: [t({ position: 5_000_000 }), t({ position: 7_000_000 }), me] },
+    { name: 'pinned tasks, other lists, subtasks and finished tasks do not count', task: me,
+      tasks: [t({ position: 1_000_000, pinned: true }), t({ position: 2_000_000, list: 'Thuis' }), t({ position: 2_000_000, parent_id: 'x' }), t({ position: 2_000_000, done: true }), t({ position: 6_000_000 }), me] },
+    { name: 'only a pinned one: its own position', task: me, tasks: [t({ position: 1_000_000, pinned: true }), me] },
+    { name: 'no others: its own position', task: me, tasks: [me] },
+    { name: 'already at the top: its own position', task: me, tasks: [t({ position: 9_500_000 }), me] },
+    { name: 'shares the top with another: it moves up', task: me, tasks: [t({ position: 9_000_000 }), me] },
+    { name: 'not in the list of tasks itself', task: me, tasks: [t({ position: 3.5 })] },
+    { name: 'positions below zero and with a fraction', task: t({ id: 'x', position: 0.25 }), tasks: [t({ position: -2_500_000.5 }), t({ position: 0.125 })] },
+  ];
+  for (let i = 0; i < 140; i++) {
+    const tasks = Array.from({ length: dice.below(8) }, (_, k) => t({
+      id: `o${k}`, list: dice.pick(['Werk', 'Werk', 'Thuis']), position: dice.pick([dice.below(20) * 1_000_000, dice.below(2000) / 8 - 100, -dice.below(5) * 1_000_000]),
+      ...(dice.below(6) === 0 ? { done: true } : {}), ...(dice.below(6) === 0 ? { pinned: true } : {}), ...(dice.below(8) === 0 ? { parent_id: 'p' } : {}),
+    }));
+    const own = dice.below(4) && tasks.length ? dice.pick(tasks) : t({ id: 'me', position: dice.below(20) * 1_000_000 });
+    top.push({ task: own, tasks: dice.below(2) ? [...tasks, own] : tasks });
+  }
+  for (const c of top) c.expect = topOf(c.task, c.tasks);
+
+  // nextIndex
+  const next = [
+    { ids: ['a', 'b', 'c'], from: 1, open: ['a', 'c'] }, { ids: ['a', 'b', 'c'], from: 3, open: ['a', 'c'] }, { ids: ['a', 'b', 'c'], from: 0, open: [] },
+    { ids: ['a', 'b', 'c'], from: -2, open: ['b'] }, { ids: ['a', 'b', 'c'], from: -1, open: [] }, { ids: ['a', 'b', 'c'], from: 7, open: ['a'] }, { ids: [], from: 0, open: ['a'] }, { ids: [], from: 2, open: [] },
+  ];
+  for (let i = 0; i < 150; i++) {
+    const ids = Array.from({ length: dice.below(7) }, (_, k) => `t${k}`);
+    next.push({ ids, from: dice.below(ids.length + 4) - 1, open: ids.filter(() => dice.below(3) === 0) });
+  }
+  for (const c of next) c.expect = nextIndex(c.ids, c.from, new Set(c.open));
+
+  return { day: REVIEW_DAY, prefs, stale, top, next };
+}
+
 // ── public/markdown.js → nl.detussenpartij.tick.logic.Markdown ──────────────────────────────────────────────────────
 // parseMarkdown (the tree), plainText, countTasks, toggleTask and safeHref; renderMarkdown builds the page and is not ported.
 function markdown() {
@@ -1546,6 +1639,7 @@ const MODULES = {
   markdown: { source: 'public/markdown.js', build: markdown, compact: true },
   lists: { source: 'public/lists.js', build: lists, compact: true },
   badge: { source: 'public/badge.js', build: badge, compact: true },
+  review: { source: 'public/review.js', build: review, compact: true },
   collation: { source: 'Intl.Collator and localeCompare, as public/lists.js and public/calendar.js use them', build: collation, compact: true },
 };
 
