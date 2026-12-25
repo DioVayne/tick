@@ -146,7 +146,7 @@ private fun TriggerLine() {
         body = when {
             // "Notified Wed 25 Nov 18:42 · Sam comes home · Notify again": the same triggers saved again set it ready.
             fired && !scope.readOnly -> ({ FiredLine(firedText(link, state, formats.time), stringResource(R.string.detail_rearm_location)) { save(ids) } })
-            failed != null && !choosing -> ({ Text(failed.orEmpty(), style = TickTheme.type.meta, color = TickTheme.colors.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) })
+            failed != null && !choosing -> ({ Text(failed.orEmpty(), style = TickTheme.type.meta, color = TickTheme.colors.danger, modifier = Modifier.padding(start = 46.dp).semantics { liveRegion = LiveRegionMode.Polite }) })
             else -> null
         },
         chain = CondRules.TRIGGER,
@@ -177,7 +177,7 @@ private fun firedText(link: TriggerLink?, state: TriggerState, time: (Instant) -
 private fun FiredLine(text: String, button: String, onClick: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
-    Column {
+    Column(Modifier.padding(start = 46.dp)) {
         Text(text, style = type.meta, color = colors.muted)
         Box(
             Modifier.clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(end = 12.dp),

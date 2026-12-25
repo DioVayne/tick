@@ -69,6 +69,7 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.pickers.PickerFrame
+import nl.detussenpartij.tick.core.taskedit.id
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
@@ -265,7 +266,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                 val entries = Timelines.merge(steps, lines.filter { draft.more || it.order < TimelineOrder.NOTES })
                 val scope = remember(draft.fields) { TimelineScope(task = null, fields = draft.fields, put = state::put) }
                 CompositionLocalProvider(LocalTimelineScope provides scope) {
-                    TimelineColumn(TimelineLook.Rail, entries.size, Modifier.padding(top = 8.dp)) { i ->
+                    TimelineColumn(TimelineLook.Rail, entries.size, Modifier.padding(top = 8.dp), id = { entries[it].id }) { i ->
                         when (val entry = entries[i]) {
                             is TimelineEntry.Added -> entry.line.content(null)
                             is TimelineEntry.Built -> ComposerStep(entry.step, state, guess = guess, onPick = { pick = it })

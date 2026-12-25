@@ -44,10 +44,10 @@ class PlaceRulesTest {
     }
 
     @Test fun `the short name of an address puts a house number behind its street`() {
-        assertEquals("Station Square", PlaceRules.shortName("Station Square, Utrecht, Netherlands"))
-        assertEquals("Mill Lane 38", PlaceRules.shortName("38, Mill Lane, Zeist"))
-        assertEquals("Mill Lane 38a", PlaceRules.shortName("38a, Mill Lane, Zeist"))
-        assertEquals("Mill Lane 12-14", PlaceRules.shortName("12-14, Mill Lane, Zeist"))
+        assertEquals("Station Square", PlaceRules.shortName("Station Square, Lindenfield, Netherlands"))
+        assertEquals("Mill Lane 38", PlaceRules.shortName("38, Mill Lane, Lindenfield"))
+        assertEquals("Mill Lane 38a", PlaceRules.shortName("38a, Mill Lane, Lindenfield"))
+        assertEquals("Mill Lane 12-14", PlaceRules.shortName("12-14, Mill Lane, Lindenfield"))
         assertEquals("38", PlaceRules.shortName("38"))
     }
 
@@ -115,7 +115,7 @@ class PlaceRulesTest {
         assertEquals(Spot("Home", 52.0, 5.0, 300), pick.current)
         assertEquals("p1", pick.favourite)
         assertEquals(300, pick.trigger(exit = true).radius)
-        pick = pick.found(Found("38, Mill Lane, Zeist", 52.123456789, 5.2))
+        pick = pick.found(Found("38, Mill Lane, Lindenfield", 52.123456789, 5.2))
         assertEquals(Spot("Mill Lane 38", 52.123457, 5.2, 300), pick.current)
         assertNull(pick.favourite)
         // Moving the slider makes it a place of its own again.

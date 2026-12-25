@@ -167,11 +167,10 @@ object LegacyLocation {
      * of places really changed, so following every change costs little.
      */
     private fun watchPlaces(app: Context) {
-        val core = TickCore.peek() ?: return
         synchronized(watchLock) {
             if (watching?.isActive == true) return
-            watching = core.scope.launch {
-                core.repository.openTasks
+            watching = LegacyTasks.of(app).follow { open ->
+                open
                     .map { tasks ->
                         tasks.filter { it.location != null }.map {
                             Watched(it.id, it.json["location"].toString(), it.locationNotified, it.remindAt?.toEpochMilli(), it.condWait, it.json["conditions"]?.toString() + "|" + it.json["trigger_at"]?.toString())

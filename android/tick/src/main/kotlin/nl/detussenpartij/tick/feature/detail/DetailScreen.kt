@@ -60,6 +60,7 @@ import nl.detussenpartij.tick.core.taskedit.ChainWord
 import nl.detussenpartij.tick.core.taskedit.ChainsTimeline
 import nl.detussenpartij.tick.core.taskedit.ListChooser
 import nl.detussenpartij.tick.core.taskedit.LocalChainWord
+import nl.detussenpartij.tick.core.taskedit.id
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.RemindSheet
@@ -220,7 +221,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     val word = if (chain != null && chained != null) ChainWord(chain.word, chain.says, chain.all, chained.second, chain.onClick) else null
                     CompositionLocalProvider(LocalChainWord provides word) {
                     DetailCard {
-                        TimelineColumn(TimelineLook.Card, entries.size) { i ->
+                        TimelineColumn(TimelineLook.Card, entries.size, id = { entries[it].id }) { i ->
                             when (val entry = entries[i]) {
                                 is TimelineEntry.Added -> entry.line.content(task.id)
                                 is TimelineEntry.Built -> StepRow(

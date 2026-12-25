@@ -377,7 +377,7 @@ private fun Segment(label: String, selected: Boolean, modifier: Modifier = Modif
             .clip(TickTheme.shapes.small)
             .background(if (selected) colors.card else colors.fill)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -104,10 +104,16 @@ internal fun DriveScreen() {
     val tasks by repo.openTasks.collectAsState(emptyList())
     val position by DriveState.position.collectAsState()
     val active by DriveState.active.collectAsState()
-    // The drive is over, or "Not now": back to where you were.
-    val seenActive = remember { booleanArrayOf(false) }
+    // The drive is over, or "Not now": back to where you were, once.
+    val state = remember { booleanArrayOf(false, false) } // seen a drive on this screen; left it
+    val leave = {
+        if (!state[1]) {
+            state[1] = true
+            nav.back()
+        }
+    }
     LaunchedEffect(active) {
-        if (active) seenActive[0] = true else if (seenActive[0]) nav.back()
+        if (active) state[0] = true else if (state[0]) leave()
     }
 
     val now = Instant.ofEpochMilli(clock())
@@ -121,14 +127,14 @@ internal fun DriveScreen() {
         onAdd = { nav.open(Dest.ADD, TaskView.All.arg) },
         onNotNow = {
             DriveState.notNow(context)
-            if (!seenActive[0]) nav.back()
+            leave()
         },
         // The account's setting is not the app's to change (the server takes it only from the browser): the
         // feature goes off on this phone, and Settings → Features brings it back.
         onNever = {
             DriveState.notNow(context)
+            leave()
             features?.context?.user?.set(DriveFeature.id, false)
-            if (!seenActive[0]) nav.back()
         },
     )
 }

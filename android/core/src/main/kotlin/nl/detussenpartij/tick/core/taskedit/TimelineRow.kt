@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -200,14 +201,19 @@ fun StepRow(
 /**
  * The lines of a timeline under each other, each told where it stands. In a card ([TimelineLook.Card]) a hairline
  * separates the rows; on a rail the dots are joined.
+ *
+ * @param id what line stands at an index, so a line keeps what it remembers (an open chooser, a question that is
+ *   being asked) when the lines around it come, go or change places.
  */
 @Composable
-fun TimelineColumn(look: TimelineLook, count: Int, modifier: Modifier = Modifier, line: @Composable (index: Int) -> Unit) {
+fun TimelineColumn(look: TimelineLook, count: Int, modifier: Modifier = Modifier, id: (index: Int) -> Any = { it }, line: @Composable (index: Int) -> Unit) {
     val colors = TickTheme.colors
     Column(modifier.fillMaxWidth()) {
         for (i in 0 until count) {
-            if (look == TimelineLook.Card && i > 0) Box(Modifier.fillMaxWidth().padding(start = 58.dp).height(1.dp).background(colors.line))
-            CompositionLocalProvider(LocalTimelinePlace provides TimelinePlace(look, first = i == 0, last = i == count - 1)) { line(i) }
+            key(id(i)) {
+                if (look == TimelineLook.Card && i > 0) Box(Modifier.fillMaxWidth().padding(start = 58.dp).height(1.dp).background(colors.line))
+                CompositionLocalProvider(LocalTimelinePlace provides TimelinePlace(look, first = i == 0, last = i == count - 1)) { line(i) }
+            }
         }
     }
 }

@@ -126,6 +126,9 @@ private fun PlaceLine() {
 
 private const val REARMED_MS = 2000L
 
+/** How far the words of a line in the panel's card stand from the left edge of what is drawn under it. */
+internal val BODY_INDENT = 46.dp
+
 /**
  * What stands under a line whose condition has notified already: "Already notified" and the button "Notify again"
  * (`.step-sub` in the web app).
@@ -134,7 +137,8 @@ private const val REARMED_MS = 2000L
 internal fun NotifiedLine(text: String, button: String?, onClick: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // Under the words of its line, not under the icon.
+    Row(Modifier.padding(start = BODY_INDENT), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = type.meta, color = colors.muted, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (button != null) {
             Text(" · ", style = type.meta, color = colors.muted)

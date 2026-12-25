@@ -180,6 +180,13 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
         settle()
     }
 
+    /** Moves the slider that says [name] to [value]. */
+    fun slide(name: String, value: Float) {
+        val node = named(name).firstOrNull { it.config.getOrNull(SemanticsActions.SetProgress) != null } ?: error("no slider that says \"$name\"; on the screen: ${all()}")
+        checkNotNull(node.config[SemanticsActions.SetProgress].action).invoke(value)
+        settle()
+    }
+
     /** The back button or gesture of the phone. */
     fun back() {
         activity.onBackPressedDispatcher.onBackPressed()

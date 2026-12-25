@@ -108,10 +108,13 @@ data class PlacePick(
     }.toString()
 
     companion object {
-        /** The chooser as it opens for a task with [place] (or without one). */
+        /**
+         * The chooser as it opens for a task with [place] (or without one). A radius outside what the slider has
+         * (an older task) comes within it, as the web app's slider does.
+         */
         fun open(place: TaskPlace?): PlacePick =
             if (place == null) PlacePick()
-            else PlacePick(spot = place.first, exit = place.exit, radius = place.first.radius, radiusChosen = true, others = place.spots.drop(1))
+            else PlacePick(spot = place.first, exit = place.exit, radius = PlaceRules.clampRadius(place.first.radius.toDouble()), radiusChosen = true, others = place.spots.drop(1))
 
         fun decode(text: String): PlacePick = try {
             val o = TickJson.parseToJsonElement(text) as JsonObject

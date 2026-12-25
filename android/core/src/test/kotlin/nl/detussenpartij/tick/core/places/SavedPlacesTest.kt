@@ -37,7 +37,7 @@ class SavedPlacesTest {
                 line.startsWith("GET /api/geocode?q=") -> when {
                     line.endsWith("q=nowhere") -> json("[]")
                     line.endsWith("q=busy") -> refusal(503, "err.geocode_busy", "busy")
-                    else -> json("""[{"name":"38, Mill Lane, Zeist","lat":52.09,"lng":5.23},{"name":"Mill Lane, Bunnik","lat":52.06,"lng":5.19},{"name":"broken"}]""")
+                    else -> json("""[{"name":"38, Mill Lane, Lindenfield","lat":52.09,"lng":5.23},{"name":"Mill Lane, Beekhaven","lat":52.06,"lng":5.19},{"name":"broken"}]""")
                 }
                 else -> null
             }
@@ -91,7 +91,7 @@ class SavedPlacesTest {
         val found = rig.repo.places.search("mill lane 38") as GeoSearch.Results
         assertEquals("GET /api/geocode?q=mill%20lane%2038", rig.transport.lines().last())
         // What cannot be read (no coordinates) is left out.
-        assertEquals(listOf(Found("38, Mill Lane, Zeist", 52.09, 5.23), Found("Mill Lane, Bunnik", 52.06, 5.19)), found.places)
+        assertEquals(listOf(Found("38, Mill Lane, Lindenfield", 52.09, 5.23), Found("Mill Lane, Beekhaven", 52.06, 5.19)), found.places)
 
         assertEquals(GeoSearch.Results(emptyList()), rig.repo.places.search("nowhere"))
         assertEquals(GeoSearch.Failed("err.geocode_busy", "busy"), rig.repo.places.search("busy"))
