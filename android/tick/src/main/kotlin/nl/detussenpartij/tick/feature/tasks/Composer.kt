@@ -68,6 +68,7 @@ import nl.detussenpartij.tick.core.taskedit.ComposerState
 import nl.detussenpartij.tick.core.taskedit.EditIcons
 import nl.detussenpartij.tick.core.taskedit.Editing
 import nl.detussenpartij.tick.core.taskedit.ListChooser
+import nl.detussenpartij.tick.core.taskedit.LocalTimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.RemindSheet
 import nl.detussenpartij.tick.core.taskedit.RepeatSheet
@@ -84,6 +85,7 @@ import nl.detussenpartij.tick.core.taskedit.rememberDayPrefs
 import nl.detussenpartij.tick.core.taskedit.rememberTaskEdits
 import nl.detussenpartij.tick.core.taskedit.rememberTickZone
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
+import nl.detussenpartij.tick.core.taskedit.rememberTimelineOverlayHost
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskView
@@ -135,9 +137,11 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     var unfolded by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    // Where the lines of features draw their choosers: over the composer, like the pickers below.
+    val overlays = rememberTimelineOverlayHost()
     // The keyboard is there when the composer opens, and again after a picker closed.
-    LaunchedEffect(pick) {
-        if (pick == null) {
+    LaunchedEffect(pick, overlays.open) {
+        if (pick == null && !overlays.open) {
             focus.requestFocus()
             keyboard?.show()
         }
@@ -182,6 +186,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     // Without a feature that adds an attachment, the button does not promise one.
     val moreLabel = stringResource(if (lines.any { it.order >= TimelineOrder.NOTES }) R.string.add_more else R.string.nat_add_more)
 
+    CompositionLocalProvider(LocalTimelineOverlay provides overlays) {
     Box(Modifier.fillMaxSize()) {
         PickerFrame(title = fieldName, onDismiss = { close() }, hideKeyboard = false) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -259,6 +264,8 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
             Pick.LIST -> ListChooser(state.list, onPick = { state.pickList(it); pick = null }, onDismiss = { pick = null })
             null -> Unit
         }
+        overlays.Draw()
+    }
     }
 }
 

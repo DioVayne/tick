@@ -57,6 +57,7 @@ import nl.detussenpartij.tick.core.nav.TaskArg
 import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.ListChooser
+import nl.detussenpartij.tick.core.taskedit.LocalTimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.RemindSheet
 import nl.detussenpartij.tick.core.taskedit.RepeatSheet
@@ -72,6 +73,7 @@ import nl.detussenpartij.tick.core.taskedit.TimelineScope
 import nl.detussenpartij.tick.core.taskedit.Timelines
 import nl.detussenpartij.tick.core.taskedit.rememberTaskEdits
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
+import nl.detussenpartij.tick.core.taskedit.rememberTimelineOverlayHost
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
@@ -181,7 +183,10 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
     val now = Instant.ofEpochMilli(clock())
     val steps = Timelines.detail(task, now, words, formats, closed = readOnly)
     val scope = remember(task, readOnly) { TimelineScope(task = task, readOnly = readOnly, put = { field, value -> saved(edits.field(task, field, value)) }) }
+    // Where the lines of features draw their choosers: over the panel, like the pickers below.
+    val overlays = rememberTimelineOverlayHost()
 
+    CompositionLocalProvider(LocalTimelineOverlay provides overlays) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             DetailTop(model.parent?.title ?: task.parentId?.let { stringResource(R.string.detail_parent_task) }, onBack = close, onParent = {
@@ -358,6 +363,8 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
             )
             null -> Unit
         }
+        overlays.Draw()
+    }
     }
 }
 

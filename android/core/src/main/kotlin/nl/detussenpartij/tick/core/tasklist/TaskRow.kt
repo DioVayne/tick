@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -227,7 +228,12 @@ fun TaskRow(
                 }
             }
         }
-        for (slot in slots.slots) Box(Modifier.align(Alignment.CenterVertically)) { slot(row.id) }
+        if (slots.slots.isNotEmpty()) {
+            // The marks of features read the task of their row from LocalRowTask.
+            CompositionLocalProvider(LocalRowTask provides row.task) {
+                for (slot in slots.slots) Box(Modifier.align(Alignment.CenterVertically)) { slot(row.id) }
+            }
+        }
         if (row.pinned) {
             Mark(TickIcons.Pin, stringResource(texts.pinned), colors.muted, 16.dp, Modifier.align(Alignment.CenterVertically).padding(start = sp.tight))
         }
