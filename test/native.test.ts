@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DONE_PATH, NATIVE_SECTIONS, doneUrl, isNative, leaveNative, mapRequest, nativeSection, placeUrl } from '../public/native.js';
+import { DONE_PATH, NATIVE_SECTIONS, doneUrl, foldKeyboard, isNative, leaveNative, linkedSection, mapRequest, nativeSection, placeUrl } from '../public/native.js';
+import { withoutAppParams } from '../public/applink.js';
+import { firstRoute } from '../public/route.js';
 import { call } from './helpers';
 
 // Q-95: Tick als webpagina in de native app (?app=native). De stand zelf zet theme.js (vóór de stijl); hier wat de
 // modules ermee doen. Het geheel is in een echte browser nagekeken (zie ARCHITECTURE.md, "Web pages in the app").
+
+const APP = Object.values(import.meta.glob<string>('../public/app.js', { query: '?raw', import: 'default', eager: true }))[0];
+const MAP = Object.values(import.meta.glob<string>('../public/map.js', { query: '?raw', import: 'default', eager: true }))[0];
 
 const g = globalThis as unknown as Record<string, unknown>;
 
@@ -45,6 +50,18 @@ describe('als webpagina in de native app (native.js)', () => {
     expect(nativeSection(new URLSearchParams('settings=evil&settings=account'))).toBeNull();
   });
 
+  it('de korte link /cal opent in een browser de hele Instellingen, in de app alleen het blok', () => {
+    const q = new URLSearchParams('settings=calendar&app=native&theme=dark');
+    fakeBrowser([]);
+    expect(linkedSection(new URLSearchParams('settings=calendar'))).toBe('calendar');
+    expect(linkedSection(q)).toBe('calendar'); // een gewone browser met de parameter in het adres
+    expect(linkedSection(new URLSearchParams('settings=account'))).toBeNull();
+    // In de app hoort dit adres bij nativeSection: anders ging de hele pagina Instellingen open.
+    fakeBrowser(['app-native']);
+    expect(linkedSection(q)).toBeNull();
+    expect(nativeSection(q)).toBe('calendar');
+  });
+
   it('een pagina die klaar is, gaat naar het vaste adres op deze Tick', () => {
     expect(DONE_PATH).toBe('/app-done');
     expect(doneUrl('closed')).toBe('/app-done?why=closed');
@@ -73,6 +90,22 @@ describe('als webpagina in de native app (native.js)', () => {
     c.root.dataset.theme = 'dark';
     leaveNative();
     expect('theme' in c.root.dataset).toBe(false);
+  });
+});
+
+describe('het toetsenbord na het zoeken op de kaart', () => {
+  it('gaat in de app weg, en blijft in een browser zoals het was', () => {
+    let weg = 0;
+    const veld = { blur: () => { weg++; } };
+    fakeBrowser([]);
+    foldKeyboard(veld);
+    expect(weg).toBe(0);
+    fakeBrowser(['app-native']);
+    foldKeyboard(veld);
+    expect(weg).toBe(1);
+  });
+  it('de kaart doet het zodra er resultaten zijn', () => {
+    expect(MAP).toMatch(/results\.hidden = false;\s*foldKeyboard\(query\);/);
   });
 });
 
@@ -124,6 +157,8 @@ describe('de kaart van de plekkiezer als pagina (/?map=1)', () => {
     expect(app).toContain("pickOnMap(nativeMap).then((spot) => (spot ? finishPlace(spot) : finishNative('closed')));");
     // De hele pagina is dan de kaart: de app erachter is niet te zien.
     expect(await (await call('/style.css')).text()).toContain('html.app-native.app-map #app { display: none !important; }');
+    // Op een telefoon op zijn kant past "Gebruik deze plek" alleen met een lagere kaart.
+    expect(await (await call('/style.css')).text()).toMatch(/@media \(max-height: 420px\) \{\s*html\.app-native\.app-map \.mapwrap \{ min-height: 90px; \}/);
     const map = await (await call('/map.js')).text();
     expect(map).toContain('const noGps = !!picking || isNative();');
     expect(map).toContain("const myLoc = noGps ? null : el('button'");
@@ -172,5 +207,29 @@ describe('de pagina zelf', () => {
     for (const line of css.split('\n').filter((l) => l.includes('app-native') && l.includes('{'))) {
       for (const sel of line.split('{')[0].split(',')) expect(sel.trim().startsWith('html.app-native'), sel).toBe(true);
     }
+  });
+});
+
+describe('het adres na een nieuw venster (draaien van het scherm)', () => {
+  it('het ene blok gaat voor op #/settings, dat de pagina zelf achter het adres schreef', () => {
+    const url = new URL('https://tick.example/?settings=hatrigger&app=native#/settings');
+    const page = nativeSection(url.searchParams);
+    expect(page).toBe('hatrigger');
+    expect(firstRoute(url.hash, !!page)).toBeNull();
+    // In de browser telt de bladwijzer, zoals het was.
+    expect(firstRoute('#/settings', false)).toEqual({ page: 'settings' });
+    expect(firstRoute('', false)).toBeNull();
+    // De bladwijzer wordt pas gelezen als bekend is of er één blok gevraagd is.
+    expect(APP).toContain('firstRoute(location.hash, !!(openList || openTask || nativePage))');
+  });
+  it('houdt app=native in de native app, zodat dezelfde pagina terugkomt', () => {
+    expect(withoutAppParams('https://t.example/?map=1&app=native&theme=light', true)).toBeNull();
+    expect(withoutAppParams('https://t.example/?settings=account&app=native&appv=3', true)).toBe('/?settings=account&app=native');
+  });
+  it('haalt alles weg in een gewone browser en in de oude app', () => {
+    expect(withoutAppParams('https://t.example/?map=1&app=native', false)).toBe('/?map=1');
+    expect(withoutAppParams('https://t.example/?app=android&appv=50&pair=1&pairnonce=x&list=Werk#/list/a', false)).toBe('/?list=Werk#/list/a');
+    expect(withoutAppParams('https://t.example/?app=android', true)).toBe('/');
+    expect(withoutAppParams('https://t.example/?list=Werk', false)).toBeNull();
   });
 });

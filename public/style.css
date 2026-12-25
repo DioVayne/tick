@@ -945,10 +945,17 @@ html.app-native #app { display: block; height: auto; }
 html.app-native #main { max-width: 720px; margin: 0 auto; padding: 8px 12px 24px; overflow: visible; }
 html.app-native body.settings-open #detail { display: none; }
 html.app-native.app-map #app { display: none !important; }
+/* Een telefoon op zijn kant: een lagere kaart en de knoppen naast elkaar, anders valt "Gebruik deze plek" onder de rand. */
+@media (max-height: 420px) {
+  html.app-native.app-map .mapwrap { min-height: 90px; }
+  html.app-native.app-map .mappanel .actions.pick { grid-template-columns: 1fr 1fr; }
+  html.app-native.app-map .mappanel .actions.pick > * { grid-column: auto; }
+}
 .mappanel .actions.pick > * { grid-column: 1 / -1; }
 .set-single > .set-back, .set-single > .set-news-list, .set-single .set-group-h, .set-single .set-group:not(.set-only-group),
 .set-single .set-block:not(.set-only), .set-single .set-only > summary { display: none; }
 .set-single .set-only[open] { background: transparent; }
+.set-single .set-only > .set-content { padding-top: 10px; } /* zonder kopje erboven plakte de eerste regel tegen de rand */
 
 /* ---------- Help (help.js): groepen met een klein kopje (zoals Instellingen), per groep een kaart met regels:
    icoon in een getint rondje, kopje en een zin. Daarna de sneltoetsen (alleen met muis) en de link naar de handleiding.
