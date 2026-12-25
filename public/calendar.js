@@ -1,5 +1,5 @@
 // Kalenderberekeningen: puur, zonder DOM. Dagen volgen de ingestelde tijdzone (zonedParts), nooit die van de browser.
-import { nextOccurrence, occurrencesBetween, parseRule, weekdayOrder, withZone, zonedParts, zonedToUtc } from './repeat.js';
+import { nextOccurrence, occurrencesBetween, parseRule, weekdayOrder, wallToUtc, withZone, zonedParts } from './repeat.js';
 import { waits } from './condwait.js'; // condall
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -43,10 +43,14 @@ export function pickerDefault(now, def) {
   return { day: addDays(now.y, now.m, now.d, 1), time: `${pad(def.h)}:${pad(def.mi)}` };
 }
 
-/** Begin (00:00) van de dag met deze wandklok-datum, als UTC-moment. `m` is 1-12; d mag buiten de maand lopen. */
+/**
+ * Begin van de dag met deze wandklok-datum, als UTC-moment. `m` is 1-12; d mag buiten de maand lopen. Springt de klok om
+ * middernacht (Azoren, Chili, Cuba), dan begint de dag om 01:00: wallToUtc schuift over het gat heen. zonedToUtc gaf daar
+ * 23:00 de avond ervoor, en wie van dag naar dag stapte kwam dan nooit verder (Q-100).
+ */
 export function startOfDay(y, m, d) {
   const n = new Date(Date.UTC(y, m - 1, d));
-  return zonedToUtc(n.getUTCFullYear(), n.getUTCMonth() + 1, n.getUTCDate(), 0, 0);
+  return wallToUtc(n.getUTCFullYear(), n.getUTCMonth() + 1, n.getUTCDate(), 0, 0);
 }
 
 /**
@@ -126,7 +130,7 @@ function firstPerDay(rule, start, fromMs, toMs, taken) {
     if (ms >= toMs) break;
     const p = zonedParts(ms);
     if (!seen.has(dayOf(ms))) { seen.add(dayOf(ms)); out.push(ms); }
-    after = zonedToUtc(p.y, p.m, p.d + 1, 0, 0) - 1; // door naar de volgende dag
+    after = startOfDay(p.y, p.m, p.d + 1) - 1; // door naar de volgende dag
   }
   return out;
 }

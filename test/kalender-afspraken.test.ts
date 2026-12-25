@@ -94,3 +94,13 @@ describe('kalender: afspraken uit een gekoppelde agenda per dag', () => {
     expect(days(busyByDay([ev(at, at)], from, to))).toEqual(['2026-11-05']);
   });
 });
+
+describe('zone waar de klok om middernacht verspringt (Q-100)', () => {
+  it('een afspraak over zo een middernacht staat op precies twee dagen, en de lus stopt', () => {
+    setTimeZone('Atlantic/Azores'); // 28 maart 2027 begint daar om 01:00 (= 01:00Z)
+    try {
+      const map = busyByDay([ev(Date.parse('2027-03-27T23:00:00Z'), Date.parse('2027-03-28T02:00:00Z'))], startOfDay(2027, 3, 1), startOfDay(2027, 4, 1));
+      expect([...map].map(([key, list]) => [key, list.length])).toEqual([['2027-03-27', 1], ['2027-03-28', 1]]);
+    } finally { setTimeZone('Europe/Amsterdam'); }
+  });
+});

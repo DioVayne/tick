@@ -127,3 +127,28 @@ describe('parseTime', () => {
     expect(['', '24', '2400', '760', '7:5:1', 'acht', '12345'].map(parseTime)).toEqual([null, null, null, null, null, null, null]);
   });
 });
+
+describe('zones waar de klok om middernacht verspringt (Q-100)', () => {
+  // 28 maart 2027: op de Azoren bestaat 00:00-01:00 niet; de dag begint om 01:00 (= 01:00Z).
+  it('startOfDay is het eerste moment van die dag, niet 23:00 de avond ervoor', () => {
+    for (const [zone, y, m, d] of [['Atlantic/Azores', 2027, 3, 28], ['America/Santiago', 2026, 9, 6], ['America/Havana', 2027, 3, 14]] as const) {
+      setTimeZone(zone);
+      const at = startOfDay(y, m, d);
+      const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      expect([zone, dayKey(at)]).toEqual([zone, key]);
+      expect([zone, dayKey(at - 1)]).not.toEqual([zone, key]);
+    }
+  });
+  it('bestaat 00:00 twee keer, dan begint de dag bij de eerste', () => {
+    setTimeZone('Atlantic/Azores'); // 31 oktober 2027: 01:00 wordt 00:00
+    const at = startOfDay(2027, 10, 31);
+    expect(new Date(at).toISOString()).toBe('2027-10-31T00:00:00.000Z');
+    expect(dayKey(at - 1)).toBe('2027-10-30');
+  });
+  it('een taak per uur staat ook na zo een dag nog op elke dag', () => {
+    setTimeZone('Atlantic/Azores');
+    const hourly = task('u', '2027-03-26T12:00:00Z', { repeat: { rule: 'FREQ=HOURLY', start: '2027-03-26T12:00:00Z', at: '2027-03-26T12:00:00Z' } });
+    const days = taskMoments(hourly, startOfDay(2027, 3, 26), startOfDay(2027, 3, 31)).map(dayKey);
+    expect(days).toEqual(['2027-03-26', '2027-03-27', '2027-03-28', '2027-03-29', '2027-03-30']);
+  });
+});
