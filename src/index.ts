@@ -695,13 +695,13 @@ async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, ac
   const ts = now();
   // Doorschuiven verandert de tijd en het afvinken: allebei nieuwer dan een offline wijziging van vóór deze tik.
   // Een tik zonder de keer erbij onthoudt zijn volgnummer, zodat hij opnieuw verstuurd niet nog eens telt (repeatedTick).
-  const both = stampSql(['remind', 'done'], stampTime(b), done && !('occurrence' in b) ? op : null);
-  const kidDone = stampSql(['done'], stampTime(b));
+  const both = stampSql(['remind', 'done'], stampTime(b), op, done && !('occurrence' in b));
+  const kidDone = stampSql(['done'], stampTime(b), op);
   if (done) {
     const action = actionId(b.action);
     const same = doneUnchanged(t, b);
     const next = inZone(z, () => nextOccurrence(t.repeat_rule!, t.repeat_start!, Math.max(tickBase(b), Date.parse(t.repeat_at!))));
-    if (next === null) return plainDone(db, t, true, actorId, b); // voorbij de einddatum: de laatste keer rondt de taak gewoon af
+    if (next === null) return plainDone(db, t, true, actorId, b, op); // voorbij de einddatum: de laatste keer rondt de taak gewoon af
     const { results: kids } = await db.prepare('SELECT id, done_at, done_by FROM tasks WHERE parent_id = ? AND +user_id = ? AND done = 1 AND deleted_at IS NULL')
       .bind(t.id, t.user_id).all<{ id: string; done_at: string | null; done_by: string | null }>();
     const { results: sharesLoc } = await db.prepare('SELECT id FROM task_shares WHERE task_id = ? AND loc_notified = 1').bind(t.id).all<{ id: string }>();
@@ -752,7 +752,7 @@ const doneUnchanged = (t: TaskRow, b: Record<string, unknown>) => unchangedSql(c
  * `op` het volgnummer uit de outbox (x-tick-op).
  */
 async function setDone(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>, op: Op | null): Promise<Ticked> {
-  return rolls(t) ? rollRepeat(db, t, done, z, actorId, b, op) : plainDone(db, t, done, actorId, b);
+  return rolls(t) ? rollRepeat(db, t, done, z, actorId, b, op) : plainDone(db, t, done, actorId, b, op);
 }
 
 /** Zo vaak leest en beslist een wijziging opnieuw als er steeds een ander verzoek tussen komt; daarna 503 (opnieuw sturen kan). */
@@ -772,7 +772,7 @@ async function tick(c: Context<AppEnv>, t: Access, done: boolean, b: Record<stri
   for (let cur: Access | null = t, i = 0; cur; i++) {
     if (i >= MAX_TRIES) throw new HttpError(503, 'err.busy');
     if (i && (cur.repeat_at !== t.repeat_at || await overtaken(c, t.id))) return;
-    if (edit !== null && !dropOlder({ done }, cur.field_at, edit).left) return;
+    if (edit !== null && !dropOlder({ done }, cur.field_at, edit, op).left) return;
     const act = rolls(cur) ? rollAllowed(cur, b, done) && !(done && repeatedTick(cur, b, op)) : !!cur.done !== done && await kidOfCurrent(db, cur, b);
     if (!act) return;
     const res = await setDone(db, cur, done, await ownerZone(c, cur), userId, b, op);
@@ -800,9 +800,9 @@ async function kidOfCurrent(db: D1Database, t: TaskRow, b: Record<string, unknow
  * hangt aan de rij, anders zou elke afvinktik er een gelezen rij bij krijgen. De + voor user_id (ook in rollRepeat) houdt
  * SQLite bij de index op parent_id; anders kiest het die op (user_id, done) en leest elke tik al je open of afgeronde taken.
  */
-async function plainDone(db: D1Database, t: TaskRow, done: boolean, actorId: string, b: Record<string, unknown>): Promise<Ticked> {
+async function plainDone(db: D1Database, t: TaskRow, done: boolean, actorId: string, b: Record<string, unknown>, op: Op | null): Promise<Ticked> {
   const ts = now();
-  const st = stampSql(['done'], stampTime(b));
+  const st = stampSql(['done'], stampTime(b), op);
   const same = doneUnchanged(t, b);
   const mine = same.sql ? { sql: ` AND CASE WHEN done = ${done ? 0 : 1} THEN EXISTS (SELECT 1 FROM tasks x WHERE x.id = ? AND x.done = ${done ? 1 : 0} AND x.updated_at = ?) END`, binds: [t.id, ts] }
     : { sql: '', binds: [] };
@@ -1204,7 +1204,7 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
   // server na dat moment veranderden. Blijft er niets over, dan de taak zoals hij is (de outbox gaat gewoon door).
   const edit = clientTime(b);
   if (edit !== null) {
-    const older = dropOlder(b, t.field_at, edit);
+    const older = dropOlder(b, t.field_at, edit, tickOp(c));
     if (!older.left) return c.json(await presentOne(c.env, userId, id, t));
     b = older.body;
   }
@@ -1354,7 +1354,7 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
     set('updated_at', now());
     // De veldtijden van wat deze wijziging zet (afvinken stempelt setDone zelf).
     const groups = groupsIn(b, 'done');
-    const st = stampSql(groups, stampTime(b));
+    const st = stampSql(groups, stampTime(b), tickOp(c));
     // Met `at` hoort de keuze hierboven (dropOlder) bij de veldtijden zoals ze gelezen zijn. Kwam er intussen een andere
     // wijziging van zo'n veld, of ging de taak naar een andere eigenaar, dan opnieuw lezen en beslissen. Daarom staat dit
     // vóór de deelrijen: tot hier is alles veilig nog eens te doen.
