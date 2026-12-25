@@ -80,6 +80,7 @@ final class WidgetRows {
     RemoteViews task(JSONObject t, long doneAt, boolean groupEnd, boolean first) {
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_item);
         boolean done = doneAt > 0;
+        bindWords(rv);
         applyLook(rv, groupEnd, first);
         bindTitle(rv, t, done);
         Instant at = remindAt(t);
@@ -94,6 +95,18 @@ final class WidgetRows {
         bindPill(rv, t, plan.pill, plan.time);
         bindClicks(rv, t, doneAt);
         return rv;
+    }
+
+    /**
+     * De vaste woorden van een rij, in de taal van de app. Wat in de layout staat (@string) zoekt de launcher zelf op, in
+     * de taal van de telefoon: met de app op Nederlands en de telefoon op Engels stond er "Undo" in een Nederlandse widget.
+     */
+    private void bindWords(RemoteViews rv) {
+        rv.setTextViewText(R.id.undo, ctx.getString(R.string.render_undo));
+        rv.setContentDescription(R.id.check, ctx.getString(R.string.render_check));
+        rv.setContentDescription(R.id.repeat, ctx.getString(R.string.nat_repeats));
+        rv.setContentDescription(R.id.place, ctx.getString(R.string.nat_meta_place));
+        rv.setContentDescription(R.id.trigger, ctx.getString(R.string.render_ha_wait));
     }
 
     /**

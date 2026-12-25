@@ -287,10 +287,11 @@ fun WebPage(
     var asking by remember { mutableStateOf(false) }
     fun back() {
         val view = keep.view
-        // Once more while the page has not answered (it hangs): out of it.
+        // Once more while the page has not answered: out of it.
         if (state.phase != WebPhase.SHOWN || view == null || asking) return done(null)
         asking = true
         WebHost.closeDialog(view) { closed ->
+            if (!asking) return@closeDialog
             asking = false
             when {
                 closed -> Unit
@@ -300,6 +301,13 @@ fun WebPage(
         }
     }
     BackHandler { back() }
+    // A page that is still busy (or hangs) does not answer: back must not look dead, so the page closes.
+    LaunchedEffect(asking) {
+        if (!asking) return@LaunchedEffect
+        delay(ANSWER_MS)
+        asking = false
+        done(null)
+    }
 
     WebPageFrame(
         title = title,
@@ -645,3 +653,6 @@ private fun StatusButton(label: String, onClick: () -> Unit) {
 }
 
 private const val LOADING_TEXT_AFTER_MS = 500L
+
+/** How long the page may take to say whether it has a question open, before back closes it. */
+private const val ANSWER_MS = 1000L

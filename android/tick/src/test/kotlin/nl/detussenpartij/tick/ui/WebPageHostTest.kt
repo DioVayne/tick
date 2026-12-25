@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.ui
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DrawerState
@@ -104,7 +105,7 @@ class WebPageHostTest {
             return drawer.isOpen || drawer.targetValue == DrawerValue.Open
         }
         assertFalse(swipe { WebPageFrame("Page", WebPageTexts, WebPhase.LOADING, onBack = {}, onClose = {}, onRetry = {}, onLogin = {}) { } })
-        assertTrue("the same swipe does open it over a screen", swipe { Box(Modifier.fillMaxSize()) { Text("Close") } })
+        assertTrue("the same swipe does open it over a screen", swipe { Box(Modifier.fillMaxSize()) { Text("Close", Modifier.clickable { }) } })
     }
 
     // ---------- back while the page asks something ----------
@@ -140,6 +141,13 @@ class WebPageHostTest {
         assertFalse(closed())
         back()
         assertTrue("the second time the page closes all the same", closed())
+    }
+
+    @Test fun `a page that stays silent closes by itself after a moment`() = page { _, _, closed ->
+        back()
+        assertFalse(closed())
+        rest(1500)
+        assertTrue(closed())
     }
 
     @Test fun `without a question back goes back inside the page first`() = page { web, answer, closed ->
