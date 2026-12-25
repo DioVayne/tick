@@ -133,7 +133,7 @@ class LegacyPhoneTest {
         Prefs.setDeviceStatus(app, """{"old":true}""", 99)
         redeems()
 
-        assertTrue(LegacyPhone.pair(app, "https://tick.test", " abc123 "))
+        assertTrue(LegacyPhone.pair(app, "https://tick.test", " abc123 ").ok)
 
         val sent = redeemed().single()
         assertEquals("abc123", sent.getString("code"))
@@ -151,14 +151,14 @@ class LegacyPhoneTest {
         runBlocking { rig.repo.refresh() }
         redeems(key = "tick_other", user = "u2")
 
-        assertTrue(LegacyPhone.pair(app, "https://tick.test", "abc123"))
+        assertTrue(LegacyPhone.pair(app, "https://tick.test", "abc123").ok)
         assertEquals("u2", rig.accounts.load()?.userId)
         assertEquals(1, rig.wiped)
     }
 
     @Test fun `pairing with another Tick does not send this Tick's key there`() {
         redeems(key = "tick_other", user = "u9")
-        assertTrue(LegacyPhone.pair(app, "https://other.test", "abc123"))
+        assertTrue(LegacyPhone.pair(app, "https://other.test", "abc123").ok)
         val request = rig.server.requests.single { it.url.endsWith("/api/pair/redeem") }
         assertEquals("https://other.test/api/pair/redeem", request.url)
         assertFalse(JSONObject(request.body!!).has("old_key"))
@@ -167,7 +167,7 @@ class LegacyPhoneTest {
 
     @Test fun `a code the server does not take changes nothing`() {
         prefs.edit().putString("pairNonce", "n1").putLong("pairNonceAt", 5).commit()
-        assertFalse(LegacyPhone.pair(app, "https://tick.test", "wrong"))
+        assertFalse(LegacyPhone.pair(app, "https://tick.test", "wrong").ok)
         assertEquals("tick_test", rig.accounts.load()?.token)
         assertEquals("n1", Prefs.pairNonce(app))
         assertEquals(0, rig.wiped)
@@ -210,6 +210,42 @@ class LegacyPhoneTest {
         assertTrue(activity.isFinishing)
         val opened = shadowOf(activity).nextStartedActivity
         assertEquals("the app itself", app.packageName, opened.component?.packageName ?: opened.`package`)
+    }
+
+    /** Whose code it is shows only after trading it; then the question comes, with how many changes go. */
+    @Test fun `a code of somebody else asks before it takes changes that were not sent`() {
+        fun question(): Pair<PairActivity, android.app.AlertDialog> {
+            ShadowAlertDialog.reset()
+            val activity = Robolectric.buildActivity(PairActivity::class.java, link()).setup().get()
+            settle { ShadowAlertDialog.getLatestAlertDialog() != null }
+            val first = ShadowAlertDialog.getLatestAlertDialog()
+            first.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+            settle { ShadowAlertDialog.getLatestAlertDialog() !== first }
+            val second = ShadowAlertDialog.getLatestAlertDialog()
+            assertEquals(app.getString(R.string.nat_lose_title), shadowOf(second).title)
+            assertEquals(app.getString(R.string.nat_lose_other, "1"), shadowOf(second).message)
+            return activity to second
+        }
+        rig.server.offline = true
+        rig.tasks.add("Not sent", "Inbox", null, "{}")
+        rig.server.offline = false
+        redeems(key = "tick_other", user = "u2")
+        rig.server.answers["POST /api/tasks"] = HttpResponse(503, "{}")
+
+        val (back, dialog) = question()
+        dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick()
+        settle { back.isFinishing }
+        assertTrue(back.isFinishing)
+        assertEquals(app.getString(R.string.nat_lose_kept), ShadowToast.getTextOfLatestToast())
+        assertEquals("nothing went", 1, runBlocking { rig.store.read { it.ops() } }.size)
+        assertEquals(0, rig.wiped)
+
+        val (gone, again) = question()
+        again.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        settle { gone.isFinishing }
+        assertEquals("u2", rig.accounts.load()?.userId)
+        assertEquals(0, runBlocking { rig.store.read { it.ops() } }.size)
+        assertEquals(1, rig.wiped)
     }
 
     @Test fun `Cancel leaves everything as it was`() {

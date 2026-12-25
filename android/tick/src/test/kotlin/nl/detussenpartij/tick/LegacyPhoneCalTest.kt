@@ -361,7 +361,7 @@ class LegacyPhoneCalTest {
         PrefsUserSwitches(app).set("phonecal", false)
         LegacyPhone.phoneCalSwitched()
         assertTrue(prefs.all.keys.containsAll(listOf("phoneCals", "phoneCalsSent", "phoneCalsOffSent")))
-        Prefs.wipeAccountData(app)
+        Prefs.wipeAccountData(app, false)
         assertEquals(emptySet<String>(), prefs.all.keys intersect LegacyInvariants.PHONE_WIPED.toSet())
     }
 }

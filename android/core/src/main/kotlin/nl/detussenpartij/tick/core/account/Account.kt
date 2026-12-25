@@ -28,6 +28,43 @@ data class Account(val base: String, val token: String, val userId: String, val 
     }
 }
 
+/**
+ * Whose data the phone holds, as one text: `<address>|<user id>` ([nl.detussenpartij.tick.core.store.Meta.OWNER]). The
+ * address counts as an address, not as it was typed. Without a user id (a login from before the server said it) it is
+ * not known who it is, only where.
+ */
+object Owner {
+    enum class Whose {
+        /** The same Tick and the same, known, person. */
+        SAME,
+
+        /** Another person, or another Tick. */
+        OTHER,
+
+        /** The same Tick, but the phone was never told whose the data is. */
+        UNKNOWN,
+    }
+
+    fun of(base: String, userId: String): String = "${TickAddress.normalize(base) ?: base}|$userId"
+
+    fun of(account: Account): String = of(account.base, account.userId)
+
+    /** The same text with the address in the one way of writing. */
+    fun normal(owner: String): String = of(owner.substringBeforeLast('|'), owner.substringAfterLast('|', ""))
+
+    /** Is what [owner] says (null: nothing is known) the person of [account]? */
+    fun whose(owner: String?, account: Account): Whose {
+        if (owner == null) return Whose.UNKNOWN
+        val (base, id) = normal(owner).let { it.substringBeforeLast('|') to it.substringAfterLast('|') }
+        return when {
+            base != of(account).substringBeforeLast('|') -> Whose.OTHER
+            id.isEmpty() || account.userId.isEmpty() -> Whose.UNKNOWN
+            id == account.userId -> Whose.SAME
+            else -> Whose.OTHER
+        }
+    }
+}
+
 /** What the screens see of the login. */
 sealed interface AccountState {
     /** Not read from the phone yet (the first moments after the app starts). */
@@ -84,7 +121,8 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
         return Account(base, token, prefs.getString(USER_ID, "").orEmpty(), prefs.getString(KEY_KIND, "").orEmpty())
     }
 
-    override fun base(): String = prefs.getString(BASE, defaultBase).orEmpty().ifEmpty { defaultBase }
+    // One way of writing the address, whatever an older version or the build stored: it says whose the data is.
+    override fun base(): String = prefs.getString(BASE, defaultBase).orEmpty().ifEmpty { defaultBase }.let { TickAddress.normalize(it) ?: it }
 
     override fun save(account: Account) {
         // The kind belongs to this key: a login without one removes what the key before it had.

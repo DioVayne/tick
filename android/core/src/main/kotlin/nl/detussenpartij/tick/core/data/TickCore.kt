@@ -73,9 +73,14 @@ class TickCore private constructor(context: Context, setup: Setup) {
         scope = scope,
         onAccount = { loggedIn -> if (loggedIn) SyncJobs.schedulePeriodic(app) else SyncJobs.cancel(app) },
         // The page host of `core/web` first (its cookie and storage belong to the account), then what features added.
-        onWiped = {
+        onWiped = { mayReturn ->
             WebHost.wipe(app)
-            SyncHooks.runAccountWiped(app)
+            SyncHooks.runAccountWiped(app, mayReturn)
+        },
+        onRenewed = {
+            // A page session belongs to the key it was made with.
+            WebHost.wipe(app)
+            SyncHooks.runKeyReplaced(app)
         },
     )
 

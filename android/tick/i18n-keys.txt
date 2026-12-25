@@ -99,6 +99,12 @@ dialog.cancel
 nat.logout_confirm
 nat.logout_note
 nat.logout_unsent
+nat.lose_title
+nat.lose_other
+nat.lose_unknown
+nat.lose_ok
+nat.lose_kept
+nat.kept_note
 set.display
 set.theme
 set.theme_auto

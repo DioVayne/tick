@@ -55,6 +55,15 @@ sealed interface LoginResult {
 
     /** The server failed or answered something unexpected. */
     data class Failed(val status: Int, val error: ServerError) : LoginResult
+
+    /**
+     * The login is right, but it is not (or not surely) the person whose data is on the phone, and that person still
+     * has [unsent] changes here that the server does not have. Nothing changed; ask first. Then either
+     * `TickRepository.loginAnyway` (the changes are lost) or `TickRepository.loginCancel` (they stay).
+     *
+     * @property sure it is another account; false when the phone was never told whose the changes are.
+     */
+    data class WouldLose(val unsent: Int, val sure: Boolean) : LoginResult
 }
 
 /**
@@ -106,15 +115,26 @@ class Login(private val api: Api, private val deviceName: String) {
      *
      * @param oldKey the key this phone still holds for the same Tick, if any: the server revokes it.
      */
-    fun withPassword(base: String, email: String, password: String, oldKey: String? = null): LoginResult {
-        val login = api.call(base, "POST", "/login", buildJsonObject { put("email", email.trim()); put("password", password) })
-        val cookie = when (login) {
-            is ApiResult.Ok -> login.headers("set-cookie").firstNotNullOfOrNull(::sessionCookie)
-                ?: return LoginResult.Failed(login.status, ServerError.NONE)
-            else -> return failure(login)
-        }
-        return fromSession(base, Auth.Session(cookie), oldKey)
+    fun withPassword(base: String, email: String, password: String, oldKey: String? = null): LoginResult = when (val door = openWithPassword(base, email, password)) {
+        is Door.Open -> enter(door, oldKey)
+        is Door.Closed -> door.why
     }
+
+    /** What the first step of a login gave: a session on the server that is not a key yet, or why there is none. */
+    sealed interface Door {
+        /** Ended by [enter] or [leave]: one of the two always follows. Lives in memory only. */
+        class Open internal constructor(val base: String, internal val session: Auth.Session) : Door
+
+        class Closed(val why: LoginResult) : Door
+    }
+
+    /** Step 1 of [withPassword]. */
+    fun openWithPassword(base: String, email: String, password: String): Door =
+        when (val login = api.call(base, "POST", "/login", buildJsonObject { put("email", email.trim()); put("password", password) })) {
+            is ApiResult.Ok -> login.headers("set-cookie").firstNotNullOfOrNull(::sessionCookie)?.let { Door.Open(base, Auth.Session(it)) }
+                ?: Door.Closed(LoginResult.Failed(login.status, ServerError.NONE))
+            else -> Door.Closed(failure(login))
+        }
 
     /**
      * A session the Tick's own page made inside the app (making an account in the page host without a session,
@@ -125,14 +145,40 @@ class Login(private val api: Api, private val deviceName: String) {
      * what the page host still holds of it is worthless afterwards. A cookie that is not a session of this Tick (an
      * account that was suspended, a demo) gives [LoginResult.Refused] and no key.
      */
-    fun withSession(base: String, cookie: String, oldKey: String? = null): LoginResult {
-        val origin = TickAddress.normalize(base)?.takeIf { it == base } ?: return LoginResult.Failed(0, ServerError.NONE)
-        val own = webSessionCookie(cookie) ?: return LoginResult.Refused(401, ServerError("err.unauthorized"))
-        return fromSession(origin, Auth.Session(own), oldKey)
+    fun withSession(base: String, cookie: String, oldKey: String? = null): LoginResult = when (val door = openWithSession(base, cookie)) {
+        is Door.Open -> enter(door, oldKey)
+        is Door.Closed -> door.why
     }
 
-    // Steps 2 to 4 of [withPassword]: the session becomes a key, and the session ends.
-    private fun fromSession(base: String, session: Auth.Session, oldKey: String?): LoginResult {
+    /** The first step of [withSession]: nothing is sent yet. */
+    fun openWithSession(base: String, cookie: String): Door {
+        val origin = TickAddress.normalize(base)?.takeIf { it == base } ?: return Door.Closed(LoginResult.Failed(0, ServerError.NONE))
+        val own = webSessionCookie(cookie) ?: return Door.Closed(LoginResult.Refused(401, ServerError("err.unauthorized")))
+        return Door.Open(origin, Auth.Session(own))
+    }
+
+    /**
+     * Whose session or key this is (`GET /config.js`), before anything on the server or the phone changes. An
+     * [LoginResult.Ok] has the user id, empty when this Tick does not say; its token is empty for a session.
+     */
+    fun whose(door: Door.Open): LoginResult = whose(door.base, door.session, "")
+
+    fun whose(base: String, key: String): LoginResult = whose(base, Auth.Key(key), key)
+
+    private fun whose(base: String, auth: Auth, token: String): LoginResult = when (val res = api.call(base, "GET", "/config.js", auth = auth)) {
+        is ApiResult.Ok -> LoginResult.Ok(Account(base, token, WebConfig.parse(res.body)?.text("userId").orEmpty()))
+        else -> failure(res)
+    }
+
+    /** Ends the session of [door] without a key. */
+    fun leave(door: Door.Open) {
+        api.call(door.base, "POST", "/logout", buildJsonObject { }, door.session)
+    }
+
+    /** Steps 2 to 4 of [withPassword]: the session becomes a key, and the session ends. */
+    fun enter(door: Door.Open, oldKey: String?): LoginResult {
+        val base = door.base
+        val session = door.session
         try {
             val pair = api.call(base, "POST", "/api/pair", buildJsonObject { put("app", true) }, session)
             val code = (pair as? ApiResult.Ok)?.obj?.text("code") ?: return failure(pair)
@@ -149,7 +195,7 @@ class Login(private val api: Api, private val deviceName: String) {
             val kind = if (answer.text("kind") == Account.KIND_APP) Account.KIND_APP else ""
             return LoginResult.Ok(Account(base, key, answer.text("user_id").orEmpty(), kind))
         } finally {
-            api.call(base, "POST", "/logout", buildJsonObject { }, session)
+            leave(door)
         }
     }
 
@@ -179,10 +225,7 @@ class Login(private val api: Api, private val deviceName: String) {
     fun withKey(base: String, key: String): LoginResult {
         val token = key.trim()
         if (token.isEmpty()) return LoginResult.Refused(401, ServerError("err.unauthorized"))
-        return when (val res = api.call(base, "GET", "/config.js", auth = Auth.Key(token))) {
-            is ApiResult.Ok -> LoginResult.Ok(Account(base, token, WebConfig.parse(res.body)?.text("userId").orEmpty()))
-            else -> failure(res)
-        }
+        return whose(base, token)
     }
 
     private fun failure(res: ApiResult): LoginResult = when (res) {

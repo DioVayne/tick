@@ -251,7 +251,7 @@ class RemindersTest {
         b.given(b.reminder("a", -1), b.reminder("b", 30))
         b.reminders.replan()
         assertEquals(1, b.board.on.size)
-        b.rig.repo.logout()
+        b.rig.repo.logout(agreed = 99)
         b.reminders.replan()
         assertTrue(b.board.on.isEmpty())
         assertNull(b.alarm.at)

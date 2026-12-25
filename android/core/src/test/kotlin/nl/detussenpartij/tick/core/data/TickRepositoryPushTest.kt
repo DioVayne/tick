@@ -97,7 +97,7 @@ class TickRepositoryPushTest {
     @Test fun `logging out unregisters while the key still works, also when the server does not answer`() = runBlocking {
         val rig = Rig().withPush()
         rig.repo.registerPush(PushAddress("token-1"), "nl.example.next", "nl")
-        rig.repo.logout()
+        rig.repo.logout(agreed = 99)
         val delete = rig.push().last()
         assertEquals("DELETE", delete.method)
         assertEquals("Bearer tick_test", delete.headers["Authorization"])
@@ -106,7 +106,7 @@ class TickRepositoryPushTest {
         val offline = Rig().withPush()
         offline.repo.registerPush(PushAddress("token-1"), "nl.example.next", "nl")
         offline.server.offline = true
-        offline.repo.logout()
+        offline.repo.logout(agreed = 99)
         assertNull("logged out all the same", offline.accounts.load())
     }
 

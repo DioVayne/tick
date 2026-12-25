@@ -99,6 +99,15 @@
     <string name="nat_logout_note">Je taken blijven op je Tick staan. Je kunt altijd opnieuw inloggen.</string>
     <!-- {n} -->
     <string name="nat_logout_unsent">Wijzigingen die nog niet verstuurd zijn, gaan verloren: %1$s.</string>
+    <string name="nat_lose_title">Nog niet alles is verstuurd</string>
+    <!-- {n} -->
+    <string name="nat_lose_other">Op deze telefoon staan nog wijzigingen die niet verstuurd zijn: %1$s. Ze horen bij een ander account. Ga je door, dan gaan ze verloren. Wil je ze houden, ga dan terug en log in met dat account.</string>
+    <!-- {n} -->
+    <string name="nat_lose_unknown">Op deze telefoon staan nog wijzigingen die niet verstuurd zijn: %1$s. Tick kan niet zien of ze bij dit account horen. Ga je door, dan gaan ze verloren.</string>
+    <string name="nat_lose_ok">Doorgaan zonder die wijzigingen</string>
+    <string name="nat_lose_kept">Niet verbonden. Je wijzigingen staan nog op deze telefoon.</string>
+    <!-- {n} -->
+    <string name="nat_kept_note">Je Tick heeft de inlog op deze telefoon beëindigd. Wijzigingen die nog niet verstuurd waren, zijn hier bewaard: %1$s. Log in met hetzelfde account, dan worden ze verstuurd.</string>
     <string name="set_display">Weergave</string>
     <string name="set_theme">Thema</string>
     <string name="set_theme_auto">Automatisch</string>

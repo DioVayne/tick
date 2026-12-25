@@ -176,7 +176,7 @@ class CalendarsTest {
         assertEquals(CalendarState.NONE, Calendars.read(kept, null))
         assertEquals(CalendarState.NONE, Calendars.read("not json", "x"))
         // Logging out takes it off the phone with everything else.
-        rig.repo.logout()
+        rig.repo.logout(agreed = 99)
         assertNull(rig.store.read { it.meta(Calendars.KEY) })
         assertEquals(CalendarState.NONE, rig.calendar())
     }

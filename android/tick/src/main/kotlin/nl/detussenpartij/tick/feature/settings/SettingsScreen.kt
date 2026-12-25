@@ -207,13 +207,14 @@ internal fun AccountBlock() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(sp.pad)) {
                     Text(stringResource(R.string.nat_logout_note), style = type.body)
-                    if (sync.waiting > 0) Text(stringResource(R.string.nat_logout_unsent, sync.waiting.toString()), style = type.body, color = colors.danger)
+                    if (sync.unsent > 0) Text(stringResource(R.string.nat_logout_unsent, sync.unsent.toString()), style = type.body, color = colors.danger)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLogout = false
-                    scope.launch { repo.logout() }
+                    // More that was not sent than the question said: ask again, with the right number.
+                    scope.launch { if (!repo.logout(agreed = sync.unsent)) confirmLogout = true }
                 }) { Text(stringResource(R.string.ui_logout), color = colors.danger) }
             },
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.dialog_cancel)) } },

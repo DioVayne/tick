@@ -73,7 +73,7 @@ class TickRepositoryTest {
         rig.repo.refresh()
         rig.server.offline = true
         rig.repo.addTask("Never sent")
-        rig.repo.logout()
+        rig.repo.logout(agreed = 99)
         assertEquals(AccountState.LoggedOut("https://tick.test"), rig.repo.account.value)
         assertNull(rig.accounts.load())
         assertEquals(emptyList<Task>(), rig.open())
@@ -144,7 +144,8 @@ class TickRepositoryTest {
                 json("""{"key":"tick_other","user_id":"u2"}""", 201)
             }
         }
-        rig.repo.loginWithPairCode("https://tick.test", "483920")
+        assertEquals("asked first: this loses a change", nl.detussenpartij.tick.core.account.LoginResult.WouldLose(1, sure = true), rig.repo.loginWithPairCode("https://tick.test", "483920"))
+        rig.repo.loginAnyway(1)
         assertEquals("u2", rig.accounts.load()!!.userId)
         assertEquals(emptyList<String>(), rig.titles())
         assertEquals(0, rig.state().waiting)

@@ -423,7 +423,7 @@ class LegacyLocationTest {
         )
         runBlocking {
             repo.load()
-            repo.logout()
+            repo.logout(agreed = 99)
         }
 
         for (key in LegacyInvariants.WIPED) assertFalse(key, prefs.contains(key))

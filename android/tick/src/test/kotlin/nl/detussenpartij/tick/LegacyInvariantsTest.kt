@@ -153,7 +153,7 @@ class LegacyInvariantsTest {
         val account = setOf("token", "base", "userId")
         assertEquals((LegacyInvariants.WIPED + LegacyInvariants.KEPT).toSet() + account, prefs.all.keys)
 
-        Prefs.wipeAccountData(app)
+        Prefs.wipeAccountData(app, false)
         assertEquals("what belongs to the phone stays, and the login is not this code's to remove", LegacyInvariants.KEPT.toSet() + account, prefs.all.keys)
         assertEquals("""[{"at":1}]""", Prefs.arrivals(app))
         assertTrue(Prefs.roadOn(app))

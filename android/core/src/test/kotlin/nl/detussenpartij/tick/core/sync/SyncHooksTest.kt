@@ -120,7 +120,7 @@ class SyncHooksTest {
         )
         repo.refresh()
         assertEquals(0, wiped)
-        repo.logout()
+        repo.logout(agreed = 99)
         assertEquals(1, wiped)
         assertTrue(repo.loginWithKey("tick.test", "tick_test") is LoginResult.Ok)
         assertEquals(2, wiped)
