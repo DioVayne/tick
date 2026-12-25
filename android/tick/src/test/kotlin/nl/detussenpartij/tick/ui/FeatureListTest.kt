@@ -7,6 +7,7 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
+import nl.detussenpartij.tick.feature.settings.FeatureOrder
 import nl.detussenpartij.tick.feature.today.TodayFeature
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,6 +89,36 @@ class FeatureListTest {
         assertEquals(FeatureList.PLAY_LEAVES_OUT, FeatureList.buildFlags(playStore = true).compiledOut)
         assertEquals(emptySet<String>(), FeatureList.buildFlags(playStore = false).compiledOut)
         assertTrue(registry(playStore = true).isEnabled(TodayFeature.id))
+    }
+
+    /**
+     * Settings → Features shows a switch for every feature that can be switched, with a real name and one line that
+     * says what it does. A feature without them would show its id, which means nothing to a person.
+     */
+    @Test fun `every feature has a name and one line that says what it does`() {
+        val missing = FeatureList.all.flatMap { f ->
+            listOfNotNull(
+                "`name`".takeIf { f.name == null },
+                "`about`".takeIf { f.about == null },
+            ).map { field ->
+                val what = if (field == "`name`") "the name of the feature at its switch" else "one short line that says what the feature does"
+                "The feature \"${f.id}\" (${f.javaClass.simpleName}) has no $field. Add to it: " +
+                    "override val ${field.trim('`')}: (@Composable () -> String) = { stringResource(R.string.…) }, with $what. " +
+                    "The text goes in public/i18n.js (en and nl; reuse a text of the web app when it says the same), " +
+                    "its key in android/tick/i18n-keys.txt, then run: node tools/i18n-android.mjs"
+            }
+        }
+        assertEquals(missing.joinToString("\n"), emptyList<String>(), missing)
+    }
+
+    @Test fun `every switch has its place in the list of Settings`() {
+        val unplaced = registry().switchable().map { it.id }.filter { it !in FeatureOrder.ids }
+        assertEquals(
+            "Add these ids to FeatureOrder.ids (feature/settings/FeaturesBlock.kt), where a person would look for their switch: $unplaced",
+            emptyList<String>(), unplaced,
+        )
+        val gone = FeatureOrder.ids.filter { id -> FeatureList.all.none { it.id == id } }
+        assertEquals("FeatureOrder.ids names features that are not in FeatureList.all: $gone", emptyList<String>(), gone)
     }
 
     @Test fun `every feature lives in its own package, named after its id, and is in the list`() {

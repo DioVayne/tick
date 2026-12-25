@@ -1,13 +1,15 @@
 package nl.detussenpartij.tick.core.design
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** The app's colours are the PWA's: [TickPalettes.Standard] against the CSS variables in public/style.css. */
+/** The app's colours are the PWA's: [TickPalettes.Standard] and [TickPalettes.Retro] against the CSS variables in public/style.css. */
 class PaletteTest {
     private val css = File("../../public/style.css").readText()
 
@@ -55,8 +57,81 @@ class PaletteTest {
     }
 
     @Test fun `an unknown palette name falls back to the standard one`() {
-        assertEquals(TickPalettes.Standard, TickPalettes.byId("retro"))
+        assertEquals(TickPalettes.Standard, TickPalettes.byId("sepia"))
         assertEquals(TickPalettes.Standard, TickPalettes.byId(null))
         assertEquals(TickPalettes.Standard, TickPalettes.byId("standard"))
+        assertEquals(TickPalettes.Retro, TickPalettes.byId("retro"))
+        assertEquals("the names the web app stores in data-palette", listOf("standard", "retro"), TickPalettes.all.map { it.id })
+    }
+
+    // ---------- Retro ----------
+
+    private val retroLight = """:root[data-palette="retro"] {"""
+    private val retroDark = """:root[data-theme="dark"][data-palette="retro"] {"""
+
+    @Test fun `Retro light is the retro block of the web app`() {
+        val light = vars(":root {") + vars(retroLight)
+        assertEquals("the retro block names every colour", vars(":root {").keys, vars(retroLight).keys)
+        for ((name, color) in named(TickPalettes.Retro.light)) assertEquals("--$name", hex(argb(light.getValue(name))), hex(color.toArgb()))
+        assertTrue(!TickPalettes.Retro.light.isDark)
+    }
+
+    /** In the browser the dark retro block lies on top of the light one, which names every colour (so the red of a message is the light one). */
+    @Test fun `Retro dark is the dark retro block on top of the light one`() {
+        val dark = vars(":root {") + vars(retroLight) + vars(retroDark)
+        for ((name, color) in named(TickPalettes.Retro.dark)) assertEquals("--$name", hex(argb(dark.getValue(name))), hex(color.toArgb()))
+        assertTrue(TickPalettes.Retro.dark.isDark)
+    }
+
+    /** `html[data-palette="retro"] .check { border-radius: 50%; border-width: 2px }` and the 18px corners of buttons, fields and cards. */
+    @Test fun `Retro has round tick boxes and rounder corners, as in the web app`() {
+        assertTrue("style.css still rounds the retro tick box", css.contains("""html[data-palette="retro"] .check { border-radius: 50%; border-width: 2px; }"""))
+        assertTrue("style.css still gives retro 18px corners", css.contains("""html[data-palette="retro"] .set-list, html[data-palette="retro"] #main { border-radius: 18px; }"""))
+        val retro = TickPalettes.Retro.shapes
+        val standard = TickPalettes.Standard.shapes
+        assertEquals(RoundedCornerShape(percent = 50), retro.check)
+        assertEquals(2.dp, retro.checkBorder)
+        assertEquals("the tick box of an open task is round too", RoundedCornerShape(percent = 50), retro.checkLarge)
+        assertEquals(RoundedCornerShape(6.dp), standard.checkLarge)
+        assertEquals(RoundedCornerShape(18.dp), retro.control)
+        assertEquals(RoundedCornerShape(18.dp), retro.card)
+        assertEquals(RoundedCornerShape(4.dp), standard.check)
+        assertEquals(1.5.dp, standard.checkBorder)
+        assertEquals(TickShapes().control, standard.control)
+    }
+
+    // ---------- contrast ----------
+
+    private fun channel(c: Float): Double = if (c <= 0.03928f) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+    private fun luminance(c: Color): Double = 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
+
+    /** The contrast of two colours as WCAG 2 counts it: 1 (the same) to 21 (black on white). */
+    private fun contrast(a: Color, b: Color): Double {
+        val (light, dark) = listOf(luminance(a), luminance(b)).sortedDescending()
+        return (light + 0.05) / (dark + 0.05)
+    }
+
+    /**
+     * WCAG AA (4.5 to 1) for the text of Retro, light and dark: the text and the quiet text on every surface they
+     * stand on, the coloured words (a link, a warning, a time, "done") on the page and on a card, and the text on a
+     * filled button and on a message.
+     */
+    @Test fun `Retro is readable, light and dark`() {
+        for ((name, c) in listOf("light" to TickPalettes.Retro.light, "dark" to TickPalettes.Retro.dark)) {
+            val surfaces = mapOf("bg" to c.bg, "card" to c.card, "fill" to c.fill, "side" to c.side, "hover" to c.hover, "sel" to c.sel)
+            for ((surface, back) in surfaces) {
+                assertTrue("Retro $name: text on $surface is ${contrast(c.text, back)}", contrast(c.text, back) >= 4.5)
+                assertTrue("Retro $name: muted on $surface is ${contrast(c.muted, back)}", contrast(c.muted, back) >= 4.5)
+            }
+            for ((word, ink) in mapOf("link" to c.link, "danger" to c.danger, "bell" to c.bell, "ok" to c.ok)) {
+                for (surface in listOf("bg", "card")) {
+                    val back = surfaces.getValue(surface)
+                    assertTrue("Retro $name: $word on $surface is ${contrast(ink, back)}", contrast(ink, back) >= 4.5)
+                }
+            }
+            assertTrue("Retro $name: the text on a filled button is ${contrast(c.accentText, c.accent)}", contrast(c.accentText, c.accent) >= 4.5)
+            assertTrue("Retro $name: the text on Tidy up is ${contrast(c.managerText, c.manager)}", contrast(c.managerText, c.manager) >= 4.5)
+            assertTrue("Retro $name: white on a message is ${contrast(Color.White, c.toastBg)}", contrast(Color.White, c.toastBg) >= 4.5)
+        }
     }
 }

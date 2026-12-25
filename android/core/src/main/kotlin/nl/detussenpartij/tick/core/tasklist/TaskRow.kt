@@ -300,6 +300,7 @@ private fun ListPill(name: String, argb: Long?, onList: ((String) -> Unit)?) {
 @Composable
 private fun TickBox(checked: Boolean, enabled: Boolean, small: Boolean, label: String, height: Dp, onToggle: () -> Unit) {
     val colors = TickTheme.colors
+    val shapes = TickTheme.shapes
     val haptics = LocalHapticFeedback.current
     val motion = LocalMotion.current
     var tapped by remember { mutableStateOf(false) }
@@ -334,8 +335,10 @@ private fun TickBox(checked: Boolean, enabled: Boolean, small: Boolean, label: S
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(if (small) 14.dp else 18.dp)) {
-            val radius = CornerRadius((if (small) 3.dp else 4.dp).toPx())
-            val stroke = 1.5.dp.toPx()
+            // The corners and the line of the colour theme: a rounded square, or round in Retro. The small box of a
+            // subtask has the same shape, smaller.
+            val radius = CornerRadius(shapes.check.topStart.toPx(Size(18.dp.toPx(), 18.dp.toPx()), this) * size.width / 18.dp.toPx())
+            val stroke = shapes.checkBorder.toPx()
             if (fill < 1f) {
                 drawRoundRect(border, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), radius, Stroke(stroke))
             }

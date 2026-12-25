@@ -1,12 +1,17 @@
 package nl.detussenpartij.tick.feature.voice
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyPhone
+import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.phoneNeeds
 
 /**
  * Speaking tasks: the microphone button in Quick add records up to a minute, the server turns it into a list of
@@ -24,6 +29,9 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
  */
 object VoiceFeature : Feature {
     override val id = "voice"
+    override val name: (@Composable () -> String) = { stringResource(R.string.voice_button) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_voice) }
+    override val needsLine: (@Composable () -> String?) = { phoneNeeds(PhoneCheck.MICROPHONE) }
 
     /** The server's setting that says speaking tasks is on for this Tick. */
     const val SERVER_FLAG = LegacyPhone.VOICE_FLAG
@@ -37,7 +45,10 @@ object VoiceFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "voice",
         title = { stringResource(R.string.voice_button) },
-        order = 53,
+        order = 44,
+        group = SettingsGroup.Use,
+        icon = TickIcons.Mic,
+        subtitle = { stringResource(R.string.nat_line_voice) },
         content = { BlockText(stringResource(R.string.nat_voice_help), quiet = true) },
     )
 }

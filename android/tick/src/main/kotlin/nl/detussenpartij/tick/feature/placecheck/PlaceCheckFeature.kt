@@ -1,10 +1,13 @@
 package nl.detussenpartij.tick.feature.placecheck
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -18,6 +21,8 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
  */
 object PlaceCheckFeature : Feature {
     override val id = "placecheck"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_placecheck_title) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_placecheck) }
 
     override val userSwitchable: Boolean get() = false
 
@@ -26,7 +31,10 @@ object PlaceCheckFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "placecheck",
         title = { stringResource(R.string.nat_placecheck_title) },
-        order = 46,
+        order = 26,
+        group = SettingsGroup.Use,
+        icon = TickIcons.Bell,
+        subtitle = { stringResource(R.string.nat_line_placecheck) },
         content = { PlaceCheckSettings() },
     )
 

@@ -1,13 +1,19 @@
 package nl.detussenpartij.tick.feature.reminders
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.core.notify.AndroidNoticeBoard
 import nl.detussenpartij.tick.core.notify.NoticeTexts
 import nl.detussenpartij.tick.core.notify.Notices
+import nl.detussenpartij.tick.phoneNeeds
 
 /**
  * Reminders as real Android notifications: when a task's reminder time comes the phone shows it by itself, also
@@ -19,6 +25,9 @@ import nl.detussenpartij.tick.core.notify.Notices
  */
 object RemindersFeature : Feature {
     override val id = "reminders"
+    override val name: (@Composable () -> String) = { stringResource(R.string.reminders_channel) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_reminders) }
+    override val needsLine: (@Composable () -> String?) = { phoneNeeds(PhoneCheck.NOTIFICATIONS, PhoneCheck.EXACT_ALARMS) }
 
     init {
         // In every start of the process, also one for an alarm or a push without a screen: the app's feature list
@@ -37,7 +46,10 @@ object RemindersFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "reminders",
         title = { stringResource(R.string.set_notifications) },
-        order = 30,
+        order = 10,
+        group = SettingsGroup.You,
+        icon = TickIcons.Bell,
+        subtitle = { stringResource(R.string.nat_line_reminders) },
         content = { RemindersSettings() },
     )
 
@@ -48,5 +60,10 @@ object RemindersFeature : Feature {
 
     override fun stop() {
         TickCore.peek()?.reminders?.setEnabled(false)
+    }
+
+    // The name of the channel in the phone's settings is a text of the app.
+    override fun onLanguageChanged() {
+        TickCore.peek()?.let { AndroidNoticeBoard(it.context).ensureChannel() }
     }
 }

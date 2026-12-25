@@ -17,12 +17,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.random.Random
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
-import kotlin.random.Random
 
 /**
  * The small party when a task is ticked off (public/celebrate.js): a burst of confetti from where the box was
@@ -37,6 +37,7 @@ object CelebrateFeature : Feature {
     override val id = "celebrate"
 
     override val name: (@Composable () -> String) = { stringResource(R.string.nat_celebrate_switch) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_celebrate) }
 
     override val appLayer: (@Composable (lastTap: () -> Offset?) -> Unit) = { lastTap -> Celebration(lastTap) }
 }

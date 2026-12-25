@@ -17,6 +17,7 @@ import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.serverTask
 import nl.detussenpartij.tick.ui.FeatureList
@@ -67,7 +68,9 @@ class LocationFeaturesTest {
     @Test fun `the four features are in the app's list, each with one block in Settings and no screen`() {
         val all = FeatureList.all.associateBy { it.id }
         assertTrue(all.keys.containsAll(ids))
-        assertEquals(listOf(40, 42, 44, 46), ids.map { all.getValue(it).settingsSection!!.order })
+        // Together and in this order in the group "Use" of Settings.
+        assertEquals(listOf(20, 22, 24, 26), ids.map { all.getValue(it).settingsSection!!.order })
+        assertEquals(setOf(SettingsGroup.Use), ids.map { all.getValue(it).settingsSection!!.group }.toSet())
         assertEquals(ids, ids.map { all.getValue(it).settingsSection!!.id })
         for (id in ids) assertEquals(id, emptyList<String>(), all.getValue(id).destinations().map { it.id })
         // Only place alerts has a switch under Features; the road has its own (off until you turn it on).

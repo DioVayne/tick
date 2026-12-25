@@ -1,11 +1,13 @@
 package nl.detussenpartij.tick.feature.phone
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -23,6 +25,8 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
  */
 object PhoneFeature : Feature {
     override val id = "phone"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_phone_title) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_phone_settings_note) }
 
     override val userSwitchable: Boolean get() = false
 
@@ -42,7 +46,12 @@ object PhoneFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "phone",
         title = { stringResource(R.string.nat_phone_title) },
-        order = 5,
+        order = 40,
+        group = SettingsGroup.You,
+        icon = TickIcons.Phone,
+        subtitle = { phoneSubtitle() },
+        // The row opens the screen itself; the block below is what Settings draws where that screen is missing.
+        opens = LegacyPhone.SCREEN,
         content = { PhoneSettings() },
     )
 }

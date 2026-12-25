@@ -12,6 +12,8 @@ import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.RootForTest
@@ -19,7 +21,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.CoroutineScope
@@ -28,14 +32,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
+import nl.detussenpartij.tick.screenshots.LargeText
 import nl.detussenpartij.tick.screenshots.NOW
 import nl.detussenpartij.tick.screenshots.SampleTick
+import nl.detussenpartij.tick.screenshots.seeNews
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -63,7 +70,10 @@ internal fun appStage(
     act: AppStage.() -> Unit,
 ) {
     RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
-    RuntimeEnvironment.setFontScale(fontScale)
+    // The screenshots once more with the largest text (`-PlargeText`, see LargeText).
+    RuntimeEnvironment.setFontScale(LargeText.fontScale(fontScale))
+    if (LargeText.on) tick.look.change { it.copy(textSize = LargeText.size) }
+    seeNews(tick)
     ComposerDrafts.clear()
     OpenRequests.task.value?.let { OpenRequests.opened(it) }
     OpenRequests.request.value?.let { OpenRequests.done(it) }
@@ -76,7 +86,9 @@ internal fun appStage(
     try {
         val activity = controller.get()
         activity.setContent(recomposer) {
-            TickTheme {
+            // The look of the sample Tick, as the app's own root applies it.
+            val look by tick.look.look.collectAsState()
+            TickTheme(look.mode, TickPalettes.byId(look.palette), look.textSize, look.density) {
                 CompositionLocalProvider(
                     LocalMotion provides false,
                     LocalClock provides { NOW },
@@ -145,6 +157,24 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
     /** Is there an element that says [name]? */
     fun has(name: String): Boolean = named(name).isNotEmpty()
 
+    /** Is the element that says [name] announced as a heading? */
+    fun isHeading(name: String): Boolean = named(name).any { it.config.getOrNull(SemanticsProperties.Heading) != null }
+
+    /** Is the choice that says [name] the one that is chosen? Null: it is not a choice (no element says so). */
+    fun selected(name: String): Boolean? = named(name).firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.Selected) }
+
+    /** Is the switch that says [name] on? Null: it is not a switch. */
+    fun switchedOn(name: String): Boolean? = named(name).firstNotNullOfOrNull { node ->
+        node.config.getOrNull(SemanticsProperties.ToggleableState)?.takeIf { node.config.getOrNull(SemanticsProperties.Role) == Role.Switch }?.let { it == ToggleableState.On }
+    }
+
+    /** The smallest side, in dp, of what can be tapped that says [name]: a finger needs 48. */
+    fun touchSize(name: String): Float {
+        val node = named(name).filter { it.clickable() }.minByOrNull { it.says().size } ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        val density = activity.resources.displayMetrics.density
+        return minOf(node.size.width, node.size.height) / density
+    }
+
     /** Can the element that says [name] be tapped? */
     fun canClick(name: String): Boolean = named(name).any { it.clickable() }
 
@@ -189,6 +219,8 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
     /** A picture of the screen as it is now. */
     fun capture(file: File) {
         settle()
-        activity.window.decorView.captureRoboImage(file)
+        val dir = LargeText.dir(file.parentFile ?: File("."))
+        activity.window.decorView.captureRoboImage(File(dir, file.name))
+        if (LargeText.on) LargeText.report(File(dir, LargeText.REPORT), file.name, activity.window.decorView)
     }
 }

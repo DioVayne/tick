@@ -372,7 +372,7 @@ private fun SubtasksBox(state: ComposerState) {
     Column(Modifier.fillMaxWidth()) {
         state.draft.subtasks.forEachIndexed { i, title ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(16.dp).border(1.5.dp, colors.muted, TickTheme.shapes.check))
+                Box(Modifier.size(16.dp).border(TickTheme.shapes.checkBorder, colors.muted, TickTheme.shapes.check))
                 Text(title, style = type.row, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
                 val remove = stringResource(R.string.add_remove_subtask, title)
                 Box(

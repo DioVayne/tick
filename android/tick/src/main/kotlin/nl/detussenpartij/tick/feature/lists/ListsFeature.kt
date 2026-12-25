@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.lists
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -15,6 +16,8 @@ import nl.detussenpartij.tick.core.nav.Dest
  */
 object ListsFeature : Feature {
     override val id = "lists"
+    override val name: (@Composable () -> String) = { stringResource(R.string.ui_lists) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_lists) }
     override val userSwitchable = false
 
     override fun destinations() = listOf(

@@ -24,6 +24,11 @@ class FeatureRegistryTest {
             log += "event ${event.kind}"
             return event.kind == handles
         }
+
+        override fun onLanguageChanged() {
+            log += "language"
+            if (id == "broken") throw IllegalStateException("cannot")
+        }
     }
 
     private fun ids(r: FeatureRegistry) = r.enabled().map { it.id }
@@ -187,5 +192,28 @@ class FeatureRegistryTest {
         for (bad in listOf("", "Today", "to-day", "to.day", "1day")) {
             assertThrows(bad, IllegalArgumentException::class.java) { FeatureRegistry(listOf(Fake(bad)), BuildFlags(), MemoryUserSwitches()) }
         }
+    }
+
+    @Test fun `a change of language reaches every feature that is on, also after one that fails`() {
+        val broken = Fake("broken")
+        val widget = Fake("widget")
+        val off = Fake("voice")
+        val r = FeatureRegistry(listOf(broken, widget, off), BuildFlags(), MemoryUserSwitches(setOf("voice")))
+        r.languageChanged()
+        assertEquals(listOf("language"), broken.log)
+        assertEquals(listOf("language"), widget.log)
+        assertEquals("a feature that is off made nothing in the old language", emptyList<String>(), off.log)
+    }
+
+    /** What a feature of before the names wrote: it still is a feature, and says nothing about itself. */
+    @Test fun `a feature that says nothing about itself has no name, line or block`() {
+        val plain = object : Feature {
+            override val id = "plain"
+        }
+        assertEquals(null, plain.name)
+        assertEquals(null, plain.about)
+        assertEquals(null, plain.needsLine)
+        assertEquals(null, plain.settingsSection)
+        assertTrue(plain.userSwitchable)
     }
 }

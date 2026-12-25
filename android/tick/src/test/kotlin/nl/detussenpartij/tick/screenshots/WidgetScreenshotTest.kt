@@ -54,8 +54,10 @@ class WidgetScreenshotTest {
         dir.mkdirs()
         for (lang in listOf("en", "nl")) for (night in listOf(false, true)) {
             RuntimeEnvironment.setQualifiers("+$lang-w411dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
-            captureRoboImage(File(dir, "$name-$lang-${if (night) "dark" else "light"}.png")) {
-                TickTheme {
+            // With -PlargeText: the largest text, into its own folder (LargeText). Without it this is the normal size.
+            RuntimeEnvironment.setFontScale(LargeText.fontScale())
+            captureRoboImage(File(LargeText.dir(dir), "$name-$lang-${if (night) "dark" else "light"}.png")) {
+                TickTheme(textSize = LargeText.size) {
                     Column(Modifier.fillMaxWidth().background(TickTheme.colors.bg)) { content() }
                 }
             }

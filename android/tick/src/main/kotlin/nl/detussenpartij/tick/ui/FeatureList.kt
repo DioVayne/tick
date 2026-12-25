@@ -28,10 +28,16 @@ import nl.detussenpartij.tick.feature.voice.VoiceFeature
 import nl.detussenpartij.tick.feature.celebrate.CelebrateFeature
 import nl.detussenpartij.tick.feature.share.ShareFeature
 import nl.detussenpartij.tick.feature.sharedlists.SharedListsFeature
+import nl.detussenpartij.tick.feature.help.HelpFeature
+import nl.detussenpartij.tick.feature.news.NewsFeature
 
 /**
  * Every feature of the app, one line each. This list and the feature's own package are the only places that know
  * a feature exists: to add one, make `feature/<id>/` with an object that implements [Feature] and add it here.
+ *
+ * Every feature has a name and one line that says what it does (`Feature.name`, `Feature.about`): that is what its
+ * switch in Settings → Features shows, never its id (FeatureListTest checks it). The order here is the order the
+ * features are started in; the order of the switches is `FeatureOrder` in feature/settings.
  */
 object FeatureList {
     val all: List<Feature> = listOf(
@@ -66,6 +72,9 @@ object FeatureList {
         SharedListsFeature,
         ShareFeature,
         CelebrateFeature,
+        // What's new on top of Settings, and Help in the menu (milestone 6)
+        NewsFeature,
+        HelpFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

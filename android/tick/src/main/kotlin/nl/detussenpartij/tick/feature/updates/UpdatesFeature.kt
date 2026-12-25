@@ -1,11 +1,16 @@
 package nl.detussenpartij.tick.feature.updates
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyPhone
+import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.phoneNeeds
 
 /**
  * The update check of the general app (the one from GitHub, not from Google Play): once a day the app asks GitHub
@@ -23,6 +28,9 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
  */
 object UpdatesFeature : Feature {
     override val id = "updates"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_update_channel) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_updates) }
+    override val needsLine: (@Composable () -> String?) = { phoneNeeds(PhoneCheck.NOTIFICATIONS) }
 
     init {
         LegacyPhone.install()
@@ -33,7 +41,10 @@ object UpdatesFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "updates",
         title = { stringResource(R.string.nat_update_channel) },
-        order = 95,
+        order = 90,
+        group = SettingsGroup.Admin,
+        icon = TickIcons.Download,
+        subtitle = { stringResource(R.string.nat_line_updates) },
         content = { UpdatesSettings() },
     )
 }
