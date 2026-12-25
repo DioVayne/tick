@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.screenshots
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,9 @@ import androidx.compose.ui.res.stringResource
 import com.github.takahirom.roborazzi.captureRoboImage
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.design.CardRow
+import nl.detussenpartij.tick.core.design.RowCard
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
@@ -21,6 +25,7 @@ import nl.detussenpartij.tick.core.web.WebPhase
 import nl.detussenpartij.tick.feature.webpages.WebPageTexts
 import nl.detussenpartij.tick.feature.webpages.WebPagesFeature
 import nl.detussenpartij.tick.feature.webpages.WebPagesRows
+import nl.detussenpartij.tick.feature.webpages.pageNames
 import nl.detussenpartij.tick.ui.Screen
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,6 +81,26 @@ class WebPagesScreenshotTest {
 
     @Test fun `the map of the place chooser, opening`() = shots("web-map-loading") {
         WebPageFrame(title = stringResource(R.string.nat_place_map), texts = WebPageTexts, phase = WebPhase.LOADING, onBack = {}, onClose = {}, onRetry = {}, onLogin = {}, waitBeforeLoadingText = false) {}
+    }
+
+    /** The row in the list of Settings, as that screen draws it: the second line names the pages this person has. */
+    @Test fun `the row in the list of Settings names the pages`() {
+        val few = ServerConfig(flags = mapOf("webLogin" to true))
+        val all = ServerConfig(flags = mapOf("webLogin" to true, "calendarFeeds" to true, "aiManager" to true, "isAdmin" to true))
+        shots("web-settings-row", nights = listOf(false)) { Rows(few, all) }
+        shots("web-settings-row", langs = listOf("nl"), nights = listOf(true)) { Rows(few, all) }
+        shots("web-settings-row", langs = listOf("nl"), nights = listOf(false), fontScale = 1.5f) { Rows(few, all) }
+    }
+
+    @Composable
+    private fun Rows(vararg servers: ServerConfig) {
+        Column(Modifier.fillMaxSize().background(TickTheme.colors.bg).padding(TickTheme.spacing.page), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+            for (server in servers) {
+                RowCard {
+                    CardRow(title = stringResource(R.string.nat_web_section), icon = TickIcons.Data, subtitle = pageNames(WebPagesFeature.rows(server)), onClick = {})
+                }
+            }
+        }
     }
 
     @Composable
