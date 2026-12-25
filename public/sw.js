@@ -76,7 +76,7 @@ async function cacheFirst(path) {
 // module meteen gebruikt; komt de ene van het netwerk en de andere uit de cache, dan start de app niet.
 //   'same':  van het netwerk, dezelfde versie als deze cache: een traag of mislukt bestand mag uit de cache;
 //   'newer': van het netwerk, een andere versie: elke module van het netwerk, hoe traag ook;
-//   'cache': uit de cache (traag of offline): elke module uit de cache, ook als de verbinding intussen terug is.
+//   'cache': uit de cache (traag of offline): alles uit de cache, ook als de verbinding intussen terug is.
 // Onbekend (de worker was herstart, of een browser zonder resultingClientId): zoals 'same'.
 const pages = new Map();
 const VERSION = `<meta name="tick-shell" content="${CACHE.slice(PREFIX.length)}">`;
@@ -117,15 +117,16 @@ async function shellFile(req, url, id) {
   const key = url.pathname;
   const from = pages.get(id);
   // config.js is geen code maar de gegevens van wie er is ingelogd: altijd het nieuwste, en dat ook bewaren.
-  const isModule = key.endsWith('.js') && key !== '/config.js';
+  const isConfig = key === '/config.js';
+  const isModule = key.endsWith('.js') && !isConfig;
   // Met een query (news.js?fresh=…, Controleer op updates) is het juist om de versie op de server te doen.
-  if (from === 'cache' && isModule && !url.search) {
+  if (from === 'cache' && !isConfig && !url.search) {
     const hit = await cache.match(key);
     if (hit) return hit;
   }
   if (from === 'newer' && isModule) return fetch(req).catch(() => fetch(req));
   const network = fetch(req).then((res) => {
-    if (cacheable(res) && (key === '/config.js' || (from === 'same' && !isModule))) cache.put(key, res.clone());
+    if (cacheable(res) && (isConfig || (from === 'same' && !isModule))) cache.put(key, res.clone());
     return res;
   });
   const first = await inTime(network);

@@ -389,6 +389,8 @@ export function render() {
 
 function renderNow() {
   renderNet();
+  if (sorting && Sortable.active) { renderAfterSort = true; return; }
+  renderAfterSort = false;
   renderSidebar();
   renderDetail(); // eerst: kan de keuze wissen als de taak elders verwijderd is
   writeHash();
@@ -486,6 +488,7 @@ function writeHash() {
 }
 
 function renderList(root) {
+  clearSorting();
   root.replaceChildren();
   if (state.showTrash) { renderTrash(root); return; }
   if (!state.showDone) renderInvites(root);
@@ -708,6 +711,20 @@ document.addEventListener('click', (e) => {
 // Tijdens het slepen met een vinger mag de pagina niet meescrollen (touch-action wordt al bij het aanraken vastgelegd).
 document.addEventListener('touchmove', (e) => { if (e.cancelable && document.querySelector('.sortable-chosen')) e.preventDefault(); }, { passive: false });
 
+// Sortable bewaart elke lijst in een eigen globale rij tot destroy(): zonder opruimen bleef na elke render de hele vorige
+// lijst in het geheugen. Even later pas: onEnd rendert zelf, en dan is Sortable nog met die lijst bezig.
+/** @type {any[]} */
+let sortables = [];
+function clearSorting() {
+  const old = sortables;
+  sortables = [];
+  if (old.length) setTimeout(() => old.forEach((s) => s.destroy()));
+}
+
+// Tijdens het slepen niet opnieuw opbouwen: dan verdwijnt de rij onder je vinger. Na het loslaten alsnog.
+let sorting = false;
+let renderAfterSort = false;
+
 function enableSorting(root) {
   root.querySelectorAll('ul.tasks').forEach((ul) => {
     const sortable = new Sortable(ul, {
@@ -721,12 +738,15 @@ function enableSorting(root) {
       // Alleen een hoofdtaak naar een lijst of de prullenbak: een subtaak die hier los staat (zoekresultaat, ouder niet
       // in beeld) volgt de lijst van haar ouder, en de server weigert `{ list }` op een subtaak.
       onStart: (evt) => {
+        sorting = true;
         if (ul.dataset.parent === '' && wide.matches && !findOpen(evt.item.dataset.id)?.parent_id) startListDrop(evt.item.dataset.id);
       },
       // Slepen blijft binnen het eigen deel: een vastgepinde taak niet tussen de andere, en andersom.
       onMove: (evt) => pinnedOf(findOpen(evt.dragged.dataset.id)) === pinnedOf(findOpen(evt.related.dataset.id)),
       onEnd: (evt) => {
         dragEnded = performance.now();
+        sorting = false;
+        if (renderAfterSort) setTimeout(() => { if (renderAfterSort) render(); });
         const target = stopListDrop();
         if (target) {
           // Neergezet op een lijst of de prullenbak: de taak blijft in Sortable op zijn plek (geen positiewijziging).
@@ -755,6 +775,7 @@ function enableSorting(root) {
         update(items[idx].dataset.id, { position: p });
       },
     });
+    sortables.push(sortable);
     // Met de muis en aan het greepje meteen slepen (dat scrolt niet, dus de vinger beweegt direct); elders eerst vasthouden.
     // In de capture-fase, zodat dit gebeurt voordat Sortable zelf op de aanraking reageert.
     ul.addEventListener('pointerdown', (e) => sortable.option('delay', e.pointerType === 'mouse' || e.target.closest('.grip') ? 0 : 250), true);
