@@ -156,8 +156,13 @@ describe('soort app: wie een app-sleutel krijgt', () => {
       expect((await call('/api/tasks', { method: 'POST', auth, json: { title: 'Melk' } })).status).toBe(201);
       expect((await call('/api/config', { auth })).status).toBe(200);
       // Wat alleen met een sessie mag, blijft dicht voor de sleutel zelf (ook voor een app-sleutel).
-      for (const path of ['/api/settings', '/api/keys', '/api/account', '/api/devices', '/api/export']) {
+      for (const path of ['/api/keys', '/api/account', '/api/export']) {
         expect((await call(path, { auth })).status, path).toBe(403);
+      }
+      // De instellingen van het account en het overzicht van apparaten: alleen de app-sleutel, voor de schermen van de
+      // app zelf (sessionOrApp; alles daarover in test/app-instellingen.test.ts). Een gewone sleutel als altijd niet.
+      for (const path of ['/api/settings', '/api/devices']) {
+        expect((await call(path, { auth })).status, path).toBe(key === app.key ? 200 : 403);
       }
       expect((await call('/api/pair', { method: 'POST', auth })).status).toBe(403);
       expect((await call('/api/inbox', { method: 'POST', auth, json: { title: 'x' } })).status).toBe(403);

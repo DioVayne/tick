@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -31,6 +32,9 @@ import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.testing.JvmTransport
 import nl.detussenpartij.tick.core.testing.SocketTransport
+import nl.detussenpartij.tick.core.settings.AccountSettings
+import nl.detussenpartij.tick.core.settings.DevicesAnswer
+import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
@@ -38,6 +42,7 @@ import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebLink
 import nl.detussenpartij.tick.core.web.WebTarget
+import nl.detussenpartij.tick.logic.WeekStart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,6 +51,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
@@ -56,8 +63,9 @@ import java.time.temporal.ChronoUnit
  * - `TICK_SMOKE_BASE`: the address, e.g. `http://127.0.0.1:8799` (a **local** `wrangler dev`; never a live Tick)
  * - `TICK_SMOKE_EMAIL`, `TICK_SMOKE_PASSWORD`: an account on it
  *
- * How to start such a server: "Data layer" under "Native app" in ARCHITECTURE.md. The test logs in four times; the
- * server allows five logins a minute, so wait a minute before running it again.
+ * How to start such a server: "Data layer" under "Native app" in ARCHITECTURE.md. The first test logs in four times
+ * and each of the others once; the server allows five logins a minute, so run the tests one at a time
+ * (`--tests '*ServerSmokeTest*settings*'`) with a minute between them.
  */
 class ServerSmokeTest {
     private val base = System.getenv("TICK_SMOKE_BASE").orEmpty()
@@ -196,7 +204,8 @@ class ServerSmokeTest {
             settled()
             repo.logout()
             assertEquals(AccountState.LoggedOut(origin), repo.account.value)
-            assertEquals(account, (repo.loginWithKey(origin, account.token) as LoginResult.Ok).account)
+            // The same account, but a pasted key is never the login of the app itself (no web pages, no settings).
+            assertEquals(account.copy(kind = ""), (repo.loginWithKey(origin, account.token) as LoginResult.Ok).account)
             settled()
             repo.logout()
         } finally {
@@ -329,7 +338,8 @@ class ServerSmokeTest {
     /**
      * Web pages in the app, from end to end: the login gives the key of the app itself, that key asks a one-time link,
      * a plain HTTP client opens the link as the page host does and gets a session of its own (the cookie and the
-     * redirect to the page), that session opens what a key alone may not, and it ends when the key is removed.
+     * redirect to the page), that session opens what a key alone may not (the keys of the account), and it ends when
+     * the key is removed.
      * Logs in once; the key it makes is removed again.
      */
     @Test fun `the app's key opens a web page - link, cookie, redirect, a session-only route, and the session ends with the key`() = runBlocking {
@@ -347,7 +357,7 @@ class ServerSmokeTest {
             assertEquals("the server gave the key of the app itself", Account.KIND_APP, account.kind)
             val key = Auth.Key(account.token)
             assertEquals("the server says it can open its pages for the app", true, (api.call(origin, "GET", "/api/config", auth = key) as ApiResult.Ok).obj!!.flag("webLogin"))
-            assertEquals("a key alone does not open the settings of the web app", 403, (api.call(origin, "GET", "/api/settings", auth = key) as ApiResult.Refused).status)
+            assertEquals("a key alone, also the app's, does not open the keys of the account", 403, (api.call(origin, "GET", "/api/keys", auth = key) as ApiResult.Refused).status)
 
             // --- the one-time link ---
             val path = WebAddress.landing("/?settings=account", dark = true)
@@ -386,7 +396,8 @@ class ServerSmokeTest {
 
             // --- the session opens what the key could not, and the page knows it is inside the app ---
             val session = Auth.Session(cookie)
-            assertTrue("the session opens the settings", api.call(origin, "GET", "/api/settings", auth = session) is ApiResult.Ok)
+            assertTrue("the session opens the keys", api.call(origin, "GET", "/api/keys", auth = session) is ApiResult.Ok)
+            assertTrue("and the settings", api.call(origin, "GET", "/api/settings", auth = session) is ApiResult.Ok)
             // The page itself, asked as a browser asks for a page.
             val asPage = mapOf("Cookie" to cookie, "Accept" to "text/html")
             assertEquals(200, open(origin + path, asPage).status)
@@ -413,6 +424,141 @@ class ServerSmokeTest {
             assertTrue("the page is sent to the login page, where the page host stops", WebAddress.target(origin, origin + refused.headers("location").single()) == WebTarget.LOGIN)
             assertTrue("the key itself is gone", api.call(origin, "GET", "/api/tasks", auth = key) is ApiResult.Unauthorized)
             assertEquals("and it gets no new link", WebLink.Failed, repo.webLink(path))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * Milestone 6, part A: the settings of the account, from end to end. The login gives the key of the app itself;
+     * with it the app reads the settings and changes each of them, checked on the server and in what the rest of the
+     * app reads. What is not the account's own (the language of the whole Tick, where the notifications go) stays
+     * refused for that key, and a key of another kind gets nothing at all: the app then says "log in again".
+     * Logs in once; what it changed is put back and the keys it made are removed.
+     */
+    @Test fun `the app's key reads and changes the settings of the account - each checked on the server, and no other key may`() = runBlocking {
+        assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
+        val device = Login.deviceName("Smoke settings ${System.currentTimeMillis()}")
+        val accounts = MemoryAccountStore()
+        val store = MemoryStore()
+        val repo = TickRepository(accounts, store, SyncEngine(api, accounts, store), Login(api, device), scope)
+        try {
+            val origin = (repo.checkAddress(base) as AddressCheck.Ok).base
+            val login = repo.loginWithPassword(origin, email, password)
+            assertTrue("login failed: $login", login is LoginResult.Ok)
+            val account = (login as LoginResult.Ok).account
+            assertEquals("the server gave the key of the app itself", Account.KIND_APP, account.kind)
+            val key = Auth.Key(account.token)
+            fun onServer(auth: Auth = key): JsonObject = (api.call(origin, "GET", "/api/settings", auth = auth) as ApiResult.Ok).obj!!
+            fun refusal(res: ApiResult): String = (res as ApiResult.Refused).let { "${it.status} ${it.error.key}" }
+
+            // --- the server says it takes settings from the app, and the app may change them with this login ---
+            assertEquals(SyncResult.Ok, repo.refresh())
+            assertEquals(true, (api.call(origin, "GET", "/api/config", auth = key) as ApiResult.Ok).obj!!.flag("appSettings"))
+            assertEquals(SettingsAccess.OK, repo.settings.access.first())
+            assertTrue(repo.settings.load() is Online.Ok)
+            assertTrue(repo.settings.reachable.value)
+            val before = repo.settings.prefs.first()
+            val start = onServer()
+            assertEquals("the phone shows what the server has", start.text("timeZone"), before.timeZone)
+            assertEquals(start.text("weekStart"), before.weekStart.key)
+
+            // --- week start and the time of a date without a time: on the server, and in what the pickers read, at once ---
+            val week = if (before.weekStart == WeekStart.MON) WeekStart.SUN else WeekStart.MON
+            assertTrue(repo.settings.setWeekStart(week) is Online.Ok)
+            assertEquals(week.key, onServer().text("weekStart"))
+            assertEquals(week, repo.dayPrefs.first().weekStart)
+            assertEquals(week, repo.review.settings.first().weekStart)
+            assertEquals(week, repo.settings.prefs.first().weekStart)
+            val time = if (before.reminderTime == LocalTime.of(7, 35)) LocalTime.of(8, 20) else LocalTime.of(7, 35)
+            assertTrue(repo.settings.setReminderTime(time) is Online.Ok)
+            assertEquals(AccountSettings.hhmm(time), onServer().text("reminderTime"))
+            assertEquals(time, repo.dayPrefs.first().defaultTime)
+
+            // --- the day reset and the reminder of overdue tasks (off, and on at a time) ---
+            val reset = if (before.dayReset == LocalTime.of(5, 0)) LocalTime.of(6, 0) else LocalTime.of(5, 0)
+            assertTrue(repo.settings.setDayReset(reset) is Online.Ok)
+            assertEquals(AccountSettings.hhmm(reset), onServer().text("dayReset"))
+            assertEquals(reset, repo.settings.prefs.first().dayReset)
+            assertTrue(repo.settings.setOverdueTime(null) is Online.Ok)
+            assertEquals("off is null on the server", JsonNull, onServer()["overdueTime"])
+            assertNull(repo.settings.prefs.first().overdueTime)
+            assertTrue(repo.settings.setOverdueTime(LocalTime.of(18, 45)) is Online.Ok)
+            assertEquals("18:45", onServer().text("overdueTime"))
+            assertEquals(LocalTime.of(18, 45), repo.settings.prefs.first().overdueTime)
+
+            // --- another time zone: the phone counts in it at once ---
+            val zone = if (before.timeZone == "Asia/Tokyo") "America/New_York" else "Asia/Tokyo"
+            assertTrue(repo.settings.setTimeZone(zone) is Online.Ok)
+            assertEquals(zone, onServer().text("timeZone"))
+            assertEquals(ZoneId.of(zone), repo.timeZone.first())
+            assertEquals(zone, repo.settings.prefs.first().timeZone)
+
+            // --- Tidy up's days and the Calendar's "doesn't count as busy" go through the same door ---
+            val days = repo.review.settings.first().review
+            assertTrue(repo.review.saveDays(newDays = days.newDays + 1, seenDays = days.seenDays + 1) is Online.Ok)
+            assertEquals((days.newDays + 1).toDouble(), onServer().number("reviewNewDays")!!, 0.0)
+            assertEquals(days.seenDays + 1, repo.review.settings.first().review.seenDays)
+            val busy = "Smoke lunch ${System.currentTimeMillis()}"
+            val marked = repo.calendars.setFree(busy, true)
+            assertTrue("mark as free: $marked", marked is Online.Ok)
+            assertTrue(repo.calendars.setFree(busy, false) is Online.Ok)
+
+            // --- the devices of the account: this phone is on the list, marked as the one that asked ---
+            val devices = repo.devices.load()
+            assertTrue("no list: $devices", devices is DevicesAnswer.Ok)
+            assertEquals("this phone, and only this one, is marked", listOf(device), (devices as DevicesAnswer.Ok).phones.filter { it.current }.map { it.name })
+
+            // --- what is not the account's own stays refused for the key, and it never hears where the webhook goes ---
+            fun patch(auth: Auth, body: JsonObject) = api.call(origin, "PATCH", "/api/settings", body, auth)
+            assertEquals("403 err.forbidden", refusal(patch(key, buildJsonObject { put("defaultLocale", "en") })))
+            assertEquals("403 err.forbidden", refusal(patch(key, buildJsonObject { put("fallbackWebhook", "https://example.test/hook") })))
+            assertEquals("nothing of a refused change is kept", zone, onServer().text("timeZone"))
+            assertEquals(JsonNull, onServer()["fallbackWebhook"])
+            for (path in listOf("/api/keys", "/api/account", "/api/export")) assertEquals(path, "403 err.forbidden", refusal(api.call(origin, "GET", path, auth = key)))
+            assertEquals("403 err.forbidden", refusal(api.call(origin, "POST", "/api/settings/webhook-test", buildJsonObject { }, key)))
+
+            // --- a key of another kind (made in the web page of the app) gets none of it ---
+            val plain = SocketTransport()
+            val link = (repo.webLink(WebAddress.landing("/?settings=account", dark = false)) as WebLink.Ok).url
+            val cookie = plain.send(HttpRequest("GET", link, mapOf(WebAddress.APP_HEADER to WebAddress.APP_HEADER_VALUE))).headers("set-cookie").single()
+            val session = Auth.Session(Login.sessionCookie(cookie)!!)
+            val made = (api.call(origin, "POST", "/api/keys", buildJsonObject { put("name", "$device ordinary"); put("kind", "full") }, session) as ApiResult.Ok).obj!!
+            val ordinary = Auth.Key(made.text("key")!!)
+            assertTrue("an ordinary key does what it always did", api.call(origin, "GET", "/api/tasks", auth = ordinary) is ApiResult.Ok)
+            assertEquals("403 err.forbidden", refusal(api.call(origin, "GET", "/api/settings", auth = ordinary)))
+            assertEquals("403 err.forbidden", refusal(patch(ordinary, buildJsonObject { put("weekStart", before.weekStart.key) })))
+            assertEquals("403 err.forbidden", refusal(api.call(origin, "GET", "/api/devices", auth = ordinary)))
+            assertEquals("403 err.forbidden", refusal(api.call(origin, "PUT", "/api/calendar/free", buildJsonObject { put("title", busy); put("free", true) }, ordinary)))
+            assertEquals("nothing changed", week.key, onServer().text("weekStart"))
+
+            // --- put back what was there, with the app's key ---
+            assertTrue(repo.settings.setTimeZone(before.timeZone!!) is Online.Ok)
+            assertTrue(repo.settings.setWeekStart(before.weekStart) is Online.Ok)
+            assertTrue(repo.settings.setReminderTime(before.reminderTime) is Online.Ok)
+            assertTrue(repo.settings.setDayReset(before.dayReset) is Online.Ok)
+            assertTrue(repo.settings.setOverdueTime(before.overdueTime) is Online.Ok)
+            assertTrue(repo.review.saveDays(newDays = days.newDays, seenDays = days.seenDays) is Online.Ok)
+            val after = onServer()
+            for (name in listOf("timeZone", "weekStart", "reminderTime", "dayReset", "overdueTime", "reviewNewDays", "reviewSeenDays")) assertEquals(name, start[name], after[name])
+            assertEquals(before, repo.settings.prefs.first())
+
+            // --- the app logged in with the ordinary key (a pasted key): read-only, with "log in again" ---
+            repo.logout()
+            assertTrue(repo.loginWithKey(origin, ordinary.token) is LoginResult.Ok)
+            assertEquals(SyncResult.Ok, repo.refresh())
+            assertEquals(SettingsAccess.NEEDS_LOGIN, repo.settings.access.first())
+            assertEquals("the rows still show what the account has", before.weekStart, repo.settings.prefs.first().weekStart)
+            assertEquals(Online.Refused("err.forbidden", null), (repo.settings.setWeekStart(week) as Online.Refused).copy(message = null))
+            assertEquals(before.weekStart.key, onServer().text("weekStart"))
+            repo.logout()
+
+            // --- clean up: the two keys this test made (the app's own last: its session ends with it) ---
+            val keys = ((api.call(origin, "GET", "/api/keys", auth = session) as ApiResult.Ok).obj!!["keys"] as JsonArray).map { it as JsonObject }
+            for (name in listOf("$device ordinary", device)) {
+                assertTrue(api.call(origin, "DELETE", "/api/keys/${keys.single { it.text("name") == name }.text("id")}", auth = session) is ApiResult.Ok)
+            }
+            assertTrue("the app's key is gone", api.call(origin, "GET", "/api/tasks", auth = key) is ApiResult.Unauthorized)
         } finally {
             scope.cancel()
         }

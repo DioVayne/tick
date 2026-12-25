@@ -5,7 +5,7 @@
 import { Hono } from 'hono';
 import type { AppEnv, Env } from './index';
 import { HttpError } from './errors';
-import { sessionOnly } from './guards';
+import { sessionOnly, sessionOrApp } from './guards';
 import { futureBusy, notifyClashes } from './clash';
 import { dayStartMs, parseIcs, type CalEvent } from './ics';
 import { loadUserPrefs } from './prefs';
@@ -322,9 +322,11 @@ calendarApi.use('*', async (c, next) => {
   if (!calendarOn(c.env)) throw new HttpError(404, 'err.not_found');
   await next();
 });
-// De afspraken lezen mag ook met een volledige sleutel (de Android-app kiest er een moment mee, Q-55); agenda's koppelen,
-// wissen en "telt niet als bezet" alleen met een sessie. Een inbox-sleutel nooit.
+// De afspraken lezen mag ook met een volledige sleutel (de Android-app kiest er een moment mee, Q-55); agenda's koppelen
+// en wissen alleen met een sessie. Een inbox-sleutel nooit.
+// Q-95: "telt niet als bezet" mag ook met de sleutel van de native app zelf (de Agenda van de app); elke andere sleutel niet.
 calendarApi.use('*', async (c, next) => {
+  if (c.req.method === 'PUT' && c.req.path === '/api/calendar/free') return sessionOrApp(c, next);
   const readOnly = (c.req.method === 'GET' && c.req.path.endsWith('/events')) || (c.req.method === 'POST' && c.req.path.endsWith('/refresh'));
   if (readOnly && c.get('auth')?.kind === 'token') return next();
   // Q-64: de agenda's van de telefoon stuurt alleen de Android-app zelf (volledige sleutel).

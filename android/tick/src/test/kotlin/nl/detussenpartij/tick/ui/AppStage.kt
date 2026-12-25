@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.ui
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +51,7 @@ import java.time.Duration
  *
  * @param width the width of the window in dp: from 600 the app has its wide layout.
  * @param features the features of the app; a test can add one of its own.
+ * @param dialogs also look and tap in the windows over the screen (a dialog); without it only the screen itself.
  *
  * The screen is composed by a recomposer of this test, with frames the test sends itself (see ScreenshotTest).
  */
@@ -59,6 +62,7 @@ internal fun appStage(
     fontScale: Float = 1f,
     width: Int = 411,
     features: FeatureRegistry = tick.features,
+    dialogs: Boolean = false,
     content: @Composable () -> Unit,
     act: AppStage.() -> Unit,
 ) {
@@ -89,7 +93,7 @@ internal fun appStage(
                 }
             }
         }
-        AppStage(activity, frames).apply {
+        AppStage(activity, frames, dialogs).apply {
             settle()
             act()
         }
@@ -104,7 +108,7 @@ internal fun appStage(
 }
 
 /** The screen of one test. */
-internal class AppStage(private val activity: ComponentActivity, private val frames: BroadcastFrameClock) {
+internal class AppStage(private val activity: ComponentActivity, private val frames: BroadcastFrameClock, private val dialogs: Boolean = false) {
     private var frame = 0L
 
     /**
@@ -116,7 +120,7 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
         frame += 16_000_000
         frames.sendFrame(frame)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
-        roots(activity.window.decorView).forEach { it.measureAndLayoutForTest() }
+        roots().forEach { it.measureAndLayoutForTest() }
         Thread.sleep(1)
     }
 
@@ -129,7 +133,19 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
     private fun roots(view: View): List<RootForTest> =
         (if (view is RootForTest) listOf(view) else emptyList()) + ((view as? ViewGroup)?.let { group -> (0 until group.childCount).flatMap { roots(group.getChildAt(it)) } } ?: emptyList())
 
-    private fun nodes(): List<SemanticsNode> = roots(activity.window.decorView).flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+    /** The screen itself, and with [dialogs] every window of the app over it. */
+    private fun roots(): List<RootForTest> =
+        (if (dialogs) (WindowInspector.getGlobalWindowViews() + activity.window.decorView).distinct() else listOf(activity.window.decorView)).flatMap(::roots)
+
+    private fun nodes(): List<SemanticsNode> = roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+
+    /** Is the switch that says [name] on? */
+    fun isOn(name: String): Boolean =
+        (named(name).firstOrNull { it.config.getOrNull(SemanticsProperties.ToggleableState) != null } ?: error("no switch that says \"$name\"; on the screen: ${all()}"))
+            .config[SemanticsProperties.ToggleableState] == ToggleableState.On
+
+    /** Is the element that says [name] the chosen one of its group? */
+    fun isSelected(name: String): Boolean = named(name).any { it.config.getOrNull(SemanticsProperties.Selected) == true }
 
     private fun SemanticsNode.says(): List<String> =
         config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +

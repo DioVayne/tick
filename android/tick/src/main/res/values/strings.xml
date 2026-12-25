@@ -884,4 +884,56 @@
     <string name="nat_web_relogin">Log in again to open this page.</string>
     <string name="nat_web_relogin_note">What you changed on this phone is sent first.</string>
     <string name="nat_web_relogin_button">Log in again</string>
+    <string name="nat_set_relogin">Log in again to change this.</string>
+    <string name="nat_set_unknown">Not known yet</string>
+    <string name="nat_tz_search">Search for a place</string>
+    <string name="nat_tz_none">No time zone found.</string>
+    <string name="nat_dev_note">The browsers and phones that are linked to your account.</string>
+    <string name="nat_dev_this_phone">This phone</string>
+    <string name="nat_dev_browsers">Browsers with notifications</string>
+    <string name="set_time_block">Time</string>
+    <string name="set_timezone">Time zone</string>
+    <string name="set_timezone_device">From this device</string>
+    <string name="set_reminder_time">Reminder without a time</string>
+    <string name="set_reminder_time_note">Used when you only pick a date</string>
+    <string name="set_day_reset">When does a task expire?</string>
+    <string name="set_day_reset_pre">After</string>
+    <string name="set_day_reset_post"></string>
+    <string name="set_day_reset_note">A repeating task with “and” that is still waiting then moves on to its next time</string>
+    <string name="set_week_start">Week starts on</string>
+    <string name="set_week_mon">Monday</string>
+    <string name="set_week_sun">Sunday</string>
+    <string name="set_overdue">Daily reminder for overdue tasks</string>
+    <string name="set_overdue_time">Time of the overdue reminder</string>
+    <string name="set_overdue_note">Check off or move to tomorrow, straight from the notification</string>
+    <!-- {reason} -->
+    <string name="set_load_failed">Loading settings failed: %1$s</string>
+    <string name="set_loading">Loading…</string>
+    <string name="set_devices">Devices</string>
+    <!-- {browser}, {os} -->
+    <string name="set_device_name">%1$s on %2$s</string>
+    <string name="set_browser_unknown">Unknown browser</string>
+    <!-- {date} -->
+    <string name="set_signed_up">Signed up on %1$s</string>
+    <string name="set_remove">Remove</string>
+    <string name="set_remove_browser_title">Remove this browser?</string>
+    <string name="set_remove_browser_text">It will no longer get notifications. You can turn them on again in that browser.</string>
+    <string name="set_phones">Android phones</string>
+    <string name="set_no_phones">No phone linked yet.</string>
+    <string name="set_phone_install">Phone (from the setup)</string>
+    <!-- {when} -->
+    <string name="set_seen">last seen %1$s</string>
+    <string name="set_never_seen">not seen yet</string>
+    <string name="set_status_needs_app">status needs the Tick Android app 1.2 or newer</string>
+    <string name="set_notif_on">notifications on</string>
+    <string name="set_notif_off">notifications off</string>
+    <!-- {value} -->
+    <string name="set_location">location: %1$s</string>
+    <string name="set_loc_always">always</string>
+    <string name="set_loc_foreground">only while in use</string>
+    <string name="set_loc_off">off</string>
+    <!-- {version} -->
+    <string name="set_app_version">app %1$s</string>
+    <string name="set_fix_location">Location reminders need location access all the time. Open Settings → Apps → Tick → Location → Allow all the time.</string>
+    <string name="set_fix_notifications">Notifications are off for Tick. Open Settings → Apps → Tick → Notifications and turn them on.</string>
 </resources>

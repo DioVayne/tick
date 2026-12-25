@@ -1,0 +1,222 @@
+package nl.detussenpartij.tick.feature.timeprefs
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.BlockButton
+import nl.detussenpartij.tick.GateNote
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.SettingChoice
+import nl.detussenpartij.tick.SettingRow
+import nl.detussenpartij.tick.TimeDialog
+import nl.detussenpartij.tick.afterSave
+import nl.detussenpartij.tick.clock
+import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.TickDialog
+import nl.detussenpartij.tick.core.design.TickField
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.settings.AccountPrefs
+import nl.detussenpartij.tick.core.settings.SettingsAccess
+import nl.detussenpartij.tick.core.settings.SettingsGate
+import nl.detussenpartij.tick.core.settings.TimeZones
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.web.rememberRelogin
+import nl.detussenpartij.tick.gateNote
+import nl.detussenpartij.tick.logic.WeekStart
+import java.time.LocalTime
+
+/**
+ * What the block shows, without where it comes from.
+ *
+ * @property prefs the settings as they stand (while one is being saved: with the new value already in).
+ * @property gate may they be changed now, and if not, why.
+ * @property saving a change is on its way: one at a time, so the server never moves the tasks twice.
+ * @property phoneZone the zone this phone is in, for "from this device".
+ */
+internal data class TimePrefsView(val prefs: AccountPrefs, val gate: SettingsGate, val saving: Boolean = false, val phoneZone: String = TimeZones.ofPhone())
+
+/** What the rows ask for; each is one change on the server. */
+internal class TimePrefsActions(
+    val onZone: (String) -> Unit = {},
+    val onReminderTime: (LocalTime) -> Unit = {},
+    val onDayReset: (LocalTime) -> Unit = {},
+    val onWeekStart: (WeekStart) -> Unit = {},
+    val onLogin: () -> Unit = {},
+)
+
+/**
+ * The block "Time" in Settings, wired to the account's settings: it asks the server for them when it appears, shows
+ * what the phone has meanwhile, and sends each change at once. A change that did not happen puts the old value back
+ * and says why.
+ */
+@Composable
+internal fun TimePrefsSettings() {
+    val context = LocalContext.current
+    val settings = LocalRepository.current.settings
+    // For as long as the app runs: a change that is on its way is not lost when Settings closes.
+    val scope = LocalEditScope.current
+    val stored by settings.prefs.collectAsStateWithLifecycle(null)
+    val gate by settings.gate.collectAsStateWithLifecycle(null)
+    val access by settings.access.collectAsStateWithLifecycle(null)
+    // The value that is being saved, shown at once; the stored one again when the server has answered.
+    var pending by remember { mutableStateOf<AccountPrefs?>(null) }
+    fun say(text: String) = Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show()
+
+    LaunchedEffect(access) {
+        if (access != SettingsAccess.OK) return@LaunchedEffect
+        val res = settings.load()
+        if (res is Online.Refused) say(context.getString(R.string.set_load_failed, res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty()))
+    }
+
+    // Until the phone's own copy is read nothing is drawn: no rows that change a moment later.
+    val prefs = stored ?: return
+    val now = gate ?: return
+    fun save(next: AccountPrefs, change: suspend () -> Online) {
+        if (pending != null) return
+        pending = next
+        scope.launch {
+            val res = change()
+            pending = null
+            say(context.afterSave(res))
+        }
+    }
+    TimePrefsContent(
+        view = TimePrefsView(pending ?: prefs, now, saving = pending != null),
+        actions = TimePrefsActions(
+            onZone = { zone -> save(prefs.copy(timeZone = zone)) { settings.setTimeZone(zone) } },
+            onReminderTime = { time -> save(prefs.copy(reminderTime = time)) { settings.setReminderTime(time) } },
+            onDayReset = { time -> save(prefs.copy(dayReset = time)) { settings.setDayReset(time) } },
+            onWeekStart = { start -> save(prefs.copy(weekStart = start)) { settings.setWeekStart(start) } },
+            onLogin = rememberRelogin(),
+        ),
+    )
+}
+
+private enum class Asking { ZONE, REMINDER, RESET }
+
+/** The block without its wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
+@Composable
+internal fun TimePrefsContent(view: TimePrefsView, actions: TimePrefsActions) {
+    val prefs = view.prefs
+    val open = view.gate == SettingsGate.OPEN && !view.saving
+    var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+        GateNote(view.gate, actions.onLogin, offline = false)
+
+        SettingRow(
+            label = stringResource(R.string.set_timezone),
+            value = prefs.timeZone ?: stringResource(R.string.nat_set_unknown),
+            note = gateNote(view.gate, null),
+            enabled = open,
+            stacked = true,
+        ) { asking = Asking.ZONE }
+        // "From this device": only while the phone is somewhere else than the setting says.
+        if (open && view.phoneZone != prefs.timeZone) {
+            BlockButton(stringResource(R.string.set_timezone_device) + " (" + view.phoneZone + ")") { actions.onZone(view.phoneZone) }
+        }
+
+        SettingRow(
+            label = stringResource(R.string.set_reminder_time),
+            value = clock(prefs.reminderTime),
+            note = gateNote(view.gate, stringResource(R.string.set_reminder_time_note)),
+            enabled = open,
+        ) { asking = Asking.REMINDER }
+
+        SettingRow(
+            label = stringResource(R.string.set_day_reset),
+            // "After 04:00" / "Na 04:00 uur".
+            value = listOf(stringResource(R.string.set_day_reset_pre), clock(prefs.dayReset), stringResource(R.string.set_day_reset_post)).filter { it.isNotBlank() }.joinToString(" "),
+            note = gateNote(view.gate, stringResource(R.string.set_day_reset_note)),
+            enabled = open,
+        ) { asking = Asking.RESET }
+
+        val starts = listOf(WeekStart.MON, WeekStart.SUN)
+        SettingChoice(
+            label = stringResource(R.string.set_week_start),
+            choices = listOf(stringResource(R.string.set_week_mon), stringResource(R.string.set_week_sun)),
+            chosen = starts.indexOf(prefs.weekStart),
+            note = gateNote(view.gate, null),
+            enabled = open,
+        ) { actions.onWeekStart(starts[it]) }
+    }
+
+    when (asking) {
+        Asking.ZONE -> TickDialog(onDismiss = { asking = null }, title = stringResource(R.string.set_timezone)) {
+            ZoneChooser(prefs.timeZone, onDismiss = { asking = null }) { zone ->
+                asking = null
+                if (zone != prefs.timeZone) actions.onZone(zone)
+            }
+        }
+        Asking.REMINDER -> TimeDialog(stringResource(R.string.set_reminder_time), prefs.reminderTime, onDismiss = { asking = null }) { time ->
+            asking = null
+            if (time != prefs.reminderTime) actions.onReminderTime(time)
+        }
+        Asking.RESET -> TimeDialog(stringResource(R.string.set_day_reset), prefs.dayReset, onDismiss = { asking = null }) { time ->
+            asking = null
+            if (time != prefs.dayReset) actions.onDayReset(time)
+        }
+        null -> Unit
+    }
+}
+
+/**
+ * What is in the window to choose a time zone: a field to search by place, the zones that fit (the one that is set
+ * is marked, and in view when nothing is typed), and Cancel.
+ */
+@Composable
+internal fun ZoneChooser(current: String?, zones: List<String> = remember(current) { TimeZones.all(current) }, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val colors = TickTheme.colors
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    val found = remember(zones, query.text) { TimeZones.search(zones, query.text) }
+    TickField(value = query, onValueChange = { query = it }, label = stringResource(R.string.nat_tz_search))
+    if (found.isEmpty()) {
+        Text(stringResource(R.string.nat_tz_none), style = TickTheme.type.label, color = colors.muted, modifier = Modifier.padding(vertical = TickTheme.spacing.pad))
+    } else {
+        // A list of its own inside the window, which scrolls itself: at most this high, so the buttons stay in view.
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = (zones.indexOf(current) - 2).coerceAtLeast(0))
+        LaunchedEffect(query.text) { if (query.text.isNotEmpty()) list.scrollToItem(0) }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), state = list) {
+            items(found, key = { it }) { zone ->
+                val selected = zone == current
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.control).selectable(selected = selected, role = Role.RadioButton) { onPick(zone) }
+                        .heightIn(min = 48.dp).padding(horizontal = TickTheme.spacing.pad, vertical = TickTheme.spacing.gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(zone, style = TickTheme.type.body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) colors.link else colors.text)
+                }
+            }
+        }
+    }
+    DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost, onClick = onDismiss)
+}

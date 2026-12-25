@@ -2254,6 +2254,14 @@ export const STRINGS = {
     'nat.web_relogin': 'Log in again to open this page.',
     'nat.web_relogin_note': 'What you changed on this phone is sent first.',
     'nat.web_relogin_button': 'Log in again',
+    // Q-95: the settings of the account in the native app (features timeprefs and devices, the overdue reminder)
+    'nat.set_relogin': 'Log in again to change this.',
+    'nat.set_unknown': 'Not known yet',
+    'nat.tz_search': 'Search for a place',
+    'nat.tz_none': 'No time zone found.',
+    'nat.dev_note': 'The browsers and phones that are linked to your account.',
+    'nat.dev_this_phone': 'This phone',
+    'nat.dev_browsers': 'Browsers with notifications',
   },
   nl: {
     'err.invalid_json': 'ongeldige JSON',
@@ -4504,6 +4512,14 @@ export const STRINGS = {
     'nat.web_relogin': 'Log opnieuw in om deze pagina te openen.',
     'nat.web_relogin_note': 'Wat je op deze telefoon gewijzigd hebt, wordt eerst verstuurd.',
     'nat.web_relogin_button': 'Opnieuw inloggen',
+    // Q-95: de instellingen van het account in de native app (functies timeprefs en devices, de melding van verlopen taken)
+    'nat.set_relogin': 'Log opnieuw in om dit te wijzigen.',
+    'nat.set_unknown': 'Nog niet bekend',
+    'nat.tz_search': 'Zoek een plaats',
+    'nat.tz_none': 'Geen tijdzone gevonden.',
+    'nat.dev_note': 'De browsers en telefoons die aan je account gekoppeld zijn.',
+    'nat.dev_this_phone': 'Deze telefoon',
+    'nat.dev_browsers': 'Browsers met meldingen',
   },
 };
 

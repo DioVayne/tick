@@ -77,6 +77,7 @@ import nl.detussenpartij.tick.core.nav.AddOnDay
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.pickers.DatePickerState
 import nl.detussenpartij.tick.core.pickers.PickerFormats
+import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
@@ -88,6 +89,7 @@ import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.tasklist.rememberRowActions
 import nl.detussenpartij.tick.core.tasklist.rememberRowSlots
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
+import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.logic.Appointments
 import nl.detussenpartij.tick.logic.BusyChoice
 import java.time.Instant
@@ -133,6 +135,8 @@ internal fun CalendarScreen(open: LocalDate? = null) {
     val motion = LocalMotion.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val settingsAccess by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
+    val relogin = rememberRelogin()
     val formats = remember(language) { PickerFormats(language) }
     val times = remember(f.zone, language) { TaskTimes(f.zone, language) }
     val rowActions = rememberRowActions(tasks, TaskView.All, sortable = false)
@@ -257,7 +261,15 @@ internal fun CalendarScreen(open: LocalDate? = null) {
         val title = event.event.title
         val change = CalendarText.button(choice)
         TickDialog(onDismiss = { asked = null }, title = title.ifEmpty { stringResource(R.string.cal_busy) }, text = stringResource(CalendarText.explain(choice))) {
-            if (change != null) {
+            if (change != null && settingsAccess == SettingsAccess.NEEDS_LOGIN) {
+                // Q-95, milestone 6A: "does not count as busy" is a setting of the account. A login from before the
+                // app's own key (or a pasted key) cannot change it: the app's "log in again" instead of the button.
+                Text(stringResource(R.string.nat_set_relogin), style = TickTheme.type.body, color = TickTheme.colors.text)
+                DialogButton(stringResource(R.string.nat_web_relogin_button)) {
+                    asked = null
+                    relogin()
+                }
+            } else if (change != null) {
                 val free = choice == BusyChoice.MARK
                 DialogButton(stringResource(change)) {
                     asked = null
