@@ -2,6 +2,8 @@ package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.core.feature.BuildFlags
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.feature.push.PushFeature
+import nl.detussenpartij.tick.feature.reminders.RemindersFeature
 import nl.detussenpartij.tick.feature.today.TodayFeature
 
 /**
@@ -11,6 +13,8 @@ import nl.detussenpartij.tick.feature.today.TodayFeature
 object FeatureList {
     val all: List<Feature> = listOf(
         TodayFeature,
+        RemindersFeature,
+        PushFeature,
     )
 
     /** The screen the app opens on. */

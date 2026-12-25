@@ -1,0 +1,335 @@
+package nl.detussenpartij.tick.core.notify
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.logic.ReminderPlan
+import nl.detussenpartij.tick.logic.ReminderTask
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** [Task] as the planner sees it. A task that waits for more conditions has no reminder of its own (`src/condall.ts`). */
+fun Task.asReminderTask(): ReminderTask =
+    ReminderTask(id, remindAt, done = done, deleted = deleted, notified = notified, gated = condWait || json.text("conditions") == "all")
+
+/** The reminders that were shown ([ReminderPlan.key] → the time of that reminder in ms), kept over restarts. */
+interface ReminderLedger {
+    fun all(): Map<String, Long>
+    fun add(key: String, at: Long)
+    fun replace(entries: Map<String, Long>)
+
+    /** Reminders are on: the feature is enabled. Kept, because an alarm starts the app without its screens. */
+    var enabled: Boolean
+}
+
+/** [ReminderLedger] in the SharedPreferences file `tick_reminders`: a few hundred short entries at most. */
+class PrefsReminderLedger(context: Context) : ReminderLedger {
+    private val prefs: SharedPreferences by lazy { context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE) }
+
+    override fun all(): Map<String, Long> = prefs.all.mapNotNull { (k, v) -> if (k.startsWith(SHOWN) && v is Long) k.removePrefix(SHOWN) to v else null }.toMap()
+
+    override fun add(key: String, at: Long) {
+        prefs.edit().putLong(SHOWN + key, at).apply()
+    }
+
+    override fun replace(entries: Map<String, Long>) {
+        val old = all()
+        if (old == entries) return
+        val edit = prefs.edit()
+        for (k in old.keys - entries.keys) edit.remove(SHOWN + k)
+        for ((k, at) in entries) if (old[k] != at) edit.putLong(SHOWN + k, at)
+        edit.apply()
+    }
+
+    override var enabled: Boolean
+        get() = prefs.getBoolean(ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(ENABLED, value).apply()
+        }
+
+    private companion object {
+        const val FILE = "tick_reminders"
+        const val SHOWN = "shown:"
+        const val ENABLED = "enabled"
+    }
+}
+
+/** The one alarm that wakes the app for the next reminder. */
+interface ReminderAlarm {
+    /** Wake up at [atMs], replacing the alarm that was set; null: no alarm at all. */
+    fun set(atMs: Long?)
+
+    /** The phone lets Tick ring at the exact minute ("Alarms & reminders"). */
+    fun exact(): Boolean
+
+    /** The alarm went off or may be gone (a restart, a changed clock): the next [set] sets it anew, also for the same time. */
+    fun forget() {}
+}
+
+/**
+ * [ReminderAlarm] with the platform's `AlarmManager`. Exact when the user allows exact alarms (the default on most
+ * phones, a switch under "Alarms & reminders"), otherwise an alarm Android may deliver a few minutes late, also while
+ * the phone sleeps. Never throws: a phone that refuses an alarm still shows the reminder at the next sync or start.
+ */
+class AndroidReminderAlarm(context: Context) : ReminderAlarm {
+    private val app = context.applicationContext
+    private val manager: AlarmManager? get() = app.getSystemService(AlarmManager::class.java)
+
+    @Volatile private var current: Pair<Long?, Boolean>? = null
+
+    private fun intent(flags: Int): PendingIntent? =
+        PendingIntent.getBroadcast(app, 0, Intent(ReminderReceiver.ACTION_ALARM, null, app, ReminderReceiver::class.java), flags or PendingIntent.FLAG_IMMUTABLE)
+
+    override fun exact(): Boolean = try {
+        manager?.canScheduleExactAlarms() == true
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    override fun forget() {
+        current = null
+    }
+
+    override fun set(atMs: Long?) {
+        val am = manager ?: return
+        val exact = exact()
+        // The same alarm again (every change of a task plans anew): nothing to tell the system.
+        if (current == atMs to exact) return
+        try {
+            if (atMs == null) {
+                intent(PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
+            } else {
+                val pending = intent(PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+                if (exact) {
+                    try {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+                    } catch (_: SecurityException) {
+                        // The permission went away between asking and setting.
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+                    }
+                } else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+            }
+            current = atMs to exact
+        } catch (_: RuntimeException) {
+            current = null
+        }
+    }
+}
+
+/**
+ * Reminders on the phone itself: shows a notification when a task's reminder time comes, also without a connection
+ * and without the server, and keeps exactly one alarm for the next one. The rules are [ReminderPlan] (`:logic`).
+ *
+ * [replan] is the whole job: read the open tasks, show what is due and was not shown before, take away notifications
+ * whose task was ticked, deleted or moved, and set the alarm for the earliest reminder still to come (or none). It
+ * runs after every change of the open tasks (a change on the phone, a sync), shortly after the change so a burst of
+ * changes plans once; when the alarm goes off; after a restart of the phone, an update of the app and a change of
+ * the clock or the time zone ([ReminderReceiver]); and when the feature is switched on or off.
+ *
+ * A push of the server ([onPush]) shows through the same board and the same list of shown reminders, so a reminder
+ * that comes both ways shows once.
+ *
+ * @param ready reads the login when needed and says whether someone is logged in.
+ * @param lookup the task with this id as the phone has it, also when it is done or in the trash.
+ * @param sync fetches the tasks from the server; false when that did not work.
+ * @param me the id of the account that is logged in, or null.
+ * @param strings a text of the app by its resource id, with the value of its one variable when it has one.
+ */
+class Reminders(
+    private val openTasks: Flow<List<Task>>,
+    private val lastSync: Flow<Long?>,
+    private val ready: suspend () -> Boolean,
+    private val lookup: suspend (String) -> Task?,
+    private val sync: suspend () -> Boolean,
+    private val me: () -> String?,
+    val board: NoticeBoard,
+    private val ledger: ReminderLedger,
+    private val alarm: ReminderAlarm,
+    backend: NoticeBackend,
+    private val strings: (id: Int, arg: String?) -> String,
+    private val scope: CoroutineScope,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val debounceMs: Long = DEBOUNCE_MS,
+) {
+    private val mutex = Mutex()
+    private val started = AtomicBoolean()
+
+    /** What the buttons of a notification do. */
+    val buttons = NoticeButtons(backend, board) { kind, status ->
+        val texts = Notices.texts
+        when (kind) {
+            "offline" -> texts?.failedOffline?.let { strings(it, null) }
+            "auth" -> texts?.failedAuth?.let { strings(it, null) }
+            "server" -> texts?.failedServer?.let { strings(it, status.toString()) }
+            else -> null
+        }
+    }
+
+    /** The phone rings at the exact minute; when false Android may be a few minutes late. */
+    val exact: Boolean get() = alarm.exact()
+
+    /** Starts watching the tasks. Called once when the process starts (`TickCore.start`); returns at once. */
+    @OptIn(FlowPreview::class)
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
+        scope.launch {
+            // The tasks changed, or a sync finished (a task this phone did not know may now be known to be gone).
+            combine(openTasks, lastSync) { tasks, synced -> tasks to synced }.debounce(debounceMs).collect { replan() }
+        }
+    }
+
+    /** The reminders feature was switched on or off. Off: no alarm, and reminders that are due are not shown. */
+    fun setEnabled(on: Boolean) {
+        scope.launch {
+            if (ledger.enabled != on) ledger.enabled = on
+            replan()
+        }
+    }
+
+    /**
+     * Plans anew; see the class. Safe to call from anywhere, any number of times. [fresh]: the alarm that was set went
+     * off or may be gone, so it is set again whatever the app remembers.
+     */
+    suspend fun replan(fresh: Boolean = false) = mutex.withLock {
+        if (fresh) alarm.forget()
+        if (!ledger.enabled || Notices.texts == null) {
+            alarm.set(null)
+            return@withLock
+        }
+        if (!ready()) {
+            // Nobody is logged in: nothing may ring, and what is on the screen belongs to an account that is gone.
+            alarm.set(null)
+            board.cancelAll()
+            return@withLock
+        }
+        val open = openTasks.first()
+        val now = Instant.ofEpochMilli(clock())
+        val items = open.map { it.asReminderTask() }
+        val shown = ledger.all()
+        val plan = ReminderPlan.plan(items, now, shown.keys)
+        val byId = open.associateBy { it.id }
+        val added = HashMap<String, Long>()
+        for (due in plan.due) {
+            val task = byId[due.id] ?: continue
+            val at = due.remindAt ?: continue
+            // Not allowed to notify: not marked as shown, so it shows when notifications are turned on (within the hour).
+            if (board.show(reminder(task))) added[ReminderPlan.key(due.id, at)] = at.toEpochMilli()
+        }
+        ledger.replace(ReminderPlan.prune(shown + added, items, now))
+        alarm.set(plan.next?.toEpochMilli())
+        sweep(byId)
+    }
+
+    /** Takes away notifications of tasks that were ticked, deleted or moved (here or elsewhere): `closeStaleNotes` of the web app. */
+    private suspend fun sweep(open: Map<String, Task>) {
+        val active = board.active().filter { it.notice.check && it.notice.taskId != null }
+        if (active.isEmpty()) return
+        val synced = lastSync.first()
+        for (a in active) {
+            val id = a.notice.taskId ?: continue
+            val task = open[id] ?: lookup(id)
+            if (ReminderPlan.stale(a.notice.remindInstant, task?.asReminderTask(), synced = synced != null && synced > a.postedAt)) board.cancel(a.notice.tag)
+        }
+    }
+
+    /** The notification of a time reminder: what the server's `reminderPayload` gives a browser. */
+    fun reminder(task: Task): Notice {
+        val texts = Notices.texts
+        return Notice(
+            tag = task.id,
+            title = task.title,
+            body = task.description.take(BODY_MAX),
+            taskId = task.id,
+            remindAt = task.json.text("remind_at"),
+            occurrence = if (task.parentId == null) task.repeat?.at else null,
+            check = true,
+            url = "/",
+            actions = texts?.let { listOf(NoticeAction(Notice.DONE, strings(it.done, null)), NoticeAction(Notice.SNOOZE, strings(it.snooze, null))) }.orEmpty(),
+        )
+    }
+
+    /**
+     * A push of the server arrived: [payload] is the JSON a browser gets as web push. Shows it, unless it is for
+     * another account, was shown before, or is a reminder of a task that has meanwhile been ticked, deleted or moved.
+     * Starts a sync either way: a push means something changed. Returns the notice when it was shown.
+     */
+    suspend fun onPush(payload: String?): Notice? {
+        val notice = Notice.fromPayload(payload) ?: return null
+        if (!ledger.enabled || !ready()) return null
+        val mine = me()
+        if (notice.to != null && !mine.isNullOrEmpty() && notice.to != mine) return null
+        val at = notice.remindInstant
+        val key = if (notice.isTimeReminder && at != null) ReminderPlan.key(notice.taskId!!, at) else null
+        if (key != null && key in ledger.all()) {
+            scope.launch { sync() }
+            return null
+        }
+        if (notice.check && notice.taskId != null) {
+            // The server checked just before sending; the phone's copy may be older or newer than that. Fetch first
+            // (a moment), then believe the phone: it also knows what was ticked here and not sent yet.
+            val synced = withTimeoutOrNull(PUSH_SYNC_MS) { sync() } == true
+            if (ReminderPlan.stale(at, lookup(notice.taskId)?.asReminderTask(), synced)) return null
+        } else scope.launch { sync() }
+        return mutex.withLock {
+            if (key != null && key in ledger.all()) return@withLock null // the alarm showed it while we fetched
+            if (!board.show(notice)) return@withLock null
+            if (key != null && at != null) ledger.add(key, at.toEpochMilli())
+            notice
+        }
+    }
+
+    /** A test notification made on the phone itself (Settings); false when notifications are not allowed. */
+    fun showTest(title: String, body: String): Boolean = board.show(Notice(tag = Notice.GENERAL, title = title, body = body, url = "/"))
+
+    companion object {
+        /** A burst of changes (a sync replaces many tasks) plans once. */
+        const val DEBOUNCE_MS = 400L
+
+        /** As the server cuts the notes in a push. */
+        const val BODY_MAX = 140
+
+        /** How long a push waits for fresh tasks before it shows on what the phone has. */
+        const val PUSH_SYNC_MS = 8_000L
+    }
+}
+
+/**
+ * Wakes [Reminders] when the phone has something to say about time: the alarm of the next reminder, a restart (alarms
+ * do not survive one), an update of the app, a change of the clock or the time zone, and the user allowing exact
+ * alarms. Each just plans anew, so an intent from anywhere else can do no harm.
+ */
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val core = TickCore.get(context)
+        val pending = goAsync()
+        val work = core.scope.launch { core.reminders.replan(fresh = true) }
+        core.scope.launch {
+            try {
+                withTimeoutOrNull(BUDGET_MS) { work.join() }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_ALARM = "nl.detussenpartij.tick.core.REMINDER_ALARM"
+        private const val BUDGET_MS = 9_000L
+    }
+}

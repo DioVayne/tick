@@ -16,4 +16,29 @@
     <string name="demo_t_rent">Pay the rent</string>
     <string name="demo_t_groceries">Weekend shopping</string>
     <string name="demo_t_slides">Prepare the presentation</string>
+    <string name="reminders_channel">Reminders</string>
+    <string name="reminders_channel_hint">Reminders of your tasks, and what others share with you.</string>
+    <string name="push_done">Done</string>
+    <string name="push_snooze">In 1 hour</string>
+    <string name="push_test_body">Test notification: push works.</string>
+    <string name="push_failed_offline">That didn\'t work: no connection. Try again.</string>
+    <string name="push_failed_auth">That didn\'t work: you\'re not logged in. Tap to open Tick.</string>
+    <!-- {status} -->
+    <string name="push_failed_server">That didn\'t work: server error %1$s. Try again.</string>
+    <string name="set_notifications">Notifications</string>
+    <string name="set_push_test">Send test notification</string>
+    <string name="set_push_on_and_test">Turn on and send test notification</string>
+    <string name="set_push_off_hint">Notifications are off on this device. The button turns them on first and then sends a test notification.</string>
+    <string name="set_push_blocked_app">Your phone does not allow notifications for Tick yet. Open your phone\'s Settings › Apps › Tick › Notifications, turn on Allow notifications and every category below it. Then come back here and tap the button above.</string>
+    <string name="set_push_test_sent">Test notification sent</string>
+    <string name="set_push_on_test">Notifications on. Test notification sent.</string>
+    <string name="reminders_open_settings">Open notification settings</string>
+    <string name="reminders_exact_on">Reminders arrive on the minute.</string>
+    <string name="reminders_exact_off">Your phone may show reminders a few minutes late. Allow \"Alarms &amp; reminders\" for Tick to get them on the minute.</string>
+    <string name="reminders_exact_open">Allow on the minute</string>
+    <string name="reminders_push_on">This phone also gets notifications straight from Tick, such as a task someone shares with you.</string>
+    <string name="reminders_push_busy">Connecting to the notification service…</string>
+    <string name="reminders_push_none">This Tick does not send notifications to the app yet. Reminders of your own tasks do work.</string>
+    <string name="reminders_push_build">This version of the app cannot receive notifications from Tick. Reminders of your own tasks do work.</string>
+    <string name="reminders_push_error">Connecting to the notification service didn\'t work. Tick tries again by itself. Reminders of your own tasks do work.</string>
 </resources>
