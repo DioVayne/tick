@@ -37,9 +37,22 @@ class Golden private constructor(private val module: String, private val root: J
         if (failures.isNotEmpty()) fail("${failures.size} of ${cases.size} cases differ from the JavaScript:\n" + failures.joinToString("\n"))
     }
 
+    /**
+     * The cases of the list [group] at once, for a test that needs more than one at a time (settings that the cases
+     * of another list point to by their place).
+     */
+    fun cases(group: String): List<Case> {
+        val cases = root[group]?.jsonArray ?: throw AssertionError("golden/$module.json has no \"$group\"")
+        return cases.mapIndexed { i, el -> Case("$module.$group[$i]", el.jsonObject) }
+    }
+
+    /** A value of the file that is not a list of cases: a constant of the JavaScript module. */
+    fun value(key: String): JsonElement = root[key] ?: throw AssertionError("golden/$module.json has no \"$key\"")
+
     /** One case: its inputs by name, and what the JavaScript answered under "expect". */
     class Case(private val where: String, val json: JsonObject) {
-        val label: String get() = json["name"]?.let { "$where \"${(it as JsonPrimitive).content}\"" } ?: where
+        /** Where the case is, with its "name" or else the text it is about ("text", "src" or "url"). */
+        val label: String get() = (json["name"] ?: json["text"] ?: json["src"] ?: json["url"])?.let { "$where ${Json.encodeToString(JsonElement.serializer(), it)}" } ?: where
 
         operator fun get(key: String): JsonElement = json[key] ?: throw AssertionError("$label has no \"$key\"")
         fun string(key: String): String = (get(key) as JsonPrimitive).content
