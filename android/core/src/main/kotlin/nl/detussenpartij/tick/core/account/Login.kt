@@ -99,6 +99,25 @@ class Login(private val api: Api, private val deviceName: String) {
     }
 
     /**
+     * A pairing code somebody else made (the web app's "Connect this phone", which hands it over in a link) → an API
+     * key: step 3 of [withPassword] alone. The code lives two minutes and works once.
+     *
+     * @param oldKey the key this phone still holds for the same Tick, if any: the server revokes it. Never the key of
+     *   another Tick (the caller leaves it out when the address changes).
+     */
+    fun withPairCode(base: String, code: String, oldKey: String? = null): LoginResult {
+        val redeem = api.call(base, "POST", "/api/pair/redeem", buildJsonObject {
+            put("code", code.trim())
+            put("name", deviceName)
+            if (!oldKey.isNullOrEmpty()) put("old_key", oldKey)
+        })
+        val answer = (redeem as? ApiResult.Ok)?.obj ?: return failure(redeem)
+        val key = answer.text("key")?.trim().orEmpty()
+        if (key.isEmpty()) return LoginResult.Failed(redeem.status, ServerError.NONE)
+        return LoginResult.Ok(Account(base, key, answer.text("user_id").orEmpty()))
+    }
+
+    /**
      * The fallback: a key made in the web app (Settings → Devices → Connect an Android phone), pasted here. Checked
      * with one request that also says whose key it is (`GET /config.js`).
      */

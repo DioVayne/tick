@@ -187,6 +187,32 @@ class TickRepository(
         login.withKey(origin, key).also { accept(it) }
     }
 
+    /**
+     * Logs in with a pairing code from a link of the web app (`tick://pair?code=…&base=…`), as the old app's
+     * PairActivity did. The key this phone holds goes along as `old_key` only when [base] is the Tick it is on now
+     * (never to another server). When the code belongs to the account that is logged in already, the phone keeps its
+     * tasks and what waits to be sent, and only the key is replaced; another account (or another Tick) starts clean,
+     * as every login does.
+     */
+    suspend fun loginWithPairCode(base: String, code: String): LoginResult = withContext(io) {
+        load()
+        val origin = TickAddress.normalize(base) ?: return@withContext LoginResult.Failed(0, ServerError.NONE)
+        val before = accounts.load()
+        val result = login.withPairCode(origin, code, before?.takeIf { it.base == origin }?.token)
+        val account = (result as? LoginResult.Ok)?.account ?: return@withContext result
+        val same = before != null && before.base == account.base && account.userId.isNotEmpty() && before.userId == account.userId
+        if (!same) {
+            accept(result)
+            return@withContext result
+        }
+        accounts.save(account)
+        // The server dropped the push address together with the old key: say it again with the new one.
+        store.write { it.setMeta(Meta.PUSH, null) }
+        onAccount(true)
+        scope.launch { engine.sync(Parts.ALL, byUser = true) }
+        result
+    }
+
     private suspend fun accept(result: LoginResult) {
         val account = (result as? LoginResult.Ok)?.account ?: return
         // In this order: first nothing of the old account may be written any more, then its data goes.

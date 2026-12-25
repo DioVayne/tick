@@ -195,6 +195,15 @@ class SyncEngine(
         api.call(account.base, method, path, body, Auth.Key(account.token))
     }
 
+    /**
+     * Sends [data] (a recording) to the server as the logged-in account, see [Api.upload]. Not queued and not retried.
+     * Null when nobody is logged in.
+     */
+    suspend fun upload(path: String, contentType: String, data: ByteArray, connectTimeoutMs: Int, readTimeoutMs: Int): ApiResult? = withContext(io) {
+        val account = accounts.load() ?: return@withContext null
+        api.upload(account.base, path, contentType, data, Auth.Key(account.token), connectTimeoutMs, readTimeoutMs)
+    }
+
     /** The network is back: a round that was waiting after "offline" may go at once. */
     fun networkBack() {
         if (status.value.offline) {

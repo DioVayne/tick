@@ -9,6 +9,8 @@ import java.net.URL
 /**
  * One HTTP request. Not a data class on purpose: its text form must never show headers (they carry the key or a
  * session cookie).
+ *
+ * @property bytes a body that is not text (a recording); it goes instead of [body].
  */
 class HttpRequest(
     val method: String,
@@ -17,6 +19,7 @@ class HttpRequest(
     val body: String? = null,
     val connectTimeoutMs: Int = Api.CONNECT_TIMEOUT_MS,
     val readTimeoutMs: Int = Api.READ_TIMEOUT_MS,
+    val bytes: ByteArray? = null,
 ) {
     override fun toString(): String = "$method $url"
 }
@@ -57,7 +60,7 @@ class UrlConnectionTransport : HttpTransport {
             con.instanceFollowRedirects = false
             con.useCaches = false
             for ((name, value) in request.headers) con.setRequestProperty(name, value)
-            val data = request.body?.toByteArray(Charsets.UTF_8)
+            val data = request.bytes ?: request.body?.toByteArray(Charsets.UTF_8)
             if (data != null) {
                 // Not in streaming mode: with a streamed body the platform refuses to hand over the answer to a 401
                 // ("cannot retry"), and the body of that answer says why the login failed.

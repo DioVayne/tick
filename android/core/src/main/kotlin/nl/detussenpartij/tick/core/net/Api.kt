@@ -107,8 +107,37 @@ class Api(private val transport: HttpTransport) {
             Auth.None -> Unit
         }
         all.putAll(headers)
+        return send(HttpRequest(method, base + path, all, body?.toString(), connectTimeoutMs, readTimeoutMs))
+    }
+
+    /**
+     * `POST` [path] with [data] as the body, as it is (a recording); [contentType] says what it is. The answer is
+     * read as that of [call].
+     */
+    fun upload(
+        base: String,
+        path: String,
+        contentType: String,
+        data: ByteArray,
+        auth: Auth = Auth.None,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): ApiResult {
+        if (base.isEmpty()) return ApiResult.Offline
+        val all = LinkedHashMap<String, String>()
+        all["Accept"] = "application/json"
+        all["Content-Type"] = contentType
+        when (auth) {
+            is Auth.Key -> all["Authorization"] = "Bearer ${auth.token}"
+            is Auth.Session -> all["Cookie"] = auth.cookie
+            Auth.None -> Unit
+        }
+        return send(HttpRequest("POST", base + path, all, null, connectTimeoutMs, readTimeoutMs, data))
+    }
+
+    private fun send(request: HttpRequest): ApiResult {
         val res = try {
-            transport.send(HttpRequest(method, base + path, all, body?.toString(), connectTimeoutMs, readTimeoutMs))
+            transport.send(request)
         } catch (_: IOException) {
             return ApiResult.Offline
         } catch (_: RuntimeException) {

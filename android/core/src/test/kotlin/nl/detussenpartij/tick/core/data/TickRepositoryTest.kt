@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.IsoTime
@@ -22,6 +23,8 @@ import nl.detussenpartij.tick.core.testing.bool
 import nl.detussenpartij.tick.core.testing.json
 import nl.detussenpartij.tick.core.testing.num
 import nl.detussenpartij.tick.core.testing.str
+import nl.detussenpartij.tick.core.testing.line
+import nl.detussenpartij.tick.core.testing.refusal
 import nl.detussenpartij.tick.core.testing.task
 import nl.detussenpartij.tick.core.testing.uuid
 import org.junit.Assert.assertEquals
@@ -92,6 +95,71 @@ class TickRepositoryTest {
         assertEquals(AccountState.LoggedIn("https://tick.test", "u1"), rig.repo.account.value)
         assertEquals(listOf("a"), rig.titles())
         assertEquals(listOf(true), rig.accountEvents)
+    }
+
+    /** As PairActivity and CacheWipe of the old app: the same person keeps the phone's data, another one starts clean. */
+    @Test fun `a pairing code of the same account replaces the key and keeps what waits`() = runBlocking {
+        val rig = Rig()
+        rig.server.put(task("a"))
+        rig.repo.refresh()
+        rig.server.offline = true
+        rig.repo.addTask("Not sent yet")
+        rig.store.write { it.setMeta(nl.detussenpartij.tick.core.store.Meta.PUSH, "address\nfcm") }
+        rig.server.offline = false
+        var redeem = ""
+        rig.server.intercept = { r ->
+            if (r.line() != "POST /api/pair/redeem") null else {
+                redeem = r.body.orEmpty()
+                rig.server.token = "tick_second"
+                json("""{"key":"tick_second","user_id":"u1"}""", 201)
+            }
+        }
+        val result = rig.repo.loginWithPairCode("tick.test", "483920")
+        assertEquals(Account("https://tick.test", "tick_second", "u1"), (result as nl.detussenpartij.tick.core.account.LoginResult.Ok).account)
+        assertEquals("the old key goes along, so the server revokes it", """{"code":"483920","name":"Test phone (Tick Next)","old_key":"tick_test"}""", redeem)
+        assertEquals("tick_second", rig.accounts.load()!!.token)
+        assertEquals("nothing was thrown away, and what waited was sent with the new key", listOf("Not sent yet", "a"), rig.titles())
+        assertEquals("Not sent yet", rig.server.tasks.values.first { it.text("id") != "a" }.text("title"))
+        assertNull("the server dropped the push address with the old key: it is registered again", rig.store.read { it.meta(nl.detussenpartij.tick.core.store.Meta.PUSH) })
+        assertEquals(AccountState.LoggedIn("https://tick.test", "u1"), rig.repo.account.value)
+    }
+
+    @Test fun `a pairing code of another account or another Tick starts clean, and a refused one changes nothing`() = runBlocking {
+        val rig = Rig()
+        rig.server.put(task("a"))
+        rig.repo.refresh()
+        rig.server.intercept = { r -> if (r.line() == "POST /api/pair/redeem") refusal(400, "err.invalid_pair_code") else null }
+        assertTrue(rig.repo.loginWithPairCode("tick.test", "000000") is nl.detussenpartij.tick.core.account.LoginResult.Refused)
+        assertEquals(Rig.ACCOUNT, rig.accounts.load())
+        assertEquals(listOf("a"), rig.titles())
+
+        // Another person on the same Tick.
+        rig.server.offline = true
+        rig.repo.addTask("Of the first person")
+        rig.server.offline = false
+        rig.server.intercept = { r ->
+            if (r.line() != "POST /api/pair/redeem") null else {
+                rig.server.token = "tick_other"
+                rig.server.tasks.clear()
+                json("""{"key":"tick_other","user_id":"u2"}""", 201)
+            }
+        }
+        rig.repo.loginWithPairCode("https://tick.test", "483920")
+        assertEquals("u2", rig.accounts.load()!!.userId)
+        assertEquals(emptyList<String>(), rig.titles())
+        assertEquals(0, rig.state().waiting)
+
+        // Another Tick: the key of this one is not sent there.
+        var redeem = ""
+        rig.server.intercept = { r ->
+            if (r.line() != "POST /api/pair/redeem") null else {
+                redeem = r.url + " " + r.body.orEmpty()
+                json("""{"key":"tick_other","user_id":"u2"}""", 201)
+            }
+        }
+        rig.repo.loginWithPairCode("https://other.test", "111111")
+        assertEquals("""https://other.test/api/pair/redeem {"code":"111111","name":"Test phone (Tick Next)"}""", redeem)
+        assertEquals("https://other.test", rig.accounts.load()!!.base)
     }
 
     @Test fun `checking the address remembers it for the login screen`() = runBlocking {

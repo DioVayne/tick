@@ -78,6 +78,28 @@ class ApiTest {
         assertFalse(texts.any { "tick_secret" in it })
     }
 
+    @Test fun `a recording goes as it is, with its own content type, and the answer is read as any other`() {
+        val data = byteArrayOf(0, 1, 2, -1, 127)
+        transport.handler = { json("""{"transcript":"milk","tasks":[],"left":4}""") }
+        val ok = api.upload(base, "/api/voice/tasks", "audio/mp4", data, Auth.Key("tick_secret"), connectTimeoutMs = 10_000, readTimeoutMs = 90_000) as ApiResult.Ok
+        assertEquals("milk", ok.obj!!.text("transcript"))
+        val sent = transport.requests.single()
+        assertEquals("POST https://tick.test/api/voice/tasks", sent.toString())
+        assertEquals("audio/mp4", sent.headers["Content-Type"])
+        assertEquals("Bearer tick_secret", sent.headers["Authorization"])
+        assertTrue(data.contentEquals(sent.bytes))
+        assertNull("the bytes are the body: no text next to them", sent.body)
+        assertEquals(90_000, sent.readTimeoutMs)
+
+        transport.handler = { json("""{"error":"Te veel","key":"err.voice_limit","vars":{"max":30}}""", 429) }
+        val refused = api.upload(base, "/api/voice/tasks", "audio/mp4", data, Auth.Key("tick_secret")) as ApiResult.Refused
+        assertEquals("err.voice_limit", refused.error.key)
+        assertEquals("30", refused.error.vars["max"])
+        transport.handler = { throw IOException("no network") }
+        assertEquals(ApiResult.Offline, api.upload(base, "/api/voice/tasks", "audio/mp4", data))
+        assertEquals("without an address nothing is sent", ApiResult.Offline, Api(FakeTransport { error("not called") }).upload("", "/x", "audio/mp4", data))
+    }
+
     @Test fun `config js - the object inside the module`() {
         val o = WebConfig.parse("export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u1\",\"nested\":{\"a\":\"}\"}};\n")!!
         assertEquals("u1", o.text("userId"))
