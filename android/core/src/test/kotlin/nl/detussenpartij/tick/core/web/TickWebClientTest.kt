@@ -120,4 +120,57 @@ class TickWebClientTest {
         client.onReceivedHttpError(view, request("https://tick.example.com/"), broken)
         assertEquals(listOf("failed:false"), log)
     }
+
+    // ---------- the map of the place chooser ----------
+
+    private val places = ArrayList<PickedPlace>()
+    private val mapClient = TickWebClient(base, events, onPlace = { places += it }) { log += "browser:$it" }
+
+    @Test fun `the map's tiles are pictures, not navigations - the same site as a page or a frame is refused`() {
+        // The page host decides navigations only. It has no shouldInterceptRequest of its own, so what a page draws
+        // is up to the Tick's own policy (`img-src 'self' data: https://tile.openstreetmap.org`).
+        val declared = TickWebClient::class.java.declaredMethods.map { it.name }.toSet()
+        assertFalse("subresources are not intercepted", "shouldInterceptRequest" in declared)
+        assertFalse("onLoadResource" in declared)
+        // The tile server as a page goes to the phone's browser (a link somebody tapped), never into the page host...
+        assertTrue(mapClient.shouldOverrideUrlLoading(view, request("https://tile.openstreetmap.org/15/16825/10769.png")))
+        assertEquals(listOf("browser:https://tile.openstreetmap.org/15/16825/10769.png"), log)
+        log.clear()
+        // ...as a frame it does not load and opens nothing...
+        assertTrue(mapClient.shouldOverrideUrlLoading(view, request("https://tile.openstreetmap.org/15/16825/10769.png", mainFrame = false)))
+        assertTrue(mapClient.shouldOverrideUrlLoading(view, request("https://www.openstreetmap.org/copyright", mainFrame = false)))
+        assertEquals(emptyList<String>(), log)
+        // ...and a load that ends up there anyway is stopped.
+        mapClient.onPageStarted(view, "https://tile.openstreetmap.org/", null)
+        assertEquals(listOf("failed:false"), log)
+        assertEquals(WebTarget.EXTERNAL, WebAddress.target(base, "https://tile.openstreetmap.org/1/1/1.png"))
+    }
+
+    @Test fun `the map hands over the chosen place, then closes`() {
+        assertTrue(mapClient.shouldOverrideUrlLoading(view, request("$base/app-done?why=place&lat=52.1&lng=5.3&radius=450&name=Markt")))
+        assertEquals(listOf(PickedPlace(52.1, 5.3, 450, "Markt")), places)
+        assertEquals("place is not a reason: the host just closes", listOf("done:null"), log)
+    }
+
+    @Test fun `the same when the load really started there`() {
+        mapClient.onPageStarted(view, "$base/app-done?why=place&lat=1&lng=2&radius=300&name=", null)
+        assertEquals(listOf(PickedPlace(1.0, 2.0, 300, "")), places)
+        assertEquals(listOf("done:null"), log)
+    }
+
+    @Test fun `a result that is not right is closed without choosing, and a frame gives nothing`() {
+        assertTrue(mapClient.shouldOverrideUrlLoading(view, request("$base/app-done?why=place&lat=91&lng=5.3&radius=450&name=x")))
+        assertTrue(mapClient.shouldOverrideUrlLoading(view, request("$base/app-done?why=closed")))
+        assertTrue(mapClient.shouldOverrideUrlLoading(view, request("$base/app-done?why=place&lat=1&lng=2&radius=300&name=x", mainFrame = false)))
+        assertTrue(mapClient.shouldOverrideUrlLoading(view, request("https://evil.example/app-done?why=place&lat=1&lng=2&radius=300&name=x")))
+        assertEquals(emptyList<PickedPlace>(), places)
+        assertEquals(listOf("done:null", "done:closed", "browser:https://evil.example/app-done?why=place&lat=1&lng=2&radius=300&name=x"), log)
+    }
+
+    @Test fun `every other page host never reads a place from a page`() {
+        // The host of a Settings page has no onPlace: the same address only closes it.
+        assertTrue(stopped("$base/app-done?why=place&lat=52.1&lng=5.3&radius=450&name=Markt"))
+        assertEquals(listOf("done:null"), log)
+        assertEquals(emptyList<PickedPlace>(), places)
+    }
 }

@@ -28,6 +28,7 @@ import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.AccountStore
 import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
+import nl.detussenpartij.tick.core.account.LoginOffers
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.TickAddress
 import nl.detussenpartij.tick.core.attachments.Attachments
@@ -99,6 +100,7 @@ class TickRepository(
     private val onWiped: () -> Unit = {},
 ) {
     private val accountState = MutableStateFlow<AccountState>(AccountState.Loading)
+    private val webPagesState = MutableStateFlow(false)
     private val loading = Mutex()
     @Volatile private var loaded = false
 
@@ -117,6 +119,13 @@ class TickRepository(
 
     /** Who is logged in. [AccountState.Loading] for the first moments after the app starts. */
     val account: StateFlow<AccountState> = accountState
+
+    /**
+     * Can this login open the Tick's own pages inside the app (`Account.opensWebPages`: the key of the app itself)?
+     * False while logged out, and for a login from before that existed or with a pasted key: what needs a web page
+     * and has no other way (the map of the place chooser) is then not offered at all.
+     */
+    val opensWebPages: StateFlow<Boolean> = webPagesState
 
     /** The open tasks (subtasks included, the trash not), in the order of the list: pinned first, then by position. */
     val openTasks: Flow<List<Task>> = store.openTasks()
@@ -160,6 +169,7 @@ class TickRepository(
             withContext(io) {
                 val stored = accounts.load()
                 accountState.value = stored?.let { AccountState.LoggedIn(it.base, it.userId) } ?: AccountState.LoggedOut(accounts.base())
+                webPagesState.value = stored?.opensWebPages == true
                 try {
                     engine.loadSettings()
                 } catch (e: CancellationException) {
@@ -195,6 +205,22 @@ class TickRepository(
         login.withPassword(origin, email, password, oldKey).also { accept(it) }
     }
 
+    /** What the Tick at [base] offers before logging in (making an account, a forgotten password, the demo). */
+    suspend fun loginOffers(base: String): LoginOffers = withContext(io) { login.offers(base) }
+
+    /**
+     * Logs in with the session the Tick's own page made inside the app (an account was made in the page host without
+     * a session): the session is traded for the app's own key and ended, as [loginWithPassword] does after its first
+     * step. [cookie] is what `WebHost.sessionCookie` read for [base]; it is used for this one exchange, sent to
+     * [base] only, and never stored or logged. On [LoginResult.Ok] the account is stored and the first sync started.
+     */
+    suspend fun loginWithWebSession(base: String, cookie: String): LoginResult = withContext(io) {
+        load()
+        val origin = TickAddress.normalize(base) ?: return@withContext LoginResult.Failed(0, ServerError.NONE)
+        val oldKey = accounts.load()?.takeIf { it.base == origin }?.token
+        login.withSession(origin, cookie, oldKey).also { accept(it) }
+    }
+
     /** Logs in with an API key made in the web app (the fallback when the password way is not possible). */
     suspend fun loginWithKey(base: String, key: String): LoginResult = withContext(io) {
         load()
@@ -221,6 +247,7 @@ class TickRepository(
             return@withContext result
         }
         accounts.save(account)
+        webPagesState.value = account.opensWebPages
         // The server dropped the push address together with the old key: say it again with the new one.
         store.write { it.setMeta(Meta.PUSH, null) }
         onAccount(true)
@@ -237,6 +264,7 @@ class TickRepository(
         onWiped()
         accounts.save(account)
         store.write { it.setMeta(Meta.OWNER, SyncEngine.owner(account)) }
+        webPagesState.value = account.opensWebPages
         accountState.value = AccountState.LoggedIn(account.base, account.userId)
         onAccount(true)
         scope.launch { engine.sync(Parts.ALL, byUser = true) }
@@ -265,6 +293,7 @@ class TickRepository(
         accounts.clearLogin()
         store.wipe()
         onWiped()
+        webPagesState.value = false
         accountState.value = AccountState.LoggedOut(accounts.base())
         onAccount(false)
     }

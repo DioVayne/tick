@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick.core.account
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.net.Api
@@ -9,10 +11,22 @@ import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.net.text
 
+/**
+ * What the Tick at an address offers before logging in, from `GET /api/hello`: the same conditions as its own pages
+ * `/signup`, `/forgot` and `/demo` (which are not there otherwise).
+ *
+ * @property known the server said so. An older Tick only says it is a Tick: then the app does not know.
+ */
+data class LoginOffers(val known: Boolean = false, val signup: Boolean = false, val forgot: Boolean = false, val demo: Boolean = false) {
+    companion object {
+        val UNKNOWN = LoginOffers()
+    }
+}
+
 /** Is the typed address a Tick? */
 sealed interface AddressCheck {
-    /** Yes; [base] is the address as the app keeps it (`https://host`). */
-    data class Ok(val base: String) : AddressCheck
+    /** Yes; [base] is the address as the app keeps it (`https://host`), [offers] what its login page offers. */
+    data class Ok(val base: String, val offers: LoginOffers = LoginOffers.UNKNOWN) : AddressCheck
 
     /** Not something that can be an address (or plain http to another machine). */
     data object Invalid : AddressCheck
@@ -55,10 +69,24 @@ class Login(private val api: Api, private val deviceName: String) {
     fun checkAddress(input: String): AddressCheck {
         val base = TickAddress.normalize(input) ?: return AddressCheck.Invalid
         return when (val res = api.call(base, "GET", "/api/hello")) {
-            is ApiResult.Ok -> if (res.obj?.text("app") == "tick") AddressCheck.Ok(base) else AddressCheck.NotTick(base)
+            is ApiResult.Ok -> if (res.obj?.text("app") == "tick") AddressCheck.Ok(base, offers(res.obj)) else AddressCheck.NotTick(base)
             ApiResult.Offline -> AddressCheck.Unreachable(base)
             else -> AddressCheck.NotTick(base)
         }
+    }
+
+    /** What the Tick at [base] offers before logging in; [LoginOffers.UNKNOWN] when it does not say or does not answer. */
+    fun offers(base: String): LoginOffers {
+        val origin = TickAddress.normalize(base) ?: return LoginOffers.UNKNOWN
+        val res = api.call(origin, "GET", "/api/hello") as? ApiResult.Ok ?: return LoginOffers.UNKNOWN
+        return if (res.obj?.text("app") == "tick") offers(res.obj) else LoginOffers.UNKNOWN
+    }
+
+    // Only a plain `true` counts; a Tick that names none of the three does not know them.
+    private fun offers(hello: JsonObject?): LoginOffers {
+        if (hello == null || OFFERS.none { hello[it] is JsonPrimitive }) return LoginOffers.UNKNOWN
+        fun yes(key: String) = (hello[key] as? JsonPrimitive)?.let { !it.isString && it.content == "true" } == true
+        return LoginOffers(known = true, signup = yes("signup"), forgot = yes("forgot"), demo = yes("demo"))
     }
 
     /**
@@ -84,7 +112,26 @@ class Login(private val api: Api, private val deviceName: String) {
                 ?: return LoginResult.Failed(login.status, ServerError.NONE)
             else -> return failure(login)
         }
-        val session = Auth.Session(cookie)
+        return fromSession(base, Auth.Session(cookie), oldKey)
+    }
+
+    /**
+     * A session the Tick's own page made inside the app (making an account in the page host without a session,
+     * `core/web`) → an API key: steps 2 to 4 of [withPassword]. The person then does not type the password again.
+     *
+     * [cookie] is `tick_session=<value>` as [webSessionCookie] read it from the page host. It is sent to [base] only,
+     * stays in this method's memory, and its session is ended on the server before this returns, whatever happened:
+     * what the page host still holds of it is worthless afterwards. A cookie that is not a session of this Tick (an
+     * account that was suspended, a demo) gives [LoginResult.Refused] and no key.
+     */
+    fun withSession(base: String, cookie: String, oldKey: String? = null): LoginResult {
+        val origin = TickAddress.normalize(base)?.takeIf { it == base } ?: return LoginResult.Failed(0, ServerError.NONE)
+        val own = webSessionCookie(cookie) ?: return LoginResult.Refused(401, ServerError("err.unauthorized"))
+        return fromSession(origin, Auth.Session(own), oldKey)
+    }
+
+    // Steps 2 to 4 of [withPassword]: the session becomes a key, and the session ends.
+    private fun fromSession(base: String, session: Auth.Session, oldKey: String?): LoginResult {
         try {
             val pair = api.call(base, "POST", "/api/pair", buildJsonObject { put("app", true) }, session)
             val code = (pair as? ApiResult.Ok)?.obj?.text("code") ?: return failure(pair)
@@ -153,6 +200,21 @@ class Login(private val api: Api, private val deviceName: String) {
             val pair = setCookie.substringBefore(';').trim()
             return pair.takeIf { it.startsWith("$COOKIE=") && it.length > COOKIE.length + 1 }
         }
+
+        /**
+         * The session cookie out of what a cookie store holds for the Tick (`name=value; name=value`, as
+         * `CookieManager.getCookie` gives it): `tick_session=<value>`, or null. Strict: exactly one cookie of that
+         * name, and a value as the server makes them (letters, digits and `. _ -`, not too long). Two cookies of the
+         * name, or anything else in the value, is not a session the app will use.
+         */
+        fun webSessionCookie(jar: String?): String? {
+            val found = jar.orEmpty().split(';').map { it.trim() }.filter { it.startsWith("$COOKIE=") }
+            val value = found.singleOrNull()?.removePrefix("$COOKIE=") ?: return null
+            return if (SESSION_VALUE.matches(value)) "$COOKIE=$value" else null
+        }
+
+        private val SESSION_VALUE = Regex("^[A-Za-z0-9._-]{16,512}$")
+        private val OFFERS = listOf("signup", "forgot", "demo")
 
         /** The name for the key: the phone's model plus [suffix], cut to what the server keeps. */
         fun deviceName(model: String?, suffix: String = " (Tick Next)"): String {
