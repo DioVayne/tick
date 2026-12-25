@@ -54,7 +54,8 @@ signupPages.get('/join/:code', async (c) => {
   const join = await inviteByCode(c.env.DB, code);
   if (!join) return c.html(joinInvalidPage(c.get('lang')));
   const auth = await authorize(c.req.raw, c.env, await loadInstallPrefs(c.env));
-  if (auth && auth.kind === 'session') {
+  // Een demo telt als niet ingelogd: de uitnodiging zou met de demo verdwijnen. Je krijgt het aanmeldscherm.
+  if (auth && auth.kind === 'session' && !auth.user?.demo_until && !auth.user?.demo_of) {
     // Geschorst: geen uitnodigingen; inloggen zegt dat het account geschorst is.
     if (auth.user?.suspended_at) return c.redirect('/login', 302);
     await claimInvites(c.env, auth.userId, { inviteId: join.id });

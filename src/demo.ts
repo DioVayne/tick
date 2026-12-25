@@ -81,13 +81,16 @@ export function demoMayDo(method: string, path: string, body?: unknown): boolean
   return false;
 }
 
+/** Een demo-account (of het meespeel-account "Sam") waar niemand meer mee ingelogd is; de cron ruimt het zo op. */
+export const demoEnded = (user: User, now = Date.now()): boolean => !!user.demo_of || (!!user.demo_until && Date.parse(user.demo_until) <= now);
+
 /**
  * Na de inlogcontrole, voor een demo-account: verlopen = uitgelogd, Sam logt nooit in, alleen wat `demoMayDo` toelaat,
  * en elk toegestaan verzoek schuift de demo op.
  */
 export async function demoGate(c: Context<AppEnv>, user: User): Promise<void> {
   const now = Date.now();
-  if (user.demo_of || !user.demo_until || Date.parse(user.demo_until) <= now) throw new HttpError(401, 'err.unauthorized');
+  if (!user.demo_until || demoEnded(user, now)) throw new HttpError(401, 'err.unauthorized');
   const kind = c.get('auth').kind;
   if (kind !== 'session') throw new HttpError(403, 'err.demo_blocked');
   const method = c.req.method;
