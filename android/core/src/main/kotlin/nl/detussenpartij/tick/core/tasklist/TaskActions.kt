@@ -6,7 +6,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,6 +36,11 @@ class TaskActions(
     /** What was ticked a moment ago, by task id, in the order of ticking. */
     val ticks: StateFlow<Map<String, Tick>> = state
 
+    private val justTicked = MutableSharedFlow<Task>(extraBufferCapacity = 8)
+
+    /** Every tick of an open task, the moment it is made (not an Undo, not a reopen): what the celebration follows. */
+    val ticked: SharedFlow<Task> = justTicked
+
     /**
      * Ticks [task] as it stands on the screen now; [kids] are its open subtasks (they go along with a plain task).
      * Returns the job that tells the database (tests wait for it).
@@ -42,6 +49,7 @@ class TaskActions(
         if (task.done || task.deleted) return null
         val tick = Tick(task, kids, clock(), Ticks.kindOf(task))
         state.update { (it - task.id) + (task.id to tick) }
+        justTicked.tryEmit(task)
         wake()
         return scope.launch {
             repo.setDone(task.id)

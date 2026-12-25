@@ -1,8 +1,10 @@
 package nl.detussenpartij.tick.core.feature
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import nl.detussenpartij.tick.core.model.Task
 
 /**
  * One switchable part of Tick: Today, the widget, place alerts, voice add, …
@@ -45,8 +47,20 @@ interface Feature {
     /** Screens this feature adds to the app. */
     fun destinations(): List<Destination> = emptyList()
 
-    /** A mark this feature draws on every task row (a counter, an icon), or null. */
+    /** The marks this feature draws on a task row (who it is shared with, who took it on), or null. */
     val taskRowSlot: TaskRowSlot? get() = null
+
+    /** What Settings calls this feature at its switch; without it the switch has the label of the feature's first screen. */
+    val name: (@Composable () -> String)? get() = null
+
+    /** What this feature draws in every task screen above or under the rows (invitations, the completed tasks of a shared list). */
+    fun listParts(): List<ListPart> = emptyList()
+
+    /**
+     * Something this feature draws over the whole app, on top of every screen (the confetti of a tick), or null. It
+     * must not take touches: draw only. `lastTap` gives where the screen was touched last (px in the window), or null.
+     */
+    val appLayer: (@Composable (lastTap: () -> Offset?) -> Unit)? get() = null
 
     /** Lines this feature adds to the timeline in the composer and the detail panel (when, repeat, place, …). */
     fun timelineLines(): List<TimelineLine> = emptyList()
@@ -113,10 +127,24 @@ class BarMark(val count: Int = 0, val description: String? = null, val tint: Col
 enum class NavPlace { BottomBar, Sidebar, None }
 
 /**
- * Draws a feature's mark at the end of a task row. For now a row is known by the task's id; this becomes the task
- * model when `:core` has one.
+ * A feature's marks on a task row, in the line under the title (after the time, the place and the list), as the web
+ * app draws "Shared with Alex" and "Take it" there.
+ *
+ * @property shows has this feature anything to draw for the task? Asked for every row that is drawn, on the main
+ *   thread: only look at the task itself. A row without a mark then keeps its height.
+ * @property content draws the marks: small, one line high (a text in the `meta` style, an icon of 13 dp, a pill).
  */
-typealias TaskRowSlot = @Composable (taskId: String) -> Unit
+class TaskRowSlot(val shows: (task: Task) -> Boolean, val content: @Composable (task: Task) -> Unit)
+
+/**
+ * A block a feature draws in the task screens, scrolling with the rows.
+ *
+ * @property id unique across all features; start it with the feature id.
+ * @property above over the first row (invitations that wait for an answer); false: under the last row.
+ * @property content draws it, and draws nothing when it has nothing to show; `view` is the screen it is on, as
+ *   `TaskView.arg` names it (all tasks, one list, Today).
+ */
+class ListPart(val id: String, val above: Boolean, val content: @Composable (view: String) -> Unit)
 
 /**
  * A line in the timeline of the composer and the detail panel: the place of a task, who it is shared with, a Home
@@ -136,6 +164,9 @@ typealias TaskRowSlot = @Composable (taskId: String) -> Unit
  * @property label what the icon is called for a screen reader ("Remind me at a place").
  * @property ownCard in the detail panel in a card of its own under the card with the built-in lines (the web app does
  *   that for "Together with" and the copies of a task); the composer has one timeline.
+ * @property shows does the line belong to this task at all (`task` is null in the composer, `list` the list the task
+ *   is in or will be in)? A line that says no is left out, with its card and its place on the rail. Without it the
+ *   line is always there.
  * @property content draws the line; `taskId` is null in the composer for a task that does not exist yet.
  */
 class TimelineLine(
@@ -144,6 +175,7 @@ class TimelineLine(
     val icon: ImageVector? = null,
     val label: (@Composable () -> String)? = null,
     val ownCard: Boolean = false,
+    val shows: (@Composable (task: Task?, list: String) -> Boolean)? = null,
     val content: @Composable (taskId: String?) -> Unit,
 )
 

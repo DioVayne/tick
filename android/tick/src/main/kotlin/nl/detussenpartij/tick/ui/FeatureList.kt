@@ -25,6 +25,9 @@ import nl.detussenpartij.tick.feature.phone.PhoneFeature
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.feature.updates.UpdatesFeature
 import nl.detussenpartij.tick.feature.voice.VoiceFeature
+import nl.detussenpartij.tick.feature.celebrate.CelebrateFeature
+import nl.detussenpartij.tick.feature.share.ShareFeature
+import nl.detussenpartij.tick.feature.sharedlists.SharedListsFeature
 
 /**
  * Every feature of the app, one line each. This list and the feature's own package are the only places that know
@@ -59,6 +62,10 @@ object FeatureList {
         UpdatesFeature,
         // The Tick's own pages inside the app, for the rarely used screens (core/web)
         WebPagesFeature,
+        // Sharing: lists and tasks with others, and the small party of a tick (milestone 5)
+        SharedListsFeature,
+        ShareFeature,
+        CelebrateFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

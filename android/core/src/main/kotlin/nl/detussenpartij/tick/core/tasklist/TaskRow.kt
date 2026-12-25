@@ -69,7 +69,7 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
 
-/** The marks the enabled features draw at the end of every task row. */
+/** The marks the enabled features draw on a task row, in the line under its title. */
 @Immutable
 class RowSlots(val slots: List<TaskRowSlot>) {
     companion object {
@@ -188,7 +188,9 @@ fun TaskRow(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (row.time != null || row.place != null || row.subTotal > 0 || row.list != null) {
+            // The marks of features (shared with, taken on by): only those that have something to say about this task.
+            val marks = if (slots.slots.isEmpty()) slots.slots else remember(slots, row.task) { slots.slots.filter { it.shows(row.task) } }
+            if (row.time != null || row.place != null || row.subTotal > 0 || row.list != null || marks.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(sp.pad),
                     verticalArrangement = Arrangement.spacedBy(sp.hair),
@@ -224,10 +226,10 @@ fun TaskRow(
                         )
                     }
                     if (row.list != null) ListPill(row.list, row.listColor, actions.onList)
+                    for (mark in marks) mark.content(row.task)
                 }
             }
         }
-        for (slot in slots.slots) Box(Modifier.align(Alignment.CenterVertically)) { slot(row.id) }
         if (row.pinned) {
             Mark(TickIcons.Pin, stringResource(texts.pinned), colors.muted, 16.dp, Modifier.align(Alignment.CenterVertically).padding(start = sp.tight))
         }

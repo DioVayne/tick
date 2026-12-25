@@ -39,6 +39,18 @@ object Dest {
     /** The list picker for one task, over the screen below; the argument is the task's id. Picking a list moves the task there. */
     const val PICK_LIST = "pick-list"
 
+    /**
+     * Who a list is shared with (invite, remove, leave, its notifications), over the screen below; the argument is the
+     * list's name. The menu of a list offers it when a feature draws it.
+     */
+    const val LIST_SHARE = "list-share"
+
+    /** The tasks others want to share with you, to accept or decline, over the screen below (a tap on such a notification). */
+    const val SHARE_INVITES = "share-invites"
+
+    /** The same for the lists others want to share with you. */
+    const val LIST_INVITES = "list-invites"
+
     /** Logging in: what the shell shows while nobody is logged in. The argument is the address the build is fixed on, or empty. */
     const val LOGIN = "login"
 }

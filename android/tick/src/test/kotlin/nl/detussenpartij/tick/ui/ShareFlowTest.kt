@@ -1,0 +1,366 @@
+package nl.detussenpartij.tick.ui
+
+import android.content.Intent
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.notify.Notices
+import nl.detussenpartij.tick.core.sharing.Claim
+import nl.detussenpartij.tick.core.sharing.ShareRules
+import nl.detussenpartij.tick.core.sharing.TaskShare
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.lists.ListMenuRules
+import nl.detussenpartij.tick.screenshots.ShareServer
+import nl.detussenpartij.tick.screenshots.ShareTick
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+
+/**
+ * Sharing in the whole app on a (Robolectric) screen, with the app's real texts, shell, data layer and sync, against
+ * a small Tick server in memory ([ShareServer]): what a tap does, on the screen and on the server. The rules are
+ * tested without a screen in `:core` (SharingTest); how it looks in ShareScreenshotTest.
+ *
+ * A tap here is the action a screen reader would do on the element with that name, so the tests also hold the screens
+ * to their labels. Each flow runs in English and in Dutch, with the texts the app itself would show.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ShareFlowTest {
+    @Before fun fresh() = ShadowToast.reset()
+
+    /** A text of the app in the language of the screen. */
+    private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
+
+    private fun tasks(view: TaskView = TaskView.All) = Screen.Destination(Dest.TASKS, view.arg)
+
+    private fun app(share: ShareTick, lang: String, vararg screens: Screen = arrayOf(tasks()), act: AppStage.(BackStack) -> Unit) {
+        val stack = BackStack(screens.toList())
+        appStage(share.tick, lang, content = { Shell(share.tick.features, stack) }) { act(stack) }
+    }
+
+    private fun both(flow: (lang: String) -> Unit) = listOf("en", "nl").forEach { lang ->
+        ShadowToast.reset()
+        flow(lang)
+    }
+
+    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+
+    private fun ShareTick.shareOf(id: String): TaskShare? = runBlocking { tick.repo.task(id)?.let(TaskShare::of) }
+
+    // ---------- a shared task ----------
+
+    @Test fun `share a task with Alex and remove him again`() = both { lang ->
+        val share = ShareTick(lang)
+        val title = share.open().first { it.id == "passport" }.title
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "passport")) {
+            // Nobody yet: the line asks, and a tap offers the people of this Tick and a field.
+            click(s(R.string.add_share))
+            assertTrue("the people: ${all()}", has("Alex") && has("Sanne") && has(s(R.string.share_to_placeholder_other)))
+            click("Alex")
+            assertEquals(listOf("POST /api/shares"), share.share.asked)
+            assertEquals(s(R.string.share_sent, "Alex"), toast())
+            // The task came back from the server with Alex on it, waiting for his answer.
+            assertEquals(listOf("Alex" to false), share.shareOf("passport")!!.members.map { it.name to it.accepted })
+            assertTrue("the line: ${all()}", has(s(R.string.add_share_set) + " Alex") && has(s(R.string.share_pending)) && has(s(R.string.share_hint)))
+
+            // Removing asks first, in the place itself; Cancel leaves him on it.
+            val remove = "Alex: " + s(R.string.share_remove)
+            click(remove)
+            assertTrue(has(s(R.string.share_remove_confirm, "Alex", title)))
+            click(s(R.string.dialog_cancel))
+            assertFalse(has(s(R.string.share_remove_confirm, "Alex", title)))
+            click(remove)
+            click(s(R.string.share_remove))
+            assertEquals("DELETE /api/shares/s101", share.share.asked.last())
+            assertNull(share.shareOf("passport"))
+            assertTrue("the line asks again: ${all()}", has(s(R.string.add_share)))
+        }
+    }
+
+    @Test fun `a name the server does not know is said under the field, and without a connection sharing waits`() = both { lang ->
+        val share = ShareTick(lang)
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "passport")) {
+            click(s(R.string.add_share))
+            type(s(R.string.share_to_placeholder_other), "nobody@example.com")
+            click(s(R.string.share_send))
+            assertTrue("the server's reason: ${all()}", has(if (lang == "nl") "Er is geen account met die naam of dat e-mailadres." else "There is no account with that name or email address."))
+            assertNull(share.shareOf("passport"))
+            // By e-mail address of someone who has an account.
+            type(s(R.string.share_to_placeholder_other), "sanne@example.com")
+            enter(s(R.string.share_to_placeholder_other))
+            assertEquals(listOf("Sanne"), share.shareOf("passport")!!.members.map { it.name })
+
+            share.tick.server.offline = true
+            click(s(R.string.add_share_set) + " Sanne")
+            click("Alex")
+            assertTrue(has(s(R.string.share_online_only)))
+            assertEquals(listOf("Sanne"), share.shareOf("passport")!!.members.map { it.name })
+        }
+    }
+
+    @Test fun `a task of your own shows everyone with their state, and someone else's task lets you stop sharing`() = both { lang ->
+        val share = ShareTick(lang)
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "birthday")) {
+            assertTrue("two people: ${all()}", has(s(R.string.add_share_set) + " Alex, Sanne"))
+            assertTrue(has(s(R.string.share_accepted)) && has(s(R.string.share_pending)))
+            assertTrue(canClick("Alex: " + s(R.string.share_remove)) && canClick("Sanne: " + s(R.string.share_remove)))
+        }
+        val title = share.open().first { it.id == "parcel" }.title
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "parcel")) {
+            // Alex's task: he is the owner; Sam sees the others, and can only take himself off.
+            assertTrue("from whom: ${all()}", has(s(R.string.add_share_set) + " Alex, Sanne") && has(s(R.string.share_owner)) && has(s(R.string.share_you)))
+            assertFalse("only the owner invites", canClick(s(R.string.add_share_set) + " Alex, Sanne"))
+            assertFalse(has("Sanne: " + s(R.string.share_remove)))
+            click(s(R.string.share_you) + ": " + s(R.string.share_leave))
+            assertTrue(has(s(R.string.share_leave_confirm, title)))
+            click(s(R.string.share_leave))
+            assertEquals("DELETE /api/shares/m-parcel", share.share.asked.last())
+            // Gone from Sam's lists; the panel closed with it.
+            assertTrue(share.open().none { it.id == "parcel" })
+            assertFalse(has(s(R.string.share_hint)))
+        }
+    }
+
+    @Test fun `a new task is shared right after it is made, and without a connection the app says sharing has to wait`() = both { lang ->
+        val share = ShareTick(lang)
+        app(share, lang) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Plan the trip")
+            click(s(R.string.add_share))
+            click("Alex")
+            assertTrue("chosen: ${all()}", has(s(R.string.add_share_set) + " Alex"))
+            click(s(R.string.ui_add))
+            val made = share.open().first { it.title == "Plan the trip" }
+            assertEquals(listOf("POST /api/tasks", "POST /api/shares"), share.share.asked)
+            assertEquals(s(R.string.share_sent, "Alex"), toast())
+            assertEquals(listOf("Alex"), share.shareOf(made.id)!!.members.map { it.name })
+            // On its row: it waits for Alex. (The composer stays open for a next task; going back shows the list.)
+            back()
+            assertTrue("the mark: ${all()}", has(s(R.string.share_waiting_for, "Alex")))
+
+            share.tick.server.offline = true
+            share.share.asked.clear()
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Pack the bags")
+            click(s(R.string.add_share))
+            click("Sanne")
+            click(s(R.string.ui_add))
+            assertEquals(s(R.string.add_later_offline), toast())
+            assertNull(share.open().first { it.title == "Pack the bags" }.let(TaskShare::of))
+        }
+    }
+
+    // ---------- invitations ----------
+
+    @Test fun `accept an invitation to a task and decline one to a list`() = both { lang ->
+        val share = ShareTick(lang)
+        val (_, _, cabin) = share.share.invites.single()
+        val (_, _, camping) = share.share.listInvites.single()
+        app(share, lang) {
+            val task = s(R.string.share_invite_shared, "Alex", cabin)
+            val list = s(R.string.slist_invite, "Sanne", camping, 2)
+            assertTrue("both wait on top of the tasks: ${all()}", has(task) && has(list))
+            click(s(R.string.share_accept) + ": " + task)
+            assertEquals("POST /api/shares/i1/accept", share.share.asked.last())
+            assertEquals(s(R.string.share_accepted_toast), toast())
+            assertFalse(has(task))
+            // The task is in the Inbox now, as Alex's.
+            val got = share.open().first { it.title == cabin }
+            assertEquals("Alex", TaskShare.of(got)!!.owner.name)
+            assertTrue("its mark: ${all()}", has(s(R.string.share_with, "Alex")))
+
+            click(s(R.string.share_decline) + ": " + list)
+            assertEquals("POST /api/shared-lists/sl9/decline", share.share.asked.last())
+            assertEquals(s(R.string.nat_share_declined), toast())
+            assertFalse(has(list))
+        }
+    }
+
+    @Test fun `a tap on the notification of an invitation opens the invitations, fetched again`() = both { lang ->
+        val share = ShareTick(lang)
+        // The phone did not hear of this one yet.
+        share.share.invites += Triple("i2", share.share.sanne, "Paint the fence")
+        val intent = Intent().putExtra(Notices.EXTRA_URL, "/?share=i2")
+        assertEquals(OpenRequest(screen = Dest.SHARE_INVITES), OpenRequests.read(intent))
+        assertEquals(Dest.LIST_INVITES, OpenRequests.inviteScreen("https://tick.example.com/?listInvite=sl9"))
+        assertNull(OpenRequests.inviteScreen("/?task=abc&geo=1"))
+        app(share, lang) { stack ->
+            OpenRequests.accept(intent)
+            settle()
+            assertEquals(Dest.SHARE_INVITES, (stack.screens.last() as Screen.Destination).id)
+            val fence = s(R.string.share_invite_shared, "Sanne", "Paint the fence")
+            assertTrue("the sheet: ${all()}", has(s(R.string.nat_invites_title)) && has(fence))
+            click(s(R.string.share_decline) + ": " + fence, last = true)
+            click(s(R.string.share_decline) + ": " + s(R.string.share_invite_shared, "Alex", share.share.invites.single().third), last = true)
+            assertTrue("nothing left: ${all()}", has(s(R.string.nat_invites_none)))
+            back()
+            assertFalse(has(s(R.string.nat_invites_title)))
+        }
+    }
+
+    // ---------- a shared list ----------
+
+    @Test fun `claim a task of a shared list and let it go`() = both { lang ->
+        val share = ShareTick(lang)
+        val shop = share.share.lists.keys.first()
+        fun claim(id: String) = runBlocking { ShareRules.claim(share.tick.repo.task(id)!!, "u1") }
+        app(share, lang, tasks(TaskView.OneList(shop))) {
+            assertTrue("free, mine and someone else's: ${all()}", has(s(R.string.slist_i_take)) && has(s(R.string.slist_you_take)) && has(s(R.string.slist_takes, "Alex")))
+            // On Alex's name: only he ticks it.
+            val charcoal = share.open().first { it.id == "charcoal" }.title
+            assertFalse(canClick(s(R.string.render_check_named, charcoal)))
+            click(s(R.string.slist_i_take))
+            assertEquals(Claim.Mine, claim("shopping"))
+            assertEquals("PATCH /api/tasks/shopping", share.share.asked.last())
+            assertEquals("u1", share.share.claimed["shopping"]?.id)
+            assertFalse(has(s(R.string.slist_i_take)))
+
+            // In the task itself: the same on a line of its own, and "notify me" for this one task.
+            click(share.open().first { it.id == "shopping" }.title)
+            click(s(R.string.slist_you_take) + " · " + s(R.string.slist_release))
+            assertEquals(Claim.Free, claim("shopping"))
+            assertNull(share.share.claimed["shopping"])
+            click(s(R.string.slist_watch))
+            assertTrue(ShareRules.watched(runBlocking { share.tick.repo.task("shopping")!! }))
+
+            // A task on Alex's name, opened: its box says whose it is and does not tick (detail.js disables it).
+            back()
+            click(charcoal)
+            assertTrue("the box: ${all()}", has(s(R.string.slist_claimed_by, "Alex")))
+            assertFalse(canClick(s(R.string.slist_claimed_by, "Alex")))
+            assertFalse(has(s(R.string.render_check_named, charcoal)))
+        }
+    }
+
+    @Test fun `what was ticked in a shared list stands under it with who did it, and Clear asks first`() = both { lang ->
+        val share = ShareTick(lang)
+        val shop = share.share.lists.keys.first()
+        app(share, lang, tasks(TaskView.OneList(shop))) {
+            assertTrue("the block: ${all()}", has(s(R.string.slist_done_head, 2)))
+            assertTrue("who and when: ${all()}", all().any { it.startsWith("Sanne · ") } && all().any { it.startsWith("Alex · ") })
+            click(s(R.string.slist_clear))
+            assertTrue("the question: ${all()}", has(s(R.string.slist_clear_title)) && has(s(R.string.slist_clear_text, 2)))
+            click(s(R.string.dialog_cancel))
+            click(s(R.string.slist_clear))
+            assertTrue("asked again: ${all()}", has(s(R.string.slist_clear_title)))
+            click(s(R.string.slist_clear))
+            assertEquals("POST /api/lists/clear-done", share.share.asked.last())
+            assertEquals(s(R.string.slist_cleared, 2), toast())
+            assertFalse("the block is gone: ${all()}", has(s(R.string.slist_done_head, 2)))
+        }
+    }
+
+    @Test fun `open the members of a shared list and invite Sanne`() = both { lang ->
+        val share = ShareTick(lang) { lists.values.first().members.removeAll { it.person.id == "u3" } }
+        val shop = share.share.lists.keys.first()
+        app(share, lang, tasks(TaskView.OneList(shop)), Screen.Destination(Dest.LIST_MENU, shop)) {
+            click(s(R.string.slist_share_menu))
+            assertTrue("the members: ${all()}", has(s(R.string.slist_share_title, shop)) && has(s(R.string.share_you)) && has(s(R.string.share_owner)) && has("Alex") && has(s(R.string.share_accepted)))
+            // Alex is in it already: only Sanne is offered.
+            assertFalse(canClick("Alex"))
+            click("Sanne")
+            assertEquals("POST /api/shared-lists", share.share.asked.last())
+            assertEquals(s(R.string.share_sent, "Sanne"), toast())
+            assertTrue("Sanne waits: ${all()}", has(s(R.string.share_pending)) && canClick("Sanne: " + s(R.string.share_remove)))
+
+            // Withdrawing the invitation asks first.
+            click("Sanne: " + s(R.string.share_remove))
+            assertTrue(has(s(R.string.slist_withdraw_confirm, "Sanne", shop)))
+            click(s(R.string.share_remove))
+            assertEquals("DELETE /api/shared-lists/sl1/members/u3", share.share.asked.last())
+            assertFalse(has(s(R.string.share_pending)))
+
+            // The notifications of the list, for yourself.
+            click(s(R.string.slist_notify))
+            assertEquals(s(R.string.slist_notify_on), toast())
+            assertTrue(share.share.lists.getValue(shop).notify)
+            click(s(R.string.slist_close))
+            assertFalse(has(s(R.string.slist_share_title, shop)))
+        }
+    }
+
+    @Test fun `a list of your own becomes shared with the first invitation`() = both { lang ->
+        val share = ShareTick(lang)
+        val home = share.open().first { it.id == "call" }.list
+        app(share, lang, tasks(TaskView.OneList(home)), Screen.Destination(Dest.LIST_MENU, home)) {
+            click(s(R.string.slist_share_menu))
+            type(s(R.string.share_to_placeholder_other), "alex@example.com")
+            click(s(R.string.share_send))
+            assertTrue(share.share.lists.getValue(home).mine)
+            assertTrue("now a shared list with Alex invited: ${all()}", has(s(R.string.slist_shared_list)) && has("Alex") && has(s(R.string.share_pending)))
+        }
+    }
+
+    @Test fun `accept an invitation to a list, see who is in it and leave it`() = both { lang ->
+        val share = ShareTick(lang)
+        val camping = share.share.listInvites.single().third
+        app(share, lang) { stack ->
+            click(s(R.string.share_accept) + ": " + s(R.string.slist_invite, "Sanne", camping, 2))
+            assertEquals(s(R.string.slist_accepted_toast, camping), toast())
+            assertTrue(runBlocking { share.tick.repo.lists.first() }.any { it.name == camping && it.shared })
+
+            // In someone else's list the menu shows who is in it and lets you leave; it cannot be deleted from here.
+            stack.push(Screen.Destination(Dest.TASKS, TaskView.OneList(camping).arg))
+            stack.push(Screen.Destination(Dest.LIST_MENU, camping))
+            settle()
+            assertTrue("the menu: ${all()}", has(s(R.string.slist_shared_list)) && has(s(R.string.slist_leave)) && !has(s(R.string.slist_delete)) && !has(s(R.string.slist_share_menu)))
+            click(s(R.string.slist_shared_list))
+            assertTrue("the members: ${all()}", has("Sanne") && has(s(R.string.share_owner)) && has(s(R.string.share_you)) && has("Alex"))
+            assertFalse("only the owner invites and removes", has(s(R.string.slist_invite_label)) || has("Alex: " + s(R.string.share_remove)))
+            click(s(R.string.slist_leave))
+            assertTrue(has(s(R.string.slist_leave_title, camping)) && has(s(R.string.slist_leave_text, "Sanne")))
+            click(s(R.string.slist_leave_button))
+            assertEquals("DELETE /api/shared-lists/sl9/members/u1", share.share.asked.last())
+            // The list is gone here, and so is its screen.
+            assertTrue(runBlocking { share.tick.repo.lists.first() }.none { it.name == camping })
+            assertTrue("back on the tasks: ${stack.screens}", stack.screens.none { it is Screen.Destination && it.arg == TaskView.OneList(camping).arg })
+        }
+    }
+
+    @Test fun `deleting a shared list of your own names who loses it`() = both { lang ->
+        val share = ShareTick(lang)
+        val shop = share.share.lists.keys.first()
+        app(share, lang, tasks(TaskView.OneList(shop)), Screen.Destination(Dest.LIST_MENU, shop)) {
+            click(s(R.string.slist_delete))
+            assertTrue("the question: ${all()}", has(s(R.string.slist_delete_confirm, shop, "Alex") + " " + s(R.string.slist_delete_inbox_note)))
+        }
+    }
+
+    // ---------- when there is nobody to share with ----------
+
+    @Test fun `a Tick for one person shows nothing of sharing`() = both { lang ->
+        val share = ShareTick(lang) { people.clear(); invites.clear(); listInvites.clear(); lists.clear(); shares.clear(); theirs.clear() }
+        assertFalse(share.tick.features.isEnabled("share") || share.tick.features.isEnabled("sharedlists"))
+        val home = share.open().first { it.id == "call" }.list
+        app(share, lang, tasks(TaskView.OneList(home)), Screen.Destination(Dest.TASK, "call")) { stack ->
+            assertFalse("no line in the task: ${all()}", has(s(R.string.add_share)))
+            back()
+            stack.push(Screen.Destination(Dest.LIST_MENU, home))
+            settle()
+            assertTrue(has(s(R.string.lists_rename)))
+            assertFalse("no sharing in the menu: ${all()}", has(s(R.string.slist_share_menu)))
+        }
+    }
+
+    @Test fun `the menu of a list without the sharing feature knows nothing of it`() {
+        val share = ShareTick("en")
+        val lists = runBlocking { share.tick.repo.lists.first() }
+        val mine = lists.first { it.shared }
+        val plain = lists.first { !it.shared && !it.isInbox }
+        assertEquals(listOf(ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR), ListMenuRules.items(mine))
+        assertEquals(listOf(ListMenuRules.Item.SHARE, ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR, ListMenuRules.Item.DELETE), ListMenuRules.items(mine, sharing = true))
+        assertEquals(listOf(ListMenuRules.Item.SHARE, ListMenuRules.Item.RENAME, ListMenuRules.Item.MOVE, ListMenuRules.Item.CLEAR, ListMenuRules.Item.DELETE), ListMenuRules.items(plain, sharing = true))
+        assertEquals(listOf("Alex"), ListMenuRules.losers(mine))
+        assertEquals(emptyList<String>(), ListMenuRules.losers(plain))
+    }
+}

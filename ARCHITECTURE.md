@@ -670,6 +670,51 @@ Rarely used screens are not rebuilt: the app shows the PWA's own page in a page 
 
 **Tests.** `test/weblogin.test.ts` (who gets an app key, every refusal, the path rules, single use, expiry, the session ending with the key, the limit, old clients unchanged) and `test/native.test.ts`; on the phone `WebAddressTest`, `WebPageStateTest`, `TickWebClientTest`, `WebHostTest`, `TickRepositoryWebTest`, `LoginTest`, `PrefsAccountStoreTest`, `WebPagesFeatureTest`, the screenshots `web-*`, and `ServerSmokeTest` against a local server (login, link, cookie, redirect, a session-only route, key removed → session refused).
 
+### Sharing and the celebration (milestone 5: features `share`, `sharedlists` and `celebrate`)
+
+Shared tasks (`public/share.js`), shared lists (`public/sharedlist.js`) and the confetti of a tick (`public/celebrate.js`), each a feature with its own switch in Settings.
+
+**Data** (`core/sharing`).
+- A task and a list already carry what the server says about sharing in their stored JSON (`share`, `shared_list`, `claimed_by`, `done_by`, `watch`; `shared` on a list). `ShareModel.kt` reads it (`TaskShare.of`, `ListShare.of`) and `ShareRules` holds the rules as pure functions, each named after the JS it ports: `names` (`shareNames`), `mark` (`shareLabel`), `claim` (`claimControl`), `lockedBy` (`claimedByOther`), `doneInList`, `watchable`, `shareShown`.
+- What is not on a task or a list is kept by `Sharing` (`repo.sharing`) in two meta rows, so every screen draws at once and without a connection: `sharing` (the waiting invitations for tasks and for lists, and the people you can share with) and `sharing.done` (the ticked tasks of shared lists, `GET /api/tasks?shared_done=1`, only asked for when there is a shared list). It is fetched after a sync round that fetched tasks (`TickCore` sets `engine.onRound`; at most every 20 seconds, the people at most once an hour), after every sharing action, and when an invitations sheet opens.
+- **Is sharing possible here?** The server has no setting that says so; the phone works it out (`Sharing.possible`): there are people to share with, or the Tick is open for sign-up (you invite by e-mail address), or an invitation waits. The answer is the flag `sharing` in `ServerConfig.flags`; `share` and `sharedlists` are `available()` only with it, so a Tick with one account shows nothing of sharing.
+- **Queued or online only**, as in the web app. Through the outbox (also without a connection): taking a task on and letting go (`claimed`), "notify me" for one task (`watch`), and ticking. Online only (the answer is an `Online`; the screen says when there is no connection or shows the server's reason): invite, accept, decline, stop sharing / remove / leave, share a list, answer a list invitation, remove a member, leave a list, "notify when ticked off" (`PATCH /api/shared-lists/:id/me`) and Clear (`POST /api/lists/clear-done`). A new task that is shared from the composer is made first and invited right after (`NewTaskHooks.afterAdd` in `core/taskedit`; draft fields that start with `@` stay on the phone); without a connection a toast says sharing has to wait (`add.later_offline`).
+- Every route above takes the app's key (checked by `ShareSmokeTest` against a local server: no 403).
+
+**Feature `share`** (`feature/share`).
+- The line "Together with" (`TimelineOrder.SHARE`; a card of its own in the detail panel, a row in the composer). Your own task: everyone on it with "joined" or "waiting for an answer" and Remove (asked first, in the place itself), and the picker `PeoplePick`: the people you already share with as chips, or a name or e-mail address typed. Someone else's task: the owner, the others, and Stop sharing on your own row. Not on a subtask, not in a shared list (`TimelineLine.shows`).
+- On a row (`taskRowSlot`): "Shared with …" or "Waiting for …".
+- Waiting invitations stand on top of every list (`listParts`, above) with Accept and Decline, and in the sheet `share-invites` that a notification opens.
+
+**Feature `sharedlists`** (`feature/sharedlists`).
+- The drawer marks a shared list (the shell draws the mark while the feature is on). The list's menu (`feature/lists`) gets "Share…" (your own list), "Shared list" and "Leave…" (someone else's); all three open the members sheet `list-share`. `offered(destination)` in `core/data/Locals.kt` says whether a destination's feature is on, so `lists` needs no import of `sharedlists`.
+- The members sheet: the owner and each member with their state, Remove or Withdraw (asked first), the picker to invite, "Notify when ticked off", and for a member Leave (asked first; the list's own screen then closes).
+- On a row of a shared list: "Take it", "You're on it" (tap to let go) or "Alex is on it"; a task on someone else's name cannot be ticked (the row and the detail panel both lock the box). The detail panel has the same as a line, plus "Notify me when this is ticked off" where the list does not already notify.
+- Under a shared list: "Ticked off · n" with who ticked what and when, a box to open a task again, and Clear (asked first). Deleting a shared list names who loses it.
+- Invitations to lists stand above the task invitations (`FeatureList` order) and in the sheet `list-invites`.
+
+**Feature `celebrate`** (`feature/celebrate`). The confetti of `public/confetti.js` (40 pieces, 1.1 seconds, the same colours and arc) drawn on one `Canvas` over the app (`appLayer`), from where the box was tapped; the shell remembers the place of the last tap (`TapPlace`). Nothing is drawn when the server's `celebration` is `off`, when Android has animations switched off (`LocalMotion`, `ValueAnimator.areAnimatorsEnabled`), or when there is no recent tap (a screen reader ticked it). At most three bursts at a time.
+
+**New places a feature can add to** (`core/feature/Feature.kt`): `taskRowSlot` is a `TaskRowSlot(shows, content)` drawn in the line under a row's title; `listParts()` gives blocks above or below the tasks of a view (`ListPart`; `rememberListParts` in `core/tasklist`); `appLayer` is drawn over everything; `TimelineLine.shows(task, list)` hides a line where it does not apply; `name` is what the switch in Settings says for a feature without a destination. Destinations: `list-share` (argument: the list's name, plus `\nleave` to ask about leaving at once), `share-invites`, `list-invites`.
+
+**Notifications.** A tap on a notification whose `tick.open.url` has `share=` opens the task invitations, `listInvite=` the list invitations (`OpenRequests.inviteScreen`); a `task=` link opens the task as before.
+
+**Different from the web app.** The app shares a task as one task together (mode `shared`); "everyone their own copy" (`copies.js`) is not offered and a copy invitation can only be answered. The celebrations `animals` and `pixel` show the confetti, and the hearts of `confetti.js` are not drawn. "Notify when ticked off" and Leave live in the members sheet, not in the list's menu. There is no count of invitations in the drawer (the web app has none either).
+
+**Texts.** The web app's own keys (`share.*`, `slist.*`, `add.share*`), plus six `nat.*` texts: the three names of the switches, the heading and the empty text of the invitations sheet, and "Invitation declined."
+
+**Tests.** `SharingTest` (`:core`: reading, the rules, the refresh and every request against the fake server, after `test/shares.test.ts` and `test/shared-lists.test.ts`), `ShareFlowTest` (`:tick`: the real screens tapped by their labels in English and Dutch, on the household of `ShareSample.kt`), `SharePartsTest` (the numbers of the confetti and other small rules) and `ShareScreenshotTest`. `ShareSmokeTest` (`:core`, skipped unless `TICK_SMOKE_BASE` and a second account are set) shares a task and a list between two accounts on a **local** server and walks through every request:
+  ```bash
+  # the local server of "Real-server test" above; then a second account on it:
+  #   1. as the first account: POST /api/users/invite (with its session cookie); the answer has a link /invite/<code>
+  #   2. POST {"name":"Alex","email":"alex@example.test","password":"<second test password>"} to that path on the
+  #      local address (the link itself says http://localhost without the port)
+  # in android/:
+  TICK_SMOKE_BASE=http://127.0.0.1:8799 TICK_SMOKE_EMAIL=sam@example.test TICK_SMOKE_PASSWORD=<test password> \
+    TICK_SMOKE_EMAIL2=alex@example.test TICK_SMOKE_PASSWORD2=<second test password> \
+    ./gradlew :core:testDebugUnitTest --tests '*ShareSmokeTest*'
+  ```
+
 ## Website (ticktodo.nl)
 `site/` is the marketing site on ticktodo.nl, separate from the app: a Worker (`ticktodo-site`) that is mostly static assets, plus a small inline CMS so the owner can change texts without a deploy. No database apart from one KV namespace. `site/public/` holds the Dutch page (`index.html`), the English one (`en/index.html`), `site.css`, `site.js` (the share, week and Tickmanager demos and `#anchor` links that open a feature story or question; every story is a `<details>`, so it all works without JavaScript), the map demo (`demo.js`/`demo.css`, see `site/DEMO.md`), the privacy statements for the Play listing (`privacy.html`, `privacy-en.html`), `404.html` and `_headers` (CSP `default-src 'self'`, no inline scripts or styles, no third-party requests). No build step. `test/site.test.ts` checks that both languages have the same sections and stories, the CSP rules and that local links exist. Deploy: copy `site/public` and `site/worker` into the deploy folder (with a `wrangler.jsonc` made from `site/wrangler.example.jsonc`) and run `npx wrangler deploy` there.
 

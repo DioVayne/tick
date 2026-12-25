@@ -220,10 +220,16 @@ private fun Choice(label: String, selected: Boolean, modifier: Modifier = Modifi
     )
 }
 
-/** The switch of a feature. Its name is that of its first screen, else that of its block in Settings; a feature without either shows its id. */
+/**
+ * The switch of a feature. Its name is its own (`Feature.name`), else that of its first screen, else that of its block
+ * in Settings; a feature without any of these shows its id.
+ */
 @Composable
 private fun FeatureSwitch(feature: Feature, on: Boolean, onChange: (Boolean) -> Unit) {
-    val name = remember(feature) { feature.destinations().firstOrNull() }?.label?.invoke() ?: feature.settingsSection?.title?.invoke() ?: feature.id
+    val name = feature.name?.invoke()
+        ?: remember(feature) { feature.destinations().firstOrNull() }?.label?.invoke()
+        ?: feature.settingsSection?.title?.invoke()
+        ?: feature.id
     Row(
         modifier = Modifier.fillMaxWidth().toggleable(value = on, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,

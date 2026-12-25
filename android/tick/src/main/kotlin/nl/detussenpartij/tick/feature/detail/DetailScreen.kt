@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOn
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -55,6 +56,7 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.TaskArg
 import nl.detussenpartij.tick.core.pickers.isWideWindow
+import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.ListChooser
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
@@ -165,6 +167,9 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
     // Just ticked (a repeating task is open again at once, with Undo): shown as completed, as in the lists.
     val justTicked = ticks[task.id]?.restoring == false
     val readOnly = task.done || justTicked
+    // On someone else's name in a shared list (the task or the task it belongs to): only that person ticks it.
+    val account by repo.account.collectAsStateWithLifecycle()
+    val lockedBy = remember(task.raw, model.parent?.raw, account) { ShareRules.lockedBy(task, model.parent, (account as? AccountState.LoggedIn)?.userId) }
     var pick by rememberSaveable { mutableStateOf(if (pickWhen && !task.done) Pick.REMIND else null) }
     var changed by rememberSaveable { mutableStateOf(false) }
     var titleTyping by remember { mutableStateOf(false) }
@@ -176,7 +181,8 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
 
     val lines: List<TimelineLine> = if (features == null) emptyList() else {
         val enabled by features.enabledFlow.collectAsState()
-        remember(enabled) { enabled.flatMap { it.timelineLines() }.sortedBy { it.order } }
+        // A line that does not belong to this task is not there, with its card (sharing on a subtask, …).
+        remember(enabled) { enabled.flatMap { it.timelineLines() }.sortedBy { it.order } }.filter { it.shows?.invoke(task, task.list) ?: true }
     }
     val now = Instant.ofEpochMilli(clock())
     val steps = Timelines.detail(task, now, words, formats, closed = readOnly)
@@ -204,6 +210,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     onTitle = { saved(edits.title(task, it)) },
                     onTyping = { titleTyping = it },
                     onPin = { saved(edits.pin(task)) },
+                    lockedBy = lockedBy,
                 )
                 CompositionLocalProvider(LocalTimelineScope provides scope) {
                     val entries = Timelines.merge(steps, lines.filter { !it.ownCard && it.order < TimelineOrder.NOTES })
@@ -294,6 +301,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                                 },
                                 onOpen = { kid -> nav.open(Dest.TASK, kid.id) },
                                 onAdd = { saved(edits.addSubtask(task, it)) },
+                                lockedBy = lockedBy,
                             )
                         }
                     }

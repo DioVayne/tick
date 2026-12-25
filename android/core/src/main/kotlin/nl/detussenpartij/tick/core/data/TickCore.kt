@@ -61,7 +61,6 @@ class TickCore private constructor(context: Context, setup: Setup) {
     val engine = SyncEngine(api, accounts, store).also { engine ->
         engine.repeatEngine = setup.repeatEngine
         engine.onWaiting = { SyncJobs.scheduleFlush(app) }
-        engine.onRound = { round -> SyncHooks.runAfterSync(app, round) }
     }
 
     val repository = TickRepository(
@@ -77,6 +76,20 @@ class TickCore private constructor(context: Context, setup: Setup) {
             SyncHooks.runAccountWiped(app)
         },
     )
+
+    init {
+        // After every round: first what sharing keeps on the phone (the invitations), then the work of the features.
+        engine.onRound = { round ->
+            try {
+                repository.sharing.afterRound(round)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // the invitations wait for the next round
+            }
+            SyncHooks.runAfterSync(app, round)
+        }
+    }
 
     /** The application: for features that need a context outside a screen (background work). */
     val context: Context get() = app

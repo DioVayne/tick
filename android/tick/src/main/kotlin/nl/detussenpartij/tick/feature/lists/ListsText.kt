@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.lists
 
+import nl.detussenpartij.tick.core.sharing.ListShare
 import android.content.Context
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -51,17 +52,25 @@ internal object OnlineText {
 
 /** What the menu of a list offers and what a typed name means: the rules of public/listmenu.js, without a screen. */
 internal object ListMenuRules {
-    enum class Item { RENAME, MOVE, CLEAR, DELETE }
+    enum class Item { SHARE, MEMBERS, RENAME, MOVE, CLEAR, DELETE, LEAVE }
 
     /**
-     * Inbox has no menu. A shared list can be renamed and cleared here; moving its tasks away is refused by the server,
-     * and sharing, leaving and deleting a shared list are not in this app yet.
+     * Inbox has no menu. A shared list can be renamed and cleared; moving its tasks away is refused by the server.
+     * With [sharing] (the screen with the members of a list is there, `Dest.LIST_SHARE`) a list of your own can be
+     * shared and, as its owner, deleted; in someone else's list you see who is in it and can leave. Without it the
+     * menu knows nothing of sharing, and a shared list can only be renamed and cleared here.
      */
-    fun items(list: TaskList?): List<Item> = when {
+    fun items(list: TaskList?, sharing: Boolean = false): List<Item> = when {
         list == null || list.isInbox -> emptyList()
-        list.shared -> listOf(Item.RENAME, Item.CLEAR)
+        list.shared && !sharing -> listOf(Item.RENAME, Item.CLEAR)
+        list.shared && ListShare.of(list)?.mine == true -> listOf(Item.SHARE, Item.RENAME, Item.CLEAR, Item.DELETE)
+        list.shared -> listOf(Item.MEMBERS, Item.RENAME, Item.CLEAR, Item.LEAVE)
+        sharing -> listOf(Item.SHARE, Item.RENAME, Item.MOVE, Item.CLEAR, Item.DELETE)
         else -> listOf(Item.RENAME, Item.MOVE, Item.CLEAR, Item.DELETE)
     }
+
+    /** Who else loses a shared list of your own when it is deleted: the members that joined (`confirmDelete`). */
+    fun losers(list: TaskList?): List<String> = ListShare.of(list)?.takeIf { it.mine }?.members.orEmpty().filter { it.accepted }.map { it.name }
 
     /** Where the tasks of the list [name] can go: every other list that is not shared, in the order of the drawer (Inbox first). */
     fun targets(lists: List<TaskList>, name: String): List<String> = lists.filter { it.name != name && !it.shared }.map { it.name }

@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick.feature.lists
 
+import nl.detussenpartij.tick.core.data.offered
+import nl.detussenpartij.tick.core.sharing.ShareIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -122,11 +124,16 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     val cancel = stringResource(R.string.dialog_cancel)
     when (step) {
         MenuStep.MAIN -> MenuSheet(name, lists.map { it.name }, close) {
-            for (item in ListMenuRules.items(list)) when (item) {
+            // Sharing is another feature's: its rows lead to that feature's screen, and are only there when it is.
+            val share = { leave: Boolean -> nav.back(); nav.open(Dest.LIST_SHARE, if (leave) name + "\nleave" else name) }
+            for (item in ListMenuRules.items(list, sharing = offered(Dest.LIST_SHARE))) when (item) {
+                ListMenuRules.Item.SHARE -> MenuRow(stringResource(R.string.slist_share_menu), ShareIcons.Users) { share(false) }
+                ListMenuRules.Item.MEMBERS -> MenuRow(stringResource(R.string.slist_shared_list), ShareIcons.Users) { share(false) }
+                ListMenuRules.Item.LEAVE -> MenuRow(stringResource(R.string.slist_leave), TickIcons.Close, danger = true) { share(true) }
                 ListMenuRules.Item.RENAME -> MenuRow(stringResource(R.string.lists_rename), TickIcons.Edit) { step = MenuStep.RENAME }
                 ListMenuRules.Item.MOVE -> MenuRow(stringResource(R.string.lists_move_tasks) + "…", TickIcons.Folder) { step = MenuStep.TARGETS }
                 ListMenuRules.Item.CLEAR -> MenuRow(stringResource(R.string.nat_clear_done), TickIcons.Done) { step = MenuStep.CLEAR }
-                ListMenuRules.Item.DELETE -> MenuRow(stringResource(R.string.lists_delete), TickIcons.Trash, danger = true) { step = MenuStep.DELETE }
+                ListMenuRules.Item.DELETE -> MenuRow(stringResource(if (list?.shared == true) R.string.slist_delete else R.string.lists_delete), TickIcons.Trash, danger = true) { step = MenuStep.DELETE }
             }
         }
         MenuStep.TARGETS -> {
@@ -185,7 +192,10 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
         MenuStep.DELETE -> TickDialogInScreen(
             onDismiss = close,
             title = stringResource(R.string.lists_delete_title, name, open),
-            text = stringResource(R.string.lists_delete_text),
+            // A shared list with members: they lose the list and its tasks, so the question names them.
+            text = ListMenuRules.losers(list).takeIf { it.isNotEmpty() }
+                ?.let { stringResource(R.string.slist_delete_confirm, name, it.joinToString(", ")) + " " + stringResource(R.string.slist_delete_inbox_note) }
+                ?: stringResource(R.string.lists_delete_text),
         ) {
             DialogButton(stringResource(R.string.lists_delete_to_inbox), enabled = !busy) { delete(withTasks = false) }
             DialogButton(stringResource(R.string.lists_delete_tasks_too), kind = ButtonKind.Danger, enabled = !busy) { delete(withTasks = true) }

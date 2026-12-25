@@ -14,6 +14,7 @@ import nl.detussenpartij.tick.core.tasklist.TaskList
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.TodayModel
 import nl.detussenpartij.tick.core.tasklist.rememberRowActions
+import nl.detussenpartij.tick.core.tasklist.rememberListParts
 import nl.detussenpartij.tick.core.tasklist.rememberRowSlots
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
 
@@ -50,5 +51,6 @@ internal fun TodayScreen() {
         top = m.day,
         empty = stringResource(R.string.today_empty),
         hint = stringResource(R.string.today_hint),
+        parts = rememberListParts(TaskView.Today),
     )
 }

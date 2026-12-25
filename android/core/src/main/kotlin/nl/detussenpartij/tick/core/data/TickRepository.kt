@@ -46,6 +46,7 @@ import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.notify.PushAddress
 import nl.detussenpartij.tick.core.notify.PushConfig
 import nl.detussenpartij.tick.core.review.ReviewData
+import nl.detussenpartij.tick.core.sharing.Sharing
 import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.OpType
@@ -128,7 +129,10 @@ class TickRepository(
 
     /** What the server allows (layer 2 of the feature switches); [ServerConfig.NONE] until the first answer. */
     val serverConfig: Flow<ServerConfig> =
-        combine(store.meta(Meta.CONFIG), store.meta(Meta.WEB_CONFIG)) { config, web -> serverConfig(config, web) }.distinctUntilChanged()
+        combine(store.meta(Meta.CONFIG), store.meta(Meta.WEB_CONFIG), store.meta(Sharing.KEY), store.meta(Meta.OWNER)) { config, web, sharing, owner ->
+            // Sharing has no switch on the server: the phone works out whether there is anyone to share with.
+            serverConfig(config, web).let { if (Sharing.possible(sharing, web, owner)) it.copy(flags = it.flags + (Sharing.FLAG to true)) else it }
+        }.distinctUntilChanged()
 
     /** The time zone Tick counts in: the server's setting, or the phone's own zone until the server said. */
     val timeZone: Flow<ZoneId> = store.meta(Meta.ZONE).map { WebConfig.zone(it) ?: ZoneId.systemDefault() }.distinctUntilChanged()
@@ -539,6 +543,7 @@ class TickRepository(
     suspend fun clearDone(name: String): Online = online("POST", "/api/lists/clear-done", buildJsonObject { put("name", name) }) { res ->
         val n = res.obj?.get("deleted")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() } ?: 0
         if (n > 0) engine.sync(Parts.CHANGED, byUser = true)
+        sharing.cleared(name)
         n
     }
 
@@ -635,6 +640,19 @@ class TickRepository(
 
     /** What Tidy up needs besides the tasks: its settings and its own changes ("looked at", which lists it skips). */
     val review = ReviewData(store, clock, ::change, ::online, renew = { engine.sync(Parts(lists = true, config = true), byUser = true) })
+
+    // ---------- sharing (features `share`, `sharedlists` and `celebrate`) ----------
+
+    /** Shared tasks and shared lists: the invitations, the people to pick from, and every change to who shares what. */
+    val sharing = Sharing(
+        store, io, clock, ::online,
+        edit = { id, fields -> editTask(id, fields) },
+        renew = { changedOnly -> engine.sync(if (changedOnly) Parts.NONE else Parts.CHANGED, byUser = true) },
+        me = { (accountState.value as? AccountState.LoggedIn)?.userId },
+    )
+
+    /** How a tick is celebrated, as set in the web app (`celebration` in `/config.js`: `confetti`, `animals`, `pixel` or `off`); null until the server said. */
+    val celebration: Flow<String?> = store.meta(Meta.WEB_CONFIG).map { web -> parse(web)?.text("celebration") }.distinctUntilChanged()
 
     // ---------- notifications ----------
 
