@@ -13,6 +13,7 @@ import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.web.WebHost
+import nl.detussenpartij.tick.feature.account.LoginDraft
 import nl.detussenpartij.tick.feature.account.LoginScreen
 import nl.detussenpartij.tick.screenshots.SampleServer
 import nl.detussenpartij.tick.screenshots.SampleTick
@@ -191,6 +192,7 @@ class LoginFlowTest {
         again("u1", "en") { tick ->
             assertFalse("${all()}", has(s(R.string.nat_lose_title)))
             assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
+            assertEquals("the password is not kept", "", LoginDraft.secret)
             assertEquals("sent with the new key", 0, tick.unsent())
             assertTrue(runBlocking { tick.repo.openTasks.first() }.any { it.title == "Water the plants" })
         }
@@ -204,6 +206,7 @@ class LoginFlowTest {
                 tick.server.offline = true
                 click(s(R.string.dialog_cancel))
                 assertFalse(has(s(R.string.nat_lose_title)))
+                assertEquals("the password is not kept", "", LoginDraft.secret)
                 assertTrue("the form is there again", has(s(R.string.login_submit)))
                 assertEquals("the session of the other person ended, no key was made", listOf("login", "logout"), server.asked)
                 assertEquals(1, tick.unsent())
@@ -231,6 +234,27 @@ class LoginFlowTest {
             runBlocking { tick.repo.refresh() }
             assertTrue(tick.repo.account.value is AccountState.LoggedOut)
             appStage(tick, lang, content = { LoginScreen(fixedBase = base) }) { assertTrue("${all()}", has(s(R.string.nat_kept_note, "1"))) }
+        }
+    }
+
+    @Test fun `what was typed as password goes with the form`() {
+        login(tick()) {
+            type(s(R.string.login_password), "secret")
+            assertEquals("secret", LoginDraft.secret)
+            click(s(R.string.nat_use_key))
+            assertEquals("", LoginDraft.secret)
+            click(s(R.string.nat_use_password))
+            type(s(R.string.login_password), "secret")
+        }
+        assertEquals("the screen is gone", "", LoginDraft.secret)
+    }
+
+    @Test fun `logged out while the Tick could not be told - the login screen says so`() {
+        for (lang in listOf("en", "nl")) {
+            val tick = SampleTick(lang)
+            tick.server.offline = true
+            assertTrue(runBlocking { tick.repo.logout(agreed = 0) })
+            appStage(tick, lang, content = { LoginScreen(fixedBase = base) }) { assertTrue("${all()}", has(s(R.string.nat_key_left))) }
         }
     }
 

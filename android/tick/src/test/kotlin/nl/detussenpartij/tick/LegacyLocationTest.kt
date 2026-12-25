@@ -318,6 +318,30 @@ class LegacyLocationTest {
         assertEquals(subscribe + "unsubscribe" + subscribe, activities.calls)
     }
 
+    @Test fun `on the road ends when the account goes, whatever way, and starts again after a login`() {
+        val token = Prefs.token(app)
+        Prefs.setRoadOn(app, true)
+        LegacyLocation.startPlaces(app)
+        val ended = if (BuildConfig.PLAY_STORE) emptyList() else listOf("unsubscribe")
+        for (mayReturn in listOf(false, true)) {
+            activities.calls.clear()
+            app.getSharedPreferences("tick", android.content.Context.MODE_PRIVATE).edit().remove("token").commit()
+            LegacyLocation.accountWiped(app, mayReturn)
+            assertEquals(ended, activities.calls)
+            assertTrue("the switch belongs to the phone", Prefs.roadOn(app))
+            LegacyLocation.startPlaces(app)
+            assertEquals("nobody is logged in: not started", ended, activities.calls)
+
+            app.getSharedPreferences("tick", android.content.Context.MODE_PRIVATE).edit().putString("token", token.ifEmpty { "tick_x" }).commit()
+            LegacyLocation.loggedIn(app)
+            assertEquals(ended + subscribe, activities.calls)
+        }
+        activities.calls.clear()
+        Prefs.setRoadOn(app, false)
+        LegacyLocation.loggedIn(app)
+        assertEquals("the switch is off", emptyList<String>(), activities.calls)
+    }
+
     @Test fun `switched off, the geofences, the alarm and the subscription go and nothing sets them again`() {
         val soon = nl.detussenpartij.tick.core.model.IsoTime.format(System.currentTimeMillis() + 60 * 60_000L)
         // "Only when everything fits": the place is watched from the task's time on, so an alarm is set for then.

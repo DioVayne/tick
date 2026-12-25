@@ -262,6 +262,20 @@ class RemindersTest {
         assertTrue(nobody.board.shown.isEmpty())
     }
 
+    @Test fun `when the account goes every notification goes, also with the reminders switched off`() = runBlocking {
+        for (mayReturn in listOf(false, true)) {
+            val b = Bench()
+            b.given(b.reminder("a", -1), b.reminder("b", 30))
+            b.reminders.replan()
+            b.ledger.enabled = false
+            assertEquals(1, b.board.on.size)
+            b.reminders.wiped(mayReturn)
+            assertTrue(b.board.on.isEmpty())
+            assertNull(b.alarm.at)
+            assertEquals("the same person does not see it twice", mayReturn, b.ledger.all().isNotEmpty())
+        }
+    }
+
     @Test fun `switched off there is no alarm and nothing shows`() = runBlocking {
         val b = Bench()
         b.given(b.reminder("a", -1), b.reminder("b", 30))

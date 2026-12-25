@@ -4,6 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,10 +14,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -108,6 +113,8 @@ class TickRepository(
     private val onWiped: (mayReturn: Boolean) -> Unit = {},
     /** Called after the same person logged in again: everything on the phone stayed, only the key is another one. */
     private val onRenewed: () -> Unit = {},
+    /** Called after every login that went through, whoever it was. */
+    private val onEntered: () -> Unit = {},
 ) {
     private val accountState = MutableStateFlow<AccountState>(AccountState.Loading)
     private val appKey = MutableStateFlow(false)
@@ -237,26 +244,27 @@ class TickRepository(
      * then: after a [loginCancel] of a code of somebody else on the same Tick, the phone is logged out, with what was
      * not sent still on it.
      */
-    suspend fun loginWithPairCode(base: String, code: String): LoginResult = logIn(base) { origin, oldKey -> accept(login.withPairCode(origin, code, oldKey)) }
+    suspend fun loginWithPairCode(base: String, code: String): LoginResult =
+        logIn(base) { origin, oldKey -> accept(login.withPairCode(origin, code, oldKey), replaced = oldKey, made = true) }
 
     /** After [LoginResult.WouldLose]: the person agreed to losing [agreed] changes. When there are more by now: asked again. */
-    suspend fun loginAnyway(agreed: Int): LoginResult = withContext(io) {
+    suspend fun loginAnyway(agreed: Int): LoginResult = whole {
         switching.withLock {
             val held = pending
             pending = null
             when (held) {
                 null -> LoginResult.Failed(0, ServerError.NONE)
-                is Pending.Key -> accept(LoginResult.Ok(held.account), agreed)
+                is Pending.Key -> accept(LoginResult.Ok(held.account), agreed, held.replaced, held.made)
                 is Pending.Session -> {
                     val holder = holder()
-                    if (holder.unsent > agreed) wouldLose(held, holder, holder.whose(held.account)) else accept(login.enter(held.door, held.oldKey), agreed)
+                    if (holder.unsent > agreed) wouldLose(held, holder, holder.whose(held.account)) else accept(login.enter(held.door, held.oldKey), agreed, held.oldKey, made = true)
                 }
             }
         }
     }
 
     /** After [LoginResult.WouldLose]: the person went back. Everything on the phone stays as it was. */
-    suspend fun loginCancel() = withContext(io) {
+    suspend fun loginCancel() = whole {
         switching.withLock { drop() }
         // A pairing code may have ended the key this phone had: find that out now, not in a quarter of an hour.
         if (accounts.load() != null) scope.launch { engine.sync(Parts.TASKS, byUser = true) }
@@ -273,15 +281,27 @@ class TickRepository(
         /** The session is open on the server, no key was made yet. */
         class Session(val door: Login.Door.Open, val oldKey: String?, override val account: Account) : Pending
 
-        class Key(override val account: Account) : Pending
+        /** The key is there. [replaced]: the key of this phone the server ended for it; [made]: it was made for this login, not pasted. */
+        class Key(override val account: Account, val replaced: String?, val made: Boolean) : Pending
     }
 
     private var pending: Pending? = null
 
     private fun drop() {
-        (pending as? Pending.Session)?.let { login.leave(it.door) }
+        when (val held = pending) {
+            null -> Unit
+            is Pending.Session -> login.leave(held.door)
+            // A key that was pasted is the person's own: it stays.
+            is Pending.Key -> if (held.made) login.end(held.account)
+        }
         pending = null
     }
+
+    /**
+     * What begins here goes on to its end, whatever happens to the screen that asked for it: a login or logout that
+     * stops halfway leaves the server and the phone each with another half.
+     */
+    private suspend fun <T> whole(block: suspend CoroutineScope.() -> T): T = withContext(NonCancellable + io, block)
 
     /** Whose data the phone holds ([Meta.OWNER], or the stored login while the database says less), and how much of it was not sent. */
     private class Holder(val owner: String?, val unsent: Int) {
@@ -311,7 +331,12 @@ class TickRepository(
                 val known = (login.whose(origin, before.token) as? LoginResult.Ok)?.account?.takeIf { it.userId.isNotEmpty() }
                 if (known != null) store.write { it.setMeta(Meta.OWNER, Owner.of(known)) }
             }
-            how(origin, before?.token)
+            try {
+                whole { how(origin, before?.token) }
+            } finally {
+                // The screen went while the server was answering: nobody is there for the question any more.
+                if (!currentCoroutineContext().isActive) whole { drop() }
+            }
         }
     }
 
@@ -329,7 +354,7 @@ class TickRepository(
             val whose = holder.whose(who.account)
             if (whose != Owner.Whose.SAME) return wouldLose(Pending.Session(door, oldKey, who.account), holder, whose)
         }
-        return accept(login.enter(door, oldKey))
+        return accept(login.enter(door, oldKey), replaced = oldKey, made = true)
     }
 
     private fun wouldLose(login: Pending, holder: Holder, whose: Owner.Whose): LoginResult {
@@ -337,8 +362,15 @@ class TickRepository(
         return LoginResult.WouldLose(holder.unsent, sure = whose == Owner.Whose.OTHER)
     }
 
-    /** The one place a login ends in, whatever way it came: the same person goes on, anybody else starts clean. */
-    private suspend fun accept(result: LoginResult, agreed: Int = 0): LoginResult {
+    /**
+     * The one place a login ends in, whatever way it came: the same person goes on, anybody else starts clean.
+     *
+     * @param replaced the key of this phone that went along with the login: the server ended it. Any other key the
+     *   phone had is ended here, on its own server.
+     * @param made the key was made for this login (and ends again when the login is called off).
+     */
+    private suspend fun accept(result: LoginResult, agreed: Int = 0, replaced: String? = null, made: Boolean = false): LoginResult {
+        val before = accounts.load()
         var account = (result as? LoginResult.Ok)?.account ?: return result
         // An older server does not say with the key whose it is.
         if (account.userId.isEmpty()) (login.whose(account.base, account.token) as? LoginResult.Ok)?.let { account = account.copy(userId = it.account.userId) }
@@ -353,13 +385,13 @@ class TickRepository(
             }
             onRenewed()
         } else {
-            if (holder.unsent > agreed) return wouldLose(Pending.Key(account), holder, whose)
+            if (holder.unsent > agreed) return wouldLose(Pending.Key(account, replaced, made), holder, whose)
             // In this order: first nothing of the old account may be written any more, then its data goes.
             engine.reset()
             // Something was added in this very moment: nothing goes, and the question comes.
             if (!store.wipe(agreed)) {
                 engine.loadSettings()
-                return wouldLose(Pending.Key(account), holder(), whose)
+                return wouldLose(Pending.Key(account, replaced, made), holder(), whose)
             }
             ticks.clear()
             onWiped(false)
@@ -370,35 +402,68 @@ class TickRepository(
         appKey.value = account.opensWebPages
         accountState.value = AccountState.LoggedIn(account.base, account.userId)
         onAccount(true)
+        onEntered()
+        // Only now that the new login is there. Without an answer the old key stays in the list of devices of that Tick.
+        if (before != null && before.token != account.token && before.token != replaced) scope.launch(io) { login.end(before) }
         scope.launch { engine.sync(Parts.ALL, byUser = true) }
         return LoginResult.Ok(account)
     }
 
     /**
      * Logs out on this phone: the key, the tasks, the outbox and the stored settings of the server go; the address and
-     * what belongs to the phone (the user's feature switches) stay. The key itself stays valid on the server until it
-     * is removed there (Settings → Devices in the web app): an API key cannot revoke itself.
+     * what belongs to the phone (the user's feature switches) stay. What waits is sent first, when that goes quickly.
+     * The key is ended on the server too; when that does not work, [AccountState.LoggedOut.keyLeft] says so.
+     *
+     * Goes on to its end when the screen that asked goes away; [leaving] says it is busy. Takes a moment at most,
+     * also without a connection ([SEND_FIRST_MS], [END_KEY_MS]).
      *
      * [agreed] is how many changes that were not sent the person agreed to lose ([SyncState.unsent] as the question
      * showed it). When there are more, nothing happens and this is false: ask again.
      */
-    suspend fun logout(agreed: Int): Boolean = withContext(io) {
-        load()
-        switching.withLock {
-            drop()
-            if (store.read { it.ops().size } > agreed) return@withContext false
-            val account = accounts.load()
-            // While the key still works: take this phone's push address off the server (no answer: FCM tells the server later).
-            if (account != null) dropPush(account, Api.CONNECT_TIMEOUT_MS / 2)
-            engine.reset()
-            if (!store.wipe(agreed)) {
-                engine.loadSettings()
-                return@withContext false
+    suspend fun logout(agreed: Int): Boolean = whole {
+        leavingState.value = true
+        try {
+            load()
+            if (accounts.load() != null && store.read { tx -> tx.ops().any { it.waiting } }) atMost(SEND_FIRST_MS) { engine.sync(Parts.NONE, byUser = true) }
+            switching.withLock {
+                drop()
+                // The server took the key back in this very moment: the phone is logged out, what was not sent is kept.
+                val account = accounts.load() ?: return@withLock true
+                if (store.read { it.ops().size } > agreed) return@withLock false
+                engine.reset()
+                val ending = scope.async(io) { endKey(account) }
+                val ended = withTimeoutOrNull(END_KEY_MS) { ending.await() } ?: Login.Ended.UNKNOWN
+                accounts.clearLogin()
+                if (store.wipe(agreed)) loggedOut(mayReturn = false, keyLeft = ended != Login.Ended.YES)
+                else {
+                    // Something was added in this very moment, and the key is gone: it waits for the same person.
+                    store.wipeButUnsent()
+                    loggedOut(mayReturn = true, keyLeft = ended != Login.Ended.YES)
+                }
+                // The answer may still come: then there is nothing left to say.
+                if (ended == Login.Ended.UNKNOWN) scope.launch {
+                    if (ending.await() == Login.Ended.YES) accountState.update { if (it is AccountState.LoggedOut) it.copy(keyLeft = false) else it }
+                }
+                true
             }
-            accounts.clearLogin()
-            loggedOut(mayReturn = false)
-            true
+        } finally {
+            leavingState.value = false
         }
+    }
+
+    private val leavingState = MutableStateFlow(false)
+
+    /** Logging out is busy. */
+    val leaving: StateFlow<Boolean> = leavingState
+
+    /** Ends the key of [account] on its server; a server that cannot do that at least forgets the push address. */
+    private suspend fun endKey(account: Account): Login.Ended =
+        login.end(account).also { if (it == Login.Ended.NO) dropPush(account, Login.END_TIMEOUT_MS) }
+
+    /** Waits for [work] no longer than [ms]; it goes on by itself after that. */
+    private suspend fun atMost(ms: Long, work: suspend () -> Unit) {
+        val job = scope.launch { work() }
+        withTimeoutOrNull(ms) { job.join() }
     }
 
     /**
@@ -407,20 +472,19 @@ class TickRepository(
      * When another login took its place meanwhile, nothing happens.
      */
     private suspend fun revoked(account: Account) = switching.withLock {
-        val current = accounts.load()
-        if (current != null && current.token != account.token) return@withLock
+        if (accounts.load()?.token != account.token) return@withLock
         engine.reset()
         accounts.clearLogin()
         store.wipeButUnsent()
         loggedOut(mayReturn = true)
     }
 
-    private fun loggedOut(mayReturn: Boolean) {
+    private fun loggedOut(mayReturn: Boolean, keyLeft: Boolean = false) {
         ticks.clear()
         onWiped(mayReturn)
         settings.reset()
         appKey.value = false
-        accountState.value = AccountState.LoggedOut(accounts.base())
+        accountState.value = AccountState.LoggedOut(accounts.base(), keyLeft)
         onAccount(false)
     }
 
@@ -914,7 +978,8 @@ class TickRepository(
                 account.base, "DELETE", "/api/push/fcm", buildJsonObject { put("token", token) }, Auth.Key(account.token),
                 connectTimeoutMs = timeoutMs, readTimeoutMs = timeoutMs,
             )
-            if (res is ApiResult.Ok || res is ApiResult.Refused) store.write { it.setMeta(Meta.PUSH, null) }
+            // Said by the server, so also when nobody waits for it any more: otherwise the phone goes on thinking it is registered.
+            if (res is ApiResult.Ok || res is ApiResult.Refused) withContext(NonCancellable) { store.write { it.setMeta(Meta.PUSH, null) } }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -954,6 +1019,12 @@ class TickRepository(
     companion object {
         /** The server's word for "only the key of the app itself may do this" (`src/weblogin.ts`). */
         const val APP_KEY_ONLY = "err.app_key_only"
+
+        /** Logging out: so long (ms) what waits gets to be sent first, … */
+        const val SEND_FIRST_MS = 3_000L
+
+        /** … and so long the server gets to end the key. */
+        const val END_KEY_MS = 3_000L
 
         /** The room between two positions (as the server and store.js). */
         const val STEP = 1_000_000.0

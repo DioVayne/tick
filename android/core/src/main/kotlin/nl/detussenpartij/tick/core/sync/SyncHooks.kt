@@ -57,6 +57,9 @@ object SyncHooks {
      */
     val keyReplaced = CopyOnWriteArrayList<(Context) -> Unit>()
 
+    /** Somebody logged in (the same person or another one): what [accountWiped] stopped may start again. Called on a background thread. */
+    val loggedIn = CopyOnWriteArrayList<(Context) -> Unit>()
+
     suspend fun runAfterSync(context: Context, round: SyncRound) = each(afterSync) { it(context, round) }
 
     suspend fun runAfterPeriodic(context: Context) = each(afterPeriodic) { it(context) }
@@ -67,6 +70,8 @@ object SyncHooks {
     }
 
     fun runKeyReplaced(context: Context) = now(keyReplaced) { it(context) }
+
+    fun runLoggedIn(context: Context) = now(loggedIn) { it(context) }
 
     private fun <T> now(hooks: List<T>, run: (T) -> Unit) {
         for (hook in hooks) {

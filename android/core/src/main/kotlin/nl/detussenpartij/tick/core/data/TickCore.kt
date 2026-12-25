@@ -75,6 +75,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         // The page host of `core/web` first (its cookie and storage belong to the account), then what features added.
         onWiped = { mayReturn ->
             WebHost.wipe(app)
+            this@TickCore.reminders.wiped(mayReturn)
             SyncHooks.runAccountWiped(app, mayReturn)
         },
         onRenewed = {
@@ -82,6 +83,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
             WebHost.wipe(app)
             SyncHooks.runKeyReplaced(app)
         },
+        onEntered = { SyncHooks.runLoggedIn(app) },
     )
 
     /** "What's new" seen, on the account too: the dot is gone on every device once the news was read on one. */

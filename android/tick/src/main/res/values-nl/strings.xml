@@ -106,6 +106,8 @@
     <string name="nat_lose_unknown">Op deze telefoon staan nog wijzigingen die niet verstuurd zijn: %1$s. Tick kan niet zien of ze bij dit account horen. Ga je door, dan gaan ze verloren.</string>
     <string name="nat_lose_ok">Doorgaan zonder die wijzigingen</string>
     <string name="nat_lose_kept">Niet verbonden. Je wijzigingen staan nog op deze telefoon.</string>
+    <string name="nat_leaving">Uitloggen…</string>
+    <string name="nat_key_left">Je bent hier uitgelogd, maar dat kon niet aan je Tick worden doorgegeven. Deze telefoon staat daar misschien nog in de lijst. Je kunt hem daar weghalen: Instellingen, Apparaten.</string>
     <!-- {n} -->
     <string name="nat_kept_note">Je Tick heeft de inlog op deze telefoon beëindigd. Wijzigingen die nog niet verstuurd waren, zijn hier bewaard: %1$s. Log in met hetzelfde account, dan worden ze verstuurd.</string>
     <string name="set_display">Weergave</string>

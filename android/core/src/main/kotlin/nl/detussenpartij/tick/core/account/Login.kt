@@ -9,6 +9,7 @@ import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.Auth
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.WebConfig
+import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.logic.TextCut
 
@@ -228,6 +229,32 @@ class Login(private val api: Api, private val deviceName: String) {
         return whose(base, token)
     }
 
+    /** What became of a key that was to end ([end]). */
+    enum class Ended {
+        /** The server does not know it any more. */
+        YES,
+
+        /** The server answered, but the key is still there (a Tick from before `DELETE /api/keys/self`). */
+        NO,
+
+        /** No answer: it is not known. */
+        UNKNOWN,
+    }
+
+    /**
+     * Ends the key of [account] on its own Tick: `DELETE /api/keys/self`, sent with that key. The server then forgets
+     * this phone too (Settings → Devices, the push address, its calendars). 401: the key was gone already.
+     */
+    fun end(account: Account): Ended {
+        val res = api.call(account.base, "DELETE", "/api/keys/self", auth = Auth.Key(account.token), connectTimeoutMs = END_TIMEOUT_MS, readTimeoutMs = END_TIMEOUT_MS)
+        return when (res) {
+            is ApiResult.Ok -> if (res.obj?.flag("ok") == true) Ended.YES else Ended.NO
+            is ApiResult.Unauthorized -> Ended.YES
+            ApiResult.Offline -> Ended.UNKNOWN
+            else -> Ended.NO
+        }
+    }
+
     private fun failure(res: ApiResult): LoginResult = when (res) {
         is ApiResult.Ok -> LoginResult.Failed(res.status, ServerError.NONE) // a 2xx without what was asked for
         is ApiResult.Unauthorized -> LoginResult.Refused(401, res.error)
@@ -238,6 +265,9 @@ class Login(private val api: Api, private val deviceName: String) {
 
     companion object {
         const val COOKIE = "tick_session"
+
+        /** Ending a key is a courtesy to the list of devices, not something to wait long for. */
+        const val END_TIMEOUT_MS = 5_000
 
         /** `tick_session=<value>` out of a `Set-Cookie` header, or null when it is another cookie or an empty one. */
         fun sessionCookie(setCookie: String): String? {

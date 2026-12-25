@@ -104,6 +104,8 @@ nat.lose_other
 nat.lose_unknown
 nat.lose_ok
 nat.lose_kept
+nat.leaving
+nat.key_left
 nat.kept_note
 set.display
 set.theme

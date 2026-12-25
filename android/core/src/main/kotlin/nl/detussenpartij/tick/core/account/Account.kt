@@ -70,8 +70,13 @@ sealed interface AccountState {
     /** Not read from the phone yet (the first moments after the app starts). */
     data object Loading : AccountState
 
-    /** No key. [base] is the address used last, to fill in the login screen; empty when there never was one. */
-    data class LoggedOut(val base: String = "") : AccountState
+    /**
+     * No key. [base] is the address used last, to fill in the login screen; empty when there never was one.
+     *
+     * @property keyLeft the person logged out, but the server could not be told: this phone may still be in its list
+     *   of devices. Known until the next login or the next start of the app.
+     */
+    data class LoggedOut(val base: String = "", val keyLeft: Boolean = false) : AccountState
 
     data class LoggedIn(val base: String, val userId: String) : AccountState
 }

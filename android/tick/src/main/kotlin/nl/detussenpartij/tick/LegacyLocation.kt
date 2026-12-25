@@ -84,6 +84,7 @@ object LegacyLocation {
         SyncHooks.afterPeriodic += { context -> withContext(Dispatchers.IO) { periodic(context) } }
         SyncHooks.accountWiped += { context -> accountWiped(context, mayReturn) }
         SyncHooks.keyReplaced += { context -> keyReplaced(context) }
+        SyncHooks.loggedIn += { context -> loggedIn(context) }
     }
 
     /** The 15-minute job ran: the safety net for arrivals Android did not report. Blocks (a location, the network). */
@@ -102,6 +103,8 @@ object LegacyLocation {
      */
     fun accountWiped(context: Context, mayReturn: Boolean = false) {
         val app = context.applicationContext
+        // Driving and cycling are followed for somebody who is logged in; [loggedIn] starts it again.
+        if (Road.available()) Road.end(app)
         Prefs.wipeAccountData(app, mayReturn)
         Geo.apply(app, JSONArray(), true)
     }
@@ -115,6 +118,12 @@ object LegacyLocation {
         val app = context.applicationContext
         Prefs.setDeviceStatus(app, "", 0)
         Prefs.phoneCals(app).let { if (it.isNotEmpty()) Prefs.setPhoneCals(app, it, true) }
+    }
+
+    /** Somebody logged in: "on time on the road" starts again when it is switched on (the places follow the first sync). */
+    fun loggedIn(context: Context) {
+        val app = context.applicationContext
+        background("Onderweg na inloggen") { Road.subscribe(app) }
     }
 
     // ---------- place alerts (feature/places) ----------

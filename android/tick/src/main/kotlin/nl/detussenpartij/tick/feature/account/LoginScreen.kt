@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.feature.account
 
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -115,10 +117,11 @@ private val PublicPageTexts = WebTexts(
 
 /**
  * What was typed as password or key, kept for the life of the app only: it survives a rotation, and is never written
- * to the saved state of the screen (which may reach the disk) or to a log.
+ * to the saved state of the screen (which may reach the disk) or to a log. Empty again after every login, when a login
+ * is called off, and when the form goes from the screen for another reason than a rotation.
  */
 internal object LoginDraft {
-    @Volatile var secret: String = ""
+    var secret: String by mutableStateOf("")
 }
 
 /**
@@ -160,6 +163,8 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
     // The server ended the login: what was not sent is still here, for the same person.
     val kept = if (account is AccountState.LoggedOut) sync.unsent else 0
+    // Logged out here while the server could not be told.
+    val keyLeft = (account as? AccountState.LoggedOut)?.keyLeft == true
 
     fun entered() {
         LoginDraft.secret = ""
@@ -217,6 +222,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                 verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block),
             ) {
                 if (kept > 0) NoteLine(Message(R.string.nat_kept_note, listOf(kept.toString())))
+                if (keyLeft) NoteLine(Message(R.string.nat_key_left))
                 when (step) {
                     LoginStep.Address -> AddressStep(
                         typed = preview?.address ?: LoginText.host(base),
@@ -260,6 +266,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
             text = LoginText.lose(LoginResult.WouldLose(losing, losingSure)),
             onBack = {
                 losing = 0
+                LoginDraft.secret = ""
                 // The question may be gone from the screen before this is done.
                 scope.launch { withContext(NonCancellable) { repo.loginCancel() } }
             },
@@ -346,7 +353,9 @@ private fun ColumnScope.PasswordStep(
     val focus = LocalFocusManager.current
     val links = LocalUriHandler.current
     var email by rememberSaveable { mutableStateOf(startEmail) }
-    var password by remember { mutableStateOf(LoginDraft.secret) }
+    val password = LoginDraft.secret
+    val activity = LocalActivity.current
+    DisposableEffect(activity) { onDispose { if (activity?.isChangingConfigurations != true) LoginDraft.secret = "" } }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(startError) }
     fun submit() {
@@ -381,10 +390,7 @@ private fun ColumnScope.PasswordStep(
     )
     SecretField(
         value = password,
-        onValueChange = {
-            password = it
-            LoginDraft.secret = it
-        },
+        onValueChange = { LoginDraft.secret = it },
         label = stringResource(R.string.login_password),
         isError = error != null,
         onGo = ::submit,

@@ -106,6 +106,8 @@
     <string name="nat_lose_unknown">This phone still has changes that were not sent yet: %1$s. Tick cannot tell whether they belong to this account. If you go on, they are lost.</string>
     <string name="nat_lose_ok">Go on without them</string>
     <string name="nat_lose_kept">Not connected. Your changes are still on this phone.</string>
+    <string name="nat_leaving">Logging out…</string>
+    <string name="nat_key_left">You are logged out here, but your Tick could not be told. It may still list this phone. You can remove it there: Settings, Devices.</string>
     <!-- {n} -->
     <string name="nat_kept_note">Your Tick ended the login on this phone. Changes that were not sent yet are kept here: %1$s. Log in with the same account and they are sent.</string>
     <string name="set_display">Display</string>
