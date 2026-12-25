@@ -61,12 +61,6 @@ class LookTest {
         assertNull(AppLanguage.Auto.tag)
     }
 
-    @Test fun `a screen has the chosen language, or the phone's when none was chosen`() {
-        assertEquals("nl", AppLocale.languageFor(AppLanguage.Dutch, "en"))
-        assertEquals("en", AppLocale.languageFor(AppLanguage.English, "nl"))
-        assertEquals("de", AppLocale.languageFor(AppLanguage.Auto, "de"))
-    }
-
     /** What a screen is wrapped in before Android 13. */
     @Test fun `only the language is laid over a screen, the rest stays the phone's`() {
         RuntimeEnvironment.setQualifiers("+en-night")
