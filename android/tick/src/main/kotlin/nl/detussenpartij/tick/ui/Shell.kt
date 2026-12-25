@@ -242,13 +242,14 @@ fun Shell(
     var lastList by rememberSaveable { mutableStateOf(TaskView.All.arg) }
     val view = ShellNav.view(shown)
     SideEffect { if (shown.id == Dest.TASKS && view != null && view != TaskView.Done) lastList = view.arg }
-    // A sheet that was closed starts empty the next time; screens keep their state for when you come back.
-    val overlayKey = overlay?.key()
-    var lastOverlay by remember { mutableStateOf(overlayKey) }
+    // A sheet that was closed starts empty the next time; one that lies under another (a task under its subtask) is
+    // still there when you come back. Screens keep their state anyway.
+    val overlays = stack.filter { byId[it.id]?.overlay == true }.map { it.key() }.toSet()
+    val lastOverlays = remember { mutableSetOf<String>() }
     SideEffect {
-        val old = lastOverlay
-        if (old != null && old != overlayKey) holder.removeState(old)
-        lastOverlay = overlayKey
+        (lastOverlays - overlays).forEach(holder::removeState)
+        lastOverlays.clear()
+        lastOverlays += overlays
     }
 
     val hasToday = Dest.TODAY in byId

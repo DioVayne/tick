@@ -333,6 +333,24 @@ class TaskEditTest {
 
     // ---------- from a notification ----------
 
+    @Test fun `a task keeps what was typed in it while a subtask lies over it, and starts anew once it was closed`() {
+        val tick = tick("en")
+        app(tick, "en", stack(Screen.Destination(Dest.TASK, "shopping"))) {
+            val field = s(R.string.detail_add_subtask)
+            type(field, "Chee")
+            click(s(R.string.render_check_named, "Bread"))
+            click("Milk")
+            assertEquals("Milk", text(s(R.string.detail_title)))
+            back()
+            assertEquals("Weekly shopping", text(s(R.string.detail_title)))
+            assertEquals("Chee", text(field))
+            assertTrue("the subtask that was just ticked: ${all()}", has("Bread"))
+            back()
+            click("Weekly shopping")
+            assertEquals("a panel that was closed starts empty", "", text(field))
+        }
+    }
+
     @Test fun `a tap on a notification opens its task, and the button Another time its picker`() {
         val tick = tick("en")
         app(tick, "en") {
