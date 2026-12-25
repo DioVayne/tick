@@ -293,4 +293,115 @@
     <string name="nat_placecheck_status_none">Nog geen proef gedaan.</string>
     <string name="nat_placecheck_status_waiting">Wacht op de proefmelding…</string>
     <string name="nat_placecheck_title">Plekmeldingen controleren</string>
+    <string name="dp_title">Datum kiezen</string>
+    <string name="dp_prev">Vorige maand</string>
+    <string name="dp_next">Volgende maand</string>
+    <string name="dp_time">Tijd</string>
+    <string name="dp_clear">Wissen</string>
+    <string name="dp_done">Klaar</string>
+    <string name="dp_today">Vandaag</string>
+    <string name="dp_tomorrow">Morgen</string>
+    <string name="dp_next_week">Volgende week</string>
+    <string name="dp_change">Wijzigen</string>
+    <string name="dp_quick">Snel:</string>
+    <string name="dp_quick_times">Snelle tijden</string>
+    <string name="dp_back_calendar">Terug naar de kalender</string>
+    <string name="dp_only_this_time">Verzet alleen deze keer. Het ritme voor alle keren pas je aan onder Herhalen.</string>
+    <string name="tp_hour">Uur</string>
+    <string name="tp_minutes">Minuten</string>
+    <!-- {h} -->
+    <string name="tp_hour_aria">%1$s uur</string>
+    <string name="tp_type">Typ de tijd</string>
+    <string name="tp_grid">Kiezen uit het raster</string>
+    <string name="tp_placeholder">uu:mm</string>
+    <string name="tp_invalid">Geen geldige tijd. Typ bijv. 7:15 of 1915.</string>
+    <string name="tp_enter_note">Druk op Enter om deze tijd te gebruiken.</string>
+    <string name="rep_minutely_one">Elke minuut</string>
+    <!-- {n} -->
+    <string name="rep_minutely_many">Elke %1$s minuten</string>
+    <string name="rep_hourly_one">Elk uur</string>
+    <!-- {n} -->
+    <string name="rep_hourly_many">Elke %1$s uur</string>
+    <string name="rep_daily_one">Elke dag</string>
+    <!-- {n} -->
+    <string name="rep_daily_many">Elke %1$s dagen</string>
+    <!-- {days} -->
+    <string name="rep_weekly_one">Elke week op %1$s</string>
+    <!-- {n}, {days} -->
+    <string name="rep_weekly_many">Elke %1$s weken op %2$s</string>
+    <!-- {on} -->
+    <string name="rep_monthly_one">Elke maand op %1$s</string>
+    <!-- {n}, {on} -->
+    <string name="rep_monthly_many">Elke %1$s maanden op %2$s</string>
+    <!-- {date} -->
+    <string name="rep_yearly_one">Elk jaar op %1$s</string>
+    <!-- {n}, {date} -->
+    <string name="rep_yearly_many">Elke %1$s jaar op %2$s</string>
+    <!-- {ord} -->
+    <string name="rep_the_day">de %1$s</string>
+    <!-- {ord}, {wd} -->
+    <string name="rep_the_nth_weekday">de %1$s %2$s</string>
+    <!-- {d}, {month} -->
+    <string name="rep_date">%1$s %2$s</string>
+    <string name="rep_last">laatste</string>
+    <!-- {rule}, {d}, {month}, {y} -->
+    <string name="rep_until">%1$s, t/m %2$s %3$s %4$s</string>
+    <!-- {rule}, {d}, {month}, {y}, {time} -->
+    <string name="rep_until_time">%1$s, t/m %2$s %3$s %4$s %5$s</string>
+    <string name="rep_none">Niet herhalen</string>
+    <string name="rep_custom">Aangepast…</string>
+    <string name="rep_count">Aantal</string>
+    <string name="rep_unit">Eenheid</string>
+    <string name="rep_weekdays">Weekdagen</string>
+    <string name="rep_monthly_on">Maandelijks op</string>
+    <!-- {ord} -->
+    <string name="rep_opt_day">op de %1$s</string>
+    <!-- {ord}, {wd} -->
+    <string name="rep_opt_nth">op de %1$s %2$s</string>
+    <string name="rep_every">Elke</string>
+    <string name="rep_done">Klaar</string>
+    <string name="rep_repeat">Herhalen</string>
+    <string name="rep_ends">Tot en met</string>
+    <string name="rep_ends_time">Tot en met tijd</string>
+    <string name="rep_ends_hint">Leeg: blijft herhalen</string>
+    <string name="rep_unit_minuut_one">minuut</string>
+    <string name="rep_unit_minuut_many">minuten</string>
+    <string name="rep_unit_uur_one">uur</string>
+    <string name="rep_unit_uur_many">uur</string>
+    <string name="rep_unit_dag_one">dag</string>
+    <string name="rep_unit_dag_many">dagen</string>
+    <string name="rep_unit_week_one">week</string>
+    <string name="rep_unit_week_many">weken</string>
+    <string name="rep_unit_maand_one">maand</string>
+    <string name="rep_unit_maand_many">maanden</string>
+    <string name="rep_unit_jaar_one">jaar</string>
+    <string name="rep_unit_jaar_many">jaren</string>
+    <string name="wd_short_0">ma</string>
+    <string name="wd_short_1">di</string>
+    <string name="wd_short_2">wo</string>
+    <string name="wd_short_3">do</string>
+    <string name="wd_short_4">vr</string>
+    <string name="wd_short_5">za</string>
+    <string name="wd_short_6">zo</string>
+    <string name="wd_long_0">maandag</string>
+    <string name="wd_long_1">dinsdag</string>
+    <string name="wd_long_2">woensdag</string>
+    <string name="wd_long_3">donderdag</string>
+    <string name="wd_long_4">vrijdag</string>
+    <string name="wd_long_5">zaterdag</string>
+    <string name="wd_long_6">zondag</string>
+    <string name="month_short_0">jan</string>
+    <string name="month_short_1">feb</string>
+    <string name="month_short_2">mrt</string>
+    <string name="month_short_3">apr</string>
+    <string name="month_short_4">mei</string>
+    <string name="month_short_5">jun</string>
+    <string name="month_short_6">jul</string>
+    <string name="month_short_7">aug</string>
+    <string name="month_short_8">sep</string>
+    <string name="month_short_9">okt</string>
+    <string name="month_short_10">nov</string>
+    <string name="month_short_11">dec</string>
+    <string name="detail_description">Omschrijving</string>
+    <string name="detail_add_description">Omschrijving toevoegen…</string>
 </resources>

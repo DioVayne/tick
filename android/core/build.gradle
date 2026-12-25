@@ -65,6 +65,8 @@ dependencies {
     api libs.compose.ui
     api libs.compose.foundation
     api libs.compose.material3
+    // BackHandler, for the pickers (core/pickers) and the notes editor (core/tasknotes): back closes them. Already in the app (:tick).
+    implementation libs.activity.compose
 
     api libs.room.runtime
     ksp libs.room.compiler

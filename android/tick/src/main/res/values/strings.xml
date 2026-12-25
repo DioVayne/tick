@@ -293,4 +293,115 @@
     <string name="nat_placecheck_status_none">No test yet.</string>
     <string name="nat_placecheck_status_waiting">Waiting for the test notification…</string>
     <string name="nat_placecheck_title">Check place notifications</string>
+    <string name="dp_title">Pick a date</string>
+    <string name="dp_prev">Previous month</string>
+    <string name="dp_next">Next month</string>
+    <string name="dp_time">Time</string>
+    <string name="dp_clear">Clear</string>
+    <string name="dp_done">Done</string>
+    <string name="dp_today">Today</string>
+    <string name="dp_tomorrow">Tomorrow</string>
+    <string name="dp_next_week">Next week</string>
+    <string name="dp_change">Change</string>
+    <string name="dp_quick">Quick:</string>
+    <string name="dp_quick_times">Quick times</string>
+    <string name="dp_back_calendar">Back to the calendar</string>
+    <string name="dp_only_this_time">Only moves this time. Change the rhythm for all times under Repeat.</string>
+    <string name="tp_hour">Hour</string>
+    <string name="tp_minutes">Minutes</string>
+    <!-- {h} -->
+    <string name="tp_hour_aria">%1$s o’clock</string>
+    <string name="tp_type">Type the time</string>
+    <string name="tp_grid">Pick from the grid</string>
+    <string name="tp_placeholder">hh:mm</string>
+    <string name="tp_invalid">Not a valid time. Try 7:15 or 1915.</string>
+    <string name="tp_enter_note">Press Enter to use this time.</string>
+    <string name="rep_minutely_one">Every minute</string>
+    <!-- {n} -->
+    <string name="rep_minutely_many">Every %1$s minutes</string>
+    <string name="rep_hourly_one">Every hour</string>
+    <!-- {n} -->
+    <string name="rep_hourly_many">Every %1$s hours</string>
+    <string name="rep_daily_one">Every day</string>
+    <!-- {n} -->
+    <string name="rep_daily_many">Every %1$s days</string>
+    <!-- {days} -->
+    <string name="rep_weekly_one">Every week on %1$s</string>
+    <!-- {n}, {days} -->
+    <string name="rep_weekly_many">Every %1$s weeks on %2$s</string>
+    <!-- {on} -->
+    <string name="rep_monthly_one">Every month on %1$s</string>
+    <!-- {n}, {on} -->
+    <string name="rep_monthly_many">Every %1$s months on %2$s</string>
+    <!-- {date} -->
+    <string name="rep_yearly_one">Every year on %1$s</string>
+    <!-- {n}, {date} -->
+    <string name="rep_yearly_many">Every %1$s years on %2$s</string>
+    <!-- {ord} -->
+    <string name="rep_the_day">the %1$s</string>
+    <!-- {ord}, {wd} -->
+    <string name="rep_the_nth_weekday">the %1$s %2$s</string>
+    <!-- {d}, {month} -->
+    <string name="rep_date">%1$s %2$s</string>
+    <string name="rep_last">last</string>
+    <!-- {rule}, {d}, {month}, {y} -->
+    <string name="rep_until">%1$s, until %2$s %3$s %4$s</string>
+    <!-- {rule}, {d}, {month}, {y}, {time} -->
+    <string name="rep_until_time">%1$s, until %2$s %3$s %4$s %5$s</string>
+    <string name="rep_none">Does not repeat</string>
+    <string name="rep_custom">Custom…</string>
+    <string name="rep_count">Number</string>
+    <string name="rep_unit">Unit</string>
+    <string name="rep_weekdays">Weekdays</string>
+    <string name="rep_monthly_on">Monthly on</string>
+    <!-- {ord} -->
+    <string name="rep_opt_day">on the %1$s</string>
+    <!-- {ord}, {wd} -->
+    <string name="rep_opt_nth">on the %1$s %2$s</string>
+    <string name="rep_every">Every</string>
+    <string name="rep_done">Done</string>
+    <string name="rep_repeat">Repeat</string>
+    <string name="rep_ends">Until</string>
+    <string name="rep_ends_time">Until time</string>
+    <string name="rep_ends_hint">Empty: keeps repeating</string>
+    <string name="rep_unit_minuut_one">minute</string>
+    <string name="rep_unit_minuut_many">minutes</string>
+    <string name="rep_unit_uur_one">hour</string>
+    <string name="rep_unit_uur_many">hours</string>
+    <string name="rep_unit_dag_one">day</string>
+    <string name="rep_unit_dag_many">days</string>
+    <string name="rep_unit_week_one">week</string>
+    <string name="rep_unit_week_many">weeks</string>
+    <string name="rep_unit_maand_one">month</string>
+    <string name="rep_unit_maand_many">months</string>
+    <string name="rep_unit_jaar_one">year</string>
+    <string name="rep_unit_jaar_many">years</string>
+    <string name="wd_short_0">Mon</string>
+    <string name="wd_short_1">Tue</string>
+    <string name="wd_short_2">Wed</string>
+    <string name="wd_short_3">Thu</string>
+    <string name="wd_short_4">Fri</string>
+    <string name="wd_short_5">Sat</string>
+    <string name="wd_short_6">Sun</string>
+    <string name="wd_long_0">Monday</string>
+    <string name="wd_long_1">Tuesday</string>
+    <string name="wd_long_2">Wednesday</string>
+    <string name="wd_long_3">Thursday</string>
+    <string name="wd_long_4">Friday</string>
+    <string name="wd_long_5">Saturday</string>
+    <string name="wd_long_6">Sunday</string>
+    <string name="month_short_0">Jan</string>
+    <string name="month_short_1">Feb</string>
+    <string name="month_short_2">Mar</string>
+    <string name="month_short_3">Apr</string>
+    <string name="month_short_4">May</string>
+    <string name="month_short_5">Jun</string>
+    <string name="month_short_6">Jul</string>
+    <string name="month_short_7">Aug</string>
+    <string name="month_short_8">Sep</string>
+    <string name="month_short_9">Oct</string>
+    <string name="month_short_10">Nov</string>
+    <string name="month_short_11">Dec</string>
+    <string name="detail_description">Description</string>
+    <string name="detail_add_description">Add description…</string>
 </resources>

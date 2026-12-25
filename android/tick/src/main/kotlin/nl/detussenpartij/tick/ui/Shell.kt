@@ -84,6 +84,8 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
+import nl.detussenpartij.tick.core.pickers.LocalRepeatTexts
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.Counts
 import nl.detussenpartij.tick.core.tasklist.ListColors
@@ -92,6 +94,7 @@ import nl.detussenpartij.tick.core.tasklist.LocalTaskTexts
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
+import nl.detussenpartij.tick.core.tasknotes.LocalNotesTexts
 import nl.detussenpartij.tick.logic.Slot
 
 /**
@@ -126,6 +129,9 @@ fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskAct
         LocalFeatures provides features,
         LocalLookStore provides look,
         LocalTaskTexts provides AppTexts.task,
+        LocalPickerTexts provides EditTexts.pickers,
+        LocalRepeatTexts provides EditTexts.repeat,
+        LocalNotesTexts provides EditTexts.notes,
         content = content,
     )
 }
