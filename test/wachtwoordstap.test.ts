@@ -70,8 +70,15 @@ describe('websessie van de native app: alleen met het wachtwoord', () => {
       const all = await untilRateLimited(() => send(app.cookie, s.method, s.path, { ...s.body(), password: 'fout-wachtwoord' }, ip));
       expect(await json(all.at(-1)!)).toMatchObject({ key: 'err.too_many_attempts' });
       for (const r of all.slice(0, -1)) expect(r.status).toBe(403);
-      // Dezelfde emmer als het wachtwoord wijzigen: verspreiden over de routes geeft geen extra pogingen.
-      expect((await send(app.cookie, 'POST', '/api/account/password', { current: 'x', next: 'nieuw-wachtwoord' }, ip)).status).toBe(429);
+      // Dezelfde emmer als het wachtwoord wijzigen, dus verspreiden over de routes geeft geen extra pogingen; en is hij
+      // vol, dan helpt het goede wachtwoord niet. Met een nagebootste rem: de echte begint elke minuut opnieuw.
+      const asked: string[] = [];
+      const full = { ...(env as unknown as Env), LOGIN_LIMITER: { limit: async ({ key }: { key: string }) => { asked.push(key); return { success: false }; } } } as Env;
+      const before = await s.made(u.id);
+      await refused(await callWith(full, s.path, { method: s.method, cookie: app.cookie, ip, json: { ...s.body(), password: u.password } }), 'err.too_many_attempts', 429);
+      await refused(await callWith(full, '/api/account/password', { method: 'POST', cookie: app.cookie, ip, json: { current: u.password, next: 'nieuw-wachtwoord' } }), 'err.too_many_attempts', 429);
+      expect(asked).toEqual([ip, ip]);
+      expect(await s.made(u.id)).toBe(before);
     });
   }
 
