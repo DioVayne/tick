@@ -75,18 +75,25 @@ class TickSpacing(density: RowDensity = RowDensity.Normal) {
     val touch: Dp = 44.dp
 }
 
-/** Corner shapes (the border-radius values of style.css). */
+/**
+ * Corner shapes (the border-radius values of style.css). A colour theme can have its own ([TickPalette.shapes]): Retro
+ * is rounder.
+ *
+ * @property check the tick box.
+ * @property control buttons and inputs.
+ * @property card cards, the composer.
+ * @property checkBorder how thick the line of an empty tick box is.
+ * @property checkLarge the larger tick box of an open task.
+ */
 @Immutable
-class TickShapes {
-    /** The tick box. */
-    val check: CornerBasedShape = RoundedCornerShape(4.dp)
+class TickShapes(
+    val check: CornerBasedShape = RoundedCornerShape(4.dp),
+    val control: CornerBasedShape = RoundedCornerShape(8.dp),
+    val card: CornerBasedShape = RoundedCornerShape(10.dp),
+    val checkBorder: Dp = 1.5.dp,
+    val checkLarge: CornerBasedShape = RoundedCornerShape(6.dp),
+) {
     val small: CornerBasedShape = RoundedCornerShape(6.dp)
-
-    /** Buttons and inputs. */
-    val control: CornerBasedShape = RoundedCornerShape(8.dp)
-
-    /** Cards, the composer. */
-    val card: CornerBasedShape = RoundedCornerShape(10.dp)
 
     /** Sheets, dialogs and large panels. */
     val sheet: CornerBasedShape = RoundedCornerShape(14.dp)

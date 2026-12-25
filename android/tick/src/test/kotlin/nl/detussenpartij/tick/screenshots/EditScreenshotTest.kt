@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
@@ -248,10 +250,10 @@ class EditScreenshotTest {
         }
     }
 
-    /** The notes on the card they will stand on in the detail panel. */
+    /** The notes on the card they will stand on in the detail panel, which scrolls: notes longer than the window are not squeezed. */
     @Composable
     private fun Page(content: @Composable () -> Unit) {
-        Column(Modifier.fillMaxSize().background(TickTheme.colors.bg).safeDrawingPadding().padding(TickTheme.spacing.page)) {
+        Column(Modifier.fillMaxSize().background(TickTheme.colors.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(TickTheme.spacing.page)) {
             Text(stringResource(R.string.detail_description), style = TickTheme.type.heading, color = TickTheme.colors.text, modifier = Modifier.padding(bottom = TickTheme.spacing.pad))
             Column(Modifier.fillMaxWidth().clip(TickTheme.shapes.card).background(TickTheme.colors.card).padding(horizontal = 12.dp, vertical = 4.dp)) { content() }
         }
@@ -270,7 +272,8 @@ class EditScreenshotTest {
     private fun shot(name: String, lang: String, night: Boolean, fontScale: Float = 1f, size: String = "w411dp-h891dp", content: @Composable () -> Unit) {
         dir.mkdirs()
         RuntimeEnvironment.setQualifiers("+$lang-$size-${if (night) "night" else "notnight"}-420dpi")
-        RuntimeEnvironment.setFontScale(fontScale)
+        // With -PlargeText: the largest text, into its own folder, with a list of what does not fit (LargeText).
+        RuntimeEnvironment.setFontScale(LargeText.fontScale(fontScale))
         val frames = BroadcastFrameClock()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
         val recomposer = Recomposer(scope.coroutineContext)
@@ -287,7 +290,7 @@ class EditScreenshotTest {
         try {
             val activity = controller.get()
             activity.setContent(recomposer) {
-                TickTheme {
+                TickTheme(textSize = LargeText.size) {
                     CompositionLocalProvider(
                         LocalMotion provides false,
                         LocalPickerTexts provides EditTexts.pickers,
@@ -299,7 +302,9 @@ class EditScreenshotTest {
             }
             settle()
             val font = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
-            activity.window.decorView.captureRoboImage(File(dir, "$name-$lang-${if (night) "dark" else "light"}$font.png"))
+            val file = "$name-$lang-${if (night) "dark" else "light"}$font.png"
+            activity.window.decorView.captureRoboImage(File(LargeText.dir(dir), file))
+            if (LargeText.on) LargeText.report(File(LargeText.dir(dir), LargeText.REPORT), file, activity.window.decorView)
         } finally {
             controller.pause().stop().destroy()
             recomposer.cancel()

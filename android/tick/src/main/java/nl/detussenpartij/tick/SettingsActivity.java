@@ -58,6 +58,12 @@ public class SettingsActivity extends Activity {
     private TextView previewTitle;
     private LinearLayout previewRows;
 
+    /** The language chosen in the app (Settings, Display); before Android 13 the app sets it itself. */
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(nl.detussenpartij.tick.core.design.AppLocale.INSTANCE.wrapWaiting(base));
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);

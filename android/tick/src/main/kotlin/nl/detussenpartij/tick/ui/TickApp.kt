@@ -1,11 +1,18 @@
 package nl.detussenpartij.tick.ui
 
 import android.app.Application
+import android.content.res.Configuration
 import android.os.Process
 import android.os.StrictMode
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.design.AndroidLookHost
+import nl.detussenpartij.tick.core.design.AppLocale
 import nl.detussenpartij.tick.core.design.LookStore
 import nl.detussenpartij.tick.core.design.PrefsLookStore
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
@@ -25,7 +32,7 @@ class TickApp : Application() {
     lateinit var features: FeatureRegistry
         private set
 
-    /** The look the user chose on this phone (the theme). */
+    /** The look the user chose on this phone: the theme, the colours, the text size, the spacing and the language. */
     lateinit var look: LookStore
         private set
 
@@ -45,18 +52,34 @@ class TickApp : Application() {
             // Debug builds say so in the log when something reads the disk or the network on the main thread.
             StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build())
         }
-        features = FeatureRegistry(
-            features = FeatureList.all,
-            build = FeatureList.buildFlags(playStore = BuildConfig.PLAY_STORE),
-            user = PrefsUserSwitches(this),
-        )
         // The data layer: making it reads nothing; it reads the login and syncs on its own background thread, and
         // from there tells the registry what the server allows (layer 2 of the feature switches). A ticked repeating
         // task moves on at once: TickCore's default is the repeat rules of :logic.
         TickCore.setup = TickCore.Setup(defaultBase = BuildConfig.TICK_BASE)
         val core = TickCore.get(this)
-        look = PrefsLookStore(this, core.scope)
+        // First of all the look, so it is read (on a background thread) while the rest of the app is made: the first
+        // screen then has the colours, the text size and the language the user chose in its very first frame.
+        look = PrefsLookStore(this, core.scope, AndroidLookHost(this))
+        features = FeatureRegistry(
+            features = FeatureList.all,
+            build = FeatureList.buildFlags(playStore = BuildConfig.PLAY_STORE),
+            user = PrefsUserSwitches(this),
+        )
         core.start()
         core.scope.launch { core.repository.serverConfig.collect(features::setServerConfig) }
+        // Before Android 13 the app changes its language itself: what shows texts outside a screen (the names of
+        // the notification channels, the widget) hears it here. From 13 on the phone says so (LocaleChangedReceiver).
+        if (!AppLocale.byPhone) {
+            core.scope.launch {
+                look.loaded.first { it }
+                look.look.map { it.language }.distinctUntilChanged().drop(1).collect { features.languageChanged() }
+            }
+        }
+    }
+
+    /** The phone's settings changed (its language, among others): before Android 13 the app's own language is set again. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLocale.applyToApp(this)
     }
 }

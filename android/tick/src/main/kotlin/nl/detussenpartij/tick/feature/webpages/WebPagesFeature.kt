@@ -1,11 +1,14 @@
 package nl.detussenpartij.tick.feature.webpages
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -29,6 +32,8 @@ internal class WebPageEntry(val id: String, val path: String, @param:StringRes v
  */
 object WebPagesFeature : Feature {
     override val id = "webpages"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_web_section) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_webpages) }
     override val userSwitchable = false
 
     /** The destination; the argument is a [WebPageEntry.id]. */
@@ -60,8 +65,11 @@ object WebPagesFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "webpages",
         title = { stringResource(R.string.nat_web_section) },
-        // After the blocks of the features, just above "About".
-        order = 900,
+        order = 20,
+        group = SettingsGroup.Admin,
+        icon = TickIcons.Data,
+        // The names of the pages: "Account and security, Import and backup".
+        subtitle = { PAGES.map { stringResource(it.title) }.joinToString(", ") },
         content = { WebPagesSettings() },
     )
 }

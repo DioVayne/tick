@@ -1,8 +1,11 @@
 package nl.detussenpartij.tick.feature.battery
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -18,13 +21,18 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
  */
 object BatteryFeature : Feature {
     override val id = "battery"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_battery_dialog_title) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_battery) }
 
     override val userSwitchable: Boolean get() = false
 
     override val settingsSection = SettingsSection(
         id = "battery",
         title = { stringResource(R.string.nat_battery_dialog_title) },
-        order = 44,
+        order = 24,
+        group = SettingsGroup.Use,
+        icon = TickIcons.Battery,
+        subtitle = { stringResource(R.string.nat_line_battery) },
         content = { BatterySettings() },
     )
 }

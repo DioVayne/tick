@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -91,7 +93,9 @@ import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.LookStore
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.WatchesShell
@@ -125,8 +129,8 @@ import nl.detussenpartij.tick.logic.Slot
  */
 @Composable
 fun AppRoot(features: FeatureRegistry, repo: TickRepository, actions: TaskActions, look: LookStore, fixedBase: String = "", lists: ListActions? = null) {
-    val mode by look.mode.collectAsState()
-    TickTheme(mode = mode) {
+    val chosen by look.look.collectAsState()
+    TickTheme(mode = chosen.mode, palette = TickPalettes.byId(chosen.palette), textSize = chosen.textSize, density = chosen.density) {
         TickLocals(features, repo, actions, look, lists) {
             val account by repo.account.collectAsStateWithLifecycle()
             Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
@@ -228,6 +232,10 @@ fun Shell(
     // An entry its feature does not offer right now is left out (Destination.offered: Tidy up, switched off for the account).
     val pages = remember(byId) { byId.values.filter { it.place == NavPlace.BottomBar && it.id != Dest.TODAY && it.id != Dest.TASKS }.sortedBy { it.order } }
         .filter { it.offered?.invoke() ?: true }
+    // The other screens features put in the menu (Help), under Settings.
+    val sidebar = remember(byId) { byId.values.filter { it.place == NavPlace.Sidebar && it.id != Dest.SETTINGS && it.id != Dest.TRASH }.sortedBy { it.order } }
+    // Something new waits in the menu (the dot of "What's new" at Settings): "More" shows it too.
+    val menuMark = (listOfNotNull(byId[Dest.SETTINGS]) + sidebar).firstNotNullOfOrNull { entry -> entry.mark?.invoke()?.takeIf { it.dot } }
     fun page(id: String) {
         val under = below.lastOrNull(ShellNav::isTaskScreen)
         if (under != null) {
@@ -261,6 +269,7 @@ fun Shell(
                     hasTasks = hasTasks,
                     settings = byId[Dest.SETTINGS],
                     trash = byId[Dest.TRASH],
+                    more = sidebar,
                     open = shown.id.takeIf { overlay == null },
                     onView = { go(ShellNav.screen(it)) },
                     onOpen = { over(it.id) },
@@ -308,6 +317,7 @@ fun Shell(
                         entries = pages,
                         current = shown.id,
                         moreSelected = ShellNav.moreSelected(shown, pages.map { it.id }),
+                        moreMark = menuMark,
                         onSlot = {
                             val back = slot.back
                             when {
@@ -473,6 +483,7 @@ private fun BottomBar(
     entries: List<Destination>,
     current: String,
     moreSelected: Boolean,
+    moreMark: BarMark?,
     onSlot: () -> Unit,
     onOpen: (Destination) -> Unit,
     onAdd: (() -> Unit)?,
@@ -530,7 +541,11 @@ private fun BottomBar(
                 }
             }
             for (entry in entries) if (entry.order >= 50) EntryItem(entry, current, surface, onOpen)
-            BarItem(stringResource(R.string.bb_more), TickIcons.Menu, selected = moreSelected, onClick = onMore, modifier = Modifier.weight(1f))
+            val more = stringResource(R.string.bb_more)
+            BarItem(
+                more, TickIcons.Menu, selected = moreSelected, onClick = onMore, modifier = Modifier.weight(1f),
+                dot = moreMark != null, description = moreMark?.description?.let { "$more: $it" },
+            )
         }
     }
 }
@@ -563,6 +578,7 @@ private fun BarItem(
     description: String? = null,
     badgeInk: Color = Color.Unspecified,
     iconTint: Color? = null,
+    dot: Boolean = false,
 ) {
     val colors = TickTheme.colors
     val tint = if (selected) colors.link else colors.muted
@@ -598,15 +614,22 @@ private fun BarItem(
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                     textAlign = TextAlign.Center,
                 )
+            } else if (dot) {
+                Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(8.dp).clip(CircleShape).background(colors.accent))
             }
         }
+        // One line, never cut off: with large text a long word ("Opruimen") is drawn a little smaller until it fits.
+        val style = TickTheme.type.small
         Text(
             text = label,
-            style = TickTheme.type.small,
+            style = style,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = tint,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.5f, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+            // Room next to it: two long labels side by side ("Vandaag", "Agenda") must not read as one.
+            modifier = Modifier.padding(horizontal = TickTheme.spacing.hair),
         )
     }
 }
@@ -619,6 +642,7 @@ private fun BarItem(
  * @param current the view on the screen, to mark its row; null when another screen (or a sheet) is in front.
  * @param open the id of the screen that is drawn, to mark the row of a page (Settings, the trash).
  * @param pages the screens features put in the bottom bar, which the drawer offers too.
+ * @param more the other screens features put in the menu (Help), under Settings.
  */
 @Composable
 private fun Drawer(
@@ -630,6 +654,7 @@ private fun Drawer(
     hasTasks: Boolean,
     settings: Destination?,
     trash: Destination?,
+    more: List<Destination>,
     open: String?,
     onView: (TaskView) -> Unit,
     onOpen: (Destination) -> Unit,
@@ -698,7 +723,11 @@ private fun Drawer(
                 DrawerRow(trash.label(), open == trash.id, { onOpen(trash) }, icon = trash.icon ?: TickIcons.Trash)
             }
             if (settings != null) item(key = "settings") {
-                DrawerRow(settings.label(), open == settings.id, { onOpen(settings) }, icon = settings.icon ?: TickIcons.Settings)
+                val mark = settings.mark?.invoke()
+                DrawerRow(settings.label(), open == settings.id, { onOpen(settings) }, icon = settings.icon ?: TickIcons.Settings, news = mark?.takeIf { it.dot }?.description)
+            }
+            items(more, key = { "more:" + it.id }) { entry ->
+                DrawerRow(entry.label(), open == entry.id, { onOpen(entry) }, icon = entry.icon ?: TickIcons.Info)
             }
         }
         HorizontalDivider(thickness = 1.dp, color = colors.line)
@@ -720,7 +749,8 @@ private fun Drawer(
 
 /**
  * A row of the drawer: an icon or the colour dot of a list, the name, and a number when there is something to count.
- * With [onHold] holding the row does that too ([holdLabel] says what, for a screen reader).
+ * With [onHold] holding the row does that too ([holdLabel] says what, for a screen reader). With [news] a dot at the
+ * end says something new waits there; [news] is what a screen reader says for the row then.
  */
 @Composable
 private fun DrawerRow(
@@ -734,6 +764,7 @@ private fun DrawerRow(
     onHold: (() -> Unit)? = null,
     holdLabel: String? = null,
     shared: String? = null,
+    news: String? = null,
 ) {
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
@@ -743,7 +774,11 @@ private fun DrawerRow(
             .clip(TickTheme.shapes.control)
             .background(if (selected) colors.sel else Color.Transparent)
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onHold, onLongClickLabel = holdLabel.takeIf { onHold != null })
-            .semantics { this.selected = selected }
+            .semantics {
+                this.selected = selected
+                // "Settings, New": the dot, said in words.
+                if (news != null) contentDescription = news
+            }
             .heightIn(min = 48.dp)
             .padding(horizontal = sp.block),
         verticalAlignment = Alignment.CenterVertically,
@@ -765,5 +800,7 @@ private fun DrawerRow(
         // A list that is shared with others: the two people of the web app's sidebar.
         if (shared != null) Icon(ShareIcons.Users, contentDescription = shared, tint = colors.muted, modifier = Modifier.size(16.dp))
         if (count > 0) Text(count.toString(), style = TickTheme.type.small, color = if (danger) colors.danger else colors.muted)
+        // Something new waits behind this row.
+        if (news != null) Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent))
     }
 }

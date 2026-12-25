@@ -53,6 +53,7 @@ object ShareFeature : Feature, AfterCreate {
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(Sharing.FLAG)
 
     override val name: (@Composable () -> String) = { stringResource(R.string.nat_share_switch) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_share) }
 
     override fun destinations() = listOf(
         // Where a tap on "Alex shares … with you" lands: the invitations, fetched again.

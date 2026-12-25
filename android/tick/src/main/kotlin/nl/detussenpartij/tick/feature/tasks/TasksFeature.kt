@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.tasks
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -16,6 +17,8 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
  */
 object TasksFeature : Feature {
     override val id = "tasks"
+    override val name: (@Composable () -> String) = { stringResource(R.string.bb_tasks) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_tasks) }
     override val userSwitchable = false
 
     override fun destinations() = listOf(

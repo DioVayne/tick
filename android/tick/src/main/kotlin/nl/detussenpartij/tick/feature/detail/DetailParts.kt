@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -168,7 +167,8 @@ internal fun DetailHead(
                     .semantics { contentDescription = fieldName },
                 textStyle = type.heading.copy(
                     color = if (checked) colors.muted else colors.text,
-                    fontSize = 19.sp,
+                    // A little larger than a heading (1.1875rem), and with the text size setting like every text.
+                    fontSize = type.heading.fontSize * (19f / 18f),
                     textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None,
                 ),
                 cursorBrush = SolidColor(colors.accent),
@@ -198,10 +198,12 @@ internal fun DetailCheck(checked: Boolean, label: String, onClick: () -> Unit, b
         Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        val shape = RoundedCornerShape(6.dp)
+        // The shape of the colour theme: round in Retro.
+        val shape = TickTheme.shapes.checkLarge
+        val line = maxOf(1.8.dp, TickTheme.shapes.checkBorder)
         val edge = if (enabled) colors.muted else colors.muted.copy(alpha = 0.4f)
         Box(
-            Modifier.size(box).clip(shape).background(if (checked) colors.accent else Color.Transparent).border(1.8.dp, if (checked) colors.accent else edge, shape),
+            Modifier.size(box).clip(shape).background(if (checked) colors.accent else Color.Transparent).border(line, if (checked) colors.accent else edge, shape),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) Icon(TickIcons.Check, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(box - 7.dp))

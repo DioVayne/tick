@@ -31,6 +31,8 @@ import nl.detussenpartij.tick.core.feature.NavPlace
  */
 object ManagerFeature : Feature {
     override val id = "manager"
+    override val name: (@Composable () -> String) = { stringResource(R.string.bb_manager) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_manager) }
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flags["tickmanager"] != false
 

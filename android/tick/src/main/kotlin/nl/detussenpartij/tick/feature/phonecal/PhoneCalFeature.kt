@@ -1,11 +1,16 @@
 package nl.detussenpartij.tick.feature.phonecal
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyPhone
+import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.phoneNeeds
 
 /**
  * "Calendars on this phone": Tick uses the calendars that are already on the phone (Google, Samsung, the Outlook
@@ -22,6 +27,9 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
  */
 object PhoneCalFeature : Feature {
     override val id = "phonecal"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_phonecal_title) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_phonecal) }
+    override val needsLine: (@Composable () -> String?) = { phoneNeeds(PhoneCheck.CALENDAR) }
 
     /** The server's setting that says calendars can be linked on this Tick. */
     const val SERVER_FLAG = LegacyPhone.CALENDARS_FLAG
@@ -35,7 +43,10 @@ object PhoneCalFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "phonecal",
         title = { stringResource(R.string.nat_phonecal_title) },
-        order = 54,
+        order = 30,
+        group = SettingsGroup.Use,
+        icon = TickIcons.Calendar,
+        subtitle = { stringResource(R.string.nat_line_phonecal) },
         content = { PhoneCalSettings() },
     )
 

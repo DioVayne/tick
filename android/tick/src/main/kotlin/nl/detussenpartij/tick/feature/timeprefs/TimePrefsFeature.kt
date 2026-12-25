@@ -1,9 +1,12 @@
 package nl.detussenpartij.tick.feature.timeprefs
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.settings.AccountSettings
 
@@ -21,6 +24,8 @@ import nl.detussenpartij.tick.core.settings.AccountSettings
  */
 object TimePrefsFeature : Feature {
     override val id = "timeprefs"
+    override val name: (@Composable () -> String) = { stringResource(R.string.set_time_block) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_timeprefs) }
     override val userSwitchable = false
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(AccountSettings.SERVER_FLAG)
@@ -28,8 +33,11 @@ object TimePrefsFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "timeprefs",
         title = { stringResource(R.string.set_time_block) },
-        // After "Tick on this phone", before the notifications.
+        // As in the web app: under "For you", after the notifications and before the account.
         order = 20,
+        group = SettingsGroup.You,
+        icon = TickIcons.Globe,
+        subtitle = { stringResource(R.string.nat_line_timeprefs) },
         content = { TimePrefsSettings() },
     )
 }
