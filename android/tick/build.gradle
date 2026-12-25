@@ -24,6 +24,12 @@ def tickSetting = { String key -> preset[key] ?: project.findProperty(key) ?: ti
 def tickBase = (tickSetting('tickBase') ?: '').trim().replaceAll('/+$', '')
 if (tickBase && !(tickBase ==~ /^https?:\/\/[^\/?#]+$/)) throw new GradleException('tickBase must look like https://your-tick.example (no path)')
 
+// The id of the app, and the scheme of the links of the web app it answers (ui/LinkActivity). `tick://` belongs to
+// the current app for as long as both can be installed: this app answers `tick-next://` until its id is the current
+// app's (the switch-over takes `.next` off), so the two never both answer one link.
+def tickAppId = "${tickSetting('tickPackage') ?: 'com.example.tick'}.next"
+def tickLinkScheme = tickAppId.endsWith('.next') ? 'tick-next' : 'tick'
+
 // Release signing, also from tick.properties (the keystore itself is not in git). Without these four assembleDebug and
 // assemblePreview work and assembleRelease refuses with the message below.
 def signingKeys = ['tickKeystore', 'tickKeystorePassword', 'tickKeyAlias', 'tickKeyPassword']
@@ -35,7 +41,7 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId "${tickSetting('tickPackage') ?: 'com.example.tick'}.next"
+        applicationId tickAppId
         minSdk 31
         targetSdk 36
         versionCode 1004
@@ -45,6 +51,8 @@ android {
         // The Play build leaves out what Google Play does not allow or what would need a new Data safety form (voice,
         // driving detection, the direct battery question); see FeatureList.
         buildConfigField 'boolean', 'PLAY_STORE', tickPreset == 'play' ? 'true' : 'false'
+        buildConfigField 'String', 'LINK_SCHEME', "\"${tickLinkScheme}\""
+        manifestPlaceholders.tickLinkScheme = tickLinkScheme
     }
 
     signingConfigs {

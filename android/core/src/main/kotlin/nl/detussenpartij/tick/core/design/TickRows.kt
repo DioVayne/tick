@@ -113,14 +113,22 @@ fun CardRow(
 
 /**
  * A choice between a few words: next to each other, the chosen one filled, as `.set-seg` of the web app. When the
- * words do not fit next to each other (large text, a narrow window, long words) they stand under each other, so no
- * word is ever cut off. Every word is 48 dp high to touch.
+ * words do not fit next to each other (large text, a narrow window, long words) they stand under each other (four
+ * words first two by two), so no word is ever cut off. Every word is 48 dp high to touch.
  *
  * @param options the values with their words.
  * @param describe what a screen reader says for a word: the setting with the choice ("Text size: Large").
+ * @param enabled false: the choice is shown and cannot be changed now (a setting of the account without a connection).
  */
 @Composable
-fun <T> Segments(options: List<Pair<T, String>>, selected: T, describe: (String) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+fun <T> Segments(
+    options: List<Pair<T, String>>,
+    selected: T,
+    describe: (String) -> String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onSelect: (T) -> Unit,
+) {
     val colors = TickTheme.colors
     val shape = TickTheme.shapes.control
     Layout(
@@ -132,8 +140,8 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, describe: (String)
                 Box(
                     modifier = Modifier
                         .clip(shape)
-                        .background(if (on) colors.accent else Color.Transparent)
-                        .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(value) })
+                        .background(if (on) colors.accent.copy(alpha = if (enabled) 1f else 0.5f) else Color.Transparent)
+                        .selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(value) })
                         .semantics { contentDescription = says }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
@@ -142,7 +150,7 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, describe: (String)
                         text = name,
                         style = TickTheme.type.label,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (on) colors.accentText else colors.text,
+                        color = if (on) colors.accentText else if (enabled) colors.text else colors.muted,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -164,6 +172,14 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, describe: (String)
                     cell.placeRelative(x, 0)
                     x += each + gap
                 }
+            }
+        } else if (count == 4 && widest * 2 + gap <= width) {
+            // Four words that do not fit on one line: two by two, before they go under each other.
+            val each = (width - gap) / 2
+            val height = maxOf(touch, cells.maxOf { it.minIntrinsicHeight(each) })
+            val placed = cells.map { it.measure(Constraints.fixed(each, height)) }
+            layout(width, height * 2 + gap) {
+                placed.forEachIndexed { i, cell -> cell.placeRelative((i % 2) * (each + gap), (i / 2) * (height + gap)) }
             }
         } else {
             val placed = cells.map { it.measure(Constraints(minWidth = width, maxWidth = width, minHeight = touch)) }

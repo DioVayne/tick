@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.ui
 
+import android.graphics.BitmapFactory
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -49,6 +51,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.time.Duration
+import kotlin.math.roundToInt
 
 /**
  * The app on a screen of a test: the made-up Tick of [SampleTick] with the app's own locals around [content], a clock
@@ -192,6 +195,40 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
 
     /** Can the element that says [name] be tapped? */
     fun canClick(name: String): Boolean = named(name).any { it.clickable() }
+
+    /** Is what can be tapped that says [name] announced as a button? */
+    fun isButton(name: String): Boolean = named(name).any { it.clickable() && it.config.getOrNull(SemanticsProperties.Role) == Role.Button }
+
+    /**
+     * Where in the window the element that says [name] stands, in dp: what can be tapped, or with [heading] the
+     * heading with that name (the title of a screen, which a row of the menu may say too).
+     */
+    fun place(name: String, heading: Boolean = false): Rect {
+        val found = named(name).filter { if (heading) it.config.getOrNull(SemanticsProperties.Heading) != null else it.clickable() }
+        val node = found.minByOrNull { it.says().size } ?: error("no ${if (heading) "heading" else "button"} that says \"$name\"; on the screen: ${all()}")
+        val density = activity.resources.displayMetrics.density
+        return node.boundsInWindow.let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) }
+    }
+
+    /**
+     * The pixels of what can be tapped that says [name], as it is drawn now, row by row. The test class needs
+     * `@GraphicsMode(GraphicsMode.Mode.NATIVE)`: without it nothing is drawn.
+     */
+    fun pixels(name: String): IntArray {
+        settle()
+        val node = named(name).filter { it.clickable() }.minByOrNull { it.says().size } ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        val file = File.createTempFile("tick-stage", ".png")
+        try {
+            activity.window.decorView.captureRoboImage(file)
+            val screen = BitmapFactory.decodeFile(file.path) ?: error("the screen could not be drawn")
+            val at = node.boundsInWindow
+            val width = at.width.roundToInt()
+            val height = at.height.roundToInt()
+            return IntArray(width * height).also { screen.getPixels(it, 0, width, at.left.roundToInt(), at.top.roundToInt(), width, height) }
+        } finally {
+            file.delete()
+        }
+    }
 
     /**
      * Taps the element that says [name]. With [last] the one that was drawn last: the button of a sheet, not the

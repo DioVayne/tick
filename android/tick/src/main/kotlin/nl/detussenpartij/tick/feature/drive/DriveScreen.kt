@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.drive
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,18 +49,28 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.AccountSwitch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.drive.DrivePoint
 import nl.detussenpartij.tick.core.drive.DriveRules
 import nl.detussenpartij.tick.core.drive.DriveTasks
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.places.PlaceRules
+import nl.detussenpartij.tick.core.settings.SettingsAccess
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.rememberTickZone
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
@@ -77,6 +88,13 @@ internal fun DriveWatch() {
     val context = LocalContext.current.applicationContext
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
+    // Off for the account (Settings → Display, or "Never"): the phone does not look where it is, as `startWatch`
+    // of the web app does not with `CONFIG.driveMode === false`.
+    val start = LocalFeatures.current?.context?.server ?: ServerConfig.NONE
+    val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(start)
+    val on = DriveFeature.on(config)
+    LaunchedEffect(on) { if (!on) DriveState.reset() }
+    if (!on) return
     // Only while Tick is visible (`visibilitychange`); back on the screen the watching starts again, and a
     // permission given meanwhile counts from then.
     LifecycleResumeEffect(Unit) {
@@ -85,6 +103,31 @@ internal fun DriveWatch() {
     }
     val active by DriveState.active.collectAsState()
     LaunchedEffect(active) { if (active) nav.open(DriveFeature.DEST) }
+    // A minute of watching without one location: say what to look at, once.
+    val noFix by DriveState.noFix.collectAsState()
+    if (noFix) {
+        TickDialog(onDismiss = DriveState::noFixSeen, title = stringResource(R.string.set_drive), text = stringResource(R.string.nat_drive_no_fix)) {
+            DialogButton(stringResource(R.string.drive_no_fix_ok), Modifier.fillMaxWidth(), onClick = DriveState::noFixSeen)
+        }
+    }
+}
+
+/**
+ * "Driving mode" in Settings → Display (`driveRow` in public/settingsview.js): on the account, so for every device.
+ * Switched on while Tick may not use the location, it says where to allow that; it never asks itself.
+ */
+@Composable
+internal fun DriveSettings() {
+    val context = LocalContext.current.applicationContext
+    AccountSwitch(
+        name = stringResource(R.string.set_drive),
+        note = stringResource(R.string.set_drive_note),
+        read = { it.driveMode },
+        save = { settings, on -> settings.setDriveMode(on) },
+        after = { on, res ->
+            if (on && res is Online.Ok && !DriveState.mayLocate(context)) Toast.makeText(context, context.getString(R.string.set_drive_no_location), Toast.LENGTH_LONG).show()
+        },
+    )
 }
 
 /**
@@ -99,6 +142,8 @@ internal fun DriveScreen() {
     val nav = LocalNavigator.current
     val actions = LocalTaskActions.current
     val features = LocalFeatures.current
+    val settings = repo.settings
+    val edits = LocalEditScope.current
     val zone = rememberTickZone()
     val clock = LocalClock.current
     val tasks by repo.openTasks.collectAsState(emptyList())
@@ -129,12 +174,26 @@ internal fun DriveScreen() {
             DriveState.notNow(context)
             leave()
         },
-        // The account's setting is not the app's to change (the server takes it only from the browser): the
-        // feature goes off on this phone, and Settings → Features brings it back.
+        // "Never" (`never` in driveview.js): off for this drive at once, and off on the account for every device.
+        // Where the app may not change the account's settings (an older Tick, an older login) the feature goes off
+        // on this phone instead, and Settings → Features brings it back.
         onNever = {
             DriveState.notNow(context)
             leave()
-            features?.context?.user?.set(DriveFeature.id, false)
+            val app = context.applicationContext
+            edits.launch {
+                val said = if (settings.access.first() == SettingsAccess.OK) {
+                    when (val res = settings.setDriveMode(false)) {
+                        is Online.Ok -> app.getString(R.string.drive_off_done)
+                        Online.Offline -> app.getString(R.string.drive_off_failed, app.getString(R.string.set_online_only))
+                        is Online.Refused -> app.getString(R.string.drive_off_failed, res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty())
+                    }
+                } else {
+                    features?.context?.user?.set(DriveFeature.id, false)
+                    app.getString(R.string.nat_drive_off_phone)
+                }
+                Toast.makeText(app, said, Toast.LENGTH_LONG).show()
+            }
         },
     )
 }

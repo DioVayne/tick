@@ -1,13 +1,6 @@
 package nl.detussenpartij.tick.feature.phone
 
-import android.Manifest
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,14 +42,14 @@ import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.BuildConfig
-import nl.detussenpartij.tick.ExplainDialog
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyPhone
-import nl.detussenpartij.tick.PhoneAction
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.PhoneCheckRow
 import nl.detussenpartij.tick.PhoneChecks
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.checkTexts
+import nl.detussenpartij.tick.rememberPhoneAsk
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -64,8 +57,6 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
-import nl.detussenpartij.tick.openAppSettings
-import nl.detussenpartij.tick.openSettings
 import java.time.Instant
 import java.time.ZoneId
 
@@ -94,38 +85,6 @@ data class PhoneView(
     val log: Boolean,
 )
 
-/** The name of a line in the list of permissions, and for what Tick needs it. */
-internal fun checkTexts(check: PhoneCheck): Pair<Int, Int> = when (check) {
-    PhoneCheck.NOTIFICATIONS -> R.string.nat_phone_perm_notifications to R.string.nat_phone_perm_notifications_for
-    PhoneCheck.EXACT_ALARMS -> R.string.nat_phone_perm_exact to R.string.nat_phone_perm_exact_for
-    PhoneCheck.LOCATION -> R.string.nat_phone_perm_location to R.string.nat_phone_perm_location_for
-    PhoneCheck.LOCATION_ALWAYS -> R.string.nat_phone_perm_always to R.string.nat_phone_perm_always_for
-    PhoneCheck.ACTIVITY -> R.string.nat_phone_perm_activity to R.string.nat_phone_perm_activity_for
-    PhoneCheck.CALENDAR -> R.string.nat_phone_perm_calendar to R.string.nat_phone_perm_calendar_for
-    PhoneCheck.MICROPHONE -> R.string.nat_phone_perm_microphone to R.string.nat_phone_perm_microphone_for
-    PhoneCheck.BATTERY -> R.string.nat_phone_perm_battery to R.string.nat_phone_perm_battery_for
-}
-
-/** Where a refused question leads: the hint for the app's page in the phone's settings. */
-private fun settingsHint(check: PhoneCheck): Int = when (check) {
-    PhoneCheck.LOCATION_ALWAYS -> R.string.nat_loc_settings_hint_background
-    PhoneCheck.ACTIVITY -> R.string.nat_road_settings_hint
-    PhoneCheck.CALENDAR -> R.string.nat_phonecal_settings_hint
-    PhoneCheck.MICROPHONE -> R.string.nat_phone_mic_hint
-    else -> R.string.nat_loc_settings_hint
-}
-
-/** The first permission the phone's question for [check] is about (for "may the app ask again"). */
-private fun permissionOf(check: PhoneCheck): String? = when (check) {
-    PhoneCheck.NOTIFICATIONS -> Manifest.permission.POST_NOTIFICATIONS
-    PhoneCheck.LOCATION -> Manifest.permission.ACCESS_FINE_LOCATION
-    PhoneCheck.LOCATION_ALWAYS -> Manifest.permission.ACCESS_BACKGROUND_LOCATION
-    PhoneCheck.ACTIVITY -> Manifest.permission.ACTIVITY_RECOGNITION
-    PhoneCheck.CALENDAR -> Manifest.permission.READ_CALENDAR
-    PhoneCheck.MICROPHONE -> PhoneChecks.microphonePermission
-    else -> null
-}
-
 /**
  * "Tick on this phone": which Tick and account, what the phone must still allow, how the sync stands, about the app,
  * and logging out. See [PhoneFeature].
@@ -133,7 +92,6 @@ private fun permissionOf(check: PhoneCheck): String? = when (check) {
 @Composable
 internal fun PhoneScreen() {
     val context = LocalContext.current
-    val activity = LocalActivity.current
     val repo = LocalRepository.current
     val features = LocalFeatures.current
     val scope = rememberCoroutineScope()
@@ -142,54 +100,10 @@ internal fun PhoneScreen() {
     val userName by repo.userName.collectAsStateWithLifecycle(null)
     val zone by repo.timeZone.collectAsStateWithLifecycle(ZoneId.systemDefault())
     val enabled = features?.enabledFlow?.collectAsState()?.value.orEmpty().map { it.id }.toSet()
-    var facts by remember { mutableStateOf(PhoneChecks.read(context)) }
-    var asked by rememberSaveable { mutableStateOf<PhoneCheck?>(null) }
-    var explain by rememberSaveable { mutableStateOf<PhoneCheck?>(null) }
+    // What the phone allows now, and the way to ask (shared with the walk after logging in).
+    val ask = rememberPhoneAsk(enabled)
+    val facts = ask.facts
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
-
-    // Something may have changed in the phone's settings: look again, set the places when location was just given,
-    // and tell the server how the phone stands (DeviceStatus only sends when that changed).
-    fun changed() {
-        val before = facts
-        facts = PhoneChecks.read(context)
-        if ("places" in enabled && PhoneChecks.gainedLocation(before, facts)) LegacyLocation.permissionsChanged(context)
-        LegacyPhone.reportStatus()
-    }
-
-    LifecycleResumeEffect(Unit) {
-        changed()
-        onPauseOrDispose {}
-    }
-
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        val check = asked
-        asked = null
-        changed()
-        // Refused before: Android does not ask again, so the app's page in the phone's settings.
-        val permission = check?.let(::permissionOf)
-        if (check != null && permission != null && !PhoneChecks.ok(check, facts) && activity?.shouldShowRequestPermissionRationale(permission) == false) {
-            context.openAppSettings(settingsHint(check))
-        }
-    }
-
-    fun go(check: PhoneCheck) {
-        when (val action = PhoneChecks.action(check, facts)) {
-            is PhoneAction.Ask -> {
-                asked = check
-                ask.launch(action.permissions.toTypedArray())
-            }
-            is PhoneAction.Explain -> explain = if (action.background) PhoneCheck.LOCATION_ALWAYS else PhoneCheck.LOCATION
-            PhoneAction.NotificationSettings -> context.openSettings(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-            )
-            PhoneAction.ExactAlarmSettings -> {
-                if (!context.openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))) {
-                    context.openAppSettings(R.string.nat_loc_settings_hint)
-                }
-            }
-            PhoneAction.Battery -> activity?.let { LegacyLocation.askBattery(it) }
-        }
-    }
 
     val language = LocalConfiguration.current.locales[0].language
     val view = PhoneView(
@@ -206,30 +120,11 @@ internal fun PhoneScreen() {
     )
     PhoneScreenContent(
         view = view,
-        onAllow = ::go,
+        onAllow = ask.go,
         onRefresh = { scope.launch { repo.refresh() } },
         onCopyLog = { LegacyLocation.copyLog(context) },
         onLogout = { confirmLogout = true },
     )
-
-    explain?.let { check ->
-        val background = check == PhoneCheck.LOCATION_ALWAYS
-        ExplainDialog(
-            title = stringResource(if (background) R.string.nat_loc_background_title else R.string.nat_pair_loc_title),
-            text = stringResource(if (background) R.string.nat_loc_background_text else R.string.nat_pair_loc_text),
-            confirm = stringResource(R.string.nat_pair_loc_ok),
-            dismiss = stringResource(R.string.nat_pair_loc_later),
-            onConfirm = {
-                explain = null
-                asked = check
-                ask.launch(
-                    if (background) arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                )
-            },
-            onDismiss = { explain = null },
-        )
-    }
 
     if (confirmLogout) {
         val colors = TickTheme.colors

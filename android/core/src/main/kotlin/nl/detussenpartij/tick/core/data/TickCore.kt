@@ -13,6 +13,7 @@ import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.PrefsAccountStore
 import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.news.NewsSeenSync
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.UrlConnectionTransport
@@ -27,6 +28,7 @@ import nl.detussenpartij.tick.core.notify.asReminderTask
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.room.RoomStore
 import nl.detussenpartij.tick.core.store.room.TickDatabase
+import nl.detussenpartij.tick.core.settings.AccountNews
 import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.RepeatEngine
@@ -77,11 +79,16 @@ class TickCore private constructor(context: Context, setup: Setup) {
         },
     )
 
+    /** "What's new" seen, on the account too: the dot is gone on every device once the news was read on one. */
+    private val news = AccountNews(repository.settings, scope)
+
     init {
+        NewsSeenSync.account = news
         // After every round: first what sharing keeps on the phone (the invitations), then the work of the features.
         engine.onRound = { round ->
             try {
                 repository.sharing.afterRound(round)
+                if (round.result == SyncResult.Ok) news.retry()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {

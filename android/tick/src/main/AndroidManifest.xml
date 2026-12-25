@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Tick Next: the native app, installed next to the current app until the switch-over (docs/native-plan.md). So it
-     must not claim the links the current app claims: no tick:// links, no https links. It does offer its own widget
+     must not claim the links the current app claims: no tick:// links (its own are tick-next://, see .ui.LinkActivity),
+     no https links. It does offer its own widget
      and its own entry in the share sheet (milestone 4A), next to those of the current app while both are installed. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -114,6 +115,28 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- The links of the web app that open the app (milestone 6D), as the current app answers them:
+             <scheme>://settings is "Tick on this phone" (with ?show=phonecal the block "Calendars on this phone") and
+             <scheme>://sync?task=…&since=… refreshes now, with nothing on the screen. The scheme is `tick` only in the
+             app that has taken over from the current one; while this app lives next to it (its id ends in .next) it is
+             `tick-next` (tick/build.gradle), so the two never both answer a link. See ui/LinkActivity. -->
+        <activity
+            android:name=".ui.LinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${tickLinkScheme}" />
+                <data android:host="settings" />
+                <data android:host="sync" />
+            </intent-filter>
+        </activity>
+
         <!-- The pairing link of the web app (tick://pair?code=…&base=…), milestone 4C. NOT reachable while this app
              lives next to the current one: no intent filter and not exported, so tick:// links stay with the current
              app. The switch-over gives it the filter of the current app (VIEW, DEFAULT, BROWSABLE, scheme tick, host

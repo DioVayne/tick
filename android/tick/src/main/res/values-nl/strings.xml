@@ -21,6 +21,8 @@
     <string name="nat_back">Terug</string>
     <string name="nat_syncing">Bezig met verversen</string>
     <string name="nat_refused">Een wijziging is niet opgeslagen. Tik om te zien welke.</string>
+    <string name="ui_theme_dark">Donker scherm</string>
+    <string name="ui_theme_light">Licht scherm</string>
     <!-- {title} -->
     <string name="render_check_named">Afvinken: %1$s</string>
     <!-- {title} -->
@@ -1237,6 +1239,7 @@
     <string name="help_today_h">Vandaag</string>
     <string name="help_today">Alles wat vandaag af moet of te laat is, uit al je lijsten. In je lijsten hebben die taken een sterretje.</string>
     <string name="help_search_h">Zoeken</string>
+    <string name="help_theme_h">Licht of donker</string>
     <string name="help_check_h">Afvinken</string>
     <string name="help_check">Tik op het vakje voor een taak als hij klaar is.</string>
     <string name="help_list_h">Lijsten</string>
@@ -1299,10 +1302,11 @@
     <string name="nat_line_webpages">Instellingen die de app zelf nog niet heeft, geopend vanuit Tick op het web.</string>
     <string name="nat_line_sharedlists">Houd een lijst samen bij met iemand anders: jullie zien allebei elke taak en vinken hem af.</string>
     <string name="nat_line_share">Geef een taak aan iemand anders, of doe hem samen.</string>
-    <string name="nat_line_celebrate">Confetti als een taak klaar is.</string>
+    <string name="nat_line_celebrate">Een klein feestje als een taak klaar is.</string>
     <string name="nat_line_news">Wat er in Tick veranderd is, het nieuwste eerst.</string>
     <string name="nat_help_menu">Meer in de balk onderin opent je lijsten, Afgerond, de prullenbak, Instellingen en deze help.</string>
     <string name="nat_help_search">Het vergrootglas vindt taken op hun woorden, ook afgeronde.</string>
+    <string name="nat_help_theme">De maan rechtsboven maakt het scherm donker; op een donker scherm maakt de zon het weer licht. Automatisch (zoals je apparaat) staat onder Instellingen › Weergave.</string>
     <string name="nat_help_list">Maak een lijst met Nieuwe lijst… in het menu. Houd een lijst daar vast, of tik op de drie puntjes bovenaan een lijst, om hem te hernoemen of te verwijderen.</string>
     <string name="nat_help_drag">Houd een taak vast en sleep hem omhoog of omlaag om de volgorde te veranderen.</string>
     <string name="nat_help_manager">Opruimen in de balk onderin haalt taken terug waar je al een tijd niet naar keek, een voor een: inplannen, bovenaan, laten staan of weg. Uit te zetten bij Instellingen › Functies.</string>
@@ -1310,7 +1314,7 @@
     <string name="nat_line_attachments">Foto\'s en bestanden bij een taak.</string>
     <string name="nat_line_hatrigger">Een taak kan wachten tot Home Assistant een seintje geeft.</string>
     <string name="nat_line_condall">Tijd, plek en seintje samen: pas een melding als alles klopt.</string>
-    <string name="nat_line_drive">Grote rijen tijdens het rijden, en je taken voorgelezen.</string>
+    <string name="nat_line_drive">Een groot, eenvoudig scherm tijdens het rijden.</string>
     <string name="nat_line_timeprefs">Tijdzone, het tijdstip van een herinnering zonder tijd en de eerste dag van de week.</string>
     <string name="nat_line_devices">De telefoons en browsers van je account.</string>
     <string name="hatrigger_settings">Home Assistant</string>
@@ -1363,4 +1367,67 @@
     <string name="nat_crash_copy">Details kopiëren</string>
     <string name="nat_crash_copied">Details gekopieerd</string>
     <string name="nat_crash_dismiss">Sluiten</string>
+    <string name="share_mode_label">Hoe</string>
+    <string name="share_mode_shared">Gedeeld</string>
+    <string name="share_mode_shared_hint">Eén taak voor jullie samen: afgevinkt is afgevinkt voor iedereen.</string>
+    <string name="share_mode_copy">Kopie</string>
+    <string name="share_mode_copy_hint">Die krijgt een eigen exemplaar; jullie zien elkaars voortgang.</string>
+    <!-- {name} -->
+    <string name="share_changed">Uitnodiging voor %1$s aangepast.</string>
+    <!-- {name} -->
+    <string name="share_converted">%1$s heeft nu een eigen exemplaar.</string>
+    <string name="share_to_copy_title">Er een kopie van maken?</string>
+    <!-- {name}, {title} -->
+    <string name="share_to_copy_confirm">%1$s krijgt een eigen exemplaar van “%2$s”, zoals hij nu is, op dezelfde plek. Daarna vinkt ieder zijn eigen af en lopen wijzigingen niet meer gelijk.</string>
+    <string name="share_to_copy_button">Kopie maken</string>
+    <string name="share_with_someone">Delen met iemand</string>
+    <string name="copy_heading">Kopieën</string>
+    <!-- {when} -->
+    <string name="copy_done_at">✓ klaar, %1$s</string>
+    <string name="copy_done">✓ klaar</string>
+    <!-- {name} -->
+    <string name="copy_aria_done">%1$s: klaar</string>
+    <!-- {name}, {amount} -->
+    <string name="copy_aria_progress">%1$s: %2$s</string>
+    <!-- {name} -->
+    <string name="copy_aria_none">%1$s: bezig</string>
+    <string name="copy_amount_0">nog niet begonnen</string>
+    <string name="copy_amount_25">een kwart</string>
+    <string name="copy_amount_50">ongeveer de helft</string>
+    <string name="copy_amount_75">bijna klaar</string>
+    <string name="copy_from">Kopie van</string>
+    <string name="copy_sent_to">Kopie gestuurd aan</string>
+    <string name="copy_hint">Ieder vinkt zijn eigen exemplaar af.</string>
+    <!-- {names} -->
+    <string name="copy_row_with">Kopie, ook bij %1$s</string>
+    <!-- {names} -->
+    <string name="copy_row_waiting">Kopie, wacht op %1$s</string>
+    <!-- {names}, {waiting} -->
+    <string name="copy_row_both">Kopie, ook bij %1$s; wacht op %2$s</string>
+    <string name="nat_copy_for">Een kopie voor</string>
+    <string name="set_celebrate">Bij afvinken</string>
+    <string name="set_celebrate_confetti">Confetti</string>
+    <string name="set_celebrate_animals">Diertjes</string>
+    <string name="set_celebrate_pixel">Pixelpret</string>
+    <string name="set_celebrate_off">Niets</string>
+    <string name="set_celebrate_try">Probeer</string>
+    <string name="set_celebrate_note">Een klein feestje als je een taak afvinkt: confetti, een van 150 diertjes op een muntje of een van 150 pixelfilmpjes. Staat \"beweging beperken\" aan op je apparaat, dan blijft het rustig · Op al je apparaten</string>
+    <string name="set_drive_note">Merkt Tick dat je rijdt, dan wordt het scherm groter en eenvoudiger. Gebruikt je locatie alleen op dit apparaat en alleen zolang Tick open is · Op al je apparaten</string>
+    <string name="set_tickmanager">Tickmanager tonen</string>
+    <string name="set_tickmanager_note">Opruimen onderin op je telefoon, de oranje knop op een tablet, het item onder Inbox en de kaart naast je lijst, voor taken waar je al een tijd niet naar keek · Op al je apparaten</string>
+    <string name="drive_off_done">Rijmodus staat uit. Weer aanzetten kan in Instellingen.</string>
+    <!-- {reason} -->
+    <string name="drive_off_failed">Rijmodus uitzetten mislukt: %1$s</string>
+    <string name="drive_no_fix_ok">OK</string>
+    <string name="set_drive_no_location">Tick mag je locatie niet gebruiken. Sta dat toe in de instellingen van je browser of telefoon.</string>
+    <string name="nat_drive_off_phone">Rijmodus staat uit op deze telefoon. Weer aanzetten kan in Instellingen.</string>
+    <string name="nat_drive_no_fix">Tick krijgt je locatie niet binnen, dus de rijmodus kan niet werken. Kijk of locatie aan staat op deze telefoon en of Tick hem mag gebruiken.</string>
+    <string name="nat_welcome_title">Deze telefoon instellen</string>
+    <string name="nat_welcome_intro">Tick werkt het best als deze telefoon een paar dingen toestaat. Je kunt elke stap overslaan en het later toestaan in Instellingen.</string>
+    <!-- {n}, {total} -->
+    <string name="nat_welcome_step">Stap %1$s van %2$s</string>
+    <string name="nat_welcome_skip">Overslaan</string>
+    <string name="nat_welcome_later">Alles overslaan</string>
+    <string name="nat_welcome_end">Dat was alles. Later wijzigen kan in Instellingen, bij Tick op deze telefoon.</string>
+    <string name="nat_line_welcome">Een korte rondgang langs wat deze telefoon moet toestaan, één keer na het inloggen.</string>
 </resources>

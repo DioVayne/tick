@@ -70,7 +70,10 @@ class SettingsBlocksTest {
             ),
             ids(SettingsBlocks.rows(all)),
         )
-        for (block in all) assertTrue("${block.id}: a row has an icon of its own", block.icon != null)
+        // What is about the look but saved on the account stands inside Display, in the order of the web app's
+        // `paintDisplay`: the celebration, driving mode, the Tickmanager.
+        assertEquals(listOf("celebrate", "drive", "manager"), SettingsBlocks.inDisplay(all).map { it.id })
+        for (block in all.filter { it.group != SettingsGroup.Display }) assertTrue("${block.id}: a row has an icon of its own", block.icon != null)
         assertTrue(SettingsBlocks.own.all(SettingsBlocks::isOwn))
         assertTrue(FeatureList.all.mapNotNull(Feature::settingsSection).none(SettingsBlocks::isOwn))
     }

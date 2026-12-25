@@ -21,6 +21,8 @@
     <string name="nat_back">Back</string>
     <string name="nat_syncing">Refreshing</string>
     <string name="nat_refused">A change was not saved. Tap to see which one.</string>
+    <string name="ui_theme_dark">Dark screen</string>
+    <string name="ui_theme_light">Light screen</string>
     <!-- {title} -->
     <string name="render_check_named">Complete: %1$s</string>
     <!-- {title} -->
@@ -1237,6 +1239,7 @@
     <string name="help_today_h">Today</string>
     <string name="help_today">Everything due today or overdue, from all your lists. In your lists these tasks have a star.</string>
     <string name="help_search_h">Search</string>
+    <string name="help_theme_h">Light or dark</string>
     <string name="help_check_h">Tick off</string>
     <string name="help_check">Tap the box in front of a task when it is done.</string>
     <string name="help_list_h">Lists</string>
@@ -1299,10 +1302,11 @@
     <string name="nat_line_webpages">Settings the app does not have itself yet, opened from Tick on the web.</string>
     <string name="nat_line_sharedlists">Keep a list together with someone else: you both see every task and tick it off.</string>
     <string name="nat_line_share">Give a task to someone else, or do it together.</string>
-    <string name="nat_line_celebrate">Confetti when a task is done.</string>
+    <string name="nat_line_celebrate">A small party when a task is done.</string>
     <string name="nat_line_news">What changed in Tick, the newest first.</string>
     <string name="nat_help_menu">More in the bar at the bottom opens your lists, Completed, the trash, Settings and this help.</string>
     <string name="nat_help_search">The magnifying glass finds tasks by their words, completed ones too.</string>
+    <string name="nat_help_theme">The moon at the top right makes the screen dark; on a dark screen the sun makes it light again. Automatic (follow your device) is under Settings › Display.</string>
     <string name="nat_help_list">Make a list with New list… in the menu. Hold a list there, or tap the three dots at the top of a list, to rename or delete it.</string>
     <string name="nat_help_drag">Hold a task and drag it up or down to change the order.</string>
     <string name="nat_help_manager">Tidy up in the bar at the bottom brings back tasks you have not looked at in a while, one by one: schedule, move to top, leave or delete. Turn it off in Settings › Features.</string>
@@ -1310,7 +1314,7 @@
     <string name="nat_line_attachments">Photos and files with a task.</string>
     <string name="nat_line_hatrigger">A task can wait until Home Assistant gives a signal.</string>
     <string name="nat_line_condall">Time, place and signal together: a notification only when all of them are true.</string>
-    <string name="nat_line_drive">Big rows while you drive, and your tasks read aloud.</string>
+    <string name="nat_line_drive">A big, simple screen while you drive.</string>
     <string name="nat_line_timeprefs">Time zone, the time of a reminder without a time, and the first day of the week.</string>
     <string name="nat_line_devices">The phones and browsers of your account.</string>
     <string name="hatrigger_settings">Home Assistant</string>
@@ -1363,4 +1367,67 @@
     <string name="nat_crash_copy">Copy details</string>
     <string name="nat_crash_copied">Details copied</string>
     <string name="nat_crash_dismiss">Dismiss</string>
+    <string name="share_mode_label">How</string>
+    <string name="share_mode_shared">Shared</string>
+    <string name="share_mode_shared_hint">One task for both of you: done is done for everyone.</string>
+    <string name="share_mode_copy">Copy</string>
+    <string name="share_mode_copy_hint">They get their own copy; you see each other\'s progress.</string>
+    <!-- {name} -->
+    <string name="share_changed">Invitation for %1$s changed.</string>
+    <!-- {name} -->
+    <string name="share_converted">%1$s now has their own copy.</string>
+    <string name="share_to_copy_title">Make it a copy?</string>
+    <!-- {name}, {title} -->
+    <string name="share_to_copy_confirm">%1$s gets their own copy of “%2$s”, as it is now, in the same place. From then on you each tick off your own and changes no longer sync.</string>
+    <string name="share_to_copy_button">Make a copy</string>
+    <string name="share_with_someone">Share with someone</string>
+    <string name="copy_heading">Copies</string>
+    <!-- {when} -->
+    <string name="copy_done_at">✓ done, %1$s</string>
+    <string name="copy_done">✓ done</string>
+    <!-- {name} -->
+    <string name="copy_aria_done">%1$s: done</string>
+    <!-- {name}, {amount} -->
+    <string name="copy_aria_progress">%1$s: %2$s</string>
+    <!-- {name} -->
+    <string name="copy_aria_none">%1$s: busy</string>
+    <string name="copy_amount_0">not started</string>
+    <string name="copy_amount_25">a quarter</string>
+    <string name="copy_amount_50">about half</string>
+    <string name="copy_amount_75">almost done</string>
+    <string name="copy_from">Copy from</string>
+    <string name="copy_sent_to">Copy sent to</string>
+    <string name="copy_hint">Everyone ticks off their own copy.</string>
+    <!-- {names} -->
+    <string name="copy_row_with">Copy, also with %1$s</string>
+    <!-- {names} -->
+    <string name="copy_row_waiting">Copy, waiting for %1$s</string>
+    <!-- {names}, {waiting} -->
+    <string name="copy_row_both">Copy, also with %1$s; waiting for %2$s</string>
+    <string name="nat_copy_for">A copy for</string>
+    <string name="set_celebrate">When you tick off</string>
+    <string name="set_celebrate_confetti">Confetti</string>
+    <string name="set_celebrate_animals">Critters</string>
+    <string name="set_celebrate_pixel">Pixel party</string>
+    <string name="set_celebrate_off">Nothing</string>
+    <string name="set_celebrate_try">Try it</string>
+    <string name="set_celebrate_note">A small party when you tick off a task: confetti, one of 150 little critters on a coin, or one of 150 pixel animations. With reduced motion on your device it stays calm · On all your devices</string>
+    <string name="set_drive_note">When Tick notices you are driving, the screen gets bigger and simpler. Uses your location only on this device and only while Tick is open · On all your devices</string>
+    <string name="set_tickmanager">Show Tickmanager</string>
+    <string name="set_tickmanager_note">Tidy up at the bottom of your phone, the orange button on a tablet, the item under Inbox and the card next to your list, for tasks you have not looked at in a while · On all your devices</string>
+    <string name="drive_off_done">Driving mode is off. You can turn it back on in Settings.</string>
+    <!-- {reason} -->
+    <string name="drive_off_failed">Turning driving mode off failed: %1$s</string>
+    <string name="drive_no_fix_ok">OK</string>
+    <string name="set_drive_no_location">Tick may not use your location. Allow it in your browser or phone settings.</string>
+    <string name="nat_drive_off_phone">Driving mode is off on this phone. You can turn it back on in Settings.</string>
+    <string name="nat_drive_no_fix">Tick is not getting your location, so driving mode cannot work. Check that location is on on this phone and that Tick may use it.</string>
+    <string name="nat_welcome_title">Set up this phone</string>
+    <string name="nat_welcome_intro">Tick works best when this phone allows a few things. You can skip each one and allow it later in Settings.</string>
+    <!-- {n}, {total} -->
+    <string name="nat_welcome_step">Step %1$s of %2$s</string>
+    <string name="nat_welcome_skip">Skip</string>
+    <string name="nat_welcome_later">Skip all</string>
+    <string name="nat_welcome_end">That was all. You can change this later in Settings, under Tick on this phone.</string>
+    <string name="nat_line_welcome">A short walk past what this phone must allow, once after you log in.</string>
 </resources>

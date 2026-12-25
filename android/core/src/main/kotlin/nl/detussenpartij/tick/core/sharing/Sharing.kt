@@ -47,6 +47,32 @@ data class SharingState(
     }
 }
 
+/** How an invitation to a task went ([Sharing.invite]). */
+sealed interface Invited {
+    /** The server did it. */
+    data class Done(val change: Change) : Invited
+
+    /**
+     * The person joined this task already: giving them a copy of their own instead ends the sharing, so the server
+     * wants a yes first. Nothing happened; ask, and invite again with `convert`.
+     */
+    data object Confirm : Invited
+
+    /** No connection ([Online.Offline]) or the server said no ([Online.Refused], with its reason). */
+    data class Failed(val why: Online) : Invited
+
+    enum class Change {
+        /** A new invitation went out. */
+        SENT,
+
+        /** The invitation that was waiting is now of the other form (`changed: "mode"`). */
+        MODE,
+
+        /** Someone who was on the shared task now has a copy of their own (`changed: "copy"`). */
+        COPY,
+    }
+}
+
 /**
  * Sharing tasks and lists with other people (the features `share` and `sharedlists`; public/share.js and
  * public/sharedlist.js). Get it with `TickRepository.sharing`.
@@ -142,31 +168,35 @@ class Sharing internal constructor(
     // ---------- a shared task (feature `share`) ----------
 
     /**
-     * Invites someone to the task [taskId] (`inviteToTask` in share.js: `POST /api/shares` with `mode: "shared"`):
-     * [who] says who, see [ShareRules.who]. One task for everyone on it; the other person accepts it in their Tick.
+     * Invites someone to the task [taskId] (the share dialog and `inviteToTask` in share.js: `POST /api/shares`):
+     * [who] says who, see [ShareRules.who]. With [ShareMode.SHARED] it is one task for everyone on it, with
+     * [ShareMode.COPY] the other gets a copy of their own; either way they accept it in their Tick first.
+     *
+     * Someone who is on the task already: a waiting invitation is changed into the other form ([Invited.Change.MODE]);
+     * someone who joined a shared task only gets a copy instead after a yes ([convert]): without it the server
+     * answers 428 and nothing happened ([Invited.Confirm]).
      */
-    suspend fun invite(taskId: String, who: Pair<String, String>): Online = changed(
-        online("POST", "/api/shares", buildJsonObject {
+    suspend fun invite(taskId: String, who: Pair<String, String>, mode: ShareMode = ShareMode.SHARED, convert: Boolean = false): Invited {
+        val res = online("POST", "/api/shares", buildJsonObject {
             put("task_id", taskId)
-            put("mode", "shared")
+            put("mode", mode.key)
             put(who.first, who.second)
-        }) { 1 },
-    )
-
-    /**
-     * The same for a task that was made a moment ago (`afterCreate` in composer.js): the server has to know the task
-     * first. While it does not (no connection) nothing is sent and the answer is [Online.Offline]: the person shares
-     * it from the task later, as the web app says.
-     */
-    suspend fun inviteNew(taskId: String, who: Pair<String, String>): Online {
-        busy = true
-        try {
-            renew(true)
-        } finally {
-            busy = false
+            if (convert) put("convert", true)
+        }) { answer ->
+            when (answer.obj?.text("changed")) {
+                "copy" -> Invited.Change.COPY
+                "mode" -> Invited.Change.MODE
+                else -> Invited.Change.SENT
+            }.ordinal
         }
-        if (store.read { tx -> tx.ops().any { it.taskId == taskId } }) return Online.Offline
-        return invite(taskId, who)
+        return when {
+            res is Online.Ok -> {
+                changed(res)
+                Invited.Done(Invited.Change.entries[res.count])
+            }
+            res is Online.Refused && res.key == CONFIRM_KEY -> Invited.Confirm
+            else -> Invited.Failed(res)
+        }
     }
 
     /** Accepts the invitation [inviteId] of a task (`POST /api/shares/<id>/accept`): the task is in Inbox from then on. */
@@ -281,6 +311,9 @@ class Sharing internal constructor(
     companion object {
         /** The named value of the store with the invitations and the people. */
         const val KEY = "sharing"
+
+        /** The server's reason with a 428: the person is on the task, and wants a yes before they get a copy instead. */
+        const val CONFIRM_KEY = "err.share_to_copy_confirm"
 
         /** The named value with the completed tasks of the shared lists (large, and it changes at other moments). */
         const val DONE_KEY = "sharing.done"

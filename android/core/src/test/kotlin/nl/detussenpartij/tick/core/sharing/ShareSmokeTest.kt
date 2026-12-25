@@ -85,6 +85,9 @@ class ShareSmokeTest {
     /** The server said yes: not refused (a 403 for the app's key would be a refusal), not offline. */
     private fun ok(what: String, res: Online) = assertTrue("$what: $res", res is Online.Ok)
 
+    /** The server took the invitation, as [change] says: sent, the other form, or a copy made of a shared task. */
+    private fun sent(what: String, res: Invited, change: Invited.Change = Invited.Change.SENT) = assertEquals(what, Invited.Done(change), res)
+
     @Test fun `a task shared from one account arrives at the other, and every request for sharing is allowed with the app's key`() = runBlocking {
         assumeTrue("set TICK_SMOKE_BASE, _EMAIL, _PASSWORD, _EMAIL2 and _PASSWORD2 to run this against a local server", base.isNotEmpty() && email2.isNotEmpty())
         val sam = Phone("Smoke one")
@@ -109,7 +112,7 @@ class ShareSmokeTest {
             val title = "Smoke share $stamp"
             val id = sam.repo.addTask(title)!!
             sam.settled()
-            ok("invite", sam.sharing.invite(id, ShareRules.who(other, "")!!))
+            sent("invite", sam.sharing.invite(id, ShareRules.who(other, "")!!))
             val waiting = TaskShare.of(sam.open(id)!!)!!
             assertTrue("the first account's own task", waiting.mine)
             assertEquals(listOf(b.userId to false), waiting.members.map { it.userId to it.accepted })
@@ -154,13 +157,69 @@ class ShareSmokeTest {
             assertNull("nobody on it any more", TaskShare.of(sam.open(id)!!)?.members?.takeIf { it.isNotEmpty() })
 
             // --- by what was typed (to), declined (POST …/decline), then again and withdrawn by the owner ---
-            ok("invite by address", sam.sharing.invite(id, ShareRules.who(null, email2)!!))
+            sent("invite by address", sam.sharing.invite(id, ShareRules.who(null, email2)!!))
             ok("incoming again", alex.sharing.refresh())
             ok("decline", alex.sharing.decline(alex.kept().invites.single { it.title == title }.id))
-            ok("invite once more", sam.sharing.invite(id, ShareRules.who(other, "")!!))
+            sent("invite once more", sam.sharing.invite(id, ShareRules.who(other, "")!!))
             ok("withdraw", sam.sharing.stop(TaskShare.of(sam.open(id)!!)!!.members.single().shareId))
             ok("nothing waits", alex.sharing.refresh())
             assertTrue(alex.kept().invites.none { it.title == title })
+
+            // --- a copy of their own (POST /api/shares with mode copy): the second gets a task of their own ---
+            val copyTitle = "Smoke copy $stamp"
+            val original = sam.repo.addTask(copyTitle)!!
+            sam.repo.addTask("Smoke copy step $stamp", parentId = original)
+            sam.settled()
+            sent("offer a copy", sam.sharing.invite(original, ShareRules.who(other, "")!!, ShareMode.COPY))
+            val offered = Copies.of(sam.open(original)!!)
+            assertEquals("the first sees who the copy waits for", listOf(other.name), offered?.pending)
+            assertEquals(CopyMark.Waiting(other.name), CopyRules.mark(offered!!))
+            assertNull("a copy that waits is not a share on the task", TaskShare.of(sam.open(original)!!)?.members?.takeIf { it.isNotEmpty() })
+            ok("the copy arrives as an invitation", alex.sharing.refresh())
+            val copyInvite = alex.kept().invites.single { it.title == copyTitle }
+            assertTrue("said to be a copy", copyInvite.copy)
+            // The invitation that waits can still become the shared task, and a copy again (the other form).
+            sent("change to shared", sam.sharing.invite(original, ShareRules.who(other, "")!!, ShareMode.SHARED), Invited.Change.MODE)
+            sent("and back to a copy", sam.sharing.invite(original, ShareRules.who(other, "")!!, ShareMode.COPY), Invited.Change.MODE)
+            ok("the invitation again", alex.sharing.refresh())
+            ok("take the copy", alex.sharing.accept(alex.kept().invites.single { it.title == copyTitle }.id))
+            alex.settled()
+            assertNull("the original itself did not go to the second", alex.open(original))
+            val copy = alex.repo.openTasks.first().single { it.title == copyTitle }
+            assertEquals("the copy names who sent it", first.name, Copies.of(copy)?.from)
+            assertEquals(CopyHeading.From(first.name), CopyRules.heading(Copies.of(copy)!!, TaskShare.of(copy)))
+            sam.settled()
+            val taken = Copies.of(sam.open(original)!!)!!
+            assertEquals("the first sees who took a copy", listOf(other.name), taken.members.map { it.name })
+            assertEquals(CopyMark.With(other.name), CopyRules.mark(taken))
+            assertEquals(CopyHeading.SentTo(other.name), CopyRules.heading(taken, null))
+            assertEquals("the subtask went along, nothing of it done", 0.0, taken.members.single().progress!!, 0.0001)
+            // The second ticks the copy: the first sees that, and their own stays open.
+            alex.repo.setDone(copy.id)
+            alex.settled()
+            sam.settled()
+            assertNotNull("the first's own task is still open", sam.open(original))
+            assertTrue("done at the other", Copies.of(sam.open(original)!!)!!.members.single().done)
+            // Who took a copy is not offered one again.
+            val again = sam.sharing.invite(original, ShareRules.who(other, "")!!, ShareMode.COPY)
+            assertTrue("a second copy is refused: $again", again is Invited.Failed && (again.why as? Online.Refused)?.key == "err.copy_exists")
+
+            // --- someone who joined a shared task gets a copy instead, after a yes (428, then convert) ---
+            val turnTitle = "Smoke turn $stamp"
+            val turn = sam.repo.addTask(turnTitle)!!
+            sam.settled()
+            sent("share it first", sam.sharing.invite(turn, ShareRules.who(other, "")!!))
+            ok("the invitation", alex.sharing.refresh())
+            ok("join", alex.sharing.accept(alex.kept().invites.single { it.title == turnTitle }.id))
+            sam.settled()
+            assertEquals(CurrentShare(ShareMode.SHARED, accepted = true), CopyRules.current(sam.open(turn)!!, other.id, other.name))
+            assertEquals("the server asks first", Invited.Confirm, sam.sharing.invite(turn, ShareRules.who(other, "")!!, ShareMode.COPY))
+            sent("with the yes", sam.sharing.invite(turn, ShareRules.who(other, "")!!, ShareMode.COPY, convert = true), Invited.Change.COPY)
+            assertNull("nobody on the task itself any more", TaskShare.of(sam.open(turn)!!)?.members?.takeIf { it.isNotEmpty() })
+            assertEquals(listOf(other.name), Copies.of(sam.open(turn)!!)!!.members.map { it.name })
+            alex.settled()
+            assertNull("the shared task is gone at the second", alex.open(turn))
+            assertEquals("and a copy of their own is there", first.name, Copies.of(alex.repo.openTasks.first().single { it.title == turnTitle })?.from)
 
             // --- a shared list (POST /api/shared-lists), its invitation and its answer ---
             val name = "Smoke list $stamp"
