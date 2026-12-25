@@ -202,20 +202,34 @@ Milestones 2 and 3, and the features inside 4 and 5, can be built in parallel by
 
 ### Outside review before the switch-over (2026-12-25)
 
-Reviewers read the code of `27cbefb` in five rounds; every point is first shown by a failing test, then fixed. "R2.3" is round 2, point 3. Points that also play in 1.15.x are repaired there separately (1.15.24, not in this branch).
+Reviewers read the code of `27cbefb` in five rounds and two extra checks; every point is first shown by a failing test, then fixed. "R2.3" is round 2, point 3; "E" is the extra check of the screens not read before, "W" the check of the web app. Points that also play in 1.15.x are repaired there separately (not in this branch). Nearly all points were right; partly right: R1.8, R2.2 (web app), W3 and W5 (new app).
 
-| What | Points | Where |
+**State** (update at every merge): *server* = in Q-98 or Q-102, not in this branch until those are on `main`; *built* = committed by a builder, not merged yet; *in* = merged here.
+
+| What | Points | State |
 |---|---|---|
-| Moving to a shared list, newest edit wins | R2.15, R2.10 | server, lands first (Q-98) |
-| Other server points: retried completion, list ids, emptying the trash, clock, owner's time zone, notes in the PWA | R2.12, 1, 2, 11, 14, 9 | server, next round |
-| Password step in the app's web pages; a key can end itself | R5.3 | server, next round |
-| Log in again keeps unsent changes; one session mark for every write, request and cache; logging out ends the key | R2.3 to 7, R5.2, 3, 5, 6, R3.11 | app |
-| Screens another app may open; Android 12 calls; transfer rules; widget refresh; long pictures and names | R5.1, 4, 7, R1.7, 8, 11, 13 | app |
-| Notifications: late reminder, place alert that returns, old alert ticks the next turn, geofences after a restart or location off, retry after a server error, exact alarm withdrawn, clock set back | R3.3, 1, 2, 4, 6, 5, 9, 10, with R2.13 | app, after the session mark |
-| Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | app, same builder |
-| App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 11, 12, 14 | app |
-| Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6, 9, 10, 12 | app |
-| Screen and speed | R4 | report still to come |
+| Moving to a shared list, newest edit wins | R2.15, R2.10 | server (Q-98) |
+| Retried completion, list ids, emptying the trash, owner's time zone, clock set back, notes in the web app | R2.12, 1, 2, 14, 11, 9 | server (Q-102) |
+| Password step in the app's web pages; a key can end itself; who you share with after revoking a key | R5.3 | server (Q-102) |
+| Log in again keeps unsent changes; logging out ends the key and finishes when the screen goes | R2.3, R5.3 (app), E4 | built |
+| One session mark for every write, request and cache | R2.4 to 7, R5.2, 5, 6, R3.11 | being built |
+| Login screen another app could open | R5.1 | built |
+| Calls Android 12 does not have; transfer rules; widget refresh; long pictures and names | the URL fault, R5.4, 7, R1.8, 11 (= E9), 13 | being built |
+| Photo viewer; back closes one layer | R4.1, 4 | built |
+| Switching a feature off after a restore on Settings | R4.2 | built |
+| Other screen faults | R4.3, 5 to 12, 14, E11 | being built |
+| Notifications: late reminder, place alert that returns, old alert ticks the next turn, geofences after a restart or location off, retry after a server error, exact alarm withdrawn, clock set back | R3.3, 1, 2, 6, 4, 5, 9, 10, with R2.13 | being built |
+| Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | being built |
+| Quick add, voice and widget: crash on rotation, lost recording, draft or choices, renamed list, sent task kept as draft, update message | E1, 2, 3, 6, 7, 8, 10, 12 | to do |
+| App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 12, 14 | to do |
+| A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | to do |
+| "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5 | to do, after the web app (Q-100): it sets the rule |
+| Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | to do |
+| Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | to do, measured before and after |
+
+The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, web pages, back, the language of the widget, sending again after the server was away.
+
+**What the app has to send for the server points** (all optional; `GET /api/config` says `listIds` and `seenIds`): `list_id` next to `list` on a task, `id` next to the name on list calls, and an id of its own (12 characters `0-9a-f`) for a list made offline; on 409 `err.list_changed` the new task goes to Inbox and the app says so. `ids` (at most 1000) when emptying the trash or clearing completed tasks: only what was on the screen, also on the phone itself. A repeat without a time on your own task sends its start as `remind_at`; somebody else's repeating task is computed in `repeat.zone`.
 
 Decided: a reminder the phone hears about late is shown up to 24 hours after its time, rather twice than never, but not in the first sync after logging in (R3.3). The ids of place alerts take the form 1.15.24 gives them, so alerts keep working when the new app replaces the current one.
 
