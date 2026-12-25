@@ -107,6 +107,12 @@ class ShellNavTest {
         val trash = Screen.Destination(Dest.TRASH)
         assertFalse(ShellNav.isTaskScreen(search))
         assertTrue(ShellNav.moreSelected(trash))
+        // A screen with its own entry in the bar (the Calendar, Tidy up) lights that entry, not "More".
+        val calendar = Screen.Destination("calendar")
+        assertTrue(ShellNav.moreSelected(calendar))
+        assertFalse(ShellNav.moreSelected(calendar, listOf("calendar", "manager")))
+        assertTrue(ShellNav.moreSelected(trash, listOf("calendar", "manager")))
+        assertFalse(ShellNav.moreSelected(tasks(), listOf("calendar", "manager")))
         assertEquals(ShellNav.SlotState(Slot.TASKS, back = tasks()), ShellNav.slot(listOf(tasks(), search)))
         assertEquals("a new task from the search goes to the list underneath", TaskView.OneList("Home"), ShellNav.addView(listOf(tasks(TaskView.OneList("Home")), search)))
     }

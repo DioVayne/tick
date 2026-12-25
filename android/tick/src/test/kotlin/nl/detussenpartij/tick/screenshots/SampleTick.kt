@@ -51,12 +51,13 @@ internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
  * @param lang "nl" for Dutch tasks and lists, anything else for English.
  * @param empty a Tick without tasks.
  * @param loggedIn false for the login screens.
+ * @param wrap a server in front of the sample one, that answers more than it does (see `PlanServer`).
  */
-internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true) {
+internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }) {
     val server = SampleServer(if (empty) emptyList() else SampleData.tasks(lang))
     private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1") else null, base = "")
     private val store = MemoryStore()
-    private val api = Api(server)
+    private val api = Api(wrap(server))
     private var ids = 0
     private val newId = { "00000000-0000-4000-8000-%012d".format(++ids) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

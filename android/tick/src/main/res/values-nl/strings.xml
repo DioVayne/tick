@@ -680,4 +680,83 @@
     <string name="detail_duplicated">Taak gedupliceerd</string>
     <!-- {title} -->
     <string name="detail_confirm_delete">\"%1$s\" naar de prullenbak?</string>
+    <string name="bb_calendar">Agenda</string>
+    <string name="bb_manager">Opruimen</string>
+    <!-- {n} -->
+    <string name="bb_manager_count">Opruimen: %1$s oude taken</string>
+    <string name="bb_manager_count_one">Opruimen: 1 oude taak</string>
+    <string name="cal_title">Kalender</string>
+    <string name="cal_today">Vandaag</string>
+    <string name="cal_overdue">Te laat</string>
+    <string name="cal_link_tip">Koppel je agenda (Google, Outlook, iCloud)</string>
+    <string name="cal_link_tip_hide">Tip verbergen</string>
+    <string name="cal_close">Sluiten</string>
+    <string name="cal_not_busy">niet bezet</string>
+    <string name="cal_mark_free">Telt niet als bezet</string>
+    <string name="cal_unmark_free">Telt weer als bezet</string>
+    <string name="cal_mark_text">Kost deze afspraak je geen tijd, zoals een weekend weg of thuiswerken? Dan stelt Tick er gewoon vrije momenten in voor. Dit geldt voor alle afspraken met deze naam, ook als hij terugkomt.</string>
+    <string name="cal_unmark_text">Tick telt afspraken met deze naam niet als bezet en stelt er dus vrije momenten in voor.</string>
+    <string name="cal_info_text">Deze afspraak staat in je agenda op Vrij, dus Tick telt hem niet als bezet.</string>
+    <!-- {title} -->
+    <string name="cal_marked_free">\"%1$s\" telt niet meer als bezet</string>
+    <!-- {title} -->
+    <string name="cal_marked_busy">\"%1$s\" telt weer als bezet</string>
+    <string name="cal_feed_text">Deze afspraak komt uit een agenda die je op Informatief hebt gezet: Tick toont hem, maar je bent er niet bezet door. Dat stel je per agenda in bij Instellingen › Agenda\'s.</string>
+    <string name="cal_from_calendar">Uit je agenda</string>
+    <!-- {name} -->
+    <string name="cal_from_calendar_name">Uit je agenda %1$s</string>
+    <!-- {n} -->
+    <string name="cal_src_n">Agenda %1$s</string>
+    <!-- {n} -->
+    <string name="nat_cal_tasks">%1$s taken</string>
+    <string name="nat_cal_tasks_one">1 taak</string>
+    <!-- {n} -->
+    <string name="nat_cal_events">%1$s afspraken</string>
+    <string name="nat_cal_events_one">1 afspraak</string>
+    <string name="nat_cal_day_empty">Niets op deze dag.</string>
+    <string name="nat_cal_add">Nieuwe taak op deze dag</string>
+    <!-- {when} -->
+    <string name="nat_cal_as_of">Geen verbinding. Dit zijn de afspraken van %1$s.</string>
+    <string name="nat_cal_link_where">Dat doe je in Tick in je browser, bij Instellingen › Agenda\'s.</string>
+    <string name="mgr_title">Tickmanager</string>
+    <!-- {n} -->
+    <string name="mgr_count">%1$s taken zijn al een tijd niet bekeken</string>
+    <string name="mgr_count_one">1 taak is al een tijd niet bekeken</string>
+    <string name="mgr_all_clear">Alles is bij</string>
+    <string name="mgr_start">Opruimen starten</string>
+    <string name="mgr_new_days">Een nieuwe taak is oud na (dagen)</string>
+    <string name="mgr_seen_days">Een bekeken taak is weer oud na (dagen)</string>
+    <string name="mgr_lists">Lijsten</string>
+    <string name="mgr_include">Meenemen</string>
+    <!-- {n} -->
+    <string name="mgr_list_count">%1$s oud</string>
+    <string name="mgr_list_new">Kan zodra de lijst is opgeslagen</string>
+    <string name="mgr_round">Opruimronde</string>
+    <!-- {i}, {n} -->
+    <string name="mgr_progress">%1$s van %2$s</string>
+    <string name="mgr_stop">Stoppen</string>
+    <!-- {n} -->
+    <string name="mgr_age_days">%1$s dagen niet bekeken</string>
+    <string name="mgr_age_days_one">1 dag niet bekeken</string>
+    <!-- {n} -->
+    <string name="mgr_age_weeks">%1$s weken niet bekeken</string>
+    <string name="mgr_age_weeks_one">1 week niet bekeken</string>
+    <!-- {n} -->
+    <string name="mgr_age_months">%1$s maanden niet bekeken</string>
+    <string name="mgr_age_months_one">1 maand niet bekeken</string>
+    <string name="mgr_plan">Inplannen</string>
+    <string name="mgr_top">Bovenaan zetten</string>
+    <string name="mgr_keep">Laten staan</string>
+    <string name="mgr_delete">Verwijderen</string>
+    <string name="mgr_done">Klaar met opruimen</string>
+    <!-- {planned}, {top}, {deleted}, {kept} -->
+    <string name="mgr_summary">%1$s ingepland, %2$s bovenaan, %3$s verwijderd, %4$s laten staan</string>
+    <string name="mgr_back">Terug naar je lijst</string>
+    <string name="mgr_first_intro">Je bekijkt oude taken één voor één. Jij kiest wat ermee gebeurt.</string>
+    <string name="set_online_only">Alleen online te wijzigen</string>
+    <string name="set_saved">Opgeslagen</string>
+    <!-- {reason} -->
+    <string name="set_save_failed">Opslaan mislukt: %1$s</string>
+    <string name="err_invalid_review_days">Het aantal dagen moet een geheel getal van 1 tot en met 365 zijn</string>
+    <string name="nat_web_only">Dit kan voorlopig alleen in Tick in je browser.</string>
 </resources>

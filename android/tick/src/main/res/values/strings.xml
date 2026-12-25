@@ -680,4 +680,83 @@
     <string name="detail_duplicated">Task duplicated</string>
     <!-- {title} -->
     <string name="detail_confirm_delete">Move \"%1$s\" to the trash?</string>
+    <string name="bb_calendar">Calendar</string>
+    <string name="bb_manager">Tidy up</string>
+    <!-- {n} -->
+    <string name="bb_manager_count">Tidy up: %1$s old tasks</string>
+    <string name="bb_manager_count_one">Tidy up: 1 old task</string>
+    <string name="cal_title">Calendar</string>
+    <string name="cal_today">Today</string>
+    <string name="cal_overdue">Overdue</string>
+    <string name="cal_link_tip">Link your calendar (Google, Outlook, iCloud)</string>
+    <string name="cal_link_tip_hide">Hide this tip</string>
+    <string name="cal_close">Close</string>
+    <string name="cal_not_busy">not busy</string>
+    <string name="cal_mark_free">Doesn\'t count as busy</string>
+    <string name="cal_unmark_free">Counts as busy again</string>
+    <string name="cal_mark_text">Doesn\'t this appointment take your time, like a weekend away or working from home? Then Tick suggests free moments during it. This applies to every appointment with this name, including when it repeats.</string>
+    <string name="cal_unmark_text">Tick doesn\'t count appointments with this name as busy, so it suggests free moments during them.</string>
+    <string name="cal_info_text">This appointment is marked Free in your calendar, so Tick doesn\'t count it as busy.</string>
+    <!-- {title} -->
+    <string name="cal_marked_free">\"%1$s\" no longer counts as busy</string>
+    <!-- {title} -->
+    <string name="cal_marked_busy">\"%1$s\" counts as busy again</string>
+    <string name="cal_feed_text">This appointment comes from a calendar you set to Informational: Tick shows it, but it doesn\'t make you busy. You can change that per calendar in Settings › Calendars.</string>
+    <string name="cal_from_calendar">From your calendar</string>
+    <!-- {name} -->
+    <string name="cal_from_calendar_name">From your calendar %1$s</string>
+    <!-- {n} -->
+    <string name="cal_src_n">Calendar %1$s</string>
+    <!-- {n} -->
+    <string name="nat_cal_tasks">%1$s tasks</string>
+    <string name="nat_cal_tasks_one">1 task</string>
+    <!-- {n} -->
+    <string name="nat_cal_events">%1$s appointments</string>
+    <string name="nat_cal_events_one">1 appointment</string>
+    <string name="nat_cal_day_empty">Nothing on this day.</string>
+    <string name="nat_cal_add">New task on this day</string>
+    <!-- {when} -->
+    <string name="nat_cal_as_of">No connection. These are the appointments of %1$s.</string>
+    <string name="nat_cal_link_where">You do that in Tick in your browser, under Settings › Calendars.</string>
+    <string name="mgr_title">Tickmanager</string>
+    <!-- {n} -->
+    <string name="mgr_count">%1$s tasks have not been looked at in a while</string>
+    <string name="mgr_count_one">1 task has not been looked at in a while</string>
+    <string name="mgr_all_clear">All caught up</string>
+    <string name="mgr_start">Start tidying up</string>
+    <string name="mgr_new_days">A new task is old after (days)</string>
+    <string name="mgr_seen_days">A task you looked at is old again after (days)</string>
+    <string name="mgr_lists">Lists</string>
+    <string name="mgr_include">Include</string>
+    <!-- {n} -->
+    <string name="mgr_list_count">%1$s old</string>
+    <string name="mgr_list_new">Possible once the list is saved</string>
+    <string name="mgr_round">Tidy-up round</string>
+    <!-- {i}, {n} -->
+    <string name="mgr_progress">%1$s of %2$s</string>
+    <string name="mgr_stop">Stop</string>
+    <!-- {n} -->
+    <string name="mgr_age_days">Not looked at for %1$s days</string>
+    <string name="mgr_age_days_one">Not looked at for 1 day</string>
+    <!-- {n} -->
+    <string name="mgr_age_weeks">Not looked at for %1$s weeks</string>
+    <string name="mgr_age_weeks_one">Not looked at for 1 week</string>
+    <!-- {n} -->
+    <string name="mgr_age_months">Not looked at for %1$s months</string>
+    <string name="mgr_age_months_one">Not looked at for 1 month</string>
+    <string name="mgr_plan">Schedule</string>
+    <string name="mgr_top">Move to top</string>
+    <string name="mgr_keep">Leave it</string>
+    <string name="mgr_delete">Delete</string>
+    <string name="mgr_done">Done tidying up</string>
+    <!-- {planned}, {top}, {deleted}, {kept} -->
+    <string name="mgr_summary">%1$s scheduled, %2$s moved to top, %3$s deleted, %4$s left as is</string>
+    <string name="mgr_back">Back to your list</string>
+    <string name="mgr_first_intro">You go through old tasks one by one. You decide what happens to each.</string>
+    <string name="set_online_only">Can only be changed while online</string>
+    <string name="set_saved">Saved</string>
+    <!-- {reason} -->
+    <string name="set_save_failed">Saving failed: %1$s</string>
+    <string name="err_invalid_review_days">The number of days must be a whole number from 1 to 365</string>
+    <string name="nat_web_only">For now this can only be changed in Tick in your browser.</string>
 </resources>

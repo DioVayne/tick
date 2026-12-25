@@ -21,6 +21,9 @@ enum class OpType(val key: String) {
     /** Back from the trash: `POST /api/tasks/:id/restore`. */
     RESTORE("restore"),
 
+    /** Looked at in a round of Tidy up, which sets the task aside for a while: `POST /api/tasks/:id/reviewed`. */
+    REVIEWED("reviewed"),
+
     /** A new, still empty list: `POST /api/lists` with `{name}`. The list ops have no task: `taskId` is empty. */
     LIST_CREATE("list-create"),
 

@@ -54,8 +54,11 @@ object ShellNav {
         return SlotState(target, if (page) under else null)
     }
 
-    /** Is "More" the current entry of the bar? On the screens that are only reached through the drawer. */
-    fun moreSelected(shown: Screen.Destination): Boolean = !isTaskScreen(shown)
+    /**
+     * Is "More" the current entry of the bar? On the screens that are only reached through the drawer: not a task
+     * screen, and not a screen with an entry of its own in the bar ([bar], their ids: the Calendar, Tidy up).
+     */
+    fun moreSelected(shown: Screen.Destination, bar: Collection<String> = emptyList()): Boolean = !isTaskScreen(shown) && shown.id !in bar
 
     /** The view "+" adds a task to: the task screen that is showing or lies under the page in front; else all tasks. */
     fun addView(stack: List<Screen.Destination>): TaskView {

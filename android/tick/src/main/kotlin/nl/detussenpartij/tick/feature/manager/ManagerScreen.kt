@@ -1,0 +1,227 @@
+package nl.detussenpartij.tick.feature.manager
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.logic.ReviewRound
+
+/** The name Tidy up keeps its own small things under on this phone (the first-time sentence was shown). */
+private const val PREFS = "tick.manager"
+private const val INTRO_SEEN = "introSeen"
+
+/**
+ * The start page of Tidy up (`buildPage` in public/manager.js): how many tasks were not looked at for a while, with
+ * the button that starts the round; after how many days a task is old; and per list whether Tidy up looks at it.
+ * The first time one sentence says what Tidy up does.
+ *
+ * The number and the round come from the phone's own tasks, so they are there without a connection. Changing the
+ * days or a list needs the server, as in the web app; when that does not work the page says why and puts back what
+ * was there.
+ */
+@Composable
+internal fun ManagerScreen() {
+    val data = rememberManagerData()
+    // Until the phone's own data is read (a moment after the start) nothing is drawn: no page that fills up later.
+    val page by remember(data) { data.page }.collectAsStateWithLifecycle(null)
+    val p = page ?: return
+    val repo = LocalRepository.current
+    val nav = LocalNavigator.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    val sp = TickTheme.spacing
+    val say: (Words) -> Unit = remember(context) { { words -> Toast.makeText(context.applicationContext, context.text(words), Toast.LENGTH_LONG).show() } }
+
+    // Shown the first time, and for the rest of that session (also after a rotation), as the web app (`introShown`).
+    val intro = rememberSaveable {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val first = !prefs.getBoolean(INTRO_SEEN, false)
+        if (first) prefs.edit().putBoolean(INTRO_SEEN, true).apply()
+        first
+    }
+    // A list whose switch was moved shows the new value until the server's answer is in the lists.
+    var moved by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.pad, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(sp.block),
+    ) {
+        if (intro) Text(stringResource(R.string.mgr_first_intro), style = type.body, color = colors.muted)
+
+        // HOOK (test feature `aimanager`, public/aimanager.js): the AI variant of Tidy up is not built in the app. It
+        // would start here: when the server lists `aimanager` (ServerConfig.testFeature("aimanager")) this block shows
+        // the question "What do you have room for now?" instead of the number, and the round goes per kind of task.
+        // Until then every Tick gets the plain round below.
+        val n = p.stale.size
+        if (n > 0) {
+            Text(context.text(ManagerText.count(n)), style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.text)
+            DialogButton(stringResource(R.string.mgr_start)) { nav.open(ManagerFeature.ROUND) }
+        } else {
+            Text(stringResource(R.string.mgr_all_clear), style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.muted)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(sp.tight)) {
+            DaysField(stringResource(R.string.mgr_new_days), p.newDays, say) { repo.review.saveDays(newDays = it) }
+            DaysField(stringResource(R.string.mgr_seen_days), p.seenDays, say) { repo.review.saveDays(seenDays = it) }
+        }
+
+        Column {
+            Text(stringResource(R.string.mgr_lists), style = type.label, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.padding(bottom = sp.tight).semantics { heading() })
+            for (line in p.lists) {
+                val id = line.id
+                ListRow(line.copy(included = moved[line.name] ?: line.included)) { include ->
+                    if (id == null || line.name in moved) return@ListRow
+                    moved = moved + (line.name to include)
+                    scope.launch {
+                        val res = repo.review.setListIncluded(id, include)
+                        ManagerText.failed(res)?.let(say)
+                        moved = moved - line.name
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A number of days (`daysField`): saved when the keyboard's Done is tapped or the field is left. A number that is
+ * not one from 1 to 365, or a save that failed, puts back what was there and says why.
+ */
+@Composable
+private fun DaysField(label: String, days: Int, say: (Words) -> Unit, save: suspend (Int) -> Online) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    // What is typed survives a rotation; a new value from the server replaces it.
+    var typed by rememberSaveable(days) { mutableStateOf(days.toString()) }
+    var focused by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    fun commit() {
+        if (saving) return
+        val v = ReviewRound.days(typed)
+        when {
+            v == null -> {
+                typed = days.toString()
+                say(ManagerText.INVALID)
+            }
+            v == days -> typed = days.toString()
+            else -> {
+                saving = true
+                scope.launch {
+                    val res = save(v)
+                    saving = false
+                    if (res !is Online.Ok) typed = days.toString()
+                    say(ManagerText.saved(res))
+                }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TickTheme.spacing.block)) {
+        Text(label, style = type.body, color = colors.text, modifier = Modifier.weight(1f))
+        // The whole box is the field: a 48 dp target, and one element for a screen reader.
+        BasicTextField(
+            value = typed,
+            onValueChange = { next -> if (next.length <= 3 && next.all(Char::isDigit)) typed = next },
+            modifier = Modifier
+                .width(96.dp)
+                .heightIn(min = 48.dp)
+                .clip(TickTheme.shapes.control)
+                .background(colors.fill)
+                .then(if (focused) Modifier.border(1.5.dp, colors.accent, TickTheme.shapes.control) else Modifier)
+                .onFocusChanged {
+                    if (focused && !it.isFocused) commit()
+                    focused = it.isFocused
+                }
+                .semantics { contentDescription = label },
+            textStyle = type.body.copy(color = colors.text, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            // Leaving the field saves, so Done only has to let go of it.
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            singleLine = true,
+            decorationBox = { field -> Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) { field() } },
+        )
+    }
+}
+
+/** A list (`listRow`): its name, how many of its tasks are old, and the switch "Include". The whole row is the switch. */
+@Composable
+private fun ListRow(line: ListLine, onChange: (Boolean) -> Unit) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    val sp = TickTheme.spacing
+    val enabled = line.id != null
+    val include = stringResource(R.string.mgr_include)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = line.included, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp)
+            .padding(vertical = sp.tight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(sp.block),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(sp.hair)) {
+            Text(line.name, style = type.body, color = colors.text)
+            Text(
+                text = if (enabled) stringResource(R.string.mgr_list_count, line.old) else stringResource(R.string.mgr_list_new),
+                style = type.meta,
+                color = colors.muted,
+            )
+        }
+        Text(include, style = type.meta, color = colors.muted)
+        Switch(checked = line.included, onCheckedChange = null, enabled = enabled)
+    }
+}

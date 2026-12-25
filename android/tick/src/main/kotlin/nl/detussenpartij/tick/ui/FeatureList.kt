@@ -18,6 +18,8 @@ import nl.detussenpartij.tick.feature.today.TodayFeature
 import nl.detussenpartij.tick.feature.agendapick.AgendaPickFeature
 import nl.detussenpartij.tick.feature.quickadd.QuickAddFeature
 import nl.detussenpartij.tick.feature.widget.WidgetFeature
+import nl.detussenpartij.tick.feature.calendar.CalendarFeature
+import nl.detussenpartij.tick.feature.manager.ManagerFeature
 
 /**
  * Every feature of the app, one line each. This list and the feature's own package are the only places that know
@@ -42,6 +44,9 @@ object FeatureList {
         WidgetFeature,
         QuickAddFeature,
         AgendaPickFeature,
+        // The Calendar and Tidy up (milestone 5)
+        CalendarFeature,
+        ManagerFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */
