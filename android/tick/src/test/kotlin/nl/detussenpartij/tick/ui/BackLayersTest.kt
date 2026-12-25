@@ -184,6 +184,17 @@ class BackLayersTest {
         }
     }
 
+    @Test fun `what can be taken back is said by a screen reader`() {
+        app(SampleTick("en")) {
+            click(s(R.string.render_check_named, "Renew the passport"))
+            assertTrue(all().toString(), isSaid("Renew the passport") && canClick(s(R.string.render_undo_named, "Renew the passport")))
+        }
+        app(SampleTick("en"), task("passport")) {
+            click(s(R.string.detail_delete))
+            assertTrue(all().toString(), isSaid(s(R.string.swipe_deleted)))
+        }
+    }
+
     @Test fun `the question in a round of Tidy up`() {
         // The first card of the round is a task Alex is on too.
         val shared = """{"mine":true,"owner":{"id":"u1","name":"Sam"},"members":[{"id":"s1","name":"Alex","status":"accepted"}]}"""

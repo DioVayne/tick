@@ -239,6 +239,9 @@ internal class AppStage(
     /** What a screen reader says of the sheets, questions and panels that are open, the one on top last (not the menu, which waits beside the screen). */
     fun panes(): List<String> = nodes().filter { it.boundsInWindow.width > 0f }.mapNotNull { it.config.getOrNull(SemanticsProperties.PaneTitle) }
 
+    /** Does a screen reader say [name] by itself when it comes on the screen? */
+    fun isSaid(name: String): Boolean = named(name).any { it.config.getOrNull(SemanticsProperties.LiveRegion) != null }
+
     /** Can the element that says [name] be tapped? */
     fun canClick(name: String): Boolean = named(name).any { it.clickable() }
 

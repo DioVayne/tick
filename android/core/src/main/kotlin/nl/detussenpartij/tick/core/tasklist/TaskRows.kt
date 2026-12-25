@@ -55,9 +55,9 @@ data class RowModel(
     val listColor: Long?,
 )
 
-/** A ticked task in the tray: Undo is offered until [at] + [Ticks.UNDO_MS]. */
+/** A ticked task in the tray: Undo is offered until [at] + [stays]. */
 @Immutable
-data class TrayItem(val id: String, val title: String, val at: Long)
+data class TrayItem(val id: String, val title: String, val at: Long, val stays: Long = Ticks.UNDO_MS)
 
 /** A block of rows with an optional heading ("Overdue 2"). */
 @Immutable
@@ -173,7 +173,7 @@ object TaskRows {
         return Counts(due = s.late.size + s.today.size, late = s.late.size, open = open.size)
     }
 
-    private fun trayItem(t: Tick) = TrayItem(t.task.id, t.task.title, t.at)
+    private fun trayItem(t: Tick) = TrayItem(t.task.id, t.task.title, t.at, t.stays)
 
     // The tasks with a star in the lists: open, top-level, with a reminder before midnight (`dueTasks` in badge.js).
     private fun due(shown: Shown, c: RowContext): Set<String> = shown.tasks
