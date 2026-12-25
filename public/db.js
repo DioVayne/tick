@@ -49,13 +49,30 @@ export async function kvSet(key, value) {
   memory.kv.set(key, value);
 }
 
+// Wijzigingen die IndexedDB weigerde (opslag vol): alleen in dit tabblad, met een negatief volgnummer. Zolang er een staat,
+// komen latere er ook bij, ook als er weer ruimte is: de volgorde blijft dan die van het maken.
+const spill = new Map();
+/** Hoeveel wachtende wijzigingen alleen in het geheugen staan (weg bij het sluiten van dit tabblad). */
+export const unsavedCount = () => spill.size;
+
 /** Alle wachtende wijzigingen, oudste eerst. */
 export async function outboxAll() {
-  return (await open()) ? tx('outbox', 'readonly', (s) => s.getAll()) : [...memory.outbox.values()];
+  if (!(await open())) return [...memory.outbox.values()];
+  if (!spill.size) return tx('outbox', 'readonly', (s) => s.getAll());
+  // Lezen lukt ook niet meer: dan in elk geval versturen wat hier nog is.
+  const saved = await tx('outbox', 'readonly', (s) => s.getAll()).catch(() => []);
+  return [...saved, ...spill.values()];
 }
 
 export async function outboxAdd(op) {
-  if (await open()) return tx('outbox', 'readwrite', (s) => s.add(op));
+  if (await open()) {
+    if (!spill.size) {
+      try { return await tx('outbox', 'readwrite', (s) => s.add(op)); } catch { /* vol: hieronder in het geheugen */ }
+    }
+    op.seq = -(++memory.seq);
+    spill.set(op.seq, op);
+    return;
+  }
   op.seq = ++memory.seq;
   memory.outbox.set(op.seq, op);
 }
@@ -66,6 +83,7 @@ export async function outboxAdd(op) {
  * zou terugzetten hem nog eens laten versturen, over een nieuwere wijziging heen.
  */
 export async function outboxPut(op) {
+  if (op.seq < 0) return; // staat in het geheugen: `op` is het object zelf
   if (await open()) {
     return tx('outbox', 'readwrite', (s) => {
       const req = s.get(op.seq);
@@ -77,12 +95,14 @@ export async function outboxPut(op) {
 }
 
 export async function outboxDelete(seq) {
+  if (spill.delete(seq)) return;
   if (await open()) return tx('outbox', 'readwrite', (s) => s.delete(seq));
   memory.outbox.delete(seq);
 }
 
 /** Wist de lokale kopie en de outbox, bijvoorbeeld bij uitloggen of als er iemand anders inlogt. */
 export async function clearAll() {
+  spill.clear();
   if (await open()) {
     await tx('kv', 'readwrite', (s) => s.clear());
     await tx('outbox', 'readwrite', (s) => s.clear());

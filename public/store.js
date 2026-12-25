@@ -471,7 +471,7 @@ async function deviceId() {
 function sendOp(op, device) {
   const [method, path, raw] = toHttp(op);
   const body = method === 'PATCH' && raw?.at ? { ...raw, sent: new Date().toISOString() } : raw;
-  return method === 'PATCH' && op.seq !== undefined
+  return method === 'PATCH' && op.seq > 0 // negatief: alleen in het geheugen (db.js), dus zonder volgnummer van deze browser
     ? request(method, path, body, { 'x-tick-op': `${device}:${op.seq}` })
     : request(method, path, body);
 }
@@ -632,12 +632,17 @@ async function lightRound(parts, drained) {
   return true;
 }
 
+let unsavedTold = false;
 /** @param {Parts} parts */
 async function loadOnce(parts) {
   answered = [];
   answerTrouble = false;
   // Een fout in de outbox (IndexedDB) houdt het ophalen van de server niet tegen; de wijzigingen blijven erin staan.
   const drained = await sync().catch((e) => { report(tr('store.save_failed', { reason: e.message })); return false; });
+  // Opslag vol en nog niet verstuurd: één keer zeggen dat het nog niet bewaard is, niet bij elke ronde.
+  const unsaved = db.unsavedCount();
+  if (unsaved && !unsavedTold) report(tr('store.unsaved'));
+  unsavedTold = unsaved > 0;
   if (await lightRound(parts, drained === true)) return;
   // Ging er iets mis met een wijziging, dan ook alles wat die geraakt kan hebben (zoals een zware wijziging).
   if (!parts.tasks) parts = joinParts(parts, { tasks: true, lists: true, sharedDone: true, invites: false });
