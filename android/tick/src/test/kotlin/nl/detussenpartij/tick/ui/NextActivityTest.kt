@@ -30,6 +30,7 @@ import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.notify.PrefsReminderLedger
 import nl.detussenpartij.tick.core.notify.Reminders
 import nl.detussenpartij.tick.core.perf.StartTimer
+import nl.detussenpartij.tick.feature.celebrate.Party
 import nl.detussenpartij.tick.feature.reminders.RemindersFeature
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,9 +73,17 @@ class NextActivityTest {
 
     private var frames: BroadcastFrameClock? = null
     private val scopes = ArrayList<CoroutineScope>()
+    private val open = ArrayList<ActivityController<NextActivity>>()
+    private val listeners = Party.tries.subscriptionCount.value
 
     @After fun tearDown() {
+        // What the screens listen to lives on in the process: a listener that is left behind and never reads again
+        // would hold up the next test.
+        open.forEach { it.pause().stop().destroy() }
+        shadowOf(Looper.getMainLooper()).idle()
         scopes.forEach { it.cancel() }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("no screen listens any more", listeners, Party.tries.subscriptionCount.value)
         LegacyWidget.application = applications.first
         LegacyLocation.application = applications.second
         LegacyPhone.application = applications.third
@@ -134,7 +143,7 @@ class NextActivityTest {
         newProcess()
         whileAway()
         assertEquals("nothing ran yet", emptySet<String>(), shortcuts())
-        activity(state = state)
+        open += activity(state = state)
         until("the work of the features started on $screen") { shortcuts().isNotEmpty() }
         assertNull("$screen does not say it is drawn; the time in About stays that of a task list", StartTimer.toFullyDrawnMs)
     }
