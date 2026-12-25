@@ -123,6 +123,10 @@ describe('parseTime', () => {
       .toEqual(['07:00', '07:00', '07:15', '07:15', '07:15', '19:15', '19:15', '23:59', '00:00']);
   });
 
+  it('met een teken ertussen zijn het uren en minuten, ook met één cijfer (Q-96)', () => {
+    expect(['1:5', '1.05', '10:5', '9 30', '12:60', '25:1'].map(parseTime)).toEqual(['01:05', '01:05', '10:05', '09:30', null, null]);
+  });
+
   it('geeft null bij iets dat geen tijd is', () => {
     expect(['', '24', '2400', '760', '7:5:1', 'acht', '12345'].map(parseTime)).toEqual([null, null, null, null, null, null, null]);
   });

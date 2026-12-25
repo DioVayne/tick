@@ -185,7 +185,8 @@ export function agenda(tasks, nowMs, days) {
  * "1915" en "19:15" zijn 19:15.
  */
 export function parseTime(text) {
-  const s = String(text).trim().replace(/[:.\s]/, '');
+  const parts = /^(\d{1,2})[:.\s](\d{1,2})$/.exec(String(text).trim());
+  const s = parts ? parts[1] + parts[2].padStart(2, '0') : String(text).trim(); // "1:5" is 01:05, niet 15:00
   if (!/^\d{1,4}$/.test(s)) return null;
   const h = Number(s.length <= 2 ? s : s.slice(0, -2));
   const m = Number(s.length <= 2 ? 0 : s.slice(-2));
