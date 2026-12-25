@@ -949,6 +949,7 @@ html.app-native.app-map #app { display: none !important; }
 .set-single > .set-back, .set-single > .set-news-list, .set-single .set-group-h, .set-single .set-group:not(.set-only-group),
 .set-single .set-block:not(.set-only), .set-single .set-only > summary { display: none; }
 .set-single .set-only[open] { background: transparent; }
+.set-single .set-only > .set-content { padding-top: 10px; } /* zonder kopje erboven plakte de eerste regel tegen de rand */
 
 /* ---------- Help (help.js): groepen met een klein kopje (zoals Instellingen), per groep een kaart met regels:
    icoon in een getint rondje, kopje en een zin. Daarna de sneltoetsen (alleen met muis) en de link naar de handleiding.
