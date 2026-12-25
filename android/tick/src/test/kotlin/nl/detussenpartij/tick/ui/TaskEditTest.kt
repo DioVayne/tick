@@ -13,6 +13,7 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
 import nl.detussenpartij.tick.screenshots.SampleTick
+import nl.detussenpartij.tick.screenshots.withSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -139,6 +140,16 @@ class TaskEditTest {
             assertTrue(all().toString(), has("Remind me Tue 15 Jan, 09:00"))
             click("Save")
             assertEquals(Instant.parse("2030-01-15T08:00:00Z"), tick.open().single { it.title == "Bring the cake" }.remindAt)
+        }
+    }
+
+    @Test fun `a new task from a day of the Calendar follows the usual time and the time zone of Tick`() {
+        // Tick counts in New York and reminds at 08:00; the phone is somewhere else.
+        val tick = SampleTick("en", wrap = { inner -> withSettings(inner, """"timeZone":"America/New_York","reminderTime":"08:00"""") })
+        app(tick, "en", stack(Screen.Destination(AddOnDay.DEST, AddOnDay.arg(LocalDate.of(2030, 1, 15))))) {
+            type("New task", "Bring the cake")
+            click("Save")
+            assertEquals(Instant.parse("2030-01-15T13:00:00Z"), tick.open().single { it.title == "Bring the cake" }.remindAt)
         }
     }
 

@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
@@ -143,8 +144,10 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     var dayTaken by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(day) {
         if (day != null && !dayTaken) {
+            // As they are stored: [prefs] and [zone] start with a guess until the phone has read them.
+            val at = day.atTime(repo.dayPrefs.first().defaultTime).atZone(repo.timeZone.first()).toInstant()
+            if (state.draft.remind == null) state.remind(at)
             dayTaken = true
-            if (state.draft.remind == null) state.remind(day.atTime(prefs.defaultTime).atZone(zone).toInstant())
         }
     }
     val draft = state.draft

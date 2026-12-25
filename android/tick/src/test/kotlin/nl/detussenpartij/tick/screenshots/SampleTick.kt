@@ -332,3 +332,9 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
         }
     }
 }
+
+/** The Tick behind [inner] with other settings in its `/config.js`: [json] holds `"timeZone":"America/New_York"` and so on. */
+internal fun withSettings(inner: HttpTransport, json: String): HttpTransport = object : HttpTransport {
+    override fun send(request: HttpRequest): HttpResponse =
+        if (request.url.endsWith("/config.js")) HttpResponse(200, "export default {$json,\"userId\":\"u1\",\"userName\":\"Sam\"};\n") else inner.send(request)
+}
