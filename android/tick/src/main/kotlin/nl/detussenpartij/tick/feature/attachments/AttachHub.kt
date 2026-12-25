@@ -102,7 +102,8 @@ internal class AttachImages(private val data: Attachments, private val root: Fil
 
     /** The attachment is gone: its file and pictures too. */
     suspend fun forget(a: Attachment) = withContext(AttachWork.io) {
-        clear()
+        // Only this one: the other pictures are still on the screen or about to be.
+        memory.snapshot().keys.filter { it.startsWith(a.id + "@") }.forEach { memory.remove(it) }
         val owner = data.owner() ?: return@withContext
         try {
             AttachPaths.fetched(root, owner, a.id, a.name).parentFile?.deleteRecursively()
