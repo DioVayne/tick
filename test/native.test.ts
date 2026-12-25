@@ -155,6 +155,8 @@ describe('de kaart van de plekkiezer als pagina (/?map=1)', () => {
     expect(app).toContain("pickOnMap(nativeMap).then((spot) => (spot ? finishPlace(spot) : finishNative('closed')));");
     // De hele pagina is dan de kaart: de app erachter is niet te zien.
     expect(await (await call('/style.css')).text()).toContain('html.app-native.app-map #app { display: none !important; }');
+    // Op een telefoon op zijn kant past "Gebruik deze plek" alleen met een lagere kaart.
+    expect(await (await call('/style.css')).text()).toMatch(/@media \(max-height: 420px\) \{\s*html\.app-native\.app-map \.mapwrap \{ min-height: 90px; \}/);
     const map = await (await call('/map.js')).text();
     expect(map).toContain('const noGps = !!picking || isNative();');
     expect(map).toContain("const myLoc = noGps ? null : el('button'");
