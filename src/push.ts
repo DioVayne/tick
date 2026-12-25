@@ -324,11 +324,16 @@ export type Sender = typeof sendToAll;
  * dubbel melden; mislukt het, dan gaat die weer weg. Een nieuwe remind_at (snoozen, doorschuiven, wijzigen) telt vanzelf als nog niet gemeld.
  */
 export async function runReminders(env: Env, install: InstallPrefs, send: Sender = pushRound()): Promise<void> {
-  const due = (await env.DB.prepare(
+  const all = (await env.DB.prepare(
     // Om de beurt per eigenaar (ieders oudste eerst), zodat iemand met veel taken de rest niet ophoudt.
-    'SELECT id,user_id,parent_id,title,description,remind_at,repeat_at FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY remind_at, id) AS turn ' +
+    'SELECT id,user_id,parent_id,title,description,remind_at,repeat_at,(SELECT suspended_at FROM users WHERE id = user_id) AS suspended FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY remind_at, id) AS turn ' +
     'FROM tasks WHERE done = 0 AND notified = 0 AND deleted_at IS NULL AND remind_at IS NOT NULL AND remind_at <= ?) WHERE turn <= ? ORDER BY turn, remind_at',
-  ).bind(new Date().toISOString(), MAX_DUE_PER_OWNER).all<{ id: string; user_id: string; parent_id: string | null; title: string; description: string; remind_at: string; repeat_at: string | null }>()).results;
+  ).bind(new Date().toISOString(), MAX_DUE_PER_OWNER).all<{ id: string; user_id: string; parent_id: string | null; title: string; description: string; remind_at: string; repeat_at: string | null; suspended: string | null }>()).results;
+  // Een geschorst account krijgt niets; de taken gelden als gemeld, zodat ze niet elke minuut terugkomen.
+  const due = all.filter((t) => !t.suspended);
+  if (due.length < all.length) {
+    await env.DB.prepare('UPDATE tasks SET notified = 1 WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(all.filter((t) => t.suspended).map((t) => t.id))).run();
+  }
   // Met "Pas als alles klopt" (condall) is de tijd een poort, geen eigen melding (src/condall.ts).
   const gated = await gateReminders(env, due, install.defaultLocale, send);
   // Hoe lang er deze ronde al op iemand gewacht is.

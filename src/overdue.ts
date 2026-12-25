@@ -90,9 +90,10 @@ export async function runOverdue(env: Env, install: InstallPrefs, send: Sender =
   ).bind(new Date(now).toISOString(), MAX_CANDIDATES).all<{ user_id: string; value: string }>();
   if (!due.length) return;
   const { results } = await db.prepare(
-    `SELECT u.id, u.role, s.key, s.value FROM users u LEFT JOIN user_settings s ON s.user_id = u.id AND s.key IN (${OVERDUE_KEYS.map(() => '?').join(', ')}) ` +
+    `SELECT u.id, u.role, u.suspended_at, s.key, s.value FROM users u LEFT JOIN user_settings s ON s.user_id = u.id AND s.key IN (${OVERDUE_KEYS.map(() => '?').join(', ')}) ` +
     'WHERE u.id IN (SELECT value FROM json_each(?))',
-  ).bind(...OVERDUE_KEYS, JSON.stringify(due.map((r) => r.user_id))).all<{ id: string; role: 'admin' | 'member'; key: string | null; value: string | null }>();
+  ).bind(...OVERDUE_KEYS, JSON.stringify(due.map((r) => r.user_id))).all<{ id: string; role: 'admin' | 'member'; suspended_at: string | null; key: string | null; value: string | null }>();
+  const suspended = new Set(results.filter((r) => r.suspended_at).map((r) => r.id));
   const byUser = new Map<string, { user: { id: string; role: 'admin' | 'member' }; rows: { key: string; value: string }[] }>();
   for (const r of results) {
     let entry = byUser.get(r.id);
@@ -120,8 +121,10 @@ export async function runOverdue(env: Env, install: InstallPrefs, send: Sender =
     turn.push({ id, from, rows, prefs, local });
   }
   // Wie niets verlopen heeft, is meteen klaar voor vandaag en telt niet mee voor het maximum per ronde.
+  // Een geschorst account ook: het krijgt geen meldingen.
   const busy = turn.length ? await withOverdue(db, turn.map((p) => ({ id: p.id, before: p.local.startOfDay }))) : new Set<string>();
   for (const p of turn) {
+    if (suspended.has(p.id)) busy.delete(p.id);
     if (!busy.has(p.id)) later.push({ id: p.id, from: p.from, to: momentOn(p.prefs, p.local.tomorrow, p.prefs.overdueTime!), day: p.local.day });
   }
   if (later.length) await moveOn(db, later);

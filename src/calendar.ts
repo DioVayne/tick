@@ -298,7 +298,8 @@ async function eventsOf(db: D1Database, userId: string, feeds: FeedRow[], now = 
 /** Cron-stap: hooguit een paar feeds die langer dan een uur niet opgehaald zijn. */
 export async function refreshStaleFeeds(env: Env, now = Date.now()): Promise<number> {
   const cutoff = new Date(now - CRON_STALE_MS).toISOString();
-  const { results } = await env.DB.prepare('SELECT * FROM calendar_feeds WHERE key_id IS NULL AND (fetched_at IS NULL OR fetched_at < ?) ORDER BY fetched_at LIMIT ?')
+  const { results } = await env.DB.prepare('SELECT * FROM calendar_feeds WHERE key_id IS NULL AND (fetched_at IS NULL OR fetched_at < ?) ' +
+    'AND user_id NOT IN (SELECT id FROM users WHERE suspended_at IS NOT NULL) ORDER BY fetched_at LIMIT ?')
     .bind(cutoff, CRON_BATCH).all<FeedRow>();
   if (!results.length) return 0;
   // Eerst als opgehaald markeren: loopt een feed vast (of breekt de cron af), dan komt hij niet elke keer vooraan. Nam een
