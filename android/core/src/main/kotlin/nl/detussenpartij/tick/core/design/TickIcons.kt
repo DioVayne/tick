@@ -37,6 +37,10 @@ object TickIcons {
     }
     val Info by lazy { line("info", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01") }
     val Eye by lazy { line("eye", "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z") }
+    val Folder by lazy { line("folder", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z") }
+    val Trash by lazy { line("trash", "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3") }
+    val Search by lazy { line("search", "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4") }
+    val Undo by lazy { line("undo", "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11") }
     val Done by lazy { line("done", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.5l2.5 2.5 5-5") }
 
     /** The star of a task for today: filled, as `.row .star` in style.css. */
@@ -47,6 +51,8 @@ object TickIcons {
     val Back by lazy { line("back", "M19 12H5M11 6l-6 6 6 6") }
     val EyeOff by lazy { line("eyeoff", "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 4l16 16") }
     val Check by lazy { line("check", "M5 12.5l4.5 4.5L19 7.5") }
+    val More by lazy { filled("more", "M12 4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2zM12 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2zM12 16.8a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2z") }
+    val Edit by lazy { line("edit", "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4") }
 
     private fun line(name: String, path: String): ImageVector =
         ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

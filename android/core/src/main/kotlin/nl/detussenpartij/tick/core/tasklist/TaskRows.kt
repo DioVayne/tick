@@ -107,11 +107,14 @@ class RowContext(val times: TaskTimes, val now: Long, val names: List<String> = 
 object TaskRows {
     private val TOP_ORDER = compareByDescending<Task> { it.pinned && it.parentId == null }.thenBy { it.position }.thenBy { it.id }
 
-    /** A list of open tasks: [TaskView.All] or one list. [done] is what was done recently (for the subtask counters). */
-    fun list(view: TaskView, open: List<Task>, done: List<Task>, ticks: Map<String, Tick>, c: RowContext): ListModel {
+    /**
+     * A list of open tasks: [TaskView.All] or one list. [done] is what was done recently (for the subtask counters).
+     * With a [needle] (see [TaskSearch]) only the tasks that match.
+     */
+    fun list(view: TaskView, open: List<Task>, done: List<Task>, ticks: Map<String, Tick>, c: RowContext, needle: String = ""): ListModel {
         val shown = Ticks.apply(open, ticks)
         val name = (view as? TaskView.OneList)?.name
-        val inView = if (name == null) shown.tasks else shown.tasks.filter { it.list == name }
+        val inView = TaskSearch.open(if (name == null) shown.tasks else shown.tasks.filter { it.list == name }, needle)
         val ids = inView.mapTo(HashSet()) { it.id }
         val (tops, kids) = inView.partition { it.parentId == null || it.parentId !in ids }
         val build = Build(c, open, done, shown.pending, kids.groupBy { it.parentId!! }, todayView = false, pill = name == null, star = due(shown, c))
@@ -134,6 +137,29 @@ object TaskRows {
         val (tops, kids) = done.partition { it.parentId == null || it.parentId !in ids }
         val build = Build(c, emptyList(), emptyList(), emptySet(), kids.groupBy { it.parentId!! }, todayView = false, pill = true, star = emptySet())
         return build.rows(tops)
+    }
+
+    /**
+     * A search (`render` and `renderToday` in public/render.js with a search text): from a list or all tasks the open
+     * tasks that match, and under them the done ones the server found ([hits], when they belong to this [needle]);
+     * from Today only Today's own tasks.
+     */
+    fun search(view: TaskView, open: List<Task>, done: List<Task>, ticks: Map<String, Tick>, hits: DoneHits, needle: String, c: RowContext): SearchModel {
+        if (view == TaskView.Today) {
+            val m = today(open, done, ticks, c)
+            var keep = false
+            val rows = (m.late + m.today).filter { row ->
+                if (!row.sub) keep = needle.isEmpty() || TaskSearch.matches(row.task, needle)
+                keep
+            }
+            return SearchModel(rows, emptyList(), m.tray)
+        }
+        val scope = view as? TaskView.OneList ?: TaskView.All
+        val m = list(scope, open, done, ticks, c, needle)
+        val shown = m.rows.mapTo(HashSet()) { it.id }.apply { addAll(ticks.keys) }
+        val mine = needle.isNotEmpty() && TaskSearch.needle(hits.query) == needle
+        val found = if (mine) TaskSearch.done(hits.tasks, shown, (scope as? TaskView.OneList)?.name) else emptyList()
+        return SearchModel(m.rows, done(found, c), m.tray)
     }
 
     /** The numbers behind the bottom bar and the drawer (`dueCount` in public/badge.js). */

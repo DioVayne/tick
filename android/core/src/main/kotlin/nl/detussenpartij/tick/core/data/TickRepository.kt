@@ -49,10 +49,12 @@ import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.store.OutboxOp
 import nl.detussenpartij.tick.core.store.StoreTx
+import nl.detussenpartij.tick.core.sync.ListRules
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
+import java.net.URLEncoder
 import java.text.Collator
 import java.time.Instant
 import java.time.ZoneId
@@ -332,16 +334,28 @@ class TickRepository(
 
     /** Takes a tick back: a done task is open again (with the subtasks that went along), a repeating task is back on the time it had. */
     suspend fun undoDone(id: String) {
+        change { tx -> tx.task(id)?.let { reopen(tx, it) } }
+    }
+
+    /**
+     * As [undoDone], for a done task the server found for a search ([searchDone]): the phone only keeps what was done
+     * recently, so it may not have this one. Then it is kept first, and it is an open task from here on.
+     */
+    suspend fun undoDone(found: Task) {
         change { tx ->
-            val t = tx.task(id) ?: return@change null
-            if (t.deleted || claimedByOther(tx, t)) return@change null
-            val action = ticks.remove(id)
-            if (action == null && !t.done && t.repeat == null) return@change null // nothing to take back
-            update(t, buildJsonObject {
-                put("done", false)
-                if (action != null) put("undo", action) else occurrenceOfParent(tx, t)
-            })
+            val t = tx.task(found.id) ?: found.takeIf { it.done && !it.deleted }?.also(tx::putTask) ?: return@change null
+            reopen(tx, t)
         }
+    }
+
+    private fun reopen(tx: StoreTx, t: Task): OutboxOp? {
+        if (t.deleted || claimedByOther(tx, t)) return null
+        val action = ticks.remove(t.id)
+        if (action == null && !t.done && t.repeat == null) return null // nothing to take back
+        return update(t, buildJsonObject {
+            put("done", false)
+            if (action != null) put("undo", action) else occurrenceOfParent(tx, t)
+        })
     }
 
     /**
@@ -368,6 +382,178 @@ class TickRepository(
         change { tx ->
             val t = tx.task(id)?.takeIf { it.deleted } ?: return@change null
             OutboxOp(type = OpType.RESTORE, taskId = id, at = clock(), title = t.title)
+        }
+    }
+
+    // ---------- order, pin and lists: queued like any change, so they work without a connection ----------
+
+    /** Moves a task (its open subtasks go along) to [list]. False when it is there already or does not exist. */
+    suspend fun moveToList(id: String, list: String): Boolean {
+        val to = ListRules.norm(list)
+        return change { tx -> tx.task(id)?.takeIf { it.list != to }?.let { update(it, buildJsonObject { put("list", to) }) } } != null
+    }
+
+    /** Puts a task at [position] among its neighbours; [Positions.between] works out the number as the web app does. */
+    suspend fun setPosition(id: String, position: Double) {
+        change { tx -> tx.task(id)?.takeIf { it.position != position }?.let { update(it, buildJsonObject { put("position", position) }) } }
+    }
+
+    /** Pins a task to the top of its list, or lets it go. Only top-level tasks pin (the server refuses a subtask). */
+    suspend fun setPinned(id: String, pinned: Boolean) {
+        change { tx -> tx.task(id)?.takeIf { it.parentId == null && it.pinned != pinned }?.let { update(it, buildJsonObject { put("pinned", pinned) }) } }
+    }
+
+    /**
+     * Makes the list [name] (`createList` in store.js): it is there at once, also while empty, and the server keeps it.
+     * Returns the name that is in use: when a list with this name exists (capitals aside), that spelling. Null: logged out.
+     */
+    suspend fun createList(name: String): String? {
+        val fresh = ListRules.norm(name).take(ListRules.MAX_NAME)
+        var known: String? = null
+        val op = change { tx ->
+            known = ListRules.find(listNames(tx), fresh)
+            if (known != null) null else listOp(OpType.LIST_CREATE, fresh) { put("name", fresh) }
+        }
+        return known ?: op?.let { fresh }
+    }
+
+    /**
+     * Gives the list [from] the name [to]. When another list has that name already (capitals aside) the two become
+     * one, under the spelling that was there (`renameList` after the question in listmenu.js). Returns the name the
+     * tasks are under now; null when nothing changed (Inbox, the same name, logged out).
+     */
+    suspend fun renameList(from: String, to: String): String? {
+        if (from == Task.INBOX) return null
+        val wanted = ListRules.norm(to).take(ListRules.MAX_NAME)
+        var name: String? = null
+        change { tx ->
+            val target = ListRules.find(listNames(tx).filter { it != from }, wanted) ?: wanted
+            if (target == from) return@change null
+            name = target
+            listOp(OpType.LIST_RENAME, from) {
+                put("from", from)
+                put("to", target)
+            }
+        } ?: return null
+        return name
+    }
+
+    /** Removes the list [name]: its tasks go to Inbox, or [withTasks] to the trash (done ones too). Not for Inbox. */
+    suspend fun deleteList(name: String, withTasks: Boolean): Boolean {
+        if (name == Task.INBOX) return false
+        return change {
+            listOp(OpType.LIST_DELETE, name) {
+                put("name", name)
+                put("tasks", if (withTasks) ListRules.WITH_TASKS else ListRules.TO_INBOX)
+            }
+        } != null
+    }
+
+    private fun listOp(type: OpType, title: String, body: JsonObjectBuilder.() -> Unit) =
+        OutboxOp(type = type, taskId = "", body = buildJsonObject(body).toString(), at = clock(), title = title)
+
+    // Every list name the phone knows: Inbox, the lists the server gave or that were made here, and those of the tasks.
+    private fun listNames(tx: StoreTx): List<String> {
+        val names = LinkedHashSet<String>()
+        names += Task.INBOX
+        tx.lists().forEach { names += it.name }
+        tx.allTasks().forEach { if (!it.deleted) names += it.list }
+        return names.toList()
+    }
+
+    // ---------- only with a connection, as in the web app: clearing done tasks, the trash, searching done tasks ----------
+
+    /**
+     * Moves the done tasks of the list [name] to the trash (`clearDone` in store.js: `POST /api/lists/clear-done`).
+     * Not queued. [Online.Ok.count] is how many went.
+     */
+    suspend fun clearDone(name: String): Online = online("POST", "/api/lists/clear-done", buildJsonObject { put("name", name) }) { res ->
+        val n = res.obj?.get("deleted")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() } ?: 0
+        if (n > 0) engine.sync(Parts.CHANGED, byUser = true)
+        n
+    }
+
+    private val trashState = MutableStateFlow(TrashState())
+
+    /** The trash as it was fetched last ([loadTrash]); kept while the app runs, so opening it again shows it at once. */
+    val trash: StateFlow<TrashState> = trashState
+
+    /** Fetches the trash (`loadTrash` in store.js: the newest 200 deleted tasks, subtasks included). */
+    suspend fun loadTrash(): TrashState = withContext(io) {
+        load()
+        val account = accounts.load() ?: return@withContext TrashState()
+        trashState.update { it.copy(status = TrashState.Status.LOADING) }
+        val res = engine.api.call(account.base, "GET", "/api/tasks?deleted=1&limit=$TRASH_LIMIT", auth = Auth.Key(account.token))
+        if (accounts.load() != account) return@withContext TrashState()
+        val tasks = (res as? ApiResult.Ok)?.array?.mapNotNull { (it as? JsonObject)?.let(Task::fromJson) }
+        trashState.update {
+            when {
+                tasks != null -> TrashState(TrashState.Status.OK, tasks)
+                res == ApiResult.Offline -> it.copy(status = TrashState.Status.OFFLINE)
+                else -> it.copy(status = TrashState.Status.ERROR)
+            }
+        }
+        trashState.value
+    }
+
+    /**
+     * Puts a task from the trash back (with what went along). A task this phone deleted itself goes back through the
+     * queue, after its delete, and so also works without a connection; any other one needs the server now.
+     */
+    suspend fun restoreFromTrash(id: String): Online {
+        if (store.read { it.task(id)?.deleted } == true) {
+            restoreTask(id)
+            trashState.update { it.without(id) }
+            return Online.Ok()
+        }
+        return online("POST", "/api/tasks/" + URLEncoder.encode(id, "UTF-8") + "/restore", JsonObject(emptyMap())) {
+            trashState.update { it.without(id) }
+            engine.sync(Parts.CHANGED, byUser = true)
+            1
+        }
+    }
+
+    /** Deletes a task in the trash for good (`purgeTask` in store.js). */
+    suspend fun purgeTask(id: String): Online = online("DELETE", "/api/tasks/" + URLEncoder.encode(id, "UTF-8") + "?purge=1", null) {
+        trashState.update { it.without(id) }
+        store.write { tx -> (listOfNotNull(tx.task(id)?.takeIf { it.deleted }) + tx.kids(id).filter { it.deleted }).forEach { tx.removeTask(it.id) } }
+        1
+    }
+
+    /** Deletes everything of yours in the trash for good (`emptyTrash` in store.js); then fetches what is left (tasks of others). */
+    suspend fun emptyTrash(): Online = online("POST", "/api/trash/empty", JsonObject(emptyMap())) { res ->
+        store.write { tx -> tx.allTasks().filter { it.deleted }.forEach { tx.removeTask(it.id) } }
+        loadTrash()
+        res.obj?.get("deleted")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() } ?: 0
+    }
+
+    /**
+     * Done tasks whose title or notes contain [query], the newest first, a page of [DONE_PAGE] from [offset]
+     * (`searchDone` in store.js: `GET /api/tasks?done=1&q=…`); [list] narrows it to one list. Never from the phone's
+     * own copy: that holds the newest hundred only.
+     */
+    suspend fun searchDone(query: String, list: String? = null, offset: Int = 0): DoneSearch = withContext(io) {
+        load()
+        val account = accounts.load() ?: return@withContext DoneSearch.Failed
+        val path = "/api/tasks?done=1&limit=$DONE_PAGE&offset=$offset&q=" + URLEncoder.encode(query, "UTF-8").replace("+", "%20") +
+            (list?.let { "&list=" + URLEncoder.encode(it, "UTF-8").replace("+", "%20") } ?: "")
+        when (val res = engine.api.call(account.base, "GET", path, auth = Auth.Key(account.token))) {
+            is ApiResult.Ok -> res.array?.mapNotNull { (it as? JsonObject)?.let(Task::fromJson) }?.let { DoneSearch.Page(it, more = it.size == DONE_PAGE) } ?: DoneSearch.Failed
+            ApiResult.Offline -> DoneSearch.Offline
+            else -> DoneSearch.Failed
+        }
+    }
+
+    // One request the server has to answer now. Refused or failed: [Online.Refused] with the server's reason.
+    private suspend fun online(method: String, path: String, body: JsonObject?, done: suspend (ApiResult.Ok) -> Int): Online = withContext(io) {
+        load()
+        val account = accounts.load() ?: return@withContext Online.Refused(null, null)
+        when (val res = engine.api.call(account.base, method, path, body, Auth.Key(account.token))) {
+            is ApiResult.Ok -> Online.Ok(done(res))
+            ApiResult.Offline -> Online.Offline
+            is ApiResult.Refused -> Online.Refused(res.error.key, res.error.message)
+            is ApiResult.Failed -> Online.Refused(res.error.key, res.error.message)
+            is ApiResult.Unauthorized -> Online.Refused(res.error.key, res.error.message)
         }
     }
 
@@ -472,6 +658,12 @@ class TickRepository(
     companion object {
         /** The room between two positions (as the server and store.js). */
         const val STEP = 1_000_000.0
+
+        /** How many deleted tasks the trash shows (as the web app). */
+        const val TRASH_LIMIT = 200
+
+        /** A page of done tasks in a search (`HIT_PAGE` in store.js): a full page means there may be more. */
+        const val DONE_PAGE = 50
 
         /**
          * All lists with their number of open tasks, subtasks included (`mergeLists` in `public/lists.js`). The server

@@ -147,4 +147,78 @@
     <string name="reminders_push_none">Deze Tick stuurt nog geen meldingen naar de app. Herinneringen aan je eigen taken werken wel.</string>
     <string name="reminders_push_build">Deze versie van de app kan geen meldingen van Tick ontvangen. Herinneringen aan je eigen taken werken wel.</string>
     <string name="reminders_push_error">Verbinden met de meldingsdienst lukte niet. Tick probeert het vanzelf opnieuw. Herinneringen aan je eigen taken werken wel.</string>
+    <string name="lists_new_list">Nieuwe lijst…</string>
+    <string name="lists_rename">Hernoemen</string>
+    <string name="lists_new_name">Nieuwe naam</string>
+    <string name="lists_move_tasks">Taken verplaatsen naar</string>
+    <string name="lists_move_title">Taken verplaatsen?</string>
+    <string name="lists_move">Verplaatsen</string>
+    <string name="lists_merge_title">Samenvoegen?</string>
+    <!-- {value}, {name} -->
+    <string name="lists_merge_exists">\"%1$s\" bestaat al. Alle taken van \"%2$s\" daarheen verplaatsen?</string>
+    <string name="lists_merge">Samenvoegen</string>
+    <!-- {n}, {name}, {target} -->
+    <string name="lists_merge_confirm">Alle %1$s open taken van \"%2$s\" naar \"%3$s\" verplaatsen? Afgeronde taken gaan mee.</string>
+    <string name="lists_delete">Lijst verwijderen</string>
+    <!-- {name}, {n} -->
+    <string name="lists_delete_title">Lijst \"%1$s\" verwijderen (%2$s open taken)</string>
+    <string name="lists_delete_text">Wat moet er met de taken gebeuren? Bij verwijderen gaan ook de afgeronde taken weg.</string>
+    <string name="lists_delete_to_inbox">Taken naar Inbox</string>
+    <string name="lists_delete_tasks_too">Taken ook verwijderen</string>
+    <string name="lists_menu">Lijstmenu</string>
+    <!-- {name} -->
+    <string name="lists_menu_named">Lijst \"%1$s\"</string>
+    <string name="lists_back">‹ Terug</string>
+    <string name="ui_list_name">Naam van de lijst</string>
+    <string name="ui_new_list_name">Naam van de nieuwe lijst</string>
+    <string name="slist_clear">Opruimen</string>
+    <!-- {n} -->
+    <string name="slist_cleared">%1$s taken naar de prullenbak.</string>
+    <string name="slist_cleared_one">1 taak naar de prullenbak.</string>
+    <string name="err_list_shared_merge">Een gedeelde lijst kan niet samengevoegd worden met een andere lijst. Kies een naam die je nog niet gebruikt.</string>
+    <string name="api_offline">Geen verbinding</string>
+    <string name="swipe_deleted">Verwijderd.</string>
+    <!-- {list} -->
+    <string name="swipe_moved">Naar %1$s.</string>
+    <string name="render_undo">Ongedaan maken</string>
+    <string name="detail_pin">Bovenaan vastpinnen</string>
+    <string name="detail_unpin">Losmaken</string>
+    <string name="detail_delete">Verwijderen</string>
+    <string name="detail_delete_title">Taak verwijderen</string>
+    <!-- {title} -->
+    <string name="detail_confirm_delete_shared">\"%1$s\" naar de prullenbak? De taak is gedeeld, dus hij gaat voor iedereen naar de prullenbak.</string>
+    <string name="render_drag">Sleep om te verplaatsen</string>
+    <string name="ui_search">Zoeken</string>
+    <string name="ui_search_placeholder">Zoeken…</string>
+    <string name="render_nothing_found">Niets gevonden.</string>
+    <string name="render_searching_done">Afgeronde taken doorzoeken…</string>
+    <string name="render_nothing_open_found">Geen open taken gevonden.</string>
+    <string name="render_done_search_failed">Afgeronde taken konden niet worden doorzocht.</string>
+    <string name="render_search_offline">Offline: alleen in open taken gezocht.</string>
+    <string name="render_more_results">Meer resultaten</string>
+    <string name="ui_trash">Prullenbak</string>
+    <string name="trash_hint">Verwijderde taken blijven hier 30 dagen staan; daarna worden ze definitief verwijderd.</string>
+    <string name="trash_restore">Terugzetten</string>
+    <string name="trash_purge">Definitief verwijderen</string>
+    <!-- {title} -->
+    <string name="trash_purge_text">\"%1$s\" definitief verwijderen? Dit kan niet ongedaan worden gemaakt.</string>
+    <!-- {title} -->
+    <string name="trash_purge_shared_text">\"%1$s\" is van iemand anders. Hij verdwijnt alleen uit jouw prullenbak; de eigenaar kan hem nog terugzetten.</string>
+    <string name="trash_empty">Prullenbak legen</string>
+    <string name="trash_empty_text">Al je taken in de prullenbak definitief verwijderen? Taken van anderen die met je gedeeld waren, blijven staan tot hun eigenaar ze verwijdert.</string>
+    <string name="trash_nothing">De prullenbak is leeg.</string>
+    <string name="trash_offline">De prullenbak is alleen online beschikbaar.</string>
+    <string name="trash_loading">Laden…</string>
+    <!-- {when} -->
+    <string name="trash_deleted_at">Verwijderd %1$s</string>
+    <string name="nat_move_to_list">Naar lijst verplaatsen…</string>
+    <string name="nat_move_up">Omhoog verplaatsen</string>
+    <string name="nat_move_down">Omlaag verplaatsen</string>
+    <string name="nat_clear_done">Afgeronde taken opruimen</string>
+    <string name="nat_clear_done_title">Afgeronde taken opruimen?</string>
+    <!-- {name} -->
+    <string name="nat_clear_done_text">De afgeronde taken in \"%1$s\" gaan naar de prullenbak.</string>
+    <string name="nat_clear_done_none">Er staan geen afgeronde taken in deze lijst.</string>
+    <string name="nat_search_clear">Zoekopdracht wissen</string>
+    <string name="nat_trash_failed">De prullenbak kon niet worden geladen.</string>
 </resources>

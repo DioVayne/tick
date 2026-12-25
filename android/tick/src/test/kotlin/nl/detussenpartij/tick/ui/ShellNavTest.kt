@@ -78,4 +78,36 @@ class ShellNavTest {
     @Test fun `a badge shows at most two digits and nothing for zero`() {
         assertEquals(listOf(null, "1", "99", "99+"), listOf(0, 1, 99, 100).map(ShellNav::badge))
     }
+
+    @Test fun `searching starts from the view on the screen, and from Completed in all tasks`() {
+        assertEquals(TaskView.Today, ShellNav.searchFrom(TaskView.Today))
+        assertEquals(TaskView.OneList("Home"), ShellNav.searchFrom(TaskView.OneList("Home")))
+        assertEquals(TaskView.All, ShellNav.searchFrom(TaskView.Done))
+    }
+
+    @Test fun `only a list of your own making has a menu`() {
+        assertEquals("Home", ShellNav.menuList(TaskView.OneList("Home")))
+        assertNull(ShellNav.menuList(TaskView.Inbox))
+        assertNull(ShellNav.menuList(TaskView.All))
+        assertNull(ShellNav.menuList(TaskView.Today))
+        assertNull(ShellNav.menuList(TaskView.Done))
+    }
+
+    @Test fun `Tasks goes back to the list that was open last, unless that list is gone`() {
+        val names = listOf("Inbox", "Home")
+        val home = TaskView.OneList("Home").arg
+        assertEquals(home, ShellNav.listOrAll(home, names))
+        assertEquals(TaskView.All.arg, ShellNav.listOrAll(TaskView.OneList("Garden").arg, names))
+        assertEquals(TaskView.All.arg, ShellNav.listOrAll(TaskView.All.arg, names))
+        assertEquals("the lists are not known yet: keep it", home, ShellNav.listOrAll(home, emptyList()))
+    }
+
+    @Test fun `searching and the trash are pages behind More`() {
+        val search = Screen.Destination(Dest.SEARCH, TaskView.All.arg)
+        val trash = Screen.Destination(Dest.TRASH)
+        assertFalse(ShellNav.isTaskScreen(search))
+        assertTrue(ShellNav.moreSelected(trash))
+        assertEquals(ShellNav.SlotState(Slot.TASKS, back = tasks()), ShellNav.slot(listOf(tasks(), search)))
+        assertEquals("a new task from the search goes to the list underneath", TaskView.OneList("Home"), ShellNav.addView(listOf(tasks(TaskView.OneList("Home")), search)))
+    }
 }

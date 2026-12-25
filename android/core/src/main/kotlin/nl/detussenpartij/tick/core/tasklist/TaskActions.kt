@@ -74,6 +74,9 @@ class TaskActions(
     /** Opens a task that is done again (the Completed screen). */
     fun reopen(id: String): Job = scope.launch { repo.undoDone(id) }
 
+    /** Opens a done task again that a search found on the server: the phone may not have it yet. */
+    fun reopen(found: Task): Job = scope.launch { repo.undoDone(found) }
+
     /** Drops the ticks whose time is up. Runs by itself unless `autoExpire` is false. */
     fun expire() = state.update { Ticks.expire(it, clock()) }
 

@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,8 +52,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -85,6 +90,26 @@ class RowActions(
     val onTick: (RowModel) -> Unit,
     val onOpen: ((RowModel) -> Unit)? = null,
     val onList: ((String) -> Unit)? = null,
+    /** What a swipe, a drag and the menu of a row do; null where rows only tick (Completed, a preview). */
+    val more: MoreActions? = null,
+)
+
+/**
+ * What a row does besides ticking.
+ *
+ * @property onDelete to the trash (a swipe to the left, or the menu).
+ * @property onMove asks for another list for the task (a swipe to the right, or the menu); null when nothing draws
+ *   the list picker.
+ * @property onPin pins or unpins.
+ * @property onPlace the task was dragged between the neighbours with these positions (null: none on that side); null
+ *   on a screen whose order is not the list's own (Today, a search).
+ */
+@Stable
+class MoreActions(
+    val onDelete: (RowModel) -> Unit,
+    val onMove: ((RowModel) -> Unit)? = null,
+    val onPin: (RowModel, Boolean) -> Unit,
+    val onPlace: ((id: String, prev: Double?, next: Double?) -> Unit)? = null,
 )
 
 private val CARD = 12.dp
@@ -97,7 +122,15 @@ private val INDENT = 24.dp
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TaskRow(row: RowModel, actions: RowActions, modifier: Modifier = Modifier, slots: RowSlots = RowSlots.None) {
+fun TaskRow(
+    row: RowModel,
+    actions: RowActions,
+    modifier: Modifier = Modifier,
+    slots: RowSlots = RowSlots.None,
+    onHold: (() -> Unit)? = null,
+    holdLabel: String? = null,
+    more: List<CustomAccessibilityAction> = emptyList(),
+) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
@@ -111,7 +144,16 @@ fun TaskRow(row: RowModel, actions: RowActions, modifier: Modifier = Modifier, s
             .fillMaxWidth()
             .clip(cardShape(row.edge))
             .background(colors.fill)
-            .then(if (open != null) Modifier.clickable { open(row) } else Modifier)
+            .then(
+                // Holding a row lifts it (to drag it, or for its menu). Without a screen to open, the row is no button.
+                when {
+                    open != null && onHold != null -> Modifier.combinedClickable(onLongClickLabel = holdLabel, onLongClick = onHold, onClick = { open(row) })
+                    open != null -> Modifier.clickable { open(row) }
+                    onHold != null -> Modifier.pointerInput(onHold) { detectTapGestures(onLongPress = { onHold() }) }
+                    else -> Modifier
+                },
+            )
+            .then(if (more.isEmpty()) Modifier else Modifier.semantics { customActions = more })
             .then(
                 // The line that ties subtasks to their parent, down from the parent's tick box.
                 if (!row.sub) Modifier else Modifier.drawBehind {
@@ -209,7 +251,7 @@ fun TaskRow(row: RowModel, actions: RowActions, modifier: Modifier = Modifier, s
     }
 }
 
-private fun cardShape(edge: Edge): Shape = when (edge) {
+internal fun cardShape(edge: Edge): Shape = when (edge) {
     Edge.Only -> RoundedCornerShape(CARD)
     Edge.First -> RoundedCornerShape(topStart = CARD, topEnd = CARD)
     Edge.Last -> RoundedCornerShape(bottomStart = CARD, bottomEnd = CARD)

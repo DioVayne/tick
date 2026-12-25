@@ -4,6 +4,7 @@ import nl.detussenpartij.tick.core.feature.BuildFlags
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.feature.account.AccountFeature
+import nl.detussenpartij.tick.feature.lists.ListsFeature
 import nl.detussenpartij.tick.feature.settings.SettingsFeature
 import nl.detussenpartij.tick.feature.tasks.TasksFeature
 import nl.detussenpartij.tick.feature.push.PushFeature
@@ -19,6 +20,7 @@ object FeatureList {
         AccountFeature,
         TodayFeature,
         TasksFeature,
+        ListsFeature,
         SettingsFeature,
         RemindersFeature,
         PushFeature,

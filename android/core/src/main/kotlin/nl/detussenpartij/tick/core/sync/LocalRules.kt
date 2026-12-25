@@ -41,6 +41,7 @@ data class Me(val id: String?, val name: String? = null)
  * Where it differs from store.js:
  * - a deleted task stays on the phone with `deleted_at` set (store.js drops it), so restoring it works at once;
  * - `restore` is a change of its own (the PWA restores online only);
+ * - a list removed with its tasks leaves them on the phone with `deleted_at` set, like any deleted task;
  * - a new rhythm (`repeat` as text in a change) is only worked out here when a [RepeatEngine] is present.
  */
 class LocalRules(
@@ -91,6 +92,25 @@ class LocalRules(
                 }
             }
             OpType.UPDATE -> update(table, op)
+            // The lists themselves are ListRules' work; here what a list change does to the tasks (`applyListOp` in lists.js).
+            OpType.LIST_CREATE -> Unit
+            OpType.LIST_RENAME -> {
+                val from = op.bodyJson.text("from") ?: return
+                val to = JsonPrimitive(op.bodyJson.text("to") ?: return)
+                for (t in table.allTasks()) if (t.list == from) table.change(t) { put("list", to) }
+            }
+            OpType.LIST_DELETE -> {
+                val name = op.bodyJson.text("name") ?: return
+                val all = table.allTasks()
+                if (op.bodyJson.text("tasks") == ListRules.TO_INBOX) {
+                    for (t in all) if (t.list == name) table.change(t) { put("list", JsonPrimitive(Task.INBOX)) }
+                    return
+                }
+                // With its tasks: they go to the trash, and so do the subtasks of a task that goes.
+                val gone = all.filter { it.list == name }.mapTo(HashSet()) { it.id }
+                val stamp = JsonPrimitive(IsoTime.format(op.at))
+                for (t in all) if ((t.id in gone || t.parentId in gone) && !t.deleted) table.change(t) { put("deleted_at", stamp) }
+            }
         }
     }
 

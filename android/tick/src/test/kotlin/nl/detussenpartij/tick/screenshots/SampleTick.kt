@@ -31,10 +31,12 @@ import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 import nl.detussenpartij.tick.ui.FeatureList
 import java.io.IOException
 import java.net.URI
+import java.net.URLDecoder
 import java.time.Instant
 import java.time.ZoneId
 
@@ -62,6 +64,7 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
 
     val repo = TickRepository(accounts, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = Dispatchers.Unconfined, clock = { NOW }, newId = newId)
     val actions = TaskActions(repo, scope, clock = { NOW }, autoExpire = false)
+    val listActions = ListActions(repo, scope, clock = { NOW }, autoExpire = false)
     val features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
     val look = MemoryLookStore()
 
@@ -77,6 +80,9 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
         val open = repo.openTasks.first()
         actions.tick(open.first { it.id == id }, open.filter { it.parentId == id })
     }
+
+    /** The open task with this id as the phone has it. */
+    fun task(id: String): Task = runBlocking { repo.openTasks.first().first { it.id == id } }
 
     companion object {
         const val BASE = "https://tick.example.com"
@@ -116,6 +122,7 @@ internal object SampleData {
         }
         fun at(iso: String) = "remind_at" to JsonPrimitive(iso)
         fun under(id: String) = "parent_id" to JsonPrimitive(id)
+        fun deleted(iso: String) = "deleted_at" to JsonPrimitive(iso)
         val yes = JsonPrimitive(true)
         fun doneAt(iso: String) = arrayOf("done" to yes, "done_at" to JsonPrimitive(iso))
         return listOf(
@@ -143,6 +150,12 @@ internal object SampleData {
             task("books", t("Return the library books", "Bibliotheekboeken terugbrengen"), home, *doneAt("2030-01-08T10:00:00.000Z")),
             task("holiday", t("Book the summer holiday", "Zomervakantie boeken"), home, *doneAt("2030-01-06T19:30:00.000Z")),
             task("tickets", t("Compare the train tickets", "Treinkaartjes vergelijken"), home, under("holiday"), *doneAt("2030-01-06T19:30:00.000Z")),
+            // In the trash.
+            task("gift", t("Buy a present for Alex", "Cadeau kopen voor Alex"), Task.INBOX, deleted("2030-01-09T09:40:00.000Z")),
+            task("bike", t("Take the bike to the repair shop", "Fiets naar de fietsenmaker brengen"), home, deleted("2030-01-08T18:05:00.000Z")),
+            task("report", t("Finish the quarterly report: figures, summary and the slides for Monday", "Kwartaalrapport afmaken: cijfers, samenvatting en de dia's voor maandag"), work, deleted("2030-01-03T11:30:00.000Z")),
+            task("slides", t("Make the slides", "Dia's maken"), work, under("report"), deleted("2030-01-03T11:30:00.000Z")),
+            task("minutes", t("Write the minutes of the meeting with Sanne", "Notulen van het overleg met Sanne uitwerken"), work, deleted("2030-01-02T16:00:00.000Z"), "user_id" to JsonPrimitive("u2")),
         )
     }
 }
@@ -158,6 +171,15 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
 
     @Volatile var refuse = false
 
+    /** Searching the done tasks fails, as when the server has a bad moment. */
+    @Volatile var searchFails = false
+
+    private fun JsonObject.deleted() = (this["deleted_at"] ?: JsonNull) !is JsonNull
+    private fun kids(id: String) = tasks.values.filter { it.text("parent_id") == id }
+    private fun set(t: JsonObject, vararg fields: Pair<String, JsonElement>) {
+        tasks[t.text("id")!!] = JsonObject(tasks.getValue(t.text("id")!!) + fields)
+    }
+
     @Synchronized
     override fun send(request: HttpRequest): HttpResponse {
         if (offline) throw IOException("no network")
@@ -167,13 +189,22 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
         val id = path.removePrefix("/api/tasks/").substringBefore('/')
         return when {
             path == "/api/hello" -> HttpResponse(200, """{"app":"tick"}""")
+            // The trash, the newest first.
+            request.method == "GET" && path == "/api/tasks" && "deleted=1" in query ->
+                HttpResponse(200, JsonArray(tasks.values.filter { it.deleted() }.sortedByDescending { it.text("deleted_at") }).toString())
             request.method == "GET" && path == "/api/tasks" -> {
-                val done = "done=1" in query
-                HttpResponse(200, JsonArray(tasks.values.filter { (it.flag("done") == true) == done }).toString())
+                val params = query.split('&').filter { '=' in it }.associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+                val done = params["done"] == "1"
+                val q = params["q"]?.lowercase()
+                if (q != null && searchFails) return HttpResponse(503, """{"error":"Unavailable","key":"err.server","vars":{}}""")
+                val found = tasks.values.filter { !it.deleted() && (it.flag("done") == true) == done }
+                    .filter { q == null || q in it.text("title").orEmpty().lowercase() }
+                    .filter { params["list"] == null || it.text("list") == params["list"] }
+                HttpResponse(200, JsonArray(found).toString())
             }
             request.method == "GET" && path == "/api/lists" -> HttpResponse(
                 200,
-                JsonArray(tasks.values.map { it.text("list")!! }.distinct().map { name -> buildJsonObject { put("name", name); put("id", "list-$name"); put("open", 0) } }).toString(),
+                JsonArray(tasks.values.filter { !it.deleted() }.map { it.text("list")!! }.distinct().map { name -> buildJsonObject { put("name", name); put("id", "list-$name"); put("open", 0) } }).toString(),
             )
             request.method == "GET" && path == "/api/config" -> HttpResponse(200, """{"vapidPublicKey":"x","testFeatures":[]}""")
             request.method == "GET" && path == "/config.js" -> HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam"};""" + "\n")
@@ -184,8 +215,23 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
                 tasks[made.text("id")!!] = made
                 HttpResponse(201, made.toString())
             }
+            request.method == "DELETE" && tasks[id] != null -> {
+                if ("purge=1" in query) (kids(id).map { it.text("id")!! } + id).forEach(tasks::remove)
+                else for (x in listOf(tasks.getValue(id)) + kids(id)) if (!x.deleted()) set(x, "deleted_at" to JsonPrimitive(IsoTime.format(NOW)))
+                HttpResponse(200, """{"ok":true}""")
+            }
+            request.method == "POST" && path.endsWith("/restore") && tasks[id] != null -> {
+                for (x in listOf(tasks.getValue(id)) + kids(id)) set(x, "deleted_at" to JsonNull)
+                HttpResponse(200, """{"ok":true}""")
+            }
+            request.method == "POST" && path == "/api/trash/empty" -> {
+                tasks.values.filter { it.deleted() }.map { it.text("id")!! }.forEach(tasks::remove)
+                HttpResponse(200, """{"deleted":1}""")
+            }
             request.method == "PATCH" && tasks[id] != null -> {
                 val body = TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject
+                // Its subtasks go along to another list.
+                body.text("list")?.let { list -> for (kid in kids(id)) set(kid, "list" to JsonPrimitive(list)) }
                 val done = body.flag("done")
                 val changed = LinkedHashMap(tasks.getValue(id) + body.filterKeys { it !in setOf("done", "occurrence", "action", "undo", "at", "sent", "claimed") })
                 val repeat = changed["repeat"] as? JsonObject

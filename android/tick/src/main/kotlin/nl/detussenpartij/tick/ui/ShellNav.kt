@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.ui
 
+import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.TaskView
@@ -60,6 +61,24 @@ object ShellNav {
     fun addView(stack: List<Screen.Destination>): TaskView {
         val under = stack.lastOrNull(::isTaskScreen) ?: return TaskView.All
         return if (under.id == Dest.TODAY) TaskView.Today else TaskView.parse(under.arg)
+    }
+
+    /**
+     * The view a search from [view] looks in: the view itself; from Completed all tasks, where the done ones the
+     * server finds stand under the open ones.
+     */
+    fun searchFrom(view: TaskView): TaskView = if (view == TaskView.Done) TaskView.All else view
+
+    /** The list whose menu the top bar offers on [view]: a list of your own making. Inbox and the other views have none. */
+    fun menuList(view: TaskView): String? = (view as? TaskView.OneList)?.name?.takeIf { it != Task.INBOX }
+
+    /**
+     * The view "Tasks" goes back to: [arg], the one that was open last, unless that is a list that no longer exists
+     * (deleted, or it got another name); then all tasks. While the lists are not known yet ([names] empty) it is kept.
+     */
+    fun listOrAll(arg: String, names: List<String>): String {
+        val list = (TaskView.parse(arg) as? TaskView.OneList)?.name ?: return arg
+        return if (names.isEmpty() || list in names) arg else TaskView.All.arg
     }
 
     /** The screen of a view, for the stack. */

@@ -83,4 +83,26 @@ class BackStackTest {
         assertNull(BackStack.decode("[]"))
         assertNull(BackStack.decode("not json"))
     }
+
+    /** A list that got another name or is gone (`Navigator.replace`): no way back to a screen about the old name. */
+    @Test fun `a screen whose list was renamed follows, and one whose list is gone closes`() {
+        fun list(name: String) = Screen.Destination("tasks", "list:$name")
+        val stack = BackStack(listOf(today, list("Home"), task("a")))
+        stack.replace("tasks", "list:Home", "list:House")
+        assertEquals(listOf(today, list("House"), task("a")), stack.screens)
+        stack.replace("tasks", "list:Garden", "list:Yard")
+        assertEquals("not in the stack: nothing happens", listOf(today, list("House"), task("a")), stack.screens)
+        stack.replace("tasks", "list:House", null)
+        assertEquals(listOf(today, task("a")), stack.screens)
+
+        // Merged into the list that is under it: not twice in a row.
+        val merged = BackStack(listOf(list("Work"), list("Home")))
+        merged.replace("tasks", "list:Home", "list:Work")
+        assertEquals(listOf(list("Work")), merged.screens)
+
+        // The only screen is gone: the stack starts at the same screen without an argument (all tasks).
+        val only = BackStack(listOf(list("Home")))
+        only.replace("tasks", "list:Home", null)
+        assertEquals(listOf(Screen.Destination("tasks")), only.screens)
+    }
 }
