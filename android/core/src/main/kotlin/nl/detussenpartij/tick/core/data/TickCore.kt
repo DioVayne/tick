@@ -156,17 +156,15 @@ class TickCore private constructor(context: Context, setup: Setup) {
     private val started = AtomicBoolean()
 
     /**
-     * Starts the data layer when the app starts: reads the login, syncs once, and from then on syncs when the app
-     * comes to the front, when the network comes back and every 15 minutes in the background. Returns at once; safe to
-     * call from `Application.onCreate` and more than once.
+     * Starts the data layer when the app starts: reads the login, and from then on syncs when the app comes to the
+     * front (the first screen included), when the network comes back and every 15 minutes in the background. Returns at
+     * once. Call it from `Application.onCreate`, before the first screen; more than once is safe.
      */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         reminders.start()
-        scope.launch {
-            repository.load()
-            (app as? Application)?.let { SyncTriggers(it, engine, scope).start() }
-        }
+        scope.launch { repository.load() }
+        (app as? Application)?.let { SyncTriggers(it, engine, scope, ready = repository::load).start() }
     }
 
     /**
