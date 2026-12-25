@@ -7,6 +7,11 @@ import { ADMIN_ID, type User } from './users';
 const enc = new TextEncoder();
 const DAY_MS = 86_400_000;
 export const SESSION_DAYS = 30;
+/**
+ * Een websessie die de native app met zijn sleutel opende (src/weblogin.ts) leeft kort en wordt niet verlengd: de app
+ * vraagt bij elke pagina een nieuwe.
+ */
+export const APP_SESSION_HOURS = 12;
 export const COOKIE = 'tick_session';
 
 function safeEqual(a: string, b: string): boolean {
@@ -66,26 +71,39 @@ function newSid(): string {
 /**
  * Sessiecookie `exp.userId.version.sid.hmac`; `version` is `users.session_version`, `sid` het sessie-id. Inloggen geeft
  * een nieuw id; verlengen houdt het id (`sid`), zodat "Uitloggen" ook een verlenging die nog onderweg was beëindigt.
+ *
+ * Met `keyId` (Q-95, een websessie van de native app): `exp.userId.version.sid.keyId.hmac`. Die sessie hangt aan de
+ * sleutel waarmee ze gevraagd is (zie `session`), leeft `APP_SESSION_HOURS` en wordt nooit verlengd. Een route die
+ * een bestaande sessie een verse cookie geeft (wachtwoord gewijzigd, elders uitgelogd), geeft `boundKey(auth)` mee:
+ * anders zou zo'n sessie daar een gewone worden, die blijft werken als de telefoon is verwijderd.
  */
-export async function sessionCookie(env: Env, user: Pick<User, 'id' | 'session_version'>, sid = newSid()): Promise<string> {
-  const payload = `${Date.now() + SESSION_DAYS * DAY_MS}.${user.id}.${user.session_version}.${sid}`;
+export async function sessionCookie(env: Env, user: Pick<User, 'id' | 'session_version'>, sid = newSid(), keyId?: string): Promise<string> {
+  const life = keyId ? APP_SESSION_HOURS * 3_600_000 : SESSION_DAYS * DAY_MS;
+  const payload = `${Date.now() + life}.${user.id}.${user.session_version}.${sid}${keyId ? `.${keyId}` : ''}`;
   const token = `${payload}.${await hmac(env.SESSION_SECRET, payload)}`;
-  return `${COOKIE}=${token}; Path=/; Max-Age=${SESSION_DAYS * 86_400}; HttpOnly; Secure; SameSite=Lax`;
+  return `${COOKIE}=${token}; Path=/; Max-Age=${life / 1000}; HttpOnly; Secure; SameSite=Lax`;
 }
 
 export const clearCookie = `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 
-/** Wie de request doet. `inbox` mag alleen POST /api/inbox; `renew` vraagt om een verse sessiecookie (met hetzelfde `sid`). */
+/**
+ * Wie de request doet. `inbox` mag alleen POST /api/inbox; `renew` vraagt om een verse sessiecookie (met hetzelfde `sid`).
+ * Q-95: `app` bij een sleutel is de sleutel van de native app zelf (`api_keys.app`): die mag alles wat een volledige
+ * sleutel mag, en daarnaast een weblink vragen (src/weblogin.ts). `keyId` bij een sessie: de websessie uit zo'n link.
+ */
 export type Auth =
   | { kind: 'dev'; userId: string }
-  | { kind: 'token'; keyId: string; userId: string }
+  | { kind: 'token'; keyId: string; userId: string; app?: true }
   | { kind: 'inbox'; keyId: string; userId: string }
-  | { kind: 'session'; userId: string; renew: boolean; sid: string };
+  | { kind: 'session'; userId: string; renew: boolean; sid: string; keyId?: string };
+
+/** De sleutel waar deze sessie aan hangt (een websessie van de native app), anders niets. */
+export const boundKey = (auth: Auth | undefined): string | undefined => (auth?.kind === 'session' ? auth.keyId : undefined);
 
 /** Uitkomst van `authorize`; bij een sessie zit de al gelezen gebruiker erbij, zodat de middleware niet opnieuw leest. */
 export type Authorized = Auth & { user?: User };
 
-type Cookie = { exp: number; userId: string; version: string; sid: string };
+type Cookie = { exp: number; userId: string; version: string; sid: string; keyId?: string };
 
 /**
  * De sessiecookie uit het verzoek, als hij goed ondertekend en niet verlopen is (nog zonder databasecontrole). Cookies
@@ -97,26 +115,39 @@ async function readCookie(req: Request, env: Env): Promise<Cookie | null> {
   const token = req.headers.get('cookie')?.match(new RegExp(`(?:^|; )${COOKIE}=([^;]+)`))?.[1];
   if (!token) return null;
   // Nog oudere cookies (`exp.version.hmac`, zonder gebruiker) hebben een deel te weinig en zijn ongeldig.
+  // Zes delen: een websessie van de native app, met de sleutel waar ze aan hangt (zie sessionCookie).
   const parts = token.split('.');
-  if (parts.length !== 4 && parts.length !== 5) return null;
+  if (parts.length < 4 || parts.length > 6) return null;
   const sig = parts.pop()!;
-  const [exp, userId, version, sid] = parts;
-  if (!exp || !userId || !version || !sig || (parts.length === 4 && !sid)) return null;
+  const [exp, userId, version, sid, keyId] = parts;
+  if (!exp || !userId || !version || !sig || (parts.length >= 4 && !sid) || (parts.length === 5 && !keyId)) return null;
   if (!(Number(exp) - Date.now() > 0)) return null;
   if (!safeEqual(sig, await hmac(env.SESSION_SECRET, parts.join('.')))) return null;
-  return { exp: Number(exp), userId, version, sid: sid ?? `v0${sig.slice(0, 30)}` };
+  return { exp: Number(exp), userId, version, sid: sid ?? `v0${sig.slice(0, 30)}`, ...(keyId ? { keyId } : {}) };
 }
 
 /** Is dit sessie-id uitgelogd? Als subquery naast de gebruiker, zodat het geen extra ronde naar D1 kost. */
 const ENDED = 'EXISTS (SELECT 1 FROM ended_sessions WHERE sid = ?2) AS session_ended';
 
+/**
+ * Bestaat de sleutel van een websessie nog, bij deze gebruiker en als app-sleutel? Ook als subquery naast de gebruiker.
+ * Is de sleutel weg (telefoon verwijderd, opnieuw gekoppeld, account opgeruimd), dan is de sessie dat ook.
+ */
+const KEY_ALIVE = 'EXISTS (SELECT 1 FROM api_keys WHERE id = ?3 AND user_id = ?1 AND app = 1) AS key_alive';
+
 async function session(req: Request, env: Env): Promise<Authorized | null> {
   const cookie = await readCookie(req, env);
   if (!cookie) return null;
-  const row = await env.DB.prepare(`SELECT *, ${ENDED} FROM users WHERE id = ?1`).bind(cookie.userId, cookie.sid)
-    .first<User & { session_ended: number }>();
+  // Een gewone sessie krijgt precies de query van altijd; alleen een websessie van de app kijkt ook naar haar sleutel.
+  const row = cookie.keyId
+    ? await env.DB.prepare(`SELECT *, ${ENDED}, ${KEY_ALIVE} FROM users WHERE id = ?1`).bind(cookie.userId, cookie.sid, cookie.keyId)
+      .first<User & { session_ended: number; key_alive?: number }>()
+    : await env.DB.prepare(`SELECT *, ${ENDED} FROM users WHERE id = ?1`).bind(cookie.userId, cookie.sid)
+      .first<User & { session_ended: number; key_alive?: number }>();
   if (!row || row.session_ended || String(row.session_version) !== cookie.version) return null;
-  const { session_ended: _, ...user } = row;
+  if (cookie.keyId && !row.key_alive) return null;
+  const { session_ended: _, key_alive: __, ...user } = row;
+  if (cookie.keyId) return { kind: 'session', userId: cookie.userId, renew: false, sid: cookie.sid, keyId: cookie.keyId, user };
   // Sliding renewal: na de helft van de looptijd krijgt de browser een nieuwe cookie.
   return { kind: 'session', userId: cookie.userId, renew: cookie.exp - Date.now() < (SESSION_DAYS * DAY_MS) / 2, sid: cookie.sid, user };
 }
@@ -151,8 +182,10 @@ const USED_EVERY_MS = 3_600_000;
 
 /** Zoekt een sleutel uit de app op zijn hash (unieke index) en markeert hem hoogstens eens per uur als gebruikt. */
 async function keyFromDb(env: Env, key: string): Promise<Auth | null> {
-  const row = await env.DB.prepare('SELECT id, kind, last_used_at, user_id FROM api_keys WHERE hash = ?').bind(await hashKey(key))
-    .first<{ id: string; kind: 'full' | 'inbox'; last_used_at: string | null; user_id: string }>();
+  // `SELECT *` en niet de kolommen bij naam: `app` (migratie 0046) mag ontbreken. Dan is geen sleutel een app-sleutel
+  // en werkt elke bestaande sleutel gewoon door, ook als de code eerder live staat dan de migratie.
+  const row = await env.DB.prepare('SELECT * FROM api_keys WHERE hash = ?').bind(await hashKey(key))
+    .first<{ id: string; kind: 'full' | 'inbox'; last_used_at: string | null; user_id: string; app?: number }>();
   if (!row) return null;
   // Alleen schrijven als het nodig is: anders kost elke request met een sleutel een D1-schrijfactie.
   if (!(Date.parse(row.last_used_at ?? '') >= Date.now() - USED_EVERY_MS)) {
@@ -162,7 +195,9 @@ async function keyFromDb(env: Env, key: string): Promise<Auth | null> {
       console.warn('last_used_at bijwerken mislukt', e);
     }
   }
-  return row.kind === 'inbox' ? { kind: 'inbox', keyId: row.id, userId: row.user_id } : { kind: 'token', keyId: row.id, userId: row.user_id };
+  if (row.kind === 'inbox') return { kind: 'inbox', keyId: row.id, userId: row.user_id };
+  // Een app-sleutel is een volledige sleutel met `app = 1`; een inbox-sleutel is nooit een app-sleutel.
+  return row.app === 1 ? { kind: 'token', keyId: row.id, userId: row.user_id, app: true } : { kind: 'token', keyId: row.id, userId: row.user_id };
 }
 
 /** Gebruik van een oude secret staat in `settings`; een mislukte schrijfactie mag het verzoek niet breken. */

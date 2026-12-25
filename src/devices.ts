@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './index';
 import { HttpError } from './errors';
-import { sessionOnly } from './guards';
+import { sessionOnly, sessionOrApp } from './guards';
 
 const MAX_NAME = 100;
 const MAX_VERSION = 50;
@@ -31,27 +31,32 @@ deviceApi.post('/', async (c) => {
 
 /** Overzicht voor de instellingen: browsers met een push-abonnement en telefoons (de eigen volledige sleutels) met hun laatst gemelde status. */
 export const devicesApi = new Hono<AppEnv>();
-devicesApi.use('*', sessionOnly);
+// Q-95: het overzicht lezen mag ook met de sleutel van de native app (het scherm "Apparaten" van de app).
+devicesApi.use('*', (c, next) => (c.req.method === 'GET' && c.req.path === '/api/devices' ? sessionOrApp : sessionOnly)(c, next));
 
 type Status = { name: string; notifications: number; location: string; app_version: string | null; seen_at: string };
 
 devicesApi.get('/', async (c) => {
   const db = c.env.DB;
   const prefs = c.get('install');
-  const userId = c.get('auth').userId;
+  const auth = c.get('auth');
+  const userId = auth.userId;
+  // Q-95: de app die met zijn eigen sleutel vraagt, krijgt bij zijn eigen telefoon `current: true` ("deze telefoon").
+  const own = auth.kind === 'token' ? auth.keyId : null;
   const [browsers, keys, devices] = await Promise.all([
     db.prepare('SELECT endpoint, user_agent, created_at, locale FROM push_subscriptions WHERE user_id = ? ORDER BY created_at, endpoint').bind(userId).all(),
     db.prepare("SELECT id, name, last_used_at FROM api_keys WHERE kind = 'full' AND user_id = ? ORDER BY created_at, id").bind(userId).all<{ id: string; name: string; last_used_at: string | null }>(),
     db.prepare('SELECT key_id, name, notifications, location, app_version, seen_at FROM devices').all<Status & { key_id: string }>(),
   ]);
-  const status = new Map(devices.results.map((d) => [d.key_id, d]));
+  const byKey = new Map(devices.results.map((d) => [d.key_id, d]));
   const phones = keys.results.map((k) => ({ key_id: k.id, name: k.name as string | null, last_used_at: k.last_used_at }));
   if (c.get('user').role === 'admin' && c.env.API_TOKEN && !prefs.envApiTokenOff) phones.push({ key_id: 'env-api', name: null, last_used_at: prefs.envApiTokenUsed });
   return c.json({
     browsers: browsers.results,
     phones: phones.map((p) => {
-      const d = status.get(p.key_id);
-      return { ...p, status: d ? { name: d.name, notifications: !!d.notifications, location: d.location, app_version: d.app_version, seen_at: d.seen_at } : null };
+      const d = byKey.get(p.key_id);
+      const status = d ? { name: d.name, notifications: !!d.notifications, location: d.location, app_version: d.app_version, seen_at: d.seen_at } : null;
+      return { ...p, status, ...(p.key_id === own ? { current: true } : {}) };
     }),
   });
 });

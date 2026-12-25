@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv, Env } from './index';
+import type { Auth } from './auth';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { userSettingStmt } from './prefs';
@@ -28,7 +29,7 @@ import { clearHeldStmt, forgetCleared, holdEarly } from './condall'; // voorwaar
  *   "laatst afgegaan" (dat zou verraden wanneer iemand thuiskomt);
  * - het lijstje wordt per trigger bijgewerkt (POST /fire en /clear, `patchTrigger`) of als geheel alleen als het intussen
  *   niet veranderde (PUT /triggers), zodat verzoeken die tegelijk lopen elkaars stand niet overschrijven (Q-18);
- * - `hatrigger:seen`: wanneer HA (een full-sleutel) laatst iets liet horen. De integratie meldt zich elke 6 uur (met
+ * - `hatrigger:seen`: wanneer HA (een full-sleutel; niet de sleutel van de native app, zie `isHa`) laatst iets liet horen. De integratie meldt zich elke 6 uur (met
  *   GET; vanaf 0.3.1 op een Tick met "Pas als alles klopt" met PUT /triggers, met de stand van elke "zolang"-trigger,
  *   zodat een gemiste /clear of /fire binnen 6 uur rechtgezet wordt). Is dat
  *   langer dan STALE_DAYS geleden (integratie weg, sleutel ingetrokken), dan toont Tick de triggers niet meer; de rijen
@@ -229,10 +230,17 @@ export const haTriggerApi = new Hono<AppEnv>();
 // Een sessie of een full-sleutel (de HA-integratie); inbox-sleutels komen hier niet (de auth laat die alleen bij
 // POST /api/inbox).
 
+/**
+ * Is dit Home Assistant (of een ander script) met een gewone volledige sleutel, of API_TOKEN?
+ * Q-95: de sleutel van de native app zelf (`app` op de sleutel, src/pair.ts) is dat niet. Daarmee kijkt een mens in de
+ * app: die krijgt wat een sessie krijgt en telt niet als teken van leven van HA.
+ */
+const isHa = (auth: Auth): boolean => auth.kind === 'token' && !auth.app;
+
 // Een request met een full-sleutel is HA (of een ander script met die sleutel): onthoud dat hij er nog is.
 haTriggerApi.use('*', async (c, next) => {
   const auth = c.get('auth');
-  if (auth.kind === 'token') {
+  if (isHa(auth)) {
     const seen = await readRow<string | null>(c.env, auth.userId, ROW_SEEN, null);
     if (!seen || Date.now() - Date.parse(seen) > SEEN_EVERY_MS) await userSettingStmt(c.env.DB, auth.userId, ROW_SEEN, JSON.stringify(new Date().toISOString())).run();
   }
@@ -244,7 +252,8 @@ haTriggerApi.get('/', async (c) => {
   const userId = auth.userId;
   const [triggers, tasks, seen] = await Promise.all([readTriggers(c.env, userId), readLinks(c.env, userId), readRow<string | null>(c.env, userId, ROW_SEEN, null)]);
   // HA zelf krijgt alleen zijn eigen lijstje, en of "zolang of gebeurd" hier iets doet (dan vraagt HA het bij een trigger).
-  if (auth.kind === 'token') return c.json({ triggers, tasks, seen, stale: false, combine: true }); // combine: condall (sinds 2026-12-10 altijd; een oudere Tick stuurt false of niets)
+  // Q-95: de sleutel van de native app is niet HA (isHa): die krijgt hieronder wat een sessie krijgt.
+  if (isHa(auth)) return c.json({ triggers, tasks, seen, stale: false, combine: true }); // combine: condall (sinds 2026-12-10 altijd; een oudere Tick stuurt false of niets)
   // Mijn HA is al weken stil: mijn eigen triggers niet meer tonen (ze gaan toch niet af). Gedeelde wel.
   const own = stale(seen) ? [] : triggers;
   return c.json({ triggers: [...own, ...await sharedWithMe(c.env, userId)], tasks, seen, stale: stale(seen) });

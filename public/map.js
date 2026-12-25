@@ -4,6 +4,7 @@ import { ask } from './dialog.js';
 import { MAX_PLACES, PHONE_MAX, RADIUS, deletePlace, formatRadius, geocode, loadPlaces, placesOf, renamePlace, savePlace, updatePlace } from './places.js';
 import { el, toast } from './render.js';
 import { inAndroidApp } from './next.js';
+import { foldKeyboard, isNative } from './native.js';
 import CONFIG from './settings.js';
 
 // Schermvullend kaartscherm om een plek voor een taak te kiezen, of (vanuit de instellingen) een favoriete plek toe te
@@ -56,6 +57,16 @@ export const openMap = (task, watched = 0) => openScreen({ loc: task.location ??
  */
 export const editPlace = async (place) => !!(await openScreen({ loc: place, place }));
 
+/**
+ * Q-95: alleen de kaart, voor de plekkiezer van de native Android-app (de pagina /?map=1, zie native.js en app.js).
+ * De app kiest zelf aankomst of vertrek, favorieten en "nog een plek"; hier blijven over: zoeken, de pin, de straal met
+ * zijn uitleg en de andere plekken van de taak als lichte cirkels. `at` is de plek in de hand ({ lat, lng, radius }) of
+ * null, `exit` of de cirkel voor vertrek is, `others` de andere plekken ({ lat, lng, radius }).
+ * Geeft { lat, lng, radius, name } (`name` is leeg zolang geen zoekresultaat de pin een naam gaf), of undefined bij Sluiten.
+ */
+export const pickOnMap = ({ at, exit, others }) =>
+  openScreen({ loc: at ? { name: '', ...at, trigger: exit ? 'exit' : 'enter' } : null, place: undefined, pick: { exit: !!exit, others: others ?? [] } });
+
 async function openScreen(mode) {
   if (navigator.onLine === false) {
     toast(t('map.map_online_only'));
@@ -85,13 +96,19 @@ async function openScreen(mode) {
   }
 }
 
-/** mode.place: undefined bij een taak; null (nieuw) of een plek bij het beheren van favorieten. */
-function buildScreen(L, { loc, place, watched = 0 }, resolve) {
+/**
+ * mode.place: undefined bij een taak; null (nieuw) of een plek bij het beheren van favorieten. mode.pick (Q-95): alleen
+ * de kaart voor de native app (zie pickOnMap).
+ */
+function buildScreen(L, { loc, place, watched = 0, pick: picking = null }, resolve) {
   const managing = place !== undefined;
+  // Als webpagina in de native app heeft de pagina geen locatietoestemming (en krijgt die ook niet): "Mijn locatie" is
+  // daar een knop van de app zelf, dus hier geen knop en geen vraag aan de browser.
+  const noGps = !!picking || isNative();
   // Meerdere plekken (alleen bij een taak): de pin is de plek die je nu kiest, `others` zijn de andere plekken van de
   // taak. "Nog een plek" zet de pin bij de andere; daarna telt de pin pas weer mee als je de kaart verschuift.
   /** @type {{ name: string, lat: number, lng: number, radius: number }[]} */
-  const others = managing ? [] : placesOf(loc).slice(1);
+  const others = managing ? [] : picking ? picking.others.map((o) => ({ name: '', ...o })) : placesOf(loc).slice(1);
   /** Waar de pin stond bij "Nog een plek": staat hij daar nog, dan is hij geen nieuwe plek. */
   let lastAdded = null;
   /**
@@ -99,7 +116,7 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
    * de kaart niet echt verschoven is, blijven precies die coordinaten staan (het midden van de kaart wijkt een paar meter af).
    */
   let held = managing || !loc ? null : { lat: loc.lat, lng: loc.lng };
-  let trigger = loc?.trigger ?? 'enter';
+  let trigger = picking ? (picking.exit ? 'exit' : 'enter') : loc?.trigger ?? 'enter';
   // Een favoriet heeft geen trigger; die krijgt de standaard van aankomst.
   let radius = clampRadius(loc?.radius ?? RADIUS.default[managing ? 'enter' : trigger]);
   // Zolang je de straal niet zelf kiest, schuift hij mee met de trigger. Een bestaande plek heeft al een eigen straal.
@@ -113,7 +130,7 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
   const query = el('input', { type: 'search', placeholder: t('map.search_placeholder'), 'aria-label': t('map.search_label'), enterkeyhint: 'search', autocomplete: 'off' });
   const results = el('ul', { class: 'mapresults', hidden: true });
   const mapEl = el('div', { class: 'map' });
-  const myLoc = el('button', { type: 'button', class: 'ghost myloc' }, el('span', { 'aria-hidden': 'true' }, '◎'), t('map.my_location'));
+  const myLoc = noGps ? null : el('button', { type: 'button', class: 'ghost myloc' }, el('span', { 'aria-hidden': 'true' }, '◎'), t('map.my_location'));
   const chips = el('div', { class: 'chips favs', role: 'group', 'aria-label': t('map.favorites') });
   const favEmpty = el('p', { class: 'mapnote' }, t('map.no_favorites'));
   const range = el('input', { type: 'range', min: RADIUS.min, max: RADIUS.max, step: RADIUS.step, value: radius, 'aria-label': t('map.radius') });
@@ -142,6 +159,7 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
     ? [el('button', { type: 'button', onclick: saveManaged }, t('map.save')),
       place ? el('button', { type: 'button', class: 'danger', onclick: deleteManaged }, t('map.delete')) : null,
       el('button', { type: 'button', class: 'ghost', onclick: () => close(undefined) }, t('map.cancel'))]
+    : picking ? [useBtn, el('button', { type: 'button', class: 'ghost', onclick: () => close(undefined) }, t('map.close'))]
     : [useBtn,
       el('button', { type: 'button', class: 'ghost', onclick: addAnother }, t('map.add_place')),
       el('button', { type: 'button', class: 'ghost', onclick: openFavRow }, t('map.save_favorite')),
@@ -157,17 +175,18 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
       el('div', { class: 'mapbody' },
         managing
           ? el('label', { class: 'mapsec' }, el('span', { class: 'maph' }, t('map.favorite_name')), name)
-          : el('section', { class: 'mapsec' }, el('h3', { class: 'maph' }, t('map.favorites')), chips, favEmpty),
-        managing ? null : el('section', { class: 'mapsec' },
+          : picking ? null : el('section', { class: 'mapsec' }, el('h3', { class: 'maph' }, t('map.favorites')), chips, favEmpty),
+        // Alleen de kaart (de native app): geen keuze aankomst/vertrek, wel de zin die bij de keuze van de app hoort.
+        managing ? null : picking ? el('section', { class: 'mapsec' }, whenNote) : el('section', { class: 'mapsec' },
           el('h3', { class: 'maph' }, t('map.when')),
           el('div', { class: 'seg', role: 'group', 'aria-label': t('map.when') }, enterBtn, exitBtn),
           whenNote, webNote, multiNote),
-        managing ? null : othersSec,
+        managing || picking ? null : othersSec,
         el('section', { class: 'mapsec' },
           el('h3', { class: 'maph' }, el('span', {}, t('map.radius')), radiusValue),
           range, radiusHint),
-        managing ? null : limitNote),
-      el('div', { class: 'mapfoot' }, managing ? null : favRow, el('div', { class: 'actions' }, ...actions))),
+        managing || picking ? null : limitNote),
+      el('div', { class: 'mapfoot' }, managing || picking ? null : favRow, el('div', { class: picking ? 'actions pick' : 'actions' }, ...actions))),
   );
   document.body.append(screen);
   document.body.classList.add('map-open');
@@ -192,7 +211,7 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
     map.setView([lat, lng], Math.max(map.getZoom(), ZOOM));
   };
 
-  if (!loc && navigator.geolocation) {
+  if (!loc && !noGps && navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(
       (p) => { if (!userMoved && !finished) map.setView([p.coords.latitude, p.coords.longitude], ZOOM); },
       () => {}, // dan blijft Nederland staan
@@ -200,7 +219,7 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
     );
   }
 
-  myLoc.addEventListener('click', () => {
+  myLoc?.addEventListener('click', () => {
     if (!navigator.geolocation) { toast(t('map.location_unavailable')); return; }
     navigator.geolocation.getCurrentPosition(
       (p) => go(p.coords.latitude, p.coords.longitude),
@@ -249,6 +268,7 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
       ? found.map((r) => el('li', {}, el('button', { type: 'button', class: 'ghost', onclick: () => pick(r) }, r.name)))
       : [el('li', { class: 'none' }, t('map.nothing_found'))]));
     results.hidden = false;
+    foldKeyboard(query);
   }
 
   // Nominatim begint een adres met het huisnummer ("38, Dorpsstraat, …"): dan "Dorpsstraat 38", niet alleen "38".
@@ -258,12 +278,14 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
   }
 
   function pick(r) {
+    // Eerst de resultaten weg: de kaart wordt daar hoger van, en zonder dat te weten blijft er onderin een lege rand.
+    results.hidden = true;
+    results.replaceChildren();
+    map.invalidateSize();
     go(r.lat, r.lng);
     markFav(null);
     autoName = shortName(r.name);
     if (managing && !name.value.trim()) name.value = autoName;
-    results.hidden = true;
-    results.replaceChildren();
   }
 
   // ---------- favorieten ----------
@@ -356,8 +378,9 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
     await refreshPlaces(n);
   }
 
-  // Bij het beheren van een favoriet horen de knoppen van de andere favorieten er niet bij.
-  if (!managing) refreshPlaces();
+  // Bij het beheren van een favoriet horen de knoppen van de andere favorieten er niet bij; alleen de kaart (de native
+  // app) haalt geen favorieten op: de app heeft zijn eigen lijst.
+  if (!managing && !picking) refreshPlaces();
   if (!managing) drawOthers();
 
   /** Favoriet opslaan vanuit de instellingen; het scherm blijft open als het niet lukt. */
@@ -416,7 +439,7 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
         onclick: () => { others.splice(i, 1); drawOthers(); } }, '✕'))));
     othersSec.hidden = !others.length;
     multiNote.hidden = !others.length;
-    useBtn.textContent = t(others.length ? 'map.use_places' : 'map.use_place');
+    useBtn.textContent = t(others.length && !picking ? 'map.use_places' : 'map.use_place');
     otherLayer.clearLayers();
     for (const p of others) L.circle([p.lat, p.lng], { radius: p.radius, className: 'loc-circle loc-other', interactive: false }).addTo(otherLayer);
     const total = watched + others.length + 1;
@@ -455,19 +478,23 @@ function buildScreen(L, { loc, place, watched = 0 }, resolve) {
   }
 
   function use() {
+    // Alleen de kaart: de plek onder de pin, met de naam van een zoekresultaat of geen naam (de app geeft hem er een).
+    if (picking) { close({ ...(held && nearCenter(held) ? held : center()), radius, name: autoName }); return; }
     const all = pinCounts() ? [pinSpot(), ...others] : others;
     if (!all.length) { close(undefined); return; }
     const [first, ...more] = all;
     close({ ...first, trigger, ...(more.length ? { more } : {}) });
   }
 
-  // Eigen history-item: de terugknop sluit dan de kaart in plaats van de app te verlaten.
-  history.pushState({ tickMap: true }, '');
+  // Eigen history-item: de terugknop sluit dan de kaart in plaats van de app te verlaten. Alleen de kaart (de native
+  // app) heeft er geen: daar is de kaart de hele pagina en sluit Terug het venster van de app zelf.
+  if (!picking) history.pushState({ tickMap: true }, '');
 
   function close(value) {
     if (closing) return;
     closing = true;
     result = value;
+    if (picking) { finish(); return; }
     history.back(); // onPop ruimt op; wacht daarop zodat er daarna geen navigatie meer loopt
     setTimeout(finish, 500); // vangnet als er geen popstate komt
   }

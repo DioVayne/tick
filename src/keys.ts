@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './index';
 import { dropPhoneFeeds } from './calendar';
+import { dropKeyFcmTokens } from './fcm';
+import { boundKey } from './auth';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { setSetting } from './prefs';
@@ -19,11 +21,19 @@ export async function hashKey(key: string): Promise<string> {
   return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Maakt een sleutel aan en geeft hem eenmalig terug; alleen de hash komt in de database. */
-export async function createKey(db: D1Database, userId: string, name: string, kind: 'full' | 'inbox') {
+/**
+ * Maakt een sleutel aan en geeft hem eenmalig terug; alleen de hash komt in de database.
+ *
+ * `app` (Q-95): de sleutel van de native app zelf, die ook een weblink mag vragen (src/weblogin.ts). Alleen het
+ * inwisselen van een koppelcode (src/pair.ts) geeft dat mee; het sleutelscherm (POST /api/keys hieronder) nooit, en
+ * geen route zet het later op een bestaande sleutel. De kolom `app` wordt alleen genoemd als hij nodig is: een gewone
+ * sleutel maken werkt dan ook op een database waar migratie 0046 nog niet gedraaid is.
+ */
+export async function createKey(db: D1Database, userId: string, name: string, kind: 'full' | 'inbox', app = false) {
   const key = newKey();
   const row = { id: crypto.randomUUID(), name, kind, hint: key.slice(-4), created_at: new Date().toISOString() };
-  await db.prepare('INSERT INTO api_keys (id, name, kind, hash, hint, created_at, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  const isApp = app && kind === 'full';
+  await db.prepare(`INSERT INTO api_keys (id, name, kind, hash, hint, created_at, user_id${isApp ? ', app' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?${isApp ? ', 1' : ''})`)
     .bind(row.id, row.name, row.kind, await hashKey(key), row.hint, row.created_at, userId).run();
   return { ...row, key };
 }
@@ -45,7 +55,8 @@ keysApi.get('/', async (c) => {
   const off = { 'env-api': prefs.envApiTokenOff, 'env-inbox': prefs.envInboxTokenOff };
   const used = { 'env-api': prefs.envApiTokenUsed, 'env-inbox': prefs.envInboxTokenUsed };
   const envRows = (Object.keys(ENV_KEYS) as EnvId[])
-    .filter((id) => c.get('user').role === 'admin' && !!c.env[ENV_KEYS[id].secret])
+    // Q-95: niet in een websessie van de native app; die mag ze ook niet aan- of uitzetten (zie hieronder).
+    .filter((id) => c.get('user').role === 'admin' && !boundKey(c.get('auth')) && !!c.env[ENV_KEYS[id].secret])
     .map((id) => ({ id, kind: ENV_KEYS[id].kind, off: off[id], last_used_at: used[id] }));
   return c.json({ keys: results, env: envRows });
 });
@@ -63,10 +74,14 @@ keysApi.patch('/:id', async (c) => {
   const id = c.req.param('id');
   if (!isEnvId(id)) throw new HttpError(404, 'err.not_found');
   if (c.get('user').role !== 'admin') throw new HttpError(403, 'err.admin_only');
+  // Q-95: niet met een websessie van de native app (zie adminOnly in src/guards.ts): dit geldt voor de hele Tick.
+  if (boundKey(c.get('auth'))) throw new HttpError(403, 'err.forbidden');
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'err.invalid_json');
   if (typeof body.off !== 'boolean') throw new HttpError(400, 'err.invalid_off');
   await setSetting(c.env.DB, ENV_KEYS[id].off, body.off ? '1' : null);
+  // Q-95: een uitgezette sleutel krijgt ook geen push meer in de native app.
+  if (body.off) await dropKeyFcmTokens(c.env.DB, '?', id).run();
   return c.json({ ok: true });
 });
 
@@ -79,6 +94,7 @@ keysApi.delete('/:id', async (c) => {
     c.env.DB.prepare('DELETE FROM api_keys WHERE id = ? AND user_id = ?').bind(id, c.get('auth').userId),
     c.env.DB.prepare('DELETE FROM devices WHERE key_id = ?').bind(id),
     ...dropPhoneFeeds(c.env.DB, '?', id), // Q-64: de agenda's die deze telefoon stuurde
+    dropKeyFcmTokens(c.env.DB, '?', id), // Q-95: en zijn push-token (native app)
   ]);
   return c.json({ ok: true });
 });

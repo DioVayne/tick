@@ -935,6 +935,28 @@ button.small { min-height: 30px; padding: 2px 10px; font-size: .8125rem; }
 .toast.ok { background: var(--text); color: var(--bg); }
 body.settings-open #main > :not(#settings):not(#accounts):not(#net) { display: none; }
 
+/* ---------- Q-95: Tick als webpagina in de native Android-app (?app=native; theme.js zet de klasse, zie native.js).
+   De app heeft zijn eigen titelbalk en navigatie: de kopbalk, zijbalk, onderbalk en zwevende knoppen van de PWA gaan
+   weg, en op een breed scherm staat de inhoud gewoon in één kolom. Instellingen toont alleen het gevraagde blok
+   (.set-single, settingsview.js): open, zonder kopje, zonder Terug en zonder de andere blokken. ---------- */
+html.app-native #topbar, html.app-native #side, html.app-native .scrim, html.app-native #fab, html.app-native #mgr-fab,
+html.app-native #bottombar, html.app-native #resizer { display: none !important; }
+html.app-native #app { display: block; height: auto; }
+html.app-native #main { max-width: 720px; margin: 0 auto; padding: 8px 12px 24px; overflow: visible; }
+html.app-native body.settings-open #detail { display: none; }
+html.app-native.app-map #app { display: none !important; }
+/* Een telefoon op zijn kant: een lagere kaart en de knoppen naast elkaar, anders valt "Gebruik deze plek" onder de rand. */
+@media (max-height: 420px) {
+  html.app-native.app-map .mapwrap { min-height: 90px; }
+  html.app-native.app-map .mappanel .actions.pick { grid-template-columns: 1fr 1fr; }
+  html.app-native.app-map .mappanel .actions.pick > * { grid-column: auto; }
+}
+.mappanel .actions.pick > * { grid-column: 1 / -1; }
+.set-single > .set-back, .set-single > .set-news-list, .set-single .set-group-h, .set-single .set-group:not(.set-only-group),
+.set-single .set-block:not(.set-only), .set-single .set-only > summary { display: none; }
+.set-single .set-only[open] { background: transparent; }
+.set-single .set-only > .set-content { padding-top: 10px; } /* zonder kopje erboven plakte de eerste regel tegen de rand */
+
 /* ---------- Help (help.js): groepen met een klein kopje (zoals Instellingen), per groep een kaart met regels:
    icoon in een getint rondje, kopje en een zin. Daarna de sneltoetsen (alleen met muis) en de link naar de handleiding.
    --c is de kleur van het icoon: standaard het accent, een paar in hun eigen app-kleur (gemengd met --text, dus leesbaar

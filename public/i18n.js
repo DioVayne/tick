@@ -34,6 +34,7 @@ export const STRINGS = {
     'err.inbox_delete': 'Inbox cannot be deleted',
     'err.tasks_option': "tasks must be 'inbox' or 'delete'",
     'err.invalid_subscription': 'invalid subscription',
+    'err.invalid_fcm_token': 'invalid push token or unknown app',
     'err.unauthorized': 'not logged in',
     'err.forbidden': 'not allowed with this sign-in',
     'err.place_exists': 'a favorite with this name already exists',
@@ -1877,6 +1878,10 @@ export const STRINGS = {
     'priv.ha_title': 'Home Assistant',
     'priv.ha': 'If you connect Home Assistant (with a key you make yourself), Tick keeps the names of your triggers, when each one last went off, which tasks wait for which trigger, with whom you share them, and when Home Assistant last checked in. When a trigger went off can show when someone came home; the people you share a trigger with see only its name, not when it went off. Tick gets nothing else from Home Assistant: no states, positions or history, and Tick never connects to your Home Assistant. Revoking the key stops it at once; deleting your account erases it all.',
     'priv.calendar_add': 'With "Add to calendar" › Google Calendar, your browser opens Google Calendar with the title and time of the task filled in; nothing is sent until you save it there.',
+    // Q-95: a web page in the app (the native Android app shows a page of Tick in its own window; src/weblogin.ts)
+    'err.app_key_only': 'Only the Tick app itself can open this.',
+    'appweb.done_title': 'Done',
+    'appweb.done_text': 'You can close this page.',
   },
   nl: {
     'err.invalid_json': 'ongeldige JSON',
@@ -1908,6 +1913,7 @@ export const STRINGS = {
     'err.inbox_delete': 'Inbox kan niet verwijderd worden',
     'err.tasks_option': "tasks moet 'inbox' of 'delete' zijn",
     'err.invalid_subscription': 'ongeldig abonnement',
+    'err.invalid_fcm_token': 'ongeldig pushtoken of onbekende app',
     'err.unauthorized': 'niet ingelogd',
     'err.forbidden': 'niet toegestaan met deze inlog',
     'err.place_exists': 'er is al een favoriet met deze naam',
@@ -3751,6 +3757,10 @@ export const STRINGS = {
     'priv.ha_title': 'Home Assistant',
     'priv.ha': 'Koppel je Home Assistant (met een sleutel die je zelf maakt), dan bewaart Tick de namen van je triggers, wanneer elke trigger het laatst afging, welke taken op welke trigger wachten, met wie je ze deelt en wanneer Home Assistant zich het laatst meldde. Wanneer een trigger afging, kan laten zien wanneer iemand thuiskwam; iemand met wie je een trigger deelt, ziet alleen de naam, niet wanneer hij afging. Verder krijgt Tick niets uit Home Assistant: geen toestanden, posities of geschiedenis, en Tick maakt nooit zelf verbinding met je Home Assistant. Intrekken van de sleutel stopt het meteen; je account verwijderen wist alles.',
     'priv.calendar_add': 'Met "Zet in je agenda" › Google Agenda opent je browser Google Agenda met de titel en tijd van de taak ingevuld; er gaat pas iets heen als je het daar opslaat.',
+    // Q-95: een webpagina in de app (de native Android-app toont een pagina van Tick in een eigen venster; src/weblogin.ts)
+    'err.app_key_only': 'Alleen de Tick-app zelf kan dit openen.',
+    'appweb.done_title': 'Klaar',
+    'appweb.done_text': 'Je kunt deze pagina sluiten.',
   },
 };
 

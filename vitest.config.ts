@@ -44,6 +44,8 @@ export default defineConfig({
           CALENDAR_FEEDS: 'true',
           // De testfeatures staan in de tests aan (src/features.ts): zet hier hun namen neer.
           TEST_FEATURES: 'placecheck,voicetasks,makesmaller,aiduration,aimanager',
+          // FCM (push naar de native app) staat in de tests uit; test/fcm.test.ts zet het zelf aan.
+          FCM_PROJECT_ID: '',
           TEST_MIGRATIONS: migrations,
         },
       },

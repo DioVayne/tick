@@ -5,7 +5,7 @@ import { Hono, type Context } from 'hono';
 import { keysApi } from './keys';
 import { pairApi, redeem } from './pair';
 import { moveApi, moveInApi, moveOut } from './move';
-import { authorize, type Auth, clearCookie, COOKIE, dummyVerify, endSession, passwordOk, sessionCookie, sessionStillCurrent } from './auth';
+import { authorize, type Auth, boundKey, clearCookie, COOKIE, dummyVerify, endSession, passwordOk, sessionCookie, sessionStillCurrent } from './auth';
 import { assetLinks } from './assetlinks';
 import { contactEmail, deleteAccountPage, loginAssets, loginPage, privacyPage, termsPage } from './login';
 import { badRequest, errorBody, HttpError } from './errors';
@@ -29,6 +29,7 @@ import { forgotPages } from './forgot';
 import { mailEnabled, mailProviders } from './mail';
 import { deliverQueued, mailBacklog } from './mailqueue';
 import { deviceApi, devicesApi } from './devices';
+import { fcmApi, fcmSetup } from './fcm'; // Q-95: push naar de native app
 import { exportApi, importApi } from './data';
 import { importerApi } from './importer';
 import { purgeTrash, wipeStmts } from './trash';
@@ -44,13 +45,14 @@ import { mcpApi } from './mcp';
 import { calendarApi, calendarOn, refreshStaleFeeds } from './calendar';
 import { firstFree, futureBusy } from './clash';
 import { testFeatures } from './features';
-import { demoAllowed, demoApi, demoGate, demoPages, purgeDemos } from './demo';
+import { demoAllowed, demoApi, demoGate, demoPages, demoSettings, purgeDemos } from './demo';
 import { haTriggerApi } from './hatrigger';
 import { mayUseVoice, voiceAvailable, voiceApi } from './voicetasks'; // voicetasks
 import { makeSmallerApi, mayMakeSmaller } from './makesmaller'; // makesmaller
 import { cleanDuration, estimateTask, mayEstimate } from './aiduration'; // aiduration
 import { aiManagerApi, mayAiManager } from './aimanager'; // aimanager
 import { appUpdateApi } from './appupdate'; // Q-88
+import { appDonePage, redeemWebLogin, webLoginApi } from './weblogin'; // Q-95: een webpagina in de app
 import { aiUsage, pruneAiUsage } from './ai'; // voicetasks, makesmaller, aiduration: het AI-dagbudget
 import { condAllApi, markConditions, staleLocNotified } from './condall'; // voorwaarden combineren ("én")
 import { runLapse } from './lapse'; // Q-50: gemiste keer van een wachtende herhalende "én"-taak vervalt
@@ -127,6 +129,17 @@ export type Env = {
   AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   /** Dagbudget per persoon in tokens voor alle AI-functies samen (src/ai.ts; standaard 100000). */
   AI_DAILY_TOKENS?: string;
+  /**
+   * Push naar de native Android-app via Firebase Cloud Messaging (src/fcm.ts). Alle vijf nodig, anders staat FCM uit:
+   * project-id, afzendernummer (sender id) en de Android-API-sleutel van het Firebase-project.
+   */
+  FCM_PROJECT_ID?: string;
+  FCM_SENDER_ID?: string;
+  FCM_API_KEY?: string;
+  /** JSON van Android-package naar de app-id van Firebase, bijv. `{"com.example.tick.next":"1:123:android:abc"}`. */
+  FCM_APPS?: string | Record<string, string>;
+  /** Secret: het sleutelbestand (JSON) van een service-account dat via FCM mag versturen. */
+  FCM_SERVICE_ACCOUNT?: string;
 };
 
 export type TaskRow = {
@@ -201,6 +214,8 @@ app.use('*', async (c, next) => {
   for (const [k, v0] of Object.entries(SECURITY_HEADERS)) {
     // voicetasks: de microfoon mag dan op de eigen site (ingesproken taken).
     const v = k === 'Permissions-Policy' && voiceAvailable(c.env) ? v0.replace('microphone=()', 'microphone=(self)') : v0;
+    // Een route mag de Referer helemaal uitzetten (de weblink van de app, src/weblogin.ts): strenger blijft staan.
+    if (k === 'Referrer-Policy' && c.res.headers.get(k) === 'no-referrer') continue;
     // Een eigen CSP van de route (een bijlage: sandbox) komt erbij, en vervangt de strikte niet.
     const own = k === 'Content-Security-Policy' ? c.res.headers.get(k) : null;
     c.res.headers.set(k, own ? `${v}; ${own}` : v);
@@ -228,8 +243,15 @@ async function asset(c: Context<AppEnv>) {
   return new Response(res.body, res);
 }
 
-// Zonder inlog: de Android-app kijkt hiermee of het ingetypte adres een Tick is.
-app.get('/api/hello', (c) => c.json({ app: 'tick' }));
+// Zonder inlog: de Android-app kijkt hiermee of het ingetypte adres een Tick is. Q-95: de native app leest er ook uit wat
+// deze Tick vóór het inloggen aanbiedt (account maken, wachtwoord vergeten, de demo), onder dezelfde voorwaarden als
+// de pagina's /signup, /forgot en /demo zelf (die anders 404 geven). Een oudere app leest alleen `app`.
+app.get('/api/hello', async (c) => c.json({
+  app: 'tick',
+  signup: openSignup(c.env),
+  forgot: mailEnabled(c.env),
+  demo: demoAllowed(c.env) && (await demoSettings(c.env.DB)).on,
+}));
 app.get('/.well-known/assetlinks.json', (c) => c.json(assetLinks(c.env.ANDROID_PACKAGE, c.env.ANDROID_CERT_SHA256)));
 app.get('/login', async (c) => {
   // De overgang: zolang de beheerder geen e-mailadres heeft, zegt de pagina dat het veld leeg mag (verraadt één bit).
@@ -280,6 +302,10 @@ app.post('/login', async (c) => {
 });
 
 app.post('/api/pair/redeem', redeem);
+// Q-95, zonder inlog: de native app opent hiermee een webpagina in zijn eigen venster (src/weblogin.ts). De eerste
+// wisselt een eenmalige link in voor een sessie; de tweede is het vaste adres waarop dat venster weer sluit.
+app.get('/app-login/:token', redeemWebLogin);
+app.get('/app-done', (c) => c.html(appDonePage(c.get('lang')), 200, { 'cache-control': 'no-store' }));
 // Zonder inlog: een andere Tick haalt met een verhuiscode je gegevens op (src/move.ts).
 app.route('/api/move/out', moveOut);
 
@@ -374,6 +400,8 @@ app.route('/api/voice', voiceApi); // voicetasks: ingesproken taken
 app.route('/api/makesmaller', makeSmallerApi); // makesmaller: Maak kleiner
 app.route('/api/aimanager', aiManagerApi); // aimanager: Tickmanager met AI-hulp
 app.route('/api/app', appUpdateApi); // Q-88: nieuwste Android-app (Instellingen › Tick bijwerken)
+app.route('/api/app', webLoginApi); // Q-95: een weblink voor de native app (alleen met een app-sleutel)
+app.route('/api/push/fcm', fcmApi); // Q-95: de native app meldt zijn FCM-token
 // De MCP-tools roepen deze app zelf aan (met dezelfde sleutel); pas bij een request, dus alle routes staan er dan.
 app.route('/mcp', mcpApi((req, env, ctx) => Promise.resolve(app.fetch(req, env, ctx))));
 
@@ -774,7 +802,14 @@ app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, t
   voiceTasks: mayUseVoice(c.env, c.get('user')), // voicetasks
   makeSmaller: mayMakeSmaller(c.env, c.get('user')), // makesmaller
   aiDuration: mayEstimate(c.env, c.get('user')), // aiduration
-  aiManager: mayAiManager(c.env, c.get('user')) })); // aimanager
+  aiManager: mayAiManager(c.env, c.get('user')), // aimanager
+  // Q-95: waarmee de native app Firebase start (src/fcm.ts); ontbreekt zolang FCM niet is ingesteld.
+  fcm: fcmSetup(c.env)?.config,
+  // Q-95: deze Tick kent "een webpagina in de app" (POST /api/app/weblogin, src/weblogin.ts).
+  webLogin: true,
+  // Q-95: deze Tick laat de sleutel van de native app de instellingen van het account lezen en wijzigen
+  // (sessionOrApp in src/guards.ts); zonder dit toont de app ze alleen.
+  appSettings: true }));
 
 // voicetasks, makesmaller, aiduration: het AI-verbruik van vandaag voor de balk in Instellingen (src/ai.ts). Alleen voor
 // wie minstens één AI-functie heeft; anders bestaat de route niet.
@@ -798,7 +833,8 @@ app.get('/config.js', async (c) => {
     // Wat is er nieuw: zonder rij telt de dag van aanmelden, zodat een nieuw account geen stipje krijgt voor oudere versies.
     newsSeen: newsSeen ?? (user.created_at ? user.created_at.slice(0, 10) : null),
     locale: c.get('lang'), defaultLocale, timeZone, reminderTime, dayReset, weekStart, driveMode, tickmanager, reviewNewDays, reviewSeenDays, celebration, androidPackage: c.env.ANDROID_PACKAGE || null,
-    userId: user.id, userName: user.name, isAdmin: user.role === 'admin',
+    // Q-95: in een websessie van de native app geen beheerdersknoppen: de server weigert ze daar toch (src/guards.ts).
+    userId: user.id, userName: user.name, isAdmin: user.role === 'admin' && !boundKey(c.get('auth')),
     attachments: !!c.env.FILES, maxUploadMb: maxUpload(c.env) / 1024 / 1024,
     maxAccountMb: c.env.FILES && maxAccount(c.env) !== null ? maxAccount(c.env)! / 1024 / 1024 : null,
     calendarFeeds: calendarOn(c.env), testFeatures: testFeatures(c.env),
@@ -811,7 +847,9 @@ app.get('/config.js', async (c) => {
     openSignup: openSignup(c.env), emailVerified: !!user.email_verified_at, verifyBy: verifyBy(c.env, user),
     // Wachttekst bij de bevestigingsbalk: alleen op een openbare Tick, en alleen als er mails wachten.
     // Demo zonder account (src/demo.ts): de demobalk, en voor de beheerder het blok in Instellingen.
-    demo: !!user.demo_until, demoAdmin: user.role === 'admin' && demoAllowed(c.env),
+    demo: !!user.demo_until, demoAdmin: user.role === 'admin' && !boundKey(c.get('auth')) && demoAllowed(c.env),
+    // Q-95: deze sessie is een webpagina in de native app (uit een weblink, src/weblogin.ts); alleen dan telt ?app=native.
+    nativeSession: !!boundKey(c.get('auth')),
     mailDelayed: openSignup(c.env) && !user.email_verified_at ? await mailBacklog(c.env.DB).catch(() => false) : false,
   };
   return c.body(`export default ${JSON.stringify(config)};

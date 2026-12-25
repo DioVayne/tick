@@ -125,3 +125,19 @@ export const appUpdatePlan = ({ inApp, appVersion, pkg, playStoreUrl }) => {
   if (pkg && pkg !== OFFICIAL_PACKAGE) return 'own'; // ANDROID_PACKAGE van een eigen build
   return appVersion > 0 ? 'github' : 'old';
 };
+
+/**
+ * Het adres zonder wat de Android-app meegaf (app, appv, pair, pairnonce), of null als er niets uit hoeft.
+ * Als webpagina in de native app (native.js) blijft ?app=native staan: na draaien van het scherm maakt de app een nieuw
+ * venster met hetzelfde adres en zonder sessionStorage, en dan moet het weer die ene pagina zijn en niet heel Tick.
+ * @param {string} href
+ * @param {boolean} native
+ * @returns {string | null} pad, zoekdeel en anker
+ */
+export function withoutAppParams(href, native) {
+  const url = new URL(href);
+  const gone = ['app', 'appv', 'pair', 'pairnonce'].filter((k) => url.searchParams.has(k) && !(native && k === 'app' && url.searchParams.get(k) === 'native'));
+  if (!gone.length) return null;
+  for (const k of gone) url.searchParams.delete(k);
+  return url.pathname + url.search + url.hash;
+}

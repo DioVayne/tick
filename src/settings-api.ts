@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './index';
+import { boundKey, type Auth } from './auth';
 import { HttpError } from './errors';
-import { sessionOnly } from './guards';
+import { sessionOnly, sessionOrApp } from './guards';
 import { settingStmt, userSettingStmt, validCelebration, validDay, type Prefs } from './prefs';
 import { postWebhook } from './push';
 import { shiftWallClock } from './time';
@@ -9,7 +10,10 @@ import { translate } from '../public/i18n.js';
 import { DAY_RESET } from '../public/lapse.js';
 
 export const settingsApi = new Hono<AppEnv>();
-settingsApi.use('*', sessionOnly);
+// Q-95: de instellingen lezen en wijzigen mag ook met de sleutel van de native app (die heeft er eigen schermen voor).
+// Al het andere onder /api/settings blijft alleen voor een sessie; een andere sleutel krijgt overal 403.
+settingsApi.use('*', (c, next) =>
+  ((c.req.method === 'GET' || c.req.method === 'PATCH') && c.req.path === '/api/settings' ? sessionOrApp : sessionOnly)(c, next));
 
 const MAX_WEBHOOK = 2000;
 
@@ -65,13 +69,19 @@ async function timeZoneShift(db: D1Database, userId: string, from: string, to: s
 /** Zoveel taken per UPDATE bij een andere tijdzone (ruim binnen de grootte van een parameter in D1). */
 const SHIFT_CHUNK = 500;
 
-settingsApi.get('/', (c) => c.json(view(c.get('prefs'))));
+// Q-95: het adres van de webhook gaat niet mee naar een sleutel; de app toont en wijzigt hem niet.
+const viewFor = (auth: Auth, p: Prefs) => (auth.kind === 'token' ? { ...view(p), fallbackWebhook: null } : view(p));
+
+settingsApi.get('/', (c) => c.json(viewFor(c.get('auth'), c.get('prefs'))));
 
 settingsApi.patch('/', async (c) => {
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'err.invalid_json');
   const prefs = c.get('prefs');
-  const userId = c.get('auth').userId;
+  const auth = c.get('auth');
+  const userId = auth.userId;
+  // Q-95: de sleutel van de native app (sessionOrApp hierboven) wijzigt alleen de instellingen van het eigen account.
+  const byKey = auth.kind === 'token';
   const next = { ...prefs };
   // Instellingen van de gebruiker (user_settings) en van de installatie (settings, alleen de beheerder).
   const writes: [string, string | null][] = [];
@@ -136,11 +146,16 @@ settingsApi.patch('/', async (c) => {
   }
   if ('defaultLocale' in body) {
     if (c.get('user').role !== 'admin') throw new HttpError(403, 'err.admin_only');
+    // Q-95: niet met een websessie van de native app (zie adminOnly in src/guards.ts) en niet met de sleutel van de
+    // app zelf: dit geldt voor de hele Tick.
+    if (byKey || boundKey(auth)) throw new HttpError(403, 'err.forbidden');
     if (body.defaultLocale !== 'en' && body.defaultLocale !== 'nl') throw new HttpError(400, 'err.invalid_locale');
     next.defaultLocale = body.defaultLocale;
     installWrites.push(['default_locale', body.defaultLocale]);
   }
   if ('fallbackWebhook' in body) {
+    // Q-95: niet met een sleutel: wie de webhook wijzigt, stuurt de meldingen van dit account ergens anders heen.
+    if (byKey) throw new HttpError(403, 'err.forbidden');
     // Een geplakte URL kan witruimte of een BOM (U+FEFF, uit Windows) meekrijgen; trim() haalt beide weg.
     const v = typeof body.fallbackWebhook === 'string' ? body.fallbackWebhook.trim() : body.fallbackWebhook;
     if (v !== null && v !== '' && !validWebhook(v)) throw new HttpError(400, 'err.invalid_webhook');
@@ -159,7 +174,7 @@ settingsApi.patch('/', async (c) => {
   for (const [key, value] of installWrites) stmts.push(settingStmt(db, key, value));
   if (stmts.length) await db.batch(stmts);
   c.set('prefs', next);
-  return c.json(view(next));
+  return c.json(viewFor(auth, next));
 });
 
 settingsApi.post('/webhook-test', async (c) => {

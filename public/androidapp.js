@@ -2,8 +2,9 @@
 // eenmalige code in een intent-link (ook vanuit de browser op de telefoon), web push aanzetten en dubbele meldingen
 // signaleren.
 import { request } from './api.js';
-import { OFFICIAL_PACKAGE, RELEASES_URL, locationProblems, packageFromReferrer, pairIntent, parseAppVersion, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction, trustedPackage } from './applink.js';
+import { OFFICIAL_PACKAGE, RELEASES_URL, locationProblems, packageFromReferrer, pairIntent, parseAppVersion, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction, trustedPackage, withoutAppParams } from './applink.js';
 import { t } from './i18n.js';
+import { isNative } from './native.js';
 import { enablePush, pushState, pushTurnedOff } from './push.js';
 import { forgetPairNonce, pairNonce, rememberPairNonce } from './next.js';
 import { wakeAndroidApp } from './places.js';
@@ -78,14 +79,8 @@ export function initAndroidApp(params, { openDevices } = {}) {
   }
   const pair = params.get('pair') === '1';
   rememberPairNonce(params.toString());
-  if (params.has('app') || params.has('pair') || params.has('pairnonce') || params.has('appv')) {
-    const url = new URL(location.href);
-    url.searchParams.delete('app');
-    url.searchParams.delete('appv');
-    url.searchParams.delete('pair');
-    url.searchParams.delete('pairnonce');
-    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-  }
+  const clean = withoutAppParams(location.href, isNative());
+  if (clean !== null) history.replaceState(history.state, '', clean);
   if (!isInApp()) return;
   if (pair) pairApp(appPackage(), openDevices).catch(() => { /* de knop in Instellingen blijft de terugvalroute */ });
   else {

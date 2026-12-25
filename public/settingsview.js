@@ -5,6 +5,7 @@ import { demoAdminRow } from './demoadmin.js';
 import { paintHaSettings } from './hatriggersettings.js';
 import { Offline, request } from './api.js';
 import { appVersion, connectApp, isInApp, openPhoneCalendars, openPhoneSettings } from './androidapp.js';
+import { finish, isNative } from './native.js';
 import { phoneCalOffer } from './applink.js';
 import { ask } from './dialog.js';
 import { icon } from './icons.js';
@@ -60,6 +61,7 @@ const S = {
   /** @type {{ id: string, name: string }[]} */ blocked: [], // openbare Tick: wie je blokkeerde
   /** @type {'main' | 'accounts'} */ view: 'main', // accounts: de accountpagina (#/accounts, accountsview.js)
   stacked: false, // de accountpagina kwam als eigen stap bovenop de instellingen: sluiten gaat twee stappen terug
+  single: false, // Q-95: als webpagina in de native app staat er maar één blok (zie single)
 };
 
 // ---------- kleine hulpjes ----------
@@ -1056,6 +1058,8 @@ async function logout() {
     return;
   }
   await clearBrowser();
+  // Q-95: als webpagina in de native app is de pagina nu klaar; de app sluit het venster (native.js).
+  if (isNative()) { finish('logout'); return; }
   location.href = '/login';
 }
 
@@ -1089,6 +1093,7 @@ async function deleteAccount() {
   }
   try { await forgetPush(S.reg ?? await getReg()); } catch { /* geen push: niets af te melden */ }
   await clearBrowser();
+  if (isNative()) { finish('deleted'); return; } // Q-95: de app sluit het venster en merkt zelf dat het account weg is
   location.href = '/login?deleted=1';
 }
 
@@ -1153,7 +1158,9 @@ function paintAccount() {
         toast(t('set.logout_others_done'), 'ok');
       } catch (e) { toast(offlineText(e)); }
     }, { disabled: off }), t('set.logout_others_note')),
-    row(t('set.logout_here'), btn(t('ui.logout'), logout)),
+    // Q-95: als webpagina in de native app geen "Hier uitloggen": dat zou alleen deze pagina uitloggen, niet de app
+    // (uitloggen staat daar in de instellingen van de app zelf).
+    isNative() ? null : row(t('set.logout_here'), btn(t('ui.logout'), logout)),
     row(t('set.delete_account'), btn(t('set.delete_account_button'), deleteAccount, { kind: 'danger', disabled: off }), t('set.delete_account_note')),
     S.blocked.length ? row(t('set.blocked'), null, t('set.blocked_note')) : null,
     ...S.blocked.map((p) => row(p.name, btn(t('set.unblock'), async () => {
@@ -1266,6 +1273,9 @@ function pickFile(accept) {
 }
 
 async function downloadBackup() {
+  // Q-95: als webpagina in de native app het bestand zelf openen: het venster geeft de download aan de telefoon
+  // (een link naar een blob, zoals hieronder, komt daar niet aan).
+  if (isNative()) { location.href = '/api/export'; return; }
   try {
     let res;
     try { res = await fetch('/api/export'); } catch { throw new Offline(t('set.online_only')); }
@@ -1621,6 +1631,22 @@ function reveal(section) {
   d.scrollIntoView({ block: 'start' });
 }
 
+/**
+ * Q-95: als webpagina in de native app alleen dit blok, open en zonder kopje: de app heeft zijn eigen titelbalk met
+ * terug. De rest verbergt style.css (.set-single). Geeft false als dit blok er voor deze persoon niet is (agenda's op
+ * een Tick zonder, AI-functies die uit staan): dan is er niets te tonen.
+ */
+function single(section) {
+  const d = S.parts[section]?.closest('details');
+  if (!d || !S.root) return false;
+  S.single = true;
+  d.open = true;
+  d.classList.add('set-only');
+  d.closest('.set-group')?.classList.add('set-only-group');
+  S.root.classList.add('set-single');
+  return true;
+}
+
 /** De geschiedenisstap van een weergave. */
 const stepOf = (view) => (view === 'accounts' ? { settings: true, accounts: true } : { settings: true });
 
@@ -1638,11 +1664,12 @@ function mountAccounts() {
 
 /**
  * Opent de instellingen in de middenkolom.
- * @param {{ push?: boolean, section?: string, view?: 'main' | 'accounts' }} [opts] push: een eigen stap in de
- *   geschiedenis (niet bij terug/vooruit); section: dit blok staat meteen open (bv. 'account', vanaf je naam in de
- *   zijbalk); view: 'accounts' is de accountpagina (alleen de beheerder), een weergave van deze pagina
+ * @param {{ push?: boolean, section?: string, view?: 'main' | 'accounts', only?: boolean }} [opts] push: een eigen stap
+ *   in de geschiedenis (niet bij terug/vooruit); section: dit blok staat meteen open (bv. 'account', vanaf je naam in
+ *   de zijbalk); view: 'accounts' is de accountpagina (alleen de beheerder), een weergave van deze pagina; only: alleen
+ *   het blok `section` tonen (Q-95, als webpagina in de native app)
  */
-export function openSettings({ push = true, section, view = 'main' } = {}) {
+export function openSettings({ push = true, section, view = 'main', only = false } = {}) {
   closeDrawer();
   if (view === 'accounts' && !CONFIG.isAdmin) view = 'main';
   if (S.open && view === S.view) { if (section) reveal(section); return; }
@@ -1681,6 +1708,8 @@ export function openSettings({ push = true, section, view = 'main' } = {}) {
   window.scrollTo(0, 0);
   paintHome(); // eerst met de laatst bekende waarden, uitgeschakeld
   if (section) reveal(section);
+  // Het gevraagde blok bestaat hier niet: nooit dan maar de hele pagina tonen; de app sluit het venster.
+  if (only && section && !single(section)) { finish('closed'); return; }
   paint('devices', note(t('set.loading')));
   paintUpdate(S.parts.update, { btn, getReg }); // Q-88: Tick bijwerken; werkt ook offline
   const reg = getReg().then((r) => { S.reg = r; S.regChecked = true; if (S.open) paintPush(); });
@@ -1697,6 +1726,7 @@ export function hideSettings() {
   S.root = null;
   S.view = 'main';
   S.stacked = false;
+  S.single = false;
   document.body.classList.remove('settings-open', 'accounts-open');
   render(); // titel en lijst weer zoals daarvoor
 }
@@ -1704,6 +1734,7 @@ export function hideSettings() {
 /** Sluit de pagina; met een eigen stap in de geschiedenis via terug, zodat die stap niet blijft hangen. */
 export function closeSettings() {
   if (!S.open) return;
+  if (S.single) { finish('closed'); return; } // Q-95: de pagina is klaar; de native app sluit het venster
   // De accountpagina bovenop de instellingen: beide stappen terug, anders komt terug weer in de instellingen uit.
   const steps = history.state?.accounts && S.stacked ? 2 : history.state?.settings ? 1 : 0;
   if (steps) history.go(-steps); // popstate verbergt de pagina
