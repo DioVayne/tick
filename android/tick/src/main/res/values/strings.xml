@@ -872,4 +872,5 @@
     <!-- {n} -->
     <string name="nat_phone_missing_many">The phone does not allow %1$s things yet that features need.</string>
     <string name="nat_phone_open">Show</string>
+    <string name="add_later_offline">Task added. Sharing, Home Assistant triggers and attachments need a connection: add them from the task once you are online.</string>
 </resources>

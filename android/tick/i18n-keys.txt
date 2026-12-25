@@ -757,3 +757,5 @@ nat.phone_settings_note
 nat.phone_missing_one
 nat.phone_missing_many
 nat.phone_open
+# Milestone 5C: the remaining timeline lines (place, Home Assistant trigger, combining conditions) and driving mode
+add.later_offline

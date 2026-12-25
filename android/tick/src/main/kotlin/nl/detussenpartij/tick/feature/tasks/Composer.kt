@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.tasks
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,6 +45,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,8 +55,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDate
+import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.TimelineLine
@@ -63,11 +69,14 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.pickers.PickerFrame
+import nl.detussenpartij.tick.core.taskedit.AfterCreate
+import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
 import nl.detussenpartij.tick.core.taskedit.ComposerState
 import nl.detussenpartij.tick.core.taskedit.EditIcons
 import nl.detussenpartij.tick.core.taskedit.Editing
 import nl.detussenpartij.tick.core.taskedit.ListChooser
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.RemindSheet
@@ -89,8 +98,6 @@ import nl.detussenpartij.tick.core.taskedit.rememberTimelineOverlayHost
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskView
-import java.time.Instant
-import java.time.LocalDate
 
 /** Which picker of the composer is open. */
 private enum class Pick { REMIND, REPEAT, LIST }
@@ -118,6 +125,10 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     val clock = LocalClock.current
     val features = LocalFeatures.current
     val edits = rememberTaskEdits()
+    val repo = LocalRepository.current
+    val editScope = LocalEditScope.current
+    val context = LocalContext.current.applicationContext
+    val laterOffline = stringResource(R.string.add_later_offline)
     val zone = rememberTickZone()
     val prefs = rememberDayPrefs()
     val words = rememberTimelineText()
@@ -165,6 +176,13 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         }
         unfolded = false
         edits.add(task) { id ->
+            // What is not a field of the task (triggers, attachments): once the server has the task (AfterCreate).
+            if (task.later.isNotEmpty()) {
+                val hooks = features?.enabled().orEmpty().filterIsInstance<AfterCreate>()
+                editScope.launch {
+                    AfterCreates.run(context, repo, id, task.later, hooks) { Toast.makeText(context, laterOffline, Toast.LENGTH_LONG).show() }
+                }
+            }
             if (open) {
                 nav.back()
                 nav.open(Dest.TASK, id)

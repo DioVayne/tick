@@ -108,7 +108,18 @@ data class ComposerDraft(
 data class Guess(val at: Instant, val title: String, val match: String, val today: Boolean)
 
 /** What Save makes: a task, and its subtasks under it. */
-data class NewTask(val title: String, val remind: Instant?, val list: String, val more: JsonObject, val subtasks: List<String>)
+/**
+ * @property later what lines of features kept for after the task is made (draft fields that start with `@`, see
+ *   [AfterCreate]); not sent with the task.
+ */
+data class NewTask(
+    val title: String,
+    val remind: Instant?,
+    val list: String,
+    val more: JsonObject,
+    val subtasks: List<String>,
+    val later: Map<String, JsonElement> = emptyMap(),
+)
 
 /**
  * The rules of the composer that depend on the screen it was opened from: a port of `guess`, `defaultList` and
@@ -151,11 +162,12 @@ class ComposerRules(val today: Boolean, val defaultList: String) {
         if (typed.isEmpty()) return null
         val guess = guess(draft, now, zone, prefs, typed)
         val more = buildJsonObject {
-            for ((k, v) in draft.fields) if (v !is JsonNull) put(k, v)
+            for ((k, v) in draft.fields) if (v !is JsonNull && !k.startsWith(AfterCreates.PREFIX)) put(k, v)
             put("description", draft.description.trim())
             draft.repeat?.let { put("repeat", it) }
         }
-        return NewTask(guess?.title ?: typed, guess?.at ?: draft.remind, listOf(draft), more, draft.subtasks)
+        val later = draft.fields.filter { (k, v) -> k.startsWith(AfterCreates.PREFIX) && v !is JsonNull }
+        return NewTask(guess?.title ?: typed, guess?.at ?: draft.remind, listOf(draft), more, draft.subtasks, later)
     }
 
     companion object {
