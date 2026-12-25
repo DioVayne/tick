@@ -160,21 +160,22 @@ async function download(url: string): Promise<string> {
 
 /**
  * Haalt één feed op en vervangt zijn afspraken (één batch: wissen, invoegen, status). Mislukt het, dan blijven de oude
- * afspraken staan en komt alleen de fout in de status. Geeft de nieuwe rij terug.
+ * afspraken staan en komt alleen de fout in de status. Geeft de nieuwe rij terug. `claimed`: `fetched_at` staat al op
+ * `now` (de cron); `feed` heeft dan nog de vorige waarde.
  */
-export async function refreshFeed(env: Env, feed: FeedRow, timeZone: string, now = Date.now()): Promise<FeedRow> {
+export async function refreshFeed(env: Env, feed: FeedRow, timeZone: string, now = Date.now(), claimed = false): Promise<FeedRow> {
   const at = new Date(now).toISOString();
   try {
     const url = await openUrl(env, feed.id, feed.url_enc).catch(() => { throw new FetchError('secret'); });
     const text = await download(url);
     const from = now - DAY;
     const events = parseIcs(text, { from, to: now + WINDOW_DAYS * DAY, zone: timeZone, max: MAX_EVENTS });
-    return await storeEvents(env, feed, events, timeZone, now);
+    return await storeEvents(env, feed, events, timeZone, now, claimed);
   } catch (e) {
     const code = e instanceof FetchError ? e.code : 'parse';
     // Geen URL in de log, alleen welke feed en wat er misging.
     console.warn(`agenda ${feed.id}: ophalen mislukt (${code})`);
-    await env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, status = 'error', error = ? WHERE id = ?").bind(at, code, feed.id).run();
+    if (!claimed || feed.status !== 'error' || feed.error !== code) await env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, status = 'error', error = ? WHERE id = ?").bind(at, code, feed.id).run();
     return { ...feed, fetched_at: at, status: 'error', error: code };
   }
 }
@@ -210,18 +211,20 @@ export function eventDiff(stored: StoredEvent[], events: CalEvent[]) {
  * Werkt de afspraken van een feed bij en meldt nieuwe botsingen met taken. Voor iCal (refreshFeed) en voor de agenda's
  * die de Android-app stuurt (PUT /phone, Q-64). Alleen de verschillen worden geschreven; is er niets veranderd, dan
  * schrijft Tick geen afspraken en de tijden van de feed hooguit eens per UNCHANGED_TOUCH_MS (de gratis D1-limiet is
- * 100.000 geschreven rijen per dag). Een iCal-feed krijgt wel altijd zijn `fetched_at`: daarop wacht het volgende ophalen.
+ * 100.000 geschreven rijen per dag). Een iCal-feed krijgt wel altijd zijn `fetched_at`: daarop wacht het volgende
+ * ophalen, en met status 'ok' is dat ook de laatste goede ronde, dus `ok_at` hoeft dan niet mee.
  */
-async function storeEvents(env: Env, feed: FeedRow, events: CalEvent[], timeZone: string, now: number): Promise<FeedRow> {
+async function storeEvents(env: Env, feed: FeedRow, events: CalEvent[], timeZone: string, now: number, claimed = false): Promise<FeedRow> {
   const at = new Date(now).toISOString();
+  const okAt = !feed.key_id && feed.ok_at && feed.status === 'ok' && feed.fetched_at && feed.fetched_at > feed.ok_at ? feed.fetched_at : feed.ok_at;
   const { results: stored } = await env.DB.prepare('SELECT rowid AS rid, title, start_at, end_at, all_day, free FROM calendar_events WHERE feed_id = ?')
     .bind(feed.id).all<StoredEvent>();
   const { remove, add } = eventDiff(stored, events);
   if (!remove.length && !add.length) {
     const healthy = feed.status === 'ok' && !feed.error && feed.events === events.length && !!feed.ok_at;
-    if (healthy && Date.parse(feed.ok_at!) > now - UNCHANGED_TOUCH_MS) {
-      if (feed.key_id) return feed;
-      await env.DB.prepare('UPDATE calendar_feeds SET fetched_at = ? WHERE id = ?').bind(at, feed.id).run();
+    if (healthy && feed.key_id && Date.parse(feed.ok_at!) > now - UNCHANGED_TOUCH_MS) return feed;
+    if (healthy && !feed.key_id) {
+      if (!claimed) await env.DB.prepare('UPDATE calendar_feeds SET fetched_at = ? WHERE id = ?').bind(at, feed.id).run();
       return { ...feed, fetched_at: at };
     }
     await env.DB.prepare("UPDATE calendar_feeds SET fetched_at = ?, ok_at = ?, status = 'ok', error = NULL, events = ? WHERE id = ?")
@@ -230,7 +233,7 @@ async function storeEvents(env: Env, feed: FeedRow, events: CalEvent[], timeZone
     return { ...feed, fetched_at: at, ok_at: at, status: 'ok', error: null, events: events.length };
   }
   // Voor de melding bij een nieuwe afspraak op het moment van een taak: wat er eerst stond (alle agenda's van deze persoon).
-  const before = feed.ok_at ? await futureBusy(env.DB, feed.user_id, now) : [];
+  const before = okAt ? await futureBusy(env.DB, feed.user_id, now) : [];
   // Lopen twee keer bijwerken tegelijk (zelfde verschil berekend), dan voegt de tweede niets dubbel toe: na zijn wissen
   // klopt het aantal rijen niet meer met wat hij verwachtte, en de volgende keer rekent Tick het verschil opnieuw uit.
   const expected = stored.length - remove.length;
@@ -245,9 +248,9 @@ async function storeEvents(env: Env, feed: FeedRow, events: CalEvent[], timeZone
   ]);
   // Een mislukte melding laat de nieuwe afspraken staan. Afspraken die niet als bezet tellen, botsen nergens mee.
   // Q-61: een informatieve agenda botst nergens mee.
-  const marked = feed.ok_at && !feed.info ? await freeTitles(env.DB, feed.user_id) : new Set<string>();
+  const marked = okAt && !feed.info ? await freeTitles(env.DB, feed.user_id) : new Set<string>();
   const busy = feed.info ? [] : events.filter((e) => !e.free && !marked.has(e.title)).map((e) => ({ title: e.title, start: e.start, end: e.end, allDay: !!e.allDay }));
-  await notifyClashes(env, feed.user_id, feed.ok_at ?? null, before, busy, timeZone, now)
+  await notifyClashes(env, feed.user_id, okAt ?? null, before, busy, timeZone, now)
     .catch((e) => console.warn(`agenda ${feed.id}: botsing melden mislukt`, (e as Error).message));
   return { ...feed, fetched_at: at, ok_at: at, status: 'ok', error: null, events: events.length };
 }
@@ -297,22 +300,23 @@ export async function refreshStaleFeeds(env: Env, now = Date.now()): Promise<num
   const cutoff = new Date(now - CRON_STALE_MS).toISOString();
   const { results } = await env.DB.prepare('SELECT * FROM calendar_feeds WHERE key_id IS NULL AND (fetched_at IS NULL OR fetched_at < ?) ORDER BY fetched_at LIMIT ?')
     .bind(cutoff, CRON_BATCH).all<FeedRow>();
-  // Eerst als opgehaald markeren: loopt een feed vast (of breekt de cron af), dan komt hij niet elke keer vooraan.
-  if (results.length) {
-    await env.DB.prepare('UPDATE calendar_feeds SET fetched_at = ? WHERE id IN (SELECT value FROM json_each(?))')
-      .bind(new Date(now).toISOString(), JSON.stringify(results.map((f) => f.id))).run();
-  }
+  if (!results.length) return 0;
+  // Eerst als opgehaald markeren: loopt een feed vast (of breekt de cron af), dan komt hij niet elke keer vooraan. Nam een
+  // andere cron hem intussen, dan slaat deze hem over.
+  const mine = new Set((await env.DB.prepare('UPDATE calendar_feeds SET fetched_at = ?1 WHERE id IN (SELECT value FROM json_each(?2)) AND (fetched_at IS NULL OR fetched_at < ?3) RETURNING id')
+    .bind(new Date(now).toISOString(), JSON.stringify(results.map((f) => f.id)), cutoff).all<{ id: string }>()).results.map((r) => r.id));
   const zones = new Map<string, string>();
   for (const f of results) {
+    if (!mine.has(f.id)) continue;
     let zone = zones.get(f.user_id);
     if (!zone) {
       const user = await getUser(env.DB, f.user_id);
       zone = user ? (await loadUserPrefs(env, user)).timeZone : env.TIMEZONE || 'UTC';
       zones.set(f.user_id, zone);
     }
-    await refreshFeed(env, f, zone, now);
+    await refreshFeed(env, f, zone, now, true);
   }
-  return results.length;
+  return mine.size;
 }
 
 // ---------- API ----------

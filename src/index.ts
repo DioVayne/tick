@@ -1909,9 +1909,9 @@ export function cronSteps(env: Env, install: InstallPrefs, at: number): [string,
   }
   // Demo's zonder account: elke 10 minuten de verlopen weg (src/demo.ts).
   if (new Date(at).getUTCMinutes() % 10 === 0) steps.push(['demo', () => purgeDemos(env, Date.now())]);
-  // Gekoppelde agenda's: elke 5 minuten een paar feeds die langer dan een uur niet opgehaald zijn. Als laatste: een
+  // Gekoppelde agenda's: elke minuut een paar feeds die langer dan een uur niet opgehaald zijn. Als laatste: een
   // agenda komt van buiten, dus een zware feed mag de stappen hierboven niet ophouden.
-  if (calendarOn(env) && new Date(at).getUTCMinutes() % 5 === 0) steps.push(['agenda', () => refreshStaleFeeds(env, Date.now())]);
+  if (calendarOn(env)) steps.push(['agenda', () => refreshStaleFeeds(env, Date.now())]);
   return steps;
 }
 
