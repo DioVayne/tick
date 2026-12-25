@@ -41,6 +41,14 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
     /** When the daily reminder of overdue tasks comes; null: off. */
     @Volatile var overdueTime: String? = "09:00"
 
+    /** How a tick is celebrated: `confetti`, `animals`, `pixel` or `off`. */
+    @Volatile var celebration = "confetti"
+    @Volatile var driveMode = true
+    @Volatile var tickmanager = true
+
+    /** The day the account saw "What's new" up to; null: never (then `/config.js` says the day the account was made). */
+    @Volatile var newsSeen: String? = null
+
     /** How often the app asked for the settings (`GET /api/settings`). */
     @Volatile var reads = 0
 
@@ -64,11 +72,12 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
         put("weekStart", weekStart)
         put("defaultLocale", "en")
         put("fallbackWebhook", JsonNull)
-        put("driveMode", "ask")
-        put("tickmanager", true)
+        put("driveMode", driveMode)
+        put("tickmanager", tickmanager)
         put("reviewNewDays", 30)
         put("reviewSeenDays", 90)
-        put("celebration", "on")
+        put("celebration", celebration)
+        put("newsSeen", newsSeen?.let(::JsonPrimitive) ?: JsonNull)
     }
 
     private fun config() = buildJsonObject {
@@ -78,7 +87,10 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
         put("weekStart", weekStart)
         put("userId", "u1")
         put("userName", "Sam")
-        put("tickmanager", true)
+        put("driveMode", driveMode)
+        put("tickmanager", tickmanager)
+        put("celebration", celebration)
+        put("newsSeen", newsSeen ?: "2029-06-01")
         put("reviewNewDays", 30)
         put("reviewSeenDays", 90)
     }
@@ -142,6 +154,10 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
                 body.text("dayReset")?.let { dayReset = it }
                 body.text("weekStart")?.let { weekStart = it }
                 if ("overdueTime" in body) overdueTime = body.text("overdueTime")
+                body.text("celebration")?.let { celebration = it }
+                (body["driveMode"] as? JsonPrimitive)?.let { driveMode = it.content == "true" }
+                (body["tickmanager"] as? JsonPrimitive)?.let { tickmanager = it.content == "true" }
+                body.text("newsSeen")?.let { newsSeen = it }
                 HttpResponse(200, settings().toString())
             }
             request.method == "GET" && path == "/api/devices" -> if (appSettings) HttpResponse(200, devices().toString()) else forbidden

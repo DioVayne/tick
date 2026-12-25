@@ -55,9 +55,9 @@ class NewsSeenStore(context: Context, private val scope: CoroutineScope) {
  * The hook for keeping "seen" in step with the account, as the web app does (`newsSeen` in /config.js, written with
  * `PATCH /api/settings`): then the dot is gone on every device once the news was read on one.
  *
- * Nothing fills it in yet: the app works from what this phone has seen. Whoever syncs the account's settings sets
- * [account] once (at the start of the app); "What's new" then takes the newer of the phone's and the account's day
- * ([News.newest]) and tells the account what was seen here.
+ * `TickCore` sets [account] once, at the start of the app (`core.settings.AccountNews`); "What's new" then takes the
+ * newer of the phone's and the account's day ([News.newest]) and tells the account what was seen here. Without it
+ * (a test, a preview) the app works from what this phone has seen.
  */
 interface NewsSeenSync {
     /** The day the account has seen the news up to, or null while that is not known. */
