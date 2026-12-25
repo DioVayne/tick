@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DONE_PATH, NATIVE_SECTIONS, doneUrl, foldKeyboard, isNative, leaveNative, linkedSection, mapRequest, nativeSection, placeUrl } from '../public/native.js';
+import { withoutAppParams } from '../public/applink.js';
 import { call } from './helpers';
 
 // Q-95: Tick als webpagina in de native app (?app=native). De stand zelf zet theme.js (vóór de stijl); hier wat de
@@ -202,5 +203,18 @@ describe('de pagina zelf', () => {
     for (const line of css.split('\n').filter((l) => l.includes('app-native') && l.includes('{'))) {
       for (const sel of line.split('{')[0].split(',')) expect(sel.trim().startsWith('html.app-native'), sel).toBe(true);
     }
+  });
+});
+
+describe('het adres na een nieuw venster (draaien van het scherm)', () => {
+  it('houdt app=native in de native app, zodat dezelfde pagina terugkomt', () => {
+    expect(withoutAppParams('https://t.example/?map=1&app=native&theme=light', true)).toBeNull();
+    expect(withoutAppParams('https://t.example/?settings=account&app=native&appv=3', true)).toBe('/?settings=account&app=native');
+  });
+  it('haalt alles weg in een gewone browser en in de oude app', () => {
+    expect(withoutAppParams('https://t.example/?map=1&app=native', false)).toBe('/?map=1');
+    expect(withoutAppParams('https://t.example/?app=android&appv=50&pair=1&pairnonce=x&list=Werk#/list/a', false)).toBe('/?list=Werk#/list/a');
+    expect(withoutAppParams('https://t.example/?app=android', true)).toBe('/');
+    expect(withoutAppParams('https://t.example/?list=Werk', false)).toBeNull();
   });
 });
