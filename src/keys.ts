@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from './index';
 import { dropPhoneFeeds } from './calendar';
 import { dropKeyFcmTokens } from './fcm';
+import { boundKey } from './auth';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { setSetting } from './prefs';
@@ -54,7 +55,8 @@ keysApi.get('/', async (c) => {
   const off = { 'env-api': prefs.envApiTokenOff, 'env-inbox': prefs.envInboxTokenOff };
   const used = { 'env-api': prefs.envApiTokenUsed, 'env-inbox': prefs.envInboxTokenUsed };
   const envRows = (Object.keys(ENV_KEYS) as EnvId[])
-    .filter((id) => c.get('user').role === 'admin' && !!c.env[ENV_KEYS[id].secret])
+    // Q-95: niet in een websessie van de native app; die mag ze ook niet aan- of uitzetten (zie hieronder).
+    .filter((id) => c.get('user').role === 'admin' && !boundKey(c.get('auth')) && !!c.env[ENV_KEYS[id].secret])
     .map((id) => ({ id, kind: ENV_KEYS[id].kind, off: off[id], last_used_at: used[id] }));
   return c.json({ keys: results, env: envRows });
 });
@@ -72,6 +74,8 @@ keysApi.patch('/:id', async (c) => {
   const id = c.req.param('id');
   if (!isEnvId(id)) throw new HttpError(404, 'err.not_found');
   if (c.get('user').role !== 'admin') throw new HttpError(403, 'err.admin_only');
+  // Q-95: niet met een websessie van de native app (zie adminOnly in src/guards.ts): dit geldt voor de hele Tick.
+  if (boundKey(c.get('auth'))) throw new HttpError(403, 'err.forbidden');
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'err.invalid_json');
   if (typeof body.off !== 'boolean') throw new HttpError(400, 'err.invalid_off');

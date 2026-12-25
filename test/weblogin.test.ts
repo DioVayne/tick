@@ -605,6 +605,30 @@ describe('de websessie hangt aan de sleutel', () => {
     expect((await callAs(cookie, `/api/users/${u.id}`, { method: 'DELETE' })).status).toBe(403);
     await callAs(admin, `/api/keys/${app.id}`, { method: 'DELETE' });
   });
+
+  it('ook de knoppen voor de hele Tick blijven dicht, en de pagina toont ze niet', async () => {
+    const admin = await session();
+    const app = await appKey(admin);
+    const { cookie } = await webSession(app.key);
+    // De standaardtaal van de hele Tick: de beheerder mag het met een gewone sessie, niet via de sleutel op een telefoon.
+    const settings = await json<{ defaultLocale: string; weekStart: string }>(await callAs(admin, '/api/settings'));
+    const before = settings.defaultLocale;
+    const lang = await callAs(cookie, '/api/settings', { method: 'PATCH', json: { defaultLocale: before === 'nl' ? 'en' : 'nl' } });
+    expect(lang.status).toBe(403);
+    expect(await json(lang)).toMatchObject({ key: 'err.forbidden' });
+    expect((await json<{ defaultLocale: string }>(await callAs(admin, '/api/settings'))).defaultLocale).toBe(before);
+    // De sleutels uit de secrets: niet te zien en niet aan of uit te zetten.
+    expect((await json<{ env: { id: string }[] }>(await callAs(admin, '/api/keys'))).env.map((k) => k.id)).toContain('env-api');
+    expect((await json<{ env: unknown[] }>(await callAs(cookie, '/api/keys'))).env).toEqual([]);
+    const off = await callAs(cookie, '/api/keys/env-api', { method: 'PATCH', json: { off: true } });
+    expect(off.status).toBe(403);
+    expect(await json(off)).toMatchObject({ key: 'err.forbidden' });
+    // Een eigen instelling mag wel, en de pagina weet dat ze geen beheer toont.
+    expect((await callAs(cookie, '/api/settings', { method: 'PATCH', json: { weekStart: settings.weekStart } })).status).toBe(200);
+    expect(await (await callAs(cookie, '/config.js')).text()).toMatch(/"isAdmin":false/);
+    expect(await (await callAs(admin, '/config.js')).text()).toMatch(/"isAdmin":true/);
+    await callAs(admin, `/api/keys/${app.id}`, { method: 'DELETE' });
+  });
 });
 
 describe('het vaste adres waarop het venster sluit (/app-done)', () => {

@@ -823,7 +823,8 @@ app.get('/config.js', async (c) => {
     // Wat is er nieuw: zonder rij telt de dag van aanmelden, zodat een nieuw account geen stipje krijgt voor oudere versies.
     newsSeen: newsSeen ?? (user.created_at ? user.created_at.slice(0, 10) : null),
     locale: c.get('lang'), defaultLocale, timeZone, reminderTime, dayReset, weekStart, driveMode, tickmanager, reviewNewDays, reviewSeenDays, celebration, androidPackage: c.env.ANDROID_PACKAGE || null,
-    userId: user.id, userName: user.name, isAdmin: user.role === 'admin',
+    // Q-95: in een websessie van de native app geen beheerdersknoppen: de server weigert ze daar toch (src/guards.ts).
+    userId: user.id, userName: user.name, isAdmin: user.role === 'admin' && !boundKey(c.get('auth')),
     attachments: !!c.env.FILES, maxUploadMb: maxUpload(c.env) / 1024 / 1024,
     maxAccountMb: c.env.FILES && maxAccount(c.env) !== null ? maxAccount(c.env)! / 1024 / 1024 : null,
     calendarFeeds: calendarOn(c.env), testFeatures: testFeatures(c.env),
@@ -836,7 +837,7 @@ app.get('/config.js', async (c) => {
     openSignup: openSignup(c.env), emailVerified: !!user.email_verified_at, verifyBy: verifyBy(c.env, user),
     // Wachttekst bij de bevestigingsbalk: alleen op een openbare Tick, en alleen als er mails wachten.
     // Demo zonder account (src/demo.ts): de demobalk, en voor de beheerder het blok in Instellingen.
-    demo: !!user.demo_until, demoAdmin: user.role === 'admin' && demoAllowed(c.env),
+    demo: !!user.demo_until, demoAdmin: user.role === 'admin' && !boundKey(c.get('auth')) && demoAllowed(c.env),
     // Q-95: deze sessie is een webpagina in de native app (uit een weblink, src/weblogin.ts); alleen dan telt ?app=native.
     nativeSession: !!boundKey(c.get('auth')),
     mailDelayed: openSignup(c.env) && !user.email_verified_at ? await mailBacklog(c.env.DB).catch(() => false) : false,

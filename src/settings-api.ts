@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './index';
+import { boundKey } from './auth';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { settingStmt, userSettingStmt, validCelebration, validDay, type Prefs } from './prefs';
@@ -136,6 +137,8 @@ settingsApi.patch('/', async (c) => {
   }
   if ('defaultLocale' in body) {
     if (c.get('user').role !== 'admin') throw new HttpError(403, 'err.admin_only');
+    // Q-95: niet met een websessie van de native app (zie adminOnly in src/guards.ts): dit geldt voor de hele Tick.
+    if (boundKey(c.get('auth'))) throw new HttpError(403, 'err.forbidden');
     if (body.defaultLocale !== 'en' && body.defaultLocale !== 'nl') throw new HttpError(400, 'err.invalid_locale');
     next.defaultLocale = body.defaultLocale;
     installWrites.push(['default_locale', body.defaultLocale]);
