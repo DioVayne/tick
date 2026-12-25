@@ -287,3 +287,20 @@ describe('herhalende taken afvinken', () => {
     expect(u.done).toBe(false);
   });
 });
+
+describe('wekelijks over 2009 en 2048 heen (Q-96)', () => {
+  // De weeknummers waren breuken (de telling begint op een donderdag): bij week 2048 en 4096 sinds 1970 rondden ze anders af.
+  it('een reeks die voor april 2009 begon, of tot na juli 2048 loopt, vindt de volgende keer', () => {
+    for (const [rule, start, after, next] of [
+      ['FREQ=WEEKLY', '2009-03-02T09:00:00.000Z', '2026-12-26T12:00:00Z', '2026-12-28T09:00:00.000Z'],
+      ['FREQ=WEEKLY;INTERVAL=2', '2009-03-30T09:00:00.000Z', '2009-03-31T00:00:00Z', '2009-04-13T09:00:00.000Z'],
+      ['FREQ=WEEKLY;BYDAY=TU,SU', '2026-12-22T09:00:00.000Z', '2048-07-08T00:00:00Z', '2048-07-12T08:00:00.000Z'],
+      ['FREQ=WEEKLY;INTERVAL=3', '2026-12-22T09:00:00.000Z', '2050-01-01T00:00:00Z', '2050-01-11T09:00:00.000Z'],
+    ]) {
+      const got = nextOccurrence(rule, start, Date.parse(after));
+      const days = (Date.parse(got!) - Date.parse(start)) / 86_400_000;
+      expect([rule, got]).toEqual([rule, next]);
+      if (!rule.includes('BYDAY')) expect(days % (7 * Number(/INTERVAL=(\d)/.exec(rule)?.[1] ?? 1))).toBe(0);
+    }
+  });
+});

@@ -333,7 +333,7 @@ const wdOf = (n) => (new Date(n * DAG_MS).getUTCDay() + 6) % 7;
 /** Index van de periode (dag, week vanaf maandag, maand, jaar) waarin een datum (wandklok) valt. */
 function periodIndex(freq, p) {
   if (freq === 'DAILY') return dayNum(p.y, p.m, p.d);
-  if (freq === 'WEEKLY') return (dayNum(p.y, p.m, p.d) - p.wd) / 7;
+  if (freq === 'WEEKLY') return (dayNum(p.y, p.m, p.d) - p.wd + 3) / 7; // + 3: dag 0 is een donderdag; zonder is het een breuk, die afrondt
   if (freq === 'MONTHLY') return p.y * 12 + p.m - 1;
   return p.y;
 }
@@ -342,7 +342,7 @@ function periodIndex(freq, p) {
 function candidates(rule, idx, s) {
   switch (rule.freq) {
     case 'DAILY': return [idx];
-    case 'WEEKLY': return (rule.byday.length ? rule.byday.map((b) => b.wd) : [s.wd]).map((wd) => idx * 7 + wd);
+    case 'WEEKLY': return (rule.byday.length ? rule.byday.map((b) => b.wd) : [s.wd]).map((wd) => idx * 7 - 3 + wd);
     case 'MONTHLY': {
       const y = Math.floor(idx / 12), m = (idx % 12) + 1, dim = daysIn(y, m);
       if (rule.byday.length) {
