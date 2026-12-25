@@ -68,7 +68,7 @@ import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.pickers.WhenPicker
 import nl.detussenpartij.tick.core.pickers.rememberWhenPickerState
-import nl.detussenpartij.tick.core.review.PlanSettings
+import nl.detussenpartij.tick.core.taskedit.rememberPickerSettings
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
@@ -77,7 +77,6 @@ import nl.detussenpartij.tick.logic.ReviewChoice
 import nl.detussenpartij.tick.logic.ReviewRound
 import nl.detussenpartij.tick.logic.ReviewTally
 import java.time.Instant
-import java.time.ZoneId
 
 /** Keeps the round across a rotation and the system stopping the app: where it is, what was chosen, and its tasks. */
 private val RoundSaver: Saver<ReviewRound?, Any> = Saver(
@@ -136,8 +135,6 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
     val sp = TickTheme.spacing
 
     val open: List<Task>? by repo.openTasks.collectAsStateWithLifecycle(null)
-    val settings by repo.review.settings.collectAsStateWithLifecycle(PlanSettings())
-    val zone by repo.timeZone.collectAsStateWithLifecycle(ZoneId.systemDefault())
     var round by rememberSaveable(stateSaver = RoundSaver) { mutableStateOf<ReviewRound?>(null) }
     LaunchedEffect(Unit) {
         if (round != null) return@LaunchedEffect
@@ -230,8 +227,10 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
 
         if (r != null && task != null && planning) {
             val now = remember(task.id) { Instant.ofEpochMilli(clock()) }
-            val state = rememberWhenPickerState(task.remindAt, now, zone, settings.weekStart, settings.reminderTime)
+            val settings = rememberPickerSettings()
             PickerFrame(title = stringResource(R.string.mgr_plan), onDismiss = { planning = false }) {
+                if (settings == null) return@PickerFrame
+                val state = rememberWhenPickerState(task.remindAt, now, settings.zone, settings.days.weekStart, settings.days.defaultTime)
                 WhenPicker(
                     state = state,
                     onPick = { at ->

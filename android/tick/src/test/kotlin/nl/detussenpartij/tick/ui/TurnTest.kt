@@ -8,16 +8,21 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.attachments.AttachWork
 import nl.detussenpartij.tick.feature.attachments.photoName
+import nl.detussenpartij.tick.feature.manager.ManagerFeature
 import nl.detussenpartij.tick.screenshots.AttachServer
 import nl.detussenpartij.tick.screenshots.FakePickers
 import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.NOW
+import nl.detussenpartij.tick.screenshots.PlanServer
 import nl.detussenpartij.tick.screenshots.SamplePictures
+import nl.detussenpartij.tick.screenshots.SampleServer
 import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.screenshots.ShareTick
+import nl.detussenpartij.tick.screenshots.withSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -150,6 +155,36 @@ class TurnTest {
             click(s(R.string.dp_next))
             assertTrue(all().toString(), has("March 2030"))
             turned { how -> assertTrue("$how: ${all()}", has("March 2030")) }
+        }
+    }
+
+    /** Tick starts its week on Sunday and counts in another zone than the phone: known a moment after the screen is there. */
+    private fun faraway(wrap: (SampleServer) -> HttpTransport = { it }) =
+        SampleTick("en", wrap = { withSettings(wrap(it), """"timeZone":"America/New_York","weekStart":"sun","reminderTime":"08:00"""") })
+
+    /** The day in the picker that is the 15th of January, as it is said. */
+    private fun AppStage.fifteenth() = all().first { "15" in it && "Jan" in it }
+
+    @Test fun `a picked day and a rhythm in the making stay, also with other settings than the phone's`() {
+        app(faraway(), add) {
+            type(s(R.string.ui_new_task), "Water the garden")
+            click("Remind me…")
+            click(fifteenth())
+            turned { how -> assertTrue("$how: ${all()}", isSelected(fifteenth())) }
+            click(s(R.string.dp_done))
+            assertTrue(all().toString(), all().any { it.startsWith("Remind me Tue 15 Jan") })
+            click("Repeat")
+            click(s(R.string.rep_custom))
+            type(s(R.string.rep_count), "3")
+            turned { how -> assertEquals("$how: ${all()}", "3", text(s(R.string.rep_count))) }
+        }
+    }
+
+    @Test fun `a day picked in a round of Tidy up stays`() {
+        app(faraway({ PlanServer(it) }), Screen.Destination(ManagerFeature.DEST), Screen.Destination(ManagerFeature.ROUND)) {
+            click("Schedule")
+            click(fifteenth())
+            turned { how -> assertTrue("$how: ${all()}", isSelected(fifteenth())) }
         }
     }
 
