@@ -65,7 +65,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         engine.onWaiting = { SyncJobs.scheduleFlush(app) }
     }
 
-    val repository = TickRepository(
+    val repository: TickRepository = TickRepository(
         accounts = accounts,
         store = store,
         engine = engine,
@@ -118,7 +118,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
      * reminder, the notifications and their buttons. It runs in every start of the process (also one for an alarm or
      * a push), as long as the reminders feature registered its texts ([Notices.texts]).
      */
-    val reminders = Reminders(
+    val reminders: Reminders = Reminders(
         openTasks = repository.openTasks,
         lastSync = lastSync,
         ready = {

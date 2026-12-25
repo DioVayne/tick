@@ -150,7 +150,7 @@ class LogoutTest {
         rig.server.offline = true
         rig.repo.addTask("Waits")
         rig.server.offline = false
-        rig.doors(user = "u2")
+        rig.doors(user = "u2", busy = true)
         leaveDuring(Gate(rig) { it.line() == "POST /login" }) { rig.repo.loginWithPassword("https://tick.test", "alex@example.com", "secret") }
         withTimeout(10_000) { while ("POST /logout" !in rig.transport.lines()) kotlinx.coroutines.yield() }
         assertEquals(Rig.ACCOUNT, rig.accounts.load())
@@ -159,9 +159,11 @@ class LogoutTest {
 
     // ---------- the key before this login ----------
 
-    private fun Rig.doors(user: String = "u1") {
+    /** [busy]: the server takes no new tasks for now, so what waits keeps waiting. */
+    private fun Rig.doors(user: String = "u1", busy: Boolean = false) {
         server.intercept = { r ->
             when (r.line()) {
+                "POST /api/tasks" -> if (busy) refusal(503, "err.server") else null
                 "POST /login" -> json("""{"ok":true}""", headers = mapOf("set-cookie" to listOf("tick_session=abcdefghijklmnop.q; Path=/")))
                 "POST /logout" -> json("""{"ok":true}""")
                 "POST /api/pair" -> json("""{"code":"483920","app":true}""", 201)
@@ -220,9 +222,10 @@ class LogoutTest {
             rig.server.offline = true
             rig.repo.addTask("Waits")
             rig.server.offline = false
-            rig.doors(user = "u2")
+            rig.doors(user = "u2", busy = true)
             val asked = if (pasted) rig.repo.loginWithKey("https://other.test", "tick_new") else rig.repo.loginWithPairCode("https://other.test", "483920")
             assertEquals(LoginResult.WouldLose(1, sure = true), asked)
+            rig.server.token = "tick_test" // on its own Tick the key of this phone still works
             rig.repo.loginCancel()
             assertEquals(if (pasted) emptyList() else listOf("https://other.test" to "tick_new"), rig.ended())
             assertEquals(Rig.ACCOUNT, rig.accounts.load())

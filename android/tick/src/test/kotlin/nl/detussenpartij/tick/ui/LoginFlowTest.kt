@@ -175,7 +175,7 @@ class LoginFlowTest {
     private fun again(user: String, lang: String, act: AppStage.(SampleTick) -> Unit) {
         val tick = SampleTick(lang, wrap = { inner -> LoginServer(inner).also { server = it } })
         tick.server.offline = true
-        runBlocking { tick.repo.addTask("Water the plants") }
+        runBlocking { tick.repo.addTask("Buy stamps for the cards") }
         server.user = user
         appStage(tick, lang, dialogs = true, content = { LoginScreen(fixedBase = base) }) {
             type(s(R.string.login_email), "sam@example.com")
@@ -194,7 +194,7 @@ class LoginFlowTest {
             assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
             assertEquals("the password is not kept", "", LoginDraft.secret)
             assertEquals("sent with the new key", 0, tick.unsent())
-            assertTrue(runBlocking { tick.repo.openTasks.first() }.any { it.title == "Water the plants" })
+            assertTrue(runBlocking { tick.repo.openTasks.first() }.any { it.title == "Buy stamps for the cards" })
         }
     }
 
@@ -220,7 +220,7 @@ class LoginFlowTest {
             click(s(R.string.nat_lose_ok))
             assertEquals(AccountState.LoggedIn(base, "u2"), tick.repo.account.value)
             assertEquals(0, tick.unsent())
-            assertFalse(runBlocking { tick.repo.openTasks.first() }.any { it.title == "Water the plants" })
+            assertFalse(runBlocking { tick.repo.openTasks.first() }.any { it.title == "Buy stamps for the cards" })
         }
     }
 
@@ -228,7 +228,7 @@ class LoginFlowTest {
         for (lang in listOf("en", "nl")) {
             val tick = SampleTick(lang, wrap = { inner -> LoginServer(inner).also { server = it } })
             tick.server.offline = true
-            runBlocking { tick.repo.addTask("Water the plants") }
+            runBlocking { tick.repo.addTask("Buy stamps for the cards") }
             tick.server.offline = false
             server.revoked = true
             runBlocking { tick.repo.refresh() }

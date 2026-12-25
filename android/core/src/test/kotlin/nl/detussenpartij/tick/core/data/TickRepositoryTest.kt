@@ -80,7 +80,7 @@ class TickRepositoryTest {
         rig.server.offline = true
         rig.repo.addTask("Never sent")
         rig.repo.logout(agreed = 99)
-        assertEquals(AccountState.LoggedOut("https://tick.test"), rig.repo.account.value)
+        assertEquals(AccountState.LoggedOut("https://tick.test", keyLeft = true), rig.repo.account.value)
         assertNull(rig.accounts.load())
         assertEquals(emptyList<Task>(), rig.open())
         assertEquals(0, rig.state().waiting)

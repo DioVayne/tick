@@ -237,15 +237,18 @@ class LegacyPhoneTest {
         settle { back.isFinishing }
         assertTrue(back.isFinishing)
         assertEquals(app.getString(R.string.nat_lose_kept), ShadowToast.getTextOfLatestToast())
+        // Trading the code ended the key this phone had: logged out, with what was not sent still there.
+        settle { rig.wiped == 1 }
+        assertNull(rig.accounts.load())
         assertEquals("nothing went", 1, runBlocking { rig.store.read { it.ops() } }.size)
-        assertEquals(0, rig.wiped)
+        assertEquals(1, rig.wiped)
 
         val (gone, again) = question()
         again.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
         settle { gone.isFinishing }
         assertEquals("u2", rig.accounts.load()?.userId)
         assertEquals(0, runBlocking { rig.store.read { it.ops() } }.size)
-        assertEquals(1, rig.wiped)
+        assertEquals(2, rig.wiped)
     }
 
     @Test fun `Cancel leaves everything as it was`() {
