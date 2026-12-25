@@ -106,7 +106,7 @@ internal fun DriveWatch() {
         onPauseOrDispose { watching?.close() }
     }
     val active by DriveState.active.collectAsState()
-    LaunchedEffect(active) { if (active) nav.open(DriveFeature.DEST) }
+    LaunchedEffect(active) { if (active && DriveState.opens()) nav.open(DriveFeature.DEST) }
     // A minute of watching without one location: say what to look at, once.
     val noFix by DriveState.noFix.collectAsState()
     if (noFix) {

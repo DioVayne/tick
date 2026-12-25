@@ -92,6 +92,23 @@ class LateCloseTest {
         }
     }
 
+    @Test fun `the driving screen opens once for a drive, also when the phone is turned`() {
+        app(LinesTick("en").tick) { stack ->
+            drive()
+            turn(891)
+            assertTrue("it is still there: ${all()}", has(s(R.string.drive_detected)))
+            back()
+            assertEquals(listOf<Screen>(tasks), stack.screens)
+            turn(411)
+            assertEquals("left with Back, it stays away", listOf<Screen>(tasks), stack.screens)
+            // The next drive opens it again.
+            arrive()
+            DriveState.clock = { NOW + 31_000 }
+            drive()
+            assertEquals(listOf<Screen>(tasks, driving), stack.screens)
+        }
+    }
+
     @Test fun `a report whose sheet was closed while it was on its way closes nothing more`() {
         val share = ShareTick("en") { public = true }
         app(share.tick, task("passport")) { stack ->
