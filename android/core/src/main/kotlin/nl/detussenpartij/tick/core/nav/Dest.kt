@@ -21,6 +21,24 @@ object Dest {
 
     const val SETTINGS = "settings"
 
+    /**
+     * Searching; the argument is the view it was opened from (see `TaskView`): a list searches that list, Today only
+     * Today. A line end and a text after it opens the search on that text.
+     */
+    const val SEARCH = "search"
+
+    /** The trash: deleted tasks, to restore or delete for good. */
+    const val TRASH = "trash"
+
+    /** The menu of a list (rename, move its tasks, clear what is done, delete), over the screen below; the argument is the list's name. */
+    const val LIST_MENU = "list-menu"
+
+    /** Asks the name of a new list, over the screen below. */
+    const val NEW_LIST = "new-list"
+
+    /** The list picker for one task, over the screen below; the argument is the task's id. Picking a list moves the task there. */
+    const val PICK_LIST = "pick-list"
+
     /** Logging in: what the shell shows while nobody is logged in. The argument is the address the build is fixed on, or empty. */
     const val LOGIN = "login"
 }

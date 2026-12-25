@@ -14,11 +14,17 @@ import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.data.DoneSearch
+import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.data.Positions
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.data.TrashState
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.Auth
 import nl.detussenpartij.tick.core.net.WebConfig
+import nl.detussenpartij.tick.core.net.flag
+import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.testing.JvmTransport
 import nl.detussenpartij.tick.core.store.MemoryStore
@@ -184,6 +190,128 @@ class ServerSmokeTest {
             repo.logout()
             assertEquals(AccountState.LoggedOut(origin), repo.account.value)
             assertEquals(account, (repo.loginWithKey(origin, account.token) as LoginResult.Ok).account)
+            settled()
+            repo.logout()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * Milestone 2, part C: what the lists, the order, the pin, the trash and the search of done tasks do, each checked on
+     * the server. Logs in once (the test above four times: the server allows five a minute).
+     */
+    @Test fun `lists, order, pin, search of done tasks and the trash - checked on the server each time`() = runBlocking {
+        assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
+        try {
+            val origin = (repo.checkAddress(base) as AddressCheck.Ok).base
+            val login = repo.loginWithPassword(origin, email, password)
+            assertTrue("login failed: $login", login is LoginResult.Ok)
+            settled()
+            fun listsOnServer() = server("/api/lists").map { it.text("name") }
+            suspend fun local(id: String) = repo.task(id)!!
+
+            // --- a new, empty list: there at once, and on the server after the round ---
+            val stamp = System.currentTimeMillis()
+            val a = "Smoke A $stamp"
+            val b = "Smoke B $stamp"
+            assertEquals(a, repo.createList(" $a "))
+            assertTrue("shown at once", repo.lists.first().any { it.name == a && it.open == 0 })
+            settled()
+            assertTrue(a in listsOnServer())
+            assertTrue("still there after the fetch", repo.lists.first().any { it.name == a && it.id != null })
+
+            // --- order and pin ---
+            val one = repo.addTask("One $stamp", list = a)!!
+            val two = repo.addTask("Two $stamp", list = a)!!
+            val three = repo.addTask("Three $stamp", list = a)!!
+            settled()
+            val between = Positions.between(local(one).position, local(two).position)!!
+            repo.setPosition(three, between)
+            repo.setPinned(two, true)
+            assertEquals("at once", between, local(three).position, 0.0)
+            assertTrue(local(two).pinned)
+            settled()
+            assertEquals(between, onServer("/api/tasks", three)!!.number("position")!!, 0.0)
+            assertEquals(true, onServer("/api/tasks", two)!!.flag("pinned"))
+            assertEquals(between, local(three).position, 0.0)
+            repo.setPinned(two, false)
+            settled()
+            assertEquals(false, onServer("/api/tasks", two)!!.flag("pinned"))
+
+            // --- move a task to another list, rename a list, merge two lists ---
+            assertEquals(b, repo.createList(b))
+            assertTrue(repo.moveToList(one, b))
+            assertEquals(b, local(one).list)
+            settled()
+            assertEquals(b, onServer("/api/tasks", one)!!.text("list"))
+            val renamed = "$a renamed"
+            assertEquals(renamed, repo.renameList(a, renamed))
+            assertEquals("its tasks follow at once", renamed, local(two).list)
+            settled()
+            assertTrue(renamed in listsOnServer())
+            assertFalse(a in listsOnServer())
+            assertEquals(renamed, onServer("/api/tasks", two)!!.text("list"))
+            assertEquals("a name that exists merges, in the spelling that was there", b, repo.renameList(renamed, b.uppercase()))
+            settled()
+            assertFalse(renamed in listsOnServer())
+            assertEquals(listOf(b, b, b), listOf(one, two, three).map { onServer("/api/tasks", it)!!.text("list") })
+            assertEquals(3, repo.lists.first().first { it.name == b }.open)
+
+            // --- search of done tasks, a page at a time ---
+            repo.setDone(three)
+            settled()
+            val hit = repo.searchDone("three $stamp")
+            assertEquals(listOf(three), (hit as DoneSearch.Page).tasks.map { it.id })
+            assertFalse(hit.more)
+            assertEquals(listOf(three), (repo.searchDone("$stamp", list = b) as DoneSearch.Page).tasks.map { it.id })
+            assertEquals(emptyList<String>(), (repo.searchDone("$stamp", list = "Inbox") as DoneSearch.Page).tasks.map { it.id })
+            assertEquals(emptyList<String>(), (repo.searchDone("$stamp", offset = 1) as DoneSearch.Page).tasks.map { it.id })
+
+            // --- clear the done tasks of a list: to the trash ---
+            assertEquals(Online.Ok(1), repo.clearDone(b))
+            assertNull(onServer("/api/tasks?done=1&limit=50", three))
+            assertNotNull(onServer("/api/tasks?deleted=1", three))
+            assertFalse("gone from the phone at once", repo.recentlyDone.first().any { it.id == three })
+            assertEquals(Online.Ok(0), repo.clearDone(b))
+
+            // --- the trash: list, restore, delete for good, empty ---
+            repo.deleteTask(two)
+            settled()
+            val trash = repo.loadTrash()
+            assertEquals(TrashState.Status.OK, trash.status)
+            assertTrue(trash.tasks.map { it.id }.containsAll(listOf(two, three)))
+            assertTrue(repo.restoreFromTrash(two) is Online.Ok)
+            assertFalse(repo.trash.value.tasks.any { it.id == two })
+            assertTrue("back at once", repo.openTasks.first().any { it.id == two })
+            settled() // a task this phone deleted itself goes back through the queue
+            assertNotNull(onServer("/api/tasks", two))
+            assertTrue(repo.purgeTask(three) is Online.Ok)
+            assertNull(onServer("/api/tasks?deleted=1", three))
+            assertFalse(repo.trash.value.tasks.any { it.id == three })
+
+            // --- delete a list: its tasks to Inbox, or along to the trash ---
+            assertTrue(repo.deleteList(b, withTasks = false))
+            assertEquals("Inbox", local(one).list)
+            settled()
+            assertFalse(b in listsOnServer())
+            assertEquals(listOf("Inbox", "Inbox"), listOf(one, two).map { onServer("/api/tasks", it)!!.text("list") })
+            assertTrue(repo.moveToList(one, a))
+            assertTrue(repo.moveToList(two, a))
+            settled()
+            assertTrue("a list comes into being with its first task", a in listsOnServer())
+            assertTrue(repo.deleteList(a, withTasks = true))
+            assertFalse("gone at once", repo.openTasks.first().any { it.id == one || it.id == two })
+            settled()
+            assertFalse(a in listsOnServer())
+            assertNull(onServer("/api/tasks", one))
+            assertNotNull(onServer("/api/tasks?deleted=1", one))
+            assertNotNull(onServer("/api/tasks?deleted=1", two))
+            val emptied = repo.emptyTrash()
+            assertTrue("emptied: $emptied", emptied is Online.Ok && emptied.count >= 2)
+            assertEquals(emptyList<JsonObject>(), server("/api/tasks?deleted=1"))
+            assertEquals(emptyList<String>(), repo.trash.value.tasks.map { it.id })
+
             settled()
             repo.logout()
         } finally {

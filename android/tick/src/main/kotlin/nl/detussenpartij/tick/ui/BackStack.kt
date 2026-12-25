@@ -79,6 +79,16 @@ class BackStack(screens: List<Screen>) : Navigator {
     override fun open(id: String, arg: String?) = push(Screen.Destination(id, arg))
     override fun back(): Boolean = pop()
 
+    /** No screen stands twice in a row afterwards, and when nothing is left the stack starts at [id] without an argument. */
+    override fun replace(id: String, arg: String?, to: String?) {
+        val old = Screen.Destination(id, arg)
+        if (old !in stack) return
+        val next = stack.mapNotNull { if (it == old) to?.let { now -> Screen.Destination(id, now) } else it }
+        val tidy = next.filterIndexed { i, screen -> i == 0 || next[i - 1] != screen }.ifEmpty { listOf(Screen.Destination(id)) }
+        stack.clear()
+        stack.addAll(tidy)
+    }
+
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 

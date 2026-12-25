@@ -404,4 +404,78 @@
     <string name="month_short_11">Dec</string>
     <string name="detail_description">Description</string>
     <string name="detail_add_description">Add description…</string>
+    <string name="lists_new_list">New list…</string>
+    <string name="lists_rename">Rename</string>
+    <string name="lists_new_name">New name</string>
+    <string name="lists_move_tasks">Move tasks to</string>
+    <string name="lists_move_title">Move tasks?</string>
+    <string name="lists_move">Move</string>
+    <string name="lists_merge_title">Merge?</string>
+    <!-- {value}, {name} -->
+    <string name="lists_merge_exists">\"%1$s\" already exists. Move all tasks from \"%2$s\" there?</string>
+    <string name="lists_merge">Merge</string>
+    <!-- {n}, {name}, {target} -->
+    <string name="lists_merge_confirm">Move all %1$s open tasks from \"%2$s\" to \"%3$s\"? Completed tasks move too.</string>
+    <string name="lists_delete">Delete list</string>
+    <!-- {name}, {n} -->
+    <string name="lists_delete_title">Delete list \"%1$s\" (%2$s open tasks)</string>
+    <string name="lists_delete_text">What should happen to the tasks? Deleting also removes the completed tasks.</string>
+    <string name="lists_delete_to_inbox">Move tasks to Inbox</string>
+    <string name="lists_delete_tasks_too">Delete the tasks too</string>
+    <string name="lists_menu">List menu</string>
+    <!-- {name} -->
+    <string name="lists_menu_named">List \"%1$s\"</string>
+    <string name="lists_back">‹ Back</string>
+    <string name="ui_list_name">List name</string>
+    <string name="ui_new_list_name">Name of the new list</string>
+    <string name="slist_clear">Clear</string>
+    <!-- {n} -->
+    <string name="slist_cleared">%1$s tasks moved to the trash.</string>
+    <string name="slist_cleared_one">1 task moved to the trash.</string>
+    <string name="err_list_shared_merge">A shared list cannot be merged with another list. Pick a name you do not use yet.</string>
+    <string name="api_offline">no connection</string>
+    <string name="swipe_deleted">Deleted.</string>
+    <!-- {list} -->
+    <string name="swipe_moved">Moved to %1$s.</string>
+    <string name="render_undo">Undo</string>
+    <string name="detail_pin">Pin to the top</string>
+    <string name="detail_unpin">Unpin</string>
+    <string name="detail_delete">Delete</string>
+    <string name="detail_delete_title">Delete task</string>
+    <!-- {title} -->
+    <string name="detail_confirm_delete_shared">Move \"%1$s\" to the trash? It is shared, so it moves to the trash for everyone.</string>
+    <string name="render_drag">Drag to move</string>
+    <string name="ui_search">Search</string>
+    <string name="ui_search_placeholder">Search…</string>
+    <string name="render_nothing_found">Nothing found.</string>
+    <string name="render_searching_done">Searching completed tasks…</string>
+    <string name="render_nothing_open_found">No open tasks found.</string>
+    <string name="render_done_search_failed">Completed tasks could not be searched.</string>
+    <string name="render_search_offline">Offline: only open tasks were searched.</string>
+    <string name="render_more_results">More results</string>
+    <string name="ui_trash">Trash</string>
+    <string name="trash_hint">Deleted tasks stay here for 30 days, then they are deleted for good.</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_purge">Delete for good</string>
+    <!-- {title} -->
+    <string name="trash_purge_text">Delete \"%1$s\" for good? This cannot be undone.</string>
+    <!-- {title} -->
+    <string name="trash_purge_shared_text">\"%1$s\" belongs to someone else. It disappears from your trash only; the owner can still restore it.</string>
+    <string name="trash_empty">Empty trash</string>
+    <string name="trash_empty_text">Delete all your tasks in the trash for good? Tasks of others that were shared with you stay until their owner deletes them.</string>
+    <string name="trash_nothing">The trash is empty.</string>
+    <string name="trash_offline">The trash is only available online.</string>
+    <string name="trash_loading">Loading…</string>
+    <!-- {when} -->
+    <string name="trash_deleted_at">Deleted %1$s</string>
+    <string name="nat_move_to_list">Move to list…</string>
+    <string name="nat_move_up">Move up</string>
+    <string name="nat_move_down">Move down</string>
+    <string name="nat_clear_done">Clear completed tasks</string>
+    <string name="nat_clear_done_title">Clear completed tasks?</string>
+    <!-- {name} -->
+    <string name="nat_clear_done_text">The completed tasks in \"%1$s\" go to the trash.</string>
+    <string name="nat_clear_done_none">There are no completed tasks in this list.</string>
+    <string name="nat_search_clear">Clear the search</string>
+    <string name="nat_trash_failed">The trash could not be loaded.</string>
 </resources>

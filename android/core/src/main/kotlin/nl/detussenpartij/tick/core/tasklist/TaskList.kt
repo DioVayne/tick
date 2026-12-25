@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
@@ -50,6 +51,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.zIndex
+import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -64,6 +80,7 @@ import nl.detussenpartij.tick.core.design.TickTheme
  * @param top a line above the first block (the date on Today).
  * @param empty what to say when there is no row at all.
  * @param hint a quiet line under the last block.
+ * @param bottom more items under the rows (the notes of a search).
  * @param onRefresh fetches fresh data; the mark on top stays until it returns.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,6 +97,7 @@ fun TaskList(
     top: String? = null,
     empty: String? = null,
     hint: String? = null,
+    bottom: (LazyListScope.() -> Unit)? = null,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
@@ -88,6 +106,45 @@ fun TaskList(
     var refreshing by remember { mutableStateOf(false) }
     val none = sections.all { it.rows.isEmpty() }
     val motion = LocalMotion.current
+    // What a row does besides ticking: swipe, hold (drag or menu). Dragging only in a list that is one block of rows.
+    val more = actions.more
+    val texts = if (more != null) LocalListTexts.current else null
+    val haptic = LocalHapticFeedback.current
+    val slop = LocalViewConfiguration.current.touchSlop
+    val gestures = remember(state) { RowGestures(state, scope, haptic, slop) }
+    val peek = LocalRowPeek.current
+    val sortRows = sections.singleOrNull()?.rows?.takeIf { more?.onPlace != null }
+    SideEffect { gestures.rows(sortRows.orEmpty(), more?.onPlace.takeIf { sortRows != null }) }
+    var confirm by remember { mutableStateOf<RowModel?>(null) }
+    val delete: (RowModel) -> Unit = remember(more, sections) {
+        { row ->
+            val parent = row.task.parentId?.let { id -> sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.id == id } } }?.task
+            if (ListActions.sharedWithOthers(row.task, parent)) confirm = row else more?.onDelete?.invoke(row)
+        }
+    }
+    val labels = if (texts == null) null else RowLabels(
+        stringResource(texts.delete), stringResource(texts.moveTo), stringResource(texts.pin), stringResource(texts.unpin),
+        stringResource(texts.moveUp), stringResource(texts.moveDown), stringResource(texts.drag),
+    )
+    val listActions = LocalListActions.current
+    val notices = listActions?.notices?.collectAsState()?.value.orEmpty()
+    if (gestures.dragging) {
+        val density = LocalDensity.current
+        LaunchedEffect(gestures) {
+            val margin = with(density) { 24.dp.toPx() }
+            val bottom = with(density) { 80.dp.toPx() }
+            val fastest = with(density) { 16.dp.toPx() }
+            // Near the top or the bottom the list scrolls under the held row, faster the further it sticks out.
+            while (true) {
+                withFrameNanos { }
+                val over = gestures.overEdge(margin, bottom)
+                if (over != 0f) {
+                    val moved = state.scrollBy((over / 3f).coerceIn(-fastest, fastest))
+                    if (moved != 0f) gestures.scrolled(down = over > 0)
+                }
+            }
+        }
+    }
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
@@ -102,7 +159,11 @@ fun TaskList(
         },
         modifier = modifier.fillMaxSize(),
     ) {
-        LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = sp.tight, bottom = 80.dp)) {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize().then(if (more != null) Modifier.followHeldRow(gestures) else Modifier),
+            contentPadding = PaddingValues(top = sp.tight, bottom = 80.dp),
+        ) {
             if (top != null) {
                 item(key = "top", contentType = "text") {
                     Text(top, style = type.label, color = colors.muted, modifier = Modifier.padding(horizontal = sp.page, vertical = sp.tight))
@@ -125,19 +186,51 @@ fun TaskList(
                             horizontalArrangement = Arrangement.spacedBy(sp.gap),
                         ) {
                             Text(section.title, style = type.label, fontWeight = FontWeight.Bold, color = if (section.danger) colors.danger else colors.text)
-                            Text(section.count.toString(), style = type.small, color = colors.muted)
+                            if (section.count > 0) Text(section.count.toString(), style = type.small, color = colors.muted)
                         }
                     }
                 }
-                items(section.rows, key = { it.id }, contentType = { if (it.sub) "sub" else "row" }) { row ->
-                    TaskRow(
-                        row = row,
-                        actions = actions,
-                        slots = slots,
-                        modifier = (if (motion) Modifier.animateItem() else Modifier)
+                val rows = if (sortRows != null) gestures.shown(section.rows) else section.rows
+                items(rows, key = { it.id }, contentType = { if (it.sub) "sub" else "row" }) { row ->
+                    val active = more != null && labels != null && !row.checked
+                    val raised = active && gestures.raised(row, rows)
+                    val peeked = peek?.lifted == row.id
+                    Box(
+                        modifier = (if (motion && !raised) Modifier.animateItem() else Modifier)
+                            .then(if (raised || peeked) Modifier.zIndex(1f) else Modifier)
                             .padding(horizontal = sp.pad)
-                            .padding(top = if (row.edge == Edge.First || row.edge == Edge.Only) sp.gap else 0.dp),
-                    )
+                            .padding(top = if (row.edge == Edge.First || row.edge == Edge.Only) sp.gap else 0.dp)
+                            .then(
+                                // A held row floats: a shadow, and a wash of the accent colour (a shadow does not show on a
+                                // dark screen). A wash and no outline: a task and its subtasks are several rows of one card.
+                                if (!raised && !peeked) Modifier else Modifier.graphicsLayer {
+                                    translationY = if (peeked) peek.liftedBy.toPx() else gestures.offset(row, rows)
+                                    shadowElevation = 10.dp.toPx()
+                                    shape = cardShape(row.edge)
+                                    clip = true
+                                }.drawWithContent {
+                                    drawContent()
+                                    drawRect(colors.accent, alpha = 0.12f)
+                                },
+                            ),
+                    ) {
+                        if (!active) {
+                            TaskRow(row = row, actions = actions, slots = slots)
+                        } else {
+                            val hold = remember(row, gestures) { { gestures.lift(row, tick = actions.onOpen == null) } }
+                            val a11y = remember(row, more, labels, sortRows != null) { labels.actions(row, more, delete, gestures.takeIf { sortRows != null }) }
+                            SwipeRow(
+                                shape = cardShape(row.edge),
+                                onLeft = { delete(row) },
+                                // Only a top-level task changes lists; a subtask can only be swiped away (as in the web app).
+                                onRight = more.onMove?.takeIf { row.task.parentId == null }?.let { move -> { move(row) } },
+                                peek = peek?.swipe?.get(row.id),
+                            ) {
+                                TaskRow(row = row, actions = actions, slots = slots, onHold = hold, holdLabel = labels.drag, more = a11y)
+                            }
+                            RowMenu(row, expanded = gestures.menu == row.id || peek?.menu == row.id, more = more, onDelete = delete, onDismiss = { gestures.menu = null })
+                        }
+                    }
                 }
             }
             if (hint != null && !none) {
@@ -151,8 +244,35 @@ fun TaskList(
                     )
                 }
             }
+            bottom?.invoke(this)
         }
-        UndoTray(tray, onUndo, Modifier.align(Alignment.BottomCenter))
+        UndoTray(tray, onUndo, Modifier.align(Alignment.BottomCenter), notices) { listActions?.undo(it) }
+    }
+    val asked = confirm
+    if (asked != null && texts != null) {
+        TickDialog(onDismiss = { confirm = null }, title = stringResource(texts.deleteTitle), text = stringResource(texts.deleteShared, asked.title)) {
+            DialogButton(stringResource(texts.delete), kind = ButtonKind.Danger) {
+                confirm = null
+                more?.onDelete?.invoke(asked)
+            }
+            DialogButton(stringResource(texts.cancel), kind = ButtonKind.Ghost) { confirm = null }
+        }
+    }
+}
+
+/** The words of a row's actions, read once per list. */
+private class RowLabels(val delete: String, val moveTo: String, val pin: String, val unpin: String, val up: String, val down: String, val drag: String) {
+    /** What a screen reader offers on a row instead of the swipes and the drag. */
+    fun actions(row: RowModel, more: MoreActions, delete: (RowModel) -> Unit, sort: RowGestures?): List<CustomAccessibilityAction> = buildList {
+        val top = row.task.parentId == null
+        if (top) add(CustomAccessibilityAction(if (row.task.pinned) unpin else pin) { more.onPin(row, !row.task.pinned); true })
+        val move = more.onMove
+        if (top && move != null) add(CustomAccessibilityAction(moveTo) { move(row); true })
+        if (sort != null && Reorder.part(row) != null) {
+            add(CustomAccessibilityAction(up) { sort.step(row.id, down = false); true })
+            add(CustomAccessibilityAction(down) { sort.step(row.id, down = true); true })
+        }
+        add(CustomAccessibilityAction(this@RowLabels.delete) { delete(row); true })
     }
 }
 
@@ -162,8 +282,8 @@ fun TaskList(
  * opens the tray. The newest is at the bottom, nearest the thumb.
  */
 @Composable
-fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier = Modifier) {
-    if (items.isEmpty()) return
+fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier = Modifier, notices: List<Notice> = emptyList(), onNoticeUndo: (Long) -> Unit = {}) {
+    if (items.isEmpty() && notices.isEmpty()) return
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
@@ -187,23 +307,38 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }.heightIn(min = 40.dp).padding(horizontal = sp.block, vertical = sp.block),
             )
         }
-        for (item in items.drop(hidden)) key(item.id) { TrayRow(item, onUndo) }
+        for (item in items.drop(hidden)) key(item.id) {
+            TrayRow(item.at, TickIcons.Done, item.title, stringResource(texts.undoNamed, item.title)) { onUndo(item.id) }
+        }
+        // What a swipe or the menu of a row did a moment ago ("Deleted.", "Moved to Home."), as the toast of the web app.
+        if (notices.isNotEmpty()) {
+            val more = LocalListTexts.current
+            for (notice in notices) key("n" + notice.id) {
+                val deleted = notice.kind == Notice.Kind.DELETED
+                TrayRow(
+                    at = notice.at,
+                    icon = if (deleted) TickIcons.Trash else TickIcons.Folder,
+                    text = if (deleted) stringResource(more.deleted) else stringResource(more.moved, notice.list.orEmpty()),
+                    undoLabel = stringResource(texts.undoNamed, notice.title),
+                    undoWord = stringResource(more.undo),
+                ) { onNoticeUndo(notice.id) }
+            }
+        }
     }
 }
 
 @Composable
-private fun TrayRow(item: TrayItem, onUndo: (String) -> Unit) {
+private fun TrayRow(at: Long, icon: ImageVector, text: String, undoLabel: String, undoWord: String? = null, onUndo: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val texts = LocalTaskTexts.current
     val clock = LocalClock.current
     val motion = LocalMotion.current
-    val left = remember(item.id, item.at) { (item.at + Ticks.UNDO_MS - clock()).coerceIn(0, Ticks.UNDO_MS) }
-    val bar = remember(item.id, item.at) { Animatable(left / Ticks.UNDO_MS.toFloat()) }
-    if (motion) LaunchedEffect(item.id, item.at) { bar.animateTo(0f, tween(left.toInt(), easing = LinearEasing)) }
+    val left = remember(at) { (at + Ticks.UNDO_MS - clock()).coerceIn(0, Ticks.UNDO_MS) }
+    val bar = remember(at) { Animatable(left / Ticks.UNDO_MS.toFloat()) }
+    if (motion) LaunchedEffect(at) { bar.animateTo(0f, tween(left.toInt(), easing = LinearEasing)) }
     val drain = colors.bg.copy(alpha = 0.45f)
-    val undo = stringResource(texts.undoNamed, item.title)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -216,9 +351,9 @@ private fun TrayRow(item: TrayItem, onUndo: (String) -> Unit) {
             .padding(start = sp.block),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(TickIcons.Done, contentDescription = null, tint = colors.bg, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = colors.bg, modifier = Modifier.size(18.dp))
         Text(
-            text = item.title,
+            text = text,
             style = type.row,
             color = lerp(colors.text, colors.bg, 0.72f),
             maxLines = 1,
@@ -227,13 +362,13 @@ private fun TrayRow(item: TrayItem, onUndo: (String) -> Unit) {
         )
         Box(
             modifier = Modifier
-                .clickable(role = Role.Button) { onUndo(item.id) }
-                .semantics { contentDescription = undo }
+                .clickable(role = Role.Button, onClick = onUndo)
+                .semantics { contentDescription = undoLabel }
                 .heightIn(min = 48.dp)
                 .padding(horizontal = sp.block),
             contentAlignment = Alignment.Center,
         ) {
-            Text(stringResource(texts.undo), style = type.label, fontWeight = FontWeight.SemiBold, color = colors.bg)
+            Text(undoWord ?: stringResource(texts.undo), style = type.label, fontWeight = FontWeight.SemiBold, color = colors.bg)
         }
     }
 }

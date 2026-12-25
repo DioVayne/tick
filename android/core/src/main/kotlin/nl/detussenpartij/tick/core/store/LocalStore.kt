@@ -19,7 +19,19 @@ enum class OpType(val key: String) {
     DELETE("delete"),
 
     /** Back from the trash: `POST /api/tasks/:id/restore`. */
-    RESTORE("restore");
+    RESTORE("restore"),
+
+    /** A new, still empty list: `POST /api/lists` with `{name}`. The list ops have no task: `taskId` is empty. */
+    LIST_CREATE("list-create"),
+
+    /** A list under another name, or merged into the list that has that name: `POST /api/lists/rename` with `{from, to}`. */
+    LIST_RENAME("list-rename"),
+
+    /** A list removed: `POST /api/lists/delete` with `{name, tasks}`; its tasks go to Inbox (`inbox`) or to the trash (`delete`). */
+    LIST_DELETE("list-delete");
+
+    /** A change to a list, not to one task. */
+    val isList: Boolean get() = this == LIST_CREATE || this == LIST_RENAME || this == LIST_DELETE
 
     companion object {
         fun of(key: String): OpType = entries.firstOrNull { it.key == key } ?: UPDATE

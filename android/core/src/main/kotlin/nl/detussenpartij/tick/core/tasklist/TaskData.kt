@@ -65,6 +65,13 @@ class TaskData(
     fun today(): Flow<TodayModel> =
         combine(open, repo.recentlyDone, ticks, context) { open, done, ticks, c -> TaskRows.today(open, done, ticks, c) }.distinctUntilChanged().flowOn(work)
 
+    /** A search from [view] for what is typed ([query]), with the done tasks the server found ([hits]). */
+    fun search(view: TaskView, query: Flow<String>, hits: Flow<DoneHits>): Flow<SearchModel> {
+        val asked = combine(query, hits) { q, h -> TaskSearch.needle(q) to h }
+        return combine(open, repo.recentlyDone, ticks, context, asked) { open, done, ticks, c, (needle, h) -> TaskRows.search(view, open, done, ticks, h, needle, c) }
+            .distinctUntilChanged().flowOn(work)
+    }
+
     /** What was done recently. */
     fun done(): Flow<List<RowModel>> = combine(repo.recentlyDone, context) { done, c -> TaskRows.done(done, c) }.distinctUntilChanged().flowOn(work)
 
@@ -89,25 +96,36 @@ fun rememberTaskData(): TaskData {
 /**
  * What the rows of a task screen do, wired to the app: the tick box ticks (or takes the tick back, or reopens a done
  * task), the pill opens its list with a way back, and the row opens the task when some feature draws [Dest.TASK].
+ * A swipe, a drag and the row's menu go to the app's [ListActions] (not on Completed); dragging to another place only
+ * when [sortable]: on all tasks and in a list, as in the web app.
  */
 @Composable
-fun rememberRowActions(data: TaskData, view: TaskView): RowActions {
+fun rememberRowActions(data: TaskData, view: TaskView, sortable: Boolean = view == TaskView.All || view is TaskView.OneList): RowActions {
     val actions = LocalTaskActions.current
     val nav = LocalNavigator.current
     val features = LocalFeatures.current
     val enabled = features?.enabledFlow?.collectAsState()?.value
     val opensTask = remember(enabled) { features?.destination(Dest.TASK) != null }
-    return remember(data, view, actions, nav, opensTask) {
+    val picksList = remember(enabled) { features?.destination(Dest.PICK_LIST) != null }
+    val more = LocalListActions.current
+    return remember(data, view, actions, nav, opensTask, picksList, more, sortable) {
         RowActions(
             onTick = { row ->
                 when {
                     row.pending -> actions.undo(row.id)
-                    row.task.done -> actions.reopen(row.id)
+                    row.task.done -> actions.reopen(row.task)
                     else -> actions.tick(row.task, data.openKids(row.id))
                 }
             },
             onOpen = if (opensTask) ({ row -> nav.open(Dest.TASK, row.id) }) else null,
             onList = if (view is TaskView.OneList) null else ({ name -> nav.open(Dest.TASKS, TaskView.OneList(name).arg) }),
+            more = if (more == null || view == TaskView.Done) null else MoreActions(
+                onDelete = { row -> more.delete(row.task) },
+                onMove = if (picksList) ({ row -> nav.open(Dest.PICK_LIST, row.id) }) else null,
+                onPin = { row, pinned -> more.pin(row.id, pinned) },
+                // The order of a list is its own; Today sorts by time and a search shows a part.
+                onPlace = if (sortable) ({ id, prev, next -> more.place(id, prev, next) }) else null,
+            ),
         )
     }
 }

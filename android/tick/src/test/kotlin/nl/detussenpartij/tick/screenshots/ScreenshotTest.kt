@@ -26,7 +26,9 @@ import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.LocalClock
+import nl.detussenpartij.tick.core.tasklist.LocalRowPeek
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
+import nl.detussenpartij.tick.core.tasklist.RowPeek
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.account.LoginDraft
 import nl.detussenpartij.tick.feature.account.LoginPreview
@@ -159,12 +161,17 @@ class ScreenshotTest {
 
     // ---------- how a screenshot is made ----------
 
-    private fun everyLook(draw: (lang: String, night: Boolean) -> Unit) {
+    internal fun everyLook(draw: (lang: String, night: Boolean) -> Unit) {
         for (lang in listOf("en", "nl")) for (night in listOf(false, true)) draw(lang, night)
     }
 
-    /** The shell on the screens of [stack] (the last one on top), on a sample Tick in the language of the screenshot. */
-    private fun shell(
+    /**
+     * The shell on the screens of [stack] (the last one on top), on a sample Tick in the language of the screenshot.
+     *
+     * @param peek rows drawn as in the middle of a swipe or a drag.
+     * @param over drawn over the shell: a screen in a state that only a tap reaches (a question of a menu).
+     */
+    internal fun shell(
         name: String,
         lang: String,
         night: Boolean,
@@ -172,12 +179,17 @@ class ScreenshotTest {
         drawer: DrawerValue = DrawerValue.Closed,
         fontScale: Float = 1f,
         sample: (lang: String) -> SampleTick = { SampleTick(it) },
+        peek: RowPeek? = null,
+        over: (@Composable () -> Unit)? = null,
         then: (SampleTick) -> Unit = {},
     ) {
         val tick = sample(lang)
         shot(name, lang, night, tick, fontScale, then = { then(tick) }) {
             val backStack = remember { BackStack(stack.first()).also { s -> stack.drop(1).forEach { s.push(it) } } }
-            Shell(tick.features, backStack, remember { DrawerState(drawer) })
+            CompositionLocalProvider(LocalRowPeek provides peek) {
+                Shell(tick.features, backStack, remember { DrawerState(drawer) })
+            }
+            over?.invoke()
         }
     }
 
@@ -190,7 +202,7 @@ class ScreenshotTest {
      * own (one loop for the whole process, on the main thread's queue) stops after the first test in Robolectric,
      * which empties that queue between tests; Compose's test rule does the same, and is not a dependency here.
      */
-    private fun shot(name: String, lang: String, night: Boolean, tick: SampleTick, fontScale: Float = 1f, then: () -> Unit = {}, content: @Composable () -> Unit) {
+    internal fun shot(name: String, lang: String, night: Boolean, tick: SampleTick, fontScale: Float = 1f, then: () -> Unit = {}, content: @Composable () -> Unit) {
         dir.mkdirs()
         RuntimeEnvironment.setQualifiers("+$lang-w411dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
         RuntimeEnvironment.setFontScale(fontScale)
@@ -213,7 +225,7 @@ class ScreenshotTest {
             activity.setContent(recomposer) {
                 TickTheme {
                     CompositionLocalProvider(LocalMotion provides false, LocalClock provides { NOW }, LocalWorkDispatcher provides Dispatchers.Unconfined) {
-                        TickLocals(tick.features, tick.repo, tick.actions, tick.look) {
+                        TickLocals(tick.features, tick.repo, tick.actions, tick.look, tick.listActions) {
                             Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) { content() }
                         }
                     }

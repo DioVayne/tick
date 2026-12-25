@@ -108,6 +108,9 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
     val tasks = LinkedHashMap<String, JsonObject>()
     var token = "tick_test"
 
+    /** Lists the server keeps although no task is in them. */
+    val lists = LinkedHashSet<String>()
+
     @Volatile var offline = false
 
     /** Return an answer to take a request over, or null to let the server handle it. */
@@ -128,10 +131,63 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
         if (path == "/api/hello") return json("""{"app":"tick"}""")
         if (r.headers["Authorization"] != "Bearer $token") return refusal(401, "err.unauthorized")
         val id = path.removePrefix("/api/tasks/").substringBefore('/')
+        val params = query.split('&').filter { '=' in it }.associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
         return when {
+            // The trash: the newest first.
+            r.method == "GET" && path == "/api/tasks" && "deleted=1" in query ->
+                json(JsonArray(tasks.values.filter { it.deleted() }.sortedByDescending { it.text("deleted_at") }).toString())
+            // Searching the done tasks: title or notes, capitals aside, a page at a time.
+            r.method == "GET" && path == "/api/tasks" && "done=1" in query && "q" in params -> {
+                val q = params.getValue("q").lowercase()
+                val hits = tasks.values.filter { it.flag("done") == true && !it.deleted() }
+                    .filter { q in it.text("title").orEmpty().lowercase() || q in it.text("description").orEmpty().lowercase() }
+                    .filter { params["list"] == null || it.text("list") == params["list"] }
+                    .sortedByDescending { it.text("done_at") }
+                json(JsonArray(hits.drop(params["offset"]?.toInt() ?: 0).take(params["limit"]?.toInt() ?: 100)).toString())
+            }
+            r.method == "POST" && path == "/api/lists" -> {
+                lists += r.json().text("name") ?: return refusal(400, "err.name_text")
+                json("""{"name":"x"}""", 201)
+            }
+            r.method == "POST" && path == "/api/lists/rename" -> {
+                val from = r.json().text("from")!!
+                val to = r.json().text("to")!!
+                if (from == "Inbox") return refusal(400, "err.inbox_rename")
+                for (t in tasks.values.toList()) if (t.text("list") == from) set(t, "list" to str(to))
+                if (lists.remove(from)) lists += to
+                json("""{"moved":1}""")
+            }
+            r.method == "POST" && path == "/api/lists/delete" -> {
+                val name = r.json().text("name")!!
+                if (name == "Inbox") return refusal(400, "err.inbox_delete")
+                val mine = tasks.values.filter { it.text("list") == name }
+                when (r.json().text("tasks")) {
+                    "inbox" -> mine.forEach { set(it, "list" to str("Inbox")) }
+                    "delete" -> mine.filter { !it.deleted() }.forEach { set(it, "deleted_at" to str(IsoTime.format(clock()))) }
+                    else -> return refusal(400, "err.tasks_option")
+                }
+                lists -= name
+                json("""{"moved":${mine.size}}""")
+            }
+            r.method == "POST" && path == "/api/lists/clear-done" -> {
+                val name = r.json().text("name")!!
+                val gone = tasks.values.filter { it.text("list") == name && it.flag("done") == true && !it.deleted() && it.text("parent_id") == null }
+                for (t in gone) for (x in listOf(t) + kids(t.text("id")!!)) set(x, "deleted_at" to str(IsoTime.format(clock())))
+                json("""{"deleted":${gone.size}}""")
+            }
+            r.method == "POST" && path == "/api/trash/empty" -> {
+                val gone = tasks.values.filter { it.deleted() }.map { it.text("id")!! }
+                gone.forEach(tasks::remove)
+                json("""{"deleted":${gone.size}}""")
+            }
+            r.method == "DELETE" && path.startsWith("/api/tasks/") && "purge=1" in query -> {
+                tasks[id]?.takeIf { it.deleted() } ?: return refusal(404, "err.not_found")
+                (kids(id).map { it.text("id")!! } + id).forEach(tasks::remove)
+                json("""{"ok":true}""")
+            }
             r.method == "GET" && path == "/api/tasks" && "done=1" in query -> list { it.flag("done") == true && !it.deleted() }
             r.method == "GET" && path == "/api/tasks" -> list { it.flag("done") != true && !it.deleted() }
-            r.method == "GET" && path == "/api/lists" -> json(JsonArray(tasks.values.filter { !it.deleted() }.map { it.text("list")!! }.distinct().map { name ->
+            r.method == "GET" && path == "/api/lists" -> json(JsonArray((tasks.values.filter { !it.deleted() }.map { it.text("list")!! } + lists).distinct().map { name ->
                 buildJsonObject {
                     put("name", name)
                     put("id", "list-$name")

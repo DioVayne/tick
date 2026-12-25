@@ -13,6 +13,13 @@ interface Navigator {
 
     /** Go back one screen. False when there was nothing to go back to. */
     fun back(): Boolean
+
+    /**
+     * What a screen shows got another name or is gone (a list was renamed, merged or deleted): every screen [id] with
+     * [arg] in the stack shows [to] from now on, or closes when [to] is null. Without this a way back would lead to a
+     * screen about something that no longer exists.
+     */
+    fun replace(id: String, arg: String?, to: String?) {}
 }
 
 /** The [Navigator] of the shell this composition is shown in. Outside a shell (a screenshot, a preview) it does nothing. */

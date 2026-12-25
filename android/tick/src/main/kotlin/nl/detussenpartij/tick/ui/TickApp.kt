@@ -11,6 +11,7 @@ import nl.detussenpartij.tick.core.design.PrefsLookStore
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.perf.StartTimer
+import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 
 /**
@@ -33,6 +34,9 @@ class TickApp : Application() {
 
     /** Ticking and Undo, for every screen; here so a rotation does not lose the last ticks. */
     val actions: TaskActions by lazy { TaskActions(data.repository, data.scope) }
+
+    /** Deleting and moving with Undo, pinning and dragging to another place, for every screen. */
+    val listActions: ListActions by lazy { ListActions(data.repository, data.scope) }
 
     override fun onCreate() {
         super.onCreate()

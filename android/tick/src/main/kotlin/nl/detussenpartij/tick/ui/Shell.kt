@@ -3,11 +3,13 @@ package nl.detussenpartij.tick.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -88,7 +90,10 @@ import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.LocalRepeatTexts
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.Counts
+import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.ListColors
+import nl.detussenpartij.tick.core.tasklist.LocalListActions
+import nl.detussenpartij.tick.core.tasklist.LocalListTexts
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.LocalTaskTexts
 import nl.detussenpartij.tick.core.tasklist.TaskActions
@@ -104,10 +109,10 @@ import nl.detussenpartij.tick.logic.Slot
  * @param fixedBase the address this build is fixed on (`BuildConfig.TICK_BASE`), or empty: the login asks for one.
  */
 @Composable
-fun AppRoot(features: FeatureRegistry, repo: TickRepository, actions: TaskActions, look: LookStore, fixedBase: String = "") {
+fun AppRoot(features: FeatureRegistry, repo: TickRepository, actions: TaskActions, look: LookStore, fixedBase: String = "", lists: ListActions? = null) {
     val mode by look.mode.collectAsState()
     TickTheme(mode = mode) {
-        TickLocals(features, repo, actions, look) {
+        TickLocals(features, repo, actions, look, lists) {
             val account by repo.account.collectAsStateWithLifecycle()
             Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
                 when (account) {
@@ -120,18 +125,23 @@ fun AppRoot(features: FeatureRegistry, repo: TickRepository, actions: TaskAction
     }
 }
 
-/** What every screen finds around it: the data, ticking and Undo, the features, the look and the texts of a task row. */
+/**
+ * What every screen finds around it: the data, ticking and Undo, the features, the look and the texts of a task row.
+ * With [lists] a row can also be swiped, dragged and held for its menu; without it rows only tick and open.
+ */
 @Composable
-fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskActions, look: LookStore, content: @Composable () -> Unit) {
+fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskActions, look: LookStore, lists: ListActions? = null, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalRepository provides repo,
         LocalTaskActions provides actions,
+        LocalListActions provides lists,
         LocalFeatures provides features,
         LocalLookStore provides look,
         LocalTaskTexts provides AppTexts.task,
         LocalPickerTexts provides EditTexts.pickers,
         LocalRepeatTexts provides EditTexts.repeat,
         LocalNotesTexts provides EditTexts.notes,
+        LocalListTexts provides AppTexts.list,
         content = content,
     )
 }
@@ -186,9 +196,15 @@ fun Shell(
 
     val hasToday = Dest.TODAY in byId
     val hasTasks = Dest.TASKS in byId
-    fun tasks() = Screen.Destination(Dest.TASKS, lastList)
+    // The list that was open last may be gone or have another name by now: then all tasks.
+    fun tasks() = Screen.Destination(Dest.TASKS, ShellNav.listOrAll(lastList, lists.map { it.name }))
     fun go(to: Screen.Destination) {
         backStack.switchTo(to)
+        scope.launch { drawer.close() }
+    }
+    // From the drawer: on top of the screen that is there, and the drawer closes.
+    fun over(id: String, arg: String? = null) {
+        backStack.open(id, arg)
         scope.launch { drawer.close() }
     }
 
@@ -206,12 +222,12 @@ fun Shell(
                     hasToday = hasToday,
                     hasTasks = hasTasks,
                     settings = byId[Dest.SETTINGS],
-                    settingsOpen = shown.id == Dest.SETTINGS,
+                    trash = byId[Dest.TRASH],
+                    open = shown.id.takeIf { overlay == null },
                     onView = { go(ShellNav.screen(it)) },
-                    onSettings = {
-                        backStack.open(Dest.SETTINGS)
-                        scope.launch { drawer.close() }
-                    },
+                    onOpen = { over(it.id) },
+                    onNewList = if (Dest.NEW_LIST in byId) ({ over(Dest.NEW_LIST) }) else null,
+                    onListMenu = if (Dest.LIST_MENU in byId) ({ name -> over(Dest.LIST_MENU, name) }) else null,
                 )
             },
         ) {
@@ -222,6 +238,11 @@ fun Shell(
                         onBack = if (at > 0) ({ backStack.popTo(below[at - 1]) }) else null,
                     ) {
                         SyncMarkView(sync, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) })
+                        // Searching starts from a screen with tasks; a list of your own has its menu behind the dots.
+                        val searchFrom = view?.let(ShellNav::searchFrom)?.takeIf { Dest.SEARCH in byId }
+                        if (searchFrom != null) BarAction(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(Dest.SEARCH, searchFrom.arg) }
+                        val menuOf = view?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }
+                        if (menuOf != null) BarAction(TickIcons.More, stringResource(R.string.lists_menu_named, menuOf)) { backStack.open(Dest.LIST_MENU, menuOf) }
                     }
                     Box(
                         Modifier.weight(1f).fillMaxWidth()
@@ -276,7 +297,7 @@ private fun Screen.destination(): Screen.Destination = when (this) {
 private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()
 
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable () -> Unit) {
+private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable RowScope.() -> Unit) {
     val sp = TickTheme.spacing
     Row(
         modifier = Modifier
@@ -307,6 +328,17 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable () ->
         )
         mark()
         Spacer(Modifier.width(sp.tight))
+    }
+}
+
+/** A round button in the top bar: an icon, 48 dp to touch, and what it does for a screen reader. */
+@Composable
+private fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -505,9 +537,11 @@ private fun BarItem(
 
 /**
  * The drawer, as the sidebar of the web app: Today, all tasks, Inbox, every list with its colour and its number of
- * open tasks, Completed and Settings; at the bottom who is logged in and where.
+ * open tasks, "New list…", Completed, the trash and Settings; at the bottom who is logged in and where. Holding a list
+ * opens its menu (a screen reader offers that as an action of the row).
  *
  * @param current the view on the screen, to mark its row; null when another screen (or a sheet) is in front.
+ * @param open the id of the screen that is drawn, to mark the row of a page (Settings, the trash).
  */
 @Composable
 private fun Drawer(
@@ -518,9 +552,12 @@ private fun Drawer(
     hasToday: Boolean,
     hasTasks: Boolean,
     settings: Destination?,
-    settingsOpen: Boolean,
+    trash: Destination?,
+    open: String?,
     onView: (TaskView) -> Unit,
-    onSettings: () -> Unit,
+    onOpen: (Destination) -> Unit,
+    onNewList: (() -> Unit)?,
+    onListMenu: ((String) -> Unit)?,
 ) {
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
@@ -548,7 +585,7 @@ private fun Drawer(
                 item(key = "inbox") {
                     DrawerRow(Task.INBOX, current == TaskView.Inbox, { onView(TaskView.Inbox) }, icon = TickIcons.Inbox, count = inbox?.open ?: 0)
                 }
-                if (own.isNotEmpty()) item(key = "lists") {
+                if (own.isNotEmpty() || onNewList != null) item(key = "lists") {
                     Text(
                         text = stringResource(R.string.ui_lists),
                         style = TickTheme.type.small,
@@ -559,15 +596,24 @@ private fun Drawer(
                 }
                 items(own, key = { "list:" + it.name }) { list ->
                     val view = TaskView.OneList(list.name)
-                    DrawerRow(list.name, current == view, { onView(view) }, dot = listColors[list.name]?.let { Color(it) } ?: colors.muted, count = list.open)
+                    DrawerRow(
+                        list.name, current == view, { onView(view) }, dot = listColors[list.name]?.let { Color(it) } ?: colors.muted, count = list.open,
+                        onHold = onListMenu?.let { menu -> { menu(list.name) } }, holdLabel = stringResource(R.string.lists_menu),
+                    )
+                }
+                if (onNewList != null) item(key = "new-list") {
+                    DrawerRow(stringResource(R.string.lists_new_list), false, onNewList, icon = TickIcons.Plus)
                 }
                 item(key = "rule") { HorizontalDivider(Modifier.padding(vertical = sp.pad), thickness = 1.dp, color = colors.line) }
                 item(key = "done") {
                     DrawerRow(stringResource(R.string.ui_completed), current == TaskView.Done, { onView(TaskView.Done) }, icon = TickIcons.Done)
                 }
             }
+            if (trash != null) item(key = "trash") {
+                DrawerRow(trash.label(), open == trash.id, { onOpen(trash) }, icon = trash.icon ?: TickIcons.Trash)
+            }
             if (settings != null) item(key = "settings") {
-                DrawerRow(settings.label(), settingsOpen, onSettings, icon = settings.icon ?: TickIcons.Settings)
+                DrawerRow(settings.label(), open == settings.id, { onOpen(settings) }, icon = settings.icon ?: TickIcons.Settings)
             }
         }
         HorizontalDivider(thickness = 1.dp, color = colors.line)
@@ -587,7 +633,10 @@ private fun Drawer(
     }
 }
 
-/** A row of the drawer: an icon or the colour dot of a list, the name, and a number when there is something to count. */
+/**
+ * A row of the drawer: an icon or the colour dot of a list, the name, and a number when there is something to count.
+ * With [onHold] holding the row does that too ([holdLabel] says what, for a screen reader).
+ */
 @Composable
 private fun DrawerRow(
     label: String,
@@ -597,6 +646,8 @@ private fun DrawerRow(
     dot: Color? = null,
     count: Int = 0,
     danger: Boolean = false,
+    onHold: (() -> Unit)? = null,
+    holdLabel: String? = null,
 ) {
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
@@ -605,7 +656,7 @@ private fun DrawerRow(
             .fillMaxWidth()
             .clip(TickTheme.shapes.control)
             .background(if (selected) colors.sel else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onHold, onLongClickLabel = holdLabel.takeIf { onHold != null })
             .semantics { this.selected = selected }
             .heightIn(min = 48.dp)
             .padding(horizontal = sp.block),

@@ -43,7 +43,7 @@ class NextActivity : ComponentActivity() {
                 val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            AppRoot(app.features, app.data.repository, app.actions, app.look, fixedBase = BuildConfig.TICK_BASE)
+            AppRoot(app.features, app.data.repository, app.actions, app.look, fixedBase = BuildConfig.TICK_BASE, lists = app.listActions)
         }
     }
 

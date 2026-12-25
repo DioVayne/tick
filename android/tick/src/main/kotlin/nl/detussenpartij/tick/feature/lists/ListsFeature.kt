@@ -1,0 +1,52 @@
+package nl.detussenpartij.tick.feature.lists
+
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.feature.Destination
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.nav.Dest
+
+/**
+ * Everything around the lists that is not a task itself: the menu of a list (rename, move its tasks, clear what is
+ * done, delete), a new list, the list picker a row opens to move a task, searching, and the trash. Part of every
+ * Tick: no switch. The swipe, the drag and the menu of a row are drawn by `core/tasklist`; this feature gives them
+ * the list picker.
+ */
+object ListsFeature : Feature {
+    override val id = "lists"
+    override val userSwitchable = false
+
+    override fun destinations() = listOf(
+        Destination(
+            id = Dest.SEARCH,
+            label = { stringResource(R.string.ui_search) },
+            icon = TickIcons.Search,
+            content = { arg -> SearchText.from(arg).let { (view, typed) -> SearchScreen(view, typed) } },
+        ),
+        Destination(
+            id = Dest.TRASH,
+            label = { stringResource(R.string.ui_trash) },
+            icon = TickIcons.Trash,
+            content = { TrashScreen() },
+        ),
+        Destination(
+            id = Dest.LIST_MENU,
+            label = { stringResource(R.string.lists_menu) },
+            overlay = true,
+            content = { arg -> ListMenu(arg.orEmpty()) },
+        ),
+        Destination(
+            id = Dest.NEW_LIST,
+            label = { stringResource(R.string.lists_new_list) },
+            overlay = true,
+            content = { NewList() },
+        ),
+        Destination(
+            id = Dest.PICK_LIST,
+            label = { stringResource(R.string.lists_pick) },
+            overlay = true,
+            content = { arg -> PickList(arg.orEmpty()) },
+        ),
+    )
+}

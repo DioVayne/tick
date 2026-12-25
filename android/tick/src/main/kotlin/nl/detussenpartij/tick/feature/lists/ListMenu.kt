@@ -1,0 +1,242 @@
+package nl.detussenpartij.tick.feature.lists
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.TickDialogInScreen
+import nl.detussenpartij.tick.core.design.TickField
+import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickSheet
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.sync.ListRules
+import nl.detussenpartij.tick.core.tasklist.ListColors
+import nl.detussenpartij.tick.core.tasklist.TaskView
+
+/** Where the menu of a list is: the menu itself, the lists its tasks can go to, or one of its questions. */
+internal enum class MenuStep { MAIN, TARGETS, RENAME, MERGE, MOVE, CLEAR, DELETE }
+
+/**
+ * The menu of the list [name] (`openListMenu` in public/listmenu.js), over the screen below: rename (onto the name of
+ * another list the two become one, after a question), move its tasks to another list, clear what is done, and delete
+ * it, with its tasks to Inbox or to the trash. Going back closes it wherever it is.
+ *
+ * Renaming, moving and deleting show at once and work without a connection; clearing what is done needs the server.
+ * A screen of the list in the stack follows: it gets the new name, or closes when the list is gone.
+ *
+ * @param start and [startTarget] for a screenshot: open on that question.
+ */
+@Composable
+internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget: String = "") {
+    val nav = LocalNavigator.current
+    val repo = LocalRepository.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
+    val list = lists.firstOrNull { it.name == name }
+    var step by rememberSaveable { mutableStateOf(start) }
+    // The list the tasks go to (MOVE), or the list that has the typed name already (MERGE).
+    var target by rememberSaveable { mutableStateOf(startTarget) }
+    // The field starts with the name, selected; a screenshot of the merge question starts with the name that was typed.
+    val first = if (start == MenuStep.MERGE && startTarget.isNotEmpty()) startTarget else name
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(first, TextRange(0, first.length))) }
+    var busy by remember { mutableStateOf(false) }
+    val close = { nav.back(); Unit }
+    val listArg = TaskView.OneList(name).arg
+
+    // The tasks of this list go to [to]: a new name, or the list they join.
+    fun rename(to: String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val now = repo.renameList(name, to)
+            nav.back()
+            if (now != null) nav.replace(Dest.TASKS, listArg, TaskView.OneList(now).arg)
+        }
+    }
+
+    fun delete(withTasks: Boolean) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val gone = repo.deleteList(name, withTasks)
+            nav.back()
+            if (gone) nav.replace(Dest.TASKS, listArg, null)
+        }
+    }
+
+    fun clear() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val res = repo.clearDone(name)
+            context.say(OnlineText.failure(res) ?: OnlineText.cleared((res as? Online.Ok)?.count ?: 0))
+            nav.back()
+        }
+    }
+
+    val open = list?.open ?: 0
+    val cancel = stringResource(R.string.dialog_cancel)
+    when (step) {
+        MenuStep.MAIN -> MenuSheet(name, lists.map { it.name }, close) {
+            for (item in ListMenuRules.items(list)) when (item) {
+                ListMenuRules.Item.RENAME -> MenuRow(stringResource(R.string.lists_rename), TickIcons.Edit) { step = MenuStep.RENAME }
+                ListMenuRules.Item.MOVE -> MenuRow(stringResource(R.string.lists_move_tasks) + "…", TickIcons.Folder) { step = MenuStep.TARGETS }
+                ListMenuRules.Item.CLEAR -> MenuRow(stringResource(R.string.nat_clear_done), TickIcons.Done) { step = MenuStep.CLEAR }
+                ListMenuRules.Item.DELETE -> MenuRow(stringResource(R.string.lists_delete), TickIcons.Trash, danger = true) { step = MenuStep.DELETE }
+            }
+        }
+        MenuStep.TARGETS -> {
+            val names = lists.map { it.name }
+            val colors = remember(names) { ListColors.map(names) }
+            MenuSheet(name, names, close, sub = stringResource(R.string.lists_move_tasks)) {
+                MenuRow(stringResource(R.string.lists_back), icon = null, muted = true) { step = MenuStep.MAIN }
+                for (other in ListMenuRules.targets(lists, name)) {
+                    MenuRow(other, icon = null, dot = colors[other]?.let { Color(it) } ?: TickTheme.colors.muted) {
+                        target = other
+                        step = MenuStep.MOVE
+                    }
+                }
+            }
+        }
+        MenuStep.RENAME -> TickDialogInScreen(onDismiss = close, title = stringResource(R.string.lists_rename)) {
+            val save = {
+                when (val to = ListMenuRules.rename(lists, name, typed.text)) {
+                    ListMenuRules.Rename.Nothing -> close()
+                    is ListMenuRules.Rename.Plain -> rename(to.to)
+                    is ListMenuRules.Rename.Merge -> {
+                        target = to.target
+                        step = MenuStep.MERGE
+                    }
+                    ListMenuRules.Rename.Shared -> context.say(Say(R.string.err_list_shared_merge))
+                }
+            }
+            TickField(typed, { typed = it }, label = stringResource(R.string.lists_new_name), maxLength = ListRules.MAX_NAME, focus = true, onDone = save)
+            DialogButton(stringResource(R.string.ui_add), enabled = typed.text.isNotBlank() && !busy, onClick = save)
+            DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
+        }
+        MenuStep.MERGE -> TickDialogInScreen(
+            onDismiss = close,
+            title = stringResource(R.string.lists_merge_title),
+            text = stringResource(R.string.lists_merge_exists, typed.text.trim(), name),
+        ) {
+            DialogButton(stringResource(R.string.lists_merge), enabled = !busy) { rename(target) }
+            DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
+        }
+        MenuStep.MOVE -> TickDialogInScreen(
+            onDismiss = close,
+            title = stringResource(R.string.lists_move_title),
+            text = stringResource(R.string.lists_merge_confirm, open, name, target),
+        ) {
+            DialogButton(stringResource(R.string.lists_move), enabled = !busy) { rename(target) }
+            DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
+        }
+        MenuStep.CLEAR -> TickDialogInScreen(
+            onDismiss = close,
+            title = stringResource(R.string.nat_clear_done_title),
+            text = stringResource(R.string.nat_clear_done_text, name),
+        ) {
+            DialogButton(stringResource(R.string.slist_clear), kind = ButtonKind.Danger, enabled = !busy) { clear() }
+            DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
+        }
+        MenuStep.DELETE -> TickDialogInScreen(
+            onDismiss = close,
+            title = stringResource(R.string.lists_delete_title, name, open),
+            text = stringResource(R.string.lists_delete_text),
+        ) {
+            DialogButton(stringResource(R.string.lists_delete_to_inbox), enabled = !busy) { delete(withTasks = false) }
+            DialogButton(stringResource(R.string.lists_delete_tasks_too), kind = ButtonKind.Danger, enabled = !busy) { delete(withTasks = true) }
+            DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
+        }
+    }
+}
+
+/** The sheet of the menu: the list's name with its colour on top (and [sub], what is being chosen), then the rows. */
+@Composable
+private fun MenuSheet(name: String, names: List<String>, onDismiss: () -> Unit, sub: String? = null, rows: @Composable () -> Unit) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    val sp = TickTheme.spacing
+    val dot = remember(names, name) { ListColors.map(names)[name] }
+    val tall = LocalConfiguration.current.screenHeightDp
+    TickSheet(onDismiss = onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = sp.page + sp.tight, end = sp.page, top = sp.page, bottom = sp.pad).semantics(mergeDescendants = true) { heading() },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(sp.block),
+        ) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(dot?.let { Color(it) } ?: colors.muted))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (sub != null) Text(sub, style = type.meta, color = colors.muted)
+            }
+        }
+        Column(Modifier.fillMaxWidth().heightIn(max = (tall * 0.6f).dp).verticalScroll(rememberScrollState()).padding(start = sp.pad, end = sp.pad, bottom = sp.block)) {
+            rows()
+        }
+    }
+}
+
+/** A row of the menu: at least 48 dp high, the whole width. */
+@Composable
+private fun MenuRow(label: String, icon: ImageVector?, danger: Boolean = false, muted: Boolean = false, dot: Color? = null, onClick: () -> Unit) {
+    val colors = TickTheme.colors
+    val sp = TickTheme.spacing
+    val ink = if (danger) colors.danger else if (muted) colors.muted else colors.text
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = sp.block, vertical = sp.gap),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(sp.block),
+    ) {
+        if (icon != null || dot != null) {
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                if (icon != null) Icon(icon, contentDescription = null, tint = if (danger) colors.danger else colors.muted, modifier = Modifier.size(20.dp))
+                else if (dot != null) Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
+            }
+        }
+        Text(label, style = TickTheme.type.row, color = ink, modifier = Modifier.weight(1f))
+    }
+}

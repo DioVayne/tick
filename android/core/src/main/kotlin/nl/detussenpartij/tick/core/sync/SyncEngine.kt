@@ -233,8 +233,14 @@ class SyncEngine(
      */
     suspend fun change(build: (StoreTx) -> OutboxOp?): OutboxOp? = store.write { tx ->
         val op = build(tx) ?: return@write null
-        rules.apply(tx, op)
+        applyLocal(tx, op)
         tx.addOp(op)
+    }
+
+    // A change on the phone: the tasks (LocalRules) and, for a change to a list, the lists (ListRules).
+    private fun applyLocal(tx: StoreTx, op: OutboxOp) {
+        rules.apply(tx, op)
+        if (op.type.isList) tx.lists().let { was -> ListRules.apply(was, op).let { if (it != was) tx.replaceLists(it) } }
     }
 
     /**
@@ -246,7 +252,7 @@ class SyncEngine(
         for (old in group) {
             tx.removeOp(old.seq)
             val fresh = old.copy(seq = 0, attempts = 0, firstFailAt = null, aside = null)
-            rules.apply(tx, fresh)
+            applyLocal(tx, fresh)
             tx.addOp(fresh)
         }
         group.isNotEmpty()
@@ -379,6 +385,9 @@ class SyncEngine(
             OpType.CREATE -> api.call(base, "POST", "/api/tasks", op.bodyJson, key)
             OpType.DELETE -> api.call(base, "DELETE", path, auth = key)
             OpType.RESTORE -> api.call(base, "POST", "$path/restore", JsonObject(emptyMap()), key)
+            OpType.LIST_CREATE -> api.call(base, "POST", "/api/lists", op.bodyJson, key)
+            OpType.LIST_RENAME -> api.call(base, "POST", "/api/lists/rename", op.bodyJson, key)
+            OpType.LIST_DELETE -> api.call(base, "POST", "/api/lists/delete", op.bodyJson, key)
             OpType.UPDATE -> {
                 // `at`: when the change was made here; arriving later (offline), the server skips the fields that
                 // changed elsewhere after that moment. A tick carries its own `at`. `sent`: this phone's clock now, so
@@ -433,7 +442,11 @@ class SyncEngine(
             if (epoch != mine) return@write false
             if (open != null || done != null) merge(tx, open, done, now)
             applyAnswers(tx, answers)
-            if (lists != null && lists != tx.lists()) tx.replaceLists(lists)
+            if (lists != null) {
+                // A change to a list that still waits (the server kept failing on it) stays on top, as with the tasks.
+                val kept = tx.ops().filter { it.waiting && it.type.isList }.fold(lists) { all, op -> ListRules.apply(all, op) }
+                if (kept != tx.lists()) tx.replaceLists(kept)
+            }
             if (config != null) tx.put(Meta.CONFIG, config.toString())
             if (web != null) {
                 tx.put(Meta.WEB_CONFIG, web.toString())
