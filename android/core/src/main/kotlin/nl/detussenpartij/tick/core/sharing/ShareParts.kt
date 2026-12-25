@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -190,6 +191,9 @@ fun ConfirmBox(
     }
 }
 
+/** From this much larger than the normal text the hint of [PeoplePick] no longer fits in its field next to the button. */
+private const val LARGE_TEXT = 1.1f
+
 /**
  * Choosing whom to invite, as the share dialog of the web app: the people on this Tick as chips, and a field for a
  * name or an e-mail address. A tap on a chip chooses that person at once; what is typed is sent with [send] or the
@@ -245,9 +249,13 @@ fun PeoplePick(
                 }
             }
         }
-        // With large text the field gets the whole width (its hint would be cut short) and the button a row of its own.
-        if (LocalDensity.current.fontScale >= 1.3f) {
-            TickField(typed, { typed = it }, label = hint, modifier = Modifier.fillMaxWidth(), maxLength = 254, onDone = go)
+        // With large text (the text size of the app times the font of the phone) the field gets the whole width and
+        // the button a row of its own. The hint stands above the field there, on as many lines as it needs: inside the
+        // field it has one line and would be cut short. (A screen reader hears it as the name of the field, so not
+        // once more as a line of text.)
+        if (type.body.fontSize.value / 16f * LocalDensity.current.fontScale >= LARGE_TEXT) {
+            Text(hint, style = type.meta, color = colors.muted, modifier = Modifier.clearAndSetSemantics { })
+            TickField(typed, { typed = it }, label = hint, hint = "", modifier = Modifier.fillMaxWidth(), maxLength = 254, onDone = go)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 ShareButton(send, primary = true, enabled = typed.text.isNotBlank() && !busy, onClick = go)
             }

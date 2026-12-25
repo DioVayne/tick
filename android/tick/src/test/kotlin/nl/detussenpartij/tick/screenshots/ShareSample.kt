@@ -65,8 +65,23 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
     val claimed: MutableMap<String, Person> = LinkedHashMap()
     val doneBy: MutableMap<String, Person> = LinkedHashMap()
 
+    /**
+     * Someone's copy of a task of Sam (src/copies.ts): [taken] false while the offer waits for an answer; of a copy
+     * that was taken Sam sees only that it is [done] and how far it is ([progress], null: nothing to count).
+     */
+    class Copy(val person: Person, var taken: Boolean, var done: Boolean = false, var progress: Double? = null)
+
+    /** The copies of Sam's tasks, by task id. */
+    val copies: MutableMap<String, MutableList<Copy>> = LinkedHashMap()
+
+    /** The tasks that are Sam's own copy of someone else's task: who sent it. */
+    val copyFrom: MutableMap<String, Person> = LinkedHashMap()
+
     /** The changes the app asked of this server, as "POST /api/shares". */
     val asked: MutableList<String> = ArrayList()
+
+    /** What the app sent with every `POST /api/shares`. */
+    val invited: MutableList<JsonObject> = ArrayList()
 
     /** `celebration` of `/config.js`: the party the person chose in the web app. */
     @Volatile var celebration = "confetti"
@@ -124,6 +139,23 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
         shares[id]?.takeIf { it.isNotEmpty() }?.let { more["share"] = buildJsonObject { put("owner", person(sam)); put("mine", true); put("members", members(it, true)) } }
         theirs[id]?.let { (owner, others) -> more["share"] = buildJsonObject { put("owner", person(owner)); put("mine", false); put("members", members(others, true)) } }
         val list = lists[o.text("list")]
+        val sent = copies[id].orEmpty()
+        val from = copyFrom[id]
+        if (sent.isNotEmpty() || from != null) {
+            more["copies"] = buildJsonObject {
+                put("members", JsonArray(sent.filter { it.taken }.map { c ->
+                    buildJsonObject {
+                        put("name", c.person.name)
+                        put("done", c.done)
+                        put("done_at", if (c.done) JsonPrimitive("2029-06-12T07:30:00.000Z") else JsonNull)
+                        put("progress", c.progress?.let { JsonPrimitive(it) } ?: JsonNull)
+                    }
+                }))
+                put("pending", JsonArray(sent.filter { !it.taken }.map { c -> buildJsonObject { put("name", c.person.name) } }))
+                put("self", buildJsonObject { put("total", 0) })
+                if (from != null) put("from", from.name)
+            }
+        }
         more["shared_list"] = list?.let { JsonPrimitive(it.id) } ?: JsonNull
         more["claimed_by"] = claimed[id]?.takeIf { list != null }?.let(::person) ?: JsonNull
         more["done_by"] = doneBy[id]?.let(::person) ?: JsonNull
@@ -181,12 +213,48 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
             }
 
             // ── a shared task ──
+            // `POST /api/shares` and `switchMode` of src/shares.ts: shared or a copy, and from the one into the other.
             request.method == "POST" && path == "/api/shares" -> {
+                invited += body
                 val to = whom(body) ?: return unknown
-                val on = shares.getOrPut(body.text("task_id")!!) { ArrayList() }
-                if (on.any { it.person.id == to.id }) return refusal(409, "err.share_exists", t("This task is already shared with that person.", "Deze taak is al met die persoon gedeeld."))
-                on += Member("s" + (100 + ++ids), to, "pending")
-                HttpResponse(201, ok.body)
+                val task = body.text("task_id")!!
+                val copy = body.text("mode") == "copy"
+                val on = shares.getOrPut(task) { ArrayList() }
+                val sent = copies.getOrPut(task) { ArrayList() }
+                val exists = refusal(409, "err.share_exists", t("This task is already shared with that person.", "Deze taak is al met die persoon gedeeld."))
+                val hasCopy = refusal(409, "err.copy_exists", t("That person already has a copy of this task.", "Die persoon heeft al een kopie van deze taak."))
+                val shared = on.firstOrNull { it.person.id == to.id }
+                val copied = sent.firstOrNull { it.person.id == to.id }
+                when {
+                    shared != null && !copy -> exists
+                    // A waiting invitation becomes the other form; someone who joined gets a copy only after a yes.
+                    shared != null && shared.status != "accepted" -> {
+                        on.remove(shared)
+                        sent += Copy(to, taken = false)
+                        HttpResponse(200, """{"ok":true,"status":"pending","mode":"copy","changed":"mode"}""")
+                    }
+                    shared != null && body.flag("convert") != true ->
+                        refusal(428, "err.share_to_copy_confirm", t("They get a copy of their own. Confirm first.", "Die persoon krijgt een eigen kopie. Bevestig dat eerst."))
+                    shared != null -> {
+                        on.remove(shared)
+                        sent += Copy(to, taken = true)
+                        HttpResponse(200, """{"ok":true,"changed":"copy"}""")
+                    }
+                    copied != null && (copy || copied.taken) -> hasCopy
+                    copied != null -> {
+                        sent.remove(copied)
+                        on += Member("s" + (100 + ++ids), to, "pending")
+                        HttpResponse(200, """{"ok":true,"status":"pending","mode":"shared","changed":"mode"}""")
+                    }
+                    copy -> {
+                        sent += Copy(to, taken = false)
+                        HttpResponse(201, ok.body)
+                    }
+                    else -> {
+                        on += Member("s" + (100 + ++ids), to, "pending")
+                        HttpResponse(201, ok.body)
+                    }
+                }
             }
             request.method == "POST" && parts.size == 4 && parts[1] == "shares" -> {
                 val invite = invites.firstOrNull { it.first == parts[2] }

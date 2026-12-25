@@ -33,6 +33,7 @@ import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.testing.JvmTransport
 import nl.detussenpartij.tick.core.testing.SocketTransport
 import nl.detussenpartij.tick.core.settings.AccountSettings
+import nl.detussenpartij.tick.core.settings.Celebration
 import nl.detussenpartij.tick.core.settings.DevicesAnswer
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.store.MemoryStore
@@ -50,6 +51,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -560,6 +563,111 @@ class ServerSmokeTest {
             }
             assertTrue("the app's key is gone", api.call(origin, "GET", "/api/tasks", auth = key) is ApiResult.Unauthorized)
         } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * Milestone 6, part D: what the account sets about the look of the app, from end to end. With the key of the app
+     * itself the phone saves the celebration, driving mode, Tidy up and the day "What's new" was read; each is checked
+     * on the server and in what the rest of the app reads. And a picture of the party comes from the server with that
+     * same key, byte for byte the file of `public/feest` (a coin and a pixel animation), while a visitor without a key
+     * gets none. Logs in once; what it changed is put back and the key it made stays behind as a device named
+     * "Smoke look …" (a key cannot remove itself).
+     */
+    @Test fun `the app's key saves the party, driving mode, Tidy up and the news, and fetches a party picture - each checked on the server`() = runBlocking {
+        assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
+        val device = Login.deviceName("Smoke look ${System.currentTimeMillis()}")
+        val accounts = MemoryAccountStore()
+        val store = MemoryStore()
+        val repo = TickRepository(accounts, store, SyncEngine(api, accounts, store), Login(api, device), scope)
+        val folder = Files.createTempDirectory("tick-smoke-feest").toFile()
+        try {
+            val origin = (repo.checkAddress(base) as AddressCheck.Ok).base
+            val login = repo.loginWithPassword(origin, email, password)
+            assertTrue("login failed: $login", login is LoginResult.Ok)
+            val account = (login as LoginResult.Ok).account
+            assertEquals("the server gave the key of the app itself", Account.KIND_APP, account.kind)
+            val key = Auth.Key(account.token)
+            fun onServer(): JsonObject = (api.call(origin, "GET", "/api/settings", auth = key) as ApiResult.Ok).obj!!
+            fun config(): JsonObject = WebConfig.parse((api.call(origin, "GET", "/config.js", auth = key) as ApiResult.Ok).body)!!
+            fun patch(body: JsonObject) = api.call(origin, "PATCH", "/api/settings", body, key)
+
+            assertEquals(SyncResult.Ok, repo.refresh())
+            assertEquals(SettingsAccess.OK, repo.settings.access.first())
+            val before = repo.settings.prefs.first()
+            val start = onServer()
+            assertEquals("the phone shows what the server has", start.text("celebration"), before.celebration.key)
+            assertEquals(start.flag("driveMode"), before.driveMode)
+            assertEquals(start.flag("tickmanager"), before.tickmanager)
+
+            // --- the celebration: every choice, on the server, in /config.js and in what the party reads, at once ---
+            for (kind in Celebration.entries.filter { it != before.celebration } + before.celebration) {
+                assertTrue("$kind", repo.settings.setCelebration(kind) is Online.Ok)
+                assertEquals(kind.key, onServer().text("celebration"))
+                assertEquals(kind.key, config().text("celebration"))
+                assertEquals(kind, repo.settings.prefs.first().celebration)
+                assertEquals(kind.key, repo.celebration.first())
+            }
+            assertEquals("400 err.invalid_celebration", (patch(buildJsonObject { put("celebration", "fireworks") }) as ApiResult.Refused).let { "${it.status} ${it.error.key}" })
+            assertEquals("a refused choice changes nothing", before.celebration.key, onServer().text("celebration"))
+
+            // --- driving mode and Tidy up: the other way and back ---
+            for (on in listOf(!before.driveMode, before.driveMode)) {
+                assertTrue(repo.settings.setDriveMode(on) is Online.Ok)
+                assertEquals(on, onServer().flag("driveMode"))
+                assertEquals(on, config().flag("driveMode"))
+                assertEquals(on, repo.settings.prefs.first().driveMode)
+            }
+            for (on in listOf(!before.tickmanager, before.tickmanager)) {
+                assertTrue(repo.settings.setTickmanager(on) is Online.Ok)
+                assertEquals(on, onServer().flag("tickmanager"))
+                assertEquals(on, config().flag("tickmanager"))
+                assertEquals(on, repo.settings.prefs.first().tickmanager)
+            }
+
+            // --- the day "What's new" was read: a newer day goes to the account, an older one is not even asked ---
+            assertTrue(patch(buildJsonObject { put("newsSeen", "2026-01-01") }) is ApiResult.Ok)
+            assertEquals(SyncResult.Ok, repo.refresh())
+            assertEquals("2026-01-01", repo.settings.newsSeen.first())
+            assertEquals(Online.Ok(1), repo.settings.setNewsSeen("2026-01-02"))
+            assertEquals("2026-01-02", onServer().text("newsSeen"))
+            assertEquals("2026-01-02", config().text("newsSeen"))
+            assertEquals("2026-01-02", repo.settings.newsSeen.first())
+            assertEquals(Online.Ok(0), repo.settings.setNewsSeen("2026-01-01"))
+            assertEquals("2026-01-02", onServer().text("newsSeen"))
+            // Back to what it was; an account that had no day yet keeps the one of this test (a day cannot be taken away).
+            start.text("newsSeen")?.let { assertTrue(patch(buildJsonObject { put("newsSeen", it) }) is ApiResult.Ok) }
+
+            // --- a picture of the party, with the app's key: the file of public/feest, byte for byte ---
+            val feest = File("../../public/feest")
+            val coinName = File(feest, "diertjes").list()!!.sorted().first { it.endsWith(".svg") }
+            val coin = File(folder, coinName)
+            assertTrue(coinName, repo.fetchFile("/feest/diertjes/$coinName", coin, 8000))
+            assertTrue(coin.readBytes().contentEquals(File(feest, "diertjes/$coinName").readBytes()))
+            assertTrue(coin.readText().startsWith("<svg"))
+            val filmName = File(feest, "pixelpret").list()!!.sorted().first { it.endsWith(".gif") }
+            val film = File(folder, filmName)
+            assertTrue(filmName, repo.fetchFile("/feest/pixelpret/$filmName", film, 8000))
+            assertTrue(film.readBytes().contentEquals(File(feest, "pixelpret/$filmName").readBytes()))
+            assertEquals("GIF89a", String(film.readBytes().copyOf(6), Charsets.US_ASCII))
+            // Only a path on the server itself; another address is not even asked.
+            val other = File(folder, "other.svg")
+            assertFalse(repo.fetchFile("//example.test/feest/diertjes/$coinName", other, 8000))
+            assertFalse(repo.fetchFile("/feest/../api/settings", other, 8000))
+            assertFalse(other.exists())
+            // Without a key the server gives no picture: what comes back is not the file.
+            val visitor = File(folder, "visitor.svg")
+            val asked = api.download(origin, "/feest/diertjes/$coinName", visitor)
+            assertTrue("a visitor got the picture: $asked", asked !is ApiResult.Ok || !visitor.readBytes().contentEquals(coin.readBytes()))
+
+            // --- everything is as it was ---
+            val after = onServer()
+            for (name in listOf("celebration", "driveMode", "tickmanager")) assertEquals(name, start[name], after[name])
+            assertEquals(before, repo.settings.prefs.first())
+            repo.logout()
+        } finally {
+            folder.deleteRecursively()
             scope.cancel()
         }
     }
