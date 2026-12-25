@@ -1,5 +1,7 @@
-package nl.detussenpartij.tick.feature.share
+package nl.detussenpartij.tick
 
+import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -38,15 +42,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import nl.detussenpartij.tick.R
+import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.sharing.ConfirmBox
+import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.ShareButton
 import nl.detussenpartij.tick.core.sharing.Sharing
+import nl.detussenpartij.tick.core.sharing.trouble
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.tasklist.TaskView
 
 /**
  * Reporting and blocking only exist on a public Tick (`reportsOn` in public/report.js): `openSignup` in the server's
@@ -63,6 +75,86 @@ internal fun reportsOn(): Boolean {
     return remember(enabled) { features.context.server.flag(REPORT_FLAG) }
 }
 
+/**
+ * What a report is about, for the screen [Dest.REPORT] (more than one feature opens it): the thing, what it is called
+ * and who shared it.
+ */
+internal object Reporting {
+    fun arg(target: ReportTarget, title: String, name: String): String =
+        listOf(target.field, target.id, name, title).joinToString("\n") { it.replace('\n', ' ') }
+
+    data class About(val target: ReportTarget, val title: String, val name: String)
+
+    fun parse(arg: String?): About? {
+        val parts = arg.orEmpty().split('\n', limit = 4)
+        return if (parts.size < 4) null else About(ReportTarget(parts[0], parts[1]), title = parts[3], name = parts[2])
+    }
+}
+
+/**
+ * [ReportSheet] for one thing, with what its buttons do. When the server took it, it ended the sharing: the thing
+ * leaves this Tick, a message says it went well and [onDone] follows. What went wrong stands in the sheet.
+ *
+ * @param name who shared it, or null when the app does not know ("this person").
+ */
+@Composable
+internal fun ReportThing(target: ReportTarget, title: String, name: String?, onDismiss: () -> Unit, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val repo = LocalRepository.current
+    // Not the scope of this sheet: what is reported goes, and the panel or the row this was opened from with it.
+    val work = LocalEditScope.current
+    val who = name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.report_this_person)
+    val offline = stringResource(R.string.share_online_only)
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun send(@StringRes done: Int, call: suspend () -> Online) {
+        if (busy) return
+        busy = true
+        error = null
+        work.launch {
+            val trouble = call().trouble(offline)
+            busy = false
+            error = trouble
+            if (trouble == null) {
+                Toast.makeText(context.applicationContext, context.getString(done, who), Toast.LENGTH_LONG).show()
+                onDone()
+            }
+        }
+    }
+
+    ReportSheet(
+        title = title,
+        name = who,
+        busy = busy,
+        error = error,
+        onReport = { reason, note, block -> send(R.string.report_thanks) { repo.sharing.report(target, reason, note, block) } },
+        onBlock = { send(R.string.report_blocked) { repo.sharing.block(target) } },
+        onDismiss = onDismiss,
+    )
+}
+
+/** The screen [Dest.REPORT]: the report sheet over the screen below. A list that was reported is gone, and so is a screen of it. */
+@Composable
+internal fun ReportScreen(arg: String?) {
+    val nav = LocalNavigator.current
+    val about = remember(arg) { Reporting.parse(arg) }
+    if (about == null) {
+        LaunchedEffect(Unit) { nav.back() }
+        return
+    }
+    ReportThing(
+        target = about.target,
+        title = about.title,
+        name = about.name,
+        onDismiss = { nav.back() },
+        onDone = {
+            nav.back()
+            if (about.target == ReportTarget.list(about.target.id)) nav.replace(Dest.TASKS, TaskView.OneList(about.title).arg, null)
+        },
+    )
+}
+
 /** The texts of a reason, in the order of [Sharing.REPORT_REASONS]. */
 private val REASON_TEXTS = mapOf(
     "spam" to (R.string.report_reason_spam to R.string.report_reason_spam_hint),
@@ -72,11 +164,11 @@ private val REASON_TEXTS = mapOf(
 )
 
 /**
- * The report dialog of the web app (`openReportDialog` in public/report.js) for a task someone shared with you: why,
- * a note, and "Also block …" (on, as there). "Only block" blocks without a report, after asking. The server decides
- * who is reported; the app only names the task.
+ * The report dialog of the web app (`openReportDialog` in public/report.js) for something someone else shared: why, a
+ * note, and "Also block …" (on, as there). "Only block" blocks without a report, after asking. The server decides who
+ * is reported; the app only names the thing.
  *
- * @param title the title of the task; [name] who shared it.
+ * @param title what the task, the list or the file is called; [name] who shared it.
  * @param busy the answer is on its way: the buttons rest. [error] is what went wrong the last time.
  */
 @OptIn(ExperimentalLayoutApi::class)

@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick;
 
+import nl.detussenpartij.tick.logic.TextCut;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -100,7 +102,7 @@ final class QuickAddPlan {
     static String shortName(String displayName) {
         String n = displayName == null ? "" : displayName.split(",")[0].trim();
         if (n.isEmpty()) n = displayName == null ? "" : displayName.trim();
-        return n.length() > MAX_NAME ? n.substring(0, MAX_NAME).trim() : n;
+        return TextCut.to(n, MAX_NAME).trim();
     }
 
     /**

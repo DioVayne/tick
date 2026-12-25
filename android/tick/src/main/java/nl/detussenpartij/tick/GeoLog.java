@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick;
 
+import nl.detussenpartij.tick.logic.TextCut;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -252,9 +254,7 @@ final class GeoLog {
     static String title(String t) {
         String s = t == null ? "" : t.trim();
         if (s.length() <= TITLE_MAX) return s;
-        int end = TITLE_MAX - 1;
-        if (Character.isHighSurrogate(s.charAt(end - 1))) end--;
-        return s.substring(0, end).trim() + "…";
+        return TextCut.to(s, TITLE_MAX - 1).trim() + "…";
     }
 
     private static JSONObject entry(long at, String kind) {

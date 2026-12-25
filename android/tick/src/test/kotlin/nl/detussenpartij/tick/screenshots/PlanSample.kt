@@ -113,6 +113,7 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
                 add(event("work", t("Lunch with Alex", "Lunch met Alex"), "2030-01-11T11:30:00.000Z", "2030-01-11T12:30:00.000Z"))
                 add(event("work", t("Conference", "Congres"), "2030-01-15T23:00:00.000Z", "2030-01-17T23:00:00.000Z", allDay = true))
                 add(event("family", t("Sanne's birthday", "Verjaardag van Sanne"), "2030-01-20T23:00:00.000Z", "2030-01-21T23:00:00.000Z", allDay = true))
+                add(event("work", t("Workshop week", "Workshopweek"), "2030-01-22T13:00:00.000Z", "2030-01-24T10:00:00.000Z"))
                 add(event("family", t("Dinner with Sam", "Eten met Sam"), "2030-01-25T17:30:00.000Z", "2030-01-25T20:00:00.000Z"))
             }
         })

@@ -44,6 +44,7 @@ import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.core.web.WebPage
 import nl.detussenpartij.tick.core.web.WebTexts
 import nl.detussenpartij.tick.core.web.rememberRelogin
+import nl.detussenpartij.tick.logic.TextCut
 
 /** The app's texts for the page host of `:core` (it has none of its own). */
 internal val WebPageTexts = WebTexts(
@@ -124,7 +125,7 @@ internal fun WebMapScreen(request: PlaceMapRequest, done: (Spot?) -> Unit) {
  */
 internal fun mapSpot(place: PickedPlace, before: Spot?, pinned: String): Spot {
     val name = place.name.ifBlank { before?.name.orEmpty() }.ifBlank { pinned }
-    return Spot(name.take(WebAddress.MAX_PLACE_NAME), place.lat, place.lng, PlaceRules.clampRadius(place.radius.toDouble()))
+    return Spot(TextCut.to(name, WebAddress.MAX_PLACE_NAME), place.lat, place.lng, PlaceRules.clampRadius(place.radius.toDouble()))
 }
 
 /** The block in Settings: one row per page this person has, and for an administrator the way to the Tick in the browser. */

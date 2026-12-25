@@ -24,12 +24,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.offered
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.sharing.InviteBar
 import nl.detussenpartij.tick.core.sharing.InvitesSheet
+import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.ShareIcons
 import nl.detussenpartij.tick.core.sharing.ShareMark
 import nl.detussenpartij.tick.core.sharing.ShareRules
@@ -37,6 +41,7 @@ import nl.detussenpartij.tick.core.sharing.SharingState
 import nl.detussenpartij.tick.core.sharing.TaskInvite
 import nl.detussenpartij.tick.core.sharing.TaskShare
 import nl.detussenpartij.tick.core.sharing.trouble
+import nl.detussenpartij.tick.reportsOn
 
 /** The mark of a shared task on its row (`shareLabel` in public/trash.js); a task of a shared list has none. */
 internal object ShareMarks {
@@ -73,6 +78,8 @@ internal fun TaskInvites(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(emptySet<String>()) }
     val offline = stringResource(R.string.share_online_only)
+    val nav = LocalNavigator.current
+    val report = stringResource(R.string.report_button).takeIf { reportsOn() && offered(Dest.REPORT) }
 
     fun answer(invite: TaskInvite, accept: Boolean) {
         if (invite.id in busy) return
@@ -91,6 +98,8 @@ internal fun TaskInvites(modifier: Modifier = Modifier) {
                 accept = stringResource(R.string.share_accept),
                 decline = stringResource(R.string.share_decline),
                 busy = invite.id in busy,
+                report = report,
+                onReport = { nav.open(Dest.REPORT, Reporting.arg(ReportTarget.invite(invite.id), invite.title, invite.from)) },
                 onAccept = { answer(invite, true) },
                 onDecline = { answer(invite, false) },
             )

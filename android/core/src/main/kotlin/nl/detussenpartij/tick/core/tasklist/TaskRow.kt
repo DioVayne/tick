@@ -68,6 +68,7 @@ import kotlinx.coroutines.delay
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
 import nl.detussenpartij.tick.core.taskedit.EditIcons
 
@@ -187,7 +188,7 @@ fun TaskRow(
                 style = if (row.sub) type.meta else type.row,
                 color = if (row.checked) colors.muted else colors.text,
                 textDecoration = if (row.checked) TextDecoration.LineThrough else null,
-                maxLines = 3,
+                maxLines = if (largeText()) 6 else 3,
                 overflow = TextOverflow.Ellipsis,
             )
             // The marks of features (shared with, taken on by): only those that have something to say about this task.

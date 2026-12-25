@@ -23,6 +23,7 @@ import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncRound
+import nl.detussenpartij.tick.logic.TextCut
 import java.net.URLEncoder
 
 /**
@@ -212,25 +213,25 @@ class Sharing internal constructor(
     suspend fun stop(shareId: String): Online = changed(online("DELETE", "/api/shares/${enc(shareId)}", null) { 1 })
 
     /**
-     * Reports the task [taskId] that someone else shared (`POST /api/reports`, only on a public Tick; `report.js`):
-     * the server works out who is reported, ends the sharing for the reporter and keeps the report for the
-     * administrator. [reason] is one of [REPORT_REASONS], [note] at most [REPORT_NOTE] characters; with [block] that
+     * Reports something someone else shared (`POST /api/reports`, only on a public Tick; `report.js`): a task, a
+     * list, an attachment or an invitation ([target]). The server works out who is reported, ends the sharing for the
+     * reporter and keeps the report for the administrator. [reason] is one of [REPORT_REASONS], [note] at most [REPORT_NOTE] characters; with [block] that
      * person is blocked as well.
      */
-    suspend fun report(taskId: String, reason: String, note: String, block: Boolean): Online {
+    suspend fun report(target: ReportTarget, reason: String, note: String, block: Boolean): Online {
         if (reason !in REPORT_REASONS) return Online.Refused("err.report_reason", null)
         return changed(
             online("POST", "/api/reports", buildJsonObject {
-                put("task_id", taskId)
+                put(target.field, target.id)
                 put("reason", reason)
-                put("note", note.trim().take(REPORT_NOTE))
+                put("note", TextCut.to(note.trim(), REPORT_NOTE))
                 put("block", block)
             }) { 1 },
         )
     }
 
-    /** Blocks whoever shared the task [taskId], without a report (`POST /api/blocks`): all sharing between the two stops. */
-    suspend fun block(taskId: String): Online = changed(online("POST", "/api/blocks", buildJsonObject { put("task_id", taskId) }) { 1 })
+    /** Blocks whoever is behind [target], without a report (`POST /api/blocks`): all sharing between the two stops. */
+    suspend fun block(target: ReportTarget): Online = changed(online("POST", "/api/blocks", buildJsonObject { put(target.field, target.id) }) { 1 })
 
     // ---------- a shared list (feature `sharedlists`) ----------
 

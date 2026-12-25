@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.ReportScreen
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.feature.Destination
@@ -58,6 +59,8 @@ object ShareFeature : Feature, AfterCreate {
     override fun destinations() = listOf(
         // Where a tap on "Alex shares … with you" lands: the invitations, fetched again.
         Destination(id = Dest.SHARE_INVITES, label = { stringResource(R.string.nat_invites_title) }, overlay = true, content = { TaskInvitesSheet() }),
+        // Opened by an invitation and by the menu of a list (feature `lists`), with what is reported as the argument.
+        Destination(id = Dest.REPORT, label = { stringResource(R.string.report_button) }, overlay = true, content = { arg -> ReportScreen(arg) }),
     )
 
     override val taskRowSlot = TaskRowSlot(

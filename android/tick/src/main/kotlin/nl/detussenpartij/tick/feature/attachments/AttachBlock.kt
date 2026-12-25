@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -54,12 +55,15 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.ReportThing
+import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
@@ -67,7 +71,10 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.sharing.ReportRules
+import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.EditIcons
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
@@ -77,6 +84,7 @@ import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.TimelineScope
+import nl.detussenpartij.tick.reportsOn
 
 /** The line of the feature: in the composer a sentence with what was picked, in the detail panel the block Attachments. */
 @Composable
@@ -154,6 +162,10 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     var viewIndex by rememberSaveable(task.id) { mutableIntStateOf(0) }
     var saving by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
     var opening by remember(task.id) { mutableStateOf<String?>(null) }
+    // What someone else added to a shared task can be reported, on a Tick that has reporting (`reportableAttachment`).
+    var reporting by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
+    val reportable = reportable(task, all)
+    val onReport: (Attachment) -> (() -> Unit)? = { a -> if (a.id in reportable) ({ reporting = a.id }) else null }
 
     val pickers = rememberPickers { picks -> edit.launch { hub.uploads.add(task.id, picks) } }
     // Download: the system asks where to put the copy; no permission for storage.
@@ -200,14 +212,14 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
             ThumbGrid(hub, list.images, readOnly, onOpen = { i ->
                 viewIndex = i
                 viewing = list.images[i].id
-            }, onDelete = remove)
+            }, onDelete = remove, onReport = onReport)
         }
     }
     if (list.files.isNotEmpty()) {
         AttachCard(first = list.images.isEmpty()) {
             list.files.forEachIndexed { i, a ->
                 if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 46.dp).height(1.dp).background(TickTheme.colors.line))
-                FileRow(a, readOnly, loading = opening == a.id, onOpen = { open(a) }, onDelete = { remove(a) })
+                FileRow(a, readOnly, loading = opening == a.id, onOpen = { open(a) }, onDelete = { remove(a) }, onReport = onReport(a))
             }
         }
     }
@@ -254,6 +266,13 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
             }
         }
     }
+    val reported = all.firstOrNull { it.id == reporting }
+    if (reported != null) {
+        TimelineOverlay {
+            // The task knows who added it only by an id: "this person", as in the web app.
+            ReportThing(ReportTarget.attachment(reported.id), reported.name, name = null, onDismiss = { reporting = null }, onDone = { reporting = null })
+        }
+    }
     val doomed = all.firstOrNull { it.id == asking }
     if (doomed != null) {
         TimelineOverlay {
@@ -269,6 +288,22 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
                 }
             }
         }
+    }
+}
+
+/** The ids of the attachments of [task] that can be reported ([ReportRules.attachment]); none on a Tick without reporting. */
+@Composable
+private fun reportable(task: Task, all: List<Attachment>): Set<String> {
+    if (all.isEmpty() || !reportsOn()) return emptySet()
+    val repo = LocalRepository.current
+    val account by repo.account.collectAsStateWithLifecycle()
+    val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
+    val above by produceState<Task?>(null, task.parentId, lists) { value = task.parentId?.let { repo.task(it) } }
+    val top = if (task.parentId == null) task else above
+    val me = (account as? AccountState.LoggedIn)?.userId
+    return remember(top, all, me, lists) {
+        val shared = lists.filter { it.shared }.map { it.name }
+        all.filter { ReportRules.attachment(top, it.userId, me, shared) }.map { it.id }.toSet()
     }
 }
 
@@ -306,13 +341,13 @@ private fun AttachCard(first: Boolean, content: @Composable ColumnScope.() -> Un
 
 /** The pictures as a grid of squares of at least 88 dp, 6 dp apart (`.att-grid`). */
 @Composable
-private fun ThumbGrid(hub: AttachHub, images: List<Attachment>, readOnly: Boolean, onOpen: (Int) -> Unit, onDelete: (Attachment) -> Unit) {
+private fun ThumbGrid(hub: AttachHub, images: List<Attachment>, readOnly: Boolean, onOpen: (Int) -> Unit, onDelete: (Attachment) -> Unit, onReport: (Attachment) -> (() -> Unit)?) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)) {
         val columns = ((maxWidth + 6.dp) / (88.dp + 6.dp)).toInt().coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((r, row) in images.chunked(columns).withIndex()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for ((c, a) in row.withIndex()) Thumb(hub, a, readOnly, Modifier.weight(1f), onOpen = { onOpen(r * columns + c) }, onDelete = { onDelete(a) })
+                    for ((c, a) in row.withIndex()) Thumb(hub, a, readOnly, Modifier.weight(1f), onOpen = { onOpen(r * columns + c) }, onDelete = { onDelete(a) }, onReport = onReport(a))
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -322,7 +357,7 @@ private fun ThumbGrid(hub: AttachHub, images: List<Attachment>, readOnly: Boolea
 
 /** One thumbnail (`.att-thumb`): 88 dp high, the picture cut to fill it; grey until it is there, so nothing jumps. */
 @Composable
-private fun Thumb(hub: AttachHub, a: Attachment, readOnly: Boolean, modifier: Modifier, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun Thumb(hub: AttachHub, a: Attachment, readOnly: Boolean, modifier: Modifier, onOpen: () -> Unit, onDelete: () -> Unit, onReport: (() -> Unit)?) {
     val colors = TickTheme.colors
     val shape = RoundedCornerShape(8.dp)
     val side = with(LocalDensity.current) { 132.dp.roundToPx() }
@@ -340,17 +375,21 @@ private fun Thumb(hub: AttachHub, a: Attachment, readOnly: Boolean, modifier: Mo
                 Picture.Loading -> Unit
             }
         }
-        if (!readOnly) {
-            val delete = stringResource(R.string.att_delete_named, a.name)
-            // The round button of the web app is 32 px; the place to tap is 48 dp.
-            Box(
-                Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDelete).semantics { contentDescription = delete },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
-                    Icon(TickIcons.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                }
-            }
+        if (!readOnly) ThumbButton(TickIcons.Close, stringResource(R.string.att_delete_named, a.name), Modifier.align(Alignment.TopEnd), onDelete)
+        // Not next to the cross, as on the web: two places to tap of 48 dp do not fit side by side on the smallest picture.
+        if (onReport != null) ThumbButton(TickIcons.Flag, stringResource(R.string.report_attachment_named, a.name), Modifier.align(Alignment.BottomStart), onReport)
+    }
+}
+
+/** A round button on a picture. The one of the web app is 32 px; the place to tap is 48 dp. */
+@Composable
+private fun ThumbButton(icon: ImageVector, says: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = says },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -364,9 +403,9 @@ internal fun picture(hub: AttachHub, a: Attachment, side: Int, fit: Boolean = fa
     return state.value
 }
 
-/** Another file (`.att-files li`): its name, which opens it, its size, and a cross that deletes it. */
+/** Another file (`.att-files li`): its name, which opens it, its size, a flag that reports it, and a cross that deletes it. */
 @Composable
-private fun FileRow(a: Attachment, readOnly: Boolean, loading: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun FileRow(a: Attachment, readOnly: Boolean, loading: Boolean, onOpen: () -> Unit, onDelete: () -> Unit, onReport: (() -> Unit)?) {
     val colors = TickTheme.colors
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -382,21 +421,25 @@ private fun FileRow(a: Attachment, readOnly: Boolean, loading: Boolean, onOpen: 
                 a.name,
                 style = TickTheme.type.row,
                 color = colors.text,
-                maxLines = 2,
+                maxLines = if (largeText()) 4 else 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 14.dp, top = 6.dp, bottom = 6.dp).alpha(if (loading) 0.5f else 1f),
             )
-            Text(size, style = TickTheme.type.meta, color = colors.muted, maxLines = 1, modifier = Modifier.padding(start = 8.dp, end = if (readOnly) 14.dp else 0.dp))
+            Text(size, style = TickTheme.type.meta, color = colors.muted, maxLines = 1, modifier = Modifier.padding(start = 8.dp, end = if (readOnly && onReport == null) 14.dp else 0.dp))
         }
-        if (!readOnly) {
-            val delete = stringResource(R.string.att_delete_named, a.name)
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDelete).semantics { contentDescription = delete },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(TickIcons.Close, contentDescription = null, tint = colors.muted, modifier = Modifier.size(14.dp))
-            }
-        }
+        if (onReport != null) FileButton(TickIcons.Flag, stringResource(R.string.report_attachment_named, a.name), 16.dp, onReport)
+        if (!readOnly) FileButton(TickIcons.Close, stringResource(R.string.att_delete_named, a.name), 14.dp, onDelete)
+    }
+}
+
+/** A button at the end of the line of a file. */
+@Composable
+private fun FileButton(icon: ImageVector, says: String, size: Dp, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = says },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = TickTheme.colors.muted, modifier = Modifier.size(size))
     }
 }
 

@@ -10,6 +10,8 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.calendar.CalendarFeature
+import nl.detussenpartij.tick.feature.manager.ManagerFeature
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,6 +96,39 @@ class TaskEditTest {
             assertEquals(Instant.parse("2030-01-10T11:00:00Z"), made.remindAt)
             assertEquals("FREQ=DAILY", made.repeat?.rule)
             assertEquals("Thuis", made.list)
+        }
+    }
+
+    /** The composer opens over the screen its "+" is tapped on, and closing it shows that screen again, on every screen. */
+    @Test fun `the plus leads back to the screen it was opened from, after Cancel and after Save`() {
+        val screens = listOf(
+            Screen.Destination(Dest.TODAY),
+            Screen.Destination(Dest.TASKS, TaskView.OneList("Home").arg),
+            Screen.Destination(Dest.TASKS, TaskView.Done.arg),
+            Screen.Destination(CalendarFeature.DEST),
+            Screen.Destination(ManagerFeature.DEST),
+            Screen.Destination(Dest.SETTINGS),
+            Screen.Destination(Dest.TRASH),
+        )
+        for (screen in screens) {
+            val tick = tick("en")
+            val stack = stack(screen)
+            val before = stack.screens
+            app(tick, "en", stack) {
+                click("New task")
+                assertEquals("over $screen", before + stack.current, stack.screens)
+                assertEquals(Dest.ADD, (stack.current as Screen.Destination).id)
+                click("Cancel")
+                assertEquals("after Cancel", before, stack.screens)
+                click("New task")
+                type("New task", "Water the garden")
+                click("Save")
+                // The composer stays open for the next one, as in the web app; closing it leads back.
+                assertEquals("after Save", before, stack.screens.dropLast(1))
+                click("Cancel")
+                assertEquals("after Save and closing", before, stack.screens)
+            }
+            assertTrue(tick.open().any { it.title == "Water the garden" })
         }
     }
 

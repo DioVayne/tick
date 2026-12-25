@@ -716,6 +716,8 @@
     <string name="nat_cal_events">%1$s appointments</string>
     <string name="nat_cal_events_one">1 appointment</string>
     <string name="nat_cal_day_empty">Nothing on this day.</string>
+    <!-- {when} -->
+    <string name="nat_cal_until">until %1$s</string>
     <string name="nat_cal_add">New task on this day</string>
     <!-- {when} -->
     <string name="nat_cal_as_of">No connection. These are the appointments of %1$s.</string>
@@ -1336,6 +1338,10 @@
     <string name="nat_signup_login">Your account was made. Log in here with your email address and password.</string>
     <string name="map_pinned_place">Pinned place</string>
     <string name="report_button">Report</string>
+    <string name="report_list_menu">Report list</string>
+    <!-- {name} -->
+    <string name="report_attachment_named">Report %1$s</string>
+    <string name="report_this_person">this person</string>
     <!-- {title} -->
     <string name="report_title">Report \"%1$s\"</string>
     <string name="report_intro">The administrator of this Tick will look at it. It disappears from your Tick right away.</string>

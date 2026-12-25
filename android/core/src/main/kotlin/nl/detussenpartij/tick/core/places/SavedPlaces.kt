@@ -14,6 +14,7 @@ import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.LocalStore
+import nl.detussenpartij.tick.logic.TextCut
 import java.net.URLEncoder
 import kotlin.math.roundToInt
 
@@ -76,7 +77,7 @@ class SavedPlaces internal constructor(store: LocalStore, private val online: On
         val q = query.trim()
         if (q.length < MIN_QUERY) return GeoSearch.Results(emptyList())
         var found: List<Found> = emptyList()
-        val res = online("GET", "/api/geocode?q=" + enc(q.take(MAX_QUERY)), null) { answer ->
+        val res = online("GET", "/api/geocode?q=" + enc(TextCut.to(q, MAX_QUERY)), null) { answer ->
             found = answer.array.orEmpty().mapNotNull { el ->
                 val o = el as? JsonObject ?: return@mapNotNull null
                 Found(o.text("name") ?: return@mapNotNull null, o.number("lat") ?: return@mapNotNull null, o.number("lng") ?: return@mapNotNull null)

@@ -6,8 +6,8 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// What every screen, the widget and the background work share: the feature registry, the design system and (from the
-// next step on) the model, the Room database, the Api, sync and the outbox. Never imports a feature or the shell
+// What every screen, the widget and the background work share: the feature registry, the design system, the
+// model, the Room database, the Api, sync and the outbox. Never imports a feature or the shell
 // (nl.detussenpartij.tick.feature.*, .ui.*); LayeringTest checks that.
 android {
     namespace 'nl.detussenpartij.tick.core'

@@ -5,6 +5,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.attachments.AttachResult
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.net.ServerError
+import nl.detussenpartij.tick.logic.TextCut
 import java.io.File
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -196,7 +197,7 @@ internal object AttachPaths {
         if (clean.isEmpty()) return "file"
         if (clean.length <= MAX_NAME) return clean
         val ext = clean.substringAfterLast('.', "").takeIf { it.length in 1..10 && '.' in clean }?.let { ".$it" }.orEmpty()
-        return clean.take(MAX_NAME - ext.length) + ext
+        return TextCut.to(clean, MAX_NAME - ext.length) + ext
     }
 
     /** Letters, digits, `-` and `_` only: an id or a key as a folder name. */

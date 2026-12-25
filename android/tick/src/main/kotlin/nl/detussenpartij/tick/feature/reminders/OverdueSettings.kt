@@ -35,7 +35,7 @@ import nl.detussenpartij.tick.gateNote
 import java.time.LocalTime
 
 /*
- * Q-95, milestone 6A: the one thing of the Notifications block that lives on the account and not on this phone, the
+ * The one thing of the Notifications block that lives on the account and not on this phone, the
  * daily reminder of overdue tasks (`overdueRow` in public/settingsview.js): on or off, and at what time. It counts
  * for every device of the account. Added to the block of this feature by one call in RemindersSettings; everything
  * of it is in this file.

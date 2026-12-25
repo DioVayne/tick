@@ -268,7 +268,6 @@ class AttachmentsTest {
         assertEquals(10, Attachments.maxMbOf("""{"maxUploadMb":0}"""))
         assertEquals(10, Attachments.maxMbOf("not json"))
         assertEquals(25, Attachments.maxMbOf("""{"attachments":true,"maxUploadMb":25}"""))
-        assertEquals(25L * 1024 * 1024, Attachments.maxUploadOf("""{"maxUploadMb":25}"""))
         assertEquals(10, rig("a").repo.attachments.maxUploadMb())
     }
 

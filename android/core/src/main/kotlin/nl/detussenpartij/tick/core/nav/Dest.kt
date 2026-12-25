@@ -51,6 +51,12 @@ object Dest {
     /** The same for the lists others want to share with you. */
     const val LIST_INVITES = "list-invites"
 
+    /**
+     * Reporting something someone else shared, or blocking who did, over the screen below. The argument says what it
+     * is about; it comes from `Reporting.arg`. Only a public Tick has reporting.
+     */
+    const val REPORT = "report"
+
     /** Logging in: what the shell shows while nobody is logged in. The argument is the address the build is fixed on, or empty. */
     const val LOGIN = "login"
 }

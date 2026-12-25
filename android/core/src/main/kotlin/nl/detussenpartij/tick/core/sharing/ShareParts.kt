@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.largeText
 
 /**
  * What to tell when something that needs the server did not happen; null when it went well. Without a connection:
@@ -101,10 +101,12 @@ fun ShareButton(label: String, modifier: Modifier = Modifier, primary: Boolean =
 
 /**
  * An invitation that waits for an answer, as the bar on top of the list in the web app (`renderInvites`): what is
- * offered and by whom, then Decline and Accept. While [busy] (the answer is on its way) the buttons rest.
+ * offered and by whom, then Decline and Accept. While [busy] (the answer is on its way) the buttons rest. With
+ * [report] (a public Tick) there is a third button in front of them, that opens the report sheet.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun InviteBar(text: String, accept: String, decline: String, busy: Boolean, modifier: Modifier = Modifier, onAccept: () -> Unit, onDecline: () -> Unit) {
+fun InviteBar(text: String, accept: String, decline: String, busy: Boolean, modifier: Modifier = Modifier, report: String? = null, onReport: () -> Unit = {}, onAccept: () -> Unit, onDecline: () -> Unit) {
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
     val shape = TickTheme.shapes.card
@@ -122,7 +124,9 @@ fun InviteBar(text: String, accept: String, decline: String, busy: Boolean, modi
             Icon(ShareIcons.Users, contentDescription = null, tint = colors.link, modifier = Modifier.padding(top = 1.dp).size(18.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)))
             Text(text, style = TickTheme.type.row, color = colors.text, modifier = Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(sp.pad, Alignment.End)) {
+        // Wraps with large text: three buttons do not fit next to each other then.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(sp.pad, Alignment.End), verticalArrangement = Arrangement.spacedBy(sp.pad)) {
+            if (report != null) ShareButton(report, enabled = !busy, says = "$report: $text", onClick = onReport)
             ShareButton(decline, enabled = !busy, says = "$decline: $text", onClick = onDecline)
             ShareButton(accept, primary = true, enabled = !busy, says = "$accept: $text", onClick = onAccept)
         }
@@ -191,9 +195,6 @@ fun ConfirmBox(
     }
 }
 
-/** From this much larger than the normal text the hint of [PeoplePick] no longer fits in its field next to the button. */
-private const val LARGE_TEXT = 1.1f
-
 /**
  * Choosing whom to invite, as the share dialog of the web app: the people on this Tick as chips, and a field for a
  * name or an e-mail address. A tap on a chip chooses that person at once; what is typed is sent with [send] or the
@@ -249,13 +250,9 @@ fun PeoplePick(
                 }
             }
         }
-        // With large text (the text size of the app times the font of the phone) the field gets the whole width and
-        // the button a row of its own. The hint stands above the field there, on as many lines as it needs: inside the
-        // field it has one line and would be cut short. (A screen reader hears it as the name of the field, so not
-        // once more as a line of text.)
-        if (type.body.fontSize.value / 16f * LocalDensity.current.fontScale >= LARGE_TEXT) {
-            Text(hint, style = type.meta, color = colors.muted, modifier = Modifier.clearAndSetSemantics { })
-            TickField(typed, { typed = it }, label = hint, hint = "", modifier = Modifier.fillMaxWidth(), maxLength = 254, onDone = go)
+        // With large text the field gets the whole width and the button a row of its own.
+        if (largeText()) {
+            TickField(typed, { typed = it }, label = hint, modifier = Modifier.fillMaxWidth(), maxLength = 254, onDone = go)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 ShareButton(send, primary = true, enabled = typed.text.isNotBlank() && !busy, onClick = go)
             }

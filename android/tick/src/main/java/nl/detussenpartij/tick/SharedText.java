@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick;
 
+import nl.detussenpartij.tick.logic.TextCut;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -56,7 +58,7 @@ final class SharedText {
         }
         if (title.length() > MAX_TITLE) {
             restLeft = restLeft.isEmpty() ? title : title + "\n" + restLeft;
-            title = title.substring(0, MAX_TITLE - 1).trim() + "…";
+            title = TextCut.to(title, MAX_TITLE - 1).trim() + "…";
         }
         if (title.isEmpty() && !urls.isEmpty()) title = urls.get(0);
         StringBuilder d = new StringBuilder(restLeft);

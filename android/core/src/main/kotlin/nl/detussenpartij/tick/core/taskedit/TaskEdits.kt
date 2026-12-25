@@ -18,6 +18,7 @@ import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.tasklist.LocalClock
+import nl.detussenpartij.tick.logic.TextCut
 import java.time.Instant
 
 /**
@@ -115,7 +116,7 @@ class TaskEdits(
 
     companion object {
         /** A title as the web app saves it (`commitTitle` in detail.js). */
-        fun cleanTitle(typed: String): String = typed.replace(Regex("\\s*\\n\\s*"), " ").trim().take(ComposerRules.MAX_TITLE)
+        fun cleanTitle(typed: String): String = TextCut.to(typed.replace(Regex("\\s*\\n\\s*"), " ").trim(), ComposerRules.MAX_TITLE)
     }
 }
 

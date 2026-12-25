@@ -15,6 +15,7 @@ import nl.detussenpartij.tick.logic.Appointment
 import nl.detussenpartij.tick.logic.Appointments
 import nl.detussenpartij.tick.logic.BusyChoice
 import nl.detussenpartij.tick.logic.CalendarSource
+import nl.detussenpartij.tick.logic.DayPart
 import nl.detussenpartij.tick.logic.GridDay
 import nl.detussenpartij.tick.logic.TaskCalendar
 import nl.detussenpartij.tick.logic.TaskMoment
@@ -61,7 +62,10 @@ internal sealed interface DayItem {
     /**
      * An appointment from a linked calendar on this day (`busyItem` in public/calendarview.js).
      *
-     * @property time "09:00–10:00", or null for a whole day.
+     * @property part which part of this day it takes; one of several days starts on the first, goes on for whole days
+     *   and ends on the last.
+     * @property time what there is to say with [part]: "09:00–10:00", the start ([DayPart.FROM]), the end
+     *   ([DayPart.UNTIL]), or null for a whole day.
      * @property source its calendar when there are two or more, and [sourceNumber] that calendar's place (from 1).
      * @property choice what a tap offers; null: nothing (an appointment without a title).
      */
@@ -69,6 +73,7 @@ internal sealed interface DayItem {
     data class EventItem(
         val event: Appointment,
         override val at: Instant,
+        val part: DayPart,
         val time: String?,
         val source: CalendarSource?,
         val sourceNumber: Int,
@@ -227,9 +232,15 @@ internal object CalendarRules {
             val base = "e:" + ev.feed + "|" + ev.title + "|" + ev.start.toEpochMilli() + "|" + ev.end.toEpochMilli()
             val n = seen.merge(base, 1, Int::plus) ?: 1
             val source = calendar.sourceOf(ev)
+            val part = if (ev.allDay) DayPart.ALL_DAY else Appointments.part(ev.start.toEpochMilli(), ev.end.toEpochMilli(), start.toEpochMilli(), end.toEpochMilli())
             items += DayItem.EventItem(
-                event = ev, at = b.at,
-                time = if (ev.allDay) null else times.time(b.at) + "–" + times.time(ev.end),
+                event = ev, at = b.at, part = part,
+                time = when (part) {
+                    DayPart.ALL_DAY -> null
+                    DayPart.FROM -> times.time(ev.start)
+                    DayPart.UNTIL -> times.time(ev.end)
+                    DayPart.BETWEEN -> times.time(ev.start) + "–" + times.time(ev.end)
+                },
                 source = source, sourceNumber = source?.let(calendar::numberOf) ?: 0,
                 choice = Appointments.choice(ev), key = if (n == 1) base else "$base#$n",
             )

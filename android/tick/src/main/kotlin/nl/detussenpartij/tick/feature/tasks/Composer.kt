@@ -61,8 +61,10 @@ import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.model.Task
@@ -213,8 +215,9 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
                     Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(16.dp))
                 }
-                Box(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
-                    if (draft.title.isEmpty()) Text(placeholder, style = type.body, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // A hint of more lines keeps its room while something is typed: the title then stands in the middle of it.
+                Box(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp), contentAlignment = if (largeText()) Alignment.CenterStart else Alignment.TopStart) {
+                    FieldHint(placeholder, typed = draft.title.isNotEmpty(), style = type.body)
                     BasicTextField(
                         value = draft.title,
                         onValueChange = { state.type(it) },
@@ -410,7 +413,7 @@ private fun SubtasksBox(state: ComposerState) {
             }
         }
         Box(Modifier.fillMaxWidth().clip(TickTheme.shapes.control).background(colors.fill).padding(10.dp)) {
-            if (typed.isEmpty()) Text(stringResource(R.string.add_subtask_placeholder), style = type.row, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FieldHint(stringResource(R.string.add_subtask_placeholder), typed = typed.isNotEmpty(), style = type.row)
             BasicTextField(
                 value = typed,
                 onValueChange = { typed = it.replace('\n', ' ') },

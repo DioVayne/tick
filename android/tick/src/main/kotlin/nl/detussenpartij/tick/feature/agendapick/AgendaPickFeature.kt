@@ -16,7 +16,7 @@ import nl.detussenpartij.tick.core.feature.FeatureContext
  * off (Settings → Features), "Remind me…" in Quick add opens the plain date and time pickers and the server is not
  * asked for appointments. The window of Quick add runs without the registry of features having started anything, so
  * it reads the two layers itself (QuickAddActivity.loadAgenda: the user's switch and the server's setting); this
- * object gives the feature its switch and keeps the rule in one place for the screens that come later.
+ * object gives the feature its switch and keeps the rule in one place.
  *
  * No block in Settings: the old app had none either (calendars are linked in the web app).
  */

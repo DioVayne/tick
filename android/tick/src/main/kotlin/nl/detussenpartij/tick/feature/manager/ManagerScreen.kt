@@ -118,7 +118,7 @@ internal fun ManagerScreen() {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(sp.tight)) {
-            // Q-95, milestone 6A: the days are a setting of the account. A login from before the app's own key (or a
+            // The days are a setting of the account. A login from before the app's own key (or a
             // pasted key) cannot change them: the fields only show, with the app's "log in again" under them.
             val locked = access == SettingsAccess.NEEDS_LOGIN
             DaysField(stringResource(R.string.mgr_new_days), p.newDays, say, enabled = !locked) { repo.review.saveDays(newDays = it) }

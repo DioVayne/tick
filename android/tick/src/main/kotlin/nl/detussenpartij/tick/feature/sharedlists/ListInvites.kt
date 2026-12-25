@@ -16,13 +16,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.offered
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.sharing.InviteBar
 import nl.detussenpartij.tick.core.sharing.InvitesSheet
 import nl.detussenpartij.tick.core.sharing.ListInvite
+import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.SharingState
 import nl.detussenpartij.tick.core.sharing.trouble
+import nl.detussenpartij.tick.reportsOn
 
 /** The invitations to lists that wait for an answer (`renderInvites` in public/share.js draws them first). */
 @Composable
@@ -34,6 +39,8 @@ internal fun ListInvites(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(emptySet<String>()) }
     val offline = stringResource(R.string.share_online_only)
+    val nav = LocalNavigator.current
+    val report = stringResource(R.string.report_button).takeIf { reportsOn() && offered(Dest.REPORT) }
 
     fun answer(invite: ListInvite, accept: Boolean) {
         if (invite.id in busy) return
@@ -52,6 +59,8 @@ internal fun ListInvites(modifier: Modifier = Modifier) {
                 accept = stringResource(R.string.share_accept),
                 decline = stringResource(R.string.share_decline),
                 busy = invite.id in busy,
+                report = report,
+                onReport = { nav.open(Dest.REPORT, Reporting.arg(ReportTarget.list(invite.id), invite.name, invite.from)) },
                 onAccept = { answer(invite, true) },
                 onDecline = { answer(invite, false) },
             )

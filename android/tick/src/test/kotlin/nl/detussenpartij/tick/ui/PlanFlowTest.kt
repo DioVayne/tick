@@ -91,6 +91,16 @@ class PlanFlowTest {
 
     // ── The Calendar ──
 
+    @Test fun `the Calendar - an appointment of several days says when it starts, goes on and ends`() {
+        stage(PlanTick()) {
+            tab("Calendar")
+            for ((day, time) in listOf("Tuesday 22 January 2030, 1 task" to "from 14:00", "Wednesday 23 January 2030, 2 tasks" to "All day", "Thursday 24 January 2030, 1 task" to "until 11:00")) {
+                click("$day, 1 appointment")
+                assertTrue("$day", has("Workshop week, $time, From your calendar Work"))
+            }
+        }
+    }
+
     @Test fun `the Calendar - pick a day, tick a task and take it back`() {
         val plan = PlanTick()
         stage(plan) {

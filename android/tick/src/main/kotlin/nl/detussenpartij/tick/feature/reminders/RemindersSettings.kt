@@ -110,8 +110,7 @@ fun RemindersSettings() {
         onOpenNotificationSettings = { context.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) },
         onOpenExactSetting = { context.open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) },
     )
-    // Q-95, milestone 6A (added by the builder of the account's settings): the daily reminder of overdue tasks, which
-    // lives on the account. Everything of it is in OverdueSettings.kt.
+    // The daily reminder of overdue tasks, which lives on the account. Everything of it is in OverdueSettings.kt.
     OverdueSettings()
 }
 

@@ -59,7 +59,7 @@ data class ReviewRound(val ids: List<String>, val index: Int = 0, val tally: Rev
         fun excerpt(description: String?): String? {
             val text = Js.trim(description.orEmpty())
             if (text.isEmpty()) return null
-            return if (text.length > EXCERPT) text.substring(0, EXCERPT).trimEnd() + "…" else text
+            return if (text.length > EXCERPT) TextCut.to(text, EXCERPT).trimEnd() + "…" else text
         }
 
         /** A typed number of days (`saveDays`): a whole number from 1 to 365, or null when it is not. */

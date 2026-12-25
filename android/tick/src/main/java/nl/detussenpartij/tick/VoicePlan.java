@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick;
 
+import nl.detussenpartij.tick.logic.TextCut;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONArray;
@@ -75,8 +77,8 @@ final class VoicePlan {
                 .replaceAll("[\\u0000-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF]", " ")
                 .replaceAll("\\s+", " ")
                 .trim();
-        int[] cps = s.codePoints().limit(max).toArray();
-        return new String(cps, 0, cps.length).trim();
+        // De server telt hier codepunten; een samengesteld teken (een gezin-emoji) gaat er helemaal in of helemaal niet.
+        return TextCut.to(s, s.offsetByCodePoints(0, Math.min(max, s.codePointCount(0, s.length())))).trim();
     }
 
     /** Een geldig tijdstip (ISO-8601 met zone, zoals de server het geeft), genormaliseerd; anders null. */

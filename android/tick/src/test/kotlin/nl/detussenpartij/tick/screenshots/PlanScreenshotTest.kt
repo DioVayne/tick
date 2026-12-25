@@ -59,6 +59,14 @@ class PlanScreenshotTest {
         shots.shell("calendar-next-month", "nl", false, today, calendar("2030-02-04"), sample = plan())
     }
 
+    /** From two in the afternoon on the 22nd until eleven on the 24th: what is true on each day. */
+    @Test fun `the Calendar - an appointment of several days, on its first, a middle and its last day`() {
+        for (day in 22..24) {
+            shots.everyLook { lang, night -> shots.shell("calendar-days-$day", lang, night, today, calendar("2030-01-$day"), sample = plan()) }
+            shots.shell("calendar-days-$day", "nl", false, today, calendar("2030-01-$day"), fontScale = 1.5f, sample = plan())
+        }
+    }
+
     @Test fun `the Calendar - a day with nothing on it`() {
         shots.shell("calendar-empty-day", "en", false, today, calendar("2030-01-03"), sample = plan())
         shots.shell("calendar-empty-day", "nl", true, today, calendar("2030-01-03"), sample = plan())

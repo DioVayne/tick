@@ -40,6 +40,21 @@ data class CalendarSource(val id: String, val name: String, val number: Int?, va
 /** An appointment on one of its days: [at] is its start, or the start of the day on a later day. */
 data class DayAppointment(val at: Instant, val appointment: Appointment)
 
+/** Which part of one day an appointment takes: what there is to say about its time on that day. */
+enum class DayPart {
+    /** Every hour of the day: a whole-day appointment, or a day in the middle of one that lasts several days. */
+    ALL_DAY,
+
+    /** It starts on this day and goes on after it: "from 14:00". */
+    FROM,
+
+    /** It started before this day and ends on it: "until 11:00". */
+    UNTIL,
+
+    /** It starts and ends on this day: "14:00–15:00". */
+    BETWEEN,
+}
+
 /** What a tap on an appointment offers (`busyChoice`). */
 enum class BusyChoice {
     /** From an informational calendar: an explanation only (that is a setting of the calendar). */
@@ -123,6 +138,19 @@ object Appointments {
             }
         }
         return out
+    }
+
+    /**
+     * Which part of the day from [dayStart] to [dayEnd] an appointment from [start] to [end] takes (all in ms). The
+     * web app writes the start and the end of the whole appointment on each of its days ("14:00–11:00"); here every
+     * day says what is true for that day.
+     */
+    @JvmStatic
+    fun part(start: Long, end: Long, dayStart: Long, dayEnd: Long): DayPart = when {
+        start <= dayStart && end >= dayEnd -> DayPart.ALL_DAY
+        start < dayStart -> DayPart.UNTIL
+        end > dayEnd -> DayPart.FROM
+        else -> DayPart.BETWEEN
     }
 
     /**

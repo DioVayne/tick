@@ -27,6 +27,7 @@ import nl.detussenpartij.tick.feature.calendar.Mark
 import nl.detussenpartij.tick.feature.calendar.Words
 import nl.detussenpartij.tick.logic.BusyChoice
 import nl.detussenpartij.tick.logic.CalendarSource
+import nl.detussenpartij.tick.logic.DayPart
 import nl.detussenpartij.tick.logic.WeekStart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,11 +95,35 @@ class CalendarLogicTest {
     private fun CalendarModel.says(): List<String> = items.map {
         when (it) {
             is DayItem.TaskItem -> listOfNotNull(it.row.time, it.row.title, "later".takeIf { _ -> it.later }, "ticked".takeIf { _ -> it.row.pending }).joinToString(" ")
-            is DayItem.EventItem -> listOfNotNull(it.time ?: "all day", it.event.title.ifEmpty { "(busy)" }, it.source?.let { s -> "[" + s.name.ifEmpty { "#" + it.sourceNumber } + "]" }).joinToString(" ")
+            is DayItem.EventItem -> listOfNotNull(it.whenSaid(), it.event.title.ifEmpty { "(busy)" }, it.source?.let { s -> "[" + s.name.ifEmpty { "#" + it.sourceNumber } + "]" }).joinToString(" ")
         }
     }
 
+    private fun DayItem.EventItem.whenSaid(): String = when (part) {
+        DayPart.ALL_DAY -> "all day"
+        DayPart.FROM -> "from $time"
+        DayPart.UNTIL -> "until $time"
+        DayPart.BETWEEN -> time!!
+    }
+
     // ---------- the day ----------
+
+    /** Not "00:00–00:00" on the days in between, and not the end of another day on the first. */
+    @Test fun `an appointment of several days says what is true on each of its days`() {
+        val cal = calendarOf(
+            listOf(
+                event("work", "Conference", "2030-01-09T13:00:00.000Z", "2030-01-12T10:00:00.000Z"),
+                event("home", "Until midnight", "2030-01-09T21:00:00.000Z", "2030-01-10T23:00:00.000Z"),
+                event("home", "Evening", "2030-01-09T21:00:00.000Z", "2030-01-09T23:00:00.000Z"),
+            ).joinToString(","),
+        )
+        fun day(n: Int) = model(LocalDate.of(2030, 1, n), tasks = emptyList(), cal = cal).says()
+        assertEquals(setOf("from 14:00 Conference [Work]", "22:00–00:00 Evening [Home]", "from 22:00 Until midnight [Home]"), day(9).toSet())
+        assertEquals(setOf("all day Conference [Work]", "all day Until midnight [Home]"), day(10).toSet())
+        assertEquals(listOf("all day Conference [Work]"), day(11))
+        assertEquals(listOf("until 11:00 Conference [Work]"), day(12))
+        assertEquals(emptyList<String>(), day(13))
+    }
 
     /**
      * `agendaView` for one day: tasks with a reminder (a subtask too), appointments between them, in order of time;
@@ -145,9 +170,9 @@ class CalendarLogicTest {
         assertEquals(emptyList<String>(), model(today.minusDays(1)).says())
     }
 
-    @Test fun `an appointment over midnight stands on both days, the second from midnight`() {
-        assertEquals(listOf("08:00 vitamins later", "22:00–06:00 Night shift [Work]"), model(LocalDate.of(2030, 1, 14)).says())
-        assertEquals(listOf("00:00–06:00 Night shift [Work]", "08:00 vitamins later", "10:00 passport"), model(LocalDate.of(2030, 1, 15)).says())
+    @Test fun `an appointment over midnight stands on both days, each with its own time`() {
+        assertEquals(listOf("08:00 vitamins later", "from 22:00 Night shift [Work]"), model(LocalDate.of(2030, 1, 14)).says())
+        assertEquals(listOf("until 06:00 Night shift [Work]", "08:00 vitamins later", "10:00 passport"), model(LocalDate.of(2030, 1, 15)).says())
     }
 
     /** `busyChoice` per appointment, and `feedSources`: a name and a number per calendar when there are two. */

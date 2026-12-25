@@ -17,19 +17,51 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
+ * Is the text on the screen clearly larger than normal: the text size of the app times the font size of the phone?
+ * Then what stands on one line at the normal size gets more room.
+ */
+@Composable
+fun largeText(): Boolean = TickTheme.type.body.fontSize.value / 16f * LocalDensity.current.fontScale >= LARGE_TEXT
+
+private const val LARGE_TEXT = 1.1f
+
+/**
+ * What stands in a field while nothing is [typed]; it goes under the field's own text, in the same box. One line, as
+ * ever; with [largeText] as many as it needs, and then it keeps its room while something is typed, so the field does
+ * not jump at the first letter.
+ */
+@Composable
+fun FieldHint(hint: String, typed: Boolean, style: TextStyle, modifier: Modifier = Modifier) {
+    val large = largeText()
+    if (typed && !large) return
+    Text(
+        hint,
+        style = style,
+        color = if (typed) Color.Transparent else TickTheme.colors.muted,
+        maxLines = if (large) Int.MAX_VALUE else 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = if (typed) modifier.clearAndSetSemantics { } else modifier,
+    )
+}
+
+/**
  * One line of text to type, in a filled box (a name, a search): [hint] stands in it while it is empty and [label] is
- * what a screen reader calls it. [onDone] is the keyboard's own button. With [focus] the keyboard comes up at once.
- * At most [maxLength] characters are taken.
+ * what a screen reader calls it. With large text a long hint makes the box higher ([FieldHint]). [onDone] is the
+ * keyboard's own button. With [focus] the keyboard comes up at once. At most [maxLength] characters are taken.
  */
 @Composable
 fun TickField(
@@ -51,7 +83,7 @@ fun TickField(
         modifier = modifier.fillMaxWidth().clip(TickTheme.shapes.control).background(colors.fill).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        if (value.text.isEmpty()) Text(hint, style = type.body, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FieldHint(hint, typed = value.text.isNotEmpty(), style = type.body)
         BasicTextField(
             value = value,
             onValueChange = { next -> if (next.text.length <= maxLength) onValueChange(next.copy(text = next.text.replace("\n", " "))) },

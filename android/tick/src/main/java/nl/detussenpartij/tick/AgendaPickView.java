@@ -57,6 +57,20 @@ final class AgendaPickView extends View {
     private final GestureDetector gestures;
     private final int accent, ink, muted, bg, tile, pill, tip, danger;
 
+    private final AgendaLayout.Words words = new AgendaLayout.Words() {
+        @Override public String from(String time) {
+            return getContext().getString(R.string.condall_wait_from, time);
+        }
+
+        @Override public String until(String time) {
+            return getContext().getString(R.string.nat_cal_until, time);
+        }
+
+        @Override public String allDay() {
+            return getContext().getString(R.string.apick_allday);
+        }
+    };
+
     private long now;
     private AgendaGrid.Data data;
     private List<AgendaGrid.Task> tasks = new ArrayList<>();
@@ -459,7 +473,7 @@ final class AgendaPickView extends View {
                     float eh = (float) (ev.len * rowH) - 2 * dp;
                     if (ey > sy + h || ey + eh < sy) continue;
                     if (ev.busy.info) drawInfo(c, ev, ex, ey, laneW, eh);
-                    else drawEvent(c, ev, ex, ey, laneW, eh);
+                    else drawEvent(c, ev, day, ex, ey, laneW, eh);
                 }
             }
             // Halve uren tijdens een afspraak blijven te kiezen (tik), maar hun tijd staat nooit óver de afspraak (Q-68):
@@ -576,7 +590,7 @@ final class AgendaPickView extends View {
     }
 
     /** Een gewone afspraak: gedempt, met een streep links in de kleur van de agenda, de titel en kort de tijd. */
-    private void drawEvent(Canvas c, AgendaGrid.Event ev, float ex, float ey, float laneW, float eh) {
+    private void drawEvent(Canvas c, AgendaGrid.Event ev, AgendaGrid.Day day, float ex, float ey, float laneW, float eh) {
         int src = sourceColor(ev.busy);
         int stripe = src == -1 ? mix(muted, bg, 0.45f) : src;
         r.set(ex, ey, ex + laneW - dp, ey + eh);
@@ -603,7 +617,7 @@ final class AgendaPickView extends View {
             text.setTypeface(Typeface.DEFAULT);
             text.setTextSize(10 * dp);
             text.setColor(muted);
-            String span = AgendaLayout.span(AgendaGrid.wallClock(ev.busy.start, zone), AgendaGrid.wallClock(ev.busy.end, zone));
+            String span = AgendaLayout.span(ev.busy, day, zone, words);
             c.drawText(AgendaLayout.ellipsize(span, text::measureText, avail), ex + 6 * dp, base - 1 * dp, text);
         }
         c.restore();

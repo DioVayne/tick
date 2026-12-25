@@ -281,6 +281,16 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
         settle()
     }
 
+    /** Scrolls the screen [dp] further down. */
+    fun scroll(dp: Float) {
+        val by = nodes().lastOrNull { (it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f }?.config?.getOrNull(SemanticsActions.ScrollBy)?.action ?: error("nothing to scroll")
+        by(0f, dp * activity.resources.displayMetrics.density)
+        settle()
+    }
+
+    /** The texts on the screen that do not fit in their place, as [LargeText] finds them. */
+    fun cut(): List<String> = LargeText.cut(activity.window.decorView)
+
     /** A picture of the screen as it is now. */
     fun capture(file: File) {
         settle()

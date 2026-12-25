@@ -624,6 +624,7 @@ nat.cal_tasks_one
 nat.cal_events
 nat.cal_events_one
 nat.cal_day_empty
+nat.cal_until
 nat.cal_add
 nat.cal_as_of
 nat.cal_link_where
@@ -1154,6 +1155,9 @@ nat.signup_verify
 nat.signup_login
 map.pinned_place
 report.button
+report.list_menu
+report.attachment_named
+report.this_person
 report.title
 report.intro
 report.reason_label

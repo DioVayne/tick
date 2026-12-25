@@ -96,6 +96,25 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
     /** What the last report or block said, as it was sent. */
     @Volatile var lastReport: JsonObject? = null
 
+    /** The files on the tasks, by task id, and what is in each file, by its own id: see [attach]. */
+    private val files: MutableMap<String, MutableList<JsonObject>> = LinkedHashMap()
+    private val contents: MutableMap<String, ByteArray> = LinkedHashMap()
+
+    /** Puts a file of [by] on a task; this Tick then keeps files. Returns its id. */
+    fun attach(taskId: String, name: String, mime: String, by: Person, bytes: ByteArray): String {
+        val id = "att-${contents.size + 1}"
+        contents[id] = bytes
+        files.getOrPut(taskId) { ArrayList() } += buildJsonObject {
+            put("id", id)
+            put("name", name)
+            put("mime", mime)
+            put("size", bytes.size)
+            put("created_at", "2030-01-09T08:00:00.000Z")
+            put("user_id", by.id)
+        }
+        return id
+    }
+
     private var ids = 0
     private val shopping = t("Groceries", "Boodschappen")
 
@@ -166,6 +185,7 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
                 if (from != null) put("from", from.name)
             }
         }
+        if (files.isNotEmpty()) more["attachments"] = JsonArray(files[id].orEmpty())
         more["shared_list"] = list?.let { JsonPrimitive(it.id) } ?: JsonNull
         more["claimed_by"] = claimed[id]?.takeIf { list != null }?.let(::person) ?: JsonNull
         more["done_by"] = doneBy[id]?.let(::person) ?: JsonNull
@@ -200,7 +220,8 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
         if (!get) asked += request.method + " " + path
         return when {
             get && path == "/config.js" ->
-                HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","celebration":"$celebration","openSignup":$public};""" + "\n")
+                HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","celebration":"$celebration","openSignup":$public,"attachments":${files.isNotEmpty()}};""" + "\n")
+            get && parts.size == 3 && parts[1] == "attachments" -> contents[parts[2]]?.let { HttpResponse(200, "", bytes = it) } ?: refusal(404, "err.not_found", "Not found")
             get && path == "/api/shares/people" -> HttpResponse(200, JsonArray(people.map(::person)).toString())
             get && path == "/api/shares/incoming" -> HttpResponse(200, JsonArray(invites.map { (id, from, title) ->
                 buildJsonObject {
@@ -287,18 +308,30 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
                 ok
             }
 
-            // ── reporting and blocking (src/reports.ts, src/blocks.ts): only on a public Tick, and only someone else's task ──
+            // ── reporting and blocking (src/reports.ts, src/blocks.ts): only on a public Tick, and only what someone else shares ──
             request.method == "POST" && (path == "/api/reports" || path == "/api/blocks") -> {
                 if (!public) return refusal(404, "err.not_found", "Not found")
                 lastReport = body
-                val id = body.text("task_id")
-                val (owner, _) = theirs[id] ?: return refusal(400, "err.report_own", t("You cannot report your own content.", "Je kunt je eigen inhoud niet melden."))
+                // The server looks up itself who it is about; for a file that is who added it.
+                val file = body.text("attachment_id")
+                val id = body.text("task_id") ?: files.entries.firstOrNull { (_, on) -> on.any { it.text("id") == file } }?.key
+                val invite = invites.firstOrNull { it.first == body.text("share_id") }
+                val listInvite = listInvites.firstOrNull { it.first == body.text("list_id") }
+                val list = lists.values.firstOrNull { it.id == body.text("list_id") && !it.mine }
+                val owner = invite?.second ?: listInvite?.second ?: list?.owner ?: theirs[id]?.first
+                    ?: return refusal(400, "err.report_own", t("You cannot report your own content.", "Je kunt je eigen inhoud niet melden."))
                 val report = path == "/api/reports"
-                if (report) reports += id!! to body.text("reason").orEmpty()
+                if (report) reports += (file ?: id ?: invite?.first ?: listInvite?.first ?: list!!.id) to body.text("reason").orEmpty()
                 if (!report || body.flag("block") == true) blocked += owner
-                // The sharing ends for Sam: the task is gone here.
-                theirs.remove(id)
-                inner.send(HttpRequest("DELETE", "$BASE/api/tasks/$id?purge=1"))
+                // The sharing ends for Sam: the task, the list or the invitation is gone here.
+                invites.remove(invite)
+                listInvites.remove(listInvite)
+                val gone = if (list != null) tasks("list=" + java.net.URLEncoder.encode(list.name, "UTF-8")).map { it.text("id") } else listOfNotNull(id)
+                if (list != null) lists.remove(list.name)
+                for (task in gone) {
+                    theirs.remove(task)
+                    inner.send(HttpRequest("DELETE", "$BASE/api/tasks/$task?purge=1"))
+                }
                 HttpResponse(if (report) 201 else 200, ok.body)
             }
 
