@@ -37,10 +37,15 @@ object Notices {
      * What a tap on a notification gives the launcher activity, as intent extras. The shell reads them in `onCreate`
      * and `onNewIntent`: [EXTRA_TASK] is the id of the task to open, [EXTRA_WHEN] (boolean) asks for its reminder
      * picker, and [EXTRA_URL] is the server's own target (`/?share=<id>`, `/?task=<id>&geo=1`, `/`) for what is not a task.
+     * [EXTRA_LIST] comes from the home-screen widget (its title, and with [EXTRA_TASK] a row): the screen to show, as
+     * the widget names its view: a list name, `@today` for Today, or an empty text for all tasks. [EXTRA_SCREEN] comes
+     * from an app shortcut: the id of a screen to open on top (`settings`).
      */
     const val EXTRA_TASK = "tick.open.task"
     const val EXTRA_WHEN = "tick.open.when"
     const val EXTRA_URL = "tick.open.url"
+    const val EXTRA_LIST = "tick.open.list"
+    const val EXTRA_SCREEN = "tick.open.screen"
 
     /** The whole [Notice] as JSON, in the notification itself and in the intent of each button. */
     const val EXTRA_NOTICE = "tick.notice"

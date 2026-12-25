@@ -164,6 +164,23 @@ class SyncEngineTest {
         assertFalse(rig.state().offline)
     }
 
+    /** For a status line that only mentions waiting changes after a moment (the widget). */
+    @Test fun `the state says since when the oldest change waits`() = runBlocking {
+        rig.repo.refresh()
+        assertNull(rig.state().waitingSince)
+        server.offline = true
+        val first = rig.now
+        rig.repo.addTask("First")
+        rig.now += 20_000
+        rig.repo.addTask("Second")
+        assertEquals(2, rig.state().waiting)
+        assertEquals(first, rig.state().waitingSince)
+
+        server.offline = false
+        assertEquals(SyncResult.Ok, rig.repo.refresh())
+        assertNull(rig.state().waitingSince)
+    }
+
     /** Mirrors test/offline.test.ts 'is idempotent: hetzelfde id opnieuw geeft de bestaande taak'. */
     @Test fun `a new task whose answer was lost is sent again with the same id and exists once`() = runBlocking {
         server.intercept = { r ->
