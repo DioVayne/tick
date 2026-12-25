@@ -1,0 +1,146 @@
+package nl.detussenpartij.tick.core.pickers
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.TickSheet
+import nl.detussenpartij.tick.core.design.TickTheme
+
+/** From this width on a picker is a dialog in the middle of the window; below it a sheet from the bottom. */
+val WIDE_WINDOW: Dp = 600.dp
+
+/** The width of a picker as a dialog (`.dpick` in style.css is 340 px). */
+private val DIALOG_WIDTH = 360.dp
+
+/** Is the app's window wide (a tablet, an unfolded phone, a phone on its side)? */
+@Composable
+fun isWideWindow(): Boolean {
+    val width = LocalWindowInfo.current.containerSize.width
+    return with(LocalDensity.current) { width.toDp() } >= WIDE_WINDOW
+}
+
+/**
+ * What a picker stands in, as public/popover.js decides for the web app: on a phone a [TickSheet] from the bottom,
+ * in a wide window a dialog in the middle. Both have the veil behind them, close on a tap next to them and on back
+ * ([onDismiss]), stay clear of the keyboard and the system bars, and scroll when the picker is higher than the room
+ * there is (large text, a phone on its side).
+ *
+ * It is drawn in the screen itself, like [TickSheet] (no window of its own): call it where it may cover the screen,
+ * for example next to a `TickSheet` in an overlay, or as the last child of the screen's own `Box`.
+ *
+ * @param title what a screen reader says when the picker appears ("Pick a date", "Repeat").
+ * @param wide a dialog instead of a sheet; by default from the width of the window.
+ * @param hideKeyboard put away a keyboard that is open for the field underneath when the picker opens.
+ */
+@Composable
+fun PickerFrame(
+    title: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    wide: Boolean = isWideWindow(),
+    hideKeyboard: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    if (hideKeyboard) {
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(Unit) { keyboard?.hide() }
+    }
+    val insets = WindowInsets.safeDrawing
+    val density = LocalDensity.current
+    if (!wide) {
+        TickSheet(onDismiss = onDismiss, modifier = modifier) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // Never up into the status bar: the veil stays visible above the sheet.
+                    .layout { measurable, constraints ->
+                        val top = insets.getTop(density) + 16.dp.roundToPx()
+                        val max = if (constraints.hasBoundedHeight) (constraints.maxHeight - top).coerceAtLeast(constraints.minHeight) else constraints.maxHeight
+                        val placeable = measurable.measure(constraints.copy(maxHeight = max))
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    }
+                    .semantics { paneTitle = title }
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp),
+                content = content,
+            )
+        }
+        return
+    }
+    val colors = TickTheme.colors
+    val shape = TickTheme.shapes.sheet
+    val motion = LocalMotion.current
+    val shown = remember { MutableTransitionState(!motion).apply { targetState = true } }
+    Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.scrim)
+                .clearAndSetSemantics { }
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+        )
+        Box(Modifier.fillMaxSize().windowInsetsPadding(insets).padding(16.dp), contentAlignment = Alignment.Center) {
+            AnimatedVisibility(
+                visibleState = shown,
+                enter = fadeIn() + scaleIn(initialScale = 0.96f),
+                exit = fadeOut() + scaleOut(targetScale = 0.96f),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = DIALOG_WIDTH)
+                        .fillMaxWidth()
+                        .shadow(12.dp, shape)
+                        .clip(shape)
+                        .background(colors.card)
+                        .border(1.dp, colors.line, shape)
+                        // A tap on the dialog itself is not a tap on the veil.
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .semantics { paneTitle = title }
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    content = content,
+                )
+            }
+        }
+    }
+}
