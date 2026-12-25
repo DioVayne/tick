@@ -272,7 +272,8 @@ demoPages.use('/demo', async (c, next) => {
  * geen account. Wie al ingelogd is, gaat gewoon naar de app.
  */
 demoPages.get('/demo', async (c) => {
-  if (await authorize(c.req.raw, c.env, await loadInstallPrefs(c.env))) return c.redirect('/', 302);
+  const auth = await authorize(c.req.raw, c.env, await loadInstallPrefs(c.env));
+  if (auth && !(auth.user && demoEnded(auth.user))) return c.redirect('/', 302); // een verlopen demo mag opnieuw beginnen
   return c.html(demoPage(c.get('lang')));
 });
 
