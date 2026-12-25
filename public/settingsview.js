@@ -1076,8 +1076,10 @@ const confirmUnsent = async (n) => (await ask({
 })) === 'go';
 
 /**
- * Uitloggen laat niets achter voor wie hierna in deze browser inlogt: eerst push afmelden (anders krijgt deze
- * browser nog meldingen van dit account), dan de sessie, dan de lokale kopie, outbox en de cache van de instellingen.
+ * Uitloggen laat niets achter voor wie hierna in deze browser inlogt: eerst de sessie, dan de lokale kopie, outbox en
+ * de cache van de instellingen, en push afmelden (anders krijgt deze browser nog meldingen van dit account). Push pas na
+ * de sessie: mislukt uitloggen, dan blijf je ingelogd en horen je herinneringen te blijven komen. Alleen in de browser
+ * zelf: de server ruimt het abonnement op zodra de pushdienst bij de volgende melding zegt dat het weg is.
  */
 let leaving = false; // versturen kan even duren: een tweede tik telt niet
 async function logout() {
@@ -1089,11 +1091,13 @@ async function logout() {
     send: sendAll,
     confirm: confirmUnsent,
     end: async () => {
-      try { await disablePush(S.reg ?? await getReg()); } catch { /* offline of al afgemeld: uitloggen gaat voor */ }
       const res = await fetch('/logout', { method: 'POST' });
       if (!res.ok) throw new Error(res.statusText);
     },
-    cleanup: clearBrowser,
+    cleanup: async () => {
+      await clearBrowser();
+      try { await forgetPush(S.reg ?? await getReg()); } catch { /* al afgemeld */ }
+    },
     failed: logoutFailed,
   }).finally(() => { leaving = false; });
   if (!out) return;
