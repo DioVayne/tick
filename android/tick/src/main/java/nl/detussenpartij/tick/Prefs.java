@@ -45,7 +45,10 @@ final class Prefs {
                 // Widget en snel toevoegen: wat net is afgevinkt, het concept en de agenda zijn van het account. Het
                 // uiterlijk van de widgets en "hierna nog een" horen bij het toestel en blijven.
                 .remove("pending").remove("pendingRemind").remove("pendingShown").remove("quickDraft").remove("agenda")
-                .remove("lastSync").commit();
+                .remove("lastSync")
+                // Agenda's van deze telefoon (PhoneCal): de vinkjes zijn van het account.
+                .remove("phoneCals").remove("phoneCalsDirty").remove("phoneCalsSent").remove("phoneCalsError")
+                .remove("phoneCalsOffSent").commit();
     }
 
     /*
@@ -447,6 +450,90 @@ final class Prefs {
 
     static void setDeviceStatus(Context c, String json, long atMs) {
         sp(c).edit().putString("deviceStatus", json).putLong("deviceStatusAt", atMs).apply();
+    }
+
+    /*
+     * Agenda's van deze telefoon (PhoneCal, Q-64): de aangevinkte agenda's ("3,7"), of de vinkjes veranderd zijn sinds
+     * de laatste gelukte keer, wanneer dat was en de laatste fout. Horen bij het account: wipeAccountData wist ze.
+     * Dezelfde sleutels als in de oude app.
+     */
+    static synchronized String phoneCals(Context c) {
+        return sp(c).getString("phoneCals", "");
+    }
+
+    static synchronized boolean phoneCalsDirty(Context c) {
+        return sp(c).getBoolean("phoneCalsDirty", false);
+    }
+
+    static synchronized void setPhoneCals(Context c, String ids, boolean dirty) {
+        sp(c).edit().putString("phoneCals", ids).putBoolean("phoneCalsDirty", dirty).commit();
+    }
+
+    static long phoneCalsSent(Context c) {
+        return sp(c).getLong("phoneCalsSent", 0);
+    }
+
+    /** Gelukt: de tijd bewaren en de fout wissen. */
+    static void setPhoneCalsSent(Context c, long ms) {
+        sp(c).edit().putLong("phoneCalsSent", ms).remove("phoneCalsError").apply();
+    }
+
+    static String phoneCalsError(Context c) {
+        return sp(c).getString("phoneCalsError", "");
+    }
+
+    static void setPhoneCalsError(Context c, String text) {
+        sp(c).edit().putString("phoneCalsError", text).apply();
+    }
+
+    /**
+     * Staat de functie "agenda's van deze telefoon" uit en weet de server dat al? Nieuw in deze app (de oude had geen
+     * schakelaar): zo wordt "vergeet de agenda's van deze telefoon" één keer verstuurd en niet bij elke sync opnieuw.
+     * Hoort bij het account.
+     */
+    static boolean phoneCalsOffSent(Context c) {
+        return sp(c).getBoolean("phoneCalsOffSent", false);
+    }
+
+    static void setPhoneCalsOffSent(Context c, boolean sent) {
+        if (sent) sp(c).edit().putBoolean("phoneCalsOffSent", true).apply();
+        else sp(c).edit().remove("phoneCalsOffSent").apply();
+    }
+
+    /** Wanneer (ms) de app voor het laatst keek of er een nieuwe versie is (Updates). Hoort bij het toestel. */
+    static long updateCheckedAt(Context c) {
+        return sp(c).getLong("updateCheckedAt", 0);
+    }
+
+    static void setUpdateCheckedAt(Context c, long ms) {
+        sp(c).edit().putLong("updateCheckedAt", ms).apply();
+    }
+
+    /** De laatste versie waarvoor al een updatemelding kwam, of leeg. */
+    static String updateNotified(Context c) {
+        return sp(c).getString("updateNotified", "");
+    }
+
+    static void setUpdateNotified(Context c, String version) {
+        sp(c).edit().putString("updateNotified", version).apply();
+    }
+
+    /**
+     * Het koppelgeheim (PairNonce) dat de oude app meegaf als hij Tick opende om te koppelen, en wanneer het gemaakt
+     * is. Deze app maakt er zelf geen (inloggen gaat in de app); een geheim van de oude app telt na de overstap nog
+     * zolang het geldig is.
+     */
+    static synchronized String pairNonce(Context c) {
+        return sp(c).getString("pairNonce", "");
+    }
+
+    static synchronized long pairNonceAt(Context c) {
+        return sp(c).getLong("pairNonceAt", 0);
+    }
+
+    /** Na het koppelen: het geheim is gebruikt. */
+    static synchronized void clearPairNonce(Context c) {
+        sp(c).edit().remove("pairNonce").remove("pairNonceAt").apply();
     }
 
     private Prefs() {}

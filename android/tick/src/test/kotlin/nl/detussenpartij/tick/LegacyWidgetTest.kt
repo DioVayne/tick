@@ -306,7 +306,7 @@ class LegacyWidgetTest {
         val settings = made.getValue("phone_settings")
         assertEquals(app.getString(R.string.set_phone_settings), settings.shortLabel.toString())
         assertEquals("the app itself, by name", app.packageName, settings.intent!!.component?.packageName ?: settings.intent!!.`package`)
-        assertEquals("settings", settings.intent!!.getStringExtra(Notices.EXTRA_SCREEN))
+        assertEquals("\"Tick on this phone\" (feature/phone)", "phone", settings.intent!!.getStringExtra(Notices.EXTRA_SCREEN))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, quickAddState())
     }
 

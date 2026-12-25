@@ -89,6 +89,9 @@ class FakeTick : HttpTransport {
     /** Answers by `METHOD /path` (without the query) that go before the fake's own: `/api/places`, a refusal, a failure. */
     val answers = java.util.concurrent.ConcurrentHashMap<String, HttpResponse>()
 
+    /** The key the server takes (a test that pairs this phone again gives the new one). */
+    @Volatile var key: String = LegacyRig.ACCOUNT.token
+
     /** While set, every request waits on it (to see what happens when the server is slow). */
     @Volatile var hold: java.util.concurrent.CountDownLatch? = null
 
@@ -112,7 +115,9 @@ class FakeTick : HttpTransport {
     private fun answer(r: HttpRequest): HttpResponse {
         val uri = URI(r.url)
         val path = uri.rawPath
-        if (r.headers["Authorization"] != "Bearer ${LegacyRig.ACCOUNT.token}") return HttpResponse(401, """{"error":"no","key":"err.unauthorized","vars":{}}""")
+        // Trading a pairing code for a key needs no key.
+        if (r.method == "POST" && path == "/api/pair/redeem") return answers["POST $path"] ?: HttpResponse(404, """{"error":"no","key":"err.pair_invalid","vars":{}}""")
+        if (r.headers["Authorization"] != "Bearer $key") return HttpResponse(401, """{"error":"no","key":"err.unauthorized","vars":{}}""")
         answers["${r.method} $path"]?.let { return it }
         return when {
             r.method == "GET" && path == "/api/tasks" && uri.rawQuery.orEmpty().contains("done=1") -> HttpResponse(200, JsonArray(tasks.values.filter { it.flag("done") == true }).toString())
@@ -251,7 +256,16 @@ object LegacyFakes {
         LegacyLocation.install()
     }
 
+    /** As [install], for the classes of milestone 4C (calendars on this phone, pairing, the state of the phone). */
+    fun installPhone(context: android.content.Context, rig: LegacyRig) {
+        LegacyTasks.override = rig.tasks
+        LegacyPhone.worker = InlineWorker
+        LegacyPhone.application = { context }
+        LegacyPhone.install()
+    }
+
     fun reset() {
+        LegacyPhone.application = { null }
         LegacyTasks.override = null
         Geo.testClient = null
         Road.testClient = null

@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.model.Task
-import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncResult
@@ -226,8 +225,9 @@ object LegacyWidget {
             .setIntent(
                 Notify.openApp(context)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .setData(Uri.parse("tick://scherm/" + Dest.SETTINGS))
-                    .putExtra(Notices.EXTRA_SCREEN, Dest.SETTINGS),
+                    // "Tick on this phone" (feature/phone, milestone 4C), as in the old app.
+                    .setData(Uri.parse("tick://scherm/" + LegacyPhone.SCREEN))
+                    .putExtra(Notices.EXTRA_SCREEN, LegacyPhone.SCREEN),
             )
             .build()
         // A shortcut pinned by an older version must never let the app crash.

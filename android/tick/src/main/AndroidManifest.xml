@@ -16,6 +16,12 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Calendars on this phone (milestone 4C): read only; Tick never writes to the phone's calendar. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Voice add in Quick add (milestone 4C). The Google Play build takes it out again (src/play/AndroidManifest.xml)
+         and does not compile the class that records (src/general/java). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:name=".ui.TickApp"
         android:allowBackup="false"
@@ -98,5 +104,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- The pairing link of the web app (tick://pair?code=…&base=…), milestone 4C. NOT reachable while this app
+             lives next to the current one: no intent filter and not exported, so tick:// links stay with the current
+             app. The switch-over gives it the filter of the current app (VIEW, DEFAULT, BROWSABLE, scheme tick, host
+             pair) and exported="true"; see LegacyInvariants and ARCHITECTURE.md. -->
+        <activity
+            android:name=".PairActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:theme="@style/TranslucentTheme" />
     </application>
 </manifest>

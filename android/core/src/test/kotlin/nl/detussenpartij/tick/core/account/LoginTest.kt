@@ -153,6 +153,30 @@ class LoginTest {
         assertEquals("an empty key is not sent", emptyList<String>(), transport.lines())
     }
 
+    // ---------- a pairing code from a link ----------
+
+    @Test fun `a pairing code is traded for a key in one request, without logging in`() {
+        assertEquals(LoginResult.Ok(Account(base, "tick_newkey", "u1")), login.withPairCode(base, " 483920 ", oldKey = "tick_old"))
+        assertEquals(listOf("POST /api/pair/redeem"), transport.lines())
+        val sent = transport.requests.single()
+        assertEquals("""{"code":"483920","name":"Pixel 8 (Tick Next)","old_key":"tick_old"}""", sent.body)
+        assertNull("no cookie and no key: the code is the proof", sent.headers["Cookie"] ?: sent.headers["Authorization"])
+
+        transport.clear()
+        login.withPairCode(base, "483920")
+        assertEquals("without an old key nothing is revoked", """{"code":"483920","name":"Pixel 8 (Tick Next)"}""", transport.requests.single().body)
+    }
+
+    @Test fun `a pairing code that is used, too old or not answered gives no account`() {
+        onRedeem = { refusal(400, "err.invalid_pair_code") }
+        val refused = login.withPairCode(base, "000000") as LoginResult.Refused
+        assertEquals("err.invalid_pair_code", refused.error.key)
+        onRedeem = { json("""{"user_id":"u1"}""", 201) }
+        assertTrue("an answer without a key", login.withPairCode(base, "483920") is LoginResult.Failed)
+        onRedeem = { throw IOException("no network") }
+        assertEquals(LoginResult.Offline, login.withPairCode(base, "483920"))
+    }
+
     @Test fun `the key is named after the phone, within what the server keeps`() {
         assertEquals("Pixel 8 (Tick Next)", Login.deviceName("Pixel 8"))
         assertEquals("Android (Tick Next)", Login.deviceName(" "))

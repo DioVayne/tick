@@ -759,4 +759,117 @@
     <string name="set_save_failed">Opslaan mislukt: %1$s</string>
     <string name="err_invalid_review_days">Het aantal dagen moet een geheel getal van 1 tot en met 365 zijn</string>
     <string name="nat_web_only">Dit kan voorlopig alleen in Tick in je browser.</string>
+    <string name="voice_recording">Ik luister…</string>
+    <string name="voice_hint">Zeg een of meer taken, in het Nederlands of Engels. Tik op Stop als je klaar bent (hooguit een minuut).</string>
+    <string name="voice_stop">Klaar</string>
+    <string name="voice_working">Taken maken…</string>
+    <string name="voice_working_text">Even geduld, Tick luistert je opname terug.</string>
+    <string name="voice_preview">Deze taken toevoegen?</string>
+    <string name="voice_none">Geen taken gevonden</string>
+    <string name="voice_keep">Deze toevoegen</string>
+    <string name="voice_title">Taak</string>
+    <string name="voice_subtask">Subtaak</string>
+    <!-- {list} -->
+    <string name="voice_in_list">in %1$s</string>
+    <!-- {n} -->
+    <string name="voice_added">%1$s toegevoegd</string>
+    <string name="voice_offline">Taken inspreken kan alleen met verbinding.</string>
+    <string name="err_voice_limit">Je AI-tegoed voor vandaag is op. Om middernacht kun je weer inspreken; typen kan altijd.</string>
+    <string name="err_voice_ai_quota">De spraakherkenning zit voor vandaag aan haar grens. Probeer het morgen nog eens, of typ je taak.</string>
+    <string name="err_voice_ai_failed">Je opname kon niet in taken worden omgezet. Probeer het nog eens, of typ je taak.</string>
+    <string name="err_voice_too_big">Die opname is te lang. Houd het onder een minuut.</string>
+    <string name="err_voice_empty">Er was niets te horen in de opname. Probeer het nog eens wat dichter bij de microfoon.</string>
+    <string name="err_voice_format">Dit soort opname wordt niet ondersteund.</string>
+    <string name="nat_phonecal_title">Agenda\'s van deze telefoon</string>
+    <string name="nat_phonecal_help">Tick kan de agenda\'s gebruiken die al op deze telefoon staan (Google, Samsung, Outlook-app), zonder adres. Tick weet dan wanneer je bezet bent, ook op je computer. Alleen de titel en tijden van de komende 6 weken gaan naar je Tick, ongeveer elk kwartier. Tick leest alleen: het verandert nooit iets in je agenda.</string>
+    <string name="nat_phonecal_button">Agenda\'s van deze telefoon gebruiken</string>
+    <string name="nat_phonecal_none">Er staan geen agenda\'s op deze telefoon.</string>
+    <string name="nat_phonecal_unnamed">Agenda</string>
+    <!-- {name}, {account} -->
+    <string name="nat_phonecal_item">%1$s (%2$s)</string>
+    <!-- {max} -->
+    <string name="nat_phonecal_too_many">Hooguit %1$s agenda\'s per telefoon.</string>
+    <string name="nat_phonecal_sending">Bezig met sturen naar Tick…</string>
+    <string name="nat_phonecal_status_off">Vink een agenda aan om hem in Tick te gebruiken.</string>
+    <string name="nat_phonecal_status_waiting">Nog niet gestuurd; dat gebeurt bij de volgende verversing.</string>
+    <!-- {n}, {when} -->
+    <string name="nat_phonecal_status_on_one">%1$s agenda in Tick · laatst gestuurd %2$s</string>
+    <!-- {n}, {when} -->
+    <string name="nat_phonecal_status_on_many">%1$s agenda\'s in Tick · laatst gestuurd %2$s</string>
+    <string name="nat_phonecal_error_permission">Tick mag je agenda niet meer lezen. Tik op de knop om het weer toe te staan.</string>
+    <!-- {reason} -->
+    <string name="nat_phonecal_error_send">Sturen lukte niet: %1$s. Tick probeert het bij de volgende verversing opnieuw.</string>
+    <string name="nat_phonecal_settings_hint">Sta “Agenda” toe bij Rechten</string>
+    <!-- {text} -->
+    <string name="nat_voice_heard">Gehoord: “%1$s”</string>
+    <string name="nat_voice_add">Toevoegen</string>
+    <string name="nat_voice_no_mic">Tick mag de microfoon niet gebruiken. Sta het toe in de instellingen van je telefoon (Apps → Tick → Rechten) en probeer het opnieuw.</string>
+    <string name="nat_voice_record_failed">Opnemen lukte niet. Gebruikt een andere app de microfoon? Sluit die en probeer het opnieuw.</string>
+    <string name="nat_voice_off">Taken inspreken staat niet aan op je Tick.</string>
+    <string name="nat_voice_help">De microfoon in Snel toevoegen (de plus van de widget). Zeg een of meer taken; Tick laat zien wat het ervan maakte, en er komt niets bij tot je op Toevoegen tikt. Hooguit een minuut, en alleen met verbinding.</string>
+    <string name="nat_update_channel">App-updates</string>
+    <!-- {version} -->
+    <string name="nat_update_title">Tick %1$s is beschikbaar</string>
+    <string name="nat_update_text">Tik om de update te downloaden en open daarna het bestand om hem te installeren. Je taken en instellingen blijven.</string>
+    <string name="nat_update_check">Zoeken naar updates</string>
+    <!-- {version} -->
+    <string name="nat_update_latest">Je hebt de nieuwste versie (%1$s)</string>
+    <!-- {reason} -->
+    <string name="nat_update_failed">Kon niet kijken of er een update is: %1$s</string>
+    <string name="nat_update_download">Downloaden</string>
+    <string name="nat_update_busy">Bezig met zoeken…</string>
+    <string name="nat_update_help">Eén keer per dag kijkt Tick of er een nieuwere versie van de app is en meldt dat. Er wordt niets gedownload tot je tikt.</string>
+    <string name="nat_pair_failed">Koppelen mislukt. Probeer het opnieuw in Tick.</string>
+    <!-- {host} -->
+    <string name="nat_pair_confirm_title">Verbinden met %1$s?</string>
+    <!-- {host} -->
+    <string name="nat_pair_confirm_new">Deze telefoon gaat de Tick op %1$s gebruiken. Ga alleen verder als dat jouw Tick is.</string>
+    <!-- {current}, {host} -->
+    <string name="nat_pair_confirm_switch">Deze telefoon is verbonden met %1$s. Overstappen naar %2$s haalt de taken en locatiemeldingen van die Tick van deze telefoon.</string>
+    <string name="nat_pair_confirm_ok">Verbinden</string>
+    <string name="nat_pair_link_title">Deze telefoon verbinden?</string>
+    <string name="nat_pair_relink_title">Deze telefoon opnieuw verbinden?</string>
+    <!-- {host} -->
+    <string name="nat_pair_relink_text">De Tick-app gaat het account gebruiken waarmee je nu bent ingelogd op %1$s. Ga alleen verder als je dit zelf deed, in Tick op deze telefoon.</string>
+    <string name="nat_phone_title">Tick op deze telefoon</string>
+    <string name="nat_phone_linked">Deze telefoon is gekoppeld aan Tick.</string>
+    <string name="nat_phone_user">Ingelogd als</string>
+    <string name="nat_phone_perms_title">Wat de telefoon moet toestaan</string>
+    <string name="nat_phone_perms_ok">Alles wat de functies die je gebruikt nodig hebben, is toegestaan.</string>
+    <string name="nat_phone_perms_note">Alleen wat de functies die aan staan nodig hebben. Zet je een functie uit in Instellingen, dan verdwijnt haar regel.</string>
+    <string name="nat_phone_perm_ok">Toegestaan</string>
+    <string name="nat_phone_perm_missing">Niet toegestaan</string>
+    <string name="nat_phone_perm_allow">Toestaan</string>
+    <string name="nat_phone_perm_notifications">Meldingen</string>
+    <string name="nat_phone_perm_notifications_for">Voor herinneringen en locatiemeldingen.</string>
+    <string name="nat_phone_perm_exact">Wekkers en herinneringen</string>
+    <string name="nat_phone_perm_exact_for">Zodat een herinnering op de minuut afgaat, niet een paar minuten te laat.</string>
+    <string name="nat_phone_perm_location">Locatie</string>
+    <string name="nat_phone_perm_location_for">Voor locatiemeldingen. Je locatie blijft op deze telefoon.</string>
+    <string name="nat_phone_perm_always">Locatie: altijd toestaan</string>
+    <string name="nat_phone_perm_always_for">Zodat een locatiemelding ook komt als Tick niet open staat.</string>
+    <string name="nat_phone_perm_activity">Fysieke activiteit</string>
+    <string name="nat_phone_perm_activity_for">Voor “Op tijd melden onderweg”: Android vertelt Tick wanneer je rijdt of fietst.</string>
+    <string name="nat_phone_perm_calendar">Agenda</string>
+    <string name="nat_phone_perm_calendar_for">Voor de agenda\'s van deze telefoon. Tick leest alleen.</string>
+    <string name="nat_phone_perm_microphone">Microfoon</string>
+    <string name="nat_phone_perm_microphone_for">Voor taken inspreken in Snel toevoegen.</string>
+    <string name="nat_phone_perm_battery">Batterij: onbeperkt</string>
+    <string name="nat_phone_perm_battery_for">Zodat Android herinneringen, locatiemeldingen en de widget niet vertraagt.</string>
+    <string name="nat_phone_mic_hint">Sta “Microfoon” toe bij Rechten</string>
+    <string name="nat_phone_sync_title">Verversen</string>
+    <string name="nat_phone_refresh">Nu verversen</string>
+    <string name="nat_phone_waiting_none">Alles wat je veranderde is verstuurd.</string>
+    <string name="nat_phone_waiting_one">1 wijziging wacht nog op versturen.</string>
+    <!-- {n} -->
+    <string name="nat_phone_waiting_many">%1$s wijzigingen wachten nog op versturen.</string>
+    <string name="nat_phone_build_general">De algemene app (niet uit Google Play).</string>
+    <string name="nat_phone_build_play">De app uit Google Play.</string>
+    <string name="nat_phone_log_note">Het logboek van locatiemeldingen zegt wat Tick met je plekken deed. Kopieer het om het mee te sturen met een vraag.</string>
+    <string name="nat_phone_log_copy">Logboek kopiëren</string>
+    <string name="nat_phone_settings_note">Op welke Tick deze telefoon staat, wat de telefoon moet toestaan en hoe het verversen gaat.</string>
+    <string name="nat_phone_missing_one">De telefoon staat 1 ding nog niet toe dat een functie nodig heeft.</string>
+    <!-- {n} -->
+    <string name="nat_phone_missing_many">De telefoon staat %1$s dingen nog niet toe die functies nodig hebben.</string>
+    <string name="nat_phone_open">Bekijken</string>
 </resources>
