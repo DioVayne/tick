@@ -22,6 +22,7 @@ import { startOfDay } from '../public/calendar.js';
 import { DAY_RESET, LAPSE_GAP_MS, lapseAt, openAfter, validReset } from '../public/lapse.js';
 import { applyListOp, findList, listColor, mergeLists, normName, pillTarget, sameName } from '../public/lists.js';
 import { countTasks, parseMarkdown, plainText, safeHref, toggleTask } from '../public/markdown.js';
+import { createClock, msToNextMinute } from '../public/clock.js';
 import { findDate } from '../public/quickdate.js';
 import { DAY as REVIEW_DAY, isStale, nextIndex, reviewPrefsOf, staleDays, staleTasks, topOf } from '../public/review.js';
 import {
@@ -1477,6 +1478,131 @@ function review() {
   return { day: REVIEW_DAY, prefs, stale, top, next };
 }
 
+// ── public/clock.js → nl.detussenpartij.tick.logic.MinuteClock ──────────────────────────────────────────────────────
+// msToNextMinute and createClock. The clock of the app (clock, startClock, onMinute) is the page's: it listens to the
+// tab becoming visible.
+
+/**
+ * Runs a clock with time and timer in our own hand, step by step, and tells after every step who was called (with what),
+ * how many listeners failed and when the timer is due. The steps:
+ *   start, stop, check
+ *   advance ms   time goes on; the timer runs when its moment has come, or at once when that has passed (as in a browser)
+ *   sleep ms     time goes on (or back) without the timer running: the computer slept, or the clock was set
+ *   on id        subscribes listener `id` (the same one when it was there before); it can fail (`throws`), unsubscribe
+ *                another one while it is called (`drops`) or subscribe a new one once (`adds`)
+ *   off id       unsubscribes with what `on` gave back
+ *   zone zone    the time zone setting changes
+ */
+function runClock({ zone, start, steps }) {
+  let t = Date.parse(start);
+  let pending = null;
+  let events = [];
+  let errors = 0;
+  const fns = new Map();
+  const offs = new Map();
+  return inZone(zone, () => {
+    const c = createClock({ now: () => t, setTimer: (fn, ms) => { pending = { fn, at: t + ms }; return 1; }, clearTimer: () => { pending = null; } });
+    const subscribe = (s) => {
+      const fn = fns.get(s.id) ?? ((info) => {
+        events.push([s.id, iso(info.now), info.newDay]);
+        if (s.drops) offs.get(s.drops)?.();
+        if (s.adds && !offs.has(s.adds)) subscribe({ id: s.adds });
+        if (s.throws) throw new Error('broken');
+      });
+      fns.set(s.id, fn);
+      offs.set(s.id, c.onMinute(fn));
+    };
+    const consoleError = console.error;
+    console.error = () => { errors++; };
+    try {
+      return steps.map((s) => {
+        events = [];
+        errors = 0;
+        if (s.do === 'start') c.start();
+        else if (s.do === 'stop') c.stop();
+        else if (s.do === 'check') c.check();
+        else if (s.do === 'advance') {
+          const end = t + s.ms;
+          while (pending && pending.at <= end) { const p = pending; pending = null; t = Math.max(t, p.at); p.fn(); } // a timer that is overdue after a sleep runs now
+          t = end;
+        } else if (s.do === 'sleep') t += s.ms;
+        else if (s.do === 'on') subscribe(s);
+        else if (s.do === 'off') offs.get(s.id)?.();
+        else if (s.do === 'zone') setTimeZone(s.zone);
+        else throw new Error(`unknown step ${s.do}`);
+        return { events, errors, timerAt: pending ? iso(pending.at) : null };
+      });
+    } finally { console.error = consoleError; }
+  });
+}
+
+function clock() {
+  const dice = chance(6500);
+  const MIN = 60_000;
+  const on = (id, extra = {}) => ({ do: 'on', id, ...extra });
+  const off = (id) => ({ do: 'off', id });
+  const advance = (ms) => ({ do: 'advance', ms });
+  const sleep = (ms) => ({ do: 'sleep', ms });
+  const START = { do: 'start' }, STOP = { do: 'stop' }, CHECK = { do: 'check' };
+
+  const next = [Date.parse('2026-12-15T13:50:00Z'), Date.parse('2026-12-15T13:50:45Z'), 0, 1, 59_999, 60_000, 60_001, 119_950, -1, -59_999, -60_000, -60_001, -90_000, 1_800_000_000_000, 1_800_000_030_500, 253_402_300_799_999]
+    .map((ms) => ({ ms, expect: msToNextMinute(ms) }));
+
+  const runs = [
+    { name: 'ticks on every whole minute, not in between', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a'), START, advance(20_000), advance(15_000), advance(3 * MIN)] },
+    { name: 'after midnight in Amsterdam: a new day', zone: AMS, start: '2026-12-15T22:58:30Z', steps: [on('a'), START, advance(3 * MIN)] },
+    { name: 'after sleeping: up to date at once on coming back, the day too', zone: AMS, start: '2026-12-15T13:50:00Z', steps: [on('a'), START, sleep(20 * 60 * MIN), CHECK, CHECK] },
+    { name: 'unsubscribing works, and a listener that fails does not stop the others', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a'), on('b', { throws: true }), on('c'), START, advance(MIN), off('a'), advance(MIN)] },
+    { name: 'never started: nothing ticks, until a check starts it', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a'), advance(5 * MIN), CHECK, advance(2 * MIN)] },
+    { name: 'stopped: nothing ticks, until a check starts it again', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a'), START, advance(MIN), STOP, advance(3 * MIN), STOP, CHECK, advance(MIN)] },
+    { name: 'started twice: one timer', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a'), START, advance(10_000), START, advance(MIN)] },
+    { name: 'starts on a whole minute; the timer runs just past the minute', zone: AMS, start: '2026-12-15T13:50:00Z', steps: [on('a'), START, advance(MIN), advance(49), advance(1), advance(59_999), advance(1)] },
+    { name: 'starts just before the minute', zone: AMS, start: '2026-12-15T13:50:59.960Z', steps: [on('a'), START, advance(89), advance(1), advance(MIN)] },
+    { name: 'a check within the same minute does nothing, in the next minute it ticks', zone: AMS, start: '2026-12-15T13:50:10Z', steps: [on('a'), START, sleep(40_000), CHECK, sleep(10_000), CHECK, advance(MIN)] },
+    { name: 'no listeners', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [START, advance(2 * MIN), on('a'), advance(MIN)] },
+    { name: 'the same listener twice is called once and is gone after one unsubscribe', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a'), on('b'), on('a'), START, advance(MIN), off('a'), advance(MIN)] },
+    { name: 'unsubscribed and subscribed again: at the back', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a'), on('b'), off('a'), on('a'), START, advance(MIN), off('b'), off('b'), advance(MIN)] },
+    { name: 'who is unsubscribed during the tick is still called this time', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a', { drops: 'b' }), on('b'), on('c'), START, advance(MIN), advance(MIN)] },
+    { name: 'who subscribes during the tick is called from the next one', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a', { adds: 'new' }), on('b', { throws: true, drops: 'b' }), START, advance(MIN), advance(MIN), advance(MIN)] },
+    { name: 'the clock goes forward in Amsterdam: no new day', zone: AMS, start: '2026-03-29T00:58:30Z', steps: [on('a'), START, advance(3 * MIN)] },
+    { name: 'the clock goes back in Amsterdam: no new day', zone: AMS, start: '2026-10-25T00:58:30Z', steps: [on('a'), START, advance(3 * MIN)] },
+    { name: 'midnight on the night the clock goes forward', zone: AMS, start: '2026-03-28T22:59:30Z', steps: [on('a'), START, advance(2 * MIN)] },
+    { name: 'midnight in Kolkata', zone: 'Asia/Kolkata', start: '2026-12-15T18:28:30Z', steps: [on('a'), START, advance(3 * MIN)] },
+    { name: 'midnight on Kiritimati', zone: 'Pacific/Kiritimati', start: '2026-12-15T09:58:30Z', steps: [on('a'), START, advance(3 * MIN)] },
+    { name: 'midnight on the Chatham Islands', zone: 'Pacific/Chatham', start: '2026-12-15T10:13:30Z', steps: [on('a'), START, advance(3 * MIN)] },
+    { name: 'midnight in St. John\'s', zone: 'America/St_Johns', start: '2026-12-15T03:28:30Z', steps: [on('a'), START, advance(3 * MIN)] },
+    { name: 'midnight in UTC is not midnight in New York', zone: 'America/New_York', start: '2026-12-15T23:58:30Z', steps: [on('a'), START, advance(3 * MIN)] },
+    { name: 'the time zone setting changes: a new day when the date is another one there', zone: AMS, start: '2026-12-15T13:50:30Z',
+      steps: [on('a'), START, advance(MIN), { do: 'zone', zone: 'Pacific/Kiritimati' }, advance(MIN), advance(MIN), { do: 'zone', zone: 'America/New_York' }, advance(MIN), { do: 'zone', zone: 'UTC' }, advance(MIN)] },
+    { name: 'the clock of the device is set back', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a'), START, advance(MIN), sleep(-26 * 60 * MIN), CHECK, advance(MIN), sleep(-30_000), CHECK, sleep(-MIN), advance(3 * MIN)] },
+    { name: 'days later', zone: AMS, start: '2026-12-15T13:50:30Z', steps: [on('a'), START, sleep(9 * 24 * 60 * MIN), advance(MIN), sleep(1), CHECK] },
+    { name: 'before 1970 the timer skips a minute', zone: 'UTC', start: '1969-12-31T23:57:30Z', steps: [on('a'), START, advance(MIN), advance(MIN), advance(MIN), advance(MIN)] },
+  ];
+  // Runs put together by chance.
+  const ids = ['a', 'b', 'c', 'd'];
+  for (let i = 0; i < 160; i++) {
+    const zone = dice.pick(TASK_ZONES);
+    const base = dice.pick(TASK_NOWS.map((x) => Date.parse(x)));
+    // Often close to midnight there, so that days change.
+    const start = dice.below(2) ? inZone(zone, () => { const p = zonedParts(base); return startOfDay(p.y, p.m, p.d + 1); }) - dice.below(4 * MIN) : base + dice.below(MIN);
+    const steps = [on('a'), ...(dice.below(4) ? [START] : [])];
+    for (let k = dice.below(10) + 4; k > 0; k--) {
+      const r = dice.below(20);
+      if (r < 8) steps.push(advance(dice.pick([1, 49, 50, 51, 10_000, 30_000, 59_950, MIN, MIN + 50, 2 * MIN, 5 * MIN, dice.below(3 * MIN)])));
+      else if (r < 11) steps.push(sleep(dice.pick([1000, 59_000, MIN, 90_000, 61 * MIN, 8 * 60 * MIN, 25 * 60 * MIN, -MIN, -30_000, dice.below(4 * 60 * MIN)])));
+      else if (r < 13) steps.push(CHECK);
+      else if (r < 14) steps.push(STOP);
+      else if (r < 15) steps.push(START);
+      else if (r < 18) steps.push(on(dice.pick(ids), dice.below(4) ? {} : dice.pick([{ throws: true }, { drops: dice.pick(ids) }, { adds: 'new' }, { throws: true, drops: dice.pick(ids) }])));
+      else if (r < 19) steps.push(off(dice.pick(ids)));
+      else steps.push({ do: 'zone', zone: dice.pick(TASK_ZONES) });
+    }
+    runs.push({ zone, start: iso(start), steps });
+  }
+  for (const c of runs) c.expect = runClock(c);
+  return { next, runs };
+}
+
 // ── public/markdown.js → nl.detussenpartij.tick.logic.Markdown ──────────────────────────────────────────────────────
 // parseMarkdown (the tree), plainText, countTasks, toggleTask and safeHref; renderMarkdown builds the page and is not ported.
 function markdown() {
@@ -1640,6 +1766,7 @@ const MODULES = {
   lists: { source: 'public/lists.js', build: lists, compact: true },
   badge: { source: 'public/badge.js', build: badge, compact: true },
   review: { source: 'public/review.js', build: review, compact: true },
+  clock: { source: 'public/clock.js', build: clock, compact: true },
   collation: { source: 'Intl.Collator and localeCompare, as public/lists.js and public/calendar.js use them', build: collation, compact: true },
 };
 
