@@ -9,6 +9,14 @@ import android.content.Intent;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
+import android.service.notification.StatusBarNotification;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** Meldingen op het toestel; nu alleen voor locatiereminders. */
 final class Notify {
@@ -29,24 +37,27 @@ final class Notify {
 
     /** Extra in de melding: GeoPlan.key van de plek, voor het wegvegen (ook na doneFailed). */
     private static final String EXTRA_KEY = "tick_key";
+    /** Extra in de melding: de keer (repeat.at) waar een herhalende taak op stond toen de melding kwam. */
+    private static final String EXTRA_OCCURRENCE = "tick_occurrence";
 
     /**
      * Melding voor een taak bij aankomst of vertrek. Tik opent de app (met het id van de taak erbij), "Afvinken" rondt hem af,
      * wegvegen zet de herinnering weer klaar voor de volgende keer. key: GeoPlan.key van de plek.
+     * occurrence: NotifyDecision.occurrence, zodat "Afvinken" in een oude melding niet de volgende keer afvinkt.
      * Geeft false als meldingen (of het kanaal "locatie") uit staan en er dus niets te zien is.
      */
-    static boolean location(Context c, String id, String key, String title, String text) {
+    static boolean location(Context c, String id, String key, String occurrence, String title, String text) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (channelBlocked(c) || !nm.areNotificationsEnabled()) return false;
         try {
-            nm.notify(id.hashCode(), build(c, id, key, title, text));
+            nm.notify(id.hashCode(), build(c, id, key, occurrence, title, text));
             return true;
         } catch (SecurityException e) {
             return false; // geen toestemming voor meldingen (meer)
         }
     }
 
-    private static Notification build(Context c, String id, String key, String title, String text) {
+    private static Notification build(Context c, String id, String key, String occurrence, String title, String text) {
         int code = id.hashCode();
         // Eigen data-URI per taak, zodat de PendingIntents van verschillende taken elkaar niet overschrijven.
         Uri data = Uri.parse("tick://taak/" + Uri.encode(id));
@@ -58,7 +69,8 @@ final class Notify {
         PendingIntent done = PendingIntent.getBroadcast(c, code,
                 new Intent(c, ActionReceiver.class).setAction(ActionReceiver.ACTION_DONE).setData(data)
                         .putExtra(ActionReceiver.EXTRA_ID, id)
-                        .putExtra(ActionReceiver.EXTRA_FROM_NOTIFICATION, true),
+                        .putExtra(ActionReceiver.EXTRA_FROM_NOTIFICATION, true)
+                        .putExtra(ActionReceiver.EXTRA_OCCURRENCE, occurrence),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         // Wegvegen (niet tikken of afvinken): de herinnering komt de volgende keer terug. Eigen request-code, zodat hij
         // de intent van "Afvinken" niet overschrijft. Zonder key (oude melding) geen actie.
@@ -69,6 +81,7 @@ final class Notify {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Bundle extras = new Bundle();
         if (key != null) extras.putString(EXTRA_KEY, key);
+        if (occurrence != null) extras.putString(EXTRA_OCCURRENCE, occurrence);
 
         return new Notification.Builder(c, CHANNEL)
                 .addExtras(extras)
@@ -98,6 +111,37 @@ final class Notify {
 
     static void cancel(Context c, String id) {
         c.getSystemService(NotificationManager.class).cancel(id.hashCode());
+    }
+
+    /**
+     * Haalt locatiemeldingen weg die niet meer kloppen (NotifyDecision.oldAlert): de taak is elders afgevinkt,
+     * verwijderd, doorgeschoven of verplaatst. Weghalen telt niet als wegvegen. Blokkeert (gegevenslaag).
+     */
+    static void sweep(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        List<StatusBarNotification> alerts = new ArrayList<>();
+        for (StatusBarNotification sbn : nm.getActiveNotifications()) if (isPlace(sbn)) alerts.add(sbn);
+        if (alerts.isEmpty()) return;
+        // Eerst de meldingen, dan de taken: zo is de lijst nooit ouder dan de melding.
+        String cache = LegacyTasks.of(c).cacheOrNull();
+        if (cache == null) return;
+        try {
+            JSONArray tasks = new JSONArray(cache);
+            for (StatusBarNotification sbn : alerts) {
+                Bundle extras = sbn.getNotification().extras;
+                if (NotifyDecision.oldAlert(tasks, sbn.getId(), extras.getString(EXTRA_KEY), extras.getString(EXTRA_OCCURRENCE))) {
+                    nm.cancel(sbn.getTag(), sbn.getId());
+                }
+            }
+        } catch (JSONException e) {
+            Log.w("Tick", "Oude locatiemeldingen opruimen mislukt", e);
+        }
+    }
+
+    /** Een locatiemelding van een taak (de proefmelding van PlaceCheck heeft hetzelfde kanaal, maar geen key). */
+    private static boolean isPlace(StatusBarNotification sbn) {
+        Notification n = sbn.getNotification();
+        return CHANNEL.equals(n.getChannelId()) && n.extras.getString(EXTRA_KEY) != null;
     }
 
     private Notify() {}

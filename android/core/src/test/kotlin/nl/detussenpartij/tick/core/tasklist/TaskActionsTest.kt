@@ -124,6 +124,25 @@ class TaskActionsTest {
         assertEquals(Instant.parse("2030-01-07T09:00:00Z"), row.task.remindAt)
     }
 
+    @Test fun `a tick on a time that has passed meanwhile does not tick the next one`() = runBlocking {
+        val weekly = buildJsonObject {
+            put("rule", "FREQ=WEEKLY")
+            put("start", "2030-01-07T09:00:00.000Z")
+            put("at", "2030-01-07T09:00:00.000Z")
+        }
+        val rig = rig(task("r", "remind_at" to str("2030-01-07T09:00:00.000Z"), "repeat" to weekly))
+        val actions = actions(rig)
+        val onScreen = rig.open().single()
+        rig.repo.setDone("r") // ticked in the widget; this screen has not drawn it yet
+        val next = rig.open().single()
+        assertEquals("2030-01-14T09:00:00.000Z", next.repeat!!.at)
+        actions.tick(onScreen)
+        assertEquals("2030-01-14T09:00:00.000Z", rig.open().single().repeat!!.at)
+        assertTrue("no Undo for what did not happen", actions.ticks.value.isEmpty())
+        actions.tick(next)
+        assertEquals("2030-01-21T09:00:00.000Z", rig.open().single().repeat!!.at)
+    }
+
     @Test fun `a tick that the data layer does not take is taken back on the screen`() = runBlocking {
         val theirs = task("t", "claimed_by" to buildJsonObject { put("id", "u2"); put("name", "Alex") })
         val rig = rig(theirs)

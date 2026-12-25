@@ -112,4 +112,42 @@ public class NotifyDecisionTest {
         assertEquals(NotifyDecision.Result.ANDERE_RICHTING,
                 beslis(tasks, GeoPlan.key(vertrek), false, new JSONObject(), new JSONObject()));
     }
+
+    private static final String TOEN = "2026-12-20T09:00:00.000Z", LATER = "2026-12-27T09:00:00.000Z";
+
+    private static JSONObject herhaling(String at) throws Exception {
+        return taak("h", AANKOMST, true, false).put("repeat", new JSONObject().put("at", at));
+    }
+
+    private static boolean voorbij(JSONObject task, String occurrence) {
+        return NotifyDecision.turnPassed(new JSONArray(), task, occurrence);
+    }
+
+    @Test
+    public void klaarOpEenVoorbijeKeerTeltNiet() throws Exception {
+        assertEquals(false, voorbij(herhaling(TOEN), TOEN));
+        assertEquals(false, voorbij(herhaling("2026-12-20T09:00:00Z"), TOEN));
+        assertEquals(true, voorbij(herhaling(LATER), TOEN));
+        // Melding van voor de update, onbekende taak of niet-herhalend: gewoon doorgaan.
+        assertEquals(false, voorbij(herhaling(LATER), null));
+        assertEquals(false, voorbij(null, TOEN));
+        assertEquals(false, voorbij(taak("h", AANKOMST, true, false), TOEN));
+        // Een subtaak gaat met de hoofdtaak mee.
+        JSONObject sub = taak("s", AANKOMST, true, false).put("parent_id", "h");
+        assertEquals(LATER, NotifyDecision.occurrence(new JSONArray().put(herhaling(LATER)).put(sub), sub));
+    }
+
+    @Test
+    public void meldingVanEenAfgerondeTaakMagWeg() throws Exception {
+        JSONArray tasks = new JSONArray().put(taak("a", AANKOMST, true, false)).put(taak("b", AANKOMST, true, true))
+                .put(herhaling(LATER)).put(taak("los", null, true, false));
+        assertEquals(false, NotifyDecision.oldAlert(tasks, "a".hashCode(), KEY, null));
+        assertEquals(true, NotifyDecision.oldAlert(tasks, "a".hashCode(), "andere-key", null)); // plek verzet
+        assertEquals(true, NotifyDecision.oldAlert(tasks, "los".hashCode(), KEY, null)); // plek weg
+        assertEquals(true, NotifyDecision.oldAlert(tasks, "b".hashCode(), KEY, null)); // af
+        assertEquals(true, NotifyDecision.oldAlert(tasks, "weg".hashCode(), KEY, null)); // niet meer in de lijst
+        assertEquals(true, NotifyDecision.oldAlert(tasks, "h".hashCode(), KEY, TOEN)); // keer voorbij
+        assertEquals(false, NotifyDecision.oldAlert(tasks, "h".hashCode(), KEY, LATER));
+        assertEquals(false, NotifyDecision.oldAlert(tasks, "h".hashCode(), KEY, null));
+    }
 }

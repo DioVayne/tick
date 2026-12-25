@@ -52,10 +52,11 @@ class TaskActions(
         justTicked.tryEmit(task)
         wake()
         return scope.launch {
-            repo.setDone(task.id)
+            // The time on the screen goes along: a repeating task that a sync just moved on is not ticked again.
+            val ticked = repo.setDone(task.id, task.repeat?.at)
             // Nothing happened (on someone else's name, logged out meanwhile): the task is not ticked after all.
             val after = repo.task(task.id)
-            if (after == null || after.deleted || (!after.done && after.raw == task.raw)) state.update { if (it[task.id] === tick) it - task.id else it }
+            if (!ticked || after == null || after.deleted || (!after.done && after.raw == task.raw)) state.update { if (it[task.id] === tick) it - task.id else it }
         }
     }
 

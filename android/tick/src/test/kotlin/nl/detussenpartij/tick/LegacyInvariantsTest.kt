@@ -92,7 +92,7 @@ class LegacyInvariantsTest {
         assertEquals(BuildConfig.APPLICATION_ID + ".DISMISSED", ActionReceiver.ACTION_DISMISSED)
         assertEquals(listOf("id", "key", "fromNotification", "tickedAt"), listOf(ActionReceiver.EXTRA_ID, ActionReceiver.EXTRA_KEY, ActionReceiver.EXTRA_FROM_NOTIFICATION, ActionReceiver.EXTRA_TICKED_AT))
 
-        assertTrue(Notify.location(app, "task-1", "52.0|4.9|200.0|enter", "Buy bread", "📍 Arrived at Shop"))
+        assertTrue(Notify.location(app, "task-1", "52.0|4.9|200.0|enter", "2030-01-07T09:00:00.000Z", "Buy bread", "📍 Arrived at Shop"))
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
         val shown = nm.getNotification("task-1".hashCode())
         assertNotNull("the id is the hash of the task id", shown)
@@ -108,6 +108,7 @@ class LegacyInvariantsTest {
         assertEquals(ActionReceiver.ACTION_DONE, done.savedIntent.action)
         assertEquals("task-1", done.savedIntent.getStringExtra("id"))
         assertTrue(done.savedIntent.getBooleanExtra("fromNotification", false))
+        assertEquals("the time it was shown for", "2030-01-07T09:00:00.000Z", done.savedIntent.getStringExtra("occurrence"))
         assertEquals(ActionReceiver::class.java.name, done.savedIntent.component!!.className)
 
         val swiped = shadowOf(shown.deleteIntent)

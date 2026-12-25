@@ -94,8 +94,8 @@ class FakeBackend : NoticeBackend {
         log += "done $taskId" + occurrence?.let { " $it" }.orEmpty()
     }
 
-    override suspend fun snooze(taskId: String, minutes: Int) {
-        log += "snooze $taskId $minutes"
+    override suspend fun snooze(taskId: String, minutes: Int, occurrence: String?) {
+        log += "snooze $taskId $minutes" + occurrence?.let { " $it" }.orEmpty()
     }
 
     override suspend fun post(path: String): ApiResult {

@@ -194,13 +194,29 @@ class LegacyWidgetRowsTest {
 
     // ---------- ticking and Undo ----------
 
+    @Test fun `a tap on a row that is behind does not tick the next time of a repeating task`() {
+        rig.server.put(serverTask("r", more = arrayOf("remind_at" to JsonPrimitive("2030-01-08T09:00:00.000Z"), "repeat" to buildJsonObject {
+            put("rule", "FREQ=DAILY")
+            put("start", "2030-01-07T09:00:00.000Z")
+            put("at", "2030-01-08T09:00:00.000Z")
+        })))
+        runBlocking { rig.repo.refresh() }
+        look(WidgetLook.COMPACT)
+        val now = System.currentTimeMillis()
+        val before = rig.tasks.cache()
+        assertFalse(ActionReceiver.tick(app, "r", now, "2030-01-07T09:00:00.000Z"))
+        assertEquals(before, rig.tasks.cache())
+        assertEquals("nothing struck through", 0, Prefs.pending(app).length())
+        assertTrue(ActionReceiver.tick(app, "r", now, "2030-01-08T09:00:00.000Z"))
+    }
+
     @Test fun `a ticked row stays in its place, struck through and with Undo, while the data layer has it done`() {
         fill()
         look(WidgetLook.COMPACT)
         val before = rows().map { it.title }
         val now = System.currentTimeMillis()
 
-        assertTrue(ActionReceiver.tick(app, "today", now))
+        assertTrue(ActionReceiver.tick(app, "today", now, null))
         assertFalse("done in the data layer at once", "today" in ids(rig.tasks.cache()))
         assertEquals(true, rig.server.task("today")!!.flag("done"))
 
@@ -216,7 +232,7 @@ class LegacyWidgetRowsTest {
     @Test fun `after the moment for Undo the row is gone`() {
         fill()
         look(WidgetLook.COMPACT)
-        assertTrue(ActionReceiver.tick(app, "plain", System.currentTimeMillis() - UndoPlan.UNDO_WINDOW_MS - 1))
+        assertTrue(ActionReceiver.tick(app, "plain", System.currentTimeMillis() - UndoPlan.UNDO_WINDOW_MS - 1, null))
         val after = rows()
         assertFalse(after.any { it.title == "Sort the shed" })
         assertTrue(after.none { it.struck || it.undo })
@@ -231,8 +247,8 @@ class LegacyWidgetRowsTest {
         look(WidgetLook.COMPACT)
         val before = rows().map { it.title }
         val now = System.currentTimeMillis()
-        assertTrue(ActionReceiver.tick(app, "pin", now - 2_000))
-        assertTrue(ActionReceiver.tick(app, "plain", now))
+        assertTrue(ActionReceiver.tick(app, "pin", now - 2_000, null))
+        assertTrue(ActionReceiver.tick(app, "plain", now, null))
         val held = rows()
         assertEquals(before, held.map { it.title })
         assertEquals(listOf("Passport renewal", "Sort the shed"), held.filter { it.struck }.map { it.title })
@@ -241,9 +257,9 @@ class LegacyWidgetRowsTest {
     @Test fun `a second tick on a row that was just ticked does nothing`() {
         fill()
         val now = System.currentTimeMillis()
-        assertTrue(ActionReceiver.tick(app, "plain", now))
+        assertTrue(ActionReceiver.tick(app, "plain", now, null))
         val sent = rig.server.writes().size
-        assertFalse(ActionReceiver.tick(app, "plain", now + 500))
+        assertFalse(ActionReceiver.tick(app, "plain", now + 500, null))
         assertEquals(sent, rig.server.writes().size)
         assertEquals(now, Prefs.pending(app).getLong("plain"))
     }
@@ -253,7 +269,7 @@ class LegacyWidgetRowsTest {
         look(WidgetLook.COMPACT)
         val before = rows().map { it.texts }
         val now = System.currentTimeMillis()
-        ActionReceiver.tick(app, "plain", now)
+        ActionReceiver.tick(app, "plain", now, null)
 
         ActionReceiver.undo(app, "plain", now)
         assertTrue("plain" in ids(rig.tasks.cache()))
@@ -266,7 +282,7 @@ class LegacyWidgetRowsTest {
         fill()
         rig.server.offline = true
         val now = System.currentTimeMillis()
-        ActionReceiver.tick(app, "plain", now)
+        ActionReceiver.tick(app, "plain", now, null)
         assertEquals(1, rig.tasks.widget(rig.now).waiting)
         ActionReceiver.undo(app, "plain", now)
         assertTrue("plain" in ids(rig.tasks.cache()))
@@ -281,7 +297,7 @@ class LegacyWidgetRowsTest {
     @Test fun `Undo that comes too late says so and changes nothing`() {
         fill()
         val then = System.currentTimeMillis() - UndoPlan.UNDO_WINDOW_MS - UndoPlan.UNDO_GRACE_MS - 1_000
-        ActionReceiver.tick(app, "plain", then)
+        ActionReceiver.tick(app, "plain", then, null)
         val sent = rig.server.writes().size
 
         ActionReceiver.undo(app, "plain", then)
@@ -294,7 +310,7 @@ class LegacyWidgetRowsTest {
     @Test fun `Undo within the extra moment a slow launcher needs still works`() {
         fill()
         val then = System.currentTimeMillis() - UndoPlan.UNDO_WINDOW_MS - 2_000
-        ActionReceiver.tick(app, "plain", then)
+        ActionReceiver.tick(app, "plain", then, null)
         ActionReceiver.undo(app, "plain", then)
         assertTrue("plain" in ids(rig.tasks.cache()))
         assertNull(ShadowToast.getLatestToast())
@@ -386,7 +402,7 @@ class LegacyWidgetRowsTest {
     @Test fun `switched off a tick from a notification still ticks, without holding a row`() {
         fill()
         switchOff(Features.WIDGET)
-        assertTrue(ActionReceiver.tick(app, "plain", System.currentTimeMillis()))
+        assertTrue(ActionReceiver.tick(app, "plain", System.currentTimeMillis(), null))
         assertEquals(true, rig.server.task("plain")!!.flag("done"))
         assertEquals(0, Prefs.pending(app).length())
     }

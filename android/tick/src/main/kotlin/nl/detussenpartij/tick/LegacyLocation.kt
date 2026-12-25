@@ -162,8 +162,8 @@ object LegacyLocation {
     /** Registers the places with Android from what the phone has; a test counts the calls. */
     @Volatile var applyPlaces: (Context) -> Unit = { app -> if (Geo.active(app)) Geo.applyFromCache(app, false, GeoLog.Why.CHANGED) }
 
-    /** What of a task decides where and when the phone watches: a change in any of it sets the places again. */
-    private data class Watched(val id: String, val place: String, val notified: Boolean, val remindAt: Long?, val wait: Boolean, val conditions: String?)
+    /** What of a task decides where and when the phone watches: a change in any of it sets the places again, and takes away alerts that no longer hold. */
+    private data class Watched(val id: String, val place: String, val notified: Boolean, val remindAt: Long?, val wait: Boolean, val conditions: String?, val turn: String?)
 
     /**
      * A task got a place on this phone (the composer, the detail panel), another radius, or lost its place: the
@@ -179,7 +179,7 @@ object LegacyLocation {
                 open
                     .map { tasks ->
                         tasks.filter { it.location != null }.map {
-                            Watched(it.id, it.json["location"].toString(), it.locationNotified, it.remindAt?.toEpochMilli(), it.condWait, it.json["conditions"]?.toString() + "|" + it.json["trigger_at"]?.toString())
+                            Watched(it.id, it.json["location"].toString(), it.locationNotified, it.remindAt?.toEpochMilli(), it.condWait, it.json["conditions"]?.toString() + "|" + it.json["trigger_at"]?.toString(), it.repeat?.at)
                         }
                     }
                     .distinctUntilChanged()
@@ -187,6 +187,7 @@ object LegacyLocation {
                     .drop(1)
                     .collectLatest {
                         delay(watchDelayMs)
+                        background("Oude plekmeldingen opruimen") { Notify.sweep(app) }
                         background("Plekken na een wijziging") { applyPlaces(app) }
                     }
             }

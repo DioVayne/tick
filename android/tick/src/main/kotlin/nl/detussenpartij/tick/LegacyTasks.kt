@@ -45,11 +45,14 @@ class LegacyTasks(
      * (pinned first, then by position; subtasks included). A task ticked or deleted on this phone is already gone, a
      * task added or changed here is already as it will be.
      */
-    fun cache(): String = try {
+    fun cache(): String = cacheOrNull() ?: "[]"
+
+    /** [cache], or null when the tasks could not be read: for a class that would take an empty list for "all gone". */
+    fun cacheOrNull(): String? = try {
         runBlocking { json(repo.openTasks.first()) }
     } catch (e: Exception) {
         Log.w(TAG, "Open taken lezen mislukt", e)
-        "[]"
+        null
     }
 
     /**
@@ -101,13 +104,16 @@ class LegacyTasks(
         false
     }
 
-    /** "Complete" in a place notification: ticks the task as the task list does (a repeating task moves on). */
-    fun done(id: String) {
-        try {
-            runBlocking { repo.setDone(id) }
-        } catch (e: Exception) {
-            Log.w(TAG, "Afvinken mislukt", e)
-        }
+    /**
+     * "Complete" in a place notification or the widget: ticks the task as the task list does (a repeating task moves
+     * on). [occurrence]: the time of a repeating task it was shown for; false when that has passed (`setDone`).
+     */
+    @JvmOverloads
+    fun done(id: String, occurrence: String? = null): Boolean = try {
+        runBlocking { repo.setDone(id, occurrence) }
+    } catch (e: Exception) {
+        Log.w(TAG, "Afvinken mislukt", e)
+        false
     }
 
     /** Takes that tick back. */

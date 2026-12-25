@@ -59,8 +59,10 @@ class RemindersTest {
             backend = object : NoticeBackend {
                 override suspend fun task(taskId: String): ReminderTask? = rig.repo.task(taskId)?.asReminderTask()
                 override suspend fun refresh() = rig.engine.sync(Parts.TASKS) is SyncResult.Ok
-                override suspend fun done(taskId: String, occurrence: String?) = rig.repo.setDone(taskId)
-                override suspend fun snooze(taskId: String, minutes: Int) = rig.repo.snooze(taskId, minutes)
+                override suspend fun done(taskId: String, occurrence: String?) {
+                    rig.repo.setDone(taskId, occurrence)
+                }
+                override suspend fun snooze(taskId: String, minutes: Int, occurrence: String?) = rig.repo.snooze(taskId, minutes, occurrence)
                 override suspend fun post(path: String): ApiResult = rig.repo.post(path)
             },
             strings = { id, arg -> "text$id" + arg.orEmpty() },

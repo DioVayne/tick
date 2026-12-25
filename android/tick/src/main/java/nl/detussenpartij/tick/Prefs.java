@@ -430,6 +430,11 @@ final class Prefs {
         sp(c).edit().putString("netOutside", outside.toString()).apply();
     }
 
+    /** Van deze taken is net een melding getoond: niet meer "buiten" (zie NetPlan.without). */
+    static synchronized void dropNetOutside(Context c, java.util.Collection<String> taskIds) {
+        setNetOutside(c, NetPlan.without(netOutside(c), taskIds));
+    }
+
     /** Moment (ms) waarop alle plekken voor het laatst volledig opnieuw bij Android aangemeld zijn, of 0. */
     static long geoFullAt(Context c) {
         return sp(c).getLong("geoFullAt", 0);

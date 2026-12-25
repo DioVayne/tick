@@ -425,11 +425,15 @@ class TickRepository(
     /**
      * Ticks a task. A plain task (with its open subtasks) is done; a repeating task moves on to its next time. Does
      * nothing when the task is already done or is on someone else's name. As `toggleDone` in store.js.
+     *
+     * @param occurrence the time (`repeat.at`) of the repeating task the user saw when they ticked: a notification, a
+     *   widget or a screen can be behind. When the task has moved on since, nothing happens: the next time is still to do.
+     * @return false when nothing happened.
      */
-    suspend fun setDone(id: String) {
+    suspend fun setDone(id: String, occurrence: String? = null): Boolean =
         change { tx ->
             val t = tx.task(id) ?: return@change null
-            if (t.done || t.deleted || claimedByOther(tx, t)) return@change null
+            if (t.done || t.deleted || claimedByOther(tx, t) || movedOn(tx, t, occurrence)) return@change null
             val rep = if (t.parentId == null) t.repeat else null
             val body = if (rep != null) {
                 // The id of this tick, so undo turns back exactly this step; `at`: the moment of the tick, so a tick
@@ -449,8 +453,7 @@ class TickRepository(
                 }
             }
             update(t, body)
-        }
-    }
+        } != null
 
     /** Takes a tick back: a done task is open again (with the subtasks that went along), a repeating task is back on the time it had. */
     suspend fun undoDone(id: String) {
@@ -751,8 +754,14 @@ class TickRepository(
     /**
      * "In 1 hour" in a reminder: moves the reminder to [minutes] from now. The same change as `snooze` in store.js (a
      * plain edit of `remind_at`: the server then counts the reminder as not sent), so it works offline like any edit.
+     * [occurrence]: as in [setDone].
      */
-    suspend fun snooze(id: String, minutes: Int = 60) = editTask(id) { put("remind_at", IsoTime.format(clock() + minutes * 60_000L)) }
+    suspend fun snooze(id: String, minutes: Int = 60, occurrence: String? = null) {
+        change { tx ->
+            tx.task(id)?.takeUnless { movedOn(tx, it, occurrence) }
+                ?.let { update(it, buildJsonObject { put("remind_at", IsoTime.format(clock() + minutes * 60_000L)) }) }
+        }
+    }
 
     /**
      * Something only the server can do, asked by a button in a notification (`/api/tasks/<id>/tomorrow`,
@@ -814,6 +823,12 @@ class TickRepository(
     // was ticked elsewhere, the server does not apply it to the next occurrence.
     private fun JsonObjectBuilder.occurrenceOfParent(tx: StoreTx, t: Task) {
         t.parentId?.let(tx::task)?.repeat?.let { put("occurrence", it.at) }
+    }
+
+    // [occurrence] is a time of this repeating task (of the parent, for a subtask) that has passed: it is on another one now.
+    private fun movedOn(tx: StoreTx, t: Task, occurrence: String?): Boolean {
+        val now = (if (t.parentId == null) t else tx.task(t.parentId))?.repeat?.at
+        return occurrence != null && now != null && IsoTime.ms(occurrence) != IsoTime.ms(now)
     }
 
     // On someone else's name (the task or its parent): only that person ticks or reopens it (the server refuses others).

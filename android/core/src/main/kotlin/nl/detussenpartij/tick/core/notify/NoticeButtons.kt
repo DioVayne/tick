@@ -29,8 +29,8 @@ interface NoticeBackend {
      */
     suspend fun done(taskId: String, occurrence: String?)
 
-    /** Moves the reminder [minutes] ahead from now (through the outbox). */
-    suspend fun snooze(taskId: String, minutes: Int)
+    /** Moves the reminder [minutes] ahead from now (through the outbox). [occurrence]: as in [done]. */
+    suspend fun snooze(taskId: String, minutes: Int, occurrence: String?)
 
     /** A button only the server can do: `POST` [path] with an empty body. */
     suspend fun post(path: String): ApiResult
@@ -56,7 +56,7 @@ class NoticeButtons(
         val taskId = notice.taskId
         when {
             kind == Notice.DONE && taskId != null -> local(notice) { backend.done(taskId, notice.occurrence) }
-            kind == Notice.SNOOZE && taskId != null -> local(notice) { backend.snooze(taskId, SNOOZE_MINUTES) }
+            kind == Notice.SNOOZE && taskId != null -> local(notice) { backend.snooze(taskId, SNOOZE_MINUTES, notice.occurrence) }
             kind == Notice.TOMORROW && taskId != null -> server(notice, "/api/tasks/$taskId/tomorrow")
             kind == Notice.FREE && taskId != null -> free(notice, taskId)
             (kind == Notice.ACCEPT || kind == Notice.DECLINE) && notice.shareId != null -> server(notice, "/api/shares/${notice.shareId}/$kind")
