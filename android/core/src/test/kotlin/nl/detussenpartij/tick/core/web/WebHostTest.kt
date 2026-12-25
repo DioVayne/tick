@@ -10,6 +10,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.FrameLayout
 import org.junit.After
+import nl.detussenpartij.tick.core.design.TickPalettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -199,5 +200,13 @@ class WebHostTest {
         WebHost.wipe(context)
         assertNull(cookies.getCookie(base))
         assertFalse(cookies.hasCookies())
+    }
+
+    @Test fun `the script for the theme says light or dark and the colour theme, also for the next page`() {
+        val retro = WebHost.themeScript(dark = true, TickPalettes.Retro)
+        assertTrue(retro, "r.theme='dark'" in retro && "localStorage.setItem('tick.palette','retro')" in retro)
+        val plain = WebHost.themeScript(dark = false, TickPalettes.Standard)
+        assertTrue(plain, "r.theme='light'" in plain && "localStorage.removeItem('tick.palette')" in plain)
+        for (palette in TickPalettes.all) for (colors in listOf(palette.light, palette.dark)) assertEquals(palette.id, TickPalettes.of(colors).id)
     }
 }

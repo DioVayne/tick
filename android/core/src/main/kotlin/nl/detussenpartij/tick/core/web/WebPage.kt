@@ -74,6 +74,7 @@ import kotlinx.coroutines.delay
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 
 /**
@@ -281,7 +282,7 @@ fun WebPage(
         view.loadUrl(url, WebHost.linkHeaders)
     }
     // The app's theme changed while the page was open.
-    LaunchedEffect(dark, state.phase) { if (state.phase == WebPhase.SHOWN) keep.view?.let { WebHost.applyTheme(it, dark) } }
+    LaunchedEffect(colors, state.phase) { if (state.phase == WebPhase.SHOWN) keep.view?.let { WebHost.applyTheme(it, dark, TickPalettes.of(colors)) } }
 
     // First a question of the page that is open, then a step back in the page, then the page itself.
     var asking by remember { mutableStateOf(false) }
@@ -479,7 +480,7 @@ fun PublicWebPage(base: String, path: String, title: String, texts: WebTexts, on
             if (view != null) view.loadUrl(url) else keep.pending = url
         }
     }
-    LaunchedEffect(dark, state.phase) { if (state.phase == WebPhase.SHOWN) keep.view?.let { WebHost.applyTheme(it, dark) } }
+    LaunchedEffect(colors, state.phase) { if (state.phase == WebPhase.SHOWN) keep.view?.let { WebHost.applyTheme(it, dark, TickPalettes.of(colors)) } }
     // Nothing of the page stays on the phone.
     DisposableEffect(Unit) { onDispose { WebHost.wipeNow(context) } }
 

@@ -21,11 +21,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.design.ThemeMode
+import nl.detussenpartij.tick.core.design.TickPalette
+import nl.detussenpartij.tick.core.design.TickPalettes
+import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.places.PlaceMapRequest
 import nl.detussenpartij.tick.core.web.WebPageFrame
 import nl.detussenpartij.tick.core.web.WebPhase
+import nl.detussenpartij.tick.feature.places.PlaceChooser
 import nl.detussenpartij.tick.feature.webpages.WebMapScreen
 import nl.detussenpartij.tick.feature.webpages.WebPageTexts
 import nl.detussenpartij.tick.screenshots.SampleTick
@@ -88,6 +93,18 @@ class WebPageHostTest {
         }) { assertTrue("the keyboard is asked to go", keyboard.hidden > 0) }
     }
 
+    @Test fun `opening the place chooser puts away the keyboard of the new task`() {
+        val keyboard = Keyboard()
+        appStage(SampleTick("en"), content = {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) { PlaceChooser(null, null, {}, {}) }
+        }) { assertTrue("the keyboard is asked to go", keyboard.hidden > 0) }
+    }
+
+    @Test fun `a page gets the colour theme of the app`() {
+        page(TickPalettes.Retro) { web, _, _ -> assertTrue("r.palette='retro'" in shadowOf(web).lastEvaluatedJavascript) }
+        page { web, _, _ -> assertTrue("and loses it again", "delete r.palette" in shadowOf(web).lastEvaluatedJavascript) }
+    }
+
     // ---------- the drawer of the app ----------
 
     @Test fun `a swipe over a page does not pull the drawer open`() {
@@ -111,13 +128,15 @@ class WebPageHostTest {
     // ---------- back while the page asks something ----------
 
     /** The map as a page that is on the screen, with what the page answers when the app asks for an open question. */
-    private fun page(act: AppStage.(web: WebView, answer: (Boolean) -> Unit, closed: () -> Boolean) -> Unit) {
+    private fun page(palette: TickPalette = TickPalettes.Standard, act: AppStage.(web: WebView, answer: (Boolean) -> Unit, closed: () -> Boolean) -> Unit) {
         var closed = false
         val link = "/app-login/" + "a".repeat(43)
         val tick = SampleTick("en", kind = Account.KIND_APP, wrap = { inner ->
             HttpTransport { request -> if (request.url.endsWith("/api/app/weblogin")) HttpResponse(201, """{"link":"$link"}""") else inner.send(request) }
         })
-        appStage(tick, content = { WebMapScreen(PlaceMapRequest(null, exit = false, others = emptyList())) { closed = true } }) {
+        appStage(tick, content = {
+            TickTheme(ThemeMode.Light, palette) { WebMapScreen(PlaceMapRequest(null, exit = false, others = emptyList())) { closed = true } }
+        }) {
             val web = checkNotNull(view(WebView::class.java)) { "no page host on the screen: ${all()}" }
             assertEquals("the link was opened", SampleTick.BASE + link, shadowOf(web).lastLoadedUrl)
             shadowOf(web).webViewClient.onPageCommitVisible(web, SampleTick.BASE + "/?map=1")

@@ -26,6 +26,8 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import nl.detussenpartij.tick.core.account.Login
+import nl.detussenpartij.tick.core.design.TickPalette
+import nl.detussenpartij.tick.core.design.TickPalettes
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -264,15 +266,22 @@ object WebHost {
     val linkHeaders: Map<String, String> = mapOf(WebAddress.APP_HEADER to WebAddress.APP_HEADER_VALUE)
 
     /**
-     * Sets the theme of the page that is shown to the app's (`data-theme`, as `public/theme.js` does), for when the
-     * app's theme changed after the page was opened. Fixed text: nothing from outside goes into the script.
+     * Sets the theme of the page that is shown to the app's (`data-theme` and `data-palette`, as `public/theme.js`
+     * does): the colour theme is not in the address, and both can change after the page was opened. The colour theme
+     * goes into the page host's own storage too, so the next page starts with it. Fixed text: nothing from outside
+     * goes into the script ([palette] is one of the app's own).
      */
-    fun applyTheme(view: WebView, dark: Boolean) {
+    fun applyTheme(view: WebView, dark: Boolean, palette: TickPalette) = view.evaluateJavascript(themeScript(dark, palette), null)
+
+    internal fun themeScript(dark: Boolean, palette: TickPalette): String {
         val theme = if (dark) "dark" else "light"
-        view.evaluateJavascript(
-            "(function(){try{sessionStorage.setItem('tick.nativeTheme','$theme')}catch(e){}document.documentElement.dataset.theme='$theme'})()",
-            null,
-        )
+        val (store, show) = if (palette.id == TickPalettes.Standard.id) {
+            "localStorage.removeItem('tick.palette')" to "delete r.palette"
+        } else {
+            "localStorage.setItem('tick.palette','${palette.id}')" to "r.palette='${palette.id}'"
+        }
+        return "(function(){try{sessionStorage.setItem('tick.nativeTheme','$theme');$store}catch(e){}" +
+            "var r=document.documentElement.dataset;r.theme='$theme';$show})()"
     }
 
     /**
