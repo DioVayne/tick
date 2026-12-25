@@ -209,7 +209,7 @@ class TaskLinesScreenshotTest {
         }
         detail("place-search-none", "nl", night = false, id = "passport") {
             click(s(R.string.add_place))
-            type(s(R.string.map_search_label), "Zonnebloemstraat 999")
+            type(s(R.string.map_search_label), "Korenbloemstraat 999")
             rest(SEARCH_DELAY_MS + 300)
         }
         detail("place-search-offline", "en", night = true, id = "passport") { lines ->
