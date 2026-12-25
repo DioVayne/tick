@@ -15,6 +15,7 @@ import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -22,6 +23,8 @@ import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import nl.detussenpartij.tick.core.account.Login
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** What the page host tells the screen around it. Always called on the main thread. */
@@ -50,19 +53,33 @@ interface WebEvents {
  * ([shouldOverrideUrlLoading]) and again when a load really starts ([onPageStarted]), for the cases where the first is
  * not asked (a redirect of the first load on some WebView versions, a step in the history).
  *
+ * Only navigations are decided here: of the page itself and of every frame in it. What a page draws (its pictures,
+ * styles and scripts, the map's tiles from `tile.openstreetmap.org`) is not a navigation and is not looked at; the
+ * Tick's own security policy says which of those may load (`img-src` in src/index.ts). So a map tile loads as a
+ * picture, while the same site as a page or in a frame is refused like every other site.
+ *
  * @param openExternal opens a plain web address of another site in the phone's browser.
+ * @param onPlace only for the map of the place chooser: called with the place the page chose, just before
+ *   [WebEvents.done]. Without it the host never reads anything but the reason from a finished page.
  */
 class TickWebClient(
     private val base: String,
     private val events: WebEvents,
+    private val onPlace: ((PickedPlace) -> Unit)? = null,
     private val openExternal: (String) -> Unit,
 ) : WebViewClient() {
+
+    // The page is finished: for the map first what it chose (once), then that it is done.
+    private fun finished(url: String) {
+        if (onPlace != null) WebAddress.placeResult(base, url)?.let(onPlace)
+        events.done(WebAddress.doneReason(url))
+    }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val url = request.url?.toString().orEmpty()
         return when (WebAddress.target(base, url)) {
             WebTarget.OWN -> false
-            WebTarget.DONE -> true.also { if (request.isForMainFrame) events.done(WebAddress.doneReason(url)) }
+            WebTarget.DONE -> true.also { if (request.isForMainFrame) finished(url) }
             WebTarget.LOGIN -> true.also { if (request.isForMainFrame) events.sessionLost() }
             // Another site never loads here, also not in a frame. Only a link of the page itself goes to the browser.
             WebTarget.EXTERNAL -> true.also { if (request.isForMainFrame) openExternal(url) }
@@ -75,7 +92,7 @@ class TickWebClient(
             WebTarget.OWN -> Unit
             WebTarget.DONE -> {
                 view.stopLoading()
-                events.done(WebAddress.doneReason(url.orEmpty()))
+                finished(url.orEmpty())
             }
             WebTarget.LOGIN -> {
                 view.stopLoading()
@@ -110,6 +127,90 @@ class TickWebClient(
     }
 
     /** The page's process died (out of memory, a crash): the page host is thrown away instead of the app. */
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        events.crashed()
+        return true
+    }
+}
+
+/** What the page host without a session tells the screen around it. Always called on the main thread. */
+interface PublicWebEvents {
+    /** One of the public pages is on screen. */
+    fun shown()
+
+    /** The page went to the Tick's login page (or said it is finished): back to the app's own login screen. */
+    fun toLogin()
+
+    /** The page went to the Tick's start page: it may have logged someone in. The host looks for the session. */
+    fun arrived()
+
+    /** The page could not be loaded. [offline]: there was no answer at all. */
+    fun failed(offline: Boolean)
+
+    /** The process that draws the page died. */
+    fun crashed()
+}
+
+/**
+ * The rules of the page host WITHOUT a session (making an account, a forgotten password), as a [WebViewClient]:
+ * [WebAddress.publicTarget] decides, when the page asks to go somewhere and again when a load really starts. Stricter
+ * than [TickWebClient]: only the few public pages load, and a page that answers with an error (a Tick that does not
+ * offer it gives 404) counts as failed.
+ */
+class PublicWebClient(
+    private val base: String,
+    private val events: PublicWebEvents,
+    private val openExternal: (String) -> Unit,
+) : WebViewClient() {
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val url = request.url?.toString().orEmpty()
+        return when (WebAddress.publicTarget(base, url)) {
+            PublicTarget.OWN -> false
+            // A frame can never end the page, find a session or open the browser.
+            PublicTarget.LOGIN -> true.also { if (request.isForMainFrame) events.toLogin() }
+            PublicTarget.ARRIVED -> true.also { if (request.isForMainFrame) events.arrived() }
+            PublicTarget.EXTERNAL -> true.also { if (request.isForMainFrame) openExternal(url) }
+            PublicTarget.REFUSED -> true
+        }
+    }
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        when (WebAddress.publicTarget(base, url.orEmpty())) {
+            PublicTarget.OWN -> Unit
+            PublicTarget.LOGIN -> {
+                view.stopLoading()
+                events.toLogin()
+            }
+            PublicTarget.ARRIVED -> {
+                view.stopLoading()
+                events.arrived()
+            }
+            PublicTarget.EXTERNAL, PublicTarget.REFUSED -> {
+                view.stopLoading()
+                events.failed(offline = false)
+            }
+        }
+    }
+
+    override fun onPageCommitVisible(view: WebView, url: String?) {
+        if (WebAddress.publicTarget(base, url.orEmpty()) == PublicTarget.OWN) events.shown()
+    }
+
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        if (request.isForMainFrame) events.failed(offline = true)
+    }
+
+    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+        if (request.isForMainFrame && errorResponse.statusCode >= 400) events.failed(offline = false)
+    }
+
+    @SuppressLint("WebViewClientOnReceivedSslError")
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        handler.cancel()
+        events.failed(offline = false)
+    }
+
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
         events.crashed()
         return true
@@ -237,10 +338,40 @@ object WebHost {
         if (Looper.myLooper() == Looper.getMainLooper()) run.run() else Handler(Looper.getMainLooper()).post(run)
     }
 
-    private fun clearAll(app: Context) {
+    /**
+     * Removes everything the page host keeps, now and whatever was or was not opened before, and calls [then] on the
+     * main thread once the cookies are really gone. For the page host without a session: it starts empty (no cookie
+     * of an earlier account can be found in it) and leaves nothing behind. Call on the main thread.
+     *
+     * @param clear what does the wiping; it must call its argument when done. Only tests replace it.
+     */
+    fun wipeNow(context: Context, clear: ((Runnable) -> Unit)? = null, then: Runnable = Runnable { }) {
+        val app = context.applicationContext
+        if (live.get() == 0) app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(USED).apply()
+        (clear ?: { done -> clearAll(app, done) })(then)
+    }
+
+    /**
+     * The session cookie of the Tick at [base] as the page host holds it right now (`tick_session=<value>`), or null.
+     * Only for the page host without a session, once, right after the page logged someone in: the app trades it for
+     * its own key and ends that session (`Login.withSession`). Never log or store what this returns.
+     */
+    fun sessionCookie(base: String): String? {
+        if (WebAddress.origin(base) != base) return null
+        return try {
+            Login.webSessionCookie(CookieManager.getInstance().getCookie(base))
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    private fun clearAll(app: Context, then: Runnable? = null) {
+        // [then] runs once: when the cookies are gone, or at once when there is no WebView to wipe.
+        val ran = AtomicBoolean(false)
+        val once = then?.let { t -> Runnable { if (ran.compareAndSet(false, true)) t.run() } }
         try {
             val cookies = CookieManager.getInstance()
-            cookies.removeAllCookies(null)
+            cookies.removeAllCookies(once?.let { done -> ValueCallback<Boolean> { done.run() } })
             cookies.flush()
             WebStorage.getInstance().deleteAllData()
             // The files of pages (the HTTP cache) can only be cleared through a page host: one is made for it.
@@ -250,6 +381,7 @@ object WebHost {
             }
         } catch (_: RuntimeException) {
             // No WebView on this phone (it is being updated, or was removed): then there is nothing of it to wipe.
+            once?.run()
         }
     }
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DONE_PATH, NATIVE_SECTIONS, doneUrl, isNative, leaveNative, nativeSection } from '../public/native.js';
+import { DONE_PATH, NATIVE_SECTIONS, doneUrl, isNative, leaveNative, mapRequest, nativeSection, placeUrl } from '../public/native.js';
 import { call } from './helpers';
 
 // Q-95: Tick als webpagina in de native app (?app=native). De stand zelf zet theme.js (vóór de stijl); hier wat de
@@ -33,9 +33,11 @@ afterEach(() => {
 
 describe('als webpagina in de native app (native.js)', () => {
   it('alleen de vaste blokken van Instellingen zijn een pagina', () => {
-    expect(NATIVE_SECTIONS).toEqual(['account', 'data']);
+    // Wat de app zelf als scherm heeft (plekken, apparaten, weergave, meldingen, taal en tijd) en de accountpagina van
+    // de beheerder staan er niet in.
+    expect(NATIVE_SECTIONS).toEqual(['account', 'data', 'calendar', 'hatrigger', 'advanced', 'ai']);
     for (const s of NATIVE_SECTIONS) expect(nativeSection(new URLSearchParams(`settings=${s}&app=native`))).toBe(s);
-    for (const q of ['', 'app=native', 'settings=', 'settings=calendar', 'settings=accounts', 'settings=Account', 'settings=account%20',
+    for (const q of ['', 'app=native', 'settings=', 'settings=places', 'settings=devices', 'settings=accounts', 'settings=update', 'settings=Account', 'settings=account%20',
       'settings=constructor', 'settings=__proto__', 'settings=0', 'settings=data/../account']) {
       expect(nativeSection(new URLSearchParams(q)), q).toBeNull();
     }
@@ -71,6 +73,79 @@ describe('als webpagina in de native app (native.js)', () => {
     c.root.dataset.theme = 'dark';
     leaveNative();
     expect('theme' in c.root.dataset).toBe(false);
+  });
+});
+
+describe('de kaart van de plekkiezer als pagina (/?map=1)', () => {
+  const ask = (q: string) => mapRequest(new URLSearchParams(q));
+
+  it('zonder map=1 is het geen kaartpagina', () => {
+    for (const q of ['', 'app=native', 'map=', 'map=0', 'map=true', 'map=2', 'settings=account', 'at=52.1,5.3,500']) expect(ask(q), q).toBeNull();
+  });
+
+  it('leest de plek in de hand, vertrek en de andere plekken', () => {
+    expect(ask('map=1')).toEqual({ at: null, exit: false, others: [] });
+    expect(ask('map=1&at=52.370216,4.895168,500&app=native&theme=dark')).toEqual({ at: { lat: 52.370216, lng: 4.895168, radius: 500 }, exit: false, others: [] });
+    expect(ask('map=1&at=-33.9,-70.6,200&exit=1&others=52.1,5.3,300;51.9,4.5,2000')).toEqual({
+      at: { lat: -33.9, lng: -70.6, radius: 200 }, exit: true,
+      others: [{ lat: 52.1, lng: 5.3, radius: 300 }, { lat: 51.9, lng: 4.5, radius: 2000 }],
+    });
+    // exit is alleen "1".
+    for (const v of ['0', 'true', 'yes', '']) expect(ask(`map=1&exit=${v}`)!.exit, v).toBe(false);
+  });
+
+  it('wat geen plek is, valt weg; de straal komt binnen de grenzen', () => {
+    for (const at of ['', 'x', '52.1', '52.1,5.3', '52.1,5.3,', '52.1,5.3,500,7', '91,5.3,500', '-90.1,5,500', '52,180.5,500', '52,-181,500', '1e2,5,500',
+      '52.1,5.3,5e2', '52.1,5.3,-500', '52.1,5.3,500.5', ' 52.1,5.3,500', '52.1, 5.3,500', '0x10,5,500', 'NaN,5,500', 'Infinity,5,500', '52.12345678,5,500',
+      '52.1,5.3,123456', '<script>,5,500', '52.1;5.3;500']) {
+      expect(ask(`map=1&at=${encodeURIComponent(at)}`)!.at, at).toBeNull();
+    }
+    expect(ask('map=1&at=52.1,5.3,1')!.at!.radius).toBe(200);
+    expect(ask('map=1&at=52.1,5.3,99999')!.at!.radius).toBe(2000);
+    expect(ask('map=1&at=90,-180,200')!.at).toEqual({ lat: 90, lng: -180, radius: 200 });
+    // Een kapotte plek tussen de andere valt eruit, de rest blijft; hooguit negen (een taak heeft er tien).
+    expect(ask('map=1&others=52.1,5.3,300;evil;51.9,4.5,400;')!.others).toEqual([{ lat: 52.1, lng: 5.3, radius: 300 }, { lat: 51.9, lng: 4.5, radius: 400 }]);
+    expect(ask(`map=1&others=${Array.from({ length: 30 }, (_, i) => `52.${i},5,300`).join(';')}`)!.others).toHaveLength(9);
+  });
+
+  it('een gekozen plek gaat terug als het vaste adres met precies vier waarden', () => {
+    expect(placeUrl({ lat: 52.370216, lng: 4.895168, radius: 500, name: 'Dorpsstraat 38' })).toBe('/app-done?why=place&lat=52.370216&lng=4.895168&radius=500&name=Dorpsstraat%2038');
+    expect(placeUrl({ lat: -33.9, lng: -70.6, radius: 200 })).toBe('/app-done?why=place&lat=-33.9&lng=-70.6&radius=200&name=');
+    // Een naam kan het adres niet breken of er iets aan toevoegen, en is hooguit 100 tekens.
+    const url = placeUrl({ lat: 1, lng: 2, radius: 300, name: 'Café & Zn #1?why=deleted&lat=9//evil.example' });
+    expect(url).toBe('/app-done?why=place&lat=1&lng=2&radius=300&name=Caf%C3%A9%20%26%20Zn%20%231%3Fwhy%3Ddeleted%26lat%3D9%2F%2Fevil.example');
+    expect(new URLSearchParams(url.split('?')[1]).getAll('why')).toEqual(['place']);
+    expect(new URLSearchParams(placeUrl({ lat: 1, lng: 2, radius: 300, name: 'x'.repeat(300) }).split('?')[1]).get('name')).toHaveLength(100);
+  });
+
+  it('de kaartpagina: alleen in de native stand, zonder locatieknop en zonder vraag om je locatie', async () => {
+    const app = await (await call('/app.js')).text();
+    expect(app).toContain('const nativeMap = isNative() ? mapRequest(params) : null;');
+    expect(app).toContain("pickOnMap(nativeMap).then((spot) => (spot ? finishPlace(spot) : finishNative('closed')));");
+    // De hele pagina is dan de kaart: de app erachter is niet te zien.
+    expect(await (await call('/style.css')).text()).toContain('html.app-native.app-map #app { display: none !important; }');
+    const map = await (await call('/map.js')).text();
+    expect(map).toContain('const noGps = !!picking || isNative();');
+    expect(map).toContain("const myLoc = noGps ? null : el('button'");
+    expect(map).toContain('if (!loc && !noGps && navigator.geolocation) {');
+    // Elke vraag aan de browser om de locatie zit achter die knop of achter noGps.
+    expect(map.match(/navigator\.geolocation\.getCurrentPosition/g)).toHaveLength(2);
+    expect(map).toContain("myLoc?.addEventListener('click'");
+    // Alleen de kaart haalt geen favorieten op, heeft geen eigen stap in de geschiedenis en geeft alleen de pin terug.
+    expect(map).toContain('if (!managing && !picking) refreshPlaces();');
+    expect(map).toContain("if (!picking) history.pushState({ tickMap: true }, '');");
+    expect(map).toContain('if (picking) { close({ ...(held && nearCenter(held) ? held : center()), radius, name: autoName }); return; }');
+    // De tegels komen van OpenStreetMap; het beveiligingsbeleid van de pagina laat alleen die plaatjes van buiten toe.
+    expect(map).toContain("const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';");
+    const csp = (await call('/')).headers.get('content-security-policy')!;
+    expect(csp).toContain("img-src 'self' data: https://tile.openstreetmap.org");
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).not.toMatch(/frame-src [^;]*https?:/);
+  });
+
+  it('een blok dat er voor deze persoon niet is, toont nooit de hele pagina Instellingen', async () => {
+    const view = await (await call('/settingsview.js')).text();
+    expect(view).toContain("if (only && section && !single(section)) { finish('closed'); return; }");
   });
 });
 

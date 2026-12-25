@@ -181,6 +181,27 @@ class Sharing internal constructor(
      */
     suspend fun stop(shareId: String): Online = changed(online("DELETE", "/api/shares/${enc(shareId)}", null) { 1 })
 
+    /**
+     * Reports the task [taskId] that someone else shared (`POST /api/reports`, only on a public Tick; `report.js`):
+     * the server works out who is reported, ends the sharing for the reporter and keeps the report for the
+     * administrator. [reason] is one of [REPORT_REASONS], [note] at most [REPORT_NOTE] characters; with [block] that
+     * person is blocked as well.
+     */
+    suspend fun report(taskId: String, reason: String, note: String, block: Boolean): Online {
+        if (reason !in REPORT_REASONS) return Online.Refused("err.report_reason", null)
+        return changed(
+            online("POST", "/api/reports", buildJsonObject {
+                put("task_id", taskId)
+                put("reason", reason)
+                put("note", note.trim().take(REPORT_NOTE))
+                put("block", block)
+            }) { 1 },
+        )
+    }
+
+    /** Blocks whoever shared the task [taskId], without a report (`POST /api/blocks`): all sharing between the two stops. */
+    suspend fun block(taskId: String): Online = changed(online("POST", "/api/blocks", buildJsonObject { put("task_id", taskId) }) { 1 })
+
     // ---------- a shared list (feature `sharedlists`) ----------
 
     /** Takes the task on ("I'll do it") or lets it go (`claim` in store.js). Queued: it shows at once, also offline. */
@@ -263,6 +284,12 @@ class Sharing internal constructor(
 
         /** The named value with the completed tasks of the shared lists (large, and it changes at other moments). */
         const val DONE_KEY = "sharing.done"
+
+        /** Why something is reported (`REASONS` in src/reports.ts), in the order of the dialog. */
+        val REPORT_REASONS = listOf("spam", "inappropriate", "illegal", "other")
+
+        /** A report's note is at most this long (`MAX_NOTE` in src/reports.ts). */
+        const val REPORT_NOTE = 500
 
         /** The name under which `TickRepository.serverConfig` tells the features that there is someone to share with ([possible]). */
         const val FLAG = "sharing"

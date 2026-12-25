@@ -28,6 +28,7 @@ import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.AccountStore
 import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
+import nl.detussenpartij.tick.core.account.LoginOffers
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.TickAddress
 import nl.detussenpartij.tick.core.attachments.Attachments
@@ -204,6 +205,22 @@ class TickRepository(
         val origin = TickAddress.normalize(base) ?: return@withContext LoginResult.Failed(0, ServerError.NONE)
         val oldKey = accounts.load()?.takeIf { it.base == origin }?.token
         login.withPassword(origin, email, password, oldKey).also { accept(it) }
+    }
+
+    /** What the Tick at [base] offers before logging in (making an account, a forgotten password, the demo). */
+    suspend fun loginOffers(base: String): LoginOffers = withContext(io) { login.offers(base) }
+
+    /**
+     * Logs in with the session the Tick's own page made inside the app (an account was made in the page host without
+     * a session): the session is traded for the app's own key and ended, as [loginWithPassword] does after its first
+     * step. [cookie] is what `WebHost.sessionCookie` read for [base]; it is used for this one exchange, sent to
+     * [base] only, and never stored or logged. On [LoginResult.Ok] the account is stored and the first sync started.
+     */
+    suspend fun loginWithWebSession(base: String, cookie: String): LoginResult = withContext(io) {
+        load()
+        val origin = TickAddress.normalize(base) ?: return@withContext LoginResult.Failed(0, ServerError.NONE)
+        val oldKey = accounts.load()?.takeIf { it.base == origin }?.token
+        login.withSession(origin, cookie, oldKey).also { accept(it) }
     }
 
     /** Logs in with an API key made in the web app (the fallback when the password way is not possible). */

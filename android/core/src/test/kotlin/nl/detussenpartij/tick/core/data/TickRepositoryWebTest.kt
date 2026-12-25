@@ -5,6 +5,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.account.LoginOffers
+import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.testing.Rig
@@ -127,5 +129,94 @@ class TickRepositoryWebTest {
         val link = rig().repo.webLink("/?settings=data")
         assertTrue(link is WebLink.Ok)
         assertFalse(token in link.toString())
+    }
+
+    // ---------- can this login open web pages at all ----------
+
+    @Test fun `the app knows whether this login can open web pages, and follows every change of the login`() = runBlocking {
+        val app = rig()
+        app.repo.load()
+        assertTrue(app.repo.appLogin.value)
+        app.repo.logout()
+        assertFalse("logged out: no pages", app.repo.appLogin.value)
+
+        val old = rig(account = Rig.ACCOUNT)
+        old.repo.load()
+        assertFalse("a login from before the app's own key, or a pasted key: the map is not offered", old.repo.appLogin.value)
+        val none = rig(account = null)
+        none.repo.load()
+        assertFalse(none.repo.appLogin.value)
+    }
+
+    // ---------- an account made in the page host without a session ----------
+
+    private val webCookie = "tick_session=1798761600000.3f0b2c1a-aaaa-bbbb-cccc-0123456789ab.1.sid123." + "ab12".repeat(16)
+
+    private fun signupRig(account: Account? = null, pair: (HttpRequest) -> HttpResponse = { json("""{"id":"p1","code":"483920"}""", 201) }) =
+        Rig(account = account).also { rig ->
+            rig.server.intercept = { r ->
+                when (r.line()) {
+                    "POST /api/pair" -> if (r.headers["Cookie"] == webCookie) pair(r) else refusal(401, "err.unauthorized")
+                    // From here on the server knows the new key (and no longer the old one).
+                    "POST /api/pair/redeem" -> json("""{"key":"tick_webkey","user_id":"u9","kind":"app"}""", 201).also { rig.server.token = "tick_webkey" }
+                    "POST /logout" -> json("""{"ok":true}""")
+                    else -> null
+                }
+            }
+        }
+
+    private fun Rig.loginLines() = transport.lines().filter { it.startsWith("POST /api/pair") || it == "POST /logout" || it == "POST /login" }
+
+    @Test fun `the session of a new account becomes the login of the app, without a password`() = runBlocking {
+        val rig = signupRig()
+        val result = rig.repo.loginWithWebSession(base, webCookie)
+        assertEquals(LoginResult.Ok(Account(base, "tick_webkey", "u9", Account.KIND_APP)), result)
+        assertEquals(listOf("POST /api/pair", "POST /api/pair/redeem", "POST /logout"), rig.loginLines())
+        assertEquals(AccountState.LoggedIn(base, "u9"), rig.repo.account.value)
+        assertEquals(Account(base, "tick_webkey", "u9", Account.KIND_APP), rig.accounts.load())
+        assertTrue("this login can open web pages", rig.repo.appLogin.value)
+        // The cookie went to the pairing and the logout only, on the typed Tick; the key is what the app uses after.
+        val withCookie = rig.transport.requests.filter { it.headers["Cookie"] != null }
+        assertEquals(listOf("POST /api/pair", "POST /logout"), withCookie.map { it.line() })
+        for (r in rig.transport.requests) assertTrue(r.url, r.url.startsWith("$base/"))
+        assertFalse("the cookie is not kept with the account", rig.accounts.load().toString().contains("3f0b2c1a"))
+    }
+
+    @Test fun `the key this phone held for the same Tick is handed in, never to another Tick`() = runBlocking {
+        val same = signupRig(account = appAccount)
+        same.repo.loginWithWebSession(base, webCookie)
+        assertTrue(same.transport.requests.single { it.line() == "POST /api/pair/redeem" }.body!!.contains(""""old_key":"tick_test""""))
+        val other = signupRig(account = Account("https://other.test", "tick_other", "u5", Account.KIND_APP))
+        other.repo.loginWithWebSession(base, webCookie)
+        assertFalse(other.transport.requests.single { it.line() == "POST /api/pair/redeem" }.body!!.contains("old_key"))
+    }
+
+    @Test fun `a session the server refuses logs nobody in and changes nothing on the phone`() = runBlocking {
+        for (answer in listOf<(HttpRequest) -> HttpResponse>({ refusal(401, "err.unauthorized") }, { refusal(403, "err.demo_blocked") }, { refusal(429, "err.too_many_attempts") }, { HttpResponse(500, "") })) {
+            val rig = signupRig(account = appAccount, pair = answer)
+            rig.repo.load()
+            val result = rig.repo.loginWithWebSession(base, webCookie)
+            assertFalse(result is LoginResult.Ok)
+            assertEquals("who was logged in stays logged in", AccountState.LoggedIn(base, "u1"), rig.repo.account.value)
+            assertEquals(appAccount, rig.accounts.load())
+            assertEquals("the session is ended all the same", listOf("POST /api/pair", "POST /logout"), rig.loginLines())
+        }
+    }
+
+    @Test fun `an address or a cookie that is not right sends nothing`() = runBlocking {
+        val rig = signupRig()
+        for (address in listOf("http://evil.example", "javascript:alert(1)", "", "https://user@tick.test")) assertFalse(address, rig.repo.loginWithWebSession(address, webCookie) is LoginResult.Ok)
+        for (cookie in listOf("", "other=1", "tick_session=", "$webCookie; tick_session=another-session-value-0001", "tick_session=bad value")) assertFalse(cookie, rig.repo.loginWithWebSession(base, cookie) is LoginResult.Ok)
+        assertEquals(emptyList<String>(), rig.loginLines())
+        assertEquals(AccountState.LoggedOut(), rig.repo.account.value)
+    }
+
+    @Test fun `what the Tick offers before logging in is asked without a login`() = runBlocking {
+        val rig = Rig(account = null)
+        rig.server.intercept = { r -> if (r.line() == "GET /api/hello") json("""{"app":"tick","signup":true,"forgot":false,"demo":true}""") else null }
+        assertEquals(LoginOffers(known = true, signup = true, forgot = false, demo = true), rig.repo.loginOffers(base))
+        val hello = rig.transport.requests.single { it.line() == "GET /api/hello" }
+        assertEquals(null, hello.headers["Authorization"])
+        assertEquals(null, hello.headers["Cookie"])
     }
 }

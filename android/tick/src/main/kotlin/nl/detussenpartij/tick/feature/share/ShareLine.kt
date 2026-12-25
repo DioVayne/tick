@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.feature.share
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -11,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -23,12 +25,14 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.sharing.ConfirmBox
 import nl.detussenpartij.tick.core.sharing.MemberRow
 import nl.detussenpartij.tick.core.sharing.PeoplePick
+import nl.detussenpartij.tick.core.sharing.ShareButton
 import nl.detussenpartij.tick.core.sharing.Person
 import nl.detussenpartij.tick.core.sharing.ShareIcons
 import nl.detussenpartij.tick.core.sharing.ShareMember
@@ -39,6 +43,7 @@ import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.RowAction
 import nl.detussenpartij.tick.core.taskedit.StepColors
+import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.TimelineScope
 
@@ -121,6 +126,26 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
     var busy by remember { mutableStateOf(false) }
     val offline = stringResource(R.string.share_online_only)
     val cancel = stringResource(R.string.dialog_cancel)
+    // A task someone else shared with you can be reported, on a Tick that has reporting (`reportableTask` in report.js).
+    val reportable = share != null && !share.mine && reportsOn()
+    var reporting by rememberSaveable(task.id) { mutableStateOf(false) }
+    var reportError by remember { mutableStateOf<String?>(null) }
+
+    /** Reports or only blocks; when it went well the server ended the sharing, so the task leaves this Tick. */
+    fun send(done: Int, work: suspend () -> Online) {
+        if (busy) return
+        busy = true
+        val who = share?.owner?.name.orEmpty()
+        scope.launch {
+            val res = work()
+            busy = false
+            reportError = res.trouble(offline)
+            if (reportError == null) {
+                reporting = false
+                context.toast(context.getString(done, who))
+            }
+        }
+    }
 
     fun invite(who: Pair<String, String>, name: String) {
         if (busy) return
@@ -184,6 +209,15 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
                             )
                         }
                     }
+                    if (reportable) {
+                        val label = stringResource(R.string.report_button)
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                            ShareButton(label, enabled = !busy, says = "$label: ${share.owner.name}") {
+                                reportError = null
+                                reporting = true
+                            }
+                        }
+                    }
                 }
                 if (open && editable) {
                     val offer = remember(state.people, share) { ShareRules.offer(state.people, share?.members.orEmpty().map { it.userId }) }
@@ -201,4 +235,17 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
             }
         }),
     )
+    if (reporting && share != null) {
+        TimelineOverlay {
+            ReportSheet(
+                title = task.title,
+                name = share.owner.name,
+                busy = busy,
+                error = reportError,
+                onReport = { reason, note, block -> send(R.string.report_thanks) { repo.sharing.report(task.id, reason, note, block) } },
+                onBlock = { send(R.string.report_blocked) { repo.sharing.block(task.id) } },
+                onDismiss = { reporting = false },
+            )
+        }
+    }
 }

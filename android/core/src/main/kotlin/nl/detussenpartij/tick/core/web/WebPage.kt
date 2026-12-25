@@ -36,6 +36,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -52,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -199,6 +201,9 @@ private class WebKeep(var saved: Bundle? = null) {
     var view: WebView? = null
     var restored = false
 
+    /** An address to open as soon as there is a view (the page host without a session, when its wipe was done first). */
+    var pending: String? = null
+
     /** The file chooser the page waits for; it must always get an answer, or the page can never ask again. */
     var files: ValueCallback<Array<Uri>>? = null
 
@@ -227,9 +232,19 @@ private val KeepSaver = Saver<WebKeep, Bundle>(
  *   when the user closed it. Close the screen; after `logout` or `deleted` let the app sync, the server then says
  *   what happened to the account.
  * @param onLogin "Log in again" was tapped: open the app's login. The host never logs out by itself.
+ * @param onPlace only for the map of the place chooser: the place the page chose ([WebAddress.placeResult]), given
+ *   just before [onDone]. Every other page leaves it out, and the host then reads nothing from a page but its reason.
  */
 @Composable
-fun WebPage(path: String, title: String, texts: WebTexts, onDone: (reason: String?) -> Unit, onLogin: () -> Unit, modifier: Modifier = Modifier) {
+fun WebPage(
+    path: String,
+    title: String,
+    texts: WebTexts,
+    onDone: (reason: String?) -> Unit,
+    onLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPlace: ((PickedPlace) -> Unit)? = null,
+) {
     val repo = LocalRepository.current
     val colors = TickTheme.colors
     val base = remember { (repo.account.value as? AccountState.LoggedIn)?.base.orEmpty() }
@@ -237,6 +252,8 @@ fun WebPage(path: String, title: String, texts: WebTexts, onDone: (reason: Strin
     val keep = rememberSaveable(saver = KeepSaver) { WebKeep() }
     val dark by rememberUpdatedState(colors.isDark)
     val onDoneNow by rememberUpdatedState(onDone)
+    val onPlaceNow by rememberUpdatedState(onPlace)
+    val takesPlace = onPlace != null
     // Closing happens once: the cross and a page that says it is finished may come together.
     var closed by remember { mutableStateOf(false) }
     fun done(reason: String?) {
@@ -288,7 +305,7 @@ fun WebPage(path: String, title: String, texts: WebTexts, onDone: (reason: Strin
                     WebView(ctx).apply {
                         WebHost.configure(this)
                         setBackgroundColor(colors.bg.toArgb())
-                        webViewClient = TickWebClient(base, state) { url -> WebHost.openInBrowser(ctx, url) }
+                        webViewClient = TickWebClient(base, state, if (takesPlace) ({ place -> onPlaceNow?.invoke(place) }) else null) { url -> WebHost.openInBrowser(ctx, url) }
                         webChromeClient = FileChooserClient(keep) { intent ->
                             try {
                                 picker.launch(intent)
@@ -311,6 +328,172 @@ fun WebPage(path: String, title: String, texts: WebTexts, onDone: (reason: Strin
                     if (keep.view === view) keep.view = null
                     view.setDownloadListener(null)
                     view.webChromeClient = null
+                    view.destroy()
+                    WebHost.closed()
+                },
+            )
+        }
+    }
+}
+
+/** How the page host without a session ended ([PublicWebPage]). */
+sealed interface PublicEnd {
+    /** Closed by the person, or the page went to the Tick's login page: back to the app's own login screen. */
+    data object Closed : PublicEnd
+
+    /**
+     * The page logged someone in. [cookie] is that session (`tick_session=<value>`), to trade once for the app's own
+     * key (`TickRepository.loginWithWebSession`). A secret: never log it, never store it.
+     */
+    class Session(val cookie: String) : PublicEnd {
+        override fun toString(): String = "Session(***)"
+    }
+}
+
+/** What a public page did that ends the host. */
+enum class PublicOutcome { TO_LOGIN, ARRIVED }
+
+/** Where the page host without a session is. No Android in here, so every step has a test. Main thread only. */
+class PublicPageState : PublicWebEvents {
+    var phase by mutableStateOf(WebPhase.LOADING)
+        private set
+
+    /** Goes up each time the page has to be opened again (Try again). */
+    var attempt by mutableIntStateOf(0)
+        private set
+
+    /** Set once, by the first of the two: the page went to the login page, or to the start page. */
+    var outcome: PublicOutcome? by mutableStateOf(null)
+        private set
+
+    /** Goes up when the page host died and a new one has to be made. */
+    var generation by mutableIntStateOf(0)
+        private set
+
+    private var errored = false
+
+    override fun shown() {
+        if (phase == WebPhase.LOADING && !errored) phase = WebPhase.SHOWN
+    }
+
+    override fun toLogin() {
+        if (outcome == null) outcome = PublicOutcome.TO_LOGIN
+    }
+
+    override fun arrived() {
+        if (outcome == null) outcome = PublicOutcome.ARRIVED
+    }
+
+    override fun failed(offline: Boolean) {
+        if (outcome != null) return
+        errored = true
+        phase = if (offline || phase == WebPhase.OFFLINE) WebPhase.OFFLINE else WebPhase.FAILED
+    }
+
+    override fun crashed() {
+        if (outcome != null) return
+        errored = true
+        phase = WebPhase.FAILED
+        generation++
+    }
+
+    fun retry() {
+        errored = false
+        phase = WebPhase.LOADING
+        attempt++
+    }
+}
+
+/**
+ * One of the Tick's pages for someone who is not logged in (making an account, a forgotten password), inside the app
+ * and WITHOUT a session: no one-time link, no key, nothing of an account. Over the whole screen, with the app's own
+ * top bar.
+ *
+ * - It starts empty and leaves nothing: everything the page host keeps is wiped before the page opens and again when
+ *   this screen goes ([WebHost.wipeNow]). A cookie that is found here was therefore set by this page, just now.
+ * - Only the few public pages load ([WebAddress.publicTarget], [PublicWebClient]); the same settings as every page
+ *   host ([WebHost.configure]): no JavaScript interface, no files, no location.
+ * - The Tick's login page means "back to the app's login". The Tick's start page means the page logged someone in:
+ *   it is not loaded; the host reads the session cookie of [base], once, and hands it over as [PublicEnd.Session].
+ *
+ * @param base the Tick the person typed (`TickAddress.normalize`); nothing is read from or sent to another address.
+ * @param path [WebAddress.SIGNUP_PATH] or [WebAddress.FORGOT_PATH]; anything else shows "could not be opened".
+ */
+@Composable
+fun PublicWebPage(base: String, path: String, title: String, texts: WebTexts, onEnd: (PublicEnd) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val colors = TickTheme.colors
+    val state = remember { PublicPageState() }
+    val keep = rememberSaveable(saver = KeepSaver) { WebKeep() }
+    val dark by rememberUpdatedState(colors.isDark)
+    val onEndNow by rememberUpdatedState(onEnd)
+    var closed by remember { mutableStateOf(false) }
+    fun end(result: PublicEnd) {
+        if (closed) return
+        closed = true
+        onEndNow(result)
+    }
+
+    val outcome = state.outcome
+    LaunchedEffect(outcome) {
+        when (outcome) {
+            PublicOutcome.TO_LOGIN -> end(PublicEnd.Closed)
+            // Read here, once, for the Tick that was typed. No cookie: nobody was logged in, so back to the login.
+            PublicOutcome.ARRIVED -> end(WebHost.sessionCookie(base)?.let { PublicEnd.Session(it) } ?: PublicEnd.Closed)
+            null -> Unit
+        }
+    }
+    // First everything of earlier pages goes, then the page opens; again on every retry.
+    LaunchedEffect(state.attempt) {
+        if (state.attempt == 0 && keep.restored) return@LaunchedEffect
+        val url = WebAddress.publicLanding(base, path, dark)
+        if (url == null) {
+            state.failed(offline = false)
+            return@LaunchedEffect
+        }
+        WebHost.wipeNow(context) {
+            val view = keep.view
+            if (view != null) view.loadUrl(url) else keep.pending = url
+        }
+    }
+    LaunchedEffect(dark, state.phase) { if (state.phase == WebPhase.SHOWN) keep.view?.let { WebHost.applyTheme(it, dark) } }
+    // Nothing of the page stays on the phone.
+    DisposableEffect(Unit) { onDispose { WebHost.wipeNow(context) } }
+
+    fun back() {
+        val view = keep.view
+        if (state.phase == WebPhase.SHOWN && view != null && view.canGoBack()) view.goBack() else end(PublicEnd.Closed)
+    }
+    BackHandler { back() }
+
+    WebPageFrame(
+        title = title,
+        texts = texts,
+        phase = state.phase,
+        onBack = ::back,
+        onClose = { end(PublicEnd.Closed) },
+        onRetry = state::retry,
+        onLogin = { end(PublicEnd.Closed) },
+        modifier = modifier,
+    ) {
+        key(state.generation) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    WebHost.opened(ctx)
+                    WebView(ctx).apply {
+                        WebHost.configure(this)
+                        setBackgroundColor(colors.bg.toArgb())
+                        webViewClient = PublicWebClient(base, state) { url -> WebHost.openInBrowser(ctx, url) }
+                        keep.view = this
+                        keep.restored = (keep.saved?.let { restoreState(it) }?.size ?: 0) > 0
+                        keep.saved = null
+                        keep.pending?.let { loadUrl(it) }
+                        keep.pending = null
+                    }
+                },
+                onRelease = { view ->
+                    if (keep.view === view) keep.view = null
                     view.destroy()
                     WebHost.closed()
                 },

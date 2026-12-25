@@ -944,6 +944,8 @@ html.app-native #bottombar, html.app-native #resizer { display: none !important;
 html.app-native #app { display: block; height: auto; }
 html.app-native #main { max-width: 720px; margin: 0 auto; padding: 8px 12px 24px; overflow: visible; }
 html.app-native body.settings-open #detail { display: none; }
+html.app-native.app-map #app { display: none !important; }
+.mappanel .actions.pick > * { grid-column: 1 / -1; }
 .set-single > .set-back, .set-single > .set-news-list, .set-single .set-group-h, .set-single .set-group:not(.set-only-group),
 .set-single .set-block:not(.set-only), .set-single .set-only > summary { display: none; }
 .set-single .set-only[open] { background: transparent; }

@@ -1,0 +1,285 @@
+package nl.detussenpartij.tick.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.net.HttpRequest
+import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.HttpTransport
+import nl.detussenpartij.tick.core.web.WebHost
+import nl.detussenpartij.tick.feature.account.LoginScreen
+import nl.detussenpartij.tick.screenshots.SampleServer
+import nl.detussenpartij.tick.screenshots.SampleTick
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+import java.net.URI
+
+/**
+ * The login screen and the Tick's own pages for someone without a login: what the Tick offers decides the links,
+ * making an account and a forgotten password open in the app without a session, the demo goes to the browser, and an
+ * account made on the page logs the app in with that page's session, once. Driven as a person would, on a made-up
+ * Tick; the page itself is the Tick's and is played here by telling the page host where it went.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class LoginFlowTest {
+    private val base = SampleTick.BASE
+    private val session = "tick_session=1798761600000.3f0b2c1a-aaaa-bbbb-cccc-0123456789ab.1.sid123." + "ab12".repeat(16)
+
+    /** The Tick before logging in: what it offers, and the three requests that trade a session for the app's key. */
+    private class LoginServer(private val inner: SampleServer) : HttpTransport {
+        @Volatile var hello = """{"app":"tick","signup":true,"forgot":true,"demo":true}"""
+        @Volatile var pair: () -> HttpResponse = { HttpResponse(201, """{"id":"p1","code":"483920"}""") }
+        val asked = ArrayList<String>()
+        val cookies = ArrayList<String?>()
+
+        override fun send(request: HttpRequest): HttpResponse {
+            val path = URI(request.url).rawPath
+            val post = request.method == "POST"
+            return when {
+                path == "/api/hello" -> HttpResponse(200, hello)
+                post && path == "/api/pair" -> {
+                    asked += "pair ${request.body}"
+                    cookies += request.headers["Cookie"]
+                    pair()
+                }
+                post && path == "/api/pair/redeem" -> {
+                    asked += "redeem"
+                    cookies += request.headers["Cookie"]
+                    HttpResponse(201, """{"key":"tick_sample","user_id":"u1","kind":"app"}""")
+                }
+                post && path == "/logout" -> {
+                    asked += "logout"
+                    cookies += request.headers["Cookie"]
+                    HttpResponse(200, """{"ok":true}""")
+                }
+                post && path == "/login" -> {
+                    asked += "login"
+                    HttpResponse(401, """{"error":"no","key":"err.login_failed","vars":{}}""")
+                }
+                else -> inner.send(request)
+            }
+        }
+    }
+
+    private lateinit var server: LoginServer
+
+    private fun tick() = SampleTick(loggedIn = false, wrap = { inner -> LoginServer(inner).also { server = it } })
+
+    private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
+
+    private fun signupLink() = s(R.string.login_no_account) + " " + s(R.string.login_signup)
+
+    private fun request(url: String) = object : WebResourceRequest {
+        override fun getUrl(): Uri = Uri.parse(url)
+        override fun isForMainFrame() = true
+        override fun isRedirect() = false
+        override fun hasGesture() = true
+        override fun getMethod() = "GET"
+        override fun getRequestHeaders() = emptyMap<String, String>()
+    }
+
+    /** The page went to [url]: what the page host is told by the web view. True when it did not load. */
+    private fun AppStage.pageGoes(url: String): Boolean {
+        val web = view(WebView::class.java) ?: error("no page host on the screen: ${all()}")
+        val stopped = shadowOf(web).webViewClient.shouldOverrideUrlLoading(web, request(url))
+        settle()
+        return stopped
+    }
+
+    private fun login(tick: SampleTick, lang: String = "en", act: AppStage.() -> Unit) = appStage(tick, lang, content = { LoginScreen(fixedBase = base) }, act = act)
+
+    @Before fun fresh() {
+        ShadowToast.reset()
+        CookieManager.getInstance().removeAllCookies(null)
+    }
+
+    // ---------- what is offered ----------
+
+    @Test fun `the links under the form are what this Tick offers`() {
+        for (lang in listOf("en", "nl")) {
+            val all = tick()
+            login(all, lang) {
+                assertTrue("all three: ${all()}", canClick(s(R.string.login_forgot)) && canClick(signupLink()) && canClick(s(R.string.nat_login_demo)))
+                assertTrue("the demo says where it opens", has(s(R.string.nat_opens_in_browser)))
+                assertTrue(canClick(s(R.string.nat_use_key)))
+            }
+            val none = tick()
+            server.hello = """{"app":"tick","signup":false,"forgot":false,"demo":false}"""
+            login(none, lang) {
+                assertFalse("a Tick of your own offers none of it: ${all()}", has(s(R.string.login_forgot)) || has(signupLink()) || has(s(R.string.nat_login_demo)))
+                assertTrue(canClick(s(R.string.nat_use_key)))
+            }
+            val some = tick()
+            server.hello = """{"app":"tick","signup":false,"forgot":true,"demo":false}"""
+            login(some, lang) {
+                assertTrue(canClick(s(R.string.login_forgot)))
+                assertFalse(has(signupLink()) || has(s(R.string.nat_login_demo)))
+            }
+        }
+    }
+
+    @Test fun `an older Tick does not say what it offers - the two links stay, to the browser`() {
+        val old = tick()
+        server.hello = """{"app":"tick"}"""
+        login(old) {
+            assertTrue(canClick(s(R.string.login_forgot)) && canClick(signupLink()))
+            assertFalse(has(s(R.string.nat_login_demo)))
+            click(signupLink())
+            assertNull("no page host: the browser has it", view(WebView::class.java))
+        }
+    }
+
+    @Test fun `the demo opens in the phone's browser, with nothing of the app in it`() {
+        login(tick()) {
+            click(s(R.string.nat_login_demo))
+            val intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, intent.action)
+            assertEquals("$base/demo", intent.dataString)
+            assertNull(intent.component)
+            assertNull(intent.extras)
+            assertNull("not in a page host", view(WebView::class.java))
+        }
+    }
+
+    // ---------- a forgotten password ----------
+
+    @Test fun `forgot password opens the Tick's page without a session, and coming back says what to do`() {
+        for (lang in listOf("en", "nl")) {
+            val tick = tick()
+            login(tick, lang) {
+                click(s(R.string.login_forgot))
+                val web = view(WebView::class.java)
+                assertNotNull("the page host: ${all()}", web)
+                assertEquals("$base/forgot?app=native&theme=light", shadowOf(web).lastLoadedUrl)
+                assertNull("no header that asks for a session, no one-time link", shadowOf(web).lastAdditionalHttpHeaders?.takeIf { it.isNotEmpty() })
+                // The page's own link back to logging in closes it.
+                assertTrue(pageGoes("$base/login"))
+                assertNull(view(WebView::class.java))
+                assertTrue("what comes next: ${all()}", has(s(R.string.nat_forgot_note)))
+                assertEquals(emptyList<String>(), server.asked)
+                assertTrue(tick.repo.account.value is AccountState.LoggedOut)
+            }
+        }
+    }
+
+    // ---------- making an account ----------
+
+    private fun signup(lang: String = "en", prepare: () -> Unit = {}, act: AppStage.(SampleTick) -> Unit) {
+        val tick = tick()
+        prepare()
+        login(tick, lang) {
+            click(signupLink())
+            assertEquals("$base/signup?app=native&theme=light", shadowOf(view(WebView::class.java)).lastLoadedUrl)
+            act(tick)
+        }
+    }
+
+    @Test fun `an account made on the page logs the app in with that page's session, once`() {
+        for (lang in listOf("en", "nl")) {
+            ShadowToast.reset()
+            signup(lang) { tick ->
+                // The page made the account: the Tick gave it a session and sent it to the start page.
+                CookieManager.getInstance().setCookie("$base/", "$session; Path=/; HttpOnly; Secure; SameSite=Lax")
+                assertTrue("the start page itself is never loaded", pageGoes("$base/"))
+                assertEquals(listOf("""pair {"app":true}""", "redeem", "logout"), server.asked)
+                assertEquals("the session went to the pairing and the logout only", listOf(session, null, session), server.cookies)
+                assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
+                assertTrue("this login opens web pages", tick.repo.appLogin.value)
+                assertEquals(s(R.string.nat_signup_verify), ShadowToast.getTextOfLatestToast())
+                assertNull("nothing of the page stays on the phone", WebHost.sessionCookie(base))
+            }
+        }
+    }
+
+    @Test fun `on a Tick without mail the message does not ask to confirm an address`() {
+        signup(prepare = { server.hello = """{"app":"tick","signup":true,"forgot":false,"demo":false}""" }) { tick ->
+            CookieManager.getInstance().setCookie("$base/", "$session; Path=/")
+            pageGoes("$base/?app=android&pair=1")
+            assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
+            assertEquals(s(R.string.nat_signup_ready), ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    @Test fun `a session the Tick does not take leaves the form, with what to do`() {
+        signup(prepare = { server.pair = { HttpResponse(401, """{"error":"no","key":"err.unauthorized","vars":{}}""") } }) { tick ->
+            CookieManager.getInstance().setCookie("$base/", "$session; Path=/")
+            pageGoes("$base/")
+            assertEquals("asked once, and that session ended all the same", listOf("""pair {"app":true}""", "logout"), server.asked)
+            assertTrue(tick.repo.account.value is AccountState.LoggedOut)
+            assertNull(view(WebView::class.java))
+            assertTrue("the form does the rest: ${all()}", has(s(R.string.nat_signup_login)) && has(s(R.string.login_submit)))
+            assertNull(ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    @Test fun `a cookie from before the page opened is gone - arriving without a session is just closing`() {
+        // Someone else's session left in the page host (it never is, but if): wiped before the page loads.
+        signup(prepare = { CookieManager.getInstance().setCookie("$base/", "$session; Path=/") }) { tick ->
+            assertNull("wiped before the page opened", WebHost.sessionCookie(base))
+            pageGoes("$base/")
+            assertEquals(emptyList<String>(), server.asked)
+            assertTrue(tick.repo.account.value is AccountState.LoggedOut)
+            assertNull(view(WebView::class.java))
+            assertFalse(has(s(R.string.nat_signup_login)) || has(s(R.string.nat_forgot_note)))
+        }
+    }
+
+    @Test fun `what is not a session cookie logs nobody in`() {
+        for (cookie in listOf("tick_session=short", "other=1", "tick_session=has%20space and more than sixteen")) {
+            signup { tick ->
+                CookieManager.getInstance().setCookie("$base/", "$cookie; Path=/")
+                pageGoes("$base/")
+                assertEquals(cookie, emptyList<String>(), server.asked)
+                assertTrue(tick.repo.account.value is AccountState.LoggedOut)
+            }
+        }
+    }
+
+    @Test fun `the page cannot leave the Tick's public pages, and closing changes nothing`() {
+        signup { tick ->
+            CookieManager.getInstance().setCookie("$base/", "$session; Path=/")
+            // Other pages of the Tick, another site, another scheme: none loads, none logs in, the page stays.
+            for (url in listOf("$base/admin", "$base/api/export", "$base/api/keys", "$base/demo", "$base/reset/abc", "intent://x#Intent;end", "javascript:alert(1)", "file:///data/x")) {
+                assertTrue(url, pageGoes(url))
+            }
+            assertNotNull(view(WebView::class.java))
+            assertEquals(emptyList<String>(), server.asked)
+            assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
+            // Another site goes to the browser; still nobody is logged in.
+            assertTrue(pageGoes("https://evil.example/?next=$base/"))
+            assertEquals("https://evil.example/?next=$base/", shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity.dataString)
+            // A page that is allowed loads in the host.
+            assertFalse(pageGoes("$base/privacy"))
+            click(s(R.string.nat_web_close))
+            assertNull(view(WebView::class.java))
+            assertEquals(emptyList<String>(), server.asked)
+            assertTrue(tick.repo.account.value is AccountState.LoggedOut)
+            assertNull("closing wipes what the page left", WebHost.sessionCookie(base))
+        }
+    }
+
+    @Test fun `back closes the page`() {
+        signup { tick ->
+            back()
+            assertNull(view(WebView::class.java))
+            assertTrue(canClick(signupLink()))
+            assertTrue(tick.repo.account.value is AccountState.LoggedOut)
+        }
+    }
+}

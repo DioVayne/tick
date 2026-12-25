@@ -227,4 +227,86 @@ class LoginTest {
         assertTrue(long.endsWith(" (Tick Next)"))
         assertFalse(Login.deviceName(null).isEmpty())
     }
+
+    // ---------- what the Tick offers before logging in ----------
+
+    @Test fun `the address check also says what the login page of that Tick offers`() {
+        transport.handler = { json("""{"app":"tick","signup":true,"forgot":true,"demo":false}""") }
+        assertEquals(AddressCheck.Ok(base, LoginOffers(known = true, signup = true, forgot = true, demo = false)), login.checkAddress(base))
+        assertEquals(LoginOffers(known = true, signup = true, forgot = true), login.offers(base))
+        transport.handler = { json("""{"app":"tick","signup":false,"forgot":false,"demo":true}""") }
+        assertEquals(LoginOffers(known = true, demo = true), login.offers(base))
+    }
+
+    @Test fun `an older Tick does not say, and only a plain true is a yes`() {
+        assertEquals("the fake above answers as an older Tick", AddressCheck.Ok(base, LoginOffers.UNKNOWN), login.checkAddress(base))
+        assertFalse(login.offers(base).known)
+        transport.handler = { json("""{"app":"tick","signup":"true","forgot":1,"demo":"yes"}""") }
+        assertEquals(LoginOffers(known = true), login.offers(base))
+        // Not a Tick, no answer, or not an address: nothing is offered.
+        transport.handler = { json("""{"app":"other","signup":true}""") }
+        assertEquals(LoginOffers.UNKNOWN, login.offers(base))
+        transport.handler = { throw IOException("no route") }
+        assertEquals(LoginOffers.UNKNOWN, login.offers(base))
+        assertEquals(LoginOffers.UNKNOWN, login.offers("http://tick.test"))
+    }
+
+    // ---------- a session the Tick's own page made (an account made inside the app) ----------
+
+    private val webCookie = "tick_session=1798761600000.3f0b2c1a-aaaa-bbbb-cccc-0123456789ab.1.sid123." + "ab12".repeat(16)
+
+    private fun webServer(onPair: (HttpRequest) -> HttpResponse = { json("""{"id":"p1","code":"483920"}""", 201) }) {
+        transport.handler = { r ->
+            when (r.line()) {
+                "POST /api/pair" -> if (r.headers["Cookie"] == webCookie) onPair(r) else refusal(401, "err.unauthorized")
+                "POST /api/pair/redeem" -> json("""{"key":"tick_webkey","user_id":"u9","kind":"app"}""", 201)
+                "POST /logout" -> json("""{"ok":true}""")
+                else -> refusal(404, "err.not_found")
+            }
+        }
+    }
+
+    @Test fun `a session of the page becomes the app's key in three requests, and that session ends`() {
+        webServer()
+        val result = login.withSession(base, webCookie, oldKey = "tick_old")
+        assertEquals(LoginResult.Ok(Account(base, "tick_webkey", "u9", Account.KIND_APP)), result)
+        assertEquals("no password is sent anywhere", listOf("POST /api/pair", "POST /api/pair/redeem", "POST /logout"), transport.lines())
+        val (pair, redeem, signOut) = transport.requests
+        assertEquals(webCookie, pair.headers["Cookie"])
+        assertEquals("""{"app":true}""", pair.body)
+        assertNull("redeeming needs no login", redeem.headers["Cookie"])
+        assertEquals("""{"code":"483920","name":"Pixel 8 (Tick Next)","kind":"app","old_key":"tick_old"}""", redeem.body)
+        assertEquals(webCookie, signOut.headers["Cookie"])
+        for (r in transport.requests) assertTrue("only to the Tick that was typed: ${r.url}", r.url.startsWith("$base/"))
+    }
+
+    @Test fun `a session the server does not take gives no key, and is still ended`() {
+        // A suspended account, a session that ran out, a cookie somebody made up: 401.
+        webServer(onPair = { refusal(401, "err.unauthorized") })
+        val gone = login.withSession(base, webCookie) as LoginResult.Refused
+        assertEquals(401 to "err.unauthorized", gone.status to gone.error.key)
+        assertEquals(listOf("POST /api/pair", "POST /logout"), transport.lines())
+        transport.requests.clear()
+        // A demo account may not pair: 403.
+        webServer(onPair = { refusal(403, "err.demo_blocked") })
+        val demo = login.withSession(base, webCookie) as LoginResult.Refused
+        assertEquals(403 to "err.demo_blocked", demo.status to demo.error.key)
+        assertEquals(listOf("POST /api/pair", "POST /logout"), transport.lines())
+    }
+
+    @Test fun `what is not a session cookie, or not the app's own address, sends nothing at all`() {
+        webServer()
+        for (cookie in listOf("", "tick_session=", "other=1", "tick_session=short", "$webCookie; tick_session=second-session-value-000", "tick_session=bad value with spaces 123", "$webCookie\r\nX-Evil: 1")) {
+            assertEquals(cookie, LoginResult.Refused(401, ServerError("err.unauthorized")), login.withSession(base, cookie))
+        }
+        for (address in listOf("http://tick.test", "tick.test", "$base/", "https://user@tick.test", "javascript:alert(1)", "")) {
+            assertEquals(address, LoginResult.Failed(0, ServerError.NONE), login.withSession(address, webCookie))
+        }
+        assertEquals(emptyList<String>(), transport.lines())
+    }
+
+    @Test fun `without a connection nothing changed`() {
+        transport.handler = { throw IOException("no route") }
+        assertEquals(LoginResult.Offline, login.withSession(base, webCookie))
+    }
 }

@@ -30,6 +30,8 @@ import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.places.PlaceMapRequest
+import nl.detussenpartij.tick.core.places.Spot
 import nl.detussenpartij.tick.core.testing.JvmTransport
 import nl.detussenpartij.tick.core.testing.SocketTransport
 import nl.detussenpartij.tick.core.settings.AccountSettings
@@ -559,6 +561,68 @@ class ServerSmokeTest {
                 assertTrue(api.call(origin, "DELETE", "/api/keys/${keys.single { it.text("name") == name }.text("id")}", auth = session) is ApiResult.Ok)
             }
             assertTrue("the app's key is gone", api.call(origin, "GET", "/api/tasks", auth = key) is ApiResult.Unauthorized)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * Only on a local server that was started with `--var OPEN_SIGNUP:true` (skipped otherwise). The account is made
+     * as the Tick's own signup page makes it; from there on it is the app's own code.
+     */
+    @Test fun `an account made on the signup page becomes the app's key without a password, and the new pages open`() = runBlocking {
+        assumeTrue("set TICK_SMOKE_BASE to run this against a local server", base.isNotEmpty())
+        val device = Login.deviceName("Smoke signup ${System.currentTimeMillis()}")
+        val accounts = MemoryAccountStore()
+        val store = MemoryStore()
+        val repo = TickRepository(accounts, store, SyncEngine(api, accounts, store), Login(api, device), scope)
+        try {
+            val found = repo.checkAddress(base) as AddressCheck.Ok
+            val origin = found.base
+            assumeTrue("this server has no open signup: start it with --var OPEN_SIGNUP:true", found.offers.signup)
+            assertTrue("the server says what its login page offers", found.offers.known)
+            assertEquals("asked again, the same answer", found.offers, repo.loginOffers(origin))
+
+            // --- what the signup page does: one request, and the answer sets the session cookie ---
+            val plain = SocketTransport()
+            val stamp = System.currentTimeMillis()
+            val made = plain.send(HttpRequest("POST", "$origin${WebAddress.SIGNUP_PATH}", mapOf("Content-Type" to "application/json"), buildJsonObject {
+                put("name", "Sam")
+                put("email", "smoke-$stamp@example.test")
+                put("password", "Smoke-$stamp-${System.nanoTime()}")
+            }.toString()))
+            assertEquals("the account was made: ${made.body}", 201, made.status)
+            // The page host's cookie store gives the cookie as `name=value`; the app reads it with its strict rule.
+            val jar = made.headers("set-cookie").mapNotNull(Login::sessionCookie).joinToString("; ")
+            val cookie = Login.webSessionCookie(jar)
+            assertNotNull("a session cookie as the server really makes them passes the app's rule", cookie)
+
+            // --- the app turns that session into its own key, and ends the session ---
+            val login = repo.loginWithWebSession(origin, cookie!!)
+            assertTrue("no key for the new account: $login", login is LoginResult.Ok)
+            val account = (login as LoginResult.Ok).account
+            assertEquals("the key of the app itself", Account.KIND_APP, account.kind)
+            assertTrue(repo.account.first() is AccountState.LoggedIn)
+            val key = Auth.Key(account.token)
+            assertTrue("the key works", api.call(origin, "GET", "/api/tasks", auth = key) is ApiResult.Ok)
+            assertTrue("the page's session was ended", api.call(origin, "GET", "/api/settings", auth = Auth.Session(cookie)) is ApiResult.Unauthorized)
+            assertTrue("and it makes no second key", repo.loginWithWebSession(origin, cookie) !is LoginResult.Ok)
+            assertTrue("the app is still logged in after that refusal", api.call(origin, "GET", "/api/tasks", auth = key) is ApiResult.Ok)
+
+            // --- a block of Settings that became a web page, and the map: the link leads to exactly that page ---
+            val asTheApp = mapOf(WebAddress.APP_HEADER to WebAddress.APP_HEADER_VALUE)
+            val map = WebAddress.mapPath(PlaceMapRequest(Spot("Station", 52.370216, 4.895168, 500), exit = true, others = listOf(Spot("Work", 51.9, 4.5, 2000))))
+            for (page in listOf("/?settings=calendar", map)) {
+                val path = WebAddress.landing(page, dark = false)
+                val link = repo.webLink(path)
+                assertTrue("no link for $page: $link", link is WebLink.Ok)
+                val opened = plain.send(HttpRequest("GET", (link as WebLink.Ok).url, asTheApp))
+                assertEquals(302, opened.status)
+                assertEquals("on to the page that was asked, unchanged", listOf(path), opened.headers("location"))
+                val session = Login.sessionCookie(opened.headers("set-cookie").single())!!
+                assertEquals(200, plain.send(HttpRequest("GET", origin + path, mapOf("Cookie" to session, "Accept" to "text/html"))).status)
+                assertTrue("\"nativeSession\":true" in (api.call(origin, "GET", "/config.js", auth = Auth.Session(session)) as ApiResult.Ok).body)
+            }
         } finally {
             scope.cancel()
         }

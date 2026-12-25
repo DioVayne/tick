@@ -71,6 +71,16 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
     /** `celebration` of `/config.js`: the party the person chose in the web app. */
     @Volatile var celebration = "confetti"
 
+    /** A public Tick (`openSignup` of `/config.js`): reporting and blocking exist. */
+    @Volatile var public = false
+
+    /** Who Sam blocked, and what was reported (the task and the reason). */
+    val blocked: MutableList<Person> = ArrayList()
+    val reports: MutableList<Pair<String, String>> = ArrayList()
+
+    /** What the last report or block said, as it was sent. */
+    @Volatile var lastReport: JsonObject? = null
+
     private var ids = 0
     private val shopping = t("Groceries", "Boodschappen")
 
@@ -158,7 +168,7 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
         if (!get) asked += request.method + " " + path
         return when {
             get && path == "/config.js" ->
-                HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","celebration":"$celebration"};""" + "\n")
+                HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","celebration":"$celebration","openSignup":$public};""" + "\n")
             get && path == "/api/shares/people" -> HttpResponse(200, JsonArray(people.map(::person)).toString())
             get && path == "/api/shares/incoming" -> HttpResponse(200, JsonArray(invites.map { (id, from, title) ->
                 buildJsonObject {
@@ -207,6 +217,21 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
                     inner.send(HttpRequest("DELETE", "$BASE/api/tasks/$id?purge=1"))
                 }
                 ok
+            }
+
+            // ── reporting and blocking (src/reports.ts, src/blocks.ts): only on a public Tick, and only someone else's task ──
+            request.method == "POST" && (path == "/api/reports" || path == "/api/blocks") -> {
+                if (!public) return refusal(404, "err.not_found", "Not found")
+                lastReport = body
+                val id = body.text("task_id")
+                val (owner, _) = theirs[id] ?: return refusal(400, "err.report_own", t("You cannot report your own content.", "Je kunt je eigen inhoud niet melden."))
+                val report = path == "/api/reports"
+                if (report) reports += id!! to body.text("reason").orEmpty()
+                if (!report || body.flag("block") == true) blocked += owner
+                // The sharing ends for Sam: the task is gone here.
+                theirs.remove(id)
+                inner.send(HttpRequest("DELETE", "$BASE/api/tasks/$id?purge=1"))
+                HttpResponse(if (report) 201 else 200, ok.body)
             }
 
             // ── a shared list ──

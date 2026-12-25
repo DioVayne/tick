@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.account
 
+import android.widget.Toast
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -58,21 +61,52 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.AddressCheck
+import nl.detussenpartij.tick.core.account.LoginOffers
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.web.PublicEnd
+import nl.detussenpartij.tick.core.web.PublicWebPage
+import nl.detussenpartij.tick.core.web.WebAddress
+import nl.detussenpartij.tick.core.web.WebHost
+import nl.detussenpartij.tick.core.web.WebTexts
 
 /** The steps of logging in. */
 internal enum class LoginStep { Address, Password, Key }
 
-/** A state of the login screens to draw without going through them: the step, what is filled in, and what went wrong. */
-internal class LoginPreview(val step: LoginStep, val address: String = "", val email: String = "", val error: Message? = null)
+/**
+ * A state of the login screens to draw without going through them: the step, what is filled in, what went wrong,
+ * what the Tick offers someone without a login ([offers]) and the line above the button ([note]).
+ */
+internal class LoginPreview(
+    val step: LoginStep,
+    val address: String = "",
+    val email: String = "",
+    val error: Message? = null,
+    val offers: LoginOffers = LoginOffers.UNKNOWN,
+    val note: Message? = null,
+)
+
+/** The app's texts for the page host without a session (`PublicWebPage` of `:core` has none of its own). */
+private val PublicPageTexts = WebTexts(
+    back = R.string.nat_back,
+    close = R.string.nat_web_close,
+    loading = R.string.nat_web_loading,
+    offline = R.string.nat_web_offline,
+    failed = R.string.nat_web_failed,
+    retry = R.string.render_retry,
+    relogin = R.string.nat_web_relogin,
+    reloginNote = R.string.nat_web_relogin_note,
+    reloginButton = R.string.nat_web_relogin_button,
+)
 
 /**
  * What was typed as password or key, kept for the life of the app only: it survives a rotation, and is never written
@@ -85,7 +119,15 @@ internal object LoginDraft {
 /**
  * Logging in. First the address of the Tick, unless the build is fixed on one ([fixedBase]) or the phone still knows
  * the address used last; then email address and password, or (the way out when that is not possible) a key made in
- * the web app. Forgot password and Create account open the Tick's own pages in the browser.
+ * the web app.
+ *
+ * What the Tick offers someone without a login it says itself (`GET /api/hello`, [LoginOffers]): making an account
+ * and a forgotten password open the Tick's own page inside the app, without a session ([PublicWebPage]); the demo
+ * opens in the phone's browser, because a demo account may not be linked to an app (`demoGate` in src/demo.ts). A
+ * Tick that does not say (an older one) keeps the two links, to the browser, as before.
+ *
+ * An account made on that page logs the app in at once: the page host hands over the session the page got, and that
+ * is traded for the app's own key (`TickRepository.loginWithWebSession`), the same way as a password.
  *
  * @param preview what a screenshot test opens the screen on; otherwise the step follows from whether an address is known.
  */
@@ -94,42 +136,103 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
     ReportDrawn()
     val colors = TickTheme.colors
     val repo = LocalRepository.current
+    val nav = LocalNavigator.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val account by repo.account.collectAsStateWithLifecycle()
     val known = fixedBase.ifEmpty { (account as? AccountState.LoggedOut)?.base.orEmpty() }
     var base by rememberSaveable { mutableStateOf(known) }
     var step by rememberSaveable { mutableStateOf(preview?.step ?: if (known.isEmpty()) LoginStep.Address else LoginStep.Password) }
-    Box(
-        modifier = Modifier.fillMaxSize().background(colors.bg).windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(top = 56.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block),
-        ) {
-            when (step) {
-                LoginStep.Address -> AddressStep(
-                    typed = preview?.address ?: LoginText.host(base),
-                    startError = preview?.error,
-                    onFound = {
-                        base = it
-                        step = LoginStep.Password
-                    },
-                )
-                LoginStep.Password -> PasswordStep(
-                    base = base,
-                    startEmail = preview?.email.orEmpty(),
-                    startError = preview?.error,
-                    onKey = { step = LoginStep.Key },
-                    onOtherAddress = if (fixedBase.isEmpty()) ({ step = LoginStep.Address }) else null,
-                )
-                LoginStep.Key -> KeyStep(base = base, onPassword = { step = LoginStep.Password })
+    // What this Tick offers; null until it answered (the address was known already, so nobody asked yet).
+    var offers by remember { mutableStateOf(preview?.offers) }
+    // The page of the Tick that is open over the login, by its path.
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf(preview?.note) }
+    var signingIn by remember { mutableStateOf(false) }
+    LaunchedEffect(base) { if (offers == null && base.isNotEmpty()) offers = repo.loginOffers(base) }
+
+    fun ended(end: PublicEnd) {
+        val was = page
+        page = null
+        when (end) {
+            // Back from asking a new password: say what comes next. Whether it was asked the app does not know.
+            PublicEnd.Closed -> note = if (was == WebAddress.FORGOT_PATH) Message(R.string.nat_forgot_note) else null
+            is PublicEnd.Session -> if (!signingIn) {
+                signingIn = true
+                note = null
+                val mail = offers?.forgot == true
+                scope.launch {
+                    // Not to be stopped halfway: the session of the page is ended on the server whatever happens.
+                    val result = withContext(NonCancellable) {
+                        repo.loginWithWebSession(base, end.cookie).also {
+                            if (it is LoginResult.Ok) Toast.makeText(context.applicationContext, if (mail) R.string.nat_signup_verify else R.string.nat_signup_ready, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    signingIn = false
+                    if (result is LoginResult.Ok) {
+                        LoginDraft.secret = ""
+                        nav.back() // as with the password
+                    } else {
+                        // The account is there, the app's key is not: the form under this line does the rest.
+                        note = Message(R.string.nat_signup_login)
+                    }
+                }
             }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(colors.bg).windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(top = 56.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block),
+            ) {
+                when (step) {
+                    LoginStep.Address -> AddressStep(
+                        typed = preview?.address ?: LoginText.host(base),
+                        startError = preview?.error,
+                        onFound = {
+                            base = it.base
+                            offers = it.offers
+                            note = null
+                            step = LoginStep.Password
+                        },
+                    )
+                    LoginStep.Password -> PasswordStep(
+                        base = base,
+                        startEmail = preview?.email.orEmpty(),
+                        startError = preview?.error,
+                        offers = offers,
+                        note = note,
+                        signingIn = signingIn,
+                        onPage = {
+                            note = null
+                            page = it
+                        },
+                        onKey = { step = LoginStep.Key },
+                        onOtherAddress = if (fixedBase.isEmpty()) ({ step = LoginStep.Address }) else null,
+                    )
+                    LoginStep.Key -> KeyStep(base = base, onPassword = { step = LoginStep.Password })
+                }
+            }
+        }
+        page?.let { path ->
+            PublicWebPage(
+                base = base,
+                path = path,
+                title = stringResource(if (path == WebAddress.FORGOT_PATH) R.string.login_forgot else R.string.login_signup),
+                texts = PublicPageTexts,
+                onEnd = ::ended,
+            )
         }
     }
 }
 
 @Composable
-private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound: (String) -> Unit) {
+private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound: (AddressCheck.Ok) -> Unit) {
     val repo = LocalRepository.current
     val scope = rememberCoroutineScope()
     var address by rememberSaveable { mutableStateOf(typed) }
@@ -142,7 +245,7 @@ private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound
         scope.launch {
             val result = repo.checkAddress(address)
             busy = false
-            if (result is AddressCheck.Ok) onFound(result.base) else error = LoginText.address(result)
+            if (result is AddressCheck.Ok) onFound(result) else error = LoginText.address(result)
         }
     }
     Title(stringResource(R.string.nat_connect_title))
@@ -162,10 +265,27 @@ private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound
     Submit(stringResource(if (busy) R.string.nat_checking else R.string.nat_continue), enabled = !busy && address.isNotBlank(), onClick = ::check)
 }
 
+/**
+ * @param offers what the Tick offers someone without a login; null while that is not known yet (nothing is offered).
+ * @param note a line above the button (what to do after asking a new password).
+ * @param signingIn the app is logging in with the account that was just made.
+ * @param onPage open a page of the Tick over the login, by its path.
+ */
 @Composable
-private fun ColumnScope.PasswordStep(base: String, startEmail: String, startError: Message?, onKey: () -> Unit, onOtherAddress: (() -> Unit)?) {
+private fun ColumnScope.PasswordStep(
+    base: String,
+    startEmail: String,
+    startError: Message?,
+    offers: LoginOffers?,
+    note: Message?,
+    signingIn: Boolean,
+    onPage: (String) -> Unit,
+    onKey: () -> Unit,
+    onOtherAddress: (() -> Unit)?,
+) {
     val repo = LocalRepository.current
     val nav = LocalNavigator.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val links = LocalUriHandler.current
@@ -186,7 +306,7 @@ private fun ColumnScope.PasswordStep(base: String, startEmail: String, startErro
             error = LoginText.login(result, withKey = false)
         }
     }
-    // The page of the Tick itself, in the browser: resetting a password and making an account are done there.
+    // The page of the Tick itself, in the browser: what an older Tick does not say it offers, as before.
     fun web(path: String) {
         try {
             links.openUri(base + path)
@@ -218,10 +338,26 @@ private fun ColumnScope.PasswordStep(base: String, startEmail: String, startErro
         modifier = Modifier.semantics { contentType = ContentType.Password },
     )
     ErrorLine(error)
-    Submit(stringResource(if (busy) R.string.nat_signing_in else R.string.login_submit), enabled = !busy && password.isNotEmpty(), onClick = ::submit)
+    if (error == null) NoteLine(note)
+    Submit(stringResource(if (busy || signingIn) R.string.nat_signing_in else R.string.login_submit), enabled = !busy && !signingIn && password.isNotEmpty(), onClick = ::submit)
     Spacer(Modifier.height(TickTheme.spacing.tight))
-    Link(stringResource(R.string.login_forgot)) { web("/forgot") }
-    Link(stringResource(R.string.login_no_account) + " " + stringResource(R.string.login_signup)) { web("/signup") }
+    val forgot = stringResource(R.string.login_forgot)
+    val signup = stringResource(R.string.login_no_account) + " " + stringResource(R.string.login_signup)
+    when {
+        // Not known yet: nothing is offered that may not be there.
+        offers == null -> Unit
+        // An older Tick does not say: the two links to its pages in the browser, as before.
+        !offers.known -> {
+            Link(forgot) { web(WebAddress.FORGOT_PATH) }
+            Link(signup) { web(WebAddress.SIGNUP_PATH) }
+        }
+        else -> {
+            if (offers.forgot) Link(forgot) { onPage(WebAddress.FORGOT_PATH) }
+            if (offers.signup) Link(signup) { onPage(WebAddress.SIGNUP_PATH) }
+            // A demo account cannot be linked to an app, so the demo is the web app, in the browser; the line says so.
+            if (offers.demo) Link(stringResource(R.string.nat_login_demo), note = stringResource(R.string.nat_opens_in_browser)) { WebHost.openInBrowser(context, base + WebAddress.DEMO_PATH) }
+        }
+    }
     Link(stringResource(R.string.nat_use_key), onClick = onKey)
     if (onOtherAddress != null) Link(stringResource(R.string.nat_other_address), onClick = onOtherAddress)
 }
@@ -303,6 +439,18 @@ private fun ErrorLine(error: Message?) {
     )
 }
 
+/** What to do next, in the place where it is done; read out when it appears. */
+@Composable
+private fun NoteLine(note: Message?) {
+    if (note == null) return
+    Text(
+        text = stringResource(note.text, *note.args.toTypedArray()),
+        style = TickTheme.type.label,
+        color = TickTheme.colors.text,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
 @Composable
 private fun Submit(label: String, enabled: Boolean, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled, shape = TickTheme.shapes.control, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -310,12 +458,15 @@ private fun Submit(label: String, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** A way out under the form; [note] is a quiet line under it that says where it leads ("Opens in your browser"). */
 @Composable
-private fun Link(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp),
-        contentAlignment = Alignment.Center,
+private fun Link(label: String, note: String? = null, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(label, style = TickTheme.type.label, color = TickTheme.colors.link, textAlign = TextAlign.Center)
+        if (note != null) Text(note, style = TickTheme.type.meta, color = TickTheme.colors.muted, textAlign = TextAlign.Center)
     }
 }

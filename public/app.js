@@ -23,7 +23,8 @@ import { onAgenda, startAgenda } from './agenda.js';
 import { initBottomBar } from './bottombar.js';
 import { onAgendaOpen, tickTodayAgenda } from './todayagenda.js';
 import { onMinute, startClock } from './clock.js';
-import { isNative, leaveNative, nativeSection } from './native.js';
+import { finish as finishNative, finishPlace, isNative, leaveNative, mapRequest, nativeSection } from './native.js';
+import { pickOnMap } from './map.js';
 
 on('change', () => { render(); refreshCalendar(); updateBadge(); });
 // Gekoppelde agenda's: ophalen bij het openen (en na een kwartier weg), en de kalender toont de afspraken.
@@ -232,6 +233,13 @@ if (!startRoute && params.get('settings') === 'calendar') {
 // blijft staan, zodat herladen (ook na draaien van het scherm) hier weer uitkomt.
 const nativePage = isNative() ? nativeSection(params) : null;
 if (nativePage) openSettings({ push: false, section: nativePage, only: true });
+// Q-95: de kaart van de plekkiezer van de app (/?map=1&at=…&app=native): alleen de kaart, over de hele pagina. De
+// keuze gaat als adres terug naar de app; zonder keuze (Sluiten, of de kaart laadt niet) is het "gesloten".
+const nativeMap = isNative() ? mapRequest(params) : null;
+if (nativeMap) {
+  document.documentElement.classList.add('app-map');
+  pickOnMap(nativeMap).then((spot) => (spot ? finishPlace(spot) : finishNative('closed')));
+}
 // Herladen op de instellingen (bijvoorbeeld na een taalwissel): daar weer verder.
 if (history.state?.settings) openSettings({ push: false, view: history.state.accounts ? 'accounts' : 'main' });
 init(CONFIG.userId, CONFIG.userName).then(() => {

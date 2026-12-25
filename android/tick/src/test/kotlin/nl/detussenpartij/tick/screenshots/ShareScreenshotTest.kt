@@ -105,6 +105,18 @@ class ShareScreenshotTest {
 
     @Test fun `a task someone shares with you`() = looks("share-theirs", task("parcel"))
 
+    // On a public Tick someone else's task can be reported.
+    @Test fun `a task someone shares with you on a public Tick - with Report`() = looks("share-theirs-public", task("parcel"), setup = { public = true })
+
+    @Test fun `reporting a task - why, a note, blocking with it`() = looks("share-report", task("parcel"), setup = { public = true }) { _, _ ->
+        click(s(R.string.report_button) + ": Alex")
+    }
+
+    @Test fun `only blocking asks first`() = looks("share-report-block", task("parcel"), setup = { public = true }) { _, _ ->
+        click(s(R.string.report_button) + ": Alex")
+        click(s(R.string.report_block_only))
+    }
+
     @Test fun `a task of a shared list that someone else took on`() = looks("share-claimed", task("charcoal"))
 
     @Test fun `the invitations on top of the tasks`() = looks("share-invites", { listOf(tasks()) })

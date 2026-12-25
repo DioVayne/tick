@@ -1314,4 +1314,47 @@
     <string name="nat_line_timeprefs">Tijdzone, het tijdstip van een herinnering zonder tijd en de eerste dag van de week.</string>
     <string name="nat_line_devices">De telefoons en browsers van je account.</string>
     <string name="hatrigger_settings">Home Assistant</string>
+    <string name="nat_web_calendar">Agenda\'s</string>
+    <string name="nat_web_calendar_note">Een agenda koppelen met zijn adres, zodat je afspraken in Tick staan</string>
+    <string name="nat_web_hatrigger">Home Assistant</string>
+    <string name="nat_web_hatrigger_note">De koppeling met Home Assistant, en wie jouw triggers mag gebruiken</string>
+    <string name="nat_web_advanced">Geavanceerd</string>
+    <string name="nat_web_advanced_note">Sleutels en een webhook, voor koppelingen met andere apps</string>
+    <string name="nat_web_ai">AI-functies</string>
+    <string name="nat_web_ai_note">De AI-functies die voor je aan staan, en je tegoed van vandaag</string>
+    <string name="nat_web_admin">Beheer</string>
+    <string name="nat_web_admin_note">Opent deze Tick in je browser. Log daar in om accounts en meldingen te beheren.</string>
+    <string name="nat_opens_in_browser">Opent in je browser</string>
+    <string name="nat_login_demo">Eerst proberen (demo)</string>
+    <string name="nat_forgot_note">Nieuw wachtwoord aangevraagd? Open de link in de mail, kies een wachtwoord en log daarna hier in.</string>
+    <string name="nat_signup_ready">Je account is klaar.</string>
+    <string name="nat_signup_verify">Je account is klaar. Bevestig je e-mailadres met de link in de mail die je kreeg.</string>
+    <string name="nat_signup_login">Je account is gemaakt. Log hier in met je e-mailadres en wachtwoord.</string>
+    <string name="map_pinned_place">Gepinde plek</string>
+    <string name="report_button">Melden</string>
+    <!-- {title} -->
+    <string name="report_title">\"%1$s\" melden</string>
+    <string name="report_intro">De beheerder van deze Tick bekijkt het. Het verdwijnt meteen uit jouw Tick.</string>
+    <string name="report_reason_label">Waarom?</string>
+    <string name="report_reason_spam">Spam</string>
+    <string name="report_reason_spam_hint">Reclame of ongewenste berichten</string>
+    <string name="report_reason_inappropriate">Ongepast</string>
+    <string name="report_reason_inappropriate_hint">Beledigend, haatdragend of expliciet</string>
+    <string name="report_reason_illegal">Illegaal</string>
+    <string name="report_reason_illegal_hint">Tegen de wet</string>
+    <string name="report_reason_other">Iets anders</string>
+    <string name="report_reason_other_hint">Licht het hieronder toe</string>
+    <string name="report_note_label">Toelichting (optioneel)</string>
+    <!-- {name} -->
+    <string name="report_also_block">Blokkeer ook %1$s</string>
+    <string name="report_send">Melden</string>
+    <string name="report_block_only">Alleen blokkeren</string>
+    <!-- {name} -->
+    <string name="report_block_title">%1$s blokkeren?</string>
+    <!-- {name} -->
+    <string name="report_block_text">Alles wat je met %1$s deelt stopt, en uitnodigingen van die persoon komen niet meer aan. Die krijgt dat niet te horen.</string>
+    <string name="report_block_button">Blokkeren</string>
+    <string name="report_thanks">Bedankt, we bekijken je melding.</string>
+    <!-- {name} -->
+    <string name="report_blocked">%1$s is geblokkeerd.</string>
 </resources>
