@@ -1,0 +1,47 @@
+package nl.detussenpartij.tick.core.account
+
+import android.content.Context
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** The login lives where the current app keeps it (`Prefs.java`: file `tick`, keys `base`, `token`, `userId`). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class PrefsAccountStoreTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val prefs get() = context.getSharedPreferences("tick", Context.MODE_PRIVATE)
+
+    @Test fun `finds the login the current app stored`() {
+        prefs.edit().putString("base", "https://tick.example.com").putString("token", "tick_fromtheoldapp").putString("userId", "u1").commit()
+        assertEquals(Account("https://tick.example.com", "tick_fromtheoldapp", "u1"), PrefsAccountStore(context).load())
+    }
+
+    @Test fun `stores under the same names, and forgetting keeps the address and what else is in the file`() {
+        val store = PrefsAccountStore(context)
+        assertNull(store.load())
+        assertEquals("", store.base())
+        prefs.edit().putString("deviceStatus", "something of the current app").commit()
+        store.save(Account("https://tick.example.com", " tick_key ", "u2"))
+        assertEquals(mapOf("base" to "https://tick.example.com", "token" to "tick_key", "userId" to "u2", "deviceStatus" to "something of the current app"), prefs.all)
+
+        store.clearLogin()
+        assertNull(store.load())
+        assertEquals("https://tick.example.com", store.base())
+        assertEquals(mapOf("base" to "https://tick.example.com", "deviceStatus" to "something of the current app"), prefs.all)
+    }
+
+    @Test fun `a build with a fixed address starts on it, a key from before user ids still counts`() {
+        val store = PrefsAccountStore(context, defaultBase = "https://app.example.com")
+        assertEquals("https://app.example.com", store.base())
+        assertNull("an address alone is no login", store.load())
+        prefs.edit().putString("token", "tick_old").commit()
+        assertEquals(Account("https://app.example.com", "tick_old", ""), store.load())
+        store.setBase("https://other.example.com")
+        assertEquals("https://other.example.com", store.base())
+    }
+}

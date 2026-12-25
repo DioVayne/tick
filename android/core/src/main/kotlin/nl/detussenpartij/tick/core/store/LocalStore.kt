@@ -1,0 +1,190 @@
+package nl.detussenpartij.tick.core.store
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonObject
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.model.TaskList
+import nl.detussenpartij.tick.core.net.TickJson
+import nl.detussenpartij.tick.core.net.text
+
+/** The kinds of change the outbox can hold. [key] is how the kind is stored. */
+enum class OpType(val key: String) {
+    /** A new task: `POST /api/tasks` with the id made on this phone. */
+    CREATE("create"),
+
+    /** A change to a task, ticking and reopening included: `PATCH /api/tasks/:id`. */
+    UPDATE("update"),
+
+    /** To the trash: `DELETE /api/tasks/:id`. */
+    DELETE("delete"),
+
+    /** Back from the trash: `POST /api/tasks/:id/restore`. */
+    RESTORE("restore");
+
+    companion object {
+        fun of(key: String): OpType = entries.firstOrNull { it.key == key } ?: UPDATE
+    }
+}
+
+/**
+ * Why a change was set aside: the server refused it ([status] 4xx, with its i18n [key] and [message]), or kept failing
+ * on it while the rest worked ([status] 5xx). [at] is when.
+ */
+data class Aside(val status: Int, val key: String?, val message: String?, val at: Long)
+
+/**
+ * One change waiting to go to the server.
+ *
+ * @property seq its place in the queue, given by the store and never reused; also the number in `x-tick-op`.
+ * @property body the JSON for the server: the whole `POST` body of a new task, the changed fields of an update.
+ * @property at when the change was made on this phone (ms); the server lets the newest change win per field.
+ * @property title the task's title, for a message about this change.
+ * @property task for a new task: the task's JSON as the phone shows it until the server has it.
+ * @property attempts how often the server answered this change with an error (no connection does not count).
+ * @property firstFailAt when the first of those errors came.
+ * @property aside set when the change left the queue without being sent; see [Aside].
+ */
+data class OutboxOp(
+    val seq: Long = 0,
+    val type: OpType,
+    val taskId: String,
+    val body: String = "{}",
+    val at: Long,
+    val title: String = "",
+    val task: String? = null,
+    val attempts: Int = 0,
+    val firstFailAt: Long? = null,
+    val aside: Aside? = null,
+) {
+    /** [body] as JSON (an empty object when it cannot be read). */
+    val bodyJson: JsonObject by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        try {
+            TickJson.parseToJsonElement(body) as? JsonObject
+        } catch (_: Exception) {
+            null
+        } ?: JsonObject(emptyMap())
+    }
+
+    /** For a new subtask: the task it hangs under. */
+    val parentId: String? get() = if (type == OpType.CREATE) bodyJson.text("parent_id") else null
+
+    /** Still waiting to be sent. */
+    val waiting: Boolean get() = aside == null
+}
+
+/** Names of the rows in the key/value table. */
+object Meta {
+    /** `<address>|<user id>`: whose data this database holds. */
+    const val OWNER = "owner"
+
+    /** The id of this database for `x-tick-op`; a wiped database gets a new one (its sequence numbers start again). */
+    const val DEVICE = "device"
+
+    /** When the last successful fetch of the open tasks finished (ms). */
+    const val LAST_SYNC = "lastSync"
+
+    /** The server's answer to `GET /api/config`, and when it was fetched (ms). */
+    const val CONFIG = "config"
+    const val CONFIG_AT = "configAt"
+
+    /** The object inside `/config.js`. */
+    const val WEB_CONFIG = "webConfig"
+
+    /** The server's time zone setting, e.g. `Europe/Amsterdam`. */
+    const val ZONE = "zone"
+
+    /** "1" while the screen may show a change the server refused: the next round fetches everything. */
+    const val RESYNC = "resync"
+}
+
+/**
+ * Everything the app keeps on the phone: tasks, lists, the outbox and a few named values. The Room database in the
+ * app, [MemoryStore] in tests.
+ *
+ * The flows are for the screens: each gives its current value at once, and a new one only when that value really
+ * changed. Everything else goes through [read] and [write], whose block runs on a background thread; all changes in
+ * one [write] happen together or not at all.
+ */
+interface LocalStore {
+    /** Open tasks that are not in the trash, subtasks included: pinned first, then by position (the server's order). */
+    fun openTasks(): Flow<List<Task>>
+
+    /** Done tasks that are not in the trash, newest first. */
+    fun doneTasks(): Flow<List<Task>>
+
+    /** The lists as the server gave them last. */
+    fun lists(): Flow<List<TaskList>>
+
+    /** Every change in the outbox, oldest first, those set aside included. */
+    fun outbox(): Flow<List<OutboxOp>>
+
+    /** The named value [key] (see [Meta]), or null. */
+    fun meta(key: String): Flow<String?>
+
+    suspend fun <T> read(block: (StoreTx) -> T): T
+
+    suspend fun <T> write(block: (StoreTx) -> T): T
+
+    /** Removes everything: another account logs in, or this one logged out. */
+    suspend fun wipe()
+}
+
+/** The tasks, as the rules for local changes see them. */
+interface TaskTable {
+    /** The task with this id, also when it is done or in the trash. */
+    fun task(id: String): Task?
+
+    /** The subtasks of [parentId], in any state. */
+    fun kids(parentId: String): List<Task>
+
+    /** Every task the phone knows. */
+    fun allTasks(): List<Task>
+
+    /** Adds [task] or replaces the one with its id. */
+    fun putTask(task: Task)
+
+    fun removeTask(id: String)
+}
+
+/** The store inside one [LocalStore.read] or [LocalStore.write]. Not for use after the block returned. */
+interface StoreTx : TaskTable {
+    fun lists(): List<TaskList>
+
+    fun replaceLists(lists: List<TaskList>)
+
+    /** The outbox, oldest first. */
+    fun ops(): List<OutboxOp>
+
+    /** Puts [op] at the end of the outbox; the result has its [OutboxOp.seq]. */
+    fun addOp(op: OutboxOp): OutboxOp
+
+    /** Writes [op] back, only when it is still in the outbox; false when it was sent or dropped meanwhile. */
+    fun updateOp(op: OutboxOp): Boolean
+
+    fun removeOp(seq: Long)
+
+    fun meta(key: String): String?
+
+    /** Sets the named value, or removes it with null. */
+    fun setMeta(key: String, value: String?)
+}
+
+/** [TaskTable] over a plain map: for working out a new state before writing it. */
+class MapTable(val tasks: MutableMap<String, Task> = LinkedHashMap()) : TaskTable {
+    override fun task(id: String): Task? = tasks[id]
+    override fun kids(parentId: String): List<Task> = tasks.values.filter { it.parentId == parentId }
+    override fun allTasks(): List<Task> = tasks.values.toList()
+    override fun putTask(task: Task) {
+        tasks[task.id] = task
+    }
+
+    override fun removeTask(id: String) {
+        tasks.remove(id)
+    }
+}
+
+/** The order of open tasks, as the server sorts them (`byPin`): pinned first, then position; the id settles ties. */
+val OPEN_ORDER: Comparator<Task> = compareByDescending<Task> { it.pinned }.thenBy { it.position }.thenBy { it.id }
+
+/** The order of done tasks: newest first; the id settles ties. */
+val DONE_ORDER: Comparator<Task> = compareByDescending<Task> { it.doneAt?.toEpochMilli() ?: 0L }.thenBy { it.id }

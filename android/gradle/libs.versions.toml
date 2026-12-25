@@ -20,7 +20,7 @@ room = "2.8.5"
 serialization = "1.9.0"
 coroutines = "1.11.0"
 junit = "4.13.2"
-# Screenshot tests of :tick only (see tick/build.gradle).
+# Robolectric: the screenshot tests of :tick (see tick/build.gradle) and the Room and job tests of :core.
 robolectric = "4.18.1"
 roborazzi = "1.82.0"
 
@@ -33,6 +33,7 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }

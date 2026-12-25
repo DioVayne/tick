@@ -1,0 +1,164 @@
+package nl.detussenpartij.tick.core.account
+
+import nl.detussenpartij.tick.core.net.Api
+import nl.detussenpartij.tick.core.net.HttpRequest
+import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.ServerError
+import nl.detussenpartij.tick.core.testing.FakeTransport
+import nl.detussenpartij.tick.core.testing.json
+import nl.detussenpartij.tick.core.testing.line
+import nl.detussenpartij.tick.core.testing.refusal
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+/**
+ * Logging in without the web app, against a fake of the server's own endpoints (`src/index.ts`: `/api/hello`, `/login`,
+ * `/logout`; `src/pair.ts`: `/api/pair`, `/api/pair/redeem`).
+ */
+class LoginTest {
+    private val base = "https://tick.test"
+    private val cookie = "tick_session=abc.def"
+
+    /** The server's side of a login; a test replaces one step with its own answer. */
+    private var onLogin: (HttpRequest) -> HttpResponse =
+        { json("""{"ok":true}""", headers = mapOf("set-cookie" to listOf("$cookie; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"))) }
+    private var onPair: (HttpRequest) -> HttpResponse = { json("""{"id":"p1","code":"483920","expires_at":"2030-01-07T09:02:00.000Z"}""", 201) }
+    private var onRedeem: (HttpRequest) -> HttpResponse = { json("""{"key":"tick_newkey","user_id":"u1"}""", 201) }
+
+    private val transport = FakeTransport { r ->
+        when (r.line()) {
+            "GET /api/hello" -> json("""{"app":"tick"}""")
+            "POST /login" -> onLogin(r)
+            "POST /api/pair" -> if (r.headers["Cookie"] == cookie) onPair(r) else refusal(401, "err.unauthorized")
+            "POST /api/pair/redeem" -> onRedeem(r)
+            "POST /logout" -> json("""{"ok":true}""")
+            "GET /config.js" -> if (r.headers["Authorization"] == "Bearer tick_pasted") json("export default {\"userId\":\"u7\",\"timeZone\":\"Europe/Amsterdam\"};\n") else refusal(401, "err.unauthorized")
+            else -> refusal(404, "err.not_found")
+        }
+    }
+    private val login = Login(Api(transport), Login.deviceName("Pixel 8"))
+
+    // ---------- the address ----------
+
+    /** As `TickAddressTest.java` of the current app. */
+    @Test fun `an address as people type it becomes an origin`() {
+        assertEquals("https://tick.example.com", TickAddress.normalize(" tick.example.com/ "))
+        assertEquals("https://t.example", TickAddress.normalize("https://T.Example/login?x=1#y"))
+        assertEquals("https://t.example:8443", TickAddress.normalize("https://t.example:8443/"))
+        assertEquals("https://t.example", TickAddress.normalize("https://t.example:443"))
+        assertEquals("http://localhost:8787", TickAddress.normalize("http://localhost:8787"))
+        assertEquals("http://127.0.0.1:8799", TickAddress.normalize("http://127.0.0.1:8799/"))
+        assertNull("plain http only for this machine", TickAddress.normalize("http://t.example"))
+        for (bad in listOf(null, "   ", "ftp://t.example", "javascript:alert(1)", "https://user@t.example", "https://exa mple.com")) assertNull(bad, TickAddress.normalize(bad))
+        assertEquals("t.example", TickAddress.host("https://t.example"))
+    }
+
+    @Test fun `checking the address asks api hello`() {
+        assertEquals(AddressCheck.Ok(base), login.checkAddress("Tick.Test/"))
+        assertEquals(listOf("GET /api/hello"), transport.lines())
+        assertEquals(AddressCheck.Invalid, login.checkAddress("http://tick.test"))
+        assertEquals(AddressCheck.Invalid, login.checkAddress(""))
+        transport.handler = { json("<html>Some other site</html>") }
+        assertEquals(AddressCheck.NotTick(base), login.checkAddress(base))
+        transport.handler = { json("""{"app":"other"}""") }
+        assertEquals(AddressCheck.NotTick(base), login.checkAddress(base))
+        transport.handler = { refusal(404, "x") }
+        assertEquals(AddressCheck.NotTick(base), login.checkAddress(base))
+        transport.handler = { throw IOException("no route") }
+        assertEquals(AddressCheck.Unreachable(base), login.checkAddress(base))
+    }
+
+    // ---------- email and password ----------
+
+    @Test fun `email and password become a key in four requests, and only that session ends`() {
+        val result = login.withPassword(base, " sam@example.test ", "correct horse")
+        assertEquals(LoginResult.Ok(Account(base, "tick_newkey", "u1")), result)
+        assertEquals(listOf("POST /login", "POST /api/pair", "POST /api/pair/redeem", "POST /logout"), transport.lines())
+        val (signIn, pair, redeem, signOut) = transport.requests
+        assertEquals("""{"email":"sam@example.test","password":"correct horse"}""", signIn.body)
+        assertNull(signIn.headers["Cookie"])
+        assertEquals(cookie, pair.headers["Cookie"])
+        // Redeeming needs no login: the code is the proof. The key gets the phone's name.
+        assertNull(redeem.headers["Cookie"])
+        assertNull(redeem.headers["Authorization"])
+        assertEquals("""{"code":"483920","name":"Pixel 8 (Tick Next)"}""", redeem.body)
+        assertEquals("the session of this login, nobody else's", cookie, signOut.headers["Cookie"])
+    }
+
+    @Test fun `the key this phone still had goes along, so the server removes it`() {
+        login.withPassword(base, "sam@example.test", "pw", oldKey = "tick_old")
+        assertEquals("""{"code":"483920","name":"Pixel 8 (Tick Next)","old_key":"tick_old"}""", transport.requests[2].body)
+    }
+
+    @Test fun `a wrong password, too many tries and a blocked account come back with the server's key`() {
+        onLogin = { refusal(401, "err.login_failed", "Wrong email address or password") }
+        assertEquals(LoginResult.Refused(401, ServerError("err.login_failed", emptyMap(), "Wrong email address or password")), login.withPassword(base, "sam@example.test", "nope"))
+        assertEquals("no session, so nothing to end", listOf("POST /login"), transport.lines())
+
+        onLogin = { refusal(429, "err.too_many_attempts") }
+        assertEquals("err.too_many_attempts", (login.withPassword(base, "sam@example.test", "nope") as LoginResult.Refused).error.key)
+        onLogin = { json("""{"error":"x","key":"err.account_suspended","vars":{"email":"admin@example.test"}}""", 403) }
+        val suspended = login.withPassword(base, "sam@example.test", "pw") as LoginResult.Refused
+        assertEquals(403, suspended.status)
+        assertEquals(mapOf("email" to "admin@example.test"), suspended.error.vars)
+    }
+
+    @Test fun `when a later step fails the session is still ended`() {
+        onPair = { refusal(403, "err.forbidden") }
+        assertEquals(LoginResult.Refused(403, ServerError("err.forbidden", emptyMap(), "no")), login.withPassword(base, "sam@example.test", "pw"))
+        assertEquals(listOf("POST /login", "POST /api/pair", "POST /logout"), transport.lines())
+
+        transport.clear()
+        onPair = { json("""{"id":"p1","code":"483920"}""", 201) }
+        onRedeem = { refusal(400, "err.invalid_pair_code") }
+        assertEquals("err.invalid_pair_code", (login.withPassword(base, "sam@example.test", "pw") as LoginResult.Refused).error.key)
+        assertEquals("POST /logout", transport.lines().last())
+
+        transport.clear()
+        onRedeem = { HttpResponse(500, "") }
+        assertEquals(LoginResult.Failed(500, ServerError.NONE), login.withPassword(base, "sam@example.test", "pw"))
+        assertEquals("POST /logout", transport.lines().last())
+    }
+
+    @Test fun `no connection, or an answer that makes no sense`() {
+        onLogin = { throw IOException("offline") }
+        assertEquals(LoginResult.Offline, login.withPassword(base, "sam@example.test", "pw"))
+        onLogin = { json("""{"ok":true}""") } // no cookie
+        assertEquals(LoginResult.Failed(200, ServerError.NONE), login.withPassword(base, "sam@example.test", "pw"))
+        onLogin = { json("""{"ok":true}""", headers = mapOf("set-cookie" to listOf("other=1", "$cookie; Path=/"))) }
+        onRedeem = { json("""{"key":""}""", 201) }
+        assertEquals(LoginResult.Failed(201, ServerError.NONE), login.withPassword(base, "sam@example.test", "pw"))
+    }
+
+    @Test fun `the session cookie is read from Set-Cookie and nothing else`() {
+        assertEquals("tick_session=v1.abc", Login.sessionCookie("tick_session=v1.abc; Path=/; HttpOnly; Secure"))
+        assertNull(Login.sessionCookie("tick_session=; Max-Age=0"))
+        assertNull(Login.sessionCookie("other=1; Path=/"))
+    }
+
+    // ---------- a pasted key ----------
+
+    @Test fun `a pasted key is checked with one request that also says whose it is`() {
+        assertEquals(LoginResult.Ok(Account(base, "tick_pasted", "u7")), login.withKey(base, "  tick_pasted\n"))
+        assertEquals(listOf("GET /config.js"), transport.lines())
+        val refused = login.withKey(base, "tick_wrong") as LoginResult.Refused
+        assertEquals(401, refused.status)
+        assertEquals("err.unauthorized", refused.error.key)
+        transport.clear()
+        assertTrue(login.withKey(base, "  ") is LoginResult.Refused)
+        assertEquals("an empty key is not sent", emptyList<String>(), transport.lines())
+    }
+
+    @Test fun `the key is named after the phone, within what the server keeps`() {
+        assertEquals("Pixel 8 (Tick Next)", Login.deviceName("Pixel 8"))
+        assertEquals("Android (Tick Next)", Login.deviceName(" "))
+        val long = Login.deviceName("X".repeat(100))
+        assertEquals(60, long.length)
+        assertTrue(long.endsWith(" (Tick Next)"))
+        assertFalse(Login.deviceName(null).isEmpty())
+    }
+}

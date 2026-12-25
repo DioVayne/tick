@@ -1,0 +1,232 @@
+package nl.detussenpartij.tick.core.testing
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.Login
+import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.net.Api
+import nl.detussenpartij.tick.core.net.HttpRequest
+import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.HttpTransport
+import nl.detussenpartij.tick.core.net.TickJson
+import nl.detussenpartij.tick.core.net.flag
+import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.store.LocalStore
+import nl.detussenpartij.tick.core.store.MemoryStore
+import nl.detussenpartij.tick.core.store.StoreTx
+import nl.detussenpartij.tick.core.sync.RepeatEngine
+import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.core.sync.SyncState
+import java.io.IOException
+import java.net.URI
+import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** A [HttpTransport] a test answers itself; it keeps every request it got. */
+class FakeTransport(@Volatile var handler: (HttpRequest) -> HttpResponse = { json("[]") }) : HttpTransport {
+    val requests = CopyOnWriteArrayList<HttpRequest>()
+
+    override fun send(request: HttpRequest): HttpResponse {
+        requests += request
+        return handler(request)
+    }
+
+    /** Every request so far as `METHOD /path?query`. */
+    fun lines(): List<String> = requests.map { it.line() }
+
+    /** The requests that change something on the server. */
+    fun writes(): List<String> = lines().filter { !it.startsWith("GET ") }
+
+    fun clear() = requests.clear()
+}
+
+fun HttpRequest.line(): String = URI(url).let { "$method ${it.rawPath}${it.rawQuery?.let { q -> "?$q" }.orEmpty()}" }
+fun HttpRequest.json(): JsonObject = TickJson.parseToJsonElement(body ?: "{}") as JsonObject
+
+fun json(body: String, status: Int = 200, headers: Map<String, List<String>> = emptyMap()) = HttpResponse(status, body, headers)
+
+/** An error answer as the server's `HttpError` gives it. */
+fun refusal(status: Int, key: String, message: String = "no") = HttpResponse(status, """{"error":"$message","key":"$key","vars":{}}""")
+
+/** A task as the server presents it, with the fields the app reads. */
+fun task(id: String, vararg more: Pair<String, JsonElement>): JsonObject = buildJsonObject {
+    put("id", id)
+    put("user_id", "u1")
+    put("title", id)
+    put("description", "")
+    put("list", "Inbox")
+    put("parent_id", JsonNull)
+    put("position", 0)
+    put("remind_at", JsonNull)
+    put("notified", false)
+    put("done", false)
+    put("done_at", JsonNull)
+    put("pinned", false)
+    put("deleted_at", JsonNull)
+    put("location", JsonNull)
+    put("location_notified", false)
+    put("repeat", JsonNull)
+    for ((k, v) in more) put(k, v)
+}
+
+fun JsonObject.asTask(): Task = Task.fromJson(this)!!
+fun str(value: String) = JsonPrimitive(value)
+fun num(value: Number) = JsonPrimitive(value)
+fun bool(value: Boolean) = JsonPrimitive(value)
+
+/** A fixed id per number, shaped like the UUIDs the server wants. */
+fun uuid(n: Int): String = "00000000-0000-4000-8000-%012d".format(n)
+
+/** Every seven days from the start: enough of a rhythm to test what a tick does. `ONCE` has no next time. */
+val WEEKLY = RepeatEngine { rule, start, afterMs, _ ->
+    if (rule == "ONCE") return@RepeatEngine null
+    val week = 7 * 24 * 60 * 60_000L
+    var at = Instant.parse(start).toEpochMilli()
+    while (at <= afterMs) at += week
+    IsoTime.format(at)
+}
+
+/**
+ * A small Tick server in memory: the endpoints the data layer uses, behaving as `src/index.ts` does for the plain
+ * cases (create with a client id is idempotent, a tick takes open subtasks along, the trash keeps a moment). A test
+ * switches it [offline] or puts its own answer in front with [intercept].
+ */
+class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
+    val tasks = LinkedHashMap<String, JsonObject>()
+    var token = "tick_test"
+
+    @Volatile var offline = false
+
+    /** Return an answer to take a request over, or null to let the server handle it. */
+    @Volatile var intercept: (HttpRequest) -> HttpResponse? = { null }
+    var timeZone = "Europe/Amsterdam"
+    var config = """{"vapidPublicKey":"x","testFeatures":["condall"],"voiceTasks":true,"makeSmaller":false}"""
+
+    fun put(vararg task: JsonObject) = task.forEach { tasks[it.text("id")!!] = it }
+    fun title(id: String): String? = tasks[id]?.text("title")
+
+    @Synchronized
+    override fun invoke(r: HttpRequest): HttpResponse {
+        if (offline) throw IOException("no network")
+        intercept(r)?.let { return it }
+        val uri = URI(r.url)
+        val path = uri.rawPath
+        val query = uri.rawQuery.orEmpty()
+        if (path == "/api/hello") return json("""{"app":"tick"}""")
+        if (r.headers["Authorization"] != "Bearer $token") return refusal(401, "err.unauthorized")
+        val id = path.removePrefix("/api/tasks/").substringBefore('/')
+        return when {
+            r.method == "GET" && path == "/api/tasks" && "done=1" in query -> list { it.flag("done") == true && !it.deleted() }
+            r.method == "GET" && path == "/api/tasks" -> list { it.flag("done") != true && !it.deleted() }
+            r.method == "GET" && path == "/api/lists" -> json(JsonArray(tasks.values.filter { !it.deleted() }.map { it.text("list")!! }.distinct().map { name ->
+                buildJsonObject {
+                    put("name", name)
+                    put("id", "list-$name")
+                    put("open", tasks.values.count { it.text("list") == name && it.flag("done") != true && !it.deleted() })
+                }
+            }).toString())
+            r.method == "GET" && path == "/api/config" -> json(config)
+            r.method == "GET" && path == "/config.js" -> json("""export default {"timeZone":"$timeZone","userId":"u1","userName":"Sam","calendarFeeds":true};""" + "\n")
+            r.method == "POST" && path == "/api/tasks" -> create(r.json())
+            r.method == "PATCH" && path.startsWith("/api/tasks/") -> patch(id, r.json())
+            r.method == "DELETE" && path.startsWith("/api/tasks/") -> {
+                val t = tasks[id]?.takeIf { !it.deleted() } ?: return refusal(404, "err.not_found")
+                val stamp = str(IsoTime.format(clock()))
+                for (x in listOf(t) + kids(id)) if (!x.deleted()) set(x, "deleted_at" to stamp)
+                json("""{"ok":true}""")
+            }
+            r.method == "POST" && path.endsWith("/restore") -> {
+                val t = tasks[id]?.takeIf { it.deleted() } ?: return refusal(404, "err.not_found")
+                for (x in listOf(t) + kids(id).filter { it["deleted_at"] == t["deleted_at"] }) set(x, "deleted_at" to JsonNull)
+                json("""{"ok":true}""")
+            }
+            else -> refusal(404, "err.not_found")
+        }
+    }
+
+    private fun JsonObject.deleted() = (this["deleted_at"] ?: JsonNull) !is JsonNull
+    private fun kids(id: String) = tasks.values.filter { it.text("parent_id") == id }
+    private fun set(t: JsonObject, vararg fields: Pair<String, JsonElement>) {
+        tasks[t.text("id")!!] = JsonObject(tasks.getValue(t.text("id")!!) + fields)
+    }
+
+    private fun list(keep: (JsonObject) -> Boolean) = json(
+        JsonArray(tasks.values.filter(keep).sortedWith(compareByDescending<JsonObject> { it.flag("pinned") == true }.thenBy { (it["position"] as JsonPrimitive).content.toDouble() })).toString(),
+    )
+
+    private fun create(body: JsonObject): HttpResponse {
+        val id = body.text("id") ?: return refusal(400, "err.id_uuid")
+        tasks[id]?.let { return json(it.toString(), 200) } // the same id again: the task that is there
+        val parent = body.text("parent_id")
+        if (parent != null && tasks[parent] == null) return refusal(404, "err.parent_not_found")
+        val fresh = task(id, "title" to str(body.text("title").orEmpty()), "position" to num(-1000 * (tasks.size + 1)), "source" to str("api"))
+        tasks[id] = JsonObject(fresh + body.filterKeys { it != "repeat" } + mapOf("list" to str(body.text("list") ?: parent?.let { tasks[it]?.text("list") } ?: "Inbox")))
+        return json(tasks.getValue(id).toString(), 201)
+    }
+
+    private fun patch(id: String, body: JsonObject): HttpResponse {
+        val t = tasks[id]?.takeIf { !it.deleted() } ?: return refusal(404, "err.not_found")
+        val fields = body.filterKeys { it !in setOf("done", "occurrence", "action", "undo", "at", "sent", "claimed") }
+        set(t, *fields.toList().toTypedArray())
+        val done = body.flag("done")
+        val now = str(IsoTime.format(clock()))
+        if (done == true && t.flag("done") != true) {
+            for (x in listOf(t) + kids(id).filter { it.flag("done") != true }) set(x, "done" to bool(true), "done_at" to now)
+        } else if (done == false && t.flag("done") == true) {
+            for (x in listOf(t) + kids(id).filter { it["done_at"] == t["done_at"] }) set(x, "done" to bool(false), "done_at" to JsonNull)
+        }
+        return json(tasks.getValue(id).toString())
+    }
+}
+
+/** Everything of the data layer wired to a [MiniTick], with a clock the test moves. Runs on the calling thread. */
+/** A store whose "disk" can fail: every write throws while [broken]. */
+class FlakyStore(private val inner: LocalStore) : LocalStore by inner {
+    @Volatile var broken = false
+
+    override suspend fun <T> write(block: (StoreTx) -> T): T {
+        check(!broken) { "disk full" }
+        return inner.write(block)
+    }
+}
+
+class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, wrap: (LocalStore) -> LocalStore = { it }) {
+    var now: Long = Instant.parse("2030-01-07T09:00:00Z").toEpochMilli()
+    val server = MiniTick { now }
+    val transport = FakeTransport(server)
+    val accounts = MemoryAccountStore(account)
+    val store = MemoryStore()
+    private val storage = wrap(store)
+    val api = Api(transport)
+    private var ids = 0
+    private val newId = { uuid(++ids) }
+    val engine = SyncEngine(api, accounts, storage, clock = { now }, io = Dispatchers.Unconfined, newId = newId).also { it.repeatEngine = repeat }
+    val accountEvents = ArrayList<Boolean>()
+    val repo = TickRepository(
+        accounts, storage, engine, Login(api, "Test phone (Tick Next)"),
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), io = Dispatchers.Unconfined, clock = { now }, newId = newId,
+        onAccount = { accountEvents += it },
+    )
+
+    suspend fun open(): List<Task> = repo.openTasks.first()
+    suspend fun done(): List<Task> = repo.recentlyDone.first()
+    suspend fun state(): SyncState = repo.syncState.first()
+    suspend fun titles(): List<String> = open().map { it.title }
+
+    companion object {
+        val ACCOUNT = Account("https://tick.test", "tick_test", "u1")
+    }
+}

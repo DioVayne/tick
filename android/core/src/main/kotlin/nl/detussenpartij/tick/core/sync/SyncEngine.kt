@@ -1,0 +1,561 @@
+package nl.detussenpartij.tick.core.sync
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.AccountStore
+import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.model.TaskList
+import nl.detussenpartij.tick.core.net.Api
+import nl.detussenpartij.tick.core.net.ApiResult
+import nl.detussenpartij.tick.core.net.Auth
+import nl.detussenpartij.tick.core.net.ServerError
+import nl.detussenpartij.tick.core.net.WebConfig
+import nl.detussenpartij.tick.core.net.flag
+import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.store.Aside
+import nl.detussenpartij.tick.core.store.LocalStore
+import nl.detussenpartij.tick.core.store.MapTable
+import nl.detussenpartij.tick.core.store.Meta
+import nl.detussenpartij.tick.core.store.OpType
+import nl.detussenpartij.tick.core.store.OutboxOp
+import nl.detussenpartij.tick.core.store.StoreTx
+import java.net.URLEncoder
+import java.time.ZoneId
+import java.util.UUID
+
+/**
+ * Keeps the phone's copy and the server in step. One round ([sync]) first sends the changes that wait in the outbox,
+ * in the order they were made, then fetches what was asked for and writes it into the store in one transaction, with
+ * the changes that still wait put back on top. A port of `sync`, `drainOutbox`, `load` and `loadOnce` in
+ * `public/store.js`, with the waiting times of `Outbox.java`.
+ *
+ * Rules:
+ * - **One round at a time.** Whoever asks during a round gets one round after it, together with everyone else who
+ *   asked meanwhile.
+ * - **A plain round only reads.** The server is written to only when the outbox holds a change.
+ * - **No answer** (offline): everything waits; nothing is counted against a change.
+ * - **5xx, 408, 429**: the change stays first in line and is tried again later. Only after [SET_ASIDE_ATTEMPTS] tries,
+ *   [SET_ASIDE_AFTER_MS] since its first failure, and when the server did answer something else properly since, it is
+ *   set aside so the rest can go on.
+ * - **Another 4xx**: the server will never take it: set aside at once (kept, see [SyncState.aside]). Except a 404 on a
+ *   change to a task: that task was deleted elsewhere and the change is dropped without a word.
+ * - **401**: the key is gone: everything stops and [onUnauthorized] forgets the account.
+ * - After a failed round the rounds nobody asked for (app start, timer, network) wait: 30 s, doubling, to at most
+ *   5 minutes without a connection and an hour with a failing server. A refresh by the user always goes through.
+ *
+ * Everything here may be called from any thread; the network and the database are used on [io].
+ */
+class SyncEngine(
+    private val api: Api,
+    private val accounts: AccountStore,
+    private val store: LocalStore,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+) {
+    /** The port of the PWA's repeat rules, when the app has one (see [RepeatEngine]). */
+    @Volatile var repeatEngine: RepeatEngine? = null
+
+    /** Called (inside a round) when the server answers 401 to the key of this account. */
+    @Volatile var onUnauthorized: suspend (Account) -> Unit = {}
+
+    /** Called when the server told whose key this is, for a stored login that did not say. */
+    @Volatile var onUserKnown: (Account) -> Unit = {}
+
+    /** Called when a round ends while changes still wait for a connection or the server. */
+    @Volatile var onWaiting: () -> Unit = {}
+
+    @Volatile private var zone: ZoneId = ZoneId.systemDefault()
+    @Volatile private var me: Me = Me(null)
+
+    /** What a change does to the tasks on the phone. */
+    val rules = LocalRules(repeat = { repeatEngine }, zone = { zone }, me = { me }, clock = clock)
+
+    private data class Status(val syncing: Boolean = false, val offline: Boolean = false, val errorKey: String? = null, val errorMessage: String? = null)
+
+    private val status = MutableStateFlow(Status())
+    private val mutex = Mutex()
+    private val lock = Any()
+    private var wanted: Parts? = null
+    private var wantedByUser = false
+    private var last: SyncResult = SyncResult.Skipped
+
+    // Raised when the account changes: a round that started for the old account stops writing.
+    @Volatile private var epoch = 0
+    @Volatile private var retryAt = 0L
+    @Volatile private var failures = 0
+
+    // When the server last answered a request properly (see SET_ASIDE_ATTEMPTS).
+    @Volatile private var serverOkAt = 0L
+
+    /** The state for the screens; see [SyncState]. */
+    val state: Flow<SyncState> = combine(status, store.outbox(), store.meta(Meta.LAST_SYNC)) { s, ops, lastSync ->
+        SyncState(
+            lastSync = lastSync?.toLongOrNull(),
+            syncing = s.syncing,
+            offline = s.offline,
+            errorKey = s.errorKey,
+            errorMessage = s.errorMessage,
+            waiting = ops.count { it.waiting },
+            aside = ops.filter { !it.waiting }.map { op ->
+                val a = op.aside!!
+                AsideChange(op.seq, op.type, op.taskId, op.title, a.status, a.key, a.message, a.at)
+            },
+        )
+    }.distinctUntilChanged()
+
+    /** The time zone the server counts in (its `TIMEZONE` setting); the phone's own until the server said. */
+    val timeZone: ZoneId get() = zone
+
+    /** True when the last round failed: a connection that comes back is worth a round. */
+    val wantsNetwork: Boolean get() = status.value.offline || retryAt > 0
+
+    /**
+     * One round: send what waits, then fetch [parts]. Returns when the round that covers this request has ended.
+     *
+     * @param byUser the user asked (pull to refresh, login): do not hold back after an earlier failure, and fetch the
+     *   server's settings even when they were fetched a moment ago.
+     */
+    suspend fun sync(parts: Parts = Parts.ALL, byUser: Boolean = false): SyncResult {
+        synchronized(lock) {
+            wanted = (wanted ?: Parts.NONE) + parts
+            wantedByUser = wantedByUser || byUser
+        }
+        return mutex.withLock {
+            val todo: Parts
+            val user: Boolean
+            synchronized(lock) {
+                // Null: a round that started after this request took it along.
+                todo = wanted ?: return@withLock last
+                user = wantedByUser
+                wanted = null
+                wantedByUser = false
+            }
+            val result = try {
+                withContext(io) { round(todo, user) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                broken(e)
+            } finally {
+                status.update { it.copy(syncing = false) }
+            }
+            last = result
+            result
+        }
+    }
+
+    /** The network is back: a round that was waiting after "offline" may go at once. */
+    fun networkBack() {
+        if (status.value.offline) {
+            failures = 0
+            retryAt = 0
+        }
+    }
+
+    /** The account changed (login, logout, key revoked): forget everything that belonged to the old one. */
+    fun reset() {
+        epoch++
+        failures = 0
+        retryAt = 0
+        serverOkAt = 0
+        zone = ZoneId.systemDefault()
+        me = Me(null)
+        rules.reset()
+        status.value = Status()
+    }
+
+    /** Reads the stored time zone and user into memory; before the first round, so local changes count in the right zone. */
+    suspend fun loadSettings() {
+        val account = accounts.load()
+        val (zoneId, web) = store.read { it.meta(Meta.ZONE) to it.meta(Meta.WEB_CONFIG) }
+        settings(account?.userId, zoneId, web)
+    }
+
+    private fun settings(userId: String?, zoneId: String?, web: String?) {
+        zone = WebConfig.zone(zoneId) ?: ZoneId.systemDefault()
+        me = Me(userId?.ifEmpty { null }, web?.let(WebConfig::parse)?.text("userName"))
+    }
+
+    /**
+     * A change made on this phone: [build] makes it from the tasks as they are now (or null: nothing to do), it is
+     * applied to the phone's tasks and put in the outbox, all in one transaction. Returns once it is safely stored;
+     * sending is the next round's work.
+     */
+    suspend fun change(build: (StoreTx) -> OutboxOp?): OutboxOp? = store.write { tx ->
+        val op = build(tx) ?: return@write null
+        rules.apply(tx, op)
+        tx.addOp(op)
+    }
+
+    /**
+     * Puts a change that was set aside back in line (as a new change at the end: its old number may have been passed
+     * by newer changes to the same task). With a new task come the changes to that task that were set aside after it.
+     */
+    suspend fun retryAside(seq: Long): Boolean = store.write { tx ->
+        val group = asideGroup(tx, seq)
+        for (old in group) {
+            tx.removeOp(old.seq)
+            val fresh = old.copy(seq = 0, attempts = 0, firstFailAt = null, aside = null)
+            rules.apply(tx, fresh)
+            tx.addOp(fresh)
+        }
+        group.isNotEmpty()
+    }
+
+    /** Drops a change that was set aside for good (with a new task: also the changes to that task). */
+    suspend fun dropAside(seq: Long): Boolean = store.write { tx ->
+        val group = asideGroup(tx, seq)
+        group.forEach { tx.removeOp(it.seq) }
+        group.isNotEmpty()
+    }
+
+    private fun asideGroup(tx: StoreTx, seq: Long): List<OutboxOp> {
+        val ops = tx.ops().filter { !it.waiting }
+        val op = ops.firstOrNull { it.seq == seq } ?: return emptyList()
+        if (op.type != OpType.CREATE) return listOf(op)
+        return ops.filter { it.seq == seq || it.taskId == op.taskId || it.parentId == op.taskId }
+    }
+
+    // ---------- one round ----------
+
+    private suspend fun round(parts: Parts, byUser: Boolean): SyncResult {
+        val account = accounts.load() ?: return SyncResult.NoAccount
+        if (!byUser && clock() < retryAt) return SyncResult.Skipped
+        val mine = epoch
+        status.update { it.copy(syncing = true) }
+        claim(account, mine)
+
+        val flush = flush(account, mine)
+        if (epoch != mine) return SyncResult.Skipped // the account changed meanwhile: this round is nobody's any more
+        when (flush.stopped) {
+            is ApiResult.Unauthorized -> return unauthorized(account, mine)
+            ApiResult.Offline -> return failed(ApiResult.Offline, mine)
+            else -> Unit
+        }
+        // Only light changes, and all of them arrived: the server's answers are enough, no new list of tasks needed.
+        val light = !parts.tasks && flush.stopped == null && !flush.trouble && flush.answers.all { lightOp(it.first) }
+        // Something went wrong with a change (or it touches more than its own task): fetch all it may have touched.
+        val want = if (light || parts.tasks) parts else parts + Parts.CHANGED
+        val result = fetch(account, mine, want, byUser, if (light) flush.answers else emptyList())
+        if (result != SyncResult.Ok) return result
+        // A change the server keeps failing on still waits: say so, and do not hammer.
+        flush.stopped?.let { return failed(it, mine) }
+        failures = 0
+        retryAt = 0
+        status.update { it.copy(offline = false, errorKey = null, errorMessage = null) }
+        return SyncResult.Ok
+    }
+
+    /** The database belongs to one account: empty it when it holds another's, and say whose it is now. */
+    private suspend fun claim(account: Account, mine: Int) {
+        val owner = owner(account)
+        val (zoneId, web) = store.write { tx ->
+            if (epoch != mine) return@write null to null
+            val was = tx.meta(Meta.OWNER)
+            if (was != null && was != owner) {
+                // Should not happen (login and logout empty the store); never show one account the other's tasks.
+                tx.allTasks().forEach { tx.removeTask(it.id) }
+                tx.ops().forEach { tx.removeOp(it.seq) }
+                tx.replaceLists(emptyList())
+                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC)) tx.setMeta(key, null)
+            }
+            if (was != owner) tx.setMeta(Meta.OWNER, owner)
+            tx.meta(Meta.ZONE) to tx.meta(Meta.WEB_CONFIG)
+        }
+        if (epoch == mine) settings(account.userId, zoneId, web)
+    }
+
+    private class Flush(val answers: List<Pair<OutboxOp, JsonObject?>>, val trouble: Boolean, val stopped: ApiResult?)
+
+    /** Sends the outbox in order (`drainOutbox` in store.js). [Flush.stopped]: why it stopped before the end, or null. */
+    private suspend fun flush(account: Account, mine: Int): Flush {
+        val key = Auth.Key(account.token)
+        val answers = ArrayList<Pair<OutboxOp, JsonObject?>>()
+        var trouble = false
+        var device: String? = null
+        while (true) {
+            val ops = store.read { it.ops() }
+            val op = ops.firstOrNull { it.waiting } ?: break
+            // After reading: a change read after the account changed is the new account's, and not for this key.
+            if (epoch != mine) return Flush(answers, true, null)
+            val id = device ?: deviceId().also { device = it }
+            val res = send(account.base, key, id, op)
+            when {
+                res is ApiResult.Ok -> {
+                    serverOkAt = clock()
+                    answers += op to res.obj
+                    store.write { it.removeOp(op.seq) }
+                }
+                res is ApiResult.Offline || res is ApiResult.Unauthorized -> return Flush(answers, true, res)
+                res is ApiResult.Failed || (res is ApiResult.Refused && (res.status == 408 || res.status == 429)) -> {
+                    trouble = true
+                    val now = clock()
+                    val firstFailAt = op.firstFailAt ?: now
+                    val failed = op.copy(attempts = op.attempts + 1, firstFailAt = firstFailAt)
+                    val serverWorks = serverOkAt > firstFailAt
+                    if (failed.attempts < SET_ASIDE_ATTEMPTS || now - firstFailAt < SET_ASIDE_AFTER_MS || !serverWorks) {
+                        store.write { it.updateOp(failed) }
+                        return Flush(answers, true, res) // again later
+                    }
+                    store.write { it.updateOp(failed.copy(aside = aside(res, now))) }
+                }
+                else -> {
+                    trouble = true
+                    // 404 on a change to a task: deleted elsewhere, the change lapses quietly. Unless its own creation was
+                    // set aside: then it stays with it, so trying the creation again brings both back.
+                    val orphan = ops.any { !it.waiting && it.type == OpType.CREATE && it.taskId == op.taskId }
+                    val gone = res is ApiResult.Refused && res.status == 404 && op.type != OpType.CREATE && !orphan
+                    val set = op.copy(aside = aside(res, clock()))
+                    store.write { tx ->
+                        if (gone) tx.removeOp(op.seq) else tx.updateOp(set)
+                        Unit
+                    }
+                }
+            }
+        }
+        return Flush(answers, trouble, null)
+    }
+
+    private fun aside(res: ApiResult, at: Long): Aside = when (res) {
+        is ApiResult.Refused -> Aside(res.status, res.error.key, res.error.message, at)
+        is ApiResult.Failed -> Aside(res.status, res.error.key, res.error.message, at)
+        else -> Aside(0, null, null, at)
+    }
+
+    /** The request for a change (`toHttp` and `sendOp` in store.js). */
+    private suspend fun send(base: String, key: Auth.Key, device: String, op: OutboxOp): ApiResult = withContext(io) {
+        val path = "/api/tasks/" + URLEncoder.encode(op.taskId, "UTF-8")
+        when (op.type) {
+            OpType.CREATE -> api.call(base, "POST", "/api/tasks", op.bodyJson, key)
+            OpType.DELETE -> api.call(base, "DELETE", path, auth = key)
+            OpType.RESTORE -> api.call(base, "POST", "$path/restore", JsonObject(emptyMap()), key)
+            OpType.UPDATE -> {
+                // `at`: when the change was made here; arriving later (offline), the server skips the fields that
+                // changed elsewhere after that moment. A tick carries its own `at`. `sent`: this phone's clock now, so
+                // the server can correct `at` when that clock is off. x-tick-op lets it recognise an outdated request.
+                val body = op.bodyJson + mapOf(
+                    "at" to (op.bodyJson["at"] ?: JsonPrimitive(IsoTime.format(op.at))),
+                    "sent" to JsonPrimitive(IsoTime.format(clock())),
+                )
+                api.call(base, "PATCH", path, JsonObject(body), key, headers = mapOf("x-tick-op" to "$device:${op.seq}"))
+            }
+        }
+    }
+
+    /**
+     * The id of this database for `x-tick-op`: the outbox numbers count up per database. It lives in the database, so
+     * an emptied one (another account, logged out) gets a new id and its numbers may start again.
+     */
+    private suspend fun deviceId(): String = store.write { tx ->
+        tx.meta(Meta.DEVICE) ?: newId().also { tx.setMeta(Meta.DEVICE, it) }
+    }
+
+    /** Fetches [want] and writes it, with [answers] (the server's answers to light changes), in one transaction. */
+    private suspend fun fetch(account: Account, mine: Int, want: Parts, byUser: Boolean, answers: List<Pair<OutboxOp, JsonObject?>>): SyncResult {
+        val key = Auth.Key(account.token)
+        val now = clock()
+        val configDue = want.config && (byUser || now - (store.read { it.meta(Meta.CONFIG_AT) }?.toLongOrNull() ?: 0L) >= CONFIG_EVERY_MS)
+        fun get(path: String) = api.call(account.base, "GET", path, auth = key)
+        // All at once: every request is a trip over the network.
+        val results = coroutineScope {
+            listOf(
+                if (want.tasks) async(io) { get("/api/tasks") } else null,
+                if (want.done) async(io) { get("/api/tasks?done=1&limit=$DONE_LIMIT") } else null,
+                if (want.lists) async(io) { get("/api/lists") } else null,
+                if (configDue) async(io) { get("/api/config") } else null,
+                if (configDue) async(io) { get("/config.js") } else null,
+            ).map { it?.await() }
+        }
+        val (openRes, doneRes, listsRes, configRes, webRes) = results
+        if (results.any { it is ApiResult.Unauthorized }) return unauthorized(account, mine)
+
+        val open = (openRes as? ApiResult.Ok)?.array?.let(::tasks)
+        // The tasks decide whether the round worked; a failure of the rest leaves what was there.
+        if (openRes != null && open == null) return failed(openRes, mine)
+        if (openRes != null) serverOkAt = clock()
+        val done = (doneRes as? ApiResult.Ok)?.array?.let(::tasks)
+        val lists = (listsRes as? ApiResult.Ok)?.array?.mapNotNull { (it as? JsonObject)?.let(TaskList::fromJson) }
+        val config = (configRes as? ApiResult.Ok)?.obj
+        val web = (webRes as? ApiResult.Ok)?.let { WebConfig.parse(it.body) }
+        val userId = account.userId.ifEmpty { web?.text("userId").orEmpty() }
+
+        val written = store.write { tx ->
+            if (epoch != mine) return@write false
+            if (open != null || done != null) merge(tx, open, done, now)
+            applyAnswers(tx, answers)
+            if (lists != null && lists != tx.lists()) tx.replaceLists(lists)
+            if (config != null) tx.put(Meta.CONFIG, config.toString())
+            if (web != null) {
+                tx.put(Meta.WEB_CONFIG, web.toString())
+                // A zone this phone does not know is not kept: the phone's own zone is used then.
+                WebConfig.zone(web)?.let { tx.put(Meta.ZONE, it.id) }
+            }
+            if (config != null) tx.setMeta(Meta.CONFIG_AT, now.toString())
+            if (userId != account.userId) tx.setMeta(Meta.OWNER, owner(account.copy(userId = userId)))
+            if (open != null) tx.setMeta(Meta.LAST_SYNC, clock().toString())
+            true
+        }
+        if (!written) return SyncResult.Skipped
+        if (userId != account.userId && accounts.load() == account) {
+            // A key from before user ids (a login taken over from the current app): now the server said whose it is.
+            val known = account.copy(userId = userId)
+            accounts.save(known)
+            onUserKnown(known)
+        }
+        if (web != null) settings(userId, WebConfig.zone(web)?.id, web.toString())
+        // Without the tasks (a light round) the other answers say whether there is a connection.
+        if (openRes == null && results.any { it == ApiResult.Offline }) return failed(ApiResult.Offline, mine)
+        return SyncResult.Ok
+    }
+
+    private fun tasks(array: JsonArray): List<Task> = array.mapNotNull { (it as? JsonObject)?.let(Task::fromJson) }
+
+    private fun StoreTx.put(key: String, value: String) {
+        if (meta(key) != value) setMeta(key, value)
+    }
+
+    /**
+     * The server's tasks become the phone's tasks, with the waiting changes applied on top again (`loadOnce` in
+     * store.js: "state = snapshot, then queued.forEach(applyLocal)"). Only rows that differ are written.
+     *
+     * [open] null: the open tasks were not fetched (keep them); [done] null: the done ones were not fetched: keep the
+     * ones the phone has, unless the server now shows them open.
+     */
+    private fun merge(tx: StoreTx, open: List<Task>?, done: List<Task>?, now: Long) {
+        val current = tx.allTasks().associateBy { it.id }
+        val next = LinkedHashMap<String, Task>()
+        (open ?: current.values.filter { !it.done && !it.deleted }).forEach { next[it.id] = it }
+        (done ?: current.values.filter { it.done && !it.deleted }).forEach { next.putIfAbsent(it.id, it) }
+        // Deleted on this phone: the server's lists no longer have them. Kept a day, so restoring works at once.
+        for (t in current.values) {
+            val at = t.deletedAt?.toEpochMilli() ?: continue
+            if (now - at < KEEP_DELETED_MS) next.putIfAbsent(t.id, t)
+        }
+        val waiting = tx.ops().filter { it.waiting }
+        // A restore that still waits: the server has the task in its trash, so start from the phone's copy.
+        for (op in waiting) if (op.type == OpType.RESTORE && op.taskId !in next) {
+            current[op.taskId]?.let { t -> (listOf(t) + current.values.filter { it.parentId == t.id }).forEach { next.putIfAbsent(it.id, it) } }
+        }
+        val table = MapTable(next)
+        waiting.forEach { rules.apply(table, it) }
+        for ((id, t) in next) if (current[id] != t) tx.putTask(t)
+        for (id in current.keys) if (id !in next) tx.removeTask(id)
+    }
+
+    /**
+     * Puts the server's answer to a sent change into the phone's task (`applyAnswer` in store.js): what the server
+     * filled in itself (position, times, rhythm) is right at once, without fetching the whole list. Not for a task
+     * that has a newer change waiting: that change's own answer brings the task.
+     */
+    private fun applyAnswers(tx: StoreTx, answers: List<Pair<OutboxOp, JsonObject?>>) {
+        if (answers.isEmpty()) return
+        val busy = tx.ops().filter { it.waiting }.map { it.taskId }.toSet()
+        for ((op, res) in answers) {
+            val id = res?.text("id") ?: continue
+            if (op.type != OpType.CREATE && op.type != OpType.UPDATE) continue
+            if (id in busy) continue
+            val t = tx.task(id)
+            if (t != null) {
+                Task.fromJson(JsonObject(t.json + res))?.let { if (it != t) tx.putTask(it) }
+            } else if (op.type == OpType.CREATE && res.flag("done") != true && (res["deleted_at"] ?: JsonNull) is JsonNull) {
+                Task.fromJson(res)?.let(tx::putTask)
+            }
+        }
+    }
+
+    private suspend fun unauthorized(account: Account, mine: Int): SyncResult {
+        if (epoch == mine) onUnauthorized(account)
+        return SyncResult.Unauthorized
+    }
+
+    /** A round that did not work: remember why and hold back the rounds nobody asked for. */
+    private suspend fun failed(res: ApiResult, mine: Int): SyncResult {
+        if (epoch != mine) return SyncResult.Skipped
+        val offline = res == ApiResult.Offline
+        val error = when (res) {
+            is ApiResult.Failed -> res.error
+            is ApiResult.Refused -> res.error
+            else -> ServerError.NONE
+        }
+        failures++
+        val wait = (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(if (offline) MAX_OFFLINE_BACKOFF_MS else MAX_SERVER_BACKOFF_MS)
+        retryAt = clock() + wait
+        val key = if (offline) null else error.key ?: SyncState.LOAD_FAILED
+        status.update { it.copy(offline = offline, errorKey = key, errorMessage = if (offline) null else error.message) }
+        if (store.read { tx -> tx.ops().any { it.waiting } }) onWaiting()
+        return if (offline) SyncResult.Offline else SyncResult.Failed(key ?: SyncState.LOAD_FAILED)
+    }
+
+    /**
+     * The phone's own storage failed in the middle of a round (full, damaged): say so and hold back like after any
+     * failed round, instead of taking the app down. Only the kind of error is kept, never what was being stored.
+     */
+    private fun broken(e: Exception): SyncResult {
+        failures++
+        retryAt = clock() + (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(MAX_SERVER_BACKOFF_MS)
+        status.update { it.copy(errorKey = SyncState.LOAD_FAILED, errorMessage = e.javaClass.simpleName) }
+        return SyncResult.Failed(SyncState.LOAD_FAILED)
+    }
+
+    companion object {
+        /** A change that got this many errors from the server … */
+        const val SET_ASIDE_ATTEMPTS = 5
+
+        /** … and whose first error is this old, leaves the queue, so the rest does not keep waiting. */
+        const val SET_ASIDE_AFTER_MS = 10 * 60_000L
+
+        /** After a failed round: wait this long, twice as long after every next failure. */
+        const val BACKOFF_MS = 30_000L
+        const val MAX_OFFLINE_BACKOFF_MS = 5 * 60_000L
+        const val MAX_SERVER_BACKOFF_MS = 60 * 60_000L
+
+        /** How many done tasks the phone keeps (the newest). */
+        const val DONE_LIMIT = 100
+
+        /** The server's settings are fetched at most this often, unless the user asks. */
+        const val CONFIG_EVERY_MS = 60 * 60_000L
+
+        /** So long a task deleted on this phone stays (hidden) on it, for restoring. */
+        const val KEEP_DELETED_MS = 24 * 60 * 60_000L
+
+        /** Fields whose change touches nothing but the task itself (no subtasks, order, lists or ticking). */
+        private val LIGHT_FIELDS = setOf(
+            "title", "description", "pinned", "claimed", "watch", "location_notified", "remind_at", "location", "duration_min", "duration_source",
+        )
+
+        /** Whether the server's answer to this change is enough (no new list of tasks needed). `lightOp` in store.js. */
+        fun lightOp(op: OutboxOp): Boolean = when (op.type) {
+            OpType.CREATE -> true
+            OpType.UPDATE -> op.bodyJson.keys.all { it in LIGHT_FIELDS }
+            else -> false
+        }
+
+        /** What a round after this change has to fetch (`partsFor` in store.js). */
+        fun partsFor(op: OutboxOp, knownLists: Collection<String>): Parts {
+            if (!lightOp(op)) return Parts.CHANGED
+            // A new task in a list the server did not give yet: the lists, for that list's fixed id.
+            val newList = op.type == OpType.CREATE && op.parentId == null && op.bodyJson.text("list")?.let { it !in knownLists } == true
+            return Parts(lists = newList)
+        }
+
+        fun owner(account: Account): String = "${account.base}|${account.userId}"
+    }
+}

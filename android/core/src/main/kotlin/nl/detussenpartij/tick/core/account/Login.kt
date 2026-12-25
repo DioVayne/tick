@@ -1,0 +1,139 @@
+package nl.detussenpartij.tick.core.account
+
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.net.Api
+import nl.detussenpartij.tick.core.net.ApiResult
+import nl.detussenpartij.tick.core.net.Auth
+import nl.detussenpartij.tick.core.net.ServerError
+import nl.detussenpartij.tick.core.net.WebConfig
+import nl.detussenpartij.tick.core.net.text
+
+/** Is the typed address a Tick? */
+sealed interface AddressCheck {
+    /** Yes; [base] is the address as the app keeps it (`https://host`). */
+    data class Ok(val base: String) : AddressCheck
+
+    /** Not something that can be an address (or plain http to another machine). */
+    data object Invalid : AddressCheck
+
+    /** Something answers there, but it is not a Tick. */
+    data class NotTick(val base: String) : AddressCheck
+
+    /** Nothing answers there (or there is no connection). */
+    data class Unreachable(val base: String) : AddressCheck
+}
+
+/** The outcome of a login. */
+sealed interface LoginResult {
+    data class Ok(val account: Account) : LoginResult
+
+    /**
+     * The server said no. [error] carries its i18n key: `err.login_failed` (unknown address or wrong password),
+     * `err.too_many_attempts` (wait a minute), `err.account_suspended`, `err.unauthorized` (a key that does not exist),
+     * `err.forbidden` (a key that may not do this, such as an inbox key or a demo account), `err.invalid_pair_code`.
+     */
+    data class Refused(val status: Int, val error: ServerError) : LoginResult
+
+    /** No connection; nothing changed. */
+    data object Offline : LoginResult
+
+    /** The server failed or answered something unexpected. */
+    data class Failed(val status: Int, val error: ServerError) : LoginResult
+}
+
+/**
+ * Logging in without the web app, with the endpoints every Tick server already has. Blocking: call from a background
+ * thread. Nothing is stored here; the caller keeps the [Account] of a [LoginResult.Ok].
+ *
+ * @param deviceName the name the key gets on the server (Settings → Devices), e.g. "Pixel 8 (Tick Next)"; the server
+ *   keeps at most 60 characters.
+ */
+class Login(private val api: Api, private val deviceName: String) {
+
+    /** Step 1 (skipped by a build with a fixed address): [input] as typed, checked with `GET /api/hello`. */
+    fun checkAddress(input: String): AddressCheck {
+        val base = TickAddress.normalize(input) ?: return AddressCheck.Invalid
+        return when (val res = api.call(base, "GET", "/api/hello")) {
+            is ApiResult.Ok -> if (res.obj?.text("app") == "tick") AddressCheck.Ok(base) else AddressCheck.NotTick(base)
+            ApiResult.Offline -> AddressCheck.Unreachable(base)
+            else -> AddressCheck.NotTick(base)
+        }
+    }
+
+    /**
+     * Email address and password → an API key, in four requests:
+     *
+     * 1. `POST /login {email, password}` gives a session cookie. It stays in this method's memory only.
+     * 2. `POST /api/pair` (with that cookie) gives a pairing code that lives two minutes.
+     * 3. `POST /api/pair/redeem {code, name, old_key?}` (no login) trades it for a key and the user id, exactly as
+     *    pairing through the web app does.
+     * 4. `POST /logout` (with the cookie) ends that one session on the server; the person's other devices and browsers
+     *    stay logged in. Always sent once step 1 worked, also when 2 or 3 failed; its outcome does not matter.
+     *
+     * @param oldKey the key this phone still holds for the same Tick, if any: the server revokes it.
+     */
+    fun withPassword(base: String, email: String, password: String, oldKey: String? = null): LoginResult {
+        val login = api.call(base, "POST", "/login", buildJsonObject { put("email", email.trim()); put("password", password) })
+        val cookie = when (login) {
+            is ApiResult.Ok -> login.headers("set-cookie").firstNotNullOfOrNull(::sessionCookie)
+                ?: return LoginResult.Failed(login.status, ServerError.NONE)
+            else -> return failure(login)
+        }
+        val session = Auth.Session(cookie)
+        try {
+            val pair = api.call(base, "POST", "/api/pair", buildJsonObject { }, session)
+            val code = (pair as? ApiResult.Ok)?.obj?.text("code") ?: return failure(pair)
+            val redeem = api.call(base, "POST", "/api/pair/redeem", buildJsonObject {
+                put("code", code)
+                put("name", deviceName)
+                if (!oldKey.isNullOrEmpty()) put("old_key", oldKey)
+            })
+            val answer = (redeem as? ApiResult.Ok)?.obj ?: return failure(redeem)
+            val key = answer.text("key")?.trim().orEmpty()
+            if (key.isEmpty()) return LoginResult.Failed(redeem.status, ServerError.NONE)
+            return LoginResult.Ok(Account(base, key, answer.text("user_id").orEmpty()))
+        } finally {
+            api.call(base, "POST", "/logout", buildJsonObject { }, session)
+        }
+    }
+
+    /**
+     * The fallback: a key made in the web app (Settings → Devices → Connect an Android phone), pasted here. Checked
+     * with one request that also says whose key it is (`GET /config.js`).
+     */
+    fun withKey(base: String, key: String): LoginResult {
+        val token = key.trim()
+        if (token.isEmpty()) return LoginResult.Refused(401, ServerError("err.unauthorized"))
+        return when (val res = api.call(base, "GET", "/config.js", auth = Auth.Key(token))) {
+            is ApiResult.Ok -> LoginResult.Ok(Account(base, token, WebConfig.parse(res.body)?.text("userId").orEmpty()))
+            else -> failure(res)
+        }
+    }
+
+    private fun failure(res: ApiResult): LoginResult = when (res) {
+        is ApiResult.Ok -> LoginResult.Failed(res.status, ServerError.NONE) // a 2xx without what was asked for
+        is ApiResult.Unauthorized -> LoginResult.Refused(401, res.error)
+        is ApiResult.Refused -> LoginResult.Refused(res.status, res.error)
+        is ApiResult.Failed -> LoginResult.Failed(res.status, res.error)
+        ApiResult.Offline -> LoginResult.Offline
+    }
+
+    companion object {
+        const val COOKIE = "tick_session"
+
+        /** `tick_session=<value>` out of a `Set-Cookie` header, or null when it is another cookie or an empty one. */
+        fun sessionCookie(setCookie: String): String? {
+            val pair = setCookie.substringBefore(';').trim()
+            return pair.takeIf { it.startsWith("$COOKIE=") && it.length > COOKIE.length + 1 }
+        }
+
+        /** The name for the key: the phone's model plus [suffix], cut to what the server keeps. */
+        fun deviceName(model: String?, suffix: String = " (Tick Next)"): String {
+            val name = model?.trim().orEmpty().ifEmpty { "Android" }
+            return (name.take((MAX_NAME - suffix.length).coerceAtLeast(1)) + suffix).take(MAX_NAME)
+        }
+
+        private const val MAX_NAME = 60
+    }
+}

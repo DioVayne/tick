@@ -1,0 +1,151 @@
+package nl.detussenpartij.tick.core.net
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.io.IOException
+
+/**
+ * What the server said in an error answer: the body of an `HttpError` (`src/errors.ts`) is
+ * `{ "error": text, "key": i18n key, "vars": {…} }`. The app shows [key] in its own language (the keys are those of
+ * `public/i18n.js`); [message] is the server's text in the language of the request, for when the app does not know the
+ * key.
+ */
+data class ServerError(
+    val key: String? = null,
+    val vars: Map<String, String> = emptyMap(),
+    val message: String? = null,
+) {
+    companion object {
+        val NONE = ServerError()
+
+        /** Reads an error body; anything that is not the expected JSON gives [NONE]. */
+        fun parse(body: String): ServerError {
+            val o = try {
+                TickJson.parseToJsonElement(body) as? JsonObject
+            } catch (_: Exception) {
+                null
+            } ?: return NONE
+            val vars = (o["vars"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.let { k to it.content } }?.toMap().orEmpty()
+            return ServerError(o.text("key"), vars, o.text("error"))
+        }
+    }
+}
+
+/** The outcome of one call to the Tick API. */
+sealed interface ApiResult {
+    /** The server did it (2xx). [body] is the answer as text; [json] the same as JSON, or null when it is not JSON. */
+    class Ok(val status: Int, val body: String, private val headers: Map<String, List<String>> = emptyMap()) : ApiResult {
+        val json: JsonElement? by lazy {
+            try {
+                TickJson.parseToJsonElement(body)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val obj: JsonObject? get() = json as? JsonObject
+        val array: JsonArray? get() = json as? JsonArray
+
+        /** All values of the response header [name] (any case). */
+        fun headers(name: String): List<String> = headers[name.lowercase()].orEmpty()
+
+        override fun toString(): String = "Ok($status)"
+    }
+
+    /** 401: the key (or the login) is not accepted. With a key that means it was revoked: the app forgets the account. */
+    data class Unauthorized(val error: ServerError) : ApiResult
+
+    /** No answer: no connection, a time-out, an address that does not resolve. Try again later. */
+    data object Offline : ApiResult
+
+    /** The server said no (another 4xx): trying the same thing again will not help. [error] says why. */
+    data class Refused(val status: Int, val error: ServerError) : ApiResult
+
+    /** Anything else: a server error (5xx) or an answer that makes no sense. May work later. */
+    data class Failed(val status: Int, val error: ServerError) : ApiResult
+}
+
+/** How a call proves who it is. */
+sealed interface Auth {
+    data object None : Auth
+
+    /** An API key (`Authorization: Bearer tick_…`). */
+    class Key(val token: String) : Auth
+
+    /** A session cookie (`tick_session=…`), only during login. */
+    class Session(val cookie: String) : Auth
+}
+
+/**
+ * The Tick API: JSON in, a typed [ApiResult] out. Blocking: call it from a background thread. Never logs, so a key or
+ * cookie cannot end up in a log.
+ */
+class Api(private val transport: HttpTransport) {
+    /**
+     * [method] [path] on the Tick at [base] (`https://host`, no trailing slash); [path] starts with `/`.
+     * [body] is sent as JSON; [headers] are added as they are.
+     */
+    fun call(
+        base: String,
+        method: String,
+        path: String,
+        body: JsonElement? = null,
+        auth: Auth = Auth.None,
+        headers: Map<String, String> = emptyMap(),
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): ApiResult {
+        if (base.isEmpty()) return ApiResult.Offline
+        val all = LinkedHashMap<String, String>()
+        all["Accept"] = "application/json"
+        if (body != null) all["Content-Type"] = "application/json"
+        when (auth) {
+            is Auth.Key -> all["Authorization"] = "Bearer ${auth.token}"
+            is Auth.Session -> all["Cookie"] = auth.cookie
+            Auth.None -> Unit
+        }
+        all.putAll(headers)
+        val res = try {
+            transport.send(HttpRequest(method, base + path, all, body?.toString(), connectTimeoutMs, readTimeoutMs))
+        } catch (_: IOException) {
+            return ApiResult.Offline
+        } catch (_: RuntimeException) {
+            // The platform's HTTP stack sometimes fails with something else than an IOException; it is still "no answer".
+            return ApiResult.Offline
+        }
+        return when {
+            res.status in 200..299 -> ApiResult.Ok(res.status, res.body, res.headers)
+            res.status == 401 -> ApiResult.Unauthorized(ServerError.parse(res.body))
+            res.status in 400..499 -> ApiResult.Refused(res.status, ServerError.parse(res.body))
+            else -> ApiResult.Failed(res.status, ServerError.parse(res.body))
+        }
+    }
+
+    companion object {
+        const val CONNECT_TIMEOUT_MS = 10_000
+        const val READ_TIMEOUT_MS = 15_000
+    }
+}
+
+/** The one JSON setting of the app: unknown keys are fine (the server may send more than this version knows). */
+val TickJson: Json = Json { ignoreUnknownKeys = true; isLenient = false; explicitNulls = true }
+
+/** The text at [key], or null when it is absent, null or not a text. */
+fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+/** The yes/no at [key]: `true`/`false`, also `1`/`0` as some rows have it; null when absent or something else. */
+fun JsonObject.flag(key: String): Boolean? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.let {
+    when (it) {
+        "true", "1" -> true
+        "false", "0" -> false
+        else -> null
+    }
+}
+
+/** The number at [key], or null. */
+fun JsonObject.number(key: String): Double? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
+
+/** The object at [key], or null (also for JSON null). */
+fun JsonObject.child(key: String): JsonObject? = this[key] as? JsonObject

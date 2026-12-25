@@ -22,6 +22,22 @@ android {
         compose true
     }
 
+    testOptions {
+        unitTests {
+            // Robolectric (the Room and job tests) needs the manifest and the assets.
+            includeAndroidResources = true
+            all {
+                // The smoke test against a real (local) server: only with TICK_SMOKE_BASE set, see ServerSmokeTest.
+                it.inputs.property('tickSmokeBase', System.getenv('TICK_SMOKE_BASE') ?: '')
+            }
+        }
+    }
+
+    sourceSets {
+        // The exported Room schemas, for the migration tests (MigrationTestHelper reads them as assets).
+        test.assets.srcDirs += files("$projectDir/schemas")
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -56,4 +72,6 @@ dependencies {
     api libs.coroutines.android
 
     testImplementation libs.junit
+    testImplementation libs.robolectric
+    testImplementation libs.room.testing
 }
