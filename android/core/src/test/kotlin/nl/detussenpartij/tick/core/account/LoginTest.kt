@@ -85,13 +85,55 @@ class LoginTest {
         // Redeeming needs no login: the code is the proof. The key gets the phone's name.
         assertNull(redeem.headers["Cookie"])
         assertNull(redeem.headers["Authorization"])
-        assertEquals("""{"code":"483920","name":"Pixel 8 (Tick Next)"}""", redeem.body)
+        assertEquals("""{"code":"483920","name":"Pixel 8 (Tick Next)","kind":"app"}""", redeem.body)
         assertEquals("the session of this login, nobody else's", cookie, signOut.headers["Cookie"])
+    }
+
+    // ---------- the key of the app itself (web pages in the app) ----------
+
+    @Test fun `the login asks for the key of the app itself, at both steps`() {
+        login.withPassword(base, "sam@example.test", "pw")
+        assertEquals("""{"app":true}""", transport.requests[1].body)
+        assertEquals("""{"code":"483920","name":"Pixel 8 (Tick Next)","kind":"app"}""", transport.requests[2].body)
+    }
+
+    @Test fun `a server that gives the app's key says so, and that is kept with the account`() {
+        onRedeem = { json("""{"key":"tick_newkey","user_id":"u1","kind":"app"}""", 201) }
+        val account = (login.withPassword(base, "sam@example.test", "pw") as LoginResult.Ok).account
+        assertEquals(Account(base, "tick_newkey", "u1", "app"), account)
+        assertTrue(account.opensWebPages)
+    }
+
+    @Test fun `a server from before answers without a kind - the login works, web pages do not`() {
+        // The answer of a Tick that does not know the field: exactly what it always was.
+        val account = (login.withPassword(base, "sam@example.test", "pw") as LoginResult.Ok).account
+        assertEquals("", account.kind)
+        assertFalse(account.opensWebPages)
+        assertEquals("tick_newkey", account.token)
+    }
+
+    @Test fun `only the server's exact word makes an app key`() {
+        for (answer in listOf(""""kind":"full"""", """"kind":"APP"""", """"kind":"inbox"""", """"kind":true""", """"kind":null""", """"kind":["app"]""", """"app":true""")) {
+            onRedeem = { json("""{"key":"tick_newkey","user_id":"u1",$answer}""", 201) }
+            val account = (login.withPassword(base, "sam@example.test", "pw") as LoginResult.Ok).account
+            assertFalse(answer, account.opensWebPages)
+            assertEquals(answer, "", account.kind)
+        }
+    }
+
+    @Test fun `a pasted key is never the app's key`() {
+        val account = (login.withKey(base, "tick_pasted") as LoginResult.Ok).account
+        assertEquals("", account.kind)
+        assertFalse(account.opensWebPages)
+    }
+
+    @Test fun `the account never prints its key, with a kind or without`() {
+        assertEquals("Account(base=$base, userId=u1, token=***)", Account(base, "tick_secret", "u1", "app").toString())
     }
 
     @Test fun `the key this phone still had goes along, so the server removes it`() {
         login.withPassword(base, "sam@example.test", "pw", oldKey = "tick_old")
-        assertEquals("""{"code":"483920","name":"Pixel 8 (Tick Next)","old_key":"tick_old"}""", transport.requests[2].body)
+        assertEquals("""{"code":"483920","name":"Pixel 8 (Tick Next)","kind":"app","old_key":"tick_old"}""", transport.requests[2].body)
     }
 
     @Test fun `a wrong password, too many tries and a blocked account come back with the server's key`() {

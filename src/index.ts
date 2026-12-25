@@ -5,7 +5,7 @@ import { Hono, type Context } from 'hono';
 import { keysApi } from './keys';
 import { pairApi, redeem } from './pair';
 import { moveApi, moveInApi, moveOut } from './move';
-import { authorize, type Auth, clearCookie, COOKIE, dummyVerify, endSession, passwordOk, sessionCookie, sessionStillCurrent } from './auth';
+import { authorize, type Auth, boundKey, clearCookie, COOKIE, dummyVerify, endSession, passwordOk, sessionCookie, sessionStillCurrent } from './auth';
 import { assetLinks } from './assetlinks';
 import { contactEmail, deleteAccountPage, loginAssets, loginPage, privacyPage, termsPage } from './login';
 import { badRequest, errorBody, HttpError } from './errors';
@@ -52,6 +52,7 @@ import { makeSmallerApi, mayMakeSmaller } from './makesmaller'; // makesmaller
 import { cleanDuration, estimateTask, mayEstimate } from './aiduration'; // aiduration
 import { aiManagerApi, mayAiManager } from './aimanager'; // aimanager
 import { appUpdateApi } from './appupdate'; // Q-88
+import { appDonePage, redeemWebLogin, webLoginApi } from './weblogin'; // Q-95: een webpagina in de app
 import { aiUsage, pruneAiUsage } from './ai'; // voicetasks, makesmaller, aiduration: het AI-dagbudget
 import { condAllApi, markConditions, staleLocNotified } from './condall'; // voorwaarden combineren ("én")
 import { runLapse } from './lapse'; // Q-50: gemiste keer van een wachtende herhalende "én"-taak vervalt
@@ -213,6 +214,8 @@ app.use('*', async (c, next) => {
   for (const [k, v0] of Object.entries(SECURITY_HEADERS)) {
     // voicetasks: de microfoon mag dan op de eigen site (ingesproken taken).
     const v = k === 'Permissions-Policy' && voiceAvailable(c.env) ? v0.replace('microphone=()', 'microphone=(self)') : v0;
+    // Een route mag de Referer helemaal uitzetten (de weblink van de app, src/weblogin.ts): strenger blijft staan.
+    if (k === 'Referrer-Policy' && c.res.headers.get(k) === 'no-referrer') continue;
     // Een eigen CSP van de route (een bijlage: sandbox) komt erbij, en vervangt de strikte niet.
     const own = k === 'Content-Security-Policy' ? c.res.headers.get(k) : null;
     c.res.headers.set(k, own ? `${v}; ${own}` : v);
@@ -292,6 +295,10 @@ app.post('/login', async (c) => {
 });
 
 app.post('/api/pair/redeem', redeem);
+// Q-95, zonder inlog: de native app opent hiermee een webpagina in zijn eigen venster (src/weblogin.ts). De eerste
+// wisselt een eenmalige link in voor een sessie; de tweede is het vaste adres waarop dat venster weer sluit.
+app.get('/app-login/:token', redeemWebLogin);
+app.get('/app-done', (c) => c.html(appDonePage(c.get('lang')), 200, { 'cache-control': 'no-store' }));
 // Zonder inlog: een andere Tick haalt met een verhuiscode je gegevens op (src/move.ts).
 app.route('/api/move/out', moveOut);
 
@@ -386,6 +393,7 @@ app.route('/api/voice', voiceApi); // voicetasks: ingesproken taken
 app.route('/api/makesmaller', makeSmallerApi); // makesmaller: Maak kleiner
 app.route('/api/aimanager', aiManagerApi); // aimanager: Tickmanager met AI-hulp
 app.route('/api/app', appUpdateApi); // Q-88: nieuwste Android-app (Instellingen › Tick bijwerken)
+app.route('/api/app', webLoginApi); // Q-95: een weblink voor de native app (alleen met een app-sleutel)
 app.route('/api/push/fcm', fcmApi); // Q-95: de native app meldt zijn FCM-token
 // De MCP-tools roepen deze app zelf aan (met dezelfde sleutel); pas bij een request, dus alle routes staan er dan.
 app.route('/mcp', mcpApi((req, env, ctx) => Promise.resolve(app.fetch(req, env, ctx))));
@@ -789,7 +797,9 @@ app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, t
   aiDuration: mayEstimate(c.env, c.get('user')), // aiduration
   aiManager: mayAiManager(c.env, c.get('user')), // aimanager
   // Q-95: waarmee de native app Firebase start (src/fcm.ts); ontbreekt zolang FCM niet is ingesteld.
-  fcm: fcmSetup(c.env)?.config }));
+  fcm: fcmSetup(c.env)?.config,
+  // Q-95: deze Tick kent "een webpagina in de app" (POST /api/app/weblogin, src/weblogin.ts).
+  webLogin: true }));
 
 // voicetasks, makesmaller, aiduration: het AI-verbruik van vandaag voor de balk in Instellingen (src/ai.ts). Alleen voor
 // wie minstens één AI-functie heeft; anders bestaat de route niet.
@@ -827,6 +837,8 @@ app.get('/config.js', async (c) => {
     // Wachttekst bij de bevestigingsbalk: alleen op een openbare Tick, en alleen als er mails wachten.
     // Demo zonder account (src/demo.ts): de demobalk, en voor de beheerder het blok in Instellingen.
     demo: !!user.demo_until, demoAdmin: user.role === 'admin' && demoAllowed(c.env),
+    // Q-95: deze sessie is een webpagina in de native app (uit een weblink, src/weblogin.ts); alleen dan telt ?app=native.
+    nativeSession: !!boundKey(c.get('auth')),
     mailDelayed: openSignup(c.env) && !user.email_verified_at ? await mailBacklog(c.env.DB).catch(() => false) : false,
   };
   return c.body(`export default ${JSON.stringify(config)};

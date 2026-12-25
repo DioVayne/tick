@@ -6,9 +6,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
@@ -22,15 +24,20 @@ import nl.detussenpartij.tick.core.data.TrashState
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.Auth
+import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.testing.JvmTransport
+import nl.detussenpartij.tick.core.testing.SocketTransport
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.web.WebAddress
+import nl.detussenpartij.tick.core.web.WebLink
+import nl.detussenpartij.tick.core.web.WebTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -314,6 +321,98 @@ class ServerSmokeTest {
 
             settled()
             repo.logout()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * Web pages in the app, from end to end: the login gives the key of the app itself, that key asks a one-time link,
+     * a plain HTTP client opens the link as the page host does and gets a session of its own (the cookie and the
+     * redirect to the page), that session opens what a key alone may not, and it ends when the key is removed.
+     * Logs in once; the key it makes is removed again.
+     */
+    @Test fun `the app's key opens a web page - link, cookie, redirect, a session-only route, and the session ends with the key`() = runBlocking {
+        assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
+        // An own name for the key, so this run finds it back under Devices.
+        val device = Login.deviceName("Smoke web ${System.currentTimeMillis()}")
+        val accounts = MemoryAccountStore()
+        val store = MemoryStore()
+        val repo = TickRepository(accounts, store, SyncEngine(api, accounts, store), Login(api, device), scope)
+        try {
+            val origin = (repo.checkAddress(base) as AddressCheck.Ok).base
+            val login = repo.loginWithPassword(origin, email, password)
+            assertTrue("login failed: $login", login is LoginResult.Ok)
+            val account = (login as LoginResult.Ok).account
+            assertEquals("the server gave the key of the app itself", Account.KIND_APP, account.kind)
+            val key = Auth.Key(account.token)
+            assertEquals("the server says it can open its pages for the app", true, (api.call(origin, "GET", "/api/config", auth = key) as ApiResult.Ok).obj!!.flag("webLogin"))
+            assertEquals("a key alone does not open the settings of the web app", 403, (api.call(origin, "GET", "/api/settings", auth = key) as ApiResult.Refused).status)
+
+            // --- the one-time link ---
+            val path = WebAddress.landing("/?settings=account", dark = true)
+            val link = repo.webLink(path)
+            assertTrue("no link: $link", link is WebLink.Ok)
+            val url = (link as WebLink.Ok).url
+            assertTrue("a link of this Tick, as the server makes them", WebAddress.isLoginLink(origin, url))
+
+            // A plain HTTP client: it follows no redirect and keeps no cookies, so every header is what the server sent.
+            val plain = SocketTransport()
+            val asTheApp = mapOf(WebAddress.APP_HEADER to WebAddress.APP_HEADER_VALUE)
+            fun open(address: String, headers: Map<String, String>) = plain.send(HttpRequest("GET", address, headers))
+
+            // --- opened as a link on some other page would be: the login page, no session, and the link is not used up ---
+            for (headers in listOf(emptyMap(), asTheApp + ("Sec-Fetch-Site" to "cross-site"))) {
+                val stranger = open(url, headers)
+                assertEquals(302, stranger.status)
+                assertEquals(listOf("/login"), stranger.headers("location"))
+                assertEquals("no session for a stranger", emptyList<String>(), stranger.headers("set-cookie"))
+            }
+
+            // --- opened as the page host does: a session cookie and a redirect to the page that was asked ---
+            val opened = open(url, asTheApp)
+            assertEquals(302, opened.status)
+            assertEquals("on to the page that was asked, on this Tick", listOf(path), opened.headers("location"))
+            val setCookie = opened.headers("set-cookie").single()
+            val cookie = Login.sessionCookie(setCookie)!!
+            assertTrue("not readable by scripts", "HttpOnly" in setCookie)
+            assertEquals("the link is never kept by a cache", listOf("no-store"), opened.headers("cache-control"))
+            assertEquals("and never sent on to the next page", listOf("no-referrer"), opened.headers("referrer-policy"))
+
+            // --- once: the same link again gives the login page ---
+            val again = open(url, asTheApp)
+            assertEquals(listOf("/login"), again.headers("location"))
+            assertEquals(emptyList<String>(), again.headers("set-cookie"))
+
+            // --- the session opens what the key could not, and the page knows it is inside the app ---
+            val session = Auth.Session(cookie)
+            assertTrue("the session opens the settings", api.call(origin, "GET", "/api/settings", auth = session) is ApiResult.Ok)
+            // The page itself, asked as a browser asks for a page.
+            val asPage = mapOf("Cookie" to cookie, "Accept" to "text/html")
+            assertEquals(200, open(origin + path, asPage).status)
+            assertTrue("\"nativeSession\":true" in (api.call(origin, "GET", "/config.js", auth = session) as ApiResult.Ok).body)
+            assertTrue("a browser's own session is not one of the app", "\"nativeSession\":true" !in (api.call(origin, "GET", "/config.js", auth = key) as ApiResult.Ok).body)
+            assertEquals("the administrator's pages stay closed for a session of the app", 403, (api.call(origin, "GET", "/api/users", auth = session) as ApiResult.Refused).status)
+
+            // --- logging out in a page ends that page's session only ---
+            val other = Auth.Session(Login.sessionCookie(open((repo.webLink(path) as WebLink.Ok).url, asTheApp).headers("set-cookie").single())!!)
+            assertTrue(api.call(origin, "GET", "/api/settings", auth = other) is ApiResult.Ok)
+            assertTrue(api.call(origin, "POST", "/logout", buildJsonObject { }, other) is ApiResult.Ok)
+            assertTrue("the page that logged out", api.call(origin, "GET", "/api/settings", auth = other) is ApiResult.Unauthorized)
+            assertTrue("the other page still works", api.call(origin, "GET", "/api/settings", auth = session) is ApiResult.Ok)
+            assertTrue("and so does the app's key", api.call(origin, "GET", "/api/tasks", auth = key) is ApiResult.Ok)
+
+            // --- the key is removed (as "remove this device" does): its session is refused from then on ---
+            val keys = ((api.call(origin, "GET", "/api/keys", auth = session) as ApiResult.Ok).obj!!["keys"] as JsonArray).map { it as JsonObject }
+            val mine = keys.single { it.text("name") == device }
+            assertEquals("to the keys screen it is a key like any other", "full", mine.text("kind"))
+            assertTrue(api.call(origin, "DELETE", "/api/keys/${mine.text("id")}", auth = session) is ApiResult.Ok)
+            assertTrue("the session ended with its key", api.call(origin, "GET", "/api/settings", auth = session) is ApiResult.Unauthorized)
+            val refused = open(origin + path, asPage)
+            assertEquals(302, refused.status)
+            assertTrue("the page is sent to the login page, where the page host stops", WebAddress.target(origin, origin + refused.headers("location").single()) == WebTarget.LOGIN)
+            assertTrue("the key itself is gone", api.call(origin, "GET", "/api/tasks", auth = key) is ApiResult.Unauthorized)
+            assertEquals("and it gets no new link", WebLink.Failed, repo.webLink(path))
         } finally {
             scope.cancel()
         }

@@ -20,11 +20,19 @@ export async function hashKey(key: string): Promise<string> {
   return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Maakt een sleutel aan en geeft hem eenmalig terug; alleen de hash komt in de database. */
-export async function createKey(db: D1Database, userId: string, name: string, kind: 'full' | 'inbox') {
+/**
+ * Maakt een sleutel aan en geeft hem eenmalig terug; alleen de hash komt in de database.
+ *
+ * `app` (Q-95): de sleutel van de native app zelf, die ook een weblink mag vragen (src/weblogin.ts). Alleen het
+ * inwisselen van een koppelcode (src/pair.ts) geeft dat mee; het sleutelscherm (POST /api/keys hieronder) nooit, en
+ * geen route zet het later op een bestaande sleutel. De kolom `app` wordt alleen genoemd als hij nodig is: een gewone
+ * sleutel maken werkt dan ook op een database waar migratie 0046 nog niet gedraaid is.
+ */
+export async function createKey(db: D1Database, userId: string, name: string, kind: 'full' | 'inbox', app = false) {
   const key = newKey();
   const row = { id: crypto.randomUUID(), name, kind, hint: key.slice(-4), created_at: new Date().toISOString() };
-  await db.prepare('INSERT INTO api_keys (id, name, kind, hash, hint, created_at, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  const isApp = app && kind === 'full';
+  await db.prepare(`INSERT INTO api_keys (id, name, kind, hash, hint, created_at, user_id${isApp ? ', app' : ''}) VALUES (?, ?, ?, ?, ?, ?, ?${isApp ? ', 1' : ''})`)
     .bind(row.id, row.name, row.kind, await hashKey(key), row.hint, row.created_at, userId).run();
   return { ...row, key };
 }

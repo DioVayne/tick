@@ -65,11 +65,15 @@ class Login(private val api: Api, private val deviceName: String) {
      * Email address and password → an API key, in four requests:
      *
      * 1. `POST /login {email, password}` gives a session cookie. It stays in this method's memory only.
-     * 2. `POST /api/pair` (with that cookie) gives a pairing code that lives two minutes.
-     * 3. `POST /api/pair/redeem {code, name, old_key?}` (no login) trades it for a key and the user id, exactly as
-     *    pairing through the web app does.
+     * 2. `POST /api/pair {app: true}` (with that cookie) gives a pairing code that lives two minutes.
+     * 3. `POST /api/pair/redeem {code, name, kind: "app", old_key?}` (no login) trades it for a key and the user id,
+     *    exactly as pairing through the web app does.
      * 4. `POST /logout` (with the cookie) ends that one session on the server; the person's other devices and browsers
      *    stay logged in. Always sent once step 1 worked, also when 2 or 3 failed; its outcome does not matter.
+     *
+     * `app` and `kind` ask for the key of the app itself, which may also open the Tick's own pages inside the app
+     * (`core/web`). The server says in its answer what the key became (`kind`); a server from before this existed
+     * ignores both fields and answers without one. That is kept as [Account.kind]: everything else works the same.
      *
      * @param oldKey the key this phone still holds for the same Tick, if any: the server revokes it.
      */
@@ -82,17 +86,20 @@ class Login(private val api: Api, private val deviceName: String) {
         }
         val session = Auth.Session(cookie)
         try {
-            val pair = api.call(base, "POST", "/api/pair", buildJsonObject { }, session)
+            val pair = api.call(base, "POST", "/api/pair", buildJsonObject { put("app", true) }, session)
             val code = (pair as? ApiResult.Ok)?.obj?.text("code") ?: return failure(pair)
             val redeem = api.call(base, "POST", "/api/pair/redeem", buildJsonObject {
                 put("code", code)
                 put("name", deviceName)
+                put("kind", Account.KIND_APP)
                 if (!oldKey.isNullOrEmpty()) put("old_key", oldKey)
             })
             val answer = (redeem as? ApiResult.Ok)?.obj ?: return failure(redeem)
             val key = answer.text("key")?.trim().orEmpty()
             if (key.isEmpty()) return LoginResult.Failed(redeem.status, ServerError.NONE)
-            return LoginResult.Ok(Account(base, key, answer.text("user_id").orEmpty()))
+            // Only the server's own word counts: no `kind`, or another one, is an ordinary key.
+            val kind = if (answer.text("kind") == Account.KIND_APP) Account.KIND_APP else ""
+            return LoginResult.Ok(Account(base, key, answer.text("user_id").orEmpty(), kind))
         } finally {
             api.call(base, "POST", "/logout", buildJsonObject { }, session)
         }

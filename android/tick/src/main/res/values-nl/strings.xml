@@ -872,4 +872,16 @@
     <!-- {n} -->
     <string name="nat_phone_missing_many">De telefoon staat %1$s dingen nog niet toe die functies nodig hebben.</string>
     <string name="nat_phone_open">Bekijken</string>
+    <string name="nat_web_section">Meer instellingen</string>
+    <string name="nat_web_account">Account en beveiliging</string>
+    <string name="nat_web_account_note">Naam, e-mailadres, wachtwoord, elders uitloggen, je account verwijderen</string>
+    <string name="nat_web_data">Importeren en reservekopie</string>
+    <string name="nat_web_data_note">Een reservekopie downloaden of terugzetten, importeren uit een andere app, verhuizen naar een andere Tick</string>
+    <string name="nat_web_close">Sluiten</string>
+    <string name="nat_web_loading">Bezig met openen…</string>
+    <string name="nat_web_offline">Voor deze pagina is een verbinding nodig.</string>
+    <string name="nat_web_failed">Deze pagina kon niet worden geopend.</string>
+    <string name="nat_web_relogin">Log opnieuw in om deze pagina te openen.</string>
+    <string name="nat_web_relogin_note">Wat je op deze telefoon gewijzigd hebt, wordt eerst verstuurd.</string>
+    <string name="nat_web_relogin_button">Opnieuw inloggen</string>
 </resources>
