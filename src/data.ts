@@ -211,11 +211,34 @@ export async function mergeTasks(db: D1Database, userId: string, tasks: unknown[
     placeStmts.push(upsert(db, 'places', PLACE_COLUMNS, p, userId));
   }
 
+  // Vóór het terugzetten, zodat niemand de taken tussendoor ziet: wat van een opgeheven gedeelde lijst was, is weer alleen van jou.
+  await endOrphanSharing(db, userId, ordered.filter((t) => !isStr(t.deleted_at)).flatMap((t) => [t.id as string, ...(isStr(t.parent_id) ? [t.parent_id as string] : [])]));
   // deleted_at = NULL: een taak uit het bestand die in de prullenbak staat, komt terug (behalve bij verhuizen).
   await insertBatched(db, ordered.map((t) => upsert(db, 'tasks', [...TASK_COLUMNS, 'deleted_at'], { ...t, deleted_at: t.deleted_at ?? null }, userId)));
   await insertBatched(db, placeStmts);
   await attachImported(db, userId, ordered.filter((t) => !isStr(t.parent_id)).map((t) => t.id as string));
   return { tasks: ordered.length, places: placeStmts.length, skipped };
+}
+
+/**
+ * Een verwijderde gedeelde lijst laat haar taken in de prullenbak staan met `shared_list` en de deelrijen (zodat de leden
+ * ze in hun prullenbak zien). Komen ze terug uit een back-up, dan is dat delen voorbij, net als bij terugzetten uit de
+ * prullenbak: deelrijen, meldrijen en claims weg. `ids`: de taken die terugkomen; hun hoofdtaak telt mee.
+ */
+async function endOrphanSharing(db: D1Database, userId: string, ids: string[]): Promise<void> {
+  const heads = 'SELECT id FROM tasks WHERE user_id = ?1 AND shared_list IS NOT NULL AND shared_list NOT IN (SELECT id FROM shared_lists) ' +
+    'AND (id IN (SELECT value FROM json_each(?2)) OR id IN (SELECT parent_id FROM tasks WHERE id IN (SELECT value FROM json_each(?2))))';
+  const family = `(task_id IN (${heads}) OR task_id IN (SELECT id FROM tasks WHERE parent_id IN (${heads})))`;
+  const all = [...new Set(ids)];
+  for (let i = 0; i < all.length; i += 1000) {
+    const chunk = JSON.stringify(all.slice(i, i + 1000));
+    await db.batch([
+      `DELETE FROM task_watch WHERE user_id != ?1 AND ${family}`,
+      `DELETE FROM reminder_sent WHERE user_id != ?1 AND ${family}`,
+      `DELETE FROM task_shares WHERE task_id IN (${heads})`,
+      `UPDATE tasks SET shared_list = NULL, claimed_by = NULL WHERE id IN (${heads})`,
+    ].map((sql) => db.prepare(sql).bind(userId, chunk)));
+  }
 }
 
 /**
