@@ -308,13 +308,14 @@ export async function waitingTasks(env: Env, tasks: { id: string; user_id: strin
 /**
  * Cron (runReminders, src/push.ts): taken in de stand "alles" krijgen op de tijd geen gewone
  * herinnering. Is er een trigger die vóór de tijd afging, dan nu zijn melding; de tijd telt daarna als gemeld
- * (`notified`), zodat een trigger na de tijd meteen meldt. Geeft de taken die de gewone ronde moet overslaan.
+ * (`notified`), zodat een trigger na de tijd meteen meldt. Geeft per taak die de gewone ronde moet overslaan
+ * het werk ervoor; de ronde voert dat uit op de beurt van die taak, zodat niemand een ander ophoudt.
  * Q-17: meldde de taak deze keer al (daarna gesnoozed of verzet), dan is de tijd geen poort meer; kwam de melding nergens
  * aan, dan probeert de volgende ronde het opnieuw, binnen hetzelfde retry-venster als een gewone herinnering.
  */
 export async function gateReminders(env: Env, due: { id: string; user_id: string; parent_id: string | null; title: string; description: string; remind_at: string; repeat_at: string | null }[],
-  defaultLocale: Locale, send: Sender): Promise<Set<string>> {
-  if (!due.length) return new Set();
+  defaultLocale: Locale, send: Sender): Promise<Map<string, () => Promise<void>>> {
+  if (!due.length) return new Map();
   const ids = due.map((t) => t.id);
   const locs = new Map((await env.DB.prepare('SELECT id, loc_lat FROM tasks WHERE id IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(ids)).all<{ id: string; loc_lat: number | null }>()).results.map((r) => [r.id, r.loc_lat]));
@@ -328,15 +329,14 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
     const f = fired.get(t.id);
     if (f && !armed({ ids: [], fired: f.fired, rep: f.rep }, t.repeat_at)) eff.delete(t.id);
   }
-  if (!eff.size) return new Set();
+  if (!eff.size) return new Map();
   const ha = await truths(env, due.filter((t) => eff.get(t.id)?.kind === 'ha'), eff);
   const now = new Date().toISOString();
-  for (const t of due) {
-    if (!eff.has(t.id)) continue;
+  const work = async (t: (typeof due)[number]): Promise<void> => {
     // Klopt de trigger nu (Q-15: een "zolang"-trigger die al uit is, telt niet; een die al aan stond wel)?
     const h = ha.get(t.id) ?? null;
     // Intussen afgevinkt, weg of verzet: niets melden en niets vastleggen (een nieuwe tijd komt in een volgende ronde).
-    if (!(await stillDue(env, t.id, t.remind_at))) continue;
+    if (!(await stillDue(env, t.id, t.remind_at))) return;
     if (eff.get(t.id)?.kind === 'ha' && h) {
       // Claimen zoals hatrigger (één keer, ook als een tweede cron tegelijk loopt): wie de rij krijgt, stuurt.
       const claim = await env.DB.prepare(
@@ -357,7 +357,7 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
         // daarna geven we het op zoals een gewone herinnering, en meldt een trigger die nog komt meteen.
         if (!got.includes('ok') && got.includes('failed')) {
           await env.DB.prepare('DELETE FROM hatrigger_fired WHERE task_id = ? AND fired = ?').bind(t.id, now).run();
-          if (Date.now() - Date.parse(t.remind_at) <= RETRY_WINDOW_MS) continue;
+          if (Date.now() - Date.parse(t.remind_at) <= RETRY_WINDOW_MS) return;
         }
       }
     }
@@ -366,8 +366,8 @@ export async function gateReminders(env: Env, due: { id: string; user_id: string
       env.DB.prepare('UPDATE tasks SET notified = 1 WHERE id = ? AND remind_at = ?').bind(t.id, t.remind_at),
       ...(eff.get(t.id)?.kind === 'both' ? [] : [clearHeldStmt(env, t.user_id, t.id)]),
     ]);
-  }
-  return new Set(eff.keys());
+  };
+  return new Map(due.filter((t) => eff.has(t.id)).map((t) => [t.id, () => work(t)]));
 }
 
 /**

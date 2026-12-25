@@ -42,6 +42,12 @@ export const DEFAULT_TTL = 3600;
 export const MAX_PUSH_SUBS = 20;
 /** Wachttijd per push of webhook: de cron loopt ze na elkaar af, dus één trage ontvanger mag hem niet ophouden. */
 const SEND_TIMEOUT_MS = 10_000;
+/** Zo lang duurt één melding naar alle browsers van iemand hoogstens; met veel adressen krijgt elk adres korter. */
+const SEND_TOTAL_MS = 20_000;
+/** Zoveel wachttijd krijgt één persoon per ronde; wat dan nog niet verstuurd is, komt de volgende minuut. */
+const PERSON_BUDGET_MS = 30_000;
+/** Hoogstens zoveel herinneringen per eigenaar per ronde, de oudste eerst. */
+const MAX_DUE_PER_OWNER = 100;
 
 /** Een push-adres: https, zonder inloggegevens, niet te lang. De pushdienst van de browser kiest het adres. */
 export function validPushEndpoint(raw: unknown): boolean {
@@ -146,6 +152,7 @@ async function sendWeb(env: Env, userId: string, make: (locale: Locale) => Paylo
     console.error('push: VAPID_PRIVATE_KEY is geen geldige JWK (JSON-object); er gaat geen push uit');
     return 0;
   }
+  const timeout = Math.min(SEND_TIMEOUT_MS, Math.floor(SEND_TOTAL_MS / Math.ceil(list.length / SEND_CONCURRENCY)));
   const sent = await inParallel([...list], SEND_CONCURRENCY, async (s) => {
     const payload = payloadFor(make, s.locale, defaultLocale, userId);
     try {
@@ -154,7 +161,7 @@ async function sendWeb(env: Env, userId: string, make: (locale: Locale) => Paylo
         subscription: { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         message: { payload, adminContact: env.ADMIN_CONTACT, options: { urgency: 'high', ttl: opts.ttl ?? DEFAULT_TTL } },
       });
-      const res = await fetch(endpoint, { method: 'POST', headers, body, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+      const res = await fetch(endpoint, { method: 'POST', headers, body, signal: AbortSignal.timeout(timeout) });
       // Het antwoord zelf lezen we niet: een ontvanger kan er van alles in zetten.
       await res.body?.cancel().catch(() => {});
       if (res.ok) return true;
@@ -317,12 +324,20 @@ export type Sender = typeof sendToAll;
  * dubbel melden; mislukt het, dan gaat die weer weg. Een nieuwe remind_at (snoozen, doorschuiven, wijzigen) telt vanzelf als nog niet gemeld.
  */
 export async function runReminders(env: Env, install: InstallPrefs, send: Sender = pushRound()): Promise<void> {
-  let due = (await env.DB.prepare(
-    'SELECT id,user_id,parent_id,title,description,remind_at,repeat_at FROM tasks WHERE done = 0 AND notified = 0 AND deleted_at IS NULL AND remind_at IS NOT NULL AND remind_at <= ?',
-  ).bind(new Date().toISOString()).all<{ id: string; user_id: string; parent_id: string | null; title: string; description: string; remind_at: string; repeat_at: string | null }>()).results;
+  const due = (await env.DB.prepare(
+    // Om de beurt per eigenaar (ieders oudste eerst), zodat iemand met veel taken de rest niet ophoudt.
+    'SELECT id,user_id,parent_id,title,description,remind_at,repeat_at FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY remind_at, id) AS turn ' +
+    'FROM tasks WHERE done = 0 AND notified = 0 AND deleted_at IS NULL AND remind_at IS NOT NULL AND remind_at <= ?) WHERE turn <= ? ORDER BY turn, remind_at',
+  ).bind(new Date().toISOString(), MAX_DUE_PER_OWNER).all<{ id: string; user_id: string; parent_id: string | null; title: string; description: string; remind_at: string; repeat_at: string | null }>()).results;
   // Met "Pas als alles klopt" (condall) is de tijd een poort, geen eigen melding (src/condall.ts).
   const gated = await gateReminders(env, due, install.defaultLocale, send);
-  due = due.filter((t) => !gated.has(t.id));
+  // Hoe lang er deze ronde al op iemand gewacht is.
+  const spent = new Map<string, number>();
+  const tired = (userId: string) => (spent.get(userId) ?? 0) >= PERSON_BUDGET_MS;
+  const timed = async <T>(userId: string, work: () => Promise<T>): Promise<T> => {
+    const start = Date.now();
+    try { return await work(); } finally { spent.set(userId, (spent.get(userId) ?? 0) + Date.now() - start); }
+  };
 
   // Per gebruiker één keer lezen per run (ook als twee taken tegelijk naar hem vragen); null = de gebruiker bestaat niet meer.
   const people = new Map<string, Promise<{ prefs: UserPrefs; reachable: boolean } | null>>();
@@ -341,6 +356,11 @@ export async function runReminders(env: Env, install: InstallPrefs, send: Sender
   // Taken tegelijk (elke taak is van zichzelf: eigen rijen in reminder_sent, eigen notified), zodat één trage
   // ontvanger de rest niet ophoudt. Per taak gaan de ontvangers wel na elkaar.
   await inParallel(due, SEND_CONCURRENCY, async (t) => {
+    const gate = gated.get(t.id);
+    if (gate) {
+      if (!tired(t.user_id)) await timed(t.user_id, gate).catch((e) => console.error('herinnering versturen mislukt', (e as Error).message));
+      return;
+    }
     const { results: rows } = await env.DB.prepare(
       "SELECT ? AS user_id UNION SELECT to_user FROM task_shares WHERE task_id = ? AND status = 'accepted'",
     ).bind(t.user_id, t.parent_id ?? t.id).all<{ user_id: string }>(); // deelrijen hangen aan de hoofdtaak
@@ -351,6 +371,7 @@ export async function runReminders(env: Env, install: InstallPrefs, send: Sender
     let pending = 0;
     for (const { user_id: userId } of rows) {
       if (done.has(userId)) continue;
+      if (tired(userId)) { pending++; continue; }
       const person = await personOf(userId);
       if (!person) continue; // een verdwenen account: niets te sturen, en niet elke minuut opnieuw proberen
       // Intussen afgevinkt, verwijderd of verzet (ook tijdens het versturen naar een vorige ontvanger): niet meer sturen.
@@ -362,7 +383,7 @@ export async function runReminders(env: Env, install: InstallPrefs, send: Sender
       const release = () => env.DB.prepare('DELETE FROM reminder_sent WHERE task_id = ? AND user_id = ? AND remind_at = ?').bind(t.id, userId, lease).run();
       let delivered = false;
       try {
-        const { ok, total } = await send(env, userId, (locale) => reminderPayload(t, locale), install.defaultLocale);
+        const { ok, total } = await timed(userId, () => send(env, userId, (locale) => reminderPayload(t, locale), install.defaultLocale));
         delivered = ok > 0;
         // Geen abonnement of na 15 minuten nog niets aangekomen: via de fallback-webhook van deze persoon (instelling, of
         // FALLBACK_WEBHOOK voor de beheerder), een generieke webhook die {title, body, taskId, url} als JSON krijgt, in de standaardtaal.
