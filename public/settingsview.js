@@ -10,13 +10,15 @@ import { phoneCalOffer } from './applink.js';
 import { ask, askPassword } from './dialog.js';
 import { icon } from './icons.js';
 import { dateLocale, errorText, t } from './i18n.js';
+import { logoutFlow } from './logout.js';
 import { disablePush, forgetPush, pushState, resubscribeLocale, turnOnAndTest } from './push.js';
 import { getTimeZone, setDefaultTime, setTimeZone, setWeekStart } from './repeat.js';
 import { DAY_RESET } from './lapse.js';
 import { $, el, render, toast } from './render.js';
 import CONFIG, { setLanguage } from './settings.js';
 import { closeDrawer } from './sidebar.js';
-import { SETTINGS_CACHE as CACHE_KEY, load, sharedPeople } from './store.js';
+import { flushPending } from './detail.js';
+import { SETTINGS_CACHE as CACHE_KEY, load, sendAll, sharedPeople, tellAccountChange } from './store.js';
 import { blockedPeople, reportsOn, unblock } from './report.js';
 import { clearAll } from './db.js';
 import { forgetCachedConfig } from './next.js';
@@ -1064,20 +1066,37 @@ function passwordForm() {
   return form;
 }
 
+const logoutFailed = (e) => toast(t('app.logout_failed', { reason: navigator.onLine === false ? t('app.you_are_offline') : e.message }));
+
+/** Blijft er na het versturen nog iets over, dan gaat dat bij uitloggen verloren: eerst vragen. */
+const confirmUnsent = async (n) => (await ask({
+  title: t('set.logout_unsent_title'),
+  text: t(n === 1 ? 'set.logout_unsent_one' : 'set.logout_unsent_many', { n }),
+  buttons: [{ label: t('set.logout_stay'), value: null, kind: 'ghost' }, { label: t('set.logout_anyway'), value: 'go', kind: 'danger' }],
+})) === 'go';
+
 /**
  * Uitloggen laat niets achter voor wie hierna in deze browser inlogt: eerst push afmelden (anders krijgt deze
  * browser nog meldingen van dit account), dan de sessie, dan de lokale kopie, outbox en de cache van de instellingen.
  */
+let leaving = false; // versturen kan even duren: een tweede tik telt niet
 async function logout() {
-  try { await disablePush(S.reg ?? await getReg()); } catch { /* offline of al afgemeld: uitloggen gaat voor */ }
-  try {
-    const res = await fetch('/logout', { method: 'POST' });
-    if (!res.ok) throw new Error(res.statusText);
-  } catch (e) {
-    toast(t('app.logout_failed', { reason: navigator.onLine === false ? t('app.you_are_offline') : e.message }));
-    return;
-  }
-  await clearBrowser();
+  if (leaving) return;
+  if (navigator.onLine === false) { logoutFailed(); return; } // kan toch niet: dan ook niets vragen
+  leaving = true;
+  flushPending(); // een titel of omschrijving die nog in het paneel staat
+  const out = await logoutFlow({
+    send: sendAll,
+    confirm: confirmUnsent,
+    end: async () => {
+      try { await disablePush(S.reg ?? await getReg()); } catch { /* offline of al afgemeld: uitloggen gaat voor */ }
+      const res = await fetch('/logout', { method: 'POST' });
+      if (!res.ok) throw new Error(res.statusText);
+    },
+    cleanup: clearBrowser,
+    failed: logoutFailed,
+  }).finally(() => { leaving = false; });
+  if (!out) return;
   // Q-95: als webpagina in de native app is de pagina nu klaar; de app sluit het venster (native.js).
   if (isNative()) { finish('logout'); return; }
   location.href = '/login';
@@ -1088,6 +1107,7 @@ async function clearBrowser() {
   try { await clearAll(); } catch { /* geen lokale opslag */ }
   storeSet(CACHE_KEY, null);
   await forgetCachedConfig();
+  tellAccountChange(); // andere tabbladen
 }
 
 /**

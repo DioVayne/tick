@@ -138,3 +138,24 @@ describe('een tweede tabblad na een accountwissel (4)', () => {
     expect(await two.db.kvGet('open')).toBeUndefined();
   });
 });
+
+describe('uitloggen: eerst versturen (7)', () => {
+  it('sendAll stuurt ook een wijziging die net gemaakt is, en geeft hoeveel er overblijft', async () => {
+    const { store } = await tab();
+    await store.init('u1');
+    store.update('a', { title: 'net getypt' });
+    expect(await store.sendAll()).toBe(0);
+    expect(sent('PATCH')).toHaveLength(1);
+    const online = answer;
+    answer = (m, p, b) => (m === 'PATCH' ? reply({ error: 'stuk' }, 500) : online(m, p, b));
+    store.update('a', { title: 'x' });
+    expect(await store.sendAll()).toBe(1);
+  });
+  it('een server die niet antwoordt, houdt uitloggen niet eindeloos op', async () => {
+    const { store } = await tab();
+    await store.init('u1');
+    vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
+    store.update('a', { title: 'x' });
+    expect(await store.sendAll(30)).toBe(1);
+  });
+});

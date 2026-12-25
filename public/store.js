@@ -327,7 +327,7 @@ export function toHttp(op) {
 }
 
 async function mutate(op) {
-  await enqueue(op);
+  await track(enqueue(op));
   // Een eigen wijziging die een herinnering op tijd of plek zet: de balk "Zet meldingen aan" (pushnudge.js) kijkt mee.
   if ((op.type === 'create' || op.type === 'update') && (op.body.remind_at || op.body.location)) {
     const place = !!op.body.location;
@@ -441,6 +441,29 @@ function forget(op) {
 function setAsideText(op) {
   const title = op.type === 'create' ? op.body?.title : op.id ? find(op.id)?.title : op.name ?? op.from;
   return title ? tr('store.set_aside', { title }) : tr('store.set_aside_plain');
+}
+
+/** Wijzigingen die nog op weg zijn naar de outbox. */
+const adding = new Set();
+const track = (p) => {
+  adding.add(p);
+  return p.finally(() => adding.delete(p));
+};
+
+const SEND_ALL_MS = 8000;
+
+/**
+ * Vlak voor uitloggen: verstuurt wat nog wacht (hoogstens `ms`) en geeft terug hoeveel wijzigingen er dan nog staan.
+ * @param {number} [ms]
+ */
+export async function sendAll(ms = SEND_ALL_MS) {
+  await Promise.allSettled(adding);
+  if (!(await ownerReady)) return 0; // de outbox kan van een ander zijn
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  await Promise.race([sync().catch(() => {}), new Promise((done) => { timer = setTimeout(done, ms); })]);
+  clearTimeout(timer);
+  return (await db.outboxAll().catch(() => [])).length;
 }
 
 let syncing = null;
@@ -969,7 +992,7 @@ export const update = (id, body) => mutate({ type: 'update', id, body: withStart
 
 /** Als update, maar wacht alleen tot de wijziging in de outbox staat. Voor vlak voor een navigatie (Android-app wekken). */
 export async function updateQueued(id, body) {
-  await enqueue({ type: 'update', id, body });
+  await track(enqueue({ type: 'update', id, body }));
   load();
 }
 

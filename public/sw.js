@@ -2,9 +2,9 @@
 
 // App-shell voor offline gebruik. Network-first: online krijg je altijd de nieuwste versie (geen mix van oude en
 // nieuwe modules na een deploy), offline de laatst bewaarde. Verhoog de versie als de lijst hieronder verandert.
-const CACHE = 'tick-shell-v169';
+const CACHE = 'tick-shell-v170';
 const SHELL = [
-  '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/style.css', '/sortable.min.js',
+  '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/logout.js', '/style.css', '/sortable.min.js',
   '/markdown.js', '/lists.js', '/editor.js', '/sidebar.js', '/detail.js', '/listpicker.js', '/listmenu.js', '/dialog.js',
   '/repeat.js', '/i18n.js', '/config.js', '/settings.js', '/repeatpicker.js', '/places.js', '/map.js', '/leaflet.js', '/leaflet.css',
   '/theme.js', '/settingsview.js', '/accounts.js', '/accountsview.js', '/androidapp.js', '/applink.js', '/swclick.js', '/swcheck.js', '/next.js', '/native.js', '/trash.js', '/share.js', '/sharedlist.js', '/copies.js', '/confetti.js', '/celebrate.js', '/attachments.js', '/calendar.js', '/calendarview.js', '/calhelp.js', '/calurl.js', '/calreturn.js', '/qr.js', '/help.js', '/datepicker.js', '/timepicker.js', '/icons.js', '/popover.js', '/swipe.js', '/badge.js', '/today.js', '/todayagenda.js', '/clock.js', '/route.js', '/drive.js', '/driveview.js', '/composer.js', '/sharein.js', '/quickdate.js', '/hatrigger.js', '/hatriggersettings.js', '/condall.js', '/condwait.js', '/voicetasks.js', '/voicetasks.css', '/makesmaller.js', '/makesmaller.css', '/aiduration.js', '/aiduration.css', '/aifeatures.js', '/aifeatures.css', '/aimanager.js', '/aimanager.css', '/aisort.js', '/update.js', '/lapse.js', '/bottombar.js', '/bottombar.css', '/steps.js', '/verifybar.js', '/demobar.js', '/demoadmin.js', '/nudge.js', '/pushnudge.js', '/news.js', '/whatsnew.js', '/report.js', '/importview.js', '/importkit.js', '/ticktick.js', '/todoist.js', '/unzip.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/badge-pin-96.png',
