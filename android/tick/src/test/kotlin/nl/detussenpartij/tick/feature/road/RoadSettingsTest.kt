@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.feature.road
 import android.app.Application
 import nl.detussenpartij.tick.LegacyLocation.RoadState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,9 +16,9 @@ import org.robolectric.annotation.Config
 class RoadSettingsTest {
     private val context: Application get() = RuntimeEnvironment.getApplication()
 
-    @Test fun `off, what is missing, or on with the margins Tick uses now`() {
+    @Test fun `nothing while it is off, what is missing, or on with the margins Tick uses now`() {
         RuntimeEnvironment.setQualifiers("+en")
-        assertEquals("Off.", roadStatus(context, RoadState(on = false, places = true, activity = true)))
+        assertNull("the switch says that", roadStatus(context, RoadState(on = false, places = true, activity = true)))
         assertEquals("Only works when location notifications are on.", roadStatus(context, RoadState(on = true, places = false, activity = true)))
         assertEquals("On, but permission for “Physical activity” is missing.", roadStatus(context, RoadState(on = true, places = true, activity = false)))
         assertEquals(
