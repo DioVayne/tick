@@ -200,6 +200,25 @@ Milestones 2 and 3, and the features inside 4 and 5, can be built in parallel by
   - Still to do: reporting a task someone else added to a shared list (web only for now); the background photo of the web app (a choice for the owner); milestone 7, only on the owner's word.
   - Found on the way, not changed: in `public/repeat.js` the week arithmetic fails for weekly rules that started before April 2009 and for all weekly rules from July 2048; `parseTime` in `public/quickdate.js` reads "1:5" as 15:00. The Kotlin ports copy both on purpose.
 
+### Outside review before the switch-over (2026-12-25)
+
+Reviewers read the code of `27cbefb` in five rounds; every point is first shown by a failing test, then fixed. "R2.3" is round 2, point 3. Points that also play in 1.15.x are repaired there separately (1.15.24, not in this branch).
+
+| What | Points | Where |
+|---|---|---|
+| Moving to a shared list, newest edit wins | R2.15, R2.10 | server, lands first (Q-98) |
+| Other server points: retried completion, list ids, emptying the trash, clock, owner's time zone, notes in the PWA | R2.12, 1, 2, 11, 14, 9 | server, next round |
+| Password step in the app's web pages; a key can end itself | R5.3 | server, next round |
+| Log in again keeps unsent changes; one session mark for every write, request and cache; logging out ends the key | R2.3 to 7, R5.2, 3, 5, 6, R3.11 | app |
+| Screens another app may open; Android 12 calls; transfer rules; widget refresh; long pictures and names | R5.1, 4, 7, R1.7, 8, 11, 13 | app |
+| Notifications: late reminder, place alert that returns, old alert ticks the next turn, geofences after a restart or location off, retry after a server error, exact alarm withdrawn, clock set back | R3.3, 1, 2, 4, 6, 5, 9, 10, with R2.13 | app, after the session mark |
+| Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | app, same builder |
+| App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 11, 12, 14 | app |
+| Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6, 9, 10, 12 | app |
+| Screen and speed | R4 | report still to come |
+
+Decided: a reminder the phone hears about late is shown up to 24 hours after its time, rather twice than never, but not in the first sync after logging in (R3.3). The ids of place alerts take the form 1.15.24 gives them, so alerts keep working when the new app replaces the current one.
+
 ## 6. Server changes (all additive; PWA and old apps unaffected)
 
 | Change | Why | When |
