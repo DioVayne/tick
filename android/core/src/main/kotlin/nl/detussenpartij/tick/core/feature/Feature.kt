@@ -121,6 +121,8 @@ interface Feature {
  * @property offered is its entry in the bar and the drawer there right now? Asked while the shell draws them; without
  *   it the entry is always there. For a feature that stays on while the account has it switched off, so its block in
  *   Settings (with the switch to turn it on again) stays: Tidy up.
+ * @property undoBar does the screen draw the bar with Undo itself (every screen with task rows does)? On another
+ *   screen the shell draws it, for a task that was deleted while it lay over that screen.
  */
 class Destination(
     val id: String,
@@ -134,6 +136,7 @@ class Destination(
     val mark: (@Composable () -> BarMark?)? = null,
     val covers: Boolean = false,
     val offered: (@Composable () -> Boolean)? = null,
+    val undoBar: Boolean = false,
 )
 
 /**

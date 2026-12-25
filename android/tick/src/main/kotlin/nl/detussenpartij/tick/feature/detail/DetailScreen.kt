@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,12 +43,16 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOn
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
@@ -82,7 +87,10 @@ import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineOverlayHost
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
 import nl.detussenpartij.tick.core.tasklist.LocalClock
+import nl.detussenpartij.tick.core.tasklist.ListActions
+import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
+import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.core.tasknotes.Notes
 import nl.detussenpartij.tick.core.tasknotes.rememberNotesState
@@ -94,8 +102,8 @@ private const val SAVE_MS = 800L
 /** The width of the panel in a wide window. */
 private val PANEL_WIDTH = 440.dp
 
-/** Which picker or question of the panel is open. */
-private enum class Pick { REMIND, REPEAT, LIST, DELETE }
+/** Which picker of the panel is open, or the question before a task goes that others have too. */
+private enum class Pick { REMIND, REPEAT, LIST, DELETE_SHARED }
 
 /**
  * The detail panel of one task, as the task screen of the web app on a phone (public/detail.js): back, the tick box
@@ -181,8 +189,22 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
     var titleTyping by remember { mutableStateOf(false) }
     var notesTyping by remember { mutableStateOf(false) }
     var tickedHere by rememberSaveable { mutableStateOf(listOf<String>()) }
-    fun saved(job: Any?) {
-        if (job != null) changed = true
+    // The saves of this panel that are on their way: Delete waits for them.
+    val saves = remember { ArrayList<Job>() }
+    fun saved(job: Job?) {
+        if (job == null) return
+        changed = true
+        saves.removeAll { it.isCompleted }
+        saves += job
+    }
+    val unsaved = remember(task.id) { Unsaved() }
+
+    // To the trash, exactly as a swipe does it: the task goes at once and the bar with Undo stands on the screen under it.
+    val listActions = LocalListActions.current
+    fun delete() {
+        unsaved.save()
+        if (listActions != null) listActions.delete(task, after = saves.toList()) else edits.delete(task)
+        close()
     }
 
     val enabled = features?.enabledFlow?.collectAsState()?.value.orEmpty()
@@ -205,7 +227,8 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                 close()
                 nav.open(Dest.TASK, parent)
             })
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 DetailHead(
                     task = task,
                     checked = readOnly,
@@ -221,6 +244,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     onTyping = { titleTyping = it },
                     onPin = { saved(edits.pin(task)) },
                     lockedBy = lockedBy,
+                    unsaved = unsaved,
                 )
                 CompositionLocalProvider(LocalTimelineScope provides scope) {
                     val merged = Timelines.merge(steps, lines.filter { !it.ownCard && it.order < TimelineOrder.NOTES })
@@ -273,9 +297,15 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                                 notesTyping = false
                             }
                             // The panel closes while the notes were still being typed: save them.
-                            val unsaved by rememberUpdatedState(typed)
                             val current by rememberUpdatedState(task)
-                            DisposableEffect(task.id) { onDispose { unsaved?.let { edits.description(current, it) } } }
+                            fun flush() {
+                                val text = typed ?: return
+                                typed = null
+                                notesTyping = false
+                                saved(edits.description(current, text))
+                            }
+                            DisposableEffect(task.id) { onDispose { flush() } }
+                            SideEffect { unsaved.notes = { flush() } }
                             Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Notes(
                                     state = notes,
@@ -325,6 +355,13 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                 }
                 Spacer(Modifier.height(16.dp))
             }
+                // A subtask that was deleted leaves you here, in its task: this panel lies over the bar of the list.
+                val notices = listActions?.notices?.collectAsState()?.value.orEmpty()
+                UndoTray(
+                    items = emptyList(), onUndo = {}, notices = notices, onNoticeUndo = { listActions?.undo(it) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
             // With the keyboard up the room is for what is being typed.
             if (!WindowInsets.isImeVisible) {
                 DetailFoot(
@@ -340,7 +377,8 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                         }
                         Unit
                     }) else null,
-                    delete = { pick = Pick.DELETE },
+                    // As a swipe: only a task that would go away for others too asks first.
+                    delete = { if (ListActions.sharedWithOthers(task, model.parent)) pick = Pick.DELETE_SHARED else delete() },
                 )
             }
         }
@@ -371,15 +409,17 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                 },
                 onDismiss = { pick = null },
             )
-            Pick.DELETE -> ConfirmDelete(
-                task = task,
-                onCancel = { pick = null },
-                onDelete = {
+            Pick.DELETE_SHARED -> TickDialogInScreen(
+                onDismiss = { pick = null },
+                title = stringResource(R.string.detail_delete_title),
+                text = stringResource(R.string.detail_confirm_delete_shared, task.title),
+            ) {
+                DialogButton(stringResource(R.string.detail_delete), kind = ButtonKind.Danger) {
                     pick = null
-                    edits.delete(task)
-                    close()
-                },
-            )
+                    delete()
+                }
+                DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { pick = null }
+            }
             null -> Unit
         }
         overlays.Draw()

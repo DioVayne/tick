@@ -8,7 +8,6 @@ import android.provider.CalendarContract
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import nl.detussenpartij.tick.core.data.TickRepository
@@ -54,9 +53,6 @@ internal object DetailData {
      */
     fun shownKids(model: DetailModel, ticked: Set<String>): List<Task> =
         if (model.task.done) model.kids else model.kids.filter { !it.done || it.id in ticked }
-
-    /** Is the task shared with someone (its own share, or a shared list)? Then deleting it deletes it for them too. */
-    fun shared(task: Task): Boolean = listOf("share", "shared_list").any { key -> task.json[key].let { it != null && it !is JsonNull } }
 
     /**
      * The line under the panel that says what happened to a change (`detail.saving`, `detail.saved`,

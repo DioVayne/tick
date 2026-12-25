@@ -26,6 +26,7 @@ object ListsFeature : Feature {
             label = { stringResource(R.string.ui_search) },
             icon = TickIcons.Search,
             content = { arg -> SearchText.from(arg).let { (view, typed) -> SearchScreen(view, typed) } },
+            undoBar = true,
         ),
         Destination(
             id = Dest.TRASH,

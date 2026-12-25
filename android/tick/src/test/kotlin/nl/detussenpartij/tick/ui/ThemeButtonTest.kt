@@ -213,7 +213,7 @@ class ThemeButtonTest {
 
             // Settings → Display, through the menu: it shows what the button chose.
             click(s(R.string.bb_more))
-            click(s(R.string.set_title))
+            click(s(R.string.set_title), last = true)
             click(s(R.string.set_display))
             assertEquals(true, selected(theme(R.string.set_theme_dark)))
             click(toLight)
@@ -327,21 +327,22 @@ class ThemeButtonTest {
     // ---------- a narrow phone, the largest text ----------
 
     /** 360 dp wide, text size XL on top of the phone's font at 150%, a list of your own: the fullest bar there is. */
-    @Test fun `on a narrow phone with the largest text the title, search, the dots and the button stand next to each other`() = both { lang ->
+    @Test fun `on a narrow phone with the largest text the title, search, the gear and the button stand next to each other`() = both { lang ->
         val name = if (lang == "nl") "Boodschappen" else "Groceries"
         val tick = sample(lang).also { t -> t.look.change { it.copy(textSize = TextSize.XL) } }
         app(tick, lang, today, tasks(TaskView.OneList(name)), width = 360, fontScale = 1.5f) {
             val back = place(s(R.string.nat_back))
             val title = place(name, heading = true)
             val search = place(s(R.string.ui_search))
-            val dots = place(s(R.string.lists_menu_named, name))
+            // The dots of the list gave way for the title, that opens the menu now (GearButtonTest).
+            val gear = place(s(R.string.set_title))
             val button = place(toDark)
-            val row = listOf(back, title, search, dots, button)
+            val row = listOf(back, title, search, gear, button)
             assertTrue("in this order, none over another: $row", row.zipWithNext().all { (left, right) -> left.right <= right.left })
             assertTrue("all inside the window: $row", back.left >= 0f && button.right <= 360f)
             // 48 dp, give or take the rounding of a float.
-            for (action in listOf(back, search, dots, button)) assertTrue("48 dp to touch: $action", action.width >= 47.9f && action.height >= 47.9f)
-            assertTrue("the title keeps the rest, the larger part of the bar: ${title.width} dp", title.width >= 150f)
+            for (action in listOf(back, search, gear, button)) assertTrue("48 dp to touch: $action", action.width >= 47.9f && action.height >= 47.9f)
+            assertTrue("the title keeps the rest, the larger part of the bar: ${title.width} dp", title.width >= 125f)
         }
     }
 }

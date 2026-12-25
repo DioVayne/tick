@@ -36,6 +36,7 @@ object TasksFeature : Feature {
                 }
             },
             content = { arg -> TasksScreen(TaskView.parse(arg)) },
+            undoBar = true,
         ),
         Destination(
             id = Dest.ADD,
