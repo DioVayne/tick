@@ -56,11 +56,13 @@ self.tickStateSoon = async (taskId, waits, io) => {
 // Een herinnering (data.check) ontvangen: eerst navragen of hij nog klopt. Achterhaald: niet tonen, en een oude melding
 // ervan weghalen. Nog open (of van een ander account, of uitgelogd): tonen. Niet te bereiken, ook niet na opnieuw
 // proberen: toch tonen (liever een melding te veel dan een gemiste herinnering), en daarna nog even blijven kijken.
-// io: { state, sleep, show(), close() } (close haalt de melding met deze tag weg). Geeft 'skipped', 'shown' of 'closed'.
+// io: { state, sleep, show(), close(), quiet?(stand) } (close haalt de melding met deze tag weg; quiet is er alleen in Safari:
+// daar mag een push niet zonder zichtbare melding voorbijgaan). Geeft 'skipped', 'shown' of 'closed'.
 self.tickReminder = async (data, io) => {
   const first = await self.tickStateSoon(data.taskId, self.tickBeforeShow, io);
   if (self.tickStale(data, first)) {
     await io.close();
+    if (io.quiet) await io.quiet(first);
     return 'skipped';
   }
   await io.show();

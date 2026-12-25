@@ -135,6 +135,9 @@ async function shellFile(req, url, id) {
   return first === 'timeout' ? network : Response.error();
 }
 
+/** Safari, en elke browser op de iPhone of iPad (allemaal WebKit; Chromium noemt zich ook AppleWebKit). */
+const needsNotice = () => /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent);
+
 self.addEventListener('push', (event) => {
   let data = { title: 'Tick', body: '' };
   try { data = event.data.json(); } catch { /* gewone tekst */ }
@@ -163,7 +166,16 @@ self.addEventListener('push', (event) => {
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const state = (id) => self.tickTaskState(id);
-  const show = data.check && data.taskId ? self.tickReminder(data, { state, sleep, show: display, close }) : display();
+  // Safari (elke browser op de iPhone) trekt het abonnement in na een paar pushes zonder zichtbare melding: dan komen er
+  // nooit meer herinneringen. Dus kort en zonder geluid laten zien waarom hij vervalt: afgevinkt (✓) of verzet (→).
+  const quiet = async (now) => {
+    const at = now.open && now.remind_at
+      ? '→ ' + new Date(now.remind_at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '✓';
+    await self.registration.showNotification(data.title, { body: at, icon: '/icon-192.png', tag, silent: true, data: { taskId: data.taskId } });
+    await sleep(4000);
+    await close();
+  };
+  const show = data.check && data.taskId ? self.tickReminder(data, { state, sleep, show: display, close, ...(needsNotice() ? { quiet } : {}) }) : display();
   // Andere herinneringen die hier nog staan maar intussen elders zijn afgevinkt of verzet: weghalen.
   const sweep = self.registration.getNotifications()
     .then((notes) => self.tickSweep(notes.filter((n) => n.tag !== tag), state))

@@ -5,7 +5,7 @@
 import { isInApp } from './androidapp.js';
 import { t } from './i18n.js';
 import { nudgeFor } from './nudge.js';
-import { pushState, pushTurnedOff, turnOnAndTest } from './push.js';
+import { pushState, pushTurnedOff, restorePush, turnOnAndTest } from './push.js';
 import { el, toast } from './render.js';
 import { on } from './store.js';
 
@@ -21,6 +21,9 @@ const getReg = () => ('serviceWorker' in navigator
     .then((r) => r ?? Promise.race([navigator.serviceWorker.ready, new Promise((ok) => { setTimeout(() => ok(null), 5000); })]))
     .then((r) => r ?? null).catch(() => null)
   : Promise.resolve(null));
+
+/** Meldingen weer aanmelden als de browser het abonnement introk. Pas na init (store.js): die wist wat van een vorige gebruiker was. */
+export const checkPush = () => (isInApp() ? undefined : getReg().then(restorePush)); // in de Android-app doet androidapp.js dit al
 
 export function startPushNudge() {
   /** @type {HTMLElement | null} */
