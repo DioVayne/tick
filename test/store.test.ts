@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // De Workers-runtime heeft geen IndexedDB: db.js valt dan terug op geheugen, en dat lezen we hier uit.
 import { nextOccurrence } from '../public/repeat.js';
 import * as db from '../public/db.js';
-import { claim, createList, deleteList, doneInList, ensureOwner, init, load, markReviewed, on, refreshInvites, renameList, sharedOf, skippedLists, staleNow, state, toHttp, sync, toggleDone, update } from '../public/store.js';
+import { addTask, claim, createList, deleteList, doneInList, ensureOwner, init, load, markReviewed, on, refreshInvites, renameList, sharedOf, skippedLists, staleNow, state, toHttp, sync, toggleDone, update } from '../public/store.js';
 
 describe('store: lijst-ops', () => {
   it('een nieuwe lege lijst gaat via de outbox naar de server, en hernoemen en verwijderen gaan mee', async () => {
@@ -128,6 +128,28 @@ describe('store: herhalende taken', () => {
     expect(t.repeat.at).toBe(nextOccurrence('FREQ=WEEKLY', start, Date.now() - 1));
     expect(t.remind_at).toBe(t.repeat.at);
     expect(t.notified).toBe(false);
+  });
+
+  it('een ritme zonder tijd: de start die hier gekozen is (vandaag op de standaardtijd) gaat mee naar de server', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    await db.clearAll();
+    state.open = [];
+    const id = addTask('planten', null, 'Inbox', { repeat: 'FREQ=WEEKLY' });
+    const made = state.open[0] as any;
+    expect(made.repeat.start).toEqual(expect.any(String));
+    await vi.waitFor(async () => expect(await db.outboxAll()).toHaveLength(1));
+    expect(((await db.outboxAll()) as any[])[0].body).toMatchObject({ id, repeat: 'FREQ=WEEKLY', remind_at: made.repeat.start });
+    state.open = [{ id: 'r5', title: 'X', list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null, remind_at: null, notified: false, location: null, location_notified: false, repeat: null }] as any;
+    await update('r5', { repeat: 'FREQ=DAILY' });
+    expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: 'FREQ=DAILY', remind_at: (state.open[0] as any).repeat.start });
+    // Met een tijd, of bij uitzetten, blijft de wijziging zoals hij was.
+    await update('r5', { repeat: 'FREQ=WEEKLY' });
+    expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: 'FREQ=WEEKLY' });
+    await update('r5', { repeat: null });
+    expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: null });
+    spy.mockRestore();
+    await db.clearAll();
+    state.open = [];
   });
 });
 

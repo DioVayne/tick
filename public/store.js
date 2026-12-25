@@ -133,12 +133,24 @@ export function createList(name) {
 // Elke wijziging is een op: { type: 'create' | 'update' | 'delete', ... }. Die passen we meteen lokaal toe
 // (optimistisch), zetten we in de outbox en spelen we op volgorde af zodra de server bereikbaar is.
 
+/** De start van een ritme zonder reminder: vandaag op de standaardtijd (zoals todayDefaultIso op de server). */
+function defaultStart() {
+  const p = zonedParts(Date.now());
+  return new Date(zonedToUtc(p.y, p.m, p.d, getDefaultTime().h, getDefaultTime().mi)).toISOString();
+}
+
+/**
+ * Een ritme zonder reminder krijgt zijn start hier en stuurt hem mee: komt de wijziging pas later aan (offline), dan zou
+ * de server anders bij de dag van aankomst beginnen, en wordt "elke week" een andere weekdag dan hier te zien was.
+ */
+const withStart = (body, remindAt) =>
+  (typeof body.repeat === 'string' && body.repeat.trim() && !remindAt && body.remind_at === undefined ? { ...body, remind_at: defaultStart() } : body);
+
 /** Zet een ritme lokaal zoals de server het doet: de eerste keer vanaf `remindAt` (of vandaag op de standaardtijd). */
 function applyRepeat(t, repeat, remindAt) {
   try {
     const rule = normalizeRule(repeat);
-    const p = zonedParts(Date.now());
-    const start = remindAt ?? new Date(zonedToUtc(p.y, p.m, p.d, getDefaultTime().h, getDefaultTime().mi)).toISOString();
+    const start = remindAt ?? defaultStart();
     const at = nextOccurrence(rule, start, Date.now() - 1);
     if (at === null) throw new Error('einddatum voorbij');
     t.repeat = { rule, start, at };
@@ -832,6 +844,7 @@ function createTop(title, remind_at, list, extra) {
   const position = tops.length ? Math.min(...tops.map((t) => t.position)) - STEP : 0;
   const more = Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== null && v !== ''));
   const { repeat, ...fields } = more;
+  if (repeat && !remind_at) remind_at = defaultStart(); // zie withStart
   const task = newTask({ title, remind_at, list, parent_id: null, position, ...fields });
   const queued = mutate({ type: 'create', task, body: { id: task.id, title, remind_at, list, ...more } });
   return { id: task.id, queued };
@@ -868,7 +881,7 @@ export async function duplicateTask(task) {
   return id;
 }
 
-export const update = (id, body) => mutate({ type: 'update', id, body });
+export const update = (id, body) => mutate({ type: 'update', id, body: withStart(body, find(id)?.remind_at) });
 
 /** Als update, maar wacht alleen tot de wijziging in de outbox staat. Voor vlak voor een navigatie (Android-app wekken). */
 export async function updateQueued(id, body) {

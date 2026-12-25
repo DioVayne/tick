@@ -81,13 +81,34 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
  * SQL-stuk voor in een `UPDATE tasks SET …`: zet de veldtijd van `groups` op `at`, of laat een latere staan (een
  * wijziging binnen NEWER_BY_MS mag nog door, maar zet de tijd niet terug). ISO-tijden in hetzelfde formaat sorteren als
  * tekst goed. `at` komt van toISOString (en wordt gecontroleerd), dus het mag letterlijk in de SQL; zo hoeven de
- * bind-plaatsen van de bestaande statements niet te schuiven. Met een voorloopkomma, of leeg zonder groepen.
+ * bind-plaatsen van de bestaande statements niet te schuiven. Met een voorloopkomma, of leeg zonder groepen. `ticked`:
+ * onthoud ook dat deze wijziging een herhalende taak liet doorschuiven (alreadyTicked).
  */
-export function stampSql(groups: FieldGroup[], at: string): string {
+export function stampSql(groups: FieldGroup[], at: string, ticked: Op | null = null): string {
   if (!ISO.test(at)) throw new Error(`stampSql: geen ISO-tijd: ${at}`);
   if (!groups.length) return '';
   const pairs = groups.map((g) => `'$.${g}', MAX(COALESCE(json_extract(field_at, '$.${g}'), ''), '${at}')`);
+  if (ticked) pairs.push(`'$.ticks."${ticked.device}"', ${ticked.seq}`);
   return `, field_at = json_set(COALESCE(field_at, '{}'), ${pairs.join(', ')})`;
+}
+
+/** Een wijziging uit een outbox: het apparaat en het volgnummer uit `x-tick-op`. */
+export type Op = { device: string; seq: number };
+
+/** Leest `x-tick-op: <apparaat>:<volgnummer>`; null zonder (geldige) header. Het apparaat kan veilig in SQL en een JSON-pad. */
+export function parseOp(header: string | undefined): Op | null {
+  const m = /^([A-Za-z0-9-]{8,64}):(\d{1,15})$/.exec(header ?? '');
+  return m && { device: m[1], seq: Number(m[2]) };
+}
+
+/**
+ * Liet deze wijziging (of een latere van hetzelfde apparaat) de herhalende taak al doorschuiven? Het volgnummer daarvan
+ * staat in `field_at.ticks`, geschreven in dezelfde UPDATE als het doorschuiven zelf (stampSql met `ticked`): staat het er,
+ * dan is de tik echt verwerkt.
+ */
+export function alreadyTicked(raw: string | null | undefined, op: Op | null): boolean {
+  const ticks = (fieldTimes(raw) as { ticks?: Record<string, unknown> }).ticks;
+  return !!op && Number(ticks?.[op.device] ?? -1) >= op.seq;
 }
 
 /** Het moment om een wijziging mee te stempelen: dat van de client (clientTime) of nu, als ISO. */

@@ -17,7 +17,7 @@ import { nextOccurrence } from '../public/repeat.js';
 import { installPrefsFrom, loadInstallPrefs, loadUserPrefs, requestLocale, type InstallPrefs, type Prefs, userSettingRows } from './prefs';
 import { findLoginUser, getUser, touchLastSeen, type User } from './users';
 import { inZone, localToUtcIso, type Zone } from './time';
-import { clientTime, dropOlder, groupsIn, stampSql, stampTime, unchangedSql } from './fieldtime';
+import { alreadyTicked, clientTime, dropOlder, groupsIn, type Op, parseOp, stampSql, stampTime, unchangedSql } from './fieldtime';
 import { MAX_PUSH_SUBS, inBackground, runReminders, sendToAll, validPushEndpoint } from './push';
 import { localNow, runOverdue } from './overdue';
 import { settingsApi } from './settings-api';
@@ -407,9 +407,9 @@ app.route('/api/push/fcm', fcmApi); // Q-95: de native app meldt zijn FCM-token
 app.route('/mcp', mcpApi((req, env, ctx) => Promise.resolve(app.fetch(req, env, ctx))));
 
 const now = () => new Date().toISOString();
-/** Taak als JSON voor de client: 0/1 wordt boolean, de loc_*-kolommen worden één location-object en de repeat_*-kolommen één repeat-object (repeat_prev, copy_group en copied_from blijven op de server). */
+/** Taak als JSON voor de client: 0/1 wordt boolean, de loc_*-kolommen worden één location-object en de repeat_*-kolommen één repeat-object (repeat_prev, copy_group, copied_from en field_at blijven op de server). */
 function asBool(t: TaskRow) {
-  const { loc_name, loc_lat, loc_lng, loc_radius, loc_trigger, loc_more, loc_notified, repeat_rule, repeat_start, repeat_at, repeat_prev, copy_group, copied_from, ...rest } = t;
+  const { loc_name, loc_lat, loc_lng, loc_radius, loc_trigger, loc_more, loc_notified, repeat_rule, repeat_start, repeat_at, repeat_prev, copy_group, copied_from, field_at, ...rest } = t;
   return {
     ...rest,
     done: !!t.done,
@@ -633,6 +633,17 @@ function rollAllowed(t: TaskRow, b: Record<string, unknown>, done: boolean): boo
   return sameAt;
 }
 
+/**
+ * Is dit een herhaling van een afvinktik zonder `occurrence` die al verwerkt is (het antwoord ging verloren)? Zonder de
+ * keer erbij is dat alleen te zien aan het volgnummer van de outbox (`x-tick-op`), of anders aan de `action` van de
+ * laatste stap. Een client die geen van beide stuurt, schuift bij elk verzoek door, zoals altijd.
+ */
+function repeatedTick(t: TaskRow, b: Record<string, unknown>, op: Op | null): boolean {
+  if ('occurrence' in b) return false;
+  const action = actionId(b.action);
+  return alreadyTicked(t.field_at, op) || (!!action && !!t.repeat_prev && (JSON.parse(t.repeat_prev) as RepeatPrev).action === action);
+}
+
 /** Open hoofdtaak met ritme: afvinken schuift door in plaats van af te ronden. */
 const rolls = (t: TaskRow) => !!t.repeat_rule && !t.parent_id && !t.done;
 
@@ -664,10 +675,11 @@ const tickBase = (b: Record<string, unknown>): number => clientTime(b) ?? Date.n
  * Heropenen draait dat terug zolang undoable() het toestaat. Beide in één batch; de WHERE op repeat_at/repeat_prev
  * zorgt dat een gelijktijdig verzoek niets half of dubbel doet.
  */
-async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<Ticked> {
+async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>, op: Op | null): Promise<Ticked> {
   const ts = now();
   // Doorschuiven verandert de tijd en het afvinken: allebei nieuwer dan een offline wijziging van vóór deze tik.
-  const both = stampSql(['remind', 'done'], stampTime(b));
+  // Een tik zonder de keer erbij onthoudt zijn volgnummer, zodat hij opnieuw verstuurd niet nog eens telt (repeatedTick).
+  const both = stampSql(['remind', 'done'], stampTime(b), done && !('occurrence' in b) ? op : null);
   const kidDone = stampSql(['done'], stampTime(b));
   if (done) {
     const action = actionId(b.action);
@@ -720,10 +732,11 @@ const doneUnchanged = (t: TaskRow, b: Record<string, unknown>) => unchangedSql(c
 /**
  * Vinkt een taak af of heropent haar. Afvinken neemt open subtaken mee (met hetzelfde done_at);
  * heropenen zet precies die subtaken weer open, en een heropende subtaak opent ook haar parent.
- * Een open herhalende hoofdtaak gaat via rollRepeat. `actorId` is wie afvinkt (`done_by`); `b` de body van het verzoek.
+ * Een open herhalende hoofdtaak gaat via rollRepeat. `actorId` is wie afvinkt (`done_by`); `b` de body van het verzoek,
+ * `op` het volgnummer uit de outbox (x-tick-op).
  */
-async function setDone(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<Ticked> {
-  return rolls(t) ? rollRepeat(db, t, done, z, actorId, b) : plainDone(db, t, done, actorId, b);
+async function setDone(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>, op: Op | null): Promise<Ticked> {
+  return rolls(t) ? rollRepeat(db, t, done, z, actorId, b, op) : plainDone(db, t, done, actorId, b);
 }
 
 /** Zo vaak leest en beslist een wijziging opnieuw als er steeds een ander verzoek tussen komt; daarna 503 (opnieuw sturen kan). */
@@ -739,13 +752,14 @@ async function tick(c: Context<AppEnv>, t: Access, done: boolean, b: Record<stri
   const db = c.env.DB;
   const userId = c.get('auth').userId;
   const edit = clientTime(b);
+  const op = tickOp(c);
   for (let cur: Access | null = t, i = 0; cur; i++) {
     if (i >= MAX_TRIES) throw new HttpError(503, 'err.busy');
     if (i && (cur.repeat_at !== t.repeat_at || await overtaken(c, t.id))) return;
     if (edit !== null && !dropOlder({ done }, cur.field_at, edit).left) return;
-    const act = rolls(cur) ? rollAllowed(cur, b, done) : !!cur.done !== done && await kidOfCurrent(db, cur, b);
+    const act = rolls(cur) ? rollAllowed(cur, b, done) && !(done && repeatedTick(cur, b, op)) : !!cur.done !== done && await kidOfCurrent(db, cur, b);
     if (!act) return;
-    const res = await setDone(db, cur, done, await ownerZone(c, cur), userId, b);
+    const res = await setDone(db, cur, done, await ownerZone(c, cur), userId, b, op);
     if (res === 'done') await copyDone(c, cur);
     if (res !== 'missed') return;
     cur = await getTask(db, userId, t.id);
@@ -1106,10 +1120,7 @@ async function staleOp(c: Context<AppEnv>, taskId: string): Promise<boolean> {
 }
 
 /** Het apparaat en volgnummer uit `x-tick-op`, of null zonder (geldige) header. */
-function tickOp(c: Context<AppEnv>): { device: string; seq: number } | null {
-  const m = /^([A-Za-z0-9-]{8,64}):(\d{1,15})$/.exec(c.req.header('x-tick-op') ?? '');
-  return m && { device: m[1], seq: Number(m[2]) };
-}
+const tickOp = (c: Context<AppEnv>): Op | null => parseOp(c.req.header('x-tick-op'));
 
 /**
  * Kwam er ná staleOp van dit verzoek een nieuwere wijziging van hetzelfde apparaat binnen? Alleen gevraagd als er echt een
