@@ -858,6 +858,63 @@ Tests: `WelcomeTest` (the rules, the store, and the walk in the whole app).
 
 Tests: `LinkTest` (the addresses the web app writes and the old manifest answers, reading, what the manifest claims, what the activity does).
 
+### When something goes wrong: patterns, a screen that cannot be shown, and the crash recorder
+**Patterns Android refuses.** The unit tests run on the JVM (`java.util.regex`); the app runs on Android, whose patterns are ICU's, and ICU is stricter. Android refuses, and the JVM takes: a `}` outside a class that closes no count (`a}`), a count with nothing before it (`{1}`), `--` inside a class (`[+--]`), a reference to a group that is not there (`\1`), an empty `(?)`. A pattern in an `object` is made when the object is first touched, so one refused pattern takes down every screen that reaches that object (2.0.0-m3 to m5: the Calendar, a repeating task, a description, typing a title; all through `logic/Js`), and no test on the JVM sees it.
+- `Js.regex` (JavaScript source → a `Regex`) writes a `}` that closes no count as `\}`, and `Js` holds no pattern of its own.
+- `AndroidRegexTest` (`:logic`) keeps it that way, on the JVM: `AndroidRegex.refused` knows the list above; one test compiles every pattern the objects of `:logic` hold (reflection over their static fields), one reads every `Regex(…)`, `Pattern.compile(…)` and Java `matches/replaceAll/replaceFirst/split` written in `:logic`, `:core` and `:tick`. A new pattern Android would refuse fails there.
+- The real check is the device: the tests of `:logic` (the golden fixtures included) run on an emulator's own runtime, see "Trying the app on an emulator".
+
+**A screen that cannot be worked out** (`core/crash/Shown`, `CouldNotShow` in `tick/CrashViews.kt`). `Flow<T>.shown()` turns whatever a screen's sum throws, an `Error` of the code included (only out of memory goes on), into `Shown.Failed`; the screen draws `CouldNotShow`: "This could not be shown.", **Try again** (the screen makes its data anew) and **Copy details** (the same text as a crash report). The Calendar does this (`CalendarData.frame` and `model`); a screen whose sum grows as large can do the same in three lines.
+
+**What the Calendar does with data it did not expect, and with an older server.**
+- The answer of the server is read leniently (`Appointments.take`, `Calendars.state`): a part that is missing, of another kind or unknown is skipped, a calendar or appointment without what it needs is left out. Kept as the server gave it, so a newer app reads more of it.
+- A server without the routes (`err.not_found`) is `CalendarLoad.OFF`: the month with only tasks. Offline or an error: what the phone had, and a quiet line. A Tick whose `/config.js` has no `calendarFeeds` shows no appointments and is not asked.
+- A reminder outside what JavaScript's `Date` can hold is no reminder (`IsoTime.parse`); a rhythm or moment nobody can count with gives no coming days (`TaskCalendar.moments`, as the `try`/`catch` of `calendar.js`).
+- No two lines of a day share a key (`CalendarRules.unique`): the same appointment twice in one calendar, or a task twice, gets a number behind its key instead of stopping the list.
+- Days are counted in the zone of the Tick with `java.time`, so a day of 23 or 25 hours is a day like any other.
+- Phone calendars (`PhoneCal`, the old app's code) read the provider inside `try`/`catch`, treat every column as possibly null, and do nothing without the permission.
+Tests: `CalendarLogicTest` (keys, clock changes), `PlanDataTest` (a failing sum is `Shown.Failed`), `CalendarsTest` (a damaged answer), `TaskCalendarTest`, `TaskTest`, `CrashFlowTest` (the screen says so and tries again).
+
+**The crash recorder** (`core/crash/CrashRecorder`, `CrashLog`; no library, nothing is ever sent).
+- `TickApp.onCreate` installs it before anything else: an uncaught-exception handler that writes a report and then hands the error to the handler that was there (Android's, which ends the process). Writing never throws.
+- **The files**: `<data dir>/no_backup/crash/last-crash.txt` (the report) and `last-crash.properties` (screen, version code, times in a row, starts since). Private to the app, never in a backup, only the last stop is kept.
+- **In the report**: the app's version and version code, the Android version and API level, make and model, the id of the screen that was open (`calendar`, `today+task`: `Shell` keeps `CrashRecorder.screen` up to date with the id of the destination, never its argument), the time in UTC, main or background thread, and of the error and its causes the **class names and the places in the code**. **Never the message of an error** (it can quote a title, an address or a key), so no task titles, no account, no address of the Tick, no key.
+- **What the person sees** (`CrashBar` in `AppRoot`, above the app and above the login): "Tick stopped unexpectedly last time." with **Copy details** (to the clipboard) and **Dismiss** (removes the files). It stays until dismissed.
+- **Twice in a row**: stopped again in the first start after a stop, with the same screen open and the same version: the next starts open the task list instead of the start screen, until the bar is dismissed (`CrashLog.State.safeStart`).
+- **Reading a report of a release build**: names are shortened by R8. Keep `mapping.txt` of every build that goes out (`<build folder>/tick/outputs/mapping/release/mapping.txt`) and run `retrace mapping.txt report.txt` (`cmdline-tools/latest/bin/retrace`).
+- Texts: `nat.show_failed`, `nat.crash_title`, `nat.crash_note`, `nat.crash_copy`, `nat.crash_copied`, `nat.crash_dismiss`. Tests: `CrashRecorderTest` (`:core`), `CrashFlowTest` and `CrashScreenshotTest` (`:tick`).
+
+### Trying the app on an emulator
+Robolectric draws the screens on the JVM; it does not have Android's runtime (patterns, R8, the calendar provider, real insets). Before a build goes to a phone, walk it on an emulator against a local Tick. What worked on the build server (headless):
+1. **An emulator of your own** (never someone else's AVD; no Google account on it, no real Tick, no real data):
+   ```
+   avdmanager create avd -n ticknext-try -k "system-images;android-36;google_apis_playstore;x86_64" -d pixel_6
+   emulator -avd ticknext-try -port 5580 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 3072 &
+   adb -s emulator-5580 wait-for-device
+   ```
+2. **A local Tick** (the branch whose server you test against, in its own folder with its own state):
+   ```
+   npx wrangler d1 migrations apply tick --local --persist-to <state>
+   npx wrangler dev --port 8811 --persist-to <state> --var DEV_AUTH_BYPASS:0 --var SESSION_SECRET:<random> --var LOGIN_PASSWORD:<random> --var TIMEZONE:Europe/Amsterdam
+   ```
+   Fill it over its API with made-up tasks, lists, places and calendar feeds (a small local ICS server will do for the feeds).
+3. **https without weakening the release build.** A release or preview build refuses http and takes only certificates the system trusts. `local-ip.sh` publishes a wildcard certificate for `*.local-ip.sh`, where `10-0-2-2.local-ip.sh` resolves to `10.0.2.2` (the emulator's name for the host). A twenty-line Node https server with that certificate, listening on 127.0.0.1:8821 and passing everything on to 8811, is enough. Build with that address and nothing else changed:
+   ```
+   LOCALAPPDATA=/tmp/<build> ./gradlew --max-workers=2 -q :tick:assembleRelease -PtickBase=https://10-0-2-2.local-ip.sh:8821
+   adb -s emulator-5580 install -r <build>/tick-android-build/tick/outputs/apk/release/tick-release.apk
+   ```
+4. **Drive it**: `adb shell input tap/text/swipe`, `adb shell uiautomator dump` for what is on the screen, `adb exec-out screencap -p > shot.png`, `adb logcat -b crash -d` for a stop (then `retrace`). `adb shell am crash nl.detussenpartij.tick.next` makes the app stop by itself, to see the crash recorder. `adb shell pm grant nl.detussenpartij.tick.next android.permission.READ_CALENDAR` and `adb shell content insert --uri content://com.android.calendar/…` (with `caller_is_syncadapter=true&account_type=LOCAL`) give it phone calendars without an account. Language, dark, font size, clock and zone: `cmd locale set-app-locales`, `cmd uimode night yes`, `settings put system font_scale 1.5`, `settings put system time_12_24 12`, `setprop persist.sys.timezone`.
+5. **The tests of `:logic` on Android's own runtime** (this is what shows a refused pattern):
+   ```
+   jar cf tests.jar -C <build>/logic/classes/kotlin/test .
+   d8 --min-api 31 --lib $ANDROID_HOME/platforms/android-36/android.jar --output logic-on-android.jar <logic.jar> tests.jar <kotlin-stdlib, kotlinx-serialization, junit and hamcrest jars>
+   jar uf logic-on-android.jar -C <build>/logic/resources/test golden
+   adb push logic-on-android.jar /data/local/tmp/
+   adb shell CLASSPATH=/data/local/tmp/logic-on-android.jar app_process /data/local/tmp org.junit.runner.JUnitCore <test classes>
+   ```
+   Test classes whose method names hold characters dex does not allow (an apostrophe, a comma) are left out of `tests.jar`; all `*GoldenTest` classes fit.
+6. **Clean up**: `adb -s emulator-5580 emu kill`, `avdmanager delete avd -n ticknext-try`, stop the server and the proxy.
+
 ## Website (ticktodo.nl)
 `site/` is the marketing site on ticktodo.nl, separate from the app: a Worker (`ticktodo-site`) that is mostly static assets, plus a small inline CMS so the owner can change texts without a deploy. No database apart from one KV namespace. `site/public/` holds the Dutch page (`index.html`), the English one (`en/index.html`), `site.css`, `site.js` (the share, week and Tickmanager demos and `#anchor` links that open a feature story or question; every story is a `<details>`, so it all works without JavaScript), the map demo (`demo.js`/`demo.css`, see `site/DEMO.md`), the privacy statements for the Play listing (`privacy.html`, `privacy-en.html`), `404.html` and `_headers` (CSP `default-src 'self'`, no inline scripts or styles, no third-party requests). No build step. `test/site.test.ts` checks that both languages have the same sections and stories, the CSP rules and that local links exist. Deploy: copy `site/public` and `site/worker` into the deploy folder (with a `wrangler.jsonc` made from `site/wrangler.example.jsonc`) and run `npx wrangler deploy` there.
 
