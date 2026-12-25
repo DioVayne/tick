@@ -15,7 +15,9 @@ const MAX_SIDE = 2560;
 const QUALITY = 0.85;
 /** Kleinere png's en webp's (en elke gif) blijven zoals ze zijn; een jpeg gaat altijd opnieuw, voor de EXIF. */
 const KEEP_BELOW = 300 * 1024;
-const RECODE = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const RECODE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
+/** Foto's van een camera: met EXIF, dus nooit het origineel versturen als de browser ze kan lezen (HEIC: Safari). */
+const CAMERA = new Set(['image/jpeg', 'image/heic', 'image/heif']);
 /** Types die de server inline toont; de rest is een download. */
 const VIEWABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 
@@ -50,7 +52,7 @@ export async function prepare(file) {
   }
   const { width, height } = bitmap;
   const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
-  const recode = RECODE.has(file.type) && (file.type === 'image/jpeg' || file.size > KEEP_BELOW || scale < 1);
+  const recode = RECODE.has(file.type) && (CAMERA.has(file.type) || file.size > KEEP_BELOW || scale < 1);
   if (!recode) { bitmap.close(); return { blob: file, name: file.name, width, height }; }
   const w = Math.max(1, Math.round(width * scale));
   const h = Math.max(1, Math.round(height * scale));
@@ -62,7 +64,7 @@ export async function prepare(file) {
   bitmap.close();
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', QUALITY));
   // Een kleine png die als jpeg groter wordt, en geen EXIF kan hebben: dan het origineel.
-  if (!blob || (file.type !== 'image/jpeg' && scale === 1 && blob.size >= file.size)) return { blob: file, name: file.name, width, height };
+  if (!blob || (!CAMERA.has(file.type) && scale === 1 && blob.size >= file.size)) return { blob: file, name: file.name, width, height };
   return { blob, name: file.name.replace(/\.[^.]*$/, '') + '.jpg', width: w, height: h };
 }
 
