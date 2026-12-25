@@ -1,7 +1,7 @@
 import { Offline, request } from './api.js';
 import * as db from './db.js';
 import { t as tr } from './i18n.js'; // tr: t is hier meestal een taak
-import { zonedParts, zonedToUtc, getDefaultTime, nextOccurrence, normalizeRule } from './repeat.js';
+import { zonedParts, zonedToUtc, getDefaultTime, nextOccurrence, normalizeRule, withZone } from './repeat.js';
 import { applyListOp, findList, mergeLists, normName } from './lists.js';
 import { PUSH_OFF_KEY, closeStaleNotes } from './push.js';
 import { staleTasks } from './review.js';
@@ -160,9 +160,11 @@ function applyRepeat(t, repeat, remindAt) {
   try {
     const rule = normalizeRule(repeat);
     const start = remindAt ?? defaultStart();
-    const at = nextOccurrence(rule, start, Date.now() - 1);
+    // De taak van een ander herhaalt in diens zone (repeat.zone); een eigen taak heeft dat veld niet.
+    const zone = t.repeat?.zone;
+    const at = withZone(zone, () => nextOccurrence(rule, start, Date.now() - 1));
     if (at === null) throw new Error('einddatum voorbij');
-    t.repeat = { rule, start, at };
+    t.repeat = { rule, start, at, ...(zone ? { zone } : {}) };
     t.remind_at = at;
     t.notified = false;
   } catch { /* ongeldig ritme: de server weigert het en load() zet de stand recht */ }
@@ -239,7 +241,7 @@ function applyLocal(op) {
   const rolling = done === true && !t.done && t.repeat && !t.parent_id;
   if (rolling && occurrence !== undefined && occurrence !== t.repeat.at) return;
   const now = Date.parse(op.at);
-  const next = rolling ? nextOccurrence(t.repeat.rule, t.repeat.start, Math.max(now, Date.parse(t.repeat.at))) : null;
+  const next = rolling ? withZone(t.repeat.zone, () => nextOccurrence(t.repeat.rule, t.repeat.start, Math.max(now, Date.parse(t.repeat.at)))) : null;
   if (rolling && next !== null) {
     const kids = [...state.open, ...state.done].filter((x) => x.parent_id === t.id && x.done);
     // Elke stap overschrijft de stand: ongedaan maken draait de laatste stap terug (zoals op de server).

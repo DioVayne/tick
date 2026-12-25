@@ -14,7 +14,7 @@ import { normLocale, translate } from '../public/i18n.js';
 import { cleanLocation, cleanPlace, locColumns, locFromRow, moreSpots, type Place } from './location';
 import { repeatColumns, repeatFromRow, todayDefaultIso } from './repeat';
 import { nextOccurrence } from '../public/repeat.js';
-import { installPrefsFrom, loadInstallPrefs, loadUserPrefs, requestLocale, type InstallPrefs, type Prefs, userSettingRows } from './prefs';
+import { installPrefsFrom, loadInstallPrefs, loadUserPrefs, requestLocale, type InstallPrefs, type Prefs, userSettingRows, zoneOf } from './prefs';
 import { findLoginUser, getUser, touchLastSeen, type User } from './users';
 import { inZone, localToUtcIso, type Zone } from './time';
 import { alreadyTicked, clientTime, dropOlder, groupsIn, type Op, parseOp, stampSql, stampTime, unchangedSql } from './fieldtime';
@@ -431,10 +431,11 @@ const byPin = (a: { pinned: boolean; position: number }, b: { pinned: boolean; p
  * (null op subtaken en op taken die met niemand gedeeld zijn), en `copies` uit `copiesFor` (null zonder kopiegroep).
  * `done_by` en `claimed_by` worden `{ id, name }` met de naam uit `names` (een verwijderd account geeft null);
  * `watch` zegt of `userId` een melding bij afvinken van deze taak heeft (`watched`). Een hoofdtaak heeft `sub_done`, het
- * aantal afgeronde subtaken (de open staan zelf in de lijst).
+ * aantal afgeronde subtaken (de open staan zelf in de lijst). `zones`: bij de taak van een ander staat diens zone in
+ * `repeat.zone`, want daarin rekent het ritme.
  */
 function present(rows: Access[], userId: string, info: Map<string, ShareInfo>, copies: Map<string, Copies>, files = new Map<string, Attachment[]>(),
-  names = new Map<string, string>(), watched = new Set<string>()) {
+  names = new Map<string, string>(), watched = new Set<string>(), zones = new Map<string, string>()) {
   const person = (id: string | null) => {
     const name = id === null ? undefined : names.get(id);
     return name === undefined ? null : { id: id!, name };
@@ -442,8 +443,10 @@ function present(rows: Access[], userId: string, info: Map<string, ShareInfo>, c
   return rows.map((r) => {
     const { share_id, share_list, share_position, share_pinned, share_loc_notified, has_share, has_copy_invite, sub_done, ...t } = overlay(r);
     const s = t.parent_id ? undefined : info.get(t.id);
+    const base = asBool(t);
+    const zone = base.repeat && zones.get(t.user_id);
     return {
-      ...asBool(t), ...(t.parent_id ? {} : { sub_done }), done_by: person(t.done_by), claimed_by: person(t.claimed_by), watch: watched.has(t.id),
+      ...base, ...(zone ? { repeat: { ...base.repeat!, zone } } : {}), ...(t.parent_id ? {} : { sub_done }), done_by: person(t.done_by), claimed_by: person(t.claimed_by), watch: watched.has(t.id),
       share: s ? { ...s, mine: s.owner.id === userId } : null, copies: (!t.parent_id && copies.get(t.id)) || null,
       attachments: files.get(t.id) ?? [],
     };
@@ -457,6 +460,16 @@ async function personNames(db: D1Database, rows: TaskRow[]): Promise<Map<string,
   const { results } = await db.prepare('SELECT id, name FROM users WHERE id IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(ids)).all<{ id: string; name: string }>();
   return new Map(results.map((u) => [u.id, u.name]));
+}
+
+/** De zone van de eigenaar van elke herhalende taak van een ander; één query, alleen als er zo'n taak bij is. */
+async function ownerZones(env: Env, userId: string, rows: TaskRow[]): Promise<Map<string, string>> {
+  const ids = [...new Set(rows.filter((r) => r.repeat_rule !== null && r.user_id !== userId).map((r) => r.user_id))];
+  if (!ids.length) return new Map();
+  const { results } = await env.DB.prepare("SELECT user_id, value FROM user_settings WHERE key = 'timezone' AND user_id IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(ids)).all<{ user_id: string; value: string }>();
+  const own = new Map(results.map((r) => [r.user_id, r.value]));
+  return new Map(ids.map((id) => [id, zoneOf(env, own.get(id))]));
 }
 
 /** De taken waarbij `userId` een melding bij afvinken heeft; alleen opgezocht als er een taak uit een gedeelde lijst bij is. */
@@ -474,6 +487,7 @@ async function extras(env: Env, userId: string, rows: Access[]) {
     attachmentsFor(env, rows.map((r) => r.id)),
     personNames(env.DB, rows),
     watchedBy(env.DB, userId, rows),
+    ownerZones(env, userId, rows),
   ]);
 }
 
@@ -483,14 +497,15 @@ async function presentOne(env: Env, userId: string, id: string, row?: Access | n
   const t = row ?? await getAccess(db, userId, id);
   if (!t) throw new HttpError(404, 'err.not_found');
   // Een subtaak krijgt share: null, en zonder deelrijen is er niets op te zoeken.
-  const [info, copies, files, names, watched] = await Promise.all([
+  const [info, copies, files, names, watched, zones] = await Promise.all([
     !t.parent_id && anyShared([t]) ? shareInfo(db, userId, t.id, openSignup(env)) : new Map<string, ShareInfo>(),
     anyCopies([t], userId) ? copiesFor(db, userId, [t], openSignup(env)) : new Map<string, Copies>(),
     attachmentsFor(env, [t.id]),
     personNames(db, [t]),
     watchedBy(db, userId, [t]),
+    ownerZones(env, userId, [t]),
   ]);
-  const out = present([t], userId, info, copies, files, names, watched)[0];
+  const out = present([t], userId, info, copies, files, names, watched, zones)[0];
   await markConditions(env, [out]); // condall: ook na een wijziging (Q-48: cond_wait)
   return out;
 }

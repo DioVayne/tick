@@ -104,6 +104,9 @@ export async function userSettingRows(db: D1Database, userId: string): Promise<S
   return (await db.prepare('SELECT key, value FROM user_settings WHERE user_id = ?').bind(userId).all<SettingRow>()).results;
 }
 
+/** De zone van een persoon uit de waarde van zijn rij `timezone`: die, anders de zone van deze Tick, anders UTC. */
+export const zoneOf = (env: Env, row: string | undefined): string => (validZone(row) ? row : validZone(env.TIMEZONE) ? env.TIMEZONE : 'UTC');
+
 /**
  * Leest de instellingen van één persoon met één query (of met `rows` als die al onderweg zijn). Volgorde: rij, dan config, dan de ingebouwde standaard.
  * FALLBACK_WEBHOOK hoort bij de beheerder: voor een lid telt hij nooit.
@@ -118,7 +121,7 @@ export async function loadUserPrefs(env: Env, user: Pick<User, 'id' | 'role'>, r
   // Een rij gaat voor de secret, ook een lege (= uit); zonder rij geldt FALLBACK_WEBHOOK (alleen voor de beheerder).
   const override = row.has('fallback_webhook');
   return {
-    timeZone: validZone(zone) ? zone : validZone(env.TIMEZONE) ? env.TIMEZONE : 'UTC',
+    timeZone: zoneOf(env, zone),
     reminderTime: validTime(time) ? time : '09:00',
     overdueTime: overdue === 'off' ? null : validTime(overdue) ? overdue : '09:00',
     dayReset: validTime(row.get('day_reset')) ? row.get('day_reset')! : DAY_RESET,
