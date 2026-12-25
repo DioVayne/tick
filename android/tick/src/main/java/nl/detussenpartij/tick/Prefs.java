@@ -370,8 +370,9 @@ final class Prefs {
 
     /** Een lege signature betekent: onbekend wat er staat; dan ook de request-ids vergeten (volgende keer alles). */
     static synchronized void setGeoSig(Context c, String sig) {
-        SharedPreferences.Editor e = sp(c).edit().putString("geoSig", sig == null ? "" : sig);
-        if (sig == null || sig.isEmpty()) e.remove("geoIds");
+        SharedPreferences.Editor e = sp(c).edit();
+        if (sig == null || sig.isEmpty()) e.remove("geoSig").remove("geoIds");
+        else e.putString("geoSig", sig);
         e.apply();
     }
 

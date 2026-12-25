@@ -118,7 +118,10 @@ class SyncTriggers(private val app: Application, private val engine: SyncEngine,
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 // Back in front (not: turning the screen, or a second screen of the app on top).
-                if (started++ == 0) front()
+                if (started++ == 0) {
+                    front()
+                    SyncHooks.runAppFront(app)
+                }
             }
 
             override fun onActivityStopped(activity: Activity) {

@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import com.google.android.gms.location.ActivityRecognitionClient
 import com.google.android.gms.location.GeofencingClient
 import com.google.android.gms.location.GeofencingRequest
+import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -180,6 +181,9 @@ class FakeGeofences {
     /** The request ids that are registered now. */
     val registered = LinkedHashSet<String>()
 
+    /** Taking places away never gets an answer: the process stops while Android is at it. */
+    var removeHangs = false
+
     val client: GeofencingClient = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(GeofencingClient::class.java)) { _, method, args ->
         when (method.name) {
             "addGeofences" -> {
@@ -198,7 +202,7 @@ class FakeGeofences {
                     registered -= ids.toSet()
                     calls += "remove ${ids.joinToString(",")}"
                 }
-                Tasks.forResult<Void>(null)
+                if (removeHangs) TaskCompletionSource<Void>().task else Tasks.forResult<Void>(null)
             }
             "toString" -> "FakeGeofences"
             "hashCode" -> System.identityHashCode(this)

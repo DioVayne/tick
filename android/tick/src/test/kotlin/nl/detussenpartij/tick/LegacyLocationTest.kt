@@ -73,6 +73,16 @@ class LegacyLocationTest {
         settle()
     }
 
+    /** As [BootReceiver] does it: on a thread of its own, which waits for Android's answers (they come in on the main thread). */
+    private fun restart(refresh: Boolean) {
+        val work = kotlin.concurrent.thread { BootReceiver.restart(app, refresh) }
+        while (work.isAlive) {
+            settle()
+            work.join(5)
+        }
+        settle()
+    }
+
     private fun place(id: String, lat: Double = 52.0, trigger: String = "enter") = serverTask(id, lat = lat, trigger = trigger)
 
     private fun key(id: String): String = GeoPlan.key(JSONObject(rig.server.task(id).toString()).getJSONObject("location"))
@@ -375,16 +385,14 @@ class LegacyLocationTest {
         rig.server.put(place("b", lat = 51.0))
         rig.server.requests.clear()
 
-        BootReceiver.restart(app, false)
-        settle()
+        restart(false)
         assertEquals("a road state from before the restart no longer counts", "", Prefs.roadMode(app))
         assertEquals(listOf("remove all", "add ${rid("a")}"), geofences.calls)
         assertEquals(GeoLog.Why.START, log().last { it.getString("kind") == GeoLog.REG }.getString("why"))
         assertEquals("no network asked for", emptyList<String>(), rig.server.lines())
 
         geofences.calls.clear()
-        BootReceiver.restart(app, true)
-        settle()
+        restart(true)
         assertTrue(rig.server.lines().toString(), "GET /api/tasks" in rig.server.lines())
         assertTrue(geofences.calls.toString(), geofences.calls.any { it == "add ${rid("b")}" })
     }
@@ -444,6 +452,63 @@ class LegacyLocationTest {
         PrefsAccountStore(app).save(Account("https://tick.test", "tick_abc", "u1"))
         assertEquals("tick_abc", Prefs.token(app))
         assertEquals(LegacyInvariants.PREFS, PrefsAccountStore.FILE)
+    }
+
+    // ---------- places that Android lost ----------
+
+    @Test fun `when the app stops while the places are being set again, the next time sets them`() {
+        rig.server.put(place("a"), place("b", lat = 51.0))
+        sync()
+        // A restart: everything is taken away, and the process is gone before Android answers.
+        geofences.removeHangs = true
+        BootReceiver.restart(app, false)
+        settle()
+        assertEquals(emptySet<String>(), geofences.registered)
+        geofences.removeHangs = false
+        Geo.applyFromCache(app, false)
+        settle()
+        assertEquals(setOf(rid("a"), rid("b")), geofences.registered)
+    }
+
+    @Test fun `also when it stops halfway a change of one place`() {
+        rig.server.put(place("a"), place("b", lat = 51.0))
+        sync()
+        geofences.removeHangs = true
+        rig.server.put(place("a", lat = 53.0))
+        sync()
+        assertEquals("only the changed place went", setOf(rid("b")), geofences.registered)
+        geofences.removeHangs = false
+        // The old place is back on the task: what was stored for it must not count any more.
+        rig.server.put(place("a"))
+        sync()
+        assertEquals(setOf(rid("a"), rid("b")), geofences.registered)
+    }
+
+    @Test fun `without a connection a failed round sets the places again when Android dropped them`() {
+        rig.server.put(place("a"))
+        sync()
+        geofences.registered.clear() // location was switched off: GeofenceReceiver wiped the signature
+        Prefs.setGeoSig(app, null)
+        rig.server.offline = true
+        sync()
+        assertEquals(setOf(rid("a")), geofences.registered)
+    }
+
+    @Test fun `every time the app comes to the front the places are looked at`() {
+        rig.server.put(place("a"))
+        sync()
+        rig.server.offline = true
+        repeat(2) {
+            geofences.registered.clear()
+            Prefs.setGeoSig(app, null)
+            SyncHooks.runAppFront(app)
+            settle()
+            assertEquals(setOf(rid("a")), geofences.registered)
+        }
+        geofences.calls.clear()
+        SyncHooks.runAppFront(app)
+        settle()
+        assertEquals("nothing changed: Android is not asked", emptyList<String>(), geofences.calls)
     }
 
     // ---------- the 15-minute job ----------

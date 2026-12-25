@@ -62,7 +62,7 @@ final class LocationSync {
             if (!Geo.intentAlive(app)) why = GeoLog.Why.LOST;
             else if (GeoPlan.fullDue(Prefs.geoFullAt(app), System.currentTimeMillis())) why = GeoLog.Why.DAILY;
         }
-        Geo.apply(app, arr, !why.isEmpty(), why);
+        Geo.applyAndWait(app, arr, !why.isEmpty(), why);
     }
 
     /**

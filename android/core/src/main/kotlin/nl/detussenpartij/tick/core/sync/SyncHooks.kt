@@ -36,6 +36,12 @@ object SyncHooks {
     val afterPeriodic = CopyOnWriteArrayList<suspend (Context) -> Unit>()
 
     /**
+     * The app came to the front, every time (also after a moment in the phone's settings, and without a connection).
+     * Called on the main thread: a hook hands its work to a thread of its own.
+     */
+    val appFront = CopyOnWriteArrayList<(Context) -> Unit>()
+
+    /**
      * The data of an account has just been removed from the phone: logout, a key the server no longer takes, or
      * another login. What a feature keeps about that account (and what it registered with the system for it) must go
      * too. Called on a background thread.
@@ -46,12 +52,16 @@ object SyncHooks {
 
     suspend fun runAfterPeriodic(context: Context) = each(afterPeriodic) { it(context) }
 
-    fun runAccountWiped(context: Context) {
-        for (hook in accountWiped) {
+    fun runAppFront(context: Context) = each(appFront, context)
+
+    fun runAccountWiped(context: Context) = each(accountWiped, context)
+
+    private fun each(hooks: List<(Context) -> Unit>, context: Context) {
+        for (hook in hooks) {
             try {
                 hook(context)
             } catch (_: Exception) {
-                // one feature's cleanup must not keep the others from theirs
+                // one feature's trouble must not keep the others from their work
             }
         }
     }
