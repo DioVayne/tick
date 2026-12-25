@@ -7,6 +7,11 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import java.lang.reflect.Proxy
+import android.os.SystemClock
+import android.location.Location
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.location.FusedLocationProviderClient
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.Account
@@ -509,6 +514,27 @@ class LegacyLocationTest {
         SyncHooks.runAppFront(app)
         settle()
         assertEquals("nothing changed: Android is not asked", emptyList<String>(), geofences.calls)
+    }
+
+    @Test fun `a trip asks for a location only when there is a place to arrive at`() {
+        var asked = 0
+        Road.testLocation = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(FusedLocationProviderClient::class.java)) { _, _, _ ->
+            asked++
+            Tasks.forResult<Location>(Location("test").apply { latitude = 50.0; longitude = 4.9; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+        } as FusedLocationProviderClient
+        Prefs.setRoadOn(app, true)
+        fun enter() = Thread { Road.enter(app, "car", System.currentTimeMillis()) }.run { start(); join() }
+
+        enter()
+        rig.server.put(place("leaving", trigger = "exit"), serverTask("nowhere"))
+        sync()
+        enter()
+        assertEquals("nothing to arrive at", 0, asked)
+        assertEquals("car", Prefs.roadMode(app))
+        rig.server.put(place("a"))
+        sync()
+        enter()
+        assertEquals(1, asked)
     }
 
     // ---------- the 15-minute job ----------

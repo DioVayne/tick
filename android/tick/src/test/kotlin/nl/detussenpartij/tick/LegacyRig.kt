@@ -276,6 +276,7 @@ object LegacyFakes {
         LegacyTasks.override = null
         Geo.testClient = null
         Road.testClient = null
+        Road.testLocation = null
         LegacyLocation.application = { null }
     }
 }
