@@ -103,3 +103,38 @@ describe('tijdelijke weigering (3)', () => {
     expect(errors).toHaveLength(1); // de 404 vervalt stil
   });
 });
+
+describe('een tweede tabblad na een accountwissel (4)', () => {
+  it('stuurt, haalt en bewaart niets meer, en laadt opnieuw', async () => {
+    const one = await tab();
+    await one.store.init('a');
+    const two = await tab();
+    await two.store.init('b'); // het andere tabblad: a uit, b in
+    calls = [];
+    await one.store.load();
+    expect(calls).toEqual([]);
+    await one.store.update('a', { title: 'van a' });
+    await one.store.sync();
+    await one.store.refreshInvites();
+    expect(calls).toEqual([]);
+    expect(await two.db.outboxAll()).toEqual([]);
+    expect((globalThis as any).location.reload).toHaveBeenCalled();
+    await two.store.load(); // het tabblad van b werkt gewoon door
+    expect(sent('GET').map((c) => c.path)).toContain('/api/tasks');
+  });
+
+  it('wisselt het account terwijl een ronde loopt, dan komt het antwoord niet in beeld of in de kopie', async () => {
+    const one = await tab();
+    await one.store.init('a');
+    const two = await tab();
+    const online = answer;
+    let switched: Promise<unknown> | undefined;
+    vi.mocked(fetch).mockImplementation(async (input: any, opts: any) => {
+      await (switched ??= (async () => { await two.db.clearAll(); await two.db.kvSet('owner', 'b'); })());
+      return String(input) === '/api/tasks' ? reply([task('van-b')]) : online(opts?.method ?? 'GET', String(input), null);
+    });
+    await one.store.load();
+    expect(one.store.state.open.map((t: any) => t.id)).toEqual(['a', 'b']);
+    expect(await two.db.kvGet('open')).toBeUndefined();
+  });
+});

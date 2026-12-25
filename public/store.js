@@ -412,6 +412,7 @@ async function enqueue(op) {
     // kan de outbox van een ander zijn: dan niet erin schrijven (sync speelt hem dan toch niet af).
     // Niet stil: de wijziging staat alleen in beeld en is na de volgende load weg.
     if (!(await ownerReady)) throw ownerError ?? new Error(tr('api.offline'));
+    if (!(await stillOwner())) return; // de outbox is nu van een ander
     await db.outboxAdd(op);
   } catch (e) {
     report(tr('store.save_failed', { reason: e.message }));
@@ -522,6 +523,7 @@ export function sync() {
 
 /** Het afspelen zelf (zie sync); zet `flags.setAside` als er een wijziging opzij ging. */
 async function drainOutbox(flags) {
+  if (!(await stillOwner())) return false;
   const device = await deviceId();
   for (let ops = await db.outboxAll(); ops.length; ops = await db.outboxAll()) {
     for (const op of ops) {
@@ -596,7 +598,7 @@ function startLoad() {
  * loopt er al een ronde, dan haalt die ze toch. Mislukt het (offline), dan blijft de oude stand staan.
  */
 export async function refreshInvites() {
-  if (loading) return;
+  if (loading || !(await stillOwner())) return;
   const [invites, listInvites] = await Promise.all([
     request('GET', '/api/shares/incoming'),
     request('GET', '/api/shared-lists/incoming'),
@@ -641,6 +643,7 @@ let unsavedTold = false;
 async function loadOnce(parts) {
   answered = [];
   answerTrouble = false;
+  if (!(await stillOwner())) return;
   // Een fout in de outbox (IndexedDB) houdt het ophalen van de server niet tegen; de wijzigingen blijven erin staan.
   const drained = await sync().catch((e) => { report(tr('store.save_failed', { reason: e.message })); return false; });
   // Opslag vol en nog niet verstuurd: één keer zeggen dat het nog niet bewaard is, niet bij elke ronde.
@@ -662,6 +665,7 @@ async function loadOnce(parts) {
       parts.sharedDone ? soft(request('GET', '/api/tasks?shared_done=1')) : null,
       parts.invites ? soft(request('GET', '/api/shared-lists/incoming')) : null,
     ]);
+    if (!(await stillOwner())) return; // gewisseld tijdens het ophalen: dit antwoord is van de ander
     serverOkAt = Date.now(); // de server antwoordde (GET /api/tasks gaf 2xx)
     const owned = await ownerReady; // false: de lokale gegevens kunnen van een ander zijn, dan niet lezen of schrijven
     // Verbinding met IndexedDB kwijt: dan toch de verse serverdata tonen; de outbox komt bij de volgende ronde terug.
@@ -793,6 +797,23 @@ let ownerReady = Promise.resolve(true);
 /** Waarom de eigenaarscontrole mislukte (voor de foutmelding bij een wijziging), of null. */
 let ownerError = /** @type {Error | null} */ (null);
 
+/**
+ * Of dit tabblad nog van de ingelogde gebruiker is. Alle tabbladen delen de cookie en de lokale opslag: wisselde een
+ * ander tabblad van account, dan zou dit tabblad de taken van de nieuwe gebruiker onder de oude naam tonen en getypte
+ * tekst in diens account zetten. Dan niets meer versturen, tonen of bewaren, en de pagina opnieuw laden.
+ */
+async function stillOwner() {
+  if (!me.id || !(await ownerReady)) return true; // zonder geslaagde controle leest en schrijft Tick de opslag al niet
+  if ((await db.kvGet('owner').catch(() => me.id)) === me.id) return true;
+  location.reload();
+  return false;
+}
+
+/** Tussen tabbladen: het account is hier gewisseld of uitgelogd (zie stillOwner). */
+const accountChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tick-account') : null;
+if (accountChannel) accountChannel.onmessage = () => { stillOwner(); };
+export const tellAccountChange = () => accountChannel?.postMessage('changed');
+
 const PUSH_TIMEOUT_MS = 2000;
 
 /**
@@ -829,6 +850,7 @@ export async function ensureOwner(userId) {
   await db.clearAll();
   try { localStorage.removeItem(SETTINGS_CACHE); localStorage.removeItem(PUSH_OFF_KEY); } catch { /* geen opslag */ }
   await db.kvSet('owner', userId);
+  tellAccountChange();
   return true;
 }
 
