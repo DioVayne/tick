@@ -50,8 +50,20 @@ interface Feature {
     /** The marks this feature draws on a task row (who it is shared with, who took it on), or null. */
     val taskRowSlot: TaskRowSlot? get() = null
 
-    /** What Settings calls this feature at its switch; without it the switch has the label of the feature's first screen. */
+    /**
+     * What Settings calls this feature at its switch: a real name a person recognises ("Shared lists"), never the
+     * [id]. Every feature has one (`FeatureListTest` says which text to add when one is missing).
+     */
     val name: (@Composable () -> String)? get() = null
+
+    /** One short line under the name at its switch: what the feature does, in plain words. Every feature has one. */
+    val about: (@Composable () -> String)? get() = null
+
+    /**
+     * What the feature still needs before it can work, as one line under its switch ("The phone does not allow this
+     * yet: Location"), or null when it has all it needs. Asked while Settings → Features is open: keep it cheap.
+     */
+    val needsLine: (@Composable () -> String?)? get() = null
 
     /** What this feature draws in every task screen above or under the rows (invitations, the completed tasks of a shared list). */
     fun listParts(): List<ListPart> = emptyList()
@@ -65,8 +77,15 @@ interface Feature {
     /** Lines this feature adds to the timeline in the composer and the detail panel (when, repeat, place, …). */
     fun timelineLines(): List<TimelineLine> = emptyList()
 
-    /** The block this feature adds to Settings, or null. */
+    /** The block this feature adds to Settings, or null. See [SettingsSection] for where it lands. */
     val settingsSection: SettingsSection? get() = null
+
+    /**
+     * The language of the app changed (in the app, or in the phone's settings): redo what was made with texts in the
+     * old language and stays around (the name of a notification channel, a widget). Screens need nothing: they are
+     * drawn again. Called for enabled features only, on the main thread: return quickly.
+     */
+    fun onLanguageChanged() {}
 
     /**
      * The feature has become enabled: start background work (jobs, geofences, listeners). Called once per switch-on,
@@ -120,8 +139,9 @@ class Destination(
  * @property count the number on the icon, drawn quietly (grey), and behind the name in the drawer; 0 for none.
  * @property description what a screen reader says for the entry instead of its name ("Tidy up: 7 old tasks").
  * @property tint the colour of the icon while the entry is not the current one; null for the bar's own grey.
+ * @property dot a small dot at the entry: something new waits there (the dot of "What's new" at Settings).
  */
-class BarMark(val count: Int = 0, val description: String? = null, val tint: Color? = null)
+class BarMark(val count: Int = 0, val description: String? = null, val tint: Color? = null, val dot: Boolean = false)
 
 /** Where the shell shows the entry of a [Destination]. */
 enum class NavPlace { BottomBar, Sidebar, None }
@@ -207,13 +227,54 @@ object TimelineOrder {
     const val ATTACHMENT = 1000
 }
 
-/** A feature's block in Settings. */
+/**
+ * A feature's block in Settings. Settings is a list of rows in groups, as in the web app (public/settingsview.js):
+ * each block is one row with its [icon], [title] and [subtitle], and opens as a screen of its own with [content].
+ *
+ * Only [id], [title] and [content] are needed: a block that says nothing more lands in [SettingsGroup.Use], by its
+ * [order], with a plain icon.
+ *
+ * @property id unique across all features; the name the block is opened by (`Navigator.open(Dest.SETTINGS, id)`).
+ * @property order the place within its [group], low first.
+ * @property group the group the row stands in.
+ * @property icon the icon in front of the row.
+ * @property subtitle a short second line under the title ("This device only"), or null for none.
+ * @property dot is there something new in this block? Its row then has a dot, and so has Settings in the menu.
+ * @property opens the id of a screen ([Destination]) the row opens instead of a block of its own ("Tick on this
+ *   phone" is a whole screen); [content] is then only drawn where that screen does not exist.
+ */
 class SettingsSection(
     val id: String,
     val title: @Composable () -> String,
     val order: Int = 0,
+    val group: SettingsGroup = SettingsGroup.Use,
+    val icon: ImageVector? = null,
+    val subtitle: (@Composable () -> String?)? = null,
+    val dot: (@Composable () -> Boolean)? = null,
+    val opens: String? = null,
     val content: @Composable () -> Unit,
 )
+
+/** The groups of Settings, in the order they are drawn; Use, You and Admin are those of the web app. */
+enum class SettingsGroup {
+    /** Above the groups, without a heading: "What's new". */
+    Top,
+
+    /** "Use": how the app looks and what it does on this phone. */
+    Use,
+
+    /** "For you": notifications, your account, this phone. */
+    You,
+
+    /** "Manage": your data, the features, updates, about the app. */
+    Admin,
+
+    /**
+     * Not a row of its own: drawn inside Display, under what is kept on this phone, with its title above it. For what
+     * is about the look but saved on the account (the background photo, the celebration, the driving mode, Tidy up).
+     */
+    Display,
+}
 
 /**
  * Something that happened around a notification.

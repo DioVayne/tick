@@ -51,6 +51,17 @@ val WIDE_WINDOW: Dp = 600.dp
 /** The width of a picker as a dialog (`.dpick` in style.css is 340 px). */
 private val DIALOG_WIDTH = 360.dp
 
+/**
+ * The width of a picker as a dialog for the text as it is now: it grows with the text size of the app and the font
+ * scale of the phone (to 1.75 times at most), or "Next week" breaks in the middle of a word with large text. The
+ * window still is the limit.
+ */
+@Composable
+private fun dialogWidth(): Dp {
+    val text = TickTheme.type.body.fontSize.value / 16f * LocalDensity.current.fontScale
+    return DIALOG_WIDTH * text.coerceIn(1f, 1.75f)
+}
+
 /** Is the app's window wide (a tablet, an unfolded phone, a phone on its side)? */
 @Composable
 fun isWideWindow(): Boolean {
@@ -127,7 +138,7 @@ fun PickerFrame(
             ) {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = DIALOG_WIDTH)
+                        .widthIn(max = dialogWidth())
                         .fillMaxWidth()
                         .shadow(12.dp, shape)
                         .clip(shape)

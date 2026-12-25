@@ -1,6 +1,8 @@
 package nl.detussenpartij.tick.feature.condall
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.taskedit.ChainsTimeline
@@ -22,6 +24,8 @@ import nl.detussenpartij.tick.core.taskedit.TimelineChain
  */
 object CondAllFeature : Feature, ChainsTimeline {
     override val id = "condall"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_name_condall) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_condall) }
 
     override val userSwitchable: Boolean get() = false
 

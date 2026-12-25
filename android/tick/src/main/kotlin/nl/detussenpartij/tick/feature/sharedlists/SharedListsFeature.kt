@@ -36,6 +36,7 @@ object SharedListsFeature : Feature {
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(Sharing.FLAG)
 
     override val name: (@Composable () -> String) = { stringResource(R.string.nat_sharedlists_switch) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_sharedlists) }
 
     override fun destinations() = listOf(
         // The argument is the list's name; with "\nleave" behind it the sheet opens on the question to leave.

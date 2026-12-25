@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.detail
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.Destination
@@ -14,6 +15,8 @@ import nl.detussenpartij.tick.core.nav.TaskArg
  */
 object DetailFeature : Feature {
     override val id = "detail"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_name_detail) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_detail) }
     override val userSwitchable = false
 
     override fun destinations() = listOf(

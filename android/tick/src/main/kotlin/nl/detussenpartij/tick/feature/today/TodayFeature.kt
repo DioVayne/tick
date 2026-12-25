@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.today
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -14,6 +15,8 @@ import nl.detussenpartij.tick.core.nav.Dest
  */
 object TodayFeature : Feature {
     override val id = "today"
+    override val name: (@Composable () -> String) = { stringResource(R.string.bb_today) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_today) }
 
     override fun destinations() = listOf(
         Destination(

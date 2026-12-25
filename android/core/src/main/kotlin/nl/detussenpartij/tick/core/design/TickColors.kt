@@ -1,7 +1,9 @@
 package nl.detussenpartij.tick.core.design
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 /**
  * Tick's colours: the CSS variables at the top of public/style.css, under the same names (`--accent-text` is
@@ -53,11 +55,11 @@ data class TickColors(
  * used is a separate choice ([ThemeMode]).
  */
 @Immutable
-class TickPalette(val id: String, val light: TickColors, val dark: TickColors) {
+class TickPalette(val id: String, val light: TickColors, val dark: TickColors, val shapes: TickShapes = TickShapes()) {
     fun colors(dark: Boolean): TickColors = if (dark) this.dark else light
 }
 
-/** The palettes the app knows. A new one (Retro, `data-palette="retro"` in style.css) is one more entry in [all]. */
+/** The palettes the app knows, as the `data-palette` blocks of style.css. A new one is one more entry in [all]. */
 object TickPalettes {
     val Standard = TickPalette(
         id = "standard",
@@ -81,7 +83,40 @@ object TickPalettes {
         ),
     )
 
-    val all: List<TickPalette> = listOf(Standard)
+    /**
+     * "Retro 70s": warm paper, brown ink and orange (`[data-palette="retro"]` in style.css), with rounder corners and
+     * a round tick box, as the web app draws them there.
+     */
+    val Retro = TickPalette(
+        id = "retro",
+        light = TickColors(
+            bg = Color(0xFFFBEFD0), card = Color(0xFFFFF6DC), fill = Color(0xFFF2DCA0), text = Color(0xFF3A1F0D),
+            muted = Color(0xFF6E4524), line = Color(0xFFD9B878),
+            accent = Color(0xFFFF8C00), accentText = Color(0xFF2E1608), danger = Color(0xFFB3261E), bell = Color(0xFF8F5200),
+            ok = Color(0xFF35711B), link = Color(0xFFA0522D), toastBg = Color(0xFFB3261E), scrim = Color(0x663A1F0D),
+            side = Color(0xFFF0D48F), hover = Color(0xFFF5DFA6), sel = Color(0xFFE6C470), shadow = Color(0x383A1F0D),
+            mark = Color(0xFFF6C744), manager = Color(0xFFCD853F), managerText = Color(0xFF2A1400),
+            isDark = false,
+        ),
+        dark = TickColors(
+            bg = Color(0xFF2A1708), card = Color(0xFF38200F), fill = Color(0xFF46290F), text = Color(0xFFF6E3B4),
+            muted = Color(0xFFD2A56A), line = Color(0xFF5A3A1C),
+            accent = Color(0xFFFF8C00), accentText = Color(0xFF2A1708), danger = Color(0xFFFF8A7A), bell = Color(0xFFFBBF24),
+            ok = Color(0xFF9BCF74), link = Color(0xFFE8A35C), toastBg = Color(0xFFB3261E), scrim = Color(0x8C000000),
+            side = Color(0xFF211106), hover = Color(0xFF3F2610), sel = Color(0xFF563418), shadow = Color(0x99000000),
+            mark = Color(0xFF8A5A00), manager = Color(0xFFCD853F), managerText = Color(0xFF2A1400),
+            isDark = true,
+        ),
+        shapes = TickShapes(
+            check = RoundedCornerShape(percent = 50),
+            control = RoundedCornerShape(18.dp),
+            card = RoundedCornerShape(18.dp),
+            checkBorder = 2.dp,
+            checkLarge = RoundedCornerShape(percent = 50),
+        ),
+    )
+
+    val all: List<TickPalette> = listOf(Standard, Retro)
 
     /** The palette with this id, or [Standard] for a name this version does not know. */
     fun byId(id: String?): TickPalette = all.firstOrNull { it.id == id } ?: Standard

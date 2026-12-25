@@ -8,6 +8,7 @@ import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.feature.devices.DevicesFeature
 import nl.detussenpartij.tick.ui.FeatureList
 import org.junit.Assert.assertEquals
@@ -51,10 +52,15 @@ class AccountSettingsFeaturesTest {
         assertEquals(DevicesFeature.SCREEN, screen.id)
         assertEquals(NavPlace.None, screen.place)
         assertFalse(screen.overlay)
-        // Time comes before the notifications, Devices after them.
-        val reminders = FeatureList.all.first { it.id == "reminders" }.settingsSection!!.order
-        assertTrue(TimePrefsFeature.settingsSection.order < reminders)
-        assertTrue(DevicesFeature.settingsSection.order > reminders)
+        // As in the web app, under "For you": the notifications, Time, the account, Devices (the whole list is in
+        // SettingsBlocksTest).
+        val reminders = FeatureList.all.first { it.id == "reminders" }.settingsSection!!
+        for (block in listOf(reminders, TimePrefsFeature.settingsSection, DevicesFeature.settingsSection)) assertEquals(SettingsGroup.You, block.group)
+        assertTrue(TimePrefsFeature.settingsSection.order > reminders.order)
+        assertTrue(DevicesFeature.settingsSection.order > TimePrefsFeature.settingsSection.order)
+        // The row of Devices opens the screen itself.
+        assertEquals(DevicesFeature.SCREEN, DevicesFeature.settingsSection.opens)
+        assertNull(TimePrefsFeature.settingsSection.opens)
     }
 
     @Test fun `without the server's yes the registry has neither the blocks nor the screen`() {

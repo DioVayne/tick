@@ -114,6 +114,12 @@ object LegacyLocation {
         application()?.let(::startPlaces)
     }
 
+    /** The language of the app changed: the notification channel gets its name in the new one. */
+    fun nameChannel() {
+        val app = application() ?: return
+        background("Kanaal hernoemen") { Notify.ensureChannel(app) }
+    }
+
     fun startPlaces(context: Context) {
         val app = context.applicationContext
         background("Plekmeldingen starten") {

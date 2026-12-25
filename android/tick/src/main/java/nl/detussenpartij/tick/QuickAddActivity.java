@@ -192,6 +192,12 @@ public class QuickAddActivity extends Activity {
     /** Zie Voice. null: geen inspreken (zo levert deze stap de popup op). */
     static volatile Voice voice;
 
+    /** The language chosen in the app (Settings, Display); before Android 13 the app sets it itself. */
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(nl.detussenpartij.tick.core.design.AppLocale.INSTANCE.wrapWaiting(base));
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);

@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.feature.attachments
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import kotlinx.serialization.json.JsonElement
@@ -33,6 +34,8 @@ import nl.detussenpartij.tick.core.tasklist.RowMark
  */
 object AttachmentsFeature : Feature, AfterCreate {
     override val id = "attachments"
+    override val name: (@Composable () -> String) = { stringResource(R.string.att_title) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_attachments) }
 
     /** The server's setting that says this Tick keeps files. */
     const val SERVER_FLAG = "attachments"

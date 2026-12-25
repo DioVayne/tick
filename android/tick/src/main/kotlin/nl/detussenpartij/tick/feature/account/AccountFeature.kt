@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.account
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.Destination
@@ -12,6 +13,8 @@ import nl.detussenpartij.tick.core.nav.Dest
  */
 object AccountFeature : Feature {
     override val id = "account"
+    override val name: (@Composable () -> String) = { stringResource(R.string.set_account) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_account) }
     override val userSwitchable = false
 
     override fun destinations() = listOf(

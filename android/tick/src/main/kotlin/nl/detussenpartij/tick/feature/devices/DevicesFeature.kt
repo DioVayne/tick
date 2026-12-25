@@ -1,11 +1,13 @@
 package nl.detussenpartij.tick.feature.devices
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.settings.AccountSettings
 
@@ -21,6 +23,8 @@ import nl.detussenpartij.tick.core.settings.AccountSettings
  */
 object DevicesFeature : Feature {
     override val id = "devices"
+    override val name: (@Composable () -> String) = { stringResource(R.string.set_devices) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_devices) }
     override val userSwitchable = false
 
     /** The screen. */
@@ -40,8 +44,13 @@ object DevicesFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "devices",
         title = { stringResource(R.string.set_devices) },
-        // After the notifications, before the place alerts.
+        // As in the web app: under "For you", after the account.
         order = 35,
+        group = SettingsGroup.You,
+        icon = TickIcons.Phone,
+        subtitle = { stringResource(R.string.nat_line_devices) },
+        // The row opens the screen itself; the block below is what Settings draws where that screen is missing.
+        opens = SCREEN,
         content = { DevicesSettings() },
     )
 }

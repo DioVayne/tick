@@ -176,11 +176,12 @@ class PhoneScreenshotTest {
     private fun capture(name: String, lang: String, night: Boolean, height: Int = 891, fontScale: Float = 1f, content: @Composable () -> Unit) {
         dir.mkdirs()
         RuntimeEnvironment.setQualifiers("+$lang-w411dp-h${height}dp-${if (night) "night" else "notnight"}-420dpi")
-        RuntimeEnvironment.setFontScale(fontScale)
+        // With -PlargeText: the largest text, into its own folder (LargeText).
+        RuntimeEnvironment.setFontScale(LargeText.fontScale(fontScale))
         val font = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
         try {
-            captureRoboImage(File(dir, "$name-$lang-${if (night) "dark" else "light"}$font.png")) {
-                TickTheme {
+            captureRoboImage(File(LargeText.dir(dir), "$name-$lang-${if (night) "dark" else "light"}$font.png")) {
+                TickTheme(textSize = LargeText.size) {
                     Column(Modifier.fillMaxWidth().background(TickTheme.colors.bg)) { content() }
                 }
             }

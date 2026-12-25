@@ -322,23 +322,36 @@ class AccountSettingsFlowTest {
 
     // ── In the app ──
 
-    @Test fun `Settings has the blocks in their place - Time before the notifications, Devices after them - and Devices opens its screen`() {
+    @Test fun `Settings has the rows in their place - the notifications, Time, the account, Devices - and each opens its own`() {
         val s = SettingsTick()
         appStage(s.tick, dialogs = true, content = { Settings(s) }) {
             val said = all()
+            val you = said.indexOf("For you")
+            val notifications = said.indexOf("Notifications")
             val time = said.indexOf("Time")
-            val notifications = said.lastIndexOf("Notifications")
-            val devices = said.lastIndexOf("Devices")
-            assertTrue(said.toString(), time >= 0 && notifications > time && devices > notifications)
-            assertTrue("the rows of the account are in the Notifications block", said.indexOf("Daily reminder for overdue tasks") in (notifications + 1) until devices)
+            val account = said.indexOf("Account")
+            val devices = said.indexOf("Devices")
+            assertTrue(said.toString(), you >= 0 && notifications > you && time > notifications && account > time && devices > account)
+            assertTrue("a row is closed: nothing of the block yet", "Week starts on" !in said && "Daily reminder for overdue tasks" !in said)
+
+            // Time opens as a screen of its own.
+            click("Time")
+            assertTrue(all().toString(), has("Week starts on"))
             assertTrue(isSelected("Monday"))
+            back()
+
+            // The rows of the account that are about notifications stand in the Notifications block.
+            click("Notifications")
+            assertTrue(all().toString(), has("Daily reminder for overdue tasks"))
+            back()
             assertEquals("the two blocks asked the server once", 1, s.server.reads)
 
-            click("Show, Devices")
+            // The row of Devices opens the screen itself.
+            click("Devices")
             assertTrue(all().toString(), has("Android phones"))
             assertTrue(has("This phone"))
             back()
-            assertTrue(has("Week starts on"))
+            assertTrue(has("For you"))
         }
     }
 
@@ -346,9 +359,11 @@ class AccountSettingsFlowTest {
         val s = SettingsTick(setup = { appSettings = false })
         appStage(s.tick, dialogs = true, content = { Settings(s) }) {
             val said = all()
-            assertFalse(said.toString(), "Week starts on" in said)
-            assertFalse("Daily reminder for overdue tasks" in said)
-            assertFalse("Show, Devices" in said)
+            assertTrue(said.toString(), "For you" in said && "Notifications" in said)
+            assertFalse("no row for Time", "Time" in said)
+            assertFalse("no row for Devices", "Devices" in said)
+            click("Notifications")
+            assertFalse(all().toString(), has("Daily reminder for overdue tasks"))
             assertEquals(0, s.server.reads)
         }
     }

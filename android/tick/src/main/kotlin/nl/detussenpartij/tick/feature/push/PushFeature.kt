@@ -1,5 +1,8 @@
 package nl.detussenpartij.tick.feature.push
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
@@ -18,6 +21,8 @@ import nl.detussenpartij.tick.core.feature.FeatureContext
  */
 object PushFeature : Feature {
     override val id = "push"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_name_push) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_push) }
 
     /** Part of notifications: the user's switch is the one of reminders. */
     override val userSwitchable: Boolean get() = false
