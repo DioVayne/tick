@@ -403,6 +403,9 @@ fun Shell(
                 for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
             }
         }
+        // Last, so it goes before what the screens and sheets do with back: a drawer that was pulled open over a sheet or
+        // a block of Settings closes first, not what lies under it.
+        if (drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
     }
 }
 

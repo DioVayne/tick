@@ -194,9 +194,30 @@ Milestones 2 and 3, and the features inside 4 and 5, can be built in parallel by
   - Milestone 6 part D is merged (2026-12-25, `192e4d9`): the account's celebration, driving mode and Tidy up in Display under "On all your devices", "news seen" on the account; Critters and Pixel party (fetched from the Tick with the app's key, small cache, wiped with the account, confetti when a picture is late); sharing as copies; `AfterCreate` is the only hook for "after a new task"; the walk past the permissions after a login (feature `welcome`, once per account); links (`ui/LinkActivity`): `tick-next://settings` and `tick-next://sync` while the id ends in `.next`, `tick://` by itself after the switch-over. No server change, no new permission. With this all four parts of milestone 6 are merged; its test app is below.
   - **Milestone 6 is complete**: `TickNext-2.0.0-m6.apk` (versionCode 1005; 5,753,536 bytes) and `-play.apk` (5,718,232 bytes) in `/srv/dev/tick-play-upload/`, with their `mapping.txt` (needed to read a crash report; never published); same permissions as m5. On a Tick with the server of `main` the map, the web pages in the app, Time, Devices and the account's rows in Display stay hidden or point to the browser until the server side of this branch is deployed.
   - The small things found on the emulator are merged (`027ba1b`, after 2.0.0-m6, so not in that test app): an appointment of several days says "from 14:00", "All day" or "until 11:00" per day; "+" opens over the screen it is tapped on and closing returns there; the offline mark is only its dot when the title needs the room; texts are cut on whole characters (`logic/TextCut`); hints and rows wrap at large text (`overflow.txt` from 56 lines to 2, both on purpose); reporting an attachment, a waiting invitation and someone else's list on a public Tick.
-  - Being done: a round on the emulator past what never ran on Android (map, web pages in the app, signup, widget, reminders with the app closed, Quick add, attachments, process death, the update path) with the start time measured. After it a test app 2.0.0-m6b.
+  - **The server side is live on both Ticks since 2026-12-25** (`66c8070` on `main`, Q-97), ahead of the app; migrations 0045 and 0046 are frozen, something new is 0047. `main` is merged back (`d72424e`). Not live yet: `27cbefb` (one settings block stays that block after turning the phone).
+  - **The owner on 2.0.0-m6 (2026-12-25)**: the calendar no longer crashes. Decisions: "Clear completed" on every list and the reminder that opens the picker stay; delete from the detail panel no longer asks but shows Undo, as a swipe (merged, `05fe50e`; a task really shared with others still asks, as the swipe does). He missed the Settings button: the gear now stands left of light/dark on every screen but driving mode (merged, `05fe50e`). He found Settings unclear: seven groups, a search field and "Advanced" at the bottom (design 1 of the pictures in `/srv/dev/tick-play-upload/ontwerp-instellingen/`), being built.
+  - Being done: that Settings screen; a web session of the app needs the password for a new key or a move code and cannot pair (for a lost phone); a round on the emulator past what never ran on Android (map, web pages in the app, signup, widget, reminders with the app closed, Quick add, attachments, process death, the update path) with the start time measured. After it a new test app.
   - Still to do: reporting a task someone else added to a shared list (web only for now); the background photo of the web app (a choice for the owner); milestone 7, only on the owner's word.
   - Found on the way, not changed: in `public/repeat.js` the week arithmetic fails for weekly rules that started before April 2009 and for all weekly rules from July 2048; `parseTime` in `public/quickdate.js` reads "1:5" as 15:00. The Kotlin ports copy both on purpose.
+
+### Outside review before the switch-over (2026-12-25)
+
+Reviewers read the code of `27cbefb` in five rounds; every point is first shown by a failing test, then fixed. "R2.3" is round 2, point 3. Points that also play in 1.15.x are repaired there separately (1.15.24, not in this branch).
+
+| What | Points | Where |
+|---|---|---|
+| Moving to a shared list, newest edit wins | R2.15, R2.10 | server, lands first (Q-98) |
+| Other server points: retried completion, list ids, emptying the trash, clock, owner's time zone, notes in the PWA | R2.12, 1, 2, 11, 14, 9 | server, next round |
+| Password step in the app's web pages; a key can end itself | R5.3 | server, next round |
+| Log in again keeps unsent changes; one session mark for every write, request and cache; logging out ends the key | R2.3 to 7, R5.2, 3, 5, 6, R3.11 | app |
+| Screens another app may open; Android 12 calls; transfer rules; widget refresh; long pictures and names | R5.1, 4, 7, R1.7, 8, 11, 13 | app |
+| Notifications: late reminder, place alert that returns, old alert ticks the next turn, geofences after a restart or location off, retry after a server error, exact alarm withdrawn, clock set back | R3.3, 1, 2, 4, 6, 5, 9, 10, with R2.13 | app, after the session mark |
+| Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | app, same builder |
+| App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 11, 12, 14 | app |
+| Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6, 9, 10, 12 | app |
+| Screen and speed | R4 | report still to come |
+
+Decided: a reminder the phone hears about late is shown up to 24 hours after its time, rather twice than never, but not in the first sync after logging in (R3.3). The ids of place alerts take the form 1.15.24 gives them, so alerts keep working when the new app replaces the current one.
 
 ## 6. Server changes (all additive; PWA and old apps unaffected)
 
