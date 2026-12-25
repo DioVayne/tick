@@ -25,8 +25,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +71,7 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.places.PlaceRules
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
@@ -140,6 +144,7 @@ internal fun DriveScreen() {
     val context = LocalContext.current
     val repo = LocalRepository.current
     val nav = LocalNavigator.current
+    val close = rememberClose()
     val actions = LocalTaskActions.current
     val features = LocalFeatures.current
     val settings = repo.settings
@@ -149,16 +154,10 @@ internal fun DriveScreen() {
     val tasks by repo.openTasks.collectAsState(emptyList())
     val position by DriveState.position.collectAsState()
     val active by DriveState.active.collectAsState()
-    // The drive is over, or "Not now": back to where you were, once.
-    val state = remember { booleanArrayOf(false, false) } // seen a drive on this screen; left it
-    val leave = {
-        if (!state[1]) {
-            state[1] = true
-            nav.back()
-        }
-    }
+    // The drive is over, or "Not now": back to where you were. A task or "Add task" that was opened from here stays.
+    var driven by rememberSaveable { mutableStateOf(false) } // seen a drive on this screen
     LaunchedEffect(active) {
-        if (active) state[0] = true else if (state[0]) leave()
+        if (active) driven = true else if (driven) close()
     }
 
     val now = Instant.ofEpochMilli(clock())
@@ -172,14 +171,14 @@ internal fun DriveScreen() {
         onAdd = { nav.open(Dest.ADD, TaskView.All.arg) },
         onNotNow = {
             DriveState.notNow(context)
-            leave()
+            close()
         },
         // "Never" (`never` in driveview.js): off for this drive at once, and off on the account for every device.
         // Where the app may not change the account's settings (an older Tick, an older login) the feature goes off
         // on this phone instead, and Settings → Features brings it back.
         onNever = {
             DriveState.notNow(context)
-            leave()
+            close()
             val app = context.applicationContext
             edits.launch {
                 val said = if (settings.access.first() == SettingsAccess.OK) {

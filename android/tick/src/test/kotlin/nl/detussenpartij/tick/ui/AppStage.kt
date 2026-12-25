@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.ui
 
 import android.graphics.BitmapFactory
+import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -50,6 +51,7 @@ import nl.detussenpartij.tick.screenshots.seeNews
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import java.io.File
 import java.time.Duration
 import kotlin.math.roundToInt
@@ -86,29 +88,30 @@ internal fun appStage(
     OpenRequests.request.value?.let { OpenRequests.done(it) }
     val frames = BroadcastFrameClock()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
-    val edits = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    // As in the app: an answer that comes from another thread goes on on the main thread.
+    val edits = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val recomposer = Recomposer(scope.coroutineContext)
     scope.launch { recomposer.runRecomposeAndApplyChanges() }
-    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-    try {
-        val activity = controller.get()
-        activity.setContent(recomposer) {
-            // The look of the sample Tick, as the app's own root applies it.
-            val look by tick.look.look.collectAsState()
-            TickTheme(look.mode, TickPalettes.byId(look.palette), look.textSize, look.density) {
-                CompositionLocalProvider(
-                    LocalMotion provides false,
-                    LocalClock provides { NOW },
-                    LocalWorkDispatcher provides Dispatchers.Unconfined,
-                    LocalEditScope provides edits,
-                ) {
-                    TickLocals(features, tick.repo, tick.actions, tick.look) {
-                        Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) { content() }
-                    }
+    StageHost.recomposer = recomposer
+    StageHost.content = {
+        // The look of the sample Tick, as the app's own root applies it.
+        val look by tick.look.look.collectAsState()
+        TickTheme(look.mode, TickPalettes.byId(look.palette), look.textSize, look.density) {
+            CompositionLocalProvider(
+                LocalMotion provides false,
+                LocalClock provides { NOW },
+                LocalWorkDispatcher provides Dispatchers.Unconfined,
+                LocalEditScope provides edits,
+            ) {
+                TickLocals(features, tick.repo, tick.actions, tick.look) {
+                    Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) { content() }
                 }
             }
         }
-        AppStage(activity, frames, dialogs).apply {
+    }
+    val controller = Robolectric.buildActivity(StageHost::class.java).setup()
+    try {
+        AppStage(controller, frames, dialogs, lang).apply {
             settle()
             act()
         }
@@ -117,13 +120,33 @@ internal fun appStage(
         recomposer.cancel()
         scope.cancel()
         edits.cancel()
+        StageHost.content = {}
         RuntimeEnvironment.setFontScale(1f)
         ComposerDrafts.clear()
     }
 }
 
+/** The activity of a test. It draws the screen again when it is made again: the phone was turned ([AppStage.turn]). */
+internal class StageHost : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent(recomposer) { content() }
+    }
+
+    companion object {
+        lateinit var recomposer: Recomposer
+        var content: @Composable () -> Unit = {}
+    }
+}
+
 /** The screen of one test. */
-internal class AppStage(private val activity: ComponentActivity, private val frames: BroadcastFrameClock, private val dialogs: Boolean = false) {
+internal class AppStage(
+    private val controller: ActivityController<out ComponentActivity>,
+    private val frames: BroadcastFrameClock,
+    private val dialogs: Boolean = false,
+    private val lang: String = "en",
+) {
+    private val activity: ComponentActivity get() = controller.get()
     private var frame = 0L
 
     /**
@@ -143,6 +166,25 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
     fun rest(ms: Long) {
         Thread.sleep(ms)
         settle()
+    }
+
+    /**
+     * The phone is turned: the window is [width] dp wide from now on, and the activity is made again with what it saved
+     * of the old one, as Android does.
+     */
+    fun turn(width: Int) {
+        RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h${if (width > 600) 411 else 891}dp-${if (width > 600) "land" else "port"}-420dpi")
+        controller.recreate()
+        settle()
+    }
+
+    /** Lets the screen go on until [ok]: for an answer that comes from another thread (`SampleTick.slow`). */
+    fun until(what: String, ok: () -> Boolean) {
+        repeat(200) {
+            settle()
+            if (ok()) return
+        }
+        error("$what did not happen; on the screen: ${all()}")
     }
 
     private fun roots(view: View): List<RootForTest> =

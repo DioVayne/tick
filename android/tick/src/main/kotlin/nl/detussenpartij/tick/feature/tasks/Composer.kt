@@ -70,6 +70,7 @@ import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.taskedit.id
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
@@ -125,6 +126,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val nav = LocalNavigator.current
+    val closing = rememberClose()
     val clock = LocalClock.current
     val features = LocalFeatures.current
     val edits = rememberTaskEdits()
@@ -169,7 +171,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     fun now() = Instant.ofEpochMilli(clock())
     fun close() {
         ComposerDrafts.keep(state.draft)
-        nav.back()
+        closing()
     }
     fun save(open: Boolean = false) {
         val task = state.save(now(), zone, prefs)
@@ -186,10 +188,8 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                     AfterCreates.run(context, repo, id, task.later, hooks) { Toast.makeText(context, laterOffline, Toast.LENGTH_LONG).show() }
                 }
             }
-            if (open) {
-                nav.back()
-                nav.open(Dest.TASK, id)
-            }
+            // Closed meanwhile: whoever left does not get the task after all.
+            if (open && closing()) nav.open(Dest.TASK, id)
         }
     }
 
@@ -242,7 +242,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                 IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
                     state.reset()
                     ComposerDrafts.clear()
-                    nav.back()
+                    closing()
                 }
                 Button(
                     onClick = { save() },

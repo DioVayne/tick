@@ -51,6 +51,7 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.sharing.ConfirmBox
 import nl.detussenpartij.tick.core.sharing.ReportTarget
@@ -138,18 +139,19 @@ internal fun ReportThing(target: ReportTarget, title: String, name: String?, onD
 @Composable
 internal fun ReportScreen(arg: String?) {
     val nav = LocalNavigator.current
+    val close = rememberClose()
     val about = remember(arg) { Reporting.parse(arg) }
     if (about == null) {
-        LaunchedEffect(Unit) { nav.back() }
+        LaunchedEffect(Unit) { close() }
         return
     }
     ReportThing(
         target = about.target,
         title = about.title,
         name = about.name,
-        onDismiss = { nav.back() },
+        onDismiss = { close() },
         onDone = {
-            nav.back()
+            close()
             if (about.target == ReportTarget.list(about.target.id)) nav.replace(Dest.TASKS, TaskView.OneList(about.title).arg, null)
         },
     )

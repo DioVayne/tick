@@ -42,6 +42,7 @@ import nl.detussenpartij.tick.core.design.TickSheet
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.sharing.ConfirmBox
 import nl.detussenpartij.tick.core.sharing.ListShare
 import nl.detussenpartij.tick.core.sharing.MemberRow
@@ -87,7 +88,8 @@ internal fun MembersSheet(arg: String?) {
     var busy by remember { mutableStateOf(false) }
     val offline = stringResource(R.string.share_online_only)
     val cancel = stringResource(R.string.dialog_cancel)
-    val close = { nav.back(); Unit }
+    val closing = rememberClose()
+    val close = { closing(); Unit }
     // Who can be invited: asked again when it is a while ago.
     LaunchedEffect(Unit) { repo.sharing.refresh(force = false) }
 
@@ -208,7 +210,7 @@ internal fun MembersSheet(arg: String?) {
                                     context.toast(trouble)
                                 } else {
                                     // The list is gone here: the sheet closes, and so does a screen of the list under it.
-                                    nav.back()
+                                    close()
                                     nav.replace(Dest.TASKS, TaskView.OneList(name).arg, null)
                                 }
                             }

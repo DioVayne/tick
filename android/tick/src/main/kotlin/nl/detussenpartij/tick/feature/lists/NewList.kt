@@ -22,6 +22,7 @@ import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.lists.ListPickerSheet
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.sync.ListRules
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
@@ -39,7 +40,8 @@ internal fun NewList(typed: String = "") {
     val scope = rememberCoroutineScope()
     var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(typed, TextRange(typed.length))) }
     var busy by remember { mutableStateOf(false) }
-    val close = { nav.back(); Unit }
+    val closing = rememberClose()
+    val close = { closing(); Unit }
     val save = {
         val value = name.text.trim()
         if (value.isEmpty()) close()
@@ -47,8 +49,8 @@ internal fun NewList(typed: String = "") {
             busy = true
             scope.launch {
                 val made = repo.createList(value)
-                nav.back()
-                if (made != null) nav.open(Dest.TASKS, TaskView.OneList(made).arg)
+                val here = closing()
+                if (made != null && here) nav.open(Dest.TASKS, TaskView.OneList(made).arg)
             }
         }
     }
@@ -68,7 +70,7 @@ internal fun NewList(typed: String = "") {
  */
 @Composable
 internal fun PickList(taskId: String, naming: Boolean = false) {
-    val nav = LocalNavigator.current
+    val close = rememberClose()
     val repo = LocalRepository.current
     val actions = LocalListActions.current
     val scope = rememberCoroutineScope()
@@ -78,7 +80,7 @@ internal fun PickList(taskId: String, naming: Boolean = false) {
     // Nothing to choose for yet; a task that is gone (ticked or deleted elsewhere meanwhile) closes the picker.
     if (open == null) return
     if (task == null || actions == null) {
-        LaunchedEffect(Unit) { nav.back() }
+        LaunchedEffect(Unit) { close() }
         return
     }
     ListPickerSheet(
@@ -86,16 +88,16 @@ internal fun PickList(taskId: String, naming: Boolean = false) {
         current = task.list,
         onPick = { list ->
             actions.move(task, list)
-            nav.back()
+            close()
         },
         onNew = { name ->
             scope.launch {
                 val made = repo.createList(name)
                 if (made != null) actions.move(task, made)
-                nav.back()
+                close()
             }
         },
-        onDismiss = { nav.back() },
+        onDismiss = { close() },
         naming = naming,
     )
 }

@@ -35,6 +35,7 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.places.PlaceMapRequest
 import nl.detussenpartij.tick.core.places.PlaceRules
 import nl.detussenpartij.tick.core.places.Spot
@@ -62,11 +63,11 @@ internal val WebPageTexts = WebTexts(
 /** The screen of the destination: the page [entry], or nothing (and closed at once) for an id that is not a page. */
 @Composable
 internal fun WebPageScreen(entry: WebPageEntry?) {
-    val nav = LocalNavigator.current
+    val close = rememberClose()
     val repo = LocalRepository.current
     val scope = rememberCoroutineScope()
     if (entry == null) {
-        LaunchedEffect(Unit) { nav.back() }
+        LaunchedEffect(Unit) { close() }
         return
     }
     WebPage(
@@ -74,7 +75,7 @@ internal fun WebPageScreen(entry: WebPageEntry?) {
         title = stringResource(entry.title),
         texts = WebPageTexts,
         onDone = { reason ->
-            nav.back()
+            close()
             // The page logged out or removed the account, or (the block "Advanced") took away the key the app itself
             // uses: the app does not take the page's word for it, it asks the server. A key that is gone gives a 401,
             // and that logs the app out the usual way.

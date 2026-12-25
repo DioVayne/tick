@@ -64,6 +64,7 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.pickers.WhenPicker
 import nl.detussenpartij.tick.core.pickers.rememberWhenPickerState
@@ -124,6 +125,7 @@ private fun CoroutineScope.write(block: suspend () -> Unit) = launch(start = Cor
 internal fun RoundScreen(preview: RoundPreview? = null) {
     val repo = LocalRepository.current
     val nav = LocalNavigator.current
+    val close = rememberClose()
     val clock = LocalClock.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -142,7 +144,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
         // The old tasks of this moment are the cards; nothing old (any more): back to the page.
         val start = ReviewRound.start(data.page.first().stale)
         round = if (start == null || preview == null) start else start.copy(index = if (preview.finished) start.ids.size else preview.passed, tally = preview.tally)
-        if (start == null) nav.back()
+        if (start == null) close()
     }
     // A task that went away somewhere else (ticked, deleted) is passed over.
     val tasks = open
@@ -176,7 +178,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
                 r == null || tasks == null -> Unit
                 r.finished -> Summary(r.tally) {
                     // Back to the list: out of the round, and out of Tidy up.
-                    nav.back()
+                    close()
                     nav.back()
                 }
                 task != null -> {
@@ -189,7 +191,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
                             color = colors.muted,
                             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                         )
-                        RoundButton(stringResource(R.string.mgr_stop)) { nav.back() }
+                        RoundButton(stringResource(R.string.mgr_stop)) { close() }
                     }
                     CardView(card, context.text(ManagerText.age(card.age)))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(sp.pad), verticalArrangement = Arrangement.spacedBy(sp.pad)) {

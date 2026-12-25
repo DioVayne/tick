@@ -112,6 +112,8 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.LocalPlace
+import nl.detussenpartij.tick.core.nav.Place
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.LocalRepeatTexts
 import nl.detussenpartij.tick.core.sync.SyncState
@@ -355,7 +357,7 @@ fun Shell(
                         Modifier.weight(1f).fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
                     ) {
-                        holder.SaveableStateProvider(shown.key()) { screen.content(shown.arg) }
+                        holder.SaveableStateProvider(shown.key()) { InPlace(shown) { screen.content(shown.arg) } }
                         // A task that was opened over a screen without task rows (from a notification) and deleted there.
                         val listActions = LocalListActions.current
                         if (!screen.undoBar && listActions != null) {
@@ -393,7 +395,7 @@ fun Shell(
                         onMore = { scope.launch { drawer.open() } },
                     )
                 }
-                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { byId.getValue(overlay.id).content(overlay.arg) }
+                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { InPlace(overlay) { byId.getValue(overlay.id).content(overlay.arg) } }
                 for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
             }
         }
@@ -422,6 +424,11 @@ private class TapPlace {
 private fun Screen.destination(): Screen.Destination = when (this) {
     is Screen.Destination -> this
 }
+
+/** Tells [content] which screen it is, so it can close itself and nothing else (`rememberClose`). */
+@Composable
+private fun InPlace(screen: Screen.Destination, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalPlace provides remember(screen) { Place(screen.id, screen.arg) }, content = content)
 
 /** The name a screen's own state is kept under. */
 private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()
