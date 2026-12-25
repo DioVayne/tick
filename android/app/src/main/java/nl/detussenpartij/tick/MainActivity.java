@@ -240,9 +240,12 @@ public class MainActivity extends Activity {
                 // Een handmatige sleutel kan van iedereen zijn: gegevens van de vorige sleutel wissen.
                 Prefs.wipeAccountData(this);
                 Prefs.setUserId(this, "");
+                Notify.cancelPlaces(this);
                 Geo.apply(this, new JSONArray(), true);
             }
             Prefs.setToken(this, entered);
+            if (entered.isEmpty()) Road.stop(this);
+            else Road.subscribe(this);
             // Nieuwe of opnieuw gekoppelde sleutel: bij de volgende sync de apparaatstatus opnieuw melden.
             Prefs.setDeviceStatus(this, "", 0);
             result.setText(R.string.main_busy);

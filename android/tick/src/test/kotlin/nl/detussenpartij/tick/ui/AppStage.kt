@@ -5,6 +5,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -199,6 +200,9 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
     /** As [canClick], but only what is in view: not a row of the closed menu that says the same. */
     fun canTap(name: String): Boolean = named(name).any { it.clickable() && it.boundsInWindow.width > 0f }
 
+    /** Is something that says [name] in view: not scrolled away, and not in the closed menu? */
+    fun inView(name: String): Boolean = named(name).any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
+
     /** Is what can be tapped that says [name] announced as a button? */
     fun isButton(name: String): Boolean = named(name).any { it.clickable() && it.config.getOrNull(SemanticsProperties.Role) == Role.Button }
 
@@ -256,6 +260,9 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
         settle()
     }
 
+    /** Where the cursor stands in the field that says [name]. */
+    fun cursor(name: String): Int? = field(name).config.getOrNull(SemanticsProperties.TextSelectionRange)?.end
+
     /** What the field that says [name] holds. */
     fun text(name: String): String = field(name).config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
 
@@ -282,6 +289,27 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
     fun back() {
         activity.onBackPressedDispatcher.onBackPressed()
         settle()
+    }
+
+    /**
+     * The back gesture as a finger makes it (predictive back): it starts at the edge, moves on, and is let go, or taken
+     * back when [cancelled].
+     */
+    fun swipeBack(cancelled: Boolean = false) {
+        val dispatcher = activity.onBackPressedDispatcher
+        fun event(progress: Float) = BackEventCompat(progress * 200f, 400f, progress, BackEventCompat.EDGE_LEFT)
+        dispatcher.dispatchOnBackStarted(event(0f))
+        settle()
+        dispatcher.dispatchOnBackProgressed(event(0.6f))
+        settle()
+        if (cancelled) dispatcher.dispatchOnBackCancelled() else dispatcher.onBackPressed()
+        settle()
+    }
+
+    /** The colour in the middle of what can be tapped that says [name], as it is drawn now (see [pixels]). */
+    fun colour(name: String): Int {
+        val at = named(name).filter { it.clickable() }.minByOrNull { it.says().size }?.boundsInWindow ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        return pixels(name)[at.height.roundToInt() / 2 * at.width.roundToInt() + at.width.roundToInt() / 2]
     }
 
     /** Scrolls the screen [dp] further down. */

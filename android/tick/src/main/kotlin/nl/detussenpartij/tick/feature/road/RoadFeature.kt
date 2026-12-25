@@ -4,10 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -35,14 +36,16 @@ object RoadFeature : Feature {
 
     override fun available(ctx: FeatureContext): Boolean = !ctx.build.playStore && LegacyLocation.roadAvailable()
 
-    override val settingsSection = SettingsSection(
-        id = "road",
-        title = { stringResource(R.string.nat_road_dialog_title) },
-        order = 22,
-        group = SettingsGroup.Use,
-        icon = TickIcons.Car,
-        subtitle = { stringResource(R.string.nat_line_road) },
-        content = { RoadSettings() },
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "road",
+            title = R.string.nat_road_dialog_title,
+            group = SettingsGroup.Notify,
+            order = 50,
+            words = R.string.nat_find_road,
+            heading = SettingsHeading.Road,
+            content = { RoadSettings() },
+        ),
     )
 
     // The feature left the app (a build without it): the subscription ends; the user's own choice is kept.

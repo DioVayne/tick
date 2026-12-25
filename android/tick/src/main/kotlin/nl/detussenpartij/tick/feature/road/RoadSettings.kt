@@ -21,18 +21,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.BlockSwitch
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.ExplainDialog
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.RoadState
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.SettingSwitch
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.openAppSettings
 
-/** The line under the switch: off, on with the margins Tick uses now, or what is missing. */
-internal fun roadStatus(context: Context, s: RoadState): String = when {
-    !s.on -> context.getString(R.string.nat_road_status_off)
+/** The line under the switch while it is on: the margins Tick uses now, or what is missing. */
+internal fun roadStatus(context: Context, s: RoadState): String? = when {
+    !s.on -> null
     !s.places -> context.getString(R.string.nat_road_status_location)
     !s.activity -> context.getString(R.string.nat_road_status_permission)
     else -> context.getString(R.string.nat_road_status_on, s.carMargin.toString(), s.bikeMargin.toString())
@@ -106,8 +106,7 @@ internal fun RoadSettings() {
 internal fun RoadSettingsContent(state: RoadState, onSwitch: (Boolean) -> Unit) {
     val context: Context = LocalContext.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        BlockText(stringResource(R.string.nat_road_help), quiet = true)
-        BlockSwitch(stringResource(R.string.nat_road_dialog_title), on = state.on, onChange = onSwitch)
-        BlockText(roadStatus(context, state), live = true)
+        SettingSwitch(stringResource(R.string.nat_road_dialog_title), on = state.on, note = stringResource(R.string.nat_line_road), enabled = true, onChange = onSwitch)
+        roadStatus(context, state)?.let { BlockText(it, live = true) }
     }
 }

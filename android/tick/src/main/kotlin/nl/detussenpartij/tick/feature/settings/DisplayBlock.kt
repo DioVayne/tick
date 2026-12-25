@@ -7,41 +7,48 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.SettingRow
 import nl.detussenpartij.tick.core.design.AppLanguage
-import nl.detussenpartij.tick.core.design.GroupHeading
+import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.RowDensity
 import nl.detussenpartij.tick.core.design.Segments
+import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TextSize
 import nl.detussenpartij.tick.core.design.ThemeMode
+import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
- * Display, as `paintDisplay` of public/settingsview.js: the language, the theme, the colour theme, the text size and
- * the room between tasks, each applied at once and kept on this phone (`LookStore`), with a small example of two
+ * Display, as `paintDisplay` of public/settingsview.js: the theme, the colour theme, the text size, the room between
+ * tasks and the language, each applied at once and kept on this phone (`LookStore`), with a small example of two
  * tasks on top that shows what a choice does.
- *
- * Under them [AccountDisplayRows]: what is about the look but saved on the account.
  */
 @Composable
 internal fun DisplayBlock() {
@@ -55,17 +62,8 @@ internal fun DisplayBlock() {
     }
     Column(verticalArrangement = Arrangement.spacedBy(sp.page)) {
         DisplayPreview()
-        GroupHeading(stringResource(R.string.set_this_device))
         Choice(
-            label = stringResource(R.string.set_language),
-            options = listOf(
-                AppLanguage.Auto to stringResource(R.string.set_lang_auto),
-                AppLanguage.English to stringResource(R.string.set_lang_en),
-                AppLanguage.Dutch to stringResource(R.string.set_lang_nl),
-            ),
-            selected = look.language,
-        ) { language -> store.change { it.copy(language = language) } }
-        Choice(
+            id = OwnSettings.THEME,
             label = stringResource(R.string.set_theme),
             options = listOf(
                 ThemeMode.Auto to stringResource(R.string.set_theme_auto),
@@ -75,6 +73,7 @@ internal fun DisplayBlock() {
             selected = look.mode,
         ) { mode -> store.change { it.copy(mode = mode) } }
         Choice(
+            id = OwnSettings.PALETTE,
             label = stringResource(R.string.set_palette),
             options = listOf(
                 TickPalettes.Standard.id to stringResource(R.string.set_palette_default),
@@ -83,6 +82,7 @@ internal fun DisplayBlock() {
             selected = TickPalettes.byId(look.palette).id,
         ) { palette -> store.change { it.copy(palette = palette) } }
         Choice(
+            id = OwnSettings.FONT,
             label = stringResource(R.string.set_font),
             options = listOf(
                 TextSize.S to stringResource(R.string.set_font_s),
@@ -93,6 +93,7 @@ internal fun DisplayBlock() {
             selected = look.textSize,
         ) { size -> store.change { it.copy(textSize = size) } }
         Choice(
+            id = OwnSettings.DENSITY,
             label = stringResource(R.string.set_density),
             options = listOf(
                 RowDensity.Compact to stringResource(R.string.set_density_compact),
@@ -101,33 +102,48 @@ internal fun DisplayBlock() {
             ),
             selected = look.density,
         ) { density -> store.change { it.copy(density = density) } }
-        AccountDisplayRows(SettingsBlocks.inDisplay(SettingsBlocks.all()))
+        LanguageRow(look.language) { language -> store.change { it.copy(language = language) } }
+        BlockText(stringResource(R.string.set_this_device), quiet = true)
     }
 }
 
-/**
- * The place for what is about the look but saved on the account, so the same on every device: the background photo,
- * the celebration, the driving mode, Tidy up. A feature puts its block here with `group = SettingsGroup.Display`;
- * each is drawn under its title, in the order of its `order`. Empty (and without its heading) while no feature does.
- */
+/** The language of the app: the one that is chosen, and a tap opens the choice. */
 @Composable
-private fun AccountDisplayRows(blocks: List<SettingsSection>) {
-    if (blocks.isEmpty()) return
-    val sp = TickTheme.spacing
-    GroupHeading(stringResource(R.string.nat_display_account))
-    for (block in blocks) {
-        Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-            Text(block.title(), style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = TickTheme.colors.text, modifier = Modifier.semantics { heading() })
-            block.content()
+private fun LanguageRow(language: AppLanguage, onChoose: (AppLanguage) -> Unit) {
+    val colors = TickTheme.colors
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val options = listOf(
+        AppLanguage.Auto to stringResource(R.string.set_lang_auto),
+        AppLanguage.English to stringResource(R.string.set_lang_en),
+        AppLanguage.Dutch to stringResource(R.string.set_lang_nl),
+    )
+    SettingSpot(OwnSettings.LANGUAGE) {
+        SettingRow(stringResource(R.string.set_language), options.first { it.first == language }.second, note = null, enabled = true) { asking = true }
+    }
+    if (asking) TickDialog(onDismiss = { asking = false }, title = stringResource(R.string.set_language)) {
+        Column(Modifier.fillMaxWidth().selectableGroup()) {
+            for ((value, name) in options) {
+                val selected = value == language
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.control).selectable(selected = selected, role = Role.RadioButton) {
+                        asking = false
+                        if (!selected) onChoose(value)
+                    }.heightIn(min = 48.dp).padding(horizontal = TickTheme.spacing.pad, vertical = TickTheme.spacing.gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(name, style = TickTheme.type.body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) colors.link else colors.text)
+                }
+            }
         }
+        DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { asking = false }
     }
 }
 
-/** One setting: its name and the words to choose from. A screen reader hears the name with every word. */
+/** One setting ([id]: where the search of Settings opens it): its name and the words to choose from. A screen reader hears the name with every word. */
 @Composable
-private fun <T> Choice(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+private fun <T> Choice(id: String, label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val names = options.associate { (_, name) -> name to stringResource(R.string.nat_choice, label, name) }
-    Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
+    SettingSpot(id, arrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
         // The name is said with each choice, so it is not read once more on its own.
         Text(label, style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = TickTheme.colors.text, modifier = Modifier.clearAndSetSemantics { })
         Segments(options = options, selected = selected, describe = { names[it] ?: it }, onSelect = onSelect)

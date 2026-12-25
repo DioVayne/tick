@@ -2,10 +2,12 @@ package nl.detussenpartij.tick.feature.webpages
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.calendarLine
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
@@ -13,6 +15,8 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.places.PlaceMap
 import nl.detussenpartij.tick.core.places.PlaceMapRequest
@@ -24,7 +28,9 @@ import nl.detussenpartij.tick.core.places.Spot
  * @property id what opens it: the argument of the destination [WebPagesFeature.WEB].
  * @property path the page on the Tick. `/?settings=<block>` is one block of the web app's Settings as a page of its
  *   own (`NATIVE_SECTIONS` in public/native.js).
- * @property title the name in Settings and in the top bar; [note] says what is in it.
+ * @property title the name in Settings and in the top bar; [note] says what is in it and [words] are other words the
+ *   search of Settings finds it by.
+ * @property group and [order], [heading]: its place in Settings.
  * @property shows does this block exist for this person on this Tick? The same condition as the web app's own
  *   Settings (public/settingsview.js), from the same answers of the server.
  */
@@ -33,6 +39,11 @@ internal class WebPageEntry(
     val path: String,
     @param:StringRes val title: Int,
     @param:StringRes val note: Int,
+    @param:StringRes val words: Int,
+    val group: SettingsGroup,
+    val order: Int,
+    val icon: ImageVector,
+    val heading: SettingsHeading? = null,
     val shows: (ServerConfig) -> Boolean = { true },
 )
 
@@ -73,20 +84,20 @@ object WebPagesFeature : Feature {
     internal const val ADMIN_FLAG = "isAdmin"
 
     internal val PAGES = listOf(
-        WebPageEntry("account", "/?settings=account", R.string.nat_web_account, R.string.nat_web_account_note),
-        WebPageEntry("data", "/?settings=data", R.string.nat_web_data, R.string.nat_web_data_note),
-        WebPageEntry("calendar", "/?settings=calendar", R.string.nat_web_calendar, R.string.nat_web_calendar_note) { it.flag(CALENDAR_FLAG) },
-        WebPageEntry("hatrigger", "/?settings=hatrigger", R.string.nat_web_hatrigger, R.string.nat_web_hatrigger_note),
-        WebPageEntry("advanced", "/?settings=advanced", R.string.nat_web_advanced, R.string.nat_web_advanced_note),
-        WebPageEntry("ai", "/?settings=ai", R.string.nat_web_ai, R.string.nat_web_ai_note) { server -> AI_FLAGS.any(server::flag) },
+        WebPageEntry("account", "/?settings=account", R.string.nat_web_account, R.string.nat_web_account_note, R.string.nat_find_web_account, SettingsGroup.Account, 20, TickIcons.User),
+        WebPageEntry("data", "/?settings=data", R.string.nat_web_data, R.string.nat_web_data_note, R.string.nat_find_data, SettingsGroup.Account, 40, TickIcons.Data),
+        WebPageEntry("calendar", "/?settings=calendar", R.string.nat_web_calendar, R.string.nat_web_calendar_note, R.string.nat_find_web_calendar, SettingsGroup.Time, 20, TickIcons.Globe, SettingsHeading.Calendars) { it.flag(CALENDAR_FLAG) },
+        WebPageEntry("hatrigger", "/?settings=hatrigger", R.string.nat_web_hatrigger, R.string.nat_web_hatrigger_note, R.string.nat_find_hatrigger, SettingsGroup.Advanced, 60, TickIcons.Bolt, SettingsHeading.Links),
+        WebPageEntry("advanced", "/?settings=advanced", R.string.nat_web_advanced, R.string.nat_web_advanced_note, R.string.nat_find_keys, SettingsGroup.Advanced, 70, TickIcons.Data, SettingsHeading.Links),
+        WebPageEntry("ai", "/?settings=ai", R.string.nat_web_ai, R.string.nat_web_ai_note, R.string.nat_find_ai, SettingsGroup.Advanced, 80, TickIcons.Sparkle, SettingsHeading.Links) { server -> AI_FLAGS.any(server::flag) },
     )
 
     internal fun page(id: String?): WebPageEntry? = PAGES.firstOrNull { it.id == id }
 
-    /** The rows of the block in Settings for what the server said: only the blocks that exist for this person. */
+    /** The pages that exist for this person, for what the server said. */
     internal fun rows(server: ServerConfig): List<WebPageEntry> = PAGES.filter { it.shows(server) }
 
-    /** Does the block get the row "Administration" (the Tick in the phone's browser)? */
+    /** Does Settings get the row "Manage this Tick" (the Tick in the phone's browser)? */
     internal fun adminRow(server: ServerConfig): Boolean = server.flag(ADMIN_FLAG)
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(SERVER_FLAG)
@@ -124,14 +135,39 @@ object WebPagesFeature : Feature {
         ),
     )
 
-    override val settingsSection = SettingsSection(
-        id = "webpages",
-        title = { stringResource(R.string.nat_web_section) },
-        order = 20,
-        group = SettingsGroup.Admin,
-        icon = TickIcons.Data,
-        // The names of the pages this person has: "Account and security, Import and backup, Home Assistant, Advanced".
-        subtitle = { webPagesSubtitle() },
-        content = { WebPagesSettings() },
+    /** A row for each page this person has, at the place it belongs; and for an administrator the way to the Tick in the browser. */
+    override fun settings(server: ServerConfig): List<SettingsSection> = rows(server).map { page ->
+        SettingsSection(
+            id = section(page.id),
+            title = page.title,
+            group = page.group,
+            order = page.order,
+            words = page.words,
+            heading = page.heading,
+            place = SettingsPlace.Screen(WEB, page.id),
+            icon = page.icon,
+            subtitle = { stringResource(page.note) },
+            line = when (page.heading) {
+                SettingsHeading.Calendars -> ({ calendarLine() })
+                SettingsHeading.Links -> ({ stringResource(R.string.nat_now_links) })
+                else -> null
+            },
+        )
+    } + listOfNotNull(
+        if (!adminRow(server)) null else SettingsSection(
+            id = section("admin"),
+            title = R.string.nat_web_admin,
+            group = SettingsGroup.Advanced,
+            order = 110,
+            words = R.string.nat_find_admin,
+            heading = SettingsHeading.App,
+            // Not a page in the app: it leaves the app, and the line under it says so.
+            place = SettingsPlace.Action { rememberOpenTick() },
+            icon = TickIcons.Globe,
+            subtitle = { stringResource(R.string.nat_web_admin_note) },
+        ),
     )
+
+    /** The id of a page among the sections of Settings, where "account" is the app's own. */
+    internal fun section(page: String): String = "web.$page"
 }

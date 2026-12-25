@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick.screenshots
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
@@ -9,11 +11,14 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.settings.AccountSettings
 import java.io.IOException
 import java.net.URI
 
@@ -189,3 +194,8 @@ internal class SettingsTick(lang: String = "en", app: Boolean = true, setup: Set
         tick.features.setServerConfig(runBlocking { tick.repo.serverConfig.first() })
     }
 }
+
+/** The name of the setting [id] that [feature] brings, as its card or row in Settings has it. */
+@Composable
+internal fun settingTitle(feature: Feature, id: String = feature.id): String =
+    stringResource(feature.settings(ServerConfig(flags = mapOf(AccountSettings.SERVER_FLAG to true))).first { it.id == id }.title)

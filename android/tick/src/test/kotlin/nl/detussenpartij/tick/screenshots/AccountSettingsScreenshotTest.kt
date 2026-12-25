@@ -31,7 +31,6 @@ import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.devices.DevicesFeature
 import nl.detussenpartij.tick.feature.devices.DevicesScreenContent
-import nl.detussenpartij.tick.feature.devices.DevicesSettingsContent
 import nl.detussenpartij.tick.feature.devices.DevicesText
 import nl.detussenpartij.tick.feature.devices.DevicesView
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
@@ -42,6 +41,7 @@ import nl.detussenpartij.tick.feature.reminders.RemindersStatus
 import nl.detussenpartij.tick.feature.timeprefs.TimePrefsActions
 import nl.detussenpartij.tick.feature.timeprefs.TimePrefsContent
 import nl.detussenpartij.tick.feature.timeprefs.TimePrefsFeature
+import nl.detussenpartij.tick.feature.timeprefs.TimePrefsPart
 import nl.detussenpartij.tick.feature.timeprefs.TimePrefsView
 import nl.detussenpartij.tick.feature.timeprefs.ZoneChooser
 import nl.detussenpartij.tick.logic.WeekStart
@@ -77,9 +77,10 @@ class AccountSettingsScreenshotTest {
 
     @Test fun `Time - as it opens, and with the phone in another zone than the setting`() {
         for ((lang, night) in looks) capture("timeprefs", lang, night, height = 1250) {
-            Block(TimePrefsFeature.settingsSection.title()) { TimePrefsContent(TimePrefsView(prefs, SettingsGate.OPEN, phoneZone = "Europe/Amsterdam"), TimePrefsActions()) }
-            Block(TimePrefsFeature.settingsSection.title()) {
+            Block(settingTitle(TimePrefsFeature, "timeprefs")) { TimePrefsContent(TimePrefsPart.TIME, TimePrefsView(prefs, SettingsGate.OPEN, phoneZone = "Europe/Amsterdam"), TimePrefsActions()) }
+            Block(settingTitle(TimePrefsFeature, "timeprefs")) {
                 TimePrefsContent(
+                    TimePrefsPart.TIME,
                     TimePrefsView(prefs.copy(timeZone = "America/Argentina/Buenos_Aires", reminderTime = LocalTime.of(7, 30), weekStart = WeekStart.SUN), SettingsGate.OPEN, phoneZone = "Europe/Amsterdam"),
                     TimePrefsActions(),
                 )
@@ -89,21 +90,21 @@ class AccountSettingsScreenshotTest {
 
     @Test fun `Time - large text`() {
         capture("timeprefs", "nl", false, height = 1150, fontScale = 1.5f) {
-            Block(TimePrefsFeature.settingsSection.title()) {
-                TimePrefsContent(TimePrefsView(prefs.copy(timeZone = "America/Argentina/Buenos_Aires"), SettingsGate.OPEN, phoneZone = "Europe/Amsterdam"), TimePrefsActions())
+            Block(settingTitle(TimePrefsFeature, "timeprefs")) {
+                TimePrefsContent(TimePrefsPart.TIME, TimePrefsView(prefs.copy(timeZone = "America/Argentina/Buenos_Aires"), SettingsGate.OPEN, phoneZone = "Europe/Amsterdam"), TimePrefsActions())
             }
         }
         capture("timeprefs", "en", true, height = 1150, fontScale = 1.5f) {
-            Block(TimePrefsFeature.settingsSection.title()) { TimePrefsContent(TimePrefsView(prefs, SettingsGate.NEEDS_LOGIN, phoneZone = "Europe/Amsterdam"), TimePrefsActions()) }
+            Block(settingTitle(TimePrefsFeature, "timeprefs")) { TimePrefsContent(TimePrefsPart.TIME, TimePrefsView(prefs, SettingsGate.NEEDS_LOGIN, phoneZone = "Europe/Amsterdam"), TimePrefsActions()) }
         }
     }
 
     @Test fun `Time - without a connection, for an older login, and while a change is on its way`() {
         for ((lang, night) in looks) capture("timeprefs-closed", lang, night, height = 1900) {
-            val title = TimePrefsFeature.settingsSection.title()
-            Block(title) { TimePrefsContent(TimePrefsView(prefs, SettingsGate.OFFLINE, phoneZone = "Asia/Tokyo"), TimePrefsActions()) }
-            Block(title) { TimePrefsContent(TimePrefsView(prefs, SettingsGate.NEEDS_LOGIN, phoneZone = "Asia/Tokyo"), TimePrefsActions()) }
-            Block(title) { TimePrefsContent(TimePrefsView(prefs.copy(weekStart = WeekStart.SUN), SettingsGate.OPEN, saving = true, phoneZone = "Asia/Tokyo"), TimePrefsActions()) }
+            val title = settingTitle(TimePrefsFeature, "timeprefs")
+            Block(title) { TimePrefsContent(TimePrefsPart.TIME, TimePrefsView(prefs, SettingsGate.OFFLINE, phoneZone = "Asia/Tokyo"), TimePrefsActions()) }
+            Block(title) { TimePrefsContent(TimePrefsPart.TIME, TimePrefsView(prefs, SettingsGate.NEEDS_LOGIN, phoneZone = "Asia/Tokyo"), TimePrefsActions()) }
+            Block(title) { TimePrefsContent(TimePrefsPart.TIME, TimePrefsView(prefs.copy(weekStart = WeekStart.SUN), SettingsGate.OPEN, saving = true, phoneZone = "Asia/Tokyo"), TimePrefsActions()) }
         }
     }
 
@@ -134,19 +135,19 @@ class AccountSettingsScreenshotTest {
     @Test fun `Notifications - with the daily reminder of overdue tasks, on and off`() {
         val status = RemindersStatus(allowed = true, exact = true, push = PushState.ON)
         for ((lang, night) in looks) capture("overdue", lang, night, height = 1250) {
-            Notifications(status) { OverdueContent(OverdueView(LocalTime.of(9, 0), SettingsGate.OPEN), onChange = {}, onLogin = {}) }
-            Notifications(status) { OverdueContent(OverdueView(null, SettingsGate.OPEN), onChange = {}, onLogin = {}) }
+            Notifications(status) { OverdueContent(OverdueView(LocalTime.of(9, 0), SettingsGate.OPEN), onChange = {}) }
+            Notifications(status) { OverdueContent(OverdueView(null, SettingsGate.OPEN), onChange = {}) }
         }
         capture("overdue", "nl", false, height = 1100, fontScale = 1.5f) {
-            Notifications(status) { OverdueContent(OverdueView(LocalTime.of(18, 45), SettingsGate.OPEN), onChange = {}, onLogin = {}) }
+            Notifications(status) { OverdueContent(OverdueView(LocalTime.of(18, 45), SettingsGate.OPEN), onChange = {}) }
         }
     }
 
     @Test fun `Notifications - the overdue reminder without a connection and for an older login`() {
         val status = RemindersStatus(allowed = true, exact = true, push = PushState.ON)
         for ((lang, night) in listOf("en" to false, "nl" to true)) capture("overdue-closed", lang, night, height = 1350) {
-            Notifications(status) { OverdueContent(OverdueView(LocalTime.of(9, 0), SettingsGate.OFFLINE), onChange = {}, onLogin = {}) }
-            Notifications(status) { OverdueContent(OverdueView(LocalTime.of(9, 0), SettingsGate.NEEDS_LOGIN), onChange = {}, onLogin = {}) }
+            Notifications(status) { OverdueContent(OverdueView(LocalTime.of(9, 0), SettingsGate.OFFLINE), onChange = {}) }
+            Notifications(status) { OverdueContent(OverdueView(LocalTime.of(9, 0), SettingsGate.NEEDS_LOGIN), onChange = {}) }
         }
     }
 
@@ -154,6 +155,7 @@ class AccountSettingsScreenshotTest {
     @Composable private fun Notifications(status: RemindersStatus, account: @Composable () -> Unit) {
         Block(stringResource(R.string.set_notifications)) {
             RemindersSettingsContent(status, onTest = {}, onOpenNotificationSettings = {}, onOpenExactSetting = {})
+            TimePrefsContent(TimePrefsPart.REMINDER, TimePrefsView(prefs, SettingsGate.OPEN), TimePrefsActions())
             account()
         }
     }
@@ -179,12 +181,6 @@ class AccountSettingsScreenshotTest {
             Part(260) { DevicesScreenContent(DevicesView.NeedsLogin, {}, {}, {}) }
             Part(120) { DevicesScreenContent(DevicesView.WebOnly, {}, {}, {}) }
             Part(260) { DevicesScreenContent(listed(lang).let { it.copy(phones = it.phones.filter { p -> p.current }, browsers = emptyList()) }, {}, {}, {}) }
-        }
-    }
-
-    @Test fun `the Devices block in Settings`() {
-        for ((lang, night) in looks) capture("devices-block", lang, night, height = 300) {
-            Block(DevicesFeature.settingsSection.title()) { DevicesSettingsContent(onOpen = {}) }
         }
     }
 

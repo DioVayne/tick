@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.feature.account
 
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,8 +30,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,9 +73,13 @@ import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.LoginOffers
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.web.PublicEnd
 import nl.detussenpartij.tick.core.web.PublicWebPage
 import nl.detussenpartij.tick.core.web.WebAddress
@@ -110,10 +117,11 @@ private val PublicPageTexts = WebTexts(
 
 /**
  * What was typed as password or key, kept for the life of the app only: it survives a rotation, and is never written
- * to the saved state of the screen (which may reach the disk) or to a log.
+ * to the saved state of the screen (which may reach the disk) or to a log. Empty again after every login, when a login
+ * is called off, and when the form goes from the screen for another reason than a rotation.
  */
 internal object LoginDraft {
-    @Volatile var secret: String = ""
+    var secret: String by mutableStateOf("")
 }
 
 /**
@@ -149,6 +157,34 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf(preview?.note) }
     var signingIn by remember { mutableStateOf(false) }
+    // Somebody else logs in while changes of the last person were not sent: how many, and whether that is sure.
+    var losing by rememberSaveable { mutableIntStateOf(0) }
+    var losingSure by rememberSaveable { mutableStateOf(true) }
+    val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
+    // The server ended the login: what was not sent is still here, for the same person.
+    val kept = if (account is AccountState.LoggedOut) sync.unsent else 0
+    // Logged out here while the server could not be told.
+    val keyLeft = (account as? AccountState.LoggedOut)?.keyLeft == true
+
+    fun entered() {
+        LoginDraft.secret = ""
+        // Opened while logged in ("Log in again" of a web page): back to where it was asked. Logged out there is no way back.
+        nav.back()
+    }
+
+    /** What every way of logging in ends with. False: it failed, and the form says why. */
+    fun outcome(result: LoginResult): Boolean = when (result) {
+        is LoginResult.Ok -> {
+            entered()
+            true
+        }
+        is LoginResult.WouldLose -> {
+            losingSure = result.sure
+            losing = result.unsent
+            true
+        }
+        else -> false
+    }
     LaunchedEffect(base) { if (offers == null && base.isNotEmpty()) offers = repo.loginOffers(base) }
 
     fun ended(end: PublicEnd) {
@@ -169,13 +205,8 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                         }
                     }
                     signingIn = false
-                    if (result is LoginResult.Ok) {
-                        LoginDraft.secret = ""
-                        nav.back() // as with the password
-                    } else {
-                        // The account is there, the app's key is not: the form under this line does the rest.
-                        note = Message(R.string.nat_signup_login)
-                    }
+                    // The account is there, the app's key is not: the form under this line does the rest.
+                    if (!outcome(result)) note = Message(R.string.nat_signup_login)
                 }
             }
         }
@@ -190,6 +221,8 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                 modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(top = 56.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block),
             ) {
+                if (kept > 0) NoteLine(Message(R.string.nat_kept_note, listOf(kept.toString())))
+                if (keyLeft) NoteLine(Message(R.string.nat_key_left))
                 when (step) {
                     LoginStep.Address -> AddressStep(
                         typed = preview?.address ?: LoginText.host(base),
@@ -212,10 +245,11 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                             note = null
                             page = it
                         },
+                        onResult = ::outcome,
                         onKey = { step = LoginStep.Key },
                         onOtherAddress = if (fixedBase.isEmpty()) ({ step = LoginStep.Address }) else null,
                     )
-                    LoginStep.Key -> KeyStep(base = base, onPassword = { step = LoginStep.Password })
+                    LoginStep.Key -> KeyStep(base = base, onResult = ::outcome, onPassword = { step = LoginStep.Password })
                 }
             }
         }
@@ -228,6 +262,34 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                 onEnd = ::ended,
             )
         }
+        if (losing > 0) LoseDialog(
+            text = LoginText.lose(LoginResult.WouldLose(losing, losingSure)),
+            onBack = {
+                losing = 0
+                LoginDraft.secret = ""
+                // The question may be gone from the screen before this is done.
+                scope.launch { withContext(NonCancellable) { repo.loginCancel() } }
+            },
+            onGo = {
+                val agreed = losing
+                losing = 0
+                signingIn = true
+                scope.launch {
+                    val result = withContext(NonCancellable) { repo.loginAnyway(agreed) }
+                    signingIn = false
+                    if (!outcome(result)) note = LoginText.login(result, withKey = false)
+                }
+            },
+        )
+    }
+}
+
+/** Before the login of somebody else: what of the last person is lost, with the way back as the quiet choice. */
+@Composable
+internal fun LoseDialog(text: Message, onBack: () -> Unit, onGo: () -> Unit) {
+    TickDialog(onDismiss = onBack, title = stringResource(R.string.nat_lose_title), text = stringResource(text.text, *text.args.toTypedArray())) {
+        DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost, onClick = onBack)
+        DialogButton(stringResource(R.string.nat_lose_ok), kind = ButtonKind.Danger, onClick = onGo)
     }
 }
 
@@ -270,6 +332,7 @@ private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound
  * @param note a line above the button (what to do after asking a new password).
  * @param signingIn the app is logging in with the account that was just made.
  * @param onPage open a page of the Tick over the login, by its path.
+ * @param onResult takes the outcome; false when it is a failure this form has to explain.
  */
 @Composable
 private fun ColumnScope.PasswordStep(
@@ -280,17 +343,19 @@ private fun ColumnScope.PasswordStep(
     note: Message?,
     signingIn: Boolean,
     onPage: (String) -> Unit,
+    onResult: (LoginResult) -> Boolean,
     onKey: () -> Unit,
     onOtherAddress: (() -> Unit)?,
 ) {
     val repo = LocalRepository.current
-    val nav = LocalNavigator.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val links = LocalUriHandler.current
     var email by rememberSaveable { mutableStateOf(startEmail) }
-    var password by remember { mutableStateOf(LoginDraft.secret) }
+    val password = LoginDraft.secret
+    val activity = LocalActivity.current
+    DisposableEffect(activity) { onDispose { if (activity?.isChangingConfigurations != true) LoginDraft.secret = "" } }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(startError) }
     fun submit() {
@@ -299,11 +364,8 @@ private fun ColumnScope.PasswordStep(
         error = null
         scope.launch {
             val result = repo.loginWithPassword(base, email.trim(), password)
-            if (result is LoginResult.Ok) LoginDraft.secret = ""
             busy = false
-            // Opened while logged in ("Log in again" of a web page): back to where it was asked. Logged out there is no way back.
-            if (result is LoginResult.Ok) nav.back()
-            error = LoginText.login(result, withKey = false)
+            if (!onResult(result)) error = LoginText.login(result, withKey = false)
         }
     }
     // The page of the Tick itself, in the browser: what an older Tick does not say it offers, as before.
@@ -328,10 +390,7 @@ private fun ColumnScope.PasswordStep(
     )
     SecretField(
         value = password,
-        onValueChange = {
-            password = it
-            LoginDraft.secret = it
-        },
+        onValueChange = { LoginDraft.secret = it },
         label = stringResource(R.string.login_password),
         isError = error != null,
         onGo = ::submit,
@@ -363,9 +422,8 @@ private fun ColumnScope.PasswordStep(
 }
 
 @Composable
-private fun ColumnScope.KeyStep(base: String, onPassword: () -> Unit) {
+private fun ColumnScope.KeyStep(base: String, onResult: (LoginResult) -> Boolean, onPassword: () -> Unit) {
     val repo = LocalRepository.current
-    val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -377,8 +435,7 @@ private fun ColumnScope.KeyStep(base: String, onPassword: () -> Unit) {
         scope.launch {
             val result = repo.loginWithKey(base, key.trim())
             busy = false
-            if (result is LoginResult.Ok) nav.back() // as with the password
-            error = LoginText.login(result, withKey = true)
+            if (!onResult(result)) error = LoginText.login(result, withKey = true)
         }
     }
     Title("Tick")

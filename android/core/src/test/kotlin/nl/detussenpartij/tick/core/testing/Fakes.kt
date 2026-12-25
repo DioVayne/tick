@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.core.testing
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +35,8 @@ import java.io.IOException
 import java.net.URI
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** A [HttpTransport] a test answers itself; it keeps every request it got. */
 class FakeTransport(@Volatile var handler: (HttpRequest) -> HttpResponse = { json("[]") }) : HttpTransport {
@@ -130,6 +133,10 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
         val query = uri.rawQuery.orEmpty()
         if (path == "/api/hello") return json("""{"app":"tick"}""")
         if (r.headers["Authorization"] != "Bearer $token") return refusal(401, "err.unauthorized")
+        if (r.line() == "DELETE /api/keys/self") {
+            token = "tick_ended"
+            return json("""{"ok":true}""")
+        }
         val id = path.removePrefix("/api/tasks/").substringBefore('/')
         val params = query.split('&').filter { '=' in it }.associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
         return when {
@@ -248,7 +255,29 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
     }
 }
 
-/** Everything of the data layer wired to a [MiniTick], with a clock the test moves. Runs on the calling thread. */
+/**
+ * Stops one kind of request in its tracks, so a test decides what happens meanwhile: [await] returns once the request
+ * is there, [open] lets it (and every later one) go on. With [Rig] on `Dispatchers.IO`.
+ */
+class Gate(rig: Rig, private val holds: (HttpRequest) -> Boolean) {
+    private val arrived = CountDownLatch(1)
+    private val go = CountDownLatch(1)
+
+    init {
+        val server = rig.transport.handler
+        rig.transport.handler = { r ->
+            if (holds(r)) {
+                arrived.countDown()
+                check(go.await(20, TimeUnit.SECONDS)) { "nobody opened the gate" }
+            }
+            server(r)
+        }
+    }
+
+    fun await() = check(arrived.await(20, TimeUnit.SECONDS)) { "the request never came" }
+    fun open() = go.countDown()
+}
+
 /** A store whose "disk" can fail: every write throws while [broken]. */
 class FlakyStore(private val inner: LocalStore) : LocalStore by inner {
     @Volatile var broken = false
@@ -259,7 +288,8 @@ class FlakyStore(private val inner: LocalStore) : LocalStore by inner {
     }
 }
 
-class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, wrap: (LocalStore) -> LocalStore = { it }) {
+/** Everything of the data layer wired to a [MiniTick], with a clock the test moves. Runs on the calling thread, unless [io] says otherwise. */
+class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, io: CoroutineDispatcher = Dispatchers.Unconfined, wrap: (LocalStore) -> LocalStore = { it }) {
     var now: Long = Instant.parse("2030-01-07T09:00:00Z").toEpochMilli()
     val server = MiniTick { now }
     val transport = FakeTransport(server)
@@ -269,12 +299,20 @@ class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, wrap: (Loca
     val api = Api(transport)
     private var ids = 0
     private val newId = { uuid(++ids) }
-    val engine = SyncEngine(api, accounts, storage, clock = { now }, io = Dispatchers.Unconfined, newId = newId).also { it.repeatEngine = repeat }
+    val engine = SyncEngine(api, accounts, storage, clock = { now }, io = io, newId = newId).also { it.repeatEngine = repeat }
     val accountEvents = ArrayList<Boolean>()
+
+    /** Every time the data of an account went, with whether the same person may come back. */
+    val wiped = ArrayList<Boolean>()
+
+    /** How many logins went through. */
+    @Volatile var entered = 0
     val repo = TickRepository(
         accounts, storage, engine, Login(api, "Test phone (Tick Next)"),
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), io = Dispatchers.Unconfined, clock = { now }, newId = newId,
+        scope = CoroutineScope(SupervisorJob() + io), io = io, clock = { now }, newId = newId,
         onAccount = { accountEvents += it },
+        onWiped = { wiped += it },
+        onEntered = { entered++ },
     )
 
     suspend fun open(): List<Task> = repo.openTasks.first()

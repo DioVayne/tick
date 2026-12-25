@@ -35,20 +35,24 @@ final class Prefs {
      * en blijven. Dezelfde regels als wipeAccountData in de oude app, voor de sleutels van locatie. Ook wat het laatst
      * aan de server gemeld is (deviceStatus) gaat weg, zodat een nieuw account de stand opnieuw krijgt: de oude app
      * deed dat apart bij koppelen en ontkoppelen (DeviceStatus.reset).
+     * mayReturn (niet in de oude app): de server heeft de sleutel ingetrokken, niemand koos voor uitloggen. Wat iemand
+     * hier zelf typte of koos (het concept van Snel toevoegen, de aangevinkte agenda's) blijft dan voor als dezelfde
+     * persoon terugkomt; logt een ander in, dan komt hier een tweede ronde zonder mayReturn.
      */
-    static synchronized void wipeAccountData(Context c) {
-        sp(c).edit()
+    static synchronized void wipeAccountData(Context c, boolean mayReturn) {
+        SharedPreferences.Editor e = sp(c).edit()
                 .remove("locFired").remove("locSynced").remove("locRearm").remove("geoSig").remove("geoIds").remove("condInitial")
                 .remove("roadMode").remove("roadModeAt").remove("roadRadii")
                 .remove("geoLog").remove("netOutside").remove("geoFullAt")
                 .remove("deviceStatus").remove("deviceStatusAt")
                 // Widget en snel toevoegen: wat net is afgevinkt, het concept en de agenda zijn van het account. Het
                 // uiterlijk van de widgets en "hierna nog een" horen bij het toestel en blijven.
-                .remove("pending").remove("pendingRemind").remove("pendingShown").remove("quickDraft").remove("agenda")
+                .remove("pending").remove("pendingRemind").remove("pendingShown").remove("agenda")
                 .remove("lastSync")
                 // Agenda's van deze telefoon (PhoneCal): de vinkjes zijn van het account.
-                .remove("phoneCals").remove("phoneCalsDirty").remove("phoneCalsSent").remove("phoneCalsError")
-                .remove("phoneCalsOffSent").commit();
+                .remove("phoneCalsSent").remove("phoneCalsError").remove("phoneCalsOffSent");
+        if (!mayReturn) e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty");
+        e.commit();
     }
 
     /*

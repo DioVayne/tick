@@ -11,6 +11,7 @@ import android.os.Build;
 import android.provider.CalendarContract;
 import android.util.Log;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -43,20 +44,41 @@ final class PhoneCal {
         return c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** De agenda's op de telefoon (gesorteerd op account en naam), of leeg zonder toestemming. */
-    static List<Info> calendars(Context c) {
-        List<Info> out = new ArrayList<>();
-        if (!permitted(c)) return out;
+    /**
+     * De agenda's op de telefoon (gesorteerd op account en naam). Een mislukte of halve lezing geeft een IOException en
+     * nooit een (te) korte lijst: sync zou de rest anders als verwijderd doorgeven.
+     */
+    static List<Info> calendars(Context c) throws IOException {
         String[] proj = {CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME};
         try (Cursor cur = c.getContentResolver().query(CalendarContract.Calendars.CONTENT_URI, proj, null, null,
                 CalendarContract.Calendars.ACCOUNT_NAME + ", " + CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)) {
-            while (cur != null && cur.moveToNext()) {
-                out.add(new Info(String.valueOf(cur.getLong(0)), nz(cur.getString(1)), nz(cur.getString(2))));
-            }
+            return infos(cur);
         } catch (RuntimeException e) {
-            Log.w("Tick", "Agenda's van de telefoon lezen mislukt", e);
+            throw new ReadException(e);
         }
+    }
+
+    /** De agenda van de telefoon was niet (helemaal) te lezen. */
+    static final class ReadException extends IOException {
+        ReadException(Throwable cause) {
+            super("Agenda van de telefoon lezen mislukt", cause);
+        }
+    }
+
+    static List<Info> infos(Cursor cur) throws ReadException {
+        if (cur == null) throw new ReadException(null);
+        List<Info> out = new ArrayList<>();
+        int rows = 0;
+        for (; cur.moveToNext(); rows++) {
+            out.add(new Info(String.valueOf(cur.getLong(0)), nz(cur.getString(1)), nz(cur.getString(2))));
+        }
+        complete(cur, rows);
         return out;
+    }
+
+    /** Valt de agenda-app weg tijdens het lezen, dan zegt moveToNext gewoon false: dan zijn er te weinig rijen. */
+    private static void complete(Cursor cur, int rows) throws ReadException {
+        if (rows != cur.getCount()) throw new ReadException(null);
     }
 
     /** Vinkjes zetten: bewaren als "veranderd", zodat de volgende sync (ook als die nu mislukt) de lijst doorgeeft. */
@@ -76,7 +98,8 @@ final class PhoneCal {
             }
             try {
                 Map<String, String> names = new HashMap<>();
-                for (Info i : calendars(c)) names.put(i.id, i.name);
+                // Alles uitgevinkt: dan hoeft er niets gelezen te worden.
+                if (!selected.isEmpty()) for (Info i : calendars(c)) names.put(i.id, i.name);
                 List<PhoneCalPlan.Cal> cals = new ArrayList<>();
                 Map<String, PhoneCalPlan.Cal> byId = new HashMap<>();
                 for (String id : selected) {
@@ -93,6 +116,10 @@ final class PhoneCal {
                 // Tegelijk een nieuw vinkje gezet? Dan niet overschrijven; de volgende ronde stuurt dat.
                 if (Prefs.phoneCals(c).equals(PhoneCalPlan.join(selected))) Prefs.setPhoneCals(c, PhoneCalPlan.join(keep), false);
                 Prefs.setPhoneCalsSent(c, System.currentTimeMillis());
+            } catch (ReadException e) {
+                // Niets gestuurd: Tick houdt wat hij had, en de vinkjes blijven staan.
+                Log.w("Tick", "Agenda's van de telefoon lezen mislukt", e);
+                Prefs.setPhoneCalsError(c, c.getString(R.string.phonecal_error_read));
             } catch (Exception e) {
                 Log.w("Tick", "Agenda's van de telefoon sturen mislukt", e);
                 Prefs.setPhoneCalsError(c, c.getString(R.string.phonecal_error_send, Sync.errorText(c, e)));
@@ -119,14 +146,23 @@ final class PhoneCal {
         }
         try (Cursor cur = cr.query(b.build(), proj, CalendarContract.Instances.CALENDAR_ID + " IN (" + in + ")",
                 args.toArray(new String[0]), CalendarContract.Instances.BEGIN)) {
-            while (cur != null && cur.moveToNext()) {
-                PhoneCalPlan.Cal cal = byId.get(String.valueOf(cur.getLong(0)));
-                if (cal == null || cal.events.size() >= PhoneCalPlan.MAX_EVENTS) continue;
-                if (PhoneCalPlan.skip(cur.isNull(6) ? 0 : cur.getInt(6), cur.isNull(7) ? 0 : cur.getInt(7))) continue;
-                cal.events.add(PhoneCalPlan.event(cur.getString(1), cur.getLong(2), cur.getLong(3), cur.getInt(4) == 1,
-                        cur.isNull(5) ? 0 : cur.getInt(5)));
-            }
+            events(cur, byId);
+        } catch (RuntimeException e) {
+            throw new ReadException(e);
         }
+    }
+
+    static void events(Cursor cur, Map<String, PhoneCalPlan.Cal> byId) throws Exception {
+        if (cur == null) throw new ReadException(null);
+        int rows = 0;
+        for (; cur.moveToNext(); rows++) {
+            PhoneCalPlan.Cal cal = byId.get(String.valueOf(cur.getLong(0)));
+            if (cal == null || cal.events.size() >= PhoneCalPlan.MAX_EVENTS) continue;
+            if (PhoneCalPlan.skip(cur.isNull(6) ? 0 : cur.getInt(6), cur.isNull(7) ? 0 : cur.getInt(7))) continue;
+            cal.events.add(PhoneCalPlan.event(cur.getString(1), cur.getLong(2), cur.getLong(3), cur.getInt(4) == 1,
+                    cur.isNull(5) ? 0 : cur.getInt(5)));
+        }
+        complete(cur, rows);
     }
 
     private static String nz(String s) {

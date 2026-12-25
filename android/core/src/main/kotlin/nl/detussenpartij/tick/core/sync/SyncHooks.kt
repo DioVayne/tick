@@ -36,22 +36,49 @@ object SyncHooks {
     val afterPeriodic = CopyOnWriteArrayList<suspend (Context) -> Unit>()
 
     /**
+     * How an account's data went from the phone.
+     *
+     * @property mayReturn the server ended the login, nobody chose to: the same person may log in again and then finds
+     *   what was not sent yet. What the person typed or chose here (a draft, which calendars go along) stays for that;
+     *   it goes when somebody else logs in, which is said with another round of the hooks.
+     */
+    class Wiped(val mayReturn: Boolean)
+
+    /**
      * The data of an account has just been removed from the phone: logout, a key the server no longer takes, or
      * another login. What a feature keeps about that account (and what it registered with the system for it) must go
-     * too. Called on a background thread.
+     * too; [Wiped] says how it went. Called on a background thread.
      */
-    val accountWiped = CopyOnWriteArrayList<(Context) -> Unit>()
+    val accountWiped = CopyOnWriteArrayList<Wiped.(Context) -> Unit>()
+
+    /**
+     * The same person logged in again: the data of the account stayed, its key is a new one. What the server knew of
+     * this phone by the old key it has to hear again. Called on a background thread.
+     */
+    val keyReplaced = CopyOnWriteArrayList<(Context) -> Unit>()
+
+    /** Somebody logged in (the same person or another one): what [accountWiped] stopped may start again. Called on a background thread. */
+    val loggedIn = CopyOnWriteArrayList<(Context) -> Unit>()
 
     suspend fun runAfterSync(context: Context, round: SyncRound) = each(afterSync) { it(context, round) }
 
     suspend fun runAfterPeriodic(context: Context) = each(afterPeriodic) { it(context) }
 
-    fun runAccountWiped(context: Context) {
-        for (hook in accountWiped) {
+    fun runAccountWiped(context: Context, mayReturn: Boolean = false) {
+        val how = Wiped(mayReturn)
+        now(accountWiped) { it(how, context) }
+    }
+
+    fun runKeyReplaced(context: Context) = now(keyReplaced) { it(context) }
+
+    fun runLoggedIn(context: Context) = now(loggedIn) { it(context) }
+
+    private fun <T> now(hooks: List<T>, run: (T) -> Unit) {
+        for (hook in hooks) {
             try {
-                hook(context)
+                run(hook)
             } catch (_: Exception) {
-                // one feature's cleanup must not keep the others from theirs
+                // one feature's work must not keep the others from theirs
             }
         }
     }

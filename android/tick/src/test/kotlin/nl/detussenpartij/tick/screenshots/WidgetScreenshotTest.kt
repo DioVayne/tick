@@ -34,9 +34,9 @@ class WidgetScreenshotTest {
     private val dir = File(System.getProperty("tick.screenshots.dir") ?: error("run through Gradle: tick.screenshots.dir is not set"))
 
     @Test fun `the widget without and with widgets on the home screen, and Quick add`() = shots("widget-quickadd") {
-        Block(WidgetFeature.settingsSection.title()) { WidgetSettingsContent(count = 0, onOpen = {}) }
-        Block(WidgetFeature.settingsSection.title()) { WidgetSettingsContent(count = 2, onOpen = {}) }
-        Block(QuickAddFeature.settingsSection.title()) { QuickAddSettingsContent(keepOpen = true, onKeepOpen = {}, onOpen = {}) }
+        Block(settingTitle(WidgetFeature)) { WidgetSettingsContent(count = 0, onOpen = {}) }
+        Block(settingTitle(WidgetFeature)) { WidgetSettingsContent(count = 2, onOpen = {}) }
+        Block(settingTitle(QuickAddFeature)) { QuickAddSettingsContent(keepOpen = true, onKeepOpen = {}, onOpen = {}) }
     }
 
     /** A block as the Settings screen draws one: its title, then its content on a card. */

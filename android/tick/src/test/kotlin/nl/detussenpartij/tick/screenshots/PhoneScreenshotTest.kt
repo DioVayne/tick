@@ -17,12 +17,13 @@ import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.PhoneCheckRow
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.feature.phone.PhoneFeature
+import nl.detussenpartij.tick.feature.phone.PhoneNoticeContent
 import nl.detussenpartij.tick.feature.phone.PhoneScreenContent
-import nl.detussenpartij.tick.feature.phone.PhoneSettingsContent
-import nl.detussenpartij.tick.feature.phone.PhoneView
+import nl.detussenpartij.tick.feature.phone.SyncSettingsContent
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalSettingsContent
 import nl.detussenpartij.tick.feature.updates.UpdatesFeature
@@ -40,7 +41,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Milestone 4C drawn to PNG files: the screen "Tick on this phone" (in the app's shell as it opens, and whole, in a
+ * Milestone 4C drawn to PNG files: the screen "What the phone must allow" (in the app's shell as it opens, and whole, in a
  * state where every kind of line is to be seen), the block "Calendars on this phone" of Settings in its states, and
  * the small blocks of the phone, voice add and the update check. For people to look at; see [ScreenshotTest] for how
  * to run it.
@@ -53,7 +54,7 @@ class PhoneScreenshotTest {
     private val shots = ScreenshotTest()
     private val looks = listOf("en" to false, "en" to true, "nl" to false, "nl" to true)
 
-    // ---------- "Tick on this phone" ----------
+    // ---------- what the phone must allow, and refreshing ----------
 
     @Test fun `the phone screen in the app, as the shortcut opens it`() {
         val stack = arrayOf(Screen.Destination(Dest.TODAY), Screen.Destination(Dest.SETTINGS), Screen.Destination(LegacyPhone.SCREEN))
@@ -61,47 +62,52 @@ class PhoneScreenshotTest {
         shots.shell("phone-shell", "en", true, *stack)
     }
 
-    @Test fun `the phone screen, whole, with something still to allow and a change that waits`() {
-        for ((lang, night) in looks) capture("phone", lang, night, height = 1700) { PhoneScreenContent(view(lang, failed()), {}, {}, {}, {}) }
-        capture("phone", "nl", false, height = 2600, fontScale = 1.5f) { PhoneScreenContent(view("nl", failed()), {}, {}, {}, {}) }
+    private val checks = listOf(
+        PhoneCheckRow(PhoneCheck.NOTIFICATIONS, true),
+        PhoneCheckRow(PhoneCheck.EXACT_ALARMS, true),
+        PhoneCheckRow(PhoneCheck.LOCATION, true),
+        PhoneCheckRow(PhoneCheck.LOCATION_ALWAYS, false),
+        PhoneCheckRow(PhoneCheck.ACTIVITY, true),
+        PhoneCheckRow(PhoneCheck.CALENDAR, false),
+        PhoneCheckRow(PhoneCheck.MICROPHONE, true),
+        PhoneCheckRow(PhoneCheck.BATTERY, true),
+    )
+
+    @Test fun `the phone screen, whole, with something still to allow`() {
+        for ((lang, night) in looks) capture("phone", lang, night, height = 1100) { PhoneScreenContent(checks) {} }
+        capture("phone", "nl", false, height = 1700, fontScale = 1.5f) { PhoneScreenContent(checks) {} }
     }
 
     @Test fun `the phone screen when all is well, in the Google Play app`() {
-        for ((lang, night) in listOf("en" to false, "nl" to true)) capture("phone-ok", lang, night, height = 1300) {
-            PhoneScreenContent(
-                view(lang).copy(
-                    checks = listOf(PhoneCheck.NOTIFICATIONS, PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS, PhoneCheck.CALENDAR).map { PhoneCheckRow(it, true) },
-                    waiting = 0, problem = null, playStore = true, log = false,
-                ),
-                {}, {}, {}, {},
-            )
+        val play = listOf(PhoneCheck.NOTIFICATIONS, PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS, PhoneCheck.CALENDAR).map { PhoneCheckRow(it, true) }
+        for ((lang, night) in listOf("en" to false, "nl" to true)) capture("phone-ok", lang, night, height = 700) { PhoneScreenContent(play) {} }
+    }
+
+    @Test fun `the warning on the start screen of Settings - one thing and more things`() {
+        for ((lang, night) in looks) capture("phone-notice", lang, night, height = 420) { Warnings() }
+        capture("phone-notice", "nl", false, height = 640, fontScale = 1.5f) { Warnings() }
+    }
+
+    @Composable private fun Warnings() {
+        Column(Modifier.padding(TickTheme.spacing.page), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.page)) {
+            PhoneNoticeContent(listOf(PhoneCheck.LOCATION_ALWAYS), onAllow = {}, onOpen = {})
+            PhoneNoticeContent(listOf(PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.BATTERY), onAllow = {}, onOpen = {})
         }
     }
 
-    /** What the screen says when the last round did not reach the server. */
-    @Composable private fun failed() = stringResource(R.string.nat_sync_failed, stringResource(R.string.nat_error_offline))
-
-    private fun view(lang: String, problem: String? = null) = PhoneView(
-        host = "tick.example.com",
-        user = "Sam",
-        checks = listOf(
-            PhoneCheckRow(PhoneCheck.NOTIFICATIONS, true),
-            PhoneCheckRow(PhoneCheck.EXACT_ALARMS, true),
-            PhoneCheckRow(PhoneCheck.LOCATION, true),
-            PhoneCheckRow(PhoneCheck.LOCATION_ALWAYS, false),
-            PhoneCheckRow(PhoneCheck.ACTIVITY, true),
-            PhoneCheckRow(PhoneCheck.CALENDAR, false),
-            PhoneCheckRow(PhoneCheck.MICROPHONE, true),
-            PhoneCheckRow(PhoneCheck.BATTERY, true),
-        ),
-        lastSync = TaskTimes(ZoneId.of("Europe/Amsterdam"), lang).full(Instant.ofEpochMilli(NOW)),
-        waiting = 2,
-        problem = problem,
-        versionName = "2.0.0",
-        versionCode = 1001,
-        playStore = false,
-        log = true,
-    )
+    @Test fun `refreshing - when the last round failed, and when all is sent`() {
+        for ((lang, night) in looks) capture("sync", lang, night) {
+            val last = TaskTimes(ZoneId.of("Europe/Amsterdam"), lang).full(Instant.ofEpochMilli(NOW))
+            Block(settingTitle(PhoneFeature, "sync")) {
+                Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block)) {
+                    SyncSettingsContent(last, waiting = 2, problem = stringResource(R.string.nat_sync_failed, stringResource(R.string.nat_error_offline)), onRefresh = {})
+                }
+            }
+            Block(settingTitle(PhoneFeature, "sync")) {
+                Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block)) { SyncSettingsContent(last, waiting = 0, problem = null, onRefresh = {}) }
+            }
+        }
+    }
 
     // ---------- "Calendars on this phone" ----------
 
@@ -112,7 +118,7 @@ class PhoneScreenshotTest {
 
     @Composable private fun Calendars(lang: String) {
         val nl = lang == "nl"
-        val title = PhoneCalFeature.settingsSection.title()
+        val title = settingTitle(PhoneCalFeature)
         Block(title) { PhoneCalSettingsContent(PhoneCalState(permitted = false, rows = emptyList(), status = ""), sending = false, onAllow = {}, onToggle = { _, _ -> }) }
         Block(title) {
             PhoneCalSettingsContent(
@@ -133,7 +139,7 @@ class PhoneScreenshotTest {
 
     @Test fun `calendars on this phone, while sending, when it failed and without calendars`() {
         for ((lang, night) in listOf("en" to false, "nl" to true)) capture("phonecal-more", lang, night, height = 1300) {
-            val title = PhoneCalFeature.settingsSection.title()
+            val title = settingTitle(PhoneCalFeature)
             val one = listOf(PhoneCalRow("1", if (lang == "nl") "Werk (sam@example.com)" else "Work (sam@example.com)", true))
             Block(title) { PhoneCalSettingsContent(PhoneCalState(true, one, ""), sending = true, onAllow = {}, onToggle = { _, _ -> }) }
             Block(title) {
@@ -151,12 +157,10 @@ class PhoneScreenshotTest {
 
     // ---------- the small blocks ----------
 
-    @Test fun `the blocks of the phone, voice add and the update check in Settings`() {
+    @Test fun `speaking tasks and the update check in Settings`() {
         for ((lang, night) in looks) capture("phone-blocks", lang, night) {
-            Block(PhoneFeature.settingsSection.title()) { PhoneSettingsContent(missing = 2, onOpen = {}) }
-            Block(PhoneFeature.settingsSection.title()) { PhoneSettingsContent(missing = 0, onOpen = {}) }
-            Block(VoiceFeature.settingsSection.title()) { VoiceFeature.settingsSection.content() }
-            Block(UpdatesFeature.settingsSection.title()) { UpdatesSettingsContent(said = stringResource(R.string.nat_update_latest, "2.0.0"), onCheck = {}) }
+            Block(settingTitle(VoiceFeature)) { VoiceFeature.settings(ServerConfig.NONE).single().content() }
+            Block(settingTitle(UpdatesFeature)) { UpdatesSettingsContent(said = stringResource(R.string.nat_update_latest, "2.0.0"), onCheck = {}) }
         }
     }
 

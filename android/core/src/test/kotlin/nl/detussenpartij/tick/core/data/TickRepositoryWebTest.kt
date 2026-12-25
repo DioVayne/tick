@@ -137,7 +137,7 @@ class TickRepositoryWebTest {
         val app = rig()
         app.repo.load()
         assertTrue(app.repo.appLogin.value)
-        app.repo.logout()
+        app.repo.logout(agreed = 99)
         assertFalse("logged out: no pages", app.repo.appLogin.value)
 
         val old = rig(account = Rig.ACCOUNT)

@@ -178,6 +178,9 @@ internal object SamplePictures {
         return bitmap
     }
 
+    /** A picture of one [colour], so a test sees which one is on the screen. */
+    fun plain(colour: Int, side: Int = 300): ByteArray = encoded(Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { it.eraseColor(colour) }, Bitmap.CompressFormat.PNG, 100)
+
     fun jpeg(width: Int, height: Int, seed: Int = 0): ByteArray = encoded(bitmap(width, height, seed), Bitmap.CompressFormat.JPEG, 85)
 
     fun png(width: Int, height: Int, seed: Int = 0): ByteArray = encoded(bitmap(width, height, seed), Bitmap.CompressFormat.PNG, 100)

@@ -85,7 +85,7 @@ class IntentDoorTest {
 
     @After fun tearDown() {
         controller?.pause()?.stop()?.destroy()
-        runBlocking { app.data.repository.logout() }
+        runBlocking { app.data.repository.logout(agreed = Int.MAX_VALUE) }
         OpenRequests.request.value?.let { OpenRequests.done(it) }
         OpenRequests.task.value?.let { OpenRequests.opened(it) }
         own.stop()

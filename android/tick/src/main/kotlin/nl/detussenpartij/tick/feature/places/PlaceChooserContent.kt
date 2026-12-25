@@ -110,7 +110,7 @@ internal fun PlaceChooserContent(
     val type = TickTheme.type
     val texts = PlaceTexts.remember()
     val title = stringResource(R.string.map_choose_place)
-    PickerFrame(title = title, onDismiss = on::dismiss, hideKeyboard = false) {
+    PickerFrame(title = title, onDismiss = on::dismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
 

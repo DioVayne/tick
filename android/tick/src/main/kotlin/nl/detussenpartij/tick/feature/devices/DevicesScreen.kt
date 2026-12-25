@@ -43,7 +43,6 @@ import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.settings.BrowserDevice
 import nl.detussenpartij.tick.core.settings.DevicesAnswer
 import nl.detussenpartij.tick.core.settings.PhoneDevice
@@ -301,26 +300,5 @@ private fun Section(title: String?, content: @Composable ColumnScope.() -> Unit)
             verticalArrangement = Arrangement.spacedBy(sp.block),
             content = content,
         )
-    }
-}
-
-/** The block in Settings that leads to the screen. */
-@Composable
-internal fun DevicesSettings() {
-    val navigator = LocalNavigator.current
-    DevicesSettingsContent { navigator.open(DevicesFeature.SCREEN) }
-}
-
-/** The block without its wiring. */
-@Composable
-internal fun DevicesSettingsContent(onOpen: () -> Unit) {
-    val show = stringResource(R.string.nat_phone_open)
-    // "Show, Devices": Settings has another button that says "Show", and a screen reader may reach this one first.
-    val named = show + ", " + stringResource(R.string.set_devices)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        BlockText(stringResource(R.string.nat_dev_note), quiet = true)
-        OutlinedButton(onClick = onOpen, shape = TickTheme.shapes.control, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = named }) {
-            Text(show, style = TickTheme.type.label, color = TickTheme.colors.text)
-        }
     }
 }

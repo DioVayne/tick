@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.AccountStore
+import nl.detussenpartij.tick.core.account.Owner
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
@@ -286,7 +287,11 @@ class SyncEngine(
 
     private suspend fun round(parts: Parts, byUser: Boolean): SyncResult {
         val account = accounts.load() ?: return SyncResult.NoAccount
-        if (!byUser && clock() < retryAt) return SyncResult.Skipped
+        if (!byUser && clock() < retryAt) {
+            // Held back, but not forgotten: a change that waits is sent by the flush job, also when nothing else happens.
+            if (store.read { tx -> tx.ops().any { it.waiting } }) onWaiting()
+            return SyncResult.Skipped
+        }
         val mine = epoch
         status.update { it.copy(syncing = true) }
         claim(account, mine)
@@ -314,17 +319,18 @@ class SyncEngine(
 
     /** The database belongs to one account: empty it when it holds another's, and say whose it is now. */
     private suspend fun claim(account: Account, mine: Int) {
-        val owner = owner(account)
         val (zoneId, web) = store.write { tx ->
             if (epoch != mine) return@write null to null
             val was = tx.meta(Meta.OWNER)
-            if (was != null && was != owner) {
+            if (was != null && Owner.whose(was, account) == Owner.Whose.OTHER) {
                 // Should not happen (login and logout empty the store); never show one account the other's tasks.
                 tx.allTasks().forEach { tx.removeTask(it.id) }
                 tx.ops().forEach { tx.removeOp(it.seq) }
                 tx.replaceLists(emptyList())
                 for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC)) tx.setMeta(key, null)
             }
+            // A login that does not know yet whose it is does not take away what the database does know.
+            val owner = if (was != null && Owner.whose(was, account) == Owner.Whose.UNKNOWN && account.userId.isEmpty()) Owner.normal(was) else owner(account)
             if (was != owner) tx.setMeta(Meta.OWNER, owner)
             tx.meta(Meta.ZONE) to tx.meta(Meta.WEB_CONFIG)
         }
@@ -613,6 +619,6 @@ class SyncEngine(
             return Parts(lists = newList)
         }
 
-        fun owner(account: Account): String = "${account.base}|${account.userId}"
+        fun owner(account: Account): String = Owner.of(account)
     }
 }

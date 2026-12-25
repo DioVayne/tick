@@ -68,7 +68,6 @@ internal object FeatureOrder {
 @Composable
 internal fun featureName(feature: Feature): String = feature.name?.invoke()
     ?: remember(feature) { feature.destinations().firstOrNull() }?.label?.invoke()
-    ?: feature.settingsSection?.title?.invoke()
     ?: feature.id
 
 @Composable

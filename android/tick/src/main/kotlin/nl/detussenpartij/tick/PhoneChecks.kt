@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 
-/** Something the phone must allow for a feature to work, as "Tick on this phone" lists it. */
+/** Something the phone must allow for a feature to work, as "What the phone must allow" lists it. */
 enum class PhoneCheck {
     NOTIFICATIONS,
 
@@ -66,7 +66,7 @@ sealed interface PhoneAction {
 }
 
 /**
- * Which permissions "Tick on this phone" lists: only those a feature that is on needs, so a feature that is switched
+ * Which permissions "What the phone must allow" lists: only those a feature that is on needs, so a feature that is switched
  * off (or not in this build) asks for nothing. Pure, so the rule can be tested without a phone.
  */
 object PhoneChecks {
@@ -129,8 +129,13 @@ object PhoneChecks {
     fun gainedLocation(before: PhoneFacts, now: PhoneFacts): Boolean =
         (!before.location && now.location) || (!before.locationAlways && now.locationAlways) || (!before.activity && now.activity)
 
-    /** How many of [rows] the phone does not allow yet. */
-    fun missing(rows: List<PhoneCheckRow>): Int = rows.count { !it.ok }
+    /**
+     * What of [rows] the phone does not allow while it is needed now: Settings warns about these. The calendar only
+     * counts when a calendar of this phone is ticked ([calendars]): until then nothing reads it. The microphone never
+     * does: the phone asks for it at the first tap on the button that records.
+     */
+    fun needed(rows: List<PhoneCheckRow>, calendars: Boolean): List<PhoneCheck> =
+        rows.filter { !it.ok && it.check != PhoneCheck.MICROPHONE && (calendars || it.check != PhoneCheck.CALENDAR) }.map { it.check }
 
     /** Reads how the phone stands. Cheap (no database, no network): fine on the main thread. */
     fun read(context: Context): PhoneFacts {

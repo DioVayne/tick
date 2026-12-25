@@ -53,10 +53,16 @@ class MemoryStore : LocalStore {
         result
     }
 
-    override suspend fun wipe() = synchronized(writeLock) {
+    override suspend fun wipe(atMost: Int): Boolean = synchronized(writeLock) {
+        if (state.value.ops.size > atMost) return@synchronized false
         // Like a deleted database file: the numbering starts again (the device id is new too, see Meta.DEVICE).
         lastSeq = 0
         state.value = State()
+        true
+    }
+
+    override suspend fun wipeButUnsent() = synchronized(writeLock) {
+        state.value = state.value.let { State(ops = it.ops, meta = it.meta.filterKeys { key -> key == Meta.OWNER || key == Meta.DEVICE }) }
     }
 
     private inner class Tx(start: State) : StoreTx {

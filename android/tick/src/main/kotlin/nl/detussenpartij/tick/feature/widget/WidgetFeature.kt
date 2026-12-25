@@ -4,9 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
@@ -30,15 +30,16 @@ object WidgetFeature : Feature {
         LegacyWidget.install()
     }
 
-    override val settingsSection = SettingsSection(
-        id = "widget",
-        // The row in Settings: "Widget". The block itself leads to the settings of each widget.
-        title = { stringResource(R.string.nat_name_widget) },
-        order = 40,
-        group = SettingsGroup.Use,
-        icon = TickIcons.All,
-        subtitle = { stringResource(R.string.nat_line_widget) },
-        content = { WidgetSettings() },
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "widget",
+            title = R.string.nat_name_widget,
+            group = SettingsGroup.Tasks,
+            order = 50,
+            words = R.string.nat_find_widget,
+            line = { stringResource(R.string.nat_now_widget) },
+            content = { WidgetSettings() },
+        ),
     )
 
     override fun start(ctx: FeatureContext) = LegacyWidget.start()

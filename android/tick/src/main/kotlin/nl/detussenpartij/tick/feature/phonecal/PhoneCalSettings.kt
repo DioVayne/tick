@@ -35,7 +35,9 @@ import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.LegacyPhone.PhoneCalRow
 import nl.detussenpartij.tick.LegacyPhone.PhoneCalState
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.openAppSettings
 
 /**
@@ -47,6 +49,8 @@ internal fun PhoneCalSettings() {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
+    val lasting = LocalEditScope.current
+    val calendars = LocalRepository.current.calendars
     var state by remember { mutableStateOf<PhoneCalState?>(null) }
     var sending by remember { mutableStateOf(false) }
 
@@ -86,6 +90,8 @@ internal fun PhoneCalSettings() {
                 LegacyPhone.sendPhoneCals(context)
                 sending = false
                 state = LegacyPhone.phoneCalState(context)
+                // What the rest of the app says about the linked calendars follows.
+                lasting.launch { calendars.refresh(renew = false) }
             }
         },
     )

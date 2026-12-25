@@ -657,17 +657,16 @@ function fill(t) {
   v.rearmLoc.hidden = v.readOnly;
 
   const text = t.description ?? '';
-  if (v.descValue !== text) {
-    if (v.editor) {
-      if (!v.editor.isEditing() && !hasPending(t.id, 'description')) { v.editor.setValue(text); v.descValue = text; }
-    } else {
-      // Alleen-lezen: de opgemaakte tekst, met uitgeschakelde vinkjes.
-      const md = el('div', { class: 'md' + (text.trim() ? '' : ' empty') });
-      if (text.trim()) md.append(renderMarkdown(text));
-      md.querySelectorAll('input').forEach((i) => { i.disabled = true; });
-      v.desc.replaceChildren(md);
-      v.descValue = text;
-    }
+  if (v.editor) {
+    // Ook tijdens het bewerken: de editor weet dan wat er is opgeslagen, en slaat bij sluiten geen oude tekst op.
+    if (!hasPending(t.id, 'description')) v.editor.setValue(text);
+  } else if (v.descValue !== text) {
+    // Alleen-lezen: de opgemaakte tekst, met uitgeschakelde vinkjes.
+    const md = el('div', { class: 'md' + (text.trim() ? '' : ' empty') });
+    if (text.trim()) md.append(renderMarkdown(text));
+    md.querySelectorAll('input').forEach((i) => { i.disabled = true; });
+    v.desc.replaceChildren(md);
+    v.descValue = text;
   }
 
   if (v.subList) {

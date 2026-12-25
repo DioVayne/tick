@@ -125,10 +125,8 @@ describe('soort app: wie een app-sleutel krijgt', () => {
     const refused = await pair(web.cookie, { app: true });
     expect(refused.status).toBe(403);
     expect(await json(refused)).toMatchObject({ key: 'err.forbidden' });
-    // Een gewone code mag (zoals elke sessie), en die blijft een gewone sleutel.
-    const { code } = await json<{ code: string }>(await pair(web.cookie));
-    const out = await json<Redeemed>(await redeem({ code, kind: 'app' }));
-    expect(await appFlag(out.key)).toEqual({ app: 0, kind: 'full' });
+    // Ook geen gewone code: die sleutel zou blijven werken als de telefoon is verwijderd (test/wachtwoordstap.test.ts).
+    expect((await pair(web.cookie)).status).toBe(403);
   });
 
   it('geen route maakt van een bestaande sleutel een app-sleutel', async () => {

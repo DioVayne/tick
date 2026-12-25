@@ -1,6 +1,10 @@
 package nl.detussenpartij.tick.core.data
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
@@ -11,9 +15,11 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
+import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.testing.Rig
@@ -73,8 +79,8 @@ class TickRepositoryTest {
         rig.repo.refresh()
         rig.server.offline = true
         rig.repo.addTask("Never sent")
-        rig.repo.logout()
-        assertEquals(AccountState.LoggedOut("https://tick.test"), rig.repo.account.value)
+        rig.repo.logout(agreed = 99)
+        assertEquals(AccountState.LoggedOut("https://tick.test", keyLeft = true), rig.repo.account.value)
         assertNull(rig.accounts.load())
         assertEquals(emptyList<Task>(), rig.open())
         assertEquals(0, rig.state().waiting)
@@ -83,6 +89,25 @@ class TickRepositoryTest {
         // Logged out: changes do nothing.
         assertNull(rig.repo.addTask("Nobody's"))
         assertEquals(SyncResult.NoAccount, rig.repo.refresh())
+    }
+
+    /** The page that removed the account closes itself and asks for a round: the screen, and its scope, are gone at once. */
+    @Test fun `a round goes on when the screen that asked for it is gone, and logs out when the key is`() = runBlocking {
+        for (leave in listOf<suspend (Rig) -> Unit>({ it.repo.refresh() }, { it.repo.logout(agreed = 0) })) {
+            val rig = Rig()
+            rig.server.put(task("a"))
+            rig.repo.refresh()
+            assertEquals(listOf("a"), rig.titles())
+            // This phone has a push address, so that logging out has something to ask the server too.
+            rig.store.write { it.setMeta(Meta.PUSH, "x") }
+            val screen = Job()
+            rig.server.intercept = { screen.cancel(); HttpResponse(401, "") }
+            CoroutineScope(screen + Dispatchers.Unconfined).launch { leave(rig) }.join()
+            assertTrue(screen.isCancelled)
+            assertEquals(AccountState.LoggedOut("https://tick.test"), rig.repo.account.value)
+            assertNull(rig.accounts.load())
+            assertEquals("nothing of the account stays on the phone", emptyList<Task>(), rig.open())
+        }
     }
 
     @Test fun `logging in with a key stores the account, empties what was there and fills the phone`() = runBlocking {
@@ -144,7 +169,8 @@ class TickRepositoryTest {
                 json("""{"key":"tick_other","user_id":"u2"}""", 201)
             }
         }
-        rig.repo.loginWithPairCode("https://tick.test", "483920")
+        assertEquals("asked first: this loses a change", nl.detussenpartij.tick.core.account.LoginResult.WouldLose(1, sure = true), rig.repo.loginWithPairCode("https://tick.test", "483920"))
+        rig.repo.loginAnyway(1)
         assertEquals("u2", rig.accounts.load()!!.userId)
         assertEquals(emptyList<String>(), rig.titles())
         assertEquals(0, rig.state().waiting)
