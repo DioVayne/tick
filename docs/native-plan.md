@@ -208,19 +208,20 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 
 | What | Points | State |
 |---|---|---|
-| Moving to a shared list, newest edit wins | R2.15, R2.10 | server (Q-98) |
-| Retried completion, list ids, emptying the trash, owner's time zone, clock set back, notes in the web app | R2.12, 1, 2, 14, 11, 9 | server (Q-102) |
-| Password step in the app's web pages; a key can end itself; who you share with after revoking a key | R5.3 | server (Q-102) |
-| Log in again keeps unsent changes; logging out ends the key and finishes when the screen goes | R2.3, R5.3 (app), E4 | built |
+| Moving to a shared list, newest edit wins | R2.15, R2.10 | in (Q-98, live) |
+| Retried completion, list ids, emptying the trash, owner's time zone, clock set back, notes in the web app | R2.12, 1, 2, 14, 11, 9 | in (Q-102) |
+| Password step in the app's web pages; a key can end itself; who you share with after revoking a key | R5.3 | in (Q-102) |
+| Log in again keeps unsent changes; logging out ends the key and finishes when the screen goes | R2.3, R5.3 (app), E4 | in |
 | One session mark for every write, request and cache | R2.4 to 7, R5.2, 5, 6, R3.11 | being built |
-| Login screen another app could open | R5.1 | built |
-| Calls Android 12 does not have; transfer rules; widget refresh; long pictures and names | the URL fault, R5.4, 7, R1.8, 11 (= E9), 13 | being built |
-| Photo viewer; back closes one layer | R4.1, 4 | built |
-| Switching a feature off after a restore on Settings | R4.2 | built |
+| Login screen another app could open | R5.1 | in |
+| Calls Android 12 does not have | the URL fault | in |
+| Transfer rules; widget refresh; long pictures and names | R5.4, 7, R1.8, 11 (= E9), 13 | being built |
+| Photo viewer; back closes one layer | R4.1, 4 | in |
+| Switching a feature off after a restore on Settings | R4.2 | in |
 | Other screen faults | R4.3, 5 to 12, 14, E11 | being built |
 | Notifications: late reminder, place alert that returns, old alert ticks the next turn, geofences after a restart or location off, retry after a server error, exact alarm withdrawn, clock set back | R3.3, 1, 2, 6, 4, 5, 9, 10, with R2.13 | being built |
 | Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | being built |
-| Quick add, voice and widget: crash on rotation, lost recording, draft or choices, renamed list, sent task kept as draft, update message | E1, 2, 3, 6, 7, 8, 10, 12 | to do |
+| Quick add, voice and widget: crash on rotation, lost recording, draft or choices, renamed list, sent task kept as draft, update message | E1, 2, 3, 6, 7, 8, 10, 12 | being built |
 | App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 12, 14 | to do |
 | A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | to do |
 | "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5 | to do, after the web app (Q-100): it sets the rule |
