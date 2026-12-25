@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { AppEnv, Env, TaskRow } from './index';
 import { HttpError } from './errors';
 import { serveAttachment } from './attachments';
-import { bumpSessionVersionStmt } from './auth';
+import { boundKey, bumpSessionVersionStmt } from './auth';
 import { openSignup } from './signup';
 import type { ReportRow } from './reports';
 import { wipeStmts } from './trash';
@@ -21,8 +21,10 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 adminPages.use('*', async (c, next) => {
   if (!openSignup(c.env)) throw new HttpError(404, 'err.not_found');
-  const kind = c.get('auth')?.kind;
-  if ((kind !== 'session' && kind !== 'dev') || c.get('user')?.role !== 'admin') throw new HttpError(403, 'err.forbidden');
+  const auth = c.get('auth');
+  const kind = auth?.kind;
+  // Q-95: niet met een websessie van de native app (zie adminOnly in src/guards.ts).
+  if ((kind !== 'session' && kind !== 'dev') || boundKey(auth) || c.get('user')?.role !== 'admin') throw new HttpError(403, 'err.forbidden');
   await next();
 });
 

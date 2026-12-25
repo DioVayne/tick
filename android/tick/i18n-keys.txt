@@ -593,3 +593,17 @@ render.reopen
 detail.duplicate
 detail.duplicated
 detail.confirm_delete
+
+# Q-95: web pages in the app (feature webpages, core/web)
+nat.web_section
+nat.web_account
+nat.web_account_note
+nat.web_data
+nat.web_data_note
+nat.web_close
+nat.web_loading
+nat.web_offline
+nat.web_failed
+nat.web_relogin
+nat.web_relogin_note
+nat.web_relogin_button

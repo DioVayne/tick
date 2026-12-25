@@ -2,7 +2,9 @@ package nl.detussenpartij.tick.core.account
 
 import android.content.Context
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +35,33 @@ class PrefsAccountStoreTest {
         assertNull(store.load())
         assertEquals("https://tick.example.com", store.base())
         assertEquals(mapOf("base" to "https://tick.example.com", "deviceStatus" to "something of the current app"), prefs.all)
+    }
+
+    @Test fun `the kind of the key is kept under its own name, and goes with the key`() {
+        val store = PrefsAccountStore(context)
+        store.save(Account("https://tick.example.com", "tick_app", "u1", Account.KIND_APP))
+        assertEquals("app", prefs.getString("keyKind", null))
+        assertEquals(Account("https://tick.example.com", "tick_app", "u1", "app"), PrefsAccountStore(context).load())
+        assertTrue(PrefsAccountStore(context).load()!!.opensWebPages)
+
+        // Another login without a kind (a pasted key, an older server): the kind of the key before it is not inherited.
+        store.save(Account("https://tick.example.com", "tick_pasted", "u1"))
+        assertFalse(prefs.contains("keyKind"))
+        assertFalse(store.load()!!.opensWebPages)
+
+        store.save(Account("https://tick.example.com", "tick_app2", "u1", Account.KIND_APP))
+        store.clearLogin()
+        assertFalse("logging out forgets it", prefs.contains("keyKind"))
+    }
+
+    @Test fun `a login the current app made has no kind, so it opens no web pages`() {
+        prefs.edit().putString("base", "https://tick.example.com").putString("token", "tick_fromtheoldapp").putString("userId", "u1").commit()
+        val account = PrefsAccountStore(context).load()!!
+        assertEquals("", account.kind)
+        assertFalse(account.opensWebPages)
+        // Only the exact word counts, whatever ended up in the file.
+        prefs.edit().putString("keyKind", "full").commit()
+        assertFalse(PrefsAccountStore(context).load()!!.opensWebPages)
     }
 
     @Test fun `a build with a fixed address starts on it, a key from before user ids still counts`() {

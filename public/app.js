@@ -23,6 +23,7 @@ import { onAgenda, startAgenda } from './agenda.js';
 import { initBottomBar } from './bottombar.js';
 import { onAgendaOpen, tickTodayAgenda } from './todayagenda.js';
 import { onMinute, startClock } from './clock.js';
+import { isNative, leaveNative, nativeSection } from './native.js';
 
 on('change', () => { render(); refreshCalendar(); updateBadge(); });
 // Gekoppelde agenda's: ophalen bij het openen (en na een kwartier weg), en de kalender toont de afspraken.
@@ -177,12 +178,14 @@ $('#title').addEventListener('click', (e) => {
 
 // ---------- start ----------
 const params = new URLSearchParams(location.search);
+// Q-95: ?app=native telt alleen in een websessie die de native app zelf opende (native.js); anders gewoon Tick.
+if (isNative() && !CONFIG.nativeSession) leaveNative();
 initAndroidApp(params, { openDevices: () => openSettings() }); // haalt ?app en ?pair uit de adresbalk
 const updateLocationBar = startLocationBar({ hasLocationTasks: () => state.open.some((t) => t.location), openDevices: () => openSettings() });
 on('change', updateLocationBar);
 startVerifyBar();
 startDemoBar();
-startPushNudge();
+if (!isNative()) startPushNudge(); // Q-95: als webpagina in de app geen vraag om meldingen
 startDriveMode();
 initBottomBar(); // de balk onderin; alleen zichtbaar op de telefoon, staand (bottombar.css)
 if (params.has('add')) $('#add-title').focus();
@@ -225,6 +228,10 @@ if (!startRoute && params.get('settings') === 'calendar') {
   history.replaceState(null, '', '/');
   openSettings({ section: 'calendar' });
 }
+// Q-95: als webpagina in de native app (/?settings=account&app=native): alleen dat blok, zonder eigen stap. Het adres
+// blijft staan, zodat herladen (ook na draaien van het scherm) hier weer uitkomt.
+const nativePage = isNative() ? nativeSection(params) : null;
+if (nativePage) openSettings({ push: false, section: nativePage, only: true });
 // Herladen op de instellingen (bijvoorbeeld na een taalwissel): daar weer verder.
 if (history.state?.settings) openSettings({ push: false, view: history.state.accounts ? 'accounts' : 'main' });
 init(CONFIG.userId, CONFIG.userName).then(() => {
@@ -443,7 +450,8 @@ $('#newlist-input').addEventListener('keydown', (e) => {
 })();
 
 // De service worker cachet de app voor offline gebruik en ontvangt pushmeldingen.
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => null);
+// Q-95: niet als webpagina in de native app: die meldt zelf (geen web push) en heeft geen offline schil nodig.
+if ('serviceWorker' in navigator && !isNative()) navigator.serviceWorker.register('/sw.js').catch(() => null);
 // Een tik op een melding terwijl Tick al open is: de service worker vraagt ons de taak te tonen.
 // Na Klaar, Morgen of Snooze in een melding: de taak is op de server gewijzigd, dus opnieuw laden.
 navigator.serviceWorker?.addEventListener('message', (e) => {

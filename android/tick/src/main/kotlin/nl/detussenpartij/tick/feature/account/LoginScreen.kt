@@ -66,6 +66,7 @@ import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.nav.LocalNavigator
 
 /** The steps of logging in. */
 internal enum class LoginStep { Address, Password, Key }
@@ -164,6 +165,7 @@ private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound
 @Composable
 private fun ColumnScope.PasswordStep(base: String, startEmail: String, startError: Message?, onKey: () -> Unit, onOtherAddress: (() -> Unit)?) {
     val repo = LocalRepository.current
+    val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val links = LocalUriHandler.current
@@ -179,6 +181,8 @@ private fun ColumnScope.PasswordStep(base: String, startEmail: String, startErro
             val result = repo.loginWithPassword(base, email.trim(), password)
             if (result is LoginResult.Ok) LoginDraft.secret = ""
             busy = false
+            // Opened while logged in ("Log in again" of a web page): back to where it was asked. Logged out there is no way back.
+            if (result is LoginResult.Ok) nav.back()
             error = LoginText.login(result, withKey = false)
         }
     }
@@ -225,6 +229,7 @@ private fun ColumnScope.PasswordStep(base: String, startEmail: String, startErro
 @Composable
 private fun ColumnScope.KeyStep(base: String, onPassword: () -> Unit) {
     val repo = LocalRepository.current
+    val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -236,6 +241,7 @@ private fun ColumnScope.KeyStep(base: String, onPassword: () -> Unit) {
         scope.launch {
             val result = repo.loginWithKey(base, key.trim())
             busy = false
+            if (result is LoginResult.Ok) nav.back() // as with the password
             error = LoginText.login(result, withKey = true)
         }
     }

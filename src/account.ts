@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { AppEnv } from './index';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
-import { bumpSessionVersionStmt, clearCookie, passwordOk, sessionCookie } from './auth';
+import { boundKey, bumpSessionVersionStmt, clearCookie, passwordOk, sessionCookie } from './auth';
 import { hashPassword } from './password';
 import { getUser } from './users';
 import { deleteAccount } from './users-api';
@@ -62,7 +62,8 @@ accountApi.post('/password', async (c) => {
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(body.next), user.id),
     ...revokeAccessStmts(db, user.id),
   ]);
-  c.header('Set-Cookie', await sessionCookie(c.env, (await getUser(db, user.id))!));
+  // Een websessie van de native app blijft aan haar sleutel hangen (boundKey), ook met de verse cookie.
+  c.header('Set-Cookie', await sessionCookie(c.env, (await getUser(db, user.id))!, undefined, boundKey(c.get('auth'))));
   return c.json({ ok: true });
 });
 
@@ -86,7 +87,7 @@ accountApi.post('/delete', async (c) => {
 accountApi.post('/logout-others', async (c) => {
   const id = c.get('user').id;
   await c.env.DB.batch(revokeAccessStmts(c.env.DB, id));
-  c.header('Set-Cookie', await sessionCookie(c.env, (await getUser(c.env.DB, id))!));
+  c.header('Set-Cookie', await sessionCookie(c.env, (await getUser(c.env.DB, id))!, undefined, boundKey(c.get('auth'))));
   return c.json({ ok: true });
 });
 

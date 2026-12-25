@@ -54,6 +54,8 @@ import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.web.WebAddress
+import nl.detussenpartij.tick.core.web.WebLink
 import java.net.URLEncoder
 import java.text.Collator
 import java.time.Instant
@@ -229,6 +231,38 @@ class TickRepository(
         onWiped()
         accountState.value = AccountState.LoggedOut(accounts.base())
         onAccount(false)
+    }
+
+    // ---------- web pages ----------
+
+    /**
+     * A one-time link that opens the Tick's own page [path] inside the app, already logged in
+     * (`POST /api/app/weblogin`; the page host of `core/web` opens it). The link works once, within a minute, and is
+     * always on the address the app is logged in to.
+     *
+     * [path] comes from a fixed list in the code of a feature; a path that is not on the Tick itself is not sent.
+     * A login that cannot open web pages (made before the app could, or with a pasted key) gives
+     * [WebLink.NeedsLogin] without asking the server; so does a server that says this key may not.
+     */
+    suspend fun webLink(path: String): WebLink = withContext(io) {
+        load()
+        val account = accounts.load() ?: return@withContext WebLink.Failed
+        if (!WebAddress.isOwnPath(path)) return@withContext WebLink.Failed
+        if (!account.opensWebPages) return@withContext WebLink.NeedsLogin
+        when (val res = engine.api.call(account.base, "POST", "/api/app/weblogin", buildJsonObject { put("path", path) }, Auth.Key(account.token))) {
+            // The server answers the link as a path; the app puts it behind the address it is logged in to itself, so
+            // where the page host goes never depends on an address in an answer. And only a link as the server makes them.
+            is ApiResult.Ok -> res.obj?.text("link")?.takeIf { it.startsWith(WebAddress.LINK_PATH) }?.let { account.base + it }
+                ?.takeIf { WebAddress.isLoginLink(account.base, it) }?.let { WebLink.Ok(it) } ?: WebLink.Failed
+            ApiResult.Offline -> WebLink.Offline
+            is ApiResult.Refused -> if (res.error.key == APP_KEY_ONLY) WebLink.NeedsLogin else WebLink.Failed
+            is ApiResult.Failed -> WebLink.Failed
+            is ApiResult.Unauthorized -> {
+                // The key was revoked: a sync finds that out the usual way and forgets the account.
+                scope.launch { engine.sync(Parts.TASKS) }
+                WebLink.Failed
+            }
+        }
     }
 
     // ---------- sync ----------
@@ -663,6 +697,9 @@ class TickRepository(
     }
 
     companion object {
+        /** The server's word for "only the key of the app itself may do this" (`src/weblogin.ts`). */
+        const val APP_KEY_ONLY = "err.app_key_only"
+
         /** The room between two positions (as the server and store.js). */
         const val STEP = 1_000_000.0
 

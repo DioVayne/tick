@@ -17,6 +17,7 @@ import nl.detussenpartij.tick.feature.road.RoadFeature
 import nl.detussenpartij.tick.feature.today.TodayFeature
 import nl.detussenpartij.tick.feature.agendapick.AgendaPickFeature
 import nl.detussenpartij.tick.feature.quickadd.QuickAddFeature
+import nl.detussenpartij.tick.feature.webpages.WebPagesFeature
 import nl.detussenpartij.tick.feature.widget.WidgetFeature
 
 /**
@@ -42,6 +43,8 @@ object FeatureList {
         WidgetFeature,
         QuickAddFeature,
         AgendaPickFeature,
+        // The Tick's own pages inside the app, for the rarely used screens (core/web)
+        WebPagesFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

@@ -35,6 +35,7 @@ import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncTriggers
+import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.logic.ReminderTask
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -70,7 +71,11 @@ class TickCore private constructor(context: Context, setup: Setup) {
         login = Login(api, Login.deviceName(Build.MODEL, setup.deviceSuffix)),
         scope = scope,
         onAccount = { loggedIn -> if (loggedIn) SyncJobs.schedulePeriodic(app) else SyncJobs.cancel(app) },
-        onWiped = { SyncHooks.runAccountWiped(app) },
+        // The page host of `core/web` first (its cookie and storage belong to the account), then what features added.
+        onWiped = {
+            WebHost.wipe(app)
+            SyncHooks.runAccountWiped(app)
+        },
     )
 
     /** The application: for features that need a context outside a screen (background work). */

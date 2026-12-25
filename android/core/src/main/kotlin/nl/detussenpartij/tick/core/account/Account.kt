@@ -11,10 +11,21 @@ import java.util.Locale
  * @property base `https://host[:port]`, no trailing slash.
  * @property token the API key (`tick_…`), sent as `Authorization: Bearer`.
  * @property userId the account's id on that Tick; empty for a key from before the server said whose it was.
+ * @property kind what kind of key the server said it gave at login: [KIND_APP] for the key of the app itself, which may
+ *   also open the Tick's own pages inside the app (`core/web`); empty for every other key (a login from before that
+ *   existed, a server that does not know it, a key that was pasted).
  */
-data class Account(val base: String, val token: String, val userId: String) {
+data class Account(val base: String, val token: String, val userId: String, val kind: String = "") {
+    /** May this login open a page of the Tick inside the app? Otherwise the page asks to log in again. */
+    val opensWebPages: Boolean get() = kind == KIND_APP
+
     /** Never the key itself: this may end up in a log or a crash report. */
     override fun toString(): String = "Account(base=$base, userId=$userId, token=***)"
+
+    companion object {
+        /** The kind of the key the app itself holds (`kind` in the answer of `POST /api/pair/redeem`). */
+        const val KIND_APP = "app"
+    }
 }
 
 /** What the screens see of the login. */
@@ -54,6 +65,9 @@ interface AccountStore {
  * current app (`Prefs.java`) keeps them. At the switch-over the native app has the same package, so it finds that
  * login and starts logged in. Other keys in that file belong to the current app and are left alone.
  *
+ * The kind of the key is kept next to them under `keyKind`, a key the current app does not have: a login it made has
+ * no kind, so it cannot open web pages until the person logs in again in the native app.
+ *
  * @param defaultBase the address a build is fixed on (the app's `TICK_BASE`: the Play build, an own build), used while
  *   no address is stored, as `Prefs.base` does; empty in the general app.
  */
@@ -67,13 +81,16 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
         val base = base()
         val token = prefs.getString(TOKEN, "").orEmpty().trim()
         if (base.isEmpty() || token.isEmpty()) return null
-        return Account(base, token, prefs.getString(USER_ID, "").orEmpty())
+        return Account(base, token, prefs.getString(USER_ID, "").orEmpty(), prefs.getString(KEY_KIND, "").orEmpty())
     }
 
     override fun base(): String = prefs.getString(BASE, defaultBase).orEmpty().ifEmpty { defaultBase }
 
     override fun save(account: Account) {
-        prefs.edit().putString(BASE, account.base).putString(TOKEN, account.token.trim()).putString(USER_ID, account.userId).commit()
+        // The kind belongs to this key: a login without one removes what the key before it had.
+        prefs.edit().putString(BASE, account.base).putString(TOKEN, account.token.trim()).putString(USER_ID, account.userId)
+            .apply { if (account.kind.isEmpty()) remove(KEY_KIND) else putString(KEY_KIND, account.kind) }
+            .commit()
     }
 
     override fun setBase(base: String) {
@@ -81,7 +98,7 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
     }
 
     override fun clearLogin() {
-        prefs.edit().remove(TOKEN).remove(USER_ID).commit()
+        prefs.edit().remove(TOKEN).remove(USER_ID).remove(KEY_KIND).commit()
     }
 
     companion object {
@@ -89,6 +106,9 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
         const val BASE = "base"
         const val TOKEN = "token"
         const val USER_ID = "userId"
+
+        /** The kind of the key ([Account.kind]); absent for a key without one. */
+        const val KEY_KIND = "keyKind"
     }
 }
 

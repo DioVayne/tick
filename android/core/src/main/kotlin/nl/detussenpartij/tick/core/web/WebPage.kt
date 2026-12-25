@@ -1,0 +1,442 @@
+package nl.detussenpartij.tick.core.web
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
+import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickTheme
+
+/**
+ * The texts of the page host, as resources of the app (`:core` has none of its own; they come from public/i18n.js).
+ */
+class WebTexts(
+    /** "Back" and "Close" for a screen reader (nat.back, nat.web_close). */
+    @param:StringRes val back: Int,
+    @param:StringRes val close: Int,
+    /** "Opening…" (nat.web_loading). */
+    @param:StringRes val loading: Int,
+    /** "This page needs a connection." (nat.web_offline). */
+    @param:StringRes val offline: Int,
+    /** "This page could not be opened." (nat.web_failed). */
+    @param:StringRes val failed: Int,
+    /** "Try again" (render.retry). */
+    @param:StringRes val retry: Int,
+    /** "Log in again to open this page.", its second line and its button (nat.web_relogin, _note, _button). */
+    @param:StringRes val relogin: Int,
+    @param:StringRes val reloginNote: Int,
+    @param:StringRes val reloginButton: Int,
+)
+
+/** What the page host shows. */
+enum class WebPhase {
+    /** Asking the link, or the page has nothing on screen yet. */
+    LOADING,
+
+    /** The page is on screen. */
+    SHOWN,
+
+    /** No connection: "needs a connection", with Try again. */
+    OFFLINE,
+
+    /** This login cannot open web pages: "log in again", with a button to the app's login. */
+    NEEDS_LOGIN,
+
+    /** It did not work for another reason: Try again. */
+    FAILED,
+}
+
+/**
+ * Where the page host is: what it shows and whether a new link has to be asked. No Android in here, so every step has
+ * a test. The host calls it from the main thread only.
+ *
+ * @param autoRetries how often a page that was sent to the login page gets a fresh link by itself, before it shows
+ *   "could not be opened". Once covers a session that ran out while the page stood open.
+ */
+class WebPageState(private val autoRetries: Int = 1) : WebEvents {
+    var phase by mutableStateOf(WebPhase.LOADING)
+        private set
+
+    /** Goes up each time a fresh link has to be asked. */
+    var attempt by mutableIntStateOf(0)
+        private set
+
+    /** The page said it is finished; `null` until then, afterwards its reason (may be empty). */
+    var finished: String? by mutableStateOf(null)
+        private set
+
+    /** Goes up when the page host died and a new one has to be made. */
+    var generation by mutableIntStateOf(0)
+        private set
+
+    private var retried = 0
+    private var errored = false
+
+    /** The answer to asking a link. Returns the address to open, or null when there is nothing to open. */
+    fun link(result: WebLink): String? {
+        errored = false
+        return when (result) {
+            is WebLink.Ok -> result.url.also { phase = WebPhase.LOADING }
+            WebLink.Offline -> null.also { phase = WebPhase.OFFLINE }
+            WebLink.NeedsLogin -> null.also { phase = WebPhase.NEEDS_LOGIN }
+            WebLink.Failed -> null.also { phase = WebPhase.FAILED }
+        }
+    }
+
+    override fun shown() {
+        // The error page of a load that failed is "a page on screen" too: it never counts.
+        if (phase != WebPhase.LOADING || errored) return
+        phase = WebPhase.SHOWN
+        retried = 0
+    }
+
+    override fun done(reason: String?) {
+        if (finished == null) finished = reason.orEmpty()
+    }
+
+    override fun sessionLost() {
+        if (finished != null) return
+        if (retried < autoRetries) {
+            retried++
+            phase = WebPhase.LOADING
+            attempt++
+        } else {
+            errored = true
+            phase = WebPhase.FAILED
+        }
+    }
+
+    override fun failed(offline: Boolean) {
+        if (finished != null || phase == WebPhase.NEEDS_LOGIN) return
+        errored = true
+        // "Needs a connection" stays when a second, vaguer error follows the first.
+        phase = if (offline || phase == WebPhase.OFFLINE) WebPhase.OFFLINE else WebPhase.FAILED
+    }
+
+    override fun crashed() {
+        if (finished != null) return
+        errored = true
+        phase = WebPhase.FAILED
+        generation++
+    }
+
+    /** Try again was tapped: a fresh link. */
+    fun retry() {
+        retried = 0
+        errored = false
+        phase = WebPhase.LOADING
+        attempt++
+    }
+}
+
+// What survives a rotation and the system stopping the app: the page's own history (WebView.saveState). The view
+// itself does not survive: it is made again and continues from this.
+private class WebKeep(var saved: Bundle? = null) {
+    var view: WebView? = null
+    var restored = false
+
+    /** The file chooser the page waits for; it must always get an answer, or the page can never ask again. */
+    var files: ValueCallback<Array<Uri>>? = null
+
+    fun answerFiles(uris: Array<Uri>?) {
+        files?.onReceiveValue(uris)
+        files = null
+    }
+}
+
+private val KeepSaver = Saver<WebKeep, Bundle>(
+    save = { keep -> Bundle().also { keep.view?.saveState(it) }.takeIf { !it.isEmpty } },
+    restore = { WebKeep(it) },
+)
+
+/**
+ * A page of the Tick itself inside the app, already logged in: for the rarely used screens the app has no own version
+ * of. Over the whole screen, with the app's own top bar; back goes back inside the page first, then closes.
+ *
+ * How it opens: the repository asks the server for a one-time link (`TickRepository.webLink`), the page host opens
+ * that link, and the server trades it for a session of its own and sends the page on to [path]. The app's key never
+ * enters the page. See [WebHost] for what the page host may and may not do, and [TickWebClient] for where it may go.
+ *
+ * @param path a path on the Tick, from a fixed list in the code of the caller (never text from outside the app).
+ * @param title what the top bar says.
+ * @param onDone the page is finished or was closed; `reason` is the page's hint (see [WebAddress.doneReason]) or null
+ *   when the user closed it. Close the screen; after `logout` or `deleted` let the app sync, the server then says
+ *   what happened to the account.
+ * @param onLogin "Log in again" was tapped: open the app's login. The host never logs out by itself.
+ */
+@Composable
+fun WebPage(path: String, title: String, texts: WebTexts, onDone: (reason: String?) -> Unit, onLogin: () -> Unit, modifier: Modifier = Modifier) {
+    val repo = LocalRepository.current
+    val colors = TickTheme.colors
+    val base = remember { (repo.account.value as? AccountState.LoggedIn)?.base.orEmpty() }
+    val state = remember { WebPageState() }
+    val keep = rememberSaveable(saver = KeepSaver) { WebKeep() }
+    val dark by rememberUpdatedState(colors.isDark)
+    val onDoneNow by rememberUpdatedState(onDone)
+    // Closing happens once: the cross and a page that says it is finished may come together.
+    var closed by remember { mutableStateOf(false) }
+    fun done(reason: String?) {
+        if (closed) return
+        closed = true
+        onDoneNow(reason)
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        keep.answerFiles(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+    }
+
+    // The page said it is finished: close, once.
+    val finished = state.finished
+    LaunchedEffect(finished) { if (finished != null) done(finished.ifEmpty { null }) }
+
+    // A fresh link: at the start (unless the page continues from what was kept) and on every retry.
+    LaunchedEffect(state.attempt) {
+        if (state.attempt == 0 && keep.restored) return@LaunchedEffect
+        val url = state.link(if (base.isEmpty()) WebLink.Failed else repo.webLink(WebAddress.landing(path, dark))) ?: return@LaunchedEffect
+        val view = keep.view ?: return@LaunchedEffect
+        view.loadUrl(url, WebHost.linkHeaders)
+    }
+    // The app's theme changed while the page was open.
+    LaunchedEffect(dark, state.phase) { if (state.phase == WebPhase.SHOWN) keep.view?.let { WebHost.applyTheme(it, dark) } }
+
+    fun back() {
+        val view = keep.view
+        if (state.phase == WebPhase.SHOWN && view != null && view.canGoBack()) view.goBack() else done(null)
+    }
+    BackHandler { back() }
+
+    WebPageFrame(
+        title = title,
+        texts = texts,
+        phase = state.phase,
+        onBack = ::back,
+        onClose = { done(null) },
+        onRetry = state::retry,
+        onLogin = onLogin,
+        modifier = modifier,
+    ) {
+        // A page host whose process died is of no use any more: a new one takes its place (the old one is released).
+        key(state.generation) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    WebHost.opened(ctx)
+                    WebView(ctx).apply {
+                        WebHost.configure(this)
+                        setBackgroundColor(colors.bg.toArgb())
+                        webViewClient = TickWebClient(base, state) { url -> WebHost.openInBrowser(ctx, url) }
+                        webChromeClient = FileChooserClient(keep) { intent ->
+                            try {
+                                picker.launch(intent)
+                                true
+                            } catch (_: ActivityNotFoundException) {
+                                false
+                            }
+                        }
+                        setDownloadListener { url, _, disposition, mime, _ -> WebHost.download(ctx, base, url.orEmpty(), disposition, mime) }
+                        keep.view = this
+                        // Only a history with a page in it counts: otherwise there is nothing to continue from.
+                        keep.restored = (keep.saved?.let { restoreState(it) }?.size ?: 0) > 0
+                        keep.saved = null
+                    }
+                },
+                onRelease = { view ->
+                    // The screen is gone (or this page host died): the page stops and its process is given back.
+                    // Nothing keeps the view after this: no leak.
+                    keep.answerFiles(null)
+                    if (keep.view === view) keep.view = null
+                    view.setDownloadListener(null)
+                    view.webChromeClient = null
+                    view.destroy()
+                    WebHost.closed()
+                },
+            )
+        }
+    }
+}
+
+/** The system's file picker for an upload of the page (the backup to restore, a file to import). No storage permission. */
+private class FileChooserClient(private val keep: WebKeep, private val launch: (Intent) -> Boolean) : WebChromeClient() {
+    override fun onShowFileChooser(webView: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: FileChooserParams): Boolean {
+        keep.answerFiles(null) // an earlier question that never got its answer
+        keep.files = filePathCallback
+        val started = launch(fileChooserParams.createIntent())
+        if (!started) keep.answerFiles(null)
+        return true
+    }
+}
+
+/**
+ * What is around a page of the Tick inside the app: the top bar (back, the title, close) and, while the page is not on
+ * screen, what is going on instead. Apart from [WebPage] so it can be drawn without a page (a screenshot).
+ */
+@Composable
+fun WebPageFrame(
+    title: String,
+    texts: WebTexts,
+    phase: WebPhase,
+    onBack: () -> Unit,
+    onClose: () -> Unit,
+    onRetry: () -> Unit,
+    onLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+    waitBeforeLoadingText: Boolean = true,
+    page: @Composable () -> Unit,
+) {
+    val colors = TickTheme.colors
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            // A tap here is not a tap on the screen below.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .semantics { paneTitle = title },
+    ) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                BarButton(TickIcons.Back, stringResource(texts.back), onBack)
+                Text(
+                    text = title,
+                    style = TickTheme.type.title,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                BarButton(TickIcons.Close, stringResource(texts.close), onClose)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                page()
+                if (phase != WebPhase.SHOWN) WebStatus(phase, texts, onRetry, onLogin, waitBeforeLoadingText)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+    }
+}
+
+// Instead of the page: a quiet line while it opens, or what is wrong with the one thing to do about it. It covers the
+// page host, so a half-drawn page or the browser's own error page is never seen.
+@Composable
+private fun WebStatus(phase: WebPhase, texts: WebTexts, onRetry: () -> Unit, onLogin: () -> Unit, wait: Boolean) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    // A page that opens at once shows no "Opening…" that flashes by.
+    var slow by remember { mutableStateOf(!wait) }
+    if (phase == WebPhase.LOADING && !slow) {
+        LaunchedEffect(Unit) {
+            delay(LOADING_TEXT_AFTER_MS)
+            slow = true
+        }
+    }
+    Box(
+        Modifier.fillMaxSize().background(colors.bg).pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(top = 72.dp, bottom = 24.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            when (phase) {
+                WebPhase.LOADING -> if (slow) Text(stringResource(texts.loading), style = type.body, color = colors.muted, textAlign = TextAlign.Center)
+                WebPhase.OFFLINE -> {
+                    Text(stringResource(texts.offline), style = type.body, color = colors.text, textAlign = TextAlign.Center)
+                    StatusButton(stringResource(texts.retry), onRetry)
+                }
+                WebPhase.FAILED -> {
+                    Text(stringResource(texts.failed), style = type.body, color = colors.text, textAlign = TextAlign.Center)
+                    StatusButton(stringResource(texts.retry), onRetry)
+                }
+                WebPhase.NEEDS_LOGIN -> {
+                    Text(stringResource(texts.relogin), style = type.body, color = colors.text, textAlign = TextAlign.Center)
+                    Text(stringResource(texts.reloginNote), style = type.label, color = colors.muted, textAlign = TextAlign.Center)
+                    StatusButton(stringResource(texts.reloginButton), onLogin)
+                }
+                WebPhase.SHOWN -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusButton(label: String, onClick: () -> Unit) {
+    Button(onClick = onClick, shape = TickTheme.shapes.control, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(label, style = TickTheme.type.body, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private const val LOADING_TEXT_AFTER_MS = 500L

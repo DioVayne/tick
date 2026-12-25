@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import type { AppEnv, Env } from './index';
 import { cleanEmail, cleanName } from './account';
-import { authorize, bumpSessionVersionStmt, sessionCookie } from './auth';
+import { authorize, boundKey, bumpSessionVersionStmt, sessionCookie } from './auth';
 import { HttpError } from './errors';
 import { adminOnly } from './guards';
 import { checkPassword } from './links';
@@ -348,7 +348,7 @@ demoApi.post('/keep', async (c) => {
   }
   const { results } = await db.prepare('SELECT id FROM users WHERE demo_of = ?').bind(user.id).all<{ id: string }>();
   for (const sam of results) await deleteAccount(c.env, sam.id);
-  c.header('Set-Cookie', await sessionCookie(c.env, (await getUser(db, user.id))!));
+  c.header('Set-Cookie', await sessionCookie(c.env, (await getUser(db, user.id))!, undefined, boundKey(c.get('auth'))));
   await inBackground(c, sendVerifyMail(c.env, user.id, new URL(c.req.url).origin, c.get('lang')), 'bevestigingsmail');
   return c.json({ ok: true });
 });
