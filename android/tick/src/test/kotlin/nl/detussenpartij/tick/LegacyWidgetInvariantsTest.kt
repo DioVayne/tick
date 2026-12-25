@@ -62,7 +62,9 @@ class LegacyWidgetInvariantsTest {
         val info = pm.getPackageInfo(app.packageName, flags)
 
         val provider = info.receivers!!.single { it.name == TaskWidgetProvider::class.java.name }
-        assertTrue("the launcher sends it its updates", provider.exported)
+        // The updates come from the system, the buttons and the alarm from Tick itself: both reach a component that is
+        // not exported. Exported, any app could ask for a refresh as often as it liked.
+        assertFalse("only the system and Tick send it anything", provider.exported)
         val list = info.services!!.single { it.name == TaskListService::class.java.name }
         assertFalse(list.exported)
         assertEquals("android.permission.BIND_REMOTEVIEWS", list.permission)

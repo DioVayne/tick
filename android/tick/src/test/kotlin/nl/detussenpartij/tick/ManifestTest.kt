@@ -33,6 +33,20 @@ class ManifestTest {
         assertEquals("no class of our own that makes backups", null, app.android("backupAgent"))
     }
 
+    /**
+     * What another app on the phone can start or send to. Each of these takes nothing on trust; a name that joins the
+     * list is a decision. Components that ask a permission no ordinary app has (Firebase's receiver) do not count.
+     */
+    @Test fun `only what another app has business with can be reached from outside`() {
+        val open = listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { app.all(it) }
+            .filter { it.android("exported") == "true" && it.android("permission") == null }
+            .map { it.android("name")!!.removePrefix("nl.detussenpartij.tick.") }
+        assertEquals(listOf("BootReceiver", "QuickAddActivity", "SettingsActivity", "ui.LinkActivity", "ui.NextActivity"), open.sorted())
+        for (tag in listOf("activity", "service", "receiver", "provider")) for (part in app.all(tag)) {
+            if (part.all("intent-filter").isNotEmpty()) assertNotNull("${part.android("name")} says whether it is exported", part.android("exported"))
+        }
+    }
+
     private companion object {
         /** Every domain of the format (developer.android.com, "Back up user data with Auto Backup"). */
         val DOMAINS = listOf("root", "file", "database", "sharedpref", "external", "device_root", "device_file", "device_database", "device_sharedpref")

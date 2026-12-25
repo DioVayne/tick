@@ -14,7 +14,6 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
-import android.widget.Toast;
 
 /**
  * De widget met taken. Uit de oude app, met dezelfde namen en nummers (zie LegacyInvariants); anders is alleen waar hij
@@ -29,8 +28,6 @@ public class TaskWidgetProvider extends AppWidgetProvider {
     private static final long REFRESH_INTERVAL_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES / 3;
     /** Alleen de knop zet dit; het automatisch verversen blijft stil. */
     private static final String EXTRA_MANUAL = "manual";
-    /** Zo lang wacht een tik op de knop op de server, ruim binnen de 10 s die een broadcast mag duren. */
-    private static final long MANUAL_WAIT_MS = 6000;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -115,53 +112,8 @@ public class TaskWidgetProvider extends AppWidgetProvider {
             return;
         }
         if (intent.getBooleanExtra(EXTRA_MANUAL, false)) {
-            // Binnen de tik verversen, met een toast als teken dat het bezig is en daarna "Bijgewerkt ✓" of de fout.
-            // Geen draaiend rondje in de widget: Android 16 houdt widget-updates van een app op de achtergrond tegen
-            // ("update deferred"), dus de update die het rondje weer weghaalt kwam niet aan en het bleef draaien.
-            // Duurt het te lang, dan loopt de ronde door in de gegevenslaag en toont de draad de uitkomst zelf zodra hij
-            // klaar is (manualRefreshFinished). De oude app gaf het dan over aan een eigen job; die is er niet meer.
-            final Context app = context.getApplicationContext();
-            Toast busy = Toast.makeText(app, R.string.nat_widget_refreshing, Toast.LENGTH_SHORT);
-            busy.show();
-            final Object lock = new Object();
-            final String[] outcome = {null};
-            final boolean[] late = {false};
-            Thread sync = new Thread(() -> {
-                try {
-                    LegacyTasks data = LegacyTasks.of(app);
-                    data.refresh();
-                    String text = refreshOutcome(app, data);
-                    boolean show;
-                    synchronized (lock) {
-                        outcome[0] = text;
-                        show = late[0];
-                    }
-                    if (show) {
-                        updateAll(app);
-                        manualRefreshFinished(app, text);
-                    }
-                } catch (Throwable t) {
-                    // Een fout in deze draad mag de app nooit laten crashen.
-                    Log.w("Tick", "Verversen mislukt", t);
-                }
-            });
-            try {
-                sync.start();
-                sync.join(MANUAL_WAIT_MS);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            } finally {
-                updateAll(context);
-            }
-            String text;
-            synchronized (lock) {
-                text = outcome[0];
-                if (text == null) late[0] = true;
-            }
-            if (text != null) {
-                busy.cancel();
-                Toast.makeText(app, text, Toast.LENGTH_SHORT).show();
-            }
+            // Met een toast als teken dat het bezig is en daarna de uitkomst; wacht niet op deze thread (WidgetRefresh).
+            WidgetRefresh.byUser(context.getApplicationContext(), ending(goAsync()));
         } else {
             updateAll(context);
             syncInBackground(context);
@@ -190,38 +142,16 @@ public class TaskWidgetProvider extends AppWidgetProvider {
         return android.text.format.DateFormat.format("d MMM", when) + " " + time;
     }
 
-    /** De tik duurde te lang: de uitkomst komt dan later, als toast. */
-    static void manualRefreshFinished(Context app, String text) {
-        // Wachten tot de toast is doorgegeven: daarna kan Android de app meteen weer bevriezen.
-        java.util.concurrent.CountDownLatch shown = new java.util.concurrent.CountDownLatch(1);
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-            try {
-                android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_SHORT).show();
-            } finally {
-                shown.countDown();
-            }
-        });
-        try {
-            shown.await(2, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
     /** Haalt de lijst van de server op, zonder de hoofdthread te blokkeren. */
     private void syncInBackground(Context context) {
-        final Context app = context.getApplicationContext();
-        final PendingResult result = goAsync();
-        new Thread(() -> {
-            try {
-                // Na de ronde tekent LegacyWidget de widgets opnieuw (SyncHooks.afterSync), ook als hij mislukte.
-                LegacyTasks.of(app).sync();
-            } catch (Throwable t) {
-                Log.w("Tick", "Verversen mislukt", t);
-            } finally {
-                result.finish();
-            }
-        }).start();
+        WidgetRefresh.quietly(context.getApplicationContext(), ending(goAsync()));
+    }
+
+    /** Sluit de broadcast af. Zonder result (onReceive rechtstreeks aangeroepen, niet door Android) valt er niets te sluiten. */
+    private static Runnable ending(PendingResult result) {
+        return () -> {
+            if (result != null) result.finish();
+        };
     }
 
     /** Bouwt alle widgets opnieuw op vanuit de opgeslagen lijst (direct, zonder netwerk). */
