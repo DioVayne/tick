@@ -10,7 +10,7 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
 
 /**
- * The lists of tasks (all, Inbox, one list, what was done recently) and the sheet for a new task. Part of every Tick:
+ * The lists of tasks (all, Inbox, one list, what was done recently) and the composer for a new task. Part of every Tick:
  * no switch.
  */
 object TasksFeature : Feature {
@@ -37,7 +37,7 @@ object TasksFeature : Feature {
             id = Dest.ADD,
             label = { stringResource(R.string.ui_new_task) },
             overlay = true,
-            content = { arg -> AddSheet(TaskView.parse(arg)) },
+            content = { arg -> Composer(TaskView.parse(arg)) },
         ),
     )
 }

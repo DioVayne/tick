@@ -515,6 +515,39 @@ The parts the composer and the detail panel are built from: Compose components w
 
 **Tests.** The state holders in `core/src/test/.../pickers` and `tasknotes`; the parts on a Robolectric screen with the real texts in `tick/src/test/.../ui/EditPartsTest.kt` (it taps by what a screen reader would say, so it also holds the labels); how they look in `screenshots/EditScreenshotTest.kt` (`pick-*.png`, `notes-*.png`).
 
+### The composer and the detail panel (`core/taskedit`, `feature/tasks`, `feature/detail`)
+Making a task and changing one, with the web app's **timeline of sentences** ("Remind me Fri 11 Jan, 15:00", "Every week on Fri", "In Home"): a port of `public/steps.js`, `composer.js` and `detail.js`.
+
+| Where | What |
+|---|---|
+| `core/taskedit/Timeline.kt` | **Which lines there are, in which order, with which sentences** (plain Kotlin): `Timelines.composer(draft, guess, …)` and `Timelines.detail(task, …)` give `Step`s (kind, lead, value, note, Clear/Ignore, the pill "Remind me in 1 hour"); `Timelines.merge(steps, lines)` puts the lines of features in between by `TimelineOrder`. |
+| `core/taskedit/TimelineRow.kt` | How a line is drawn: `TimelineRow` (and `StepRow` for a built-in step) in two looks, set by `TimelineColumn`: `Rail` in the composer (round dots joined by a line) and `Card` in the detail panel (tiles, hairlines). A line of a feature draws itself with the same `TimelineRow`. |
+| `core/taskedit/ComposerState.kt` | The composer's rules and its draft: `ComposerRules` (`guess`: the time found in the title by `logic.QuickDate`, Ignore, the next whole hour on Today; the list of the screen; `newTask`: what Save makes) and `ComposerState` (saved over a rotation and a stopped process as JSON). `ComposerDrafts` keeps the draft of a composer that was closed without Save, until the app stops. |
+| `core/taskedit/TaskEdits.kt` | **Every change of a task, with exactly the fields the web app sends**: `{title}`, `{description}`, `{remind_at}`, `{repeat}`, `{list}`, `{pinned}`, a field of a feature, a subtask, `duplicate` (as `duplicateTask` in `store.js`) and delete. They run in a scope that outlives the screen (`LocalEditScope`), through the repository, so they work offline. |
+| `core/taskedit/EditPickers.kt` | `RemindSheet`, `RepeatSheet` and **`ListChooser(current, onPick, onDismiss)`: the one place a list is chosen**; replace its body to put another list picker there. |
+| `feature/tasks/Composer.kt` | The composer, destination `add` (an overlay above the keyboard): title, a row of icons while nothing is typed, then the timeline; behind "Description or subtasks" the notes and the subtasks. Save leaves it open and empty for the next task; Shift+Enter on a keyboard saves and opens the task. |
+| `feature/detail/` | The detail panel, destination `task` (an overlay; the argument is a `core/nav/TaskArg`: the id, and whether the reminder picker opens): the whole screen on a phone, a panel of 440 dp on the right from 600 dp. Tick box and title (saved when typing rests 800 ms, on Done and on leaving), the timeline card, the notes (`core/tasknotes`), the subtasks (add, tick, open), and Reopen, Duplicate and Delete (with a question first). `DetailData.of(repo, id)` follows the task: a change from elsewhere shows, a deleted task closes the panel. |
+| `logic/CalendarLink.kt` | "Add to calendar": the appointment of a task (half an hour, or `duration_min`) as `public/ics.js` makes it (golden fixture `ics.json`). The panel opens the phone's own calendar app with it (`Intent.ACTION_INSERT`, no permission), or Google Calendar's link when there is none. |
+| `ui/OpenRequests.kt` | A tap on a notification opens its task: `NextActivity` hands every intent to `OpenRequests.offer` (extras `tick.open.task` + `tick.open.when`, the `task` in `tick.open.url`, or `id` of a place alert), and `OpenTask` in the shell opens it once someone is logged in and the task is on the phone. An unknown task opens nothing. `NextActivity` is `singleTop`, so a tap while the app is open comes in through `onNewIntent`. |
+
+**A line of a feature.** A feature returns `TimelineLine`s from `timelineLines()`; both screens draw them at their `order`, and from `TimelineOrder.NOTES` on behind "Description, subtasks or attachment". The line reads the task and changes it through `LocalTimelineScope` (`task` is null in the composer; `put(field, value)` sets a field of the new task there and sends the change in the panel):
+
+```kotlin
+override fun timelineLines() = listOf(TimelineLine("place", TimelineOrder.PLACE, icon = TickIcons.Place, label = { stringResource(R.string.add_place) }) {
+    val scope = LocalTimelineScope.current
+    val place = (scope.task?.json ?: JsonObject(scope.fields))["location"] as? JsonObject
+    TimelineRow(TickIcons.Place, StepColors.place, lead = stringResource(R.string.add_place), value = place?.text("name"), onClick = { /* open your picker, then scope.put("location", chosen) */ })
+})
+```
+
+`ownCard = true` gives the line a card of its own in the panel (the web app does that for "Together with").
+
+**Not the same as the web app.** The reminder opens the day-and-time picker at once (it has the quick days), not the short menu first. "Add to calendar" opens the calendar app instead of offering a file. Delete has no Undo (the trash has it). The composer has no "from calendar" note on the reminder and no voice input; those belong to their features.
+
+**Texts** are the web app's keys (`add.*`, `detail.*`, `quickdate.*`), handed to `:core` as `TaskEditTexts` (`tick/ui/TimelineTexts.kt`, `LocalTaskEditTexts`). One text is the app's own: `nat.add_more`, the "more" button while no feature adds an attachment.
+
+**Tests.** The rules in `core/src/test/.../taskedit` (`TimelineTest`, `ComposerStateTest`, `TaskEditsTest`: the exact bodies in the outbox); the panel's own decisions in `tick/src/test/.../feature/DetailLogicTest.kt`; both screens tapped by their labels in Dutch and English in `ui/TaskEditTest.kt` (with `ui/AppStage.kt`, the app on a test screen); what an intent asks in `ui/OpenRequestsTest.kt`; the look in `screenshots/TaskEditScreenshotTest.kt` (`composer-*.png`, `detail-*.png`).
+
 ## Website (ticktodo.nl)
 `site/` is the marketing site on ticktodo.nl, separate from the app: a Worker (`ticktodo-site`) that is mostly static assets, plus a small inline CMS so the owner can change texts without a deploy. No database apart from one KV namespace. `site/public/` holds the Dutch page (`index.html`), the English one (`en/index.html`), `site.css`, `site.js` (the share, week and Tickmanager demos and `#anchor` links that open a feature story or question; every story is a `<details>`, so it all works without JavaScript), the map demo (`demo.js`/`demo.css`, see `site/DEMO.md`), the privacy statements for the Play listing (`privacy.html`, `privacy-en.html`), `404.html` and `_headers` (CSP `default-src 'self'`, no inline scripts or styles, no third-party requests). No build step. `test/site.test.ts` checks that both languages have the same sections and stories, the CSP rules and that local links exist. Deploy: copy `site/public` and `site/worker` into the deploy folder (with a `wrangler.jsonc` made from `site/wrangler.example.jsonc`) and run `npx wrangler deploy` there.
 

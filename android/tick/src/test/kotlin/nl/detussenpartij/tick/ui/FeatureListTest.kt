@@ -27,8 +27,8 @@ class FeatureListTest {
 
     @Test fun `every screen the shell opens by its id exists`() {
         val r = registry()
-        for (id in listOf(Dest.LOGIN, Dest.TODAY, Dest.TASKS, Dest.ADD, Dest.SETTINGS)) assertNotNull(id, r.destination(id))
-        assertNull("nothing opens a single task yet: rows are not buttons", r.destination(Dest.TASK))
+        for (id in listOf(Dest.LOGIN, Dest.TODAY, Dest.TASKS, Dest.ADD, Dest.TASK, Dest.SETTINGS)) assertNotNull(id, r.destination(id))
+        assertTrue("an open task is drawn over the screen below", r.destination(Dest.TASK)!!.overlay)
         assertTrue("the sheet for a new task is drawn over the screen below", r.destination(Dest.ADD)!!.overlay)
         assertFalse(r.destination(Dest.TASKS)!!.overlay)
     }
@@ -47,10 +47,10 @@ class FeatureListTest {
     @Test fun `only what the app can do without has a switch`() {
         val switchable = registry().switchable().map { it.id }
         assertTrue("Today can be switched off", TodayFeature.id in switchable)
-        assertEquals("the parts the app cannot do without have no switch", emptyList<String>(), switchable.filter { it in setOf("account", "tasks", "settings") })
+        assertEquals("the parts the app cannot do without have no switch", emptyList<String>(), switchable.filter { it in setOf("account", "tasks", "detail", "settings") })
         // Switching the others "off" in the stored switches changes nothing: logging in, the tasks and Settings stay.
-        val r = registry(off = setOf("account", "tasks", "settings"))
-        for (id in listOf(Dest.LOGIN, Dest.TASKS, Dest.ADD, Dest.SETTINGS)) assertNotNull(id, r.destination(id))
+        val r = registry(off = setOf("account", "tasks", "detail", "settings"))
+        for (id in listOf(Dest.LOGIN, Dest.TASKS, Dest.ADD, Dest.TASK, Dest.SETTINGS)) assertNotNull(id, r.destination(id))
     }
 
     @Test fun `the Play build leaves out what Play does not allow`() {

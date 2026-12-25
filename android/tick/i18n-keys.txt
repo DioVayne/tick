@@ -55,7 +55,6 @@ ui.add
 add.in
 lists.pick
 today.add_note
-nat.remove_time
 
 # feature/account: logging in
 nat.connect_title
@@ -361,3 +360,47 @@ month.short.10
 month.short.11
 detail.description
 detail.add_description
+
+# The composer and the detail panel (core/taskedit, the composer in feature/tasks, feature/detail): the timeline of
+# sentences of a task, its notes and subtasks, duplicate and delete (texts of public/composer.js and public/detail.js)
+ui.task
+add.when
+add.when_set
+when.title
+quickdate.note
+quickdate.ignore
+detail.clear
+detail.remove_reminder
+detail.snooze_hour
+detail.add_cal
+add.repeat
+add.list
+detail.follows_parent
+add.more
+nat.add_more
+add.description
+add.description_placeholder
+add.subtasks
+add.subtasks_one
+add.subtasks_many
+add.subtask_placeholder
+add.remove_subtask
+detail.title
+detail.pin
+detail.unpin
+detail.parent_task
+detail.markdown_hint
+detail.markdown_link
+detail.subtasks
+detail.add_subtask_placeholder
+detail.add_subtask
+detail.saving
+detail.saved
+detail.saved_offline
+render.reopen
+detail.duplicate
+detail.duplicated
+detail.delete
+detail.delete_title
+detail.confirm_delete
+detail.confirm_delete_shared

@@ -1,0 +1,193 @@
+package nl.detussenpartij.tick.ui
+
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.FeatureRegistry
+import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.tasklist.LocalClock
+import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
+import nl.detussenpartij.tick.screenshots.NOW
+import nl.detussenpartij.tick.screenshots.SampleTick
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.time.Duration
+
+/**
+ * The app on a screen of a test: the made-up Tick of [SampleTick] with the app's own locals around [content], a clock
+ * that stands still at [NOW], nothing moving and every change on the calling thread. [act] taps and looks at the
+ * screen by what its elements say, as a screen reader finds them.
+ *
+ * @param width the width of the window in dp: from 600 the app has its wide layout.
+ * @param features the features of the app; a test can add one of its own.
+ *
+ * The screen is composed by a recomposer of this test, with frames the test sends itself (see ScreenshotTest).
+ */
+internal fun appStage(
+    tick: SampleTick,
+    lang: String = "en",
+    night: Boolean = false,
+    fontScale: Float = 1f,
+    width: Int = 411,
+    features: FeatureRegistry = tick.features,
+    content: @Composable () -> Unit,
+    act: AppStage.() -> Unit,
+) {
+    RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
+    RuntimeEnvironment.setFontScale(fontScale)
+    ComposerDrafts.clear()
+    OpenRequests.pending.value?.let(OpenRequests::done)
+    val frames = BroadcastFrameClock()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
+    val edits = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    val recomposer = Recomposer(scope.coroutineContext)
+    scope.launch { recomposer.runRecomposeAndApplyChanges() }
+    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    try {
+        val activity = controller.get()
+        activity.setContent(recomposer) {
+            TickTheme {
+                CompositionLocalProvider(
+                    LocalMotion provides false,
+                    LocalClock provides { NOW },
+                    LocalWorkDispatcher provides Dispatchers.Unconfined,
+                    LocalEditScope provides edits,
+                ) {
+                    TickLocals(features, tick.repo, tick.actions, tick.look) {
+                        Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) { content() }
+                    }
+                }
+            }
+        }
+        AppStage(activity, frames).apply {
+            settle()
+            act()
+        }
+    } finally {
+        controller.pause().stop().destroy()
+        recomposer.cancel()
+        scope.cancel()
+        edits.cancel()
+        RuntimeEnvironment.setFontScale(1f)
+        ComposerDrafts.clear()
+    }
+}
+
+/** The screen of one test. */
+internal class AppStage(private val activity: ComponentActivity, private val frames: BroadcastFrameClock) {
+    private var frame = 0L
+
+    /**
+     * Lets the screen come to rest: changed state, a frame, what the main thread still has to do, and the layout
+     * (nothing draws here, and it is drawing that lays a changed screen out).
+     */
+    fun settle() = repeat(12) {
+        Snapshot.sendApplyNotifications()
+        frame += 16_000_000
+        frames.sendFrame(frame)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+        roots(activity.window.decorView).forEach { it.measureAndLayoutForTest() }
+        Thread.sleep(1)
+    }
+
+    /** Waits [ms] of real time (a title is saved when typing has rested that long), then lets the screen come to rest. */
+    fun rest(ms: Long) {
+        Thread.sleep(ms)
+        settle()
+    }
+
+    private fun roots(view: View): List<RootForTest> =
+        (if (view is RootForTest) listOf(view) else emptyList()) + ((view as? ViewGroup)?.let { group -> (0 until group.childCount).flatMap { roots(group.getChildAt(it)) } } ?: emptyList())
+
+    private fun nodes(): List<SemanticsNode> = roots(activity.window.decorView).flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+
+    private fun SemanticsNode.says(): List<String> =
+        config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+            listOfNotNull(config.getOrNull(SemanticsProperties.EditableText)?.text)
+
+    private fun named(name: String): List<SemanticsNode> = nodes().filter { name in it.says() }
+
+    private fun SemanticsNode.clickable(): Boolean = config.getOrNull(SemanticsActions.OnClick) != null && config.getOrNull(SemanticsProperties.Disabled) == null
+
+    /** Everything the screen says, for the message of a failed test. */
+    fun all(): List<String> = nodes().flatMap { it.says() }
+
+    /** Is there an element that says [name]? */
+    fun has(name: String): Boolean = named(name).isNotEmpty()
+
+    /** Can the element that says [name] be tapped? */
+    fun canClick(name: String): Boolean = named(name).any { it.clickable() }
+
+    /**
+     * Taps the element that says [name]. With [last] the one that was drawn last: the button of a sheet, not the
+     * button with the same name under it.
+     */
+    fun click(name: String, last: Boolean = false) {
+        // The element that says the least is the one meant: a button in a row, not the row around it.
+        val found = named(name).filter { it.clickable() }
+        val node = (if (last) found.lastOrNull() else found.minByOrNull { it.says().size }) ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        checkNotNull(node.config[SemanticsActions.OnClick].action).invoke()
+        settle()
+    }
+
+    private fun field(name: String): SemanticsNode =
+        named(name).firstOrNull { it.config.getOrNull(SemanticsActions.SetText) != null } ?: error("no field that says \"$name\"; on the screen: ${all()}")
+
+    /** Types [text] into the field that says [name], in the place of what was there. */
+    fun type(name: String, text: String) {
+        val node = field(name)
+        node.config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
+        checkNotNull(node.config[SemanticsActions.SetText].action).invoke(AnnotatedString(text))
+        settle()
+    }
+
+    /** What the field that says [name] holds. */
+    fun text(name: String): String = field(name).config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+
+    /** The keyboard's own button (Done, Next) in the field that says [name]. */
+    fun enter(name: String) {
+        checkNotNull(field(name).config[SemanticsActions.OnImeAction].action).invoke()
+        settle()
+    }
+
+    /** The back button or gesture of the phone. */
+    fun back() {
+        activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+    }
+
+    /** A picture of the screen as it is now. */
+    fun capture(file: File) {
+        settle()
+        activity.window.decorView.captureRoboImage(file)
+    }
+}

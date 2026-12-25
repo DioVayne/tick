@@ -1,0 +1,370 @@
+package nl.detussenpartij.tick.feature.detail
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOn
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.TimelineLine
+import nl.detussenpartij.tick.core.feature.TimelineOrder
+import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.TaskArg
+import nl.detussenpartij.tick.core.pickers.isWideWindow
+import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.taskedit.ListChooser
+import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
+import nl.detussenpartij.tick.core.taskedit.RemindSheet
+import nl.detussenpartij.tick.core.taskedit.RepeatSheet
+import nl.detussenpartij.tick.core.taskedit.Step
+import nl.detussenpartij.tick.core.taskedit.StepAction
+import nl.detussenpartij.tick.core.taskedit.StepRow
+import nl.detussenpartij.tick.core.taskedit.TimelineColumn
+import nl.detussenpartij.tick.core.taskedit.TimelineEntry
+import nl.detussenpartij.tick.core.taskedit.TimelineLook
+import nl.detussenpartij.tick.core.taskedit.TimelinePlace
+import nl.detussenpartij.tick.core.taskedit.LocalTimelinePlace
+import nl.detussenpartij.tick.core.taskedit.TimelineScope
+import nl.detussenpartij.tick.core.taskedit.Timelines
+import nl.detussenpartij.tick.core.taskedit.rememberTaskEdits
+import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
+import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
+import nl.detussenpartij.tick.core.tasklist.LocalClock
+import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
+import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
+import nl.detussenpartij.tick.core.tasknotes.Notes
+import nl.detussenpartij.tick.core.tasknotes.rememberNotesState
+import java.time.Instant
+
+/** How long typing rests before a title or notes are saved (`SAVE_MS` in detail.js). */
+private const val SAVE_MS = 800L
+
+/** The width of the panel in a wide window. */
+private val PANEL_WIDTH = 440.dp
+
+/** Which picker or question of the panel is open. */
+private enum class Pick { REMIND, REPEAT, LIST, DELETE }
+
+/**
+ * The detail panel of one task, as the task screen of the web app on a phone (public/detail.js): back, the tick box
+ * with the title, a card with the timeline of sentences (remind, add to calendar, repeat, the lines of features,
+ * the list), the notes, the subtasks, and under it all Duplicate and Delete.
+ *
+ * On a phone it covers the whole screen; in a wide window it is a panel on the right, over the list. Every change is
+ * saved at once through the repository (also offline). A task that changes elsewhere changes here; one that is
+ * deleted closes the panel.
+ */
+@Composable
+internal fun DetailScreen(arg: TaskArg?) {
+    val nav = LocalNavigator.current
+    val repo = LocalRepository.current
+    val work = LocalWorkDispatcher.current
+    val colors = TickTheme.colors
+    // Closing happens once: after Delete the task also disappears from the data, which would close again.
+    var closed by remember { mutableStateOf(false) }
+    val close = {
+        if (!closed) {
+            closed = true
+            nav.back()
+        }
+    }
+    if (arg == null) {
+        LaunchedEffect(Unit) { close() }
+        return
+    }
+    val loaded by remember(repo, arg.id, work) { DetailData.of(repo, arg.id).flowOn(work) }.collectAsStateWithLifecycle(Loaded.Loading)
+    val wide = isWideWindow()
+    val title = stringResource(R.string.ui_task)
+    Box(Modifier.fillMaxSize()) {
+        if (wide) {
+            Box(
+                Modifier.fillMaxSize().background(colors.scrim).clearAndSetSemantics { }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close),
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .then(if (wide) Modifier.width(PANEL_WIDTH) else Modifier.fillMaxWidth())
+                .fillMaxHeight()
+                .background(colors.side)
+                // A tap on the panel is not a tap on what lies under it.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .semantics { paneTitle = title },
+        ) {
+            when (val l = loaded) {
+                Loaded.Loading -> Unit
+                Loaded.Gone -> LaunchedEffect(Unit) { close() }
+                is Loaded.Here -> DetailContent(l.model, arg.pickWhen, close)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Unit) {
+    val task = model.task
+    val colors = TickTheme.colors
+    val nav = LocalNavigator.current
+    val repo = LocalRepository.current
+    val actions = LocalTaskActions.current
+    val features = LocalFeatures.current
+    val context = LocalContext.current
+    val clock = LocalClock.current
+    val edits = rememberTaskEdits()
+    val words = rememberTimelineText()
+    val formats = rememberTimelineFormats()
+    val ticks by actions.ticks.collectAsState()
+    val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
+
+    // Just ticked (a repeating task is open again at once, with Undo): shown as completed, as in the lists.
+    val justTicked = ticks[task.id]?.restoring == false
+    val readOnly = task.done || justTicked
+    var pick by rememberSaveable { mutableStateOf(if (pickWhen && !task.done) Pick.REMIND else null) }
+    var changed by rememberSaveable { mutableStateOf(false) }
+    var titleTyping by remember { mutableStateOf(false) }
+    var notesTyping by remember { mutableStateOf(false) }
+    var tickedHere by rememberSaveable { mutableStateOf(listOf<String>()) }
+    fun saved(job: Any?) {
+        if (job != null) changed = true
+    }
+
+    val lines: List<TimelineLine> = if (features == null) emptyList() else {
+        val enabled by features.enabledFlow.collectAsState()
+        remember(enabled) { enabled.flatMap { it.timelineLines() }.sortedBy { it.order } }
+    }
+    val now = Instant.ofEpochMilli(clock())
+    val steps = Timelines.detail(task, now, words, formats, closed = readOnly)
+    val scope = remember(task, readOnly) { TimelineScope(task = task, readOnly = readOnly, put = { field, value -> saved(edits.field(task, field, value)) }) }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            DetailTop(model.parent?.title ?: task.parentId?.let { stringResource(R.string.detail_parent_task) }, onBack = close, onParent = {
+                val parent = task.parentId ?: return@DetailTop
+                close()
+                nav.open(Dest.TASK, parent)
+            })
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                DetailHead(
+                    task = task,
+                    checked = readOnly,
+                    readOnly = readOnly,
+                    onTick = {
+                        when {
+                            justTicked -> actions.undo(task.id)
+                            task.done -> actions.reopen(task.id)
+                            else -> actions.tick(task, model.kids.filter { !it.done })
+                        }
+                    },
+                    onTitle = { saved(edits.title(task, it)) },
+                    onTyping = { titleTyping = it },
+                    onPin = { saved(edits.pin(task)) },
+                )
+                CompositionLocalProvider(LocalTimelineScope provides scope) {
+                    val entries = Timelines.merge(steps, lines.filter { !it.ownCard && it.order < TimelineOrder.NOTES })
+                    DetailCard {
+                        TimelineColumn(TimelineLook.Card, entries.size) { i ->
+                            when (val entry = entries[i]) {
+                                is TimelineEntry.Added -> entry.line.content(task.id)
+                                is TimelineEntry.Built -> StepRow(
+                                    entry.step,
+                                    onClick = {
+                                        when (entry.step.kind) {
+                                            Step.WHEN -> pick = Pick.REMIND
+                                            Step.CALENDAR -> DetailCalendar.add(context, task)
+                                            Step.REPEAT -> pick = Pick.REPEAT
+                                            Step.LIST -> pick = Pick.LIST
+                                        }
+                                    },
+                                    onAction = { action ->
+                                        when {
+                                            action == StepAction.SNOOZE -> saved(edits.snoozeHour(task))
+                                            entry.step.kind == Step.WHEN -> saved(edits.remind(task, null))
+                                            entry.step.kind == Step.REPEAT -> saved(edits.repeat(task, null))
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    // Lines with a card of their own ("Together with"), then the notes and the subtasks, then what
+                    // belongs behind them (attachments).
+                    for (line in lines.filter { it.ownCard && it.order < TimelineOrder.NOTES }) OwnCard(line, task.id)
+
+                    // A completed task without notes has nothing to show here.
+                    if (!readOnly || task.description.isNotBlank()) {
+                        SectionHeading(stringResource(R.string.detail_description))
+                        DetailCard {
+                            val notes = rememberNotesState(task.description, key = task.id)
+                            var typed by remember(task.id) { mutableStateOf<String?>(null) }
+                            // Typing rests: save what there is, so little is lost when the app is stopped.
+                            LaunchedEffect(typed) {
+                                val text = typed ?: return@LaunchedEffect
+                                delay(SAVE_MS)
+                                saved(edits.description(task, text))
+                                typed = null
+                                notesTyping = false
+                            }
+                            // The panel closes while the notes were still being typed: save them.
+                            val unsaved by rememberUpdatedState(typed)
+                            val current by rememberUpdatedState(task)
+                            DisposableEffect(task.id) { onDispose { unsaved?.let { edits.description(current, it) } } }
+                            Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                Notes(
+                                    state = notes,
+                                    onChange = {
+                                        typed = it
+                                        notesTyping = true
+                                    },
+                                    onCommit = {
+                                        typed = null
+                                        notesTyping = false
+                                        saved(edits.description(task, it))
+                                    },
+                                    readOnly = readOnly,
+                                )
+                            }
+                            if (!readOnly) MarkdownHint()
+                        }
+                    }
+
+                    // A subtask has no subtasks of its own.
+                    val kids = DetailData.shownKids(model, tickedHere.toSet())
+                    if (task.parentId == null && (!readOnly || kids.isNotEmpty())) {
+                        SectionHeading(stringResource(R.string.detail_subtasks))
+                        DetailCard {
+                            Subtasks(
+                                kids = kids,
+                                ticked = { kid -> kid.done || ticks[kid.id]?.restoring == false },
+                                canAdd = !readOnly,
+                                onTick = { kid ->
+                                    when {
+                                        ticks[kid.id]?.restoring == false -> actions.undo(kid.id)
+                                        kid.done -> actions.reopen(kid.id)
+                                        else -> {
+                                            tickedHere = tickedHere + kid.id
+                                            actions.tick(kid)
+                                        }
+                                    }
+                                },
+                                onOpen = { kid -> nav.open(Dest.TASK, kid.id) },
+                                onAdd = { saved(edits.addSubtask(task, it)) },
+                            )
+                        }
+                    }
+                    for (line in lines.filter { it.order >= TimelineOrder.NOTES }) OwnCard(line, task.id)
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+            // With the keyboard up the room is for what is being typed.
+            if (!WindowInsets.isImeVisible) {
+                DetailFoot(
+                    status = DetailData.status(titleTyping || notesTyping, changed, sync)?.let { stringResource(it) },
+                    reopen = if (task.done) ({ actions.reopen(task.id); Unit }) else null,
+                    duplicate = if (task.parentId == null) ({
+                        val text = context.getString(R.string.detail_duplicated)
+                        edits.duplicate(task, model.kids) { id ->
+                            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                            // The copy opens in the place of the task it was made of.
+                            close()
+                            nav.open(Dest.TASK, id)
+                        }
+                        Unit
+                    }) else null,
+                    delete = { pick = Pick.DELETE },
+                )
+            }
+        }
+        when (pick) {
+            Pick.REMIND -> RemindSheet(
+                task.remindAt,
+                onPick = {
+                    saved(edits.remind(task, it))
+                    pick = null
+                },
+                onDismiss = { pick = null },
+                repeats = task.repeat != null,
+            )
+            Pick.REPEAT -> RepeatSheet(
+                task.repeat?.rule,
+                start = task.remindAt ?: IsoTime.parse(task.repeat?.start),
+                onPick = {
+                    saved(edits.repeat(task, it))
+                    pick = null
+                },
+                onDismiss = { pick = null },
+            )
+            Pick.LIST -> ListChooser(
+                task.list,
+                onPick = {
+                    saved(edits.list(task, it))
+                    pick = null
+                },
+                onDismiss = { pick = null },
+            )
+            Pick.DELETE -> ConfirmDelete(
+                task = task,
+                onCancel = { pick = null },
+                onDelete = {
+                    pick = null
+                    edits.delete(task)
+                    close()
+                },
+            )
+            null -> Unit
+        }
+    }
+}
+
+/** A line of a feature in a card of its own. */
+@Composable
+private fun OwnCard(line: TimelineLine, taskId: String) {
+    DetailCard {
+        CompositionLocalProvider(LocalTimelinePlace provides TimelinePlace(TimelineLook.Card)) { line.content(taskId) }
+    }
+}

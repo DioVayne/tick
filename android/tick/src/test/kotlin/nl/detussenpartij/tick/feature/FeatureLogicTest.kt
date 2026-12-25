@@ -11,40 +11,13 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.Instant
-import java.time.ZoneId
 import nl.detussenpartij.tick.feature.account.LoginText
 import nl.detussenpartij.tick.feature.account.Message
 import nl.detussenpartij.tick.feature.settings.SettingsText
-import nl.detussenpartij.tick.feature.tasks.AddDefaults
 import nl.detussenpartij.tick.feature.tasks.Empty
 
-/** The small decisions inside the features: what a new task starts with, and which text goes with which answer. */
+/** The small decisions inside the features: which text goes with which answer. */
 class FeatureLogicTest {
-    private val amsterdam = ZoneId.of("Europe/Amsterdam")
-
-    // ---------- the sheet for a new task ----------
-
-    @Test fun `a new task goes to the list on the screen and gets a time only on Today`() {
-        assertEquals("Home", AddDefaults.list(TaskView.OneList("Home")))
-        assertEquals("Inbox", AddDefaults.list(TaskView.All))
-        assertEquals("Inbox", AddDefaults.list(TaskView.Today))
-        assertEquals(listOf(true, false, false), listOf(TaskView.Today, TaskView.All, TaskView.OneList("Home")).map(AddDefaults::timed))
-    }
-
-    @Test fun `the time on Today is the next whole hour, in Tick's time zone, and never tomorrow`() {
-        assertEquals(Instant.parse("2030-01-09T14:00:00Z"), AddDefaults.time(Instant.parse("2030-01-09T13:20:00Z"), amsterdam))
-        assertEquals(Instant.parse("2030-01-09T14:00:00Z"), AddDefaults.time(Instant.parse("2030-01-09T13:00:00Z"), amsterdam))
-        assertEquals("after 23:00 it is 23:59", Instant.parse("2030-01-09T22:59:00Z"), AddDefaults.time(Instant.parse("2030-01-09T22:30:00Z"), amsterdam))
-        assertEquals(Instant.parse("2030-07-09T12:00:00Z"), AddDefaults.time(Instant.parse("2030-07-09T11:20:00Z"), amsterdam))
-    }
-
-    @Test fun `an empty title is not saved`() {
-        assertNull(AddDefaults.title(""))
-        assertNull(AddDefaults.title("   "))
-        assertEquals("Call Sam", AddDefaults.title("  Call Sam "))
-    }
-
     @Test fun `an empty list says what kind of empty it is`() {
         assertEquals(R.string.render_nothing_to_do, Empty.open(TaskView.All))
         assertEquals(R.string.render_list_empty, Empty.open(TaskView.OneList("Home")))

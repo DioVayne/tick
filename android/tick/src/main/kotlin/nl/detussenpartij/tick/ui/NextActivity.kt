@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.ui
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
@@ -29,6 +30,8 @@ class NextActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         measureStart()
+        // A tap on a notification started the app: open its task. Not again after a rotation.
+        if (savedInstanceState == null) OpenRequests.offer(intent)
         val app = application as TickApp
         setContent {
             val mode by app.look.mode.collectAsState()
@@ -45,6 +48,13 @@ class NextActivity : ComponentActivity() {
             }
             AppRoot(app.features, app.data.repository, app.actions, app.look, fixedBase = BuildConfig.TICK_BASE)
         }
+    }
+
+    /** A tap on a notification while the app was open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        OpenRequests.offer(intent)
     }
 
     private fun measureStart() {

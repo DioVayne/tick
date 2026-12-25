@@ -1,0 +1,283 @@
+package nl.detussenpartij.tick.core.taskedit
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.data.DayPrefs
+import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.net.TickJson
+import nl.detussenpartij.tick.core.net.child
+import nl.detussenpartij.tick.core.net.flag
+import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.logic.QuickDate
+import nl.detussenpartij.tick.logic.Today
+import nl.detussenpartij.tick.logic.WallClock
+import java.time.Instant
+import java.time.ZoneId
+
+/** Which box of the composer is open under its line. */
+enum class Editing { NOTES, SUBTASKS }
+
+/**
+ * A task that is being made: what is typed and picked in the composer (`v`, `more`, `editing` and `ignored` in
+ * public/composer.js).
+ *
+ * @property list the list that was picked; null for the list of the screen ([ComposerRules.defaultList]).
+ * @property fields what the lines of features put on the new task (`location`, …), by the name of the field the
+ *   server takes when a task is made.
+ * @property more "Description, subtasks…" was tapped: the lines for the notes and the subtasks are there.
+ * @property ignored the words of a suggested time that was dismissed with Ignore ([Guess.match]).
+ */
+data class ComposerDraft(
+    val title: String = "",
+    val remind: Instant? = null,
+    val repeat: String? = null,
+    val list: String? = null,
+    val description: String = "",
+    val subtasks: List<String> = emptyList(),
+    val fields: Map<String, JsonElement> = emptyMap(),
+    val more: Boolean = false,
+    val editing: Editing? = null,
+    val ignored: String = "",
+) {
+    /** Something besides the title is filled in (`filled`). */
+    val filled: Boolean
+        get() = remind != null || repeat != null || list != null || description.isNotBlank() || subtasks.isNotEmpty() || fields.isNotEmpty()
+
+    /** The sentences are shown; until then the composer is a title and a row of icons (`isOpen`). */
+    val open: Boolean get() = title.isNotEmpty() || filled || more || editing != null
+
+    /** Is there nothing a person would miss? */
+    val empty: Boolean get() = title.isBlank() && !filled
+
+    fun toJson(): String = buildJsonObject {
+        put("title", title)
+        remind?.let { put("remind", IsoTime.format(it)) }
+        repeat?.let { put("repeat", it) }
+        list?.let { put("list", it) }
+        put("description", description)
+        put("subtasks", JsonArray(subtasks.map(::JsonPrimitive)))
+        put("fields", JsonObject(fields))
+        put("more", more)
+        editing?.let { put("editing", it.name) }
+        put("ignored", ignored)
+    }.toString()
+
+    companion object {
+        fun fromJson(json: String?): ComposerDraft? = try {
+            (json?.let { TickJson.parseToJsonElement(it) } as? JsonObject)?.let { o ->
+                ComposerDraft(
+                    title = o.text("title").orEmpty(),
+                    remind = IsoTime.parse(o.text("remind")),
+                    repeat = o.text("repeat"),
+                    list = o.text("list"),
+                    description = o.text("description").orEmpty(),
+                    subtasks = (o["subtasks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty(),
+                    fields = o.child("fields").orEmpty(),
+                    more = o.flag("more") ?: false,
+                    editing = o.text("editing")?.let { name -> Editing.entries.firstOrNull { it.name == name } },
+                    ignored = o.text("ignored").orEmpty(),
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
+/**
+ * A suggestion for the reminder of a new task (`guess` in composer.js): a time found in the title, or on Today the
+ * next whole hour.
+ *
+ * @property title the title without the words of the time.
+ * @property match what Ignore remembers: the words that were found, or [ComposerRules.TODAY].
+ * @property today the time Today gives ("for today"), not one from the text ("from your text").
+ */
+data class Guess(val at: Instant, val title: String, val match: String, val today: Boolean)
+
+/** What Save makes: a task, and its subtasks under it. */
+data class NewTask(val title: String, val remind: Instant?, val list: String, val more: JsonObject, val subtasks: List<String>)
+
+/**
+ * The rules of the composer that depend on the screen it was opened from: a port of `guess`, `defaultList` and
+ * `submit` in public/composer.js.
+ *
+ * @param today opened on Today: a task without a time gets one for today, else it would leave that screen at once.
+ * @param defaultList the list on the screen, else Inbox.
+ */
+class ComposerRules(val today: Boolean, val defaultList: String) {
+    constructor(view: TaskView) : this(view == TaskView.Today, view.addList)
+
+    /**
+     * The suggestion for [text], or null: when a reminder was picked, when the text has no time (and this is not
+     * Today), when the time is all there is in the text, or when this suggestion was dismissed. Dutch and English
+     * both work, whatever the language of the app.
+     */
+    fun guess(draft: ComposerDraft, now: Instant, zone: ZoneId, prefs: DayPrefs, text: String = draft.title): Guess? {
+        if (draft.remind != null) return null
+        val found = QuickDate.find(text, now, zone, prefs.weekStart, prefs.defaultTime)
+        val at = found?.instant(zone)
+        if (found != null && at != null && found.match != draft.ignored && found.title.isNotEmpty()) return Guess(at, found.title, found.match, today = false)
+        if (today && text.isNotBlank() && draft.ignored != TODAY) {
+            return Guess(WallClock.pickedToInstant(Today.defaultTime(now, zone), zone), text.trim(), TODAY, today = true)
+        }
+        return null
+    }
+
+    /** The list a task of [draft] goes to. */
+    fun listOf(draft: ComposerDraft): String = draft.list ?: defaultList
+
+    /** [draft] with [name] picked as its list; the list of the screen is "none picked". */
+    fun pickList(draft: ComposerDraft, name: String): ComposerDraft = draft.copy(list = name.takeIf { it != defaultList })
+
+    /**
+     * What Save makes of [draft] (`submit`), or null when there is no title: the title without the words of a
+     * suggested time, that time (or the picked one), the list, and the notes, the rhythm and the fields of features.
+     */
+    fun newTask(draft: ComposerDraft, now: Instant, zone: ZoneId, prefs: DayPrefs): NewTask? {
+        val typed = draft.title.trim()
+        if (typed.isEmpty()) return null
+        val guess = guess(draft, now, zone, prefs, typed)
+        val more = buildJsonObject {
+            for ((k, v) in draft.fields) if (v !is JsonNull) put(k, v)
+            put("description", draft.description.trim())
+            draft.repeat?.let { put("repeat", it) }
+        }
+        return NewTask(guess?.title ?: typed, guess?.at ?: draft.remind, listOf(draft), more, draft.subtasks)
+    }
+
+    companion object {
+        /** Not words from a text: what Ignore remembers for the time Today gives (`TODAY` in composer.js). */
+        const val TODAY = "vandaag:auto"
+
+        /** The longest title the server takes. */
+        const val MAX_TITLE = 500
+    }
+}
+
+/**
+ * The composer on the screen: the [draft], and the changes a tap or a key makes to it. Survives a rotation and the
+ * system stopping the app ([rememberComposerState]).
+ */
+@Stable
+class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDraft()) {
+    var draft: ComposerDraft by mutableStateOf(draft)
+
+    val list: String get() = rules.listOf(draft)
+
+    fun type(title: String) {
+        draft = draft.copy(title = title.replace('\n', ' ').take(ComposerRules.MAX_TITLE))
+    }
+
+    fun remind(at: Instant?) {
+        draft = draft.copy(remind = at)
+    }
+
+    fun repeat(rule: String?) {
+        draft = draft.copy(repeat = rule)
+    }
+
+    fun pickList(name: String?) {
+        draft = if (name == null) draft.copy(list = null) else rules.pickList(draft, name)
+    }
+
+    /** Ignore on a suggested time. */
+    fun ignore(guess: Guess) {
+        draft = draft.copy(ignored = guess.match)
+    }
+
+    fun showMore() {
+        draft = draft.copy(more = true)
+    }
+
+    /** A tap on the line of the notes or the subtasks: its box opens, or closes when it was open (`toggle`). */
+    fun toggle(which: Editing) {
+        draft = draft.copy(more = true, editing = which.takeIf { draft.editing != it })
+    }
+
+    fun describe(text: String) {
+        draft = draft.copy(description = text)
+    }
+
+    fun clearNotes() {
+        draft = draft.copy(description = "", editing = draft.editing.takeIf { it != Editing.NOTES })
+    }
+
+    /** Enter in the field for a subtask. */
+    fun addSubtask(title: String): Boolean {
+        val name = title.trim().take(ComposerRules.MAX_TITLE)
+        if (name.isEmpty()) return false
+        draft = draft.copy(subtasks = draft.subtasks + name)
+        return true
+    }
+
+    fun removeSubtask(index: Int) {
+        draft = draft.copy(subtasks = draft.subtasks.filterIndexed { i, _ -> i != index })
+    }
+
+    fun clearSubtasks() {
+        draft = draft.copy(subtasks = emptyList(), editing = draft.editing.takeIf { it != Editing.SUBTASKS })
+    }
+
+    /** A line of a feature sets (or with null takes away) a field of the new task. */
+    fun put(field: String, value: JsonElement?) {
+        draft = draft.copy(fields = if (value == null || value is JsonNull) draft.fields - field else draft.fields + (field to value))
+    }
+
+    /**
+     * Save: the task to make, or null when there is no title. The composer is empty after it, and stays open for the
+     * next task (`submit` and `reset`).
+     */
+    fun save(now: Instant, zone: ZoneId, prefs: DayPrefs): NewTask? = rules.newTask(draft, now, zone, prefs)?.also { reset() }
+
+    /** The cross: everything gone. */
+    fun reset() {
+        draft = ComposerDraft()
+    }
+
+    companion object {
+        fun saver(rules: ComposerRules): Saver<ComposerState, String> = Saver(
+            save = { it.draft.toJson() },
+            restore = { ComposerState(rules, ComposerDraft.fromJson(it) ?: ComposerDraft()) },
+        )
+    }
+}
+
+/**
+ * Keeps the task that was being made when the composer was closed without Save or the cross, as the card of the web
+ * app keeps its text when you tap next to it: the next time the composer opens, it is there again. In memory, so
+ * until the app is stopped; one draft, whichever screen it was typed on.
+ */
+object ComposerDrafts {
+    @Volatile private var kept: ComposerDraft? = null
+
+    /** The draft that was kept, once. */
+    fun take(): ComposerDraft? = kept.also { kept = null }
+
+    fun keep(draft: ComposerDraft) {
+        kept = draft.takeIf { !it.empty }?.copy(editing = null)
+    }
+
+    fun clear() {
+        kept = null
+    }
+}
+
+/** The [ComposerState] of the composer opened on [view]: the draft that was kept, or an empty one. */
+@Composable
+fun rememberComposerState(view: TaskView): ComposerState {
+    val rules = ComposerRules(view)
+    return rememberSaveable(view.arg, saver = ComposerState.saver(rules)) { ComposerState(rules, ComposerDrafts.take() ?: ComposerDraft()) }
+}

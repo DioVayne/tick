@@ -1,0 +1,389 @@
+package nl.detussenpartij.tick.feature.tasks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.TimelineLine
+import nl.detussenpartij.tick.core.feature.TimelineOrder
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.pickers.PickerFrame
+import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
+import nl.detussenpartij.tick.core.taskedit.ComposerState
+import nl.detussenpartij.tick.core.taskedit.EditIcons
+import nl.detussenpartij.tick.core.taskedit.Editing
+import nl.detussenpartij.tick.core.taskedit.ListChooser
+import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
+import nl.detussenpartij.tick.core.taskedit.RemindSheet
+import nl.detussenpartij.tick.core.taskedit.RepeatSheet
+import nl.detussenpartij.tick.core.taskedit.Step
+import nl.detussenpartij.tick.core.taskedit.StepAction
+import nl.detussenpartij.tick.core.taskedit.StepRow
+import nl.detussenpartij.tick.core.taskedit.TimelineColumn
+import nl.detussenpartij.tick.core.taskedit.TimelineEntry
+import nl.detussenpartij.tick.core.taskedit.TimelineLook
+import nl.detussenpartij.tick.core.taskedit.TimelineScope
+import nl.detussenpartij.tick.core.taskedit.Timelines
+import nl.detussenpartij.tick.core.taskedit.rememberComposerState
+import nl.detussenpartij.tick.core.taskedit.rememberDayPrefs
+import nl.detussenpartij.tick.core.taskedit.rememberTaskEdits
+import nl.detussenpartij.tick.core.taskedit.rememberTickZone
+import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
+import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
+import nl.detussenpartij.tick.core.tasklist.LocalClock
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import java.time.Instant
+
+/** Which picker of the composer is open. */
+private enum class Pick { REMIND, REPEAT, LIST }
+
+/**
+ * The composer: the sheet for a new task, above the keyboard, as the card of the web app (public/composer.js). A
+ * title, and under it the timeline of sentences: "Remind me…", "Repeat", "In Inbox", the lines of features, and
+ * behind "Description or subtasks" the notes and the subtasks. While nothing is typed the lines are a row of icons.
+ *
+ * A date and time in the title ("call the dentist tomorrow 15:00", Dutch and English) is shown as the reminder with
+ * Ignore; on Today a task without a time gets the next whole hour. Save (and the keyboard's own button) makes the
+ * task and leaves the composer open and empty for the next one; Shift+Enter on a keyboard saves and opens the task.
+ * An empty title saves nothing: the keyboard's button then closes the composer.
+ *
+ * What is typed and picked survives a rotation and the system stopping the app. Closing the composer (back, a tap
+ * next to it) asks nothing and keeps what was typed for the next time; the cross throws it away.
+ */
+@Composable
+internal fun Composer(view: TaskView) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    val nav = LocalNavigator.current
+    val clock = LocalClock.current
+    val features = LocalFeatures.current
+    val edits = rememberTaskEdits()
+    val zone = rememberTickZone()
+    val prefs = rememberDayPrefs()
+    val words = rememberTimelineText()
+    val formats = rememberTimelineFormats(zone)
+    val state = rememberComposerState(view)
+    val draft = state.draft
+    var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
+    // A tap on the icon of a feature's line: the sentences are shown, also without a title.
+    var unfolded by rememberSaveable { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // The keyboard is there when the composer opens, and again after a picker closed.
+    LaunchedEffect(pick) {
+        if (pick == null) {
+            focus.requestFocus()
+            keyboard?.show()
+        }
+    }
+
+    // However the composer leaves the screen (back, a tap next to it, a task that opens over it from a notification):
+    // what was typed is kept for the next time. After Save and after the cross there is nothing left to keep.
+    val leaving by rememberUpdatedState(state)
+    DisposableEffect(Unit) { onDispose { ComposerDrafts.keep(leaving.draft) } }
+
+    fun now() = Instant.ofEpochMilli(clock())
+    fun close() {
+        ComposerDrafts.keep(state.draft)
+        nav.back()
+    }
+    fun save(open: Boolean = false) {
+        val task = state.save(now(), zone, prefs)
+        if (task == null) {
+            close()
+            return
+        }
+        unfolded = false
+        edits.add(task) { id ->
+            if (open) {
+                nav.back()
+                nav.open(Dest.TASK, id)
+            }
+        }
+    }
+
+    val lines: List<TimelineLine> = if (features == null) emptyList() else {
+        val enabled by features.enabledFlow.collectAsState()
+        remember(enabled) { enabled.flatMap { it.timelineLines() } }
+    }
+    val guess = state.rules.guess(draft, now(), zone, prefs)
+    val placeholder = when {
+        view == TaskView.Today -> stringResource(R.string.today_add_placeholder)
+        state.list != Task.INBOX -> stringResource(R.string.sidebar_add_to_list, state.list)
+        else -> stringResource(R.string.ui_new_task_placeholder)
+    }
+    val fieldName = stringResource(R.string.ui_new_task)
+    // Without a feature that adds an attachment, the button does not promise one.
+    val moreLabel = stringResource(if (lines.any { it.order >= TimelineOrder.NOTES }) R.string.add_more else R.string.nat_add_more)
+
+    Box(Modifier.fillMaxSize()) {
+        PickerFrame(title = fieldName, onDismiss = { close() }, hideKeyboard = false) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
+                    Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(16.dp))
+                }
+                Box(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
+                    if (draft.title.isEmpty()) Text(placeholder, style = type.body, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BasicTextField(
+                        value = draft.title,
+                        onValueChange = { state.type(it) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 28.dp)
+                            .focusRequester(focus)
+                            .onPreviewKeyEvent { e ->
+                                // A keyboard with real keys: Enter saves, with Shift it also opens the task.
+                                if (e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                                if (e.type == KeyEventType.KeyUp) save(open = e.isShiftPressed)
+                                true
+                            }
+                            .semantics { contentDescription = fieldName },
+                        textStyle = type.body.copy(color = colors.text),
+                        cursorBrush = SolidColor(colors.accent),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { save() }),
+                        maxLines = 4,
+                    )
+                }
+                IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
+                    state.reset()
+                    ComposerDrafts.clear()
+                    nav.back()
+                }
+                Button(
+                    onClick = { save() },
+                    enabled = draft.title.isNotBlank(),
+                    shape = TickTheme.shapes.pill,
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.ui_add), style = type.label, maxLines = 1, softWrap = false)
+                }
+            }
+
+            if (!draft.open && !unfolded) {
+                // Nothing typed yet: the lines as a row of icons (`.add-peek`).
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(TickIcons.Bell, words.remind, ring = true) { pick = Pick.REMIND }
+                    IconButton(TickIcons.Repeat, words.repeat, ring = true) { pick = Pick.REPEAT }
+                    for (line in lines.filter { it.icon != null && it.order < TimelineOrder.LIST }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
+                    IconButton(EditIcons.Folder, words.list, ring = true) { pick = Pick.LIST }
+                    for (line in lines.filter { it.icon != null && it.order in TimelineOrder.LIST until TimelineOrder.NOTES }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
+                    IconButton(TickIcons.Plus, moreLabel) { state.showMore() }
+                }
+            } else {
+                val steps = Timelines.composer(draft, guess, state.rules.defaultList, now(), words, formats)
+                val entries = Timelines.merge(steps, lines.filter { draft.more || it.order < TimelineOrder.NOTES })
+                val scope = remember(draft.fields) { TimelineScope(task = null, fields = draft.fields, put = state::put) }
+                CompositionLocalProvider(LocalTimelineScope provides scope) {
+                    TimelineColumn(TimelineLook.Rail, entries.size, Modifier.padding(top = 8.dp)) { i ->
+                        when (val entry = entries[i]) {
+                            is TimelineEntry.Added -> entry.line.content(null)
+                            is TimelineEntry.Built -> ComposerStep(entry.step, state, guess = guess, onPick = { pick = it })
+                        }
+                    }
+                    // Not a line yet: a plus that brings the lines for the notes and the subtasks (`.add-more`).
+                    if (!draft.more) MoreRow(moreLabel) { state.showMore() }
+                }
+            }
+        }
+        when (pick) {
+            Pick.REMIND -> RemindSheet(draft.remind, onPick = { state.remind(it); pick = null }, onDismiss = { pick = null })
+            Pick.REPEAT -> RepeatSheet(draft.repeat, start = draft.remind, onPick = { state.repeat(it); pick = null }, onDismiss = { pick = null })
+            Pick.LIST -> ListChooser(state.list, onPick = { state.pickList(it); pick = null }, onDismiss = { pick = null })
+            null -> Unit
+        }
+    }
+}
+
+/** A built-in line of the composer: what a tap on it and on its buttons does, and the box under it. */
+@Composable
+private fun ComposerStep(step: Step, state: ComposerState, guess: nl.detussenpartij.tick.core.taskedit.Guess?, onPick: (Pick) -> Unit) {
+    val draft = state.draft
+    StepRow(
+        step,
+        onClick = {
+            when (step.kind) {
+                Step.WHEN -> onPick(Pick.REMIND)
+                Step.REPEAT -> onPick(Pick.REPEAT)
+                Step.LIST -> onPick(Pick.LIST)
+                Step.NOTES -> state.toggle(Editing.NOTES)
+                Step.SUBTASKS -> state.toggle(Editing.SUBTASKS)
+            }
+        },
+        onAction = { action ->
+            when {
+                action == StepAction.IGNORE -> guess?.let(state::ignore)
+                step.kind == Step.WHEN -> state.remind(null)
+                step.kind == Step.REPEAT -> state.repeat(null)
+                step.kind == Step.LIST -> state.pickList(null)
+                step.kind == Step.NOTES -> state.clearNotes()
+                step.kind == Step.SUBTASKS -> state.clearSubtasks()
+            }
+        },
+        body = when {
+            step.kind == Step.NOTES && draft.editing == Editing.NOTES -> ({ NotesBox(state) })
+            step.kind == Step.SUBTASKS && draft.editing == Editing.SUBTASKS -> ({ SubtasksBox(state) })
+            else -> null
+        },
+    )
+}
+
+/** The icon of a feature's line in the row of icons. */
+@Composable
+private fun PeekOf(line: TimelineLine, onClick: () -> Unit) {
+    val icon = line.icon ?: return
+    IconButton(icon, line.label?.invoke() ?: line.id, ring = true, onClick = onClick)
+}
+
+/**
+ * A quiet icon with room for a finger. With [ring] it is a dot of the timeline that has no sentence yet
+ * (`.add-peek-btn`).
+ */
+@Composable
+private fun IconButton(icon: ImageVector, label: String, ring: Boolean = false, onClick: () -> Unit) {
+    val colors = TickTheme.colors
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (ring) {
+            Box(Modifier.size(34.dp).border(1.5.dp, colors.muted.copy(alpha = 0.75f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = colors.muted, modifier = Modifier.size(17.dp))
+            }
+        } else {
+            Icon(icon, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** "Description or subtasks": a plus under the timeline, not joined to it. */
+@Composable
+private fun MoreRow(label: String, onClick: () -> Unit) {
+    val colors = TickTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            Icon(TickIcons.Plus, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
+        }
+        Text(label, style = TickTheme.type.label, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+/** The field for the notes of a new task (`descriptionBox`): plain text; the task shows it as Markdown later. */
+@Composable
+private fun NotesBox(state: ComposerState) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    val label = stringResource(R.string.add_description)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Box(Modifier.fillMaxWidth().clip(TickTheme.shapes.control).background(colors.fill).padding(10.dp)) {
+        if (state.draft.description.isEmpty()) Text(stringResource(R.string.add_description_placeholder), style = type.row, color = colors.muted)
+        BasicTextField(
+            value = state.draft.description,
+            onValueChange = { state.describe(it) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 66.dp).focusRequester(focus).semantics { contentDescription = label },
+            textStyle = type.row.copy(color = colors.text),
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
+    }
+}
+
+/** The subtasks of a new task (`subtasksBox`): the ones there are, each with a cross, and a field that adds one. */
+@Composable
+private fun SubtasksBox(state: ComposerState) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    val label = stringResource(R.string.add_subtasks)
+    var typed by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth()) {
+        state.draft.subtasks.forEachIndexed { i, title ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(16.dp).border(1.5.dp, colors.muted, TickTheme.shapes.check))
+                Text(title, style = type.row, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+                val remove = stringResource(R.string.add_remove_subtask, title)
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { state.removeSubtask(i) }.semantics { contentDescription = remove },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(TickIcons.Close, contentDescription = null, tint = colors.muted, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().clip(TickTheme.shapes.control).background(colors.fill).padding(10.dp)) {
+            if (typed.isEmpty()) Text(stringResource(R.string.add_subtask_placeholder), style = type.row, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                value = typed,
+                onValueChange = { typed = it.replace('\n', ' ') },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
+                textStyle = type.row.copy(color = colors.text),
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                // Enter adds the subtask and leaves the field ready for the next one; it does not save the task.
+                keyboardActions = KeyboardActions(onNext = { if (state.addSubtask(typed)) typed = "" }),
+                singleLine = true,
+            )
+        }
+    }
+}

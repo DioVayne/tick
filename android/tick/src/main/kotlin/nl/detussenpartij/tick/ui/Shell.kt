@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -94,6 +95,7 @@ import nl.detussenpartij.tick.core.tasklist.LocalTaskTexts
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
+import nl.detussenpartij.tick.core.taskedit.LocalTaskEditTexts
 import nl.detussenpartij.tick.core.tasknotes.LocalNotesTexts
 import nl.detussenpartij.tick.logic.Slot
 
@@ -132,6 +134,7 @@ fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskAct
         LocalPickerTexts provides EditTexts.pickers,
         LocalRepeatTexts provides EditTexts.repeat,
         LocalNotesTexts provides EditTexts.notes,
+        LocalTaskEditTexts provides TimelineTexts.edit,
         content = content,
     )
 }
@@ -193,6 +196,8 @@ fun Shell(
     }
 
     BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
+    // A tap on a notification: its task opens on top of where the app is (OpenRequests).
+    OpenTask(backStack, canOpen = Dest.TASK in byId)
 
     CompositionLocalProvider(LocalNavigator provides backStack) {
         ModalNavigationDrawer(
@@ -216,7 +221,8 @@ fun Shell(
             },
         ) {
             Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
-                Column(Modifier.fillMaxSize()) {
+                // Under a sheet or a panel the screen is not there for a screen reader, as it is not for a finger.
+                Column(Modifier.fillMaxSize().then(if (overlay != null) Modifier.clearAndSetSemantics { } else Modifier)) {
                     TopBar(
                         title = screen.title?.invoke(shown.arg) ?: screen.label(),
                         onBack = if (at > 0) ({ backStack.popTo(below[at - 1]) }) else null,

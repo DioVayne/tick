@@ -55,7 +55,6 @@
     <string name="add_in">In</string>
     <string name="lists_pick">Lijst kiezen</string>
     <string name="today_add_note">voor vandaag</string>
-    <string name="nat_remove_time">Tijd weghalen</string>
     <string name="nat_connect_title">Verbinden met je Tick</string>
     <string name="nat_connect_intro">Vul het adres van je Tick in, het adres dat je in je browser opent.</string>
     <string name="nat_address_hint">tick.voorbeeld.nl</string>
@@ -404,4 +403,49 @@
     <string name="month_short_11">dec</string>
     <string name="detail_description">Omschrijving</string>
     <string name="detail_add_description">Omschrijving toevoegen…</string>
+    <string name="ui_task">Taak</string>
+    <string name="add_when">Herinner me…</string>
+    <string name="add_when_set">Herinner me</string>
+    <string name="when_title">Herinner me</string>
+    <string name="quickdate_note">uit je tekst</string>
+    <string name="quickdate_ignore">Negeren</string>
+    <string name="detail_clear">Wissen</string>
+    <string name="detail_remove_reminder">Herinnering verwijderen</string>
+    <string name="detail_snooze_hour">Herinner me over 1 uur</string>
+    <string name="detail_add_cal">Zet in je agenda</string>
+    <string name="add_repeat">Herhalen</string>
+    <string name="add_list">Lijst</string>
+    <string name="detail_follows_parent">Volgt de hoofdtaak</string>
+    <string name="add_more">Omschrijving, subtaken of bijlage</string>
+    <string name="nat_add_more">Omschrijving of subtaken</string>
+    <string name="add_description">Omschrijving</string>
+    <string name="add_description_placeholder">Notities, een lijstje, een link…</string>
+    <string name="add_subtasks">Subtaken</string>
+    <string name="add_subtasks_one">1 subtaak</string>
+    <!-- {n} -->
+    <string name="add_subtasks_many">%1$s subtaken</string>
+    <string name="add_subtask_placeholder">Typ een subtaak, Enter voegt toe</string>
+    <!-- {title} -->
+    <string name="add_remove_subtask">%1$s weghalen</string>
+    <string name="detail_title">Titel</string>
+    <string name="detail_pin">Bovenaan vastpinnen</string>
+    <string name="detail_unpin">Losmaken</string>
+    <string name="detail_parent_task">Hoofdtaak</string>
+    <string name="detail_markdown_hint">Markdown kan.</string>
+    <string name="detail_markdown_link">Zo werkt het</string>
+    <string name="detail_subtasks">Subtaken</string>
+    <string name="detail_add_subtask_placeholder">+ Subtaak toevoegen</string>
+    <string name="detail_add_subtask">Subtaak toevoegen</string>
+    <string name="detail_saving">Opslaan…</string>
+    <string name="detail_saved">Opgeslagen ✓</string>
+    <string name="detail_saved_offline">Opgeslagen, wacht op verbinding</string>
+    <string name="render_reopen">Heropenen</string>
+    <string name="detail_duplicate">Dupliceren</string>
+    <string name="detail_duplicated">Taak gedupliceerd</string>
+    <string name="detail_delete">Verwijderen</string>
+    <string name="detail_delete_title">Taak verwijderen</string>
+    <!-- {title} -->
+    <string name="detail_confirm_delete">\"%1$s\" naar de prullenbak?</string>
+    <!-- {title} -->
+    <string name="detail_confirm_delete_shared">\"%1$s\" naar de prullenbak? De taak is gedeeld, dus hij gaat voor iedereen naar de prullenbak.</string>
 </resources>

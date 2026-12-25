@@ -130,6 +130,9 @@ class TickRepository(
     /** The name of who is logged in, as the server gave it with its settings; null until then. */
     val userName: Flow<String?> = store.meta(Meta.WEB_CONFIG).map { userName(it) }.distinctUntilChanged()
 
+    /** The settings of the server a date needs: the first day of the week and the time of a date without a time. */
+    val dayPrefs: Flow<DayPrefs> = store.meta(Meta.WEB_CONFIG).map { DayPrefs.of(it) }.distinctUntilChanged()
+
     /** The task with this id as the phone has it now (open, done or in the trash), or null. */
     suspend fun task(id: String): Task? = store.read { it.task(id) }
 
