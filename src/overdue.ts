@@ -1,6 +1,6 @@
 import type { Env } from './index';
 import { loadUserPrefs, userSettingStmt, type InstallPrefs, type UserPrefs } from './prefs';
-import { overduePayload, postWebhook, pushRound, stillDue, type Sender } from './push';
+import { inParallel, overduePayload, postWebhook, pushRound, SEND_CONCURRENCY, stillDue, type Sender } from './push';
 import { inZone, type Zone } from './time';
 import { zonedParts, zonedToUtc } from '../public/repeat.js';
 import { waitingTasks } from './condall';
@@ -9,7 +9,7 @@ import { waitingTasks } from './condall';
 export const MAX_OVERDUE = 10;
 
 /**
- * Hoogstens zoveel mensen per ronde (elke minuut). Per persoon kost een ronde een paar D1-queries per melding; wie
+ * Hoogstens zoveel mensen met verlopen taken per ronde (elke minuut). Per persoon kost een ronde een paar D1-queries per melding; wie
  * niet past, is de volgende minuut aan de beurt.
  */
 export const MAX_OVERDUE_USERS = 10;
@@ -99,31 +99,67 @@ export async function runOverdue(env: Env, install: InstallPrefs, send: Sender =
     if (!entry) byUser.set(r.id, (entry = { user: { id: r.id, role: r.role }, rows: [] }));
     if (r.key !== null && r.value !== null) entry.rows.push({ key: r.key, value: r.value });
   }
-  let handled = 0;
+  type Person = { id: string; from: string; rows: { key: string; value: string }[]; prefs: UserPrefs; local: ReturnType<typeof localNow> };
+  const turn: Person[] = [];
+  /** Alleen een nieuw moment, geen melding; `day`: die dag is dan ook gedaan. */
+  const later: { id: string; from: string; to: string; day?: string }[] = [];
   // In de volgorde van overdue_next: wie het langst wacht eerst.
   for (const { user_id: id, value: from } of due) {
     const entry = byUser.get(id);
     if (!entry) continue; // de rij hoort bij een account dat net verdwijnt
     const { user, rows } = entry;
     const prefs = await loadUserPrefs(env, user, Promise.resolve(rows));
-    if (!prefs.overdueTime) {
-      await moveNextStmt(db, id, from, NEVER).run();
-      continue;
-    }
+    if (!prefs.overdueTime) { later.push({ id, from, to: NEVER }); continue; }
     const local = localNow(prefs, now);
     if (local.clock < prefs.overdueTime || prefs.overdueDay === local.day) {
       // Nog niet (vandaag later), of vandaag al geweest (dan morgen): alleen het moment onthouden.
       const day = prefs.overdueDay === local.day ? local.tomorrow : local.day;
-      await moveNextStmt(db, id, from, momentOn(prefs, day, prefs.overdueTime)).run();
+      later.push({ id, from, to: momentOn(prefs, day, prefs.overdueTime) });
       continue;
     }
-    // Hoogstens zoveel mensen per ronde (de limiet van D1 per aanroep); de rest blijft aan de beurt voor de volgende minuut.
-    if (handled >= MAX_OVERDUE_USERS) break;
-    handled++;
-    const progress = progressOf(rows.find((r) => r.key === 'overdue_sent')?.value, local.day);
-    await remindPerson(env, install, send, now, id, from, prefs, local, progress)
-      .catch((e) => console.error('verlopen: ronde voor een persoon mislukt', (e as Error).message)); // de claim verloopt vanzelf
+    turn.push({ id, from, rows, prefs, local });
   }
+  // Wie niets verlopen heeft, is meteen klaar voor vandaag en telt niet mee voor het maximum per ronde.
+  const busy = turn.length ? await withOverdue(db, turn.map((p) => ({ id: p.id, before: p.local.startOfDay }))) : new Set<string>();
+  for (const p of turn) {
+    if (!busy.has(p.id)) later.push({ id: p.id, from: p.from, to: momentOn(p.prefs, p.local.tomorrow, p.prefs.overdueTime!), day: p.local.day });
+  }
+  if (later.length) await moveOn(db, later);
+  // Hoogstens zoveel mensen per ronde (de limiet van D1 per aanroep); de rest blijft aan de beurt voor de volgende minuut.
+  // Tegelijk, zodat één trage ontvanger de rest niet ophoudt.
+  await inParallel(turn.filter((p) => busy.has(p.id)).slice(0, MAX_OVERDUE_USERS), SEND_CONCURRENCY, async (p) => {
+    const progress = progressOf(p.rows.find((r) => r.key === 'overdue_sent')?.value, p.local.day);
+    await remindPerson(env, install, send, now, p.id, p.from, p.prefs, p.local, progress)
+      .catch((e) => console.error('verlopen: ronde voor een persoon mislukt', (e as Error).message)); // de claim verloopt vanzelf
+  });
+}
+
+/** Wie van deze mensen heeft een open taak (eigen of geaccepteerd gedeeld) van vóór `before`? Eén query voor allemaal. */
+async function withOverdue(db: D1Database, people: { id: string; before: string }[]): Promise<Set<string>> {
+  const open = "t.done = 0 AND t.deleted_at IS NULL AND t.remind_at < json_extract(j.value, '$.before')";
+  const { results } = await db.prepare(
+    `SELECT json_extract(j.value, '$.id') AS id FROM json_each(?) j
+     WHERE EXISTS (SELECT 1 FROM tasks t WHERE t.user_id = json_extract(j.value, '$.id') AND ${open})
+       OR EXISTS (SELECT 1 FROM task_shares s JOIN tasks t ON (t.id = s.task_id OR t.parent_id = s.task_id)
+         WHERE s.to_user = json_extract(j.value, '$.id') AND s.status = 'accepted' AND ${open})`,
+  ).bind(JSON.stringify(people)).all<{ id: string }>();
+  return new Set(results.map((r) => r.id));
+}
+
+/** Zet voor al deze mensen samen het volgende moment (zoals moveNextStmt), en voor wie klaar is de dag. */
+async function moveOn(db: D1Database, people: { id: string; from: string; to: string; day?: string }[]): Promise<void> {
+  const done = people.filter((p) => p.day);
+  await db.batch([
+    ...(done.length ? [db.prepare(
+      `INSERT INTO user_settings (user_id, key, value) SELECT u.id, 'overdue_day', json_extract(j.value, '$.day')
+       FROM json_each(?) j JOIN users u ON u.id = json_extract(j.value, '$.id') WHERE true
+       ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value`,
+    ).bind(JSON.stringify(done))] : []),
+    db.prepare(
+      `UPDATE user_settings SET value = json_extract(j.value, '$.to') FROM json_each(?) j
+       WHERE user_settings.user_id = json_extract(j.value, '$.id') AND user_settings.key = 'overdue_next' AND user_settings.value = json_extract(j.value, '$.from')`,
+    ).bind(JSON.stringify(people)),
+  ]);
 }
 
 /** De ronde van één persoon: claimen, per verlopen taak een melding, en het volgende moment vastleggen. */
