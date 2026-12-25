@@ -199,6 +199,9 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
     /** As [canClick], but only what is in view: not a row of the closed menu that says the same. */
     fun canTap(name: String): Boolean = named(name).any { it.clickable() && it.boundsInWindow.width > 0f }
 
+    /** Is something that says [name] in view: not scrolled away, and not in the closed menu? */
+    fun inView(name: String): Boolean = named(name).any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
+
     /** Is what can be tapped that says [name] announced as a button? */
     fun isButton(name: String): Boolean = named(name).any { it.clickable() && it.config.getOrNull(SemanticsProperties.Role) == Role.Button }
 

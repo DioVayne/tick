@@ -84,6 +84,7 @@
     <string name="nat_use_password">Sign in with a password</string>
     <string name="nat_key_intro">Paste a key you made in Tick in your browser: Settings, Advanced, Keys.</string>
     <string name="nat_key_wrong">This key does not work. Check that you copied all of it.</string>
+    <string name="set_advanced">Advanced</string>
     <string name="set_key">Key</string>
     <string name="err_login_failed">Unknown email address or wrong password.</string>
     <string name="err_too_many_attempts">Too many attempts. Wait a minute and try again.</string>
@@ -104,7 +105,7 @@
     <string name="set_theme_auto">Automatic</string>
     <string name="set_theme_light">Light</string>
     <string name="set_theme_dark">Dark</string>
-    <string name="nat_features">Features</string>
+    <string name="nat_features">Turn features on or off</string>
     <string name="nat_aside_title">Changes that were not saved</string>
     <string name="nat_aside_note">The server did not accept these changes. Try again, or discard them.</string>
     <string name="nat_aside_drop">Discard</string>
@@ -115,7 +116,7 @@
     <string name="err_forbidden">not allowed with this sign-in</string>
     <string name="err_not_found">not found</string>
     <string name="err_server">server error</string>
-    <string name="nat_about">About</string>
+    <string name="nat_about">About Tick</string>
     <!-- {name}, {code} -->
     <string name="nat_version">Version %1$s (build %2$s)</string>
     <!-- {first}, {full} -->
@@ -143,7 +144,6 @@
     <string name="reminders_exact_on">Reminders arrive on the minute.</string>
     <string name="reminders_exact_off">Your phone may show reminders a few minutes late. Allow \"Alarms &amp; reminders\" for Tick to get them on the minute.</string>
     <string name="reminders_exact_open">Allow on the minute</string>
-    <string name="reminders_push_on">This phone also gets notifications straight from Tick, such as a task someone shares with you.</string>
     <string name="reminders_push_busy">Connecting to the notification service…</string>
     <string name="reminders_push_none">This Tick does not send notifications to the app yet. Reminders of your own tasks do work.</string>
     <string name="reminders_push_build">This version of the app cannot receive notifications from Tick. Reminders of your own tasks do work.</string>
@@ -157,9 +157,8 @@
     <string name="nat_loc_almost">📍 Almost at %1$s</string>
     <string name="nat_loc_done">Complete</string>
     <string name="nat_loc_button">Turn on location notifications</string>
-    <string name="nat_loc_status_on">Location notifications: on</string>
     <!-- {missing} -->
-    <string name="nat_loc_status_missing">Location notifications: still needed: %1$s</string>
+    <string name="nat_loc_status_missing">Still needed: %1$s</string>
     <!-- {count}, {max} -->
     <string name="nat_loc_status_too_many_one">%1$s task with a place is not being watched: a phone watches at most %2$s places at once. Tasks higher in the list go first.</string>
     <!-- {count}, {max} -->
@@ -253,11 +252,9 @@
     <string name="nat_geolog_why_missed">the safety net caught a missed arrival</string>
     <string name="nat_geolog_why_start">after a restart, an update, or on opening</string>
     <string name="nat_road_dialog_title">On time on the road</string>
-    <string name="nat_road_help">Android reports places a few minutes late. By car or bike you are past your circle by then. Turn this on and Tick makes the circles bigger while you drive or cycle, so the notification comes on time.</string>
     <string name="nat_road_dialog_text">"Android only notices after a few minutes that you are at a place. By car or bike you are already past it.\n\nTick fixes that by making the circles bigger while you drive or cycle. How much bigger, Tick learns by itself from your earlier notifications.\n\nFor that Tick needs to know whether you are driving or cycling. Android will therefore ask for permission for “Physical activity”.\n\nTick only uses this to make the circles bigger or normal again. It is not a health or fitness feature. Only how late earlier notifications came stays on this phone; nothing about where you are or how you travel is sent."</string>
     <string name="nat_road_dialog_ok">Continue</string>
     <string name="nat_road_dialog_cancel">Not now</string>
-    <string name="nat_road_status_off">Off.</string>
     <!-- {car}, {bike} -->
     <string name="nat_road_status_on">On. In the car circles grow by %1$s m, on the bike by %2$s m.</string>
     <string name="nat_road_status_permission">On, but permission for “Physical activity” is missing.</string>
@@ -290,10 +287,10 @@
     <!-- {when} -->
     <string name="nat_placecheck_status_arrived_unlocked">Last test: arrived %1$s, but the screen was not locked. Test again with the screen locked.</string>
     <string name="nat_placecheck_status_blocked">Last test: the notification could not be shown, because notifications for Tick or Location notifications are off.</string>
-    <string name="nat_placecheck_status_missing">Last test: no notification arrived. Your phone probably stops Tick in the background. Follow the battery steps above and test again.</string>
+    <string name="nat_placecheck_status_missing">Last test: no notification arrived. Your phone probably stops Tick in the background. Follow the steps under Battery in Settings and test again.</string>
     <string name="nat_placecheck_status_none">No test yet.</string>
     <string name="nat_placecheck_status_waiting">Waiting for the test notification…</string>
-    <string name="nat_placecheck_title">Check place notifications</string>
+    <string name="nat_placecheck_title">Test notification</string>
     <string name="dp_title">Pick a date</string>
     <string name="dp_prev">Previous month</string>
     <string name="dp_next">Next month</string>
@@ -535,7 +532,7 @@
     <!-- {time} -->
     <string name="nat_widget_synced_at">Updated %1$s</string>
     <string name="nat_widget_off">The widget is switched off</string>
-    <string name="nat_widget_off_hint">Turn it on in Tick: Settings, Features.</string>
+    <string name="nat_widget_off_hint">Turn it on in Tick: Settings, Turn features on or off.</string>
     <string name="nat_widget_help">Tick on your home screen: your tasks, a circle to complete them and a plus for a new one. Long-press the home screen, choose Widgets and then Tick.</string>
     <!-- {n} -->
     <string name="nat_widget_count_one">%1$s widget on your home screen</string>
@@ -833,8 +830,6 @@
     <string name="nat_pair_relink_title">Connect this phone again?</string>
     <!-- {host} -->
     <string name="nat_pair_relink_text">The Tick app will use the account you are signed in with on %1$s right now. Only continue if you started this yourself, in Tick on this phone.</string>
-    <string name="nat_phone_title">Tick on this phone</string>
-    <string name="nat_phone_linked">This phone is linked to Tick.</string>
     <string name="nat_phone_user">Signed in as</string>
     <string name="nat_phone_perms_title">What the phone must allow</string>
     <string name="nat_phone_perms_ok">Everything the features you use need is allowed.</string>
@@ -867,16 +862,13 @@
     <string name="nat_phone_waiting_many">%1$s changes still wait to be sent.</string>
     <string name="nat_phone_build_general">The general app (not from Google Play).</string>
     <string name="nat_phone_build_play">The Google Play app.</string>
-    <string name="nat_phone_log_note">The log of location notifications says what Tick did with your places. Copy it to send it along with a question.</string>
-    <string name="nat_phone_log_copy">Copy the log</string>
-    <string name="nat_phone_settings_note">Which Tick this phone is on, what the phone must allow, and how refreshing goes.</string>
-    <string name="nat_phone_missing_one">The phone does not allow 1 thing yet that a feature needs.</string>
+    <string name="nat_phone_missing_one">The phone does not allow 1 thing yet</string>
     <!-- {n} -->
-    <string name="nat_phone_missing_many">The phone does not allow %1$s things yet that features need.</string>
+    <string name="nat_phone_missing_many">The phone does not allow %1$s things yet</string>
     <string name="nat_phone_open">Show</string>
     <string name="nat_web_section">More settings</string>
-    <string name="nat_web_account">Account and security</string>
-    <string name="nat_web_account_note">Name, email address, password, log out elsewhere, delete your account</string>
+    <string name="nat_web_account">Name, email and password</string>
+    <string name="nat_web_account_note">Also log out elsewhere and delete your account</string>
     <string name="nat_web_data">Import and backup</string>
     <string name="nat_web_data_note">Download a backup, put one back, import from another app, move to another Tick</string>
     <string name="nat_web_close">Close</string>
@@ -1157,7 +1149,6 @@
     <string name="nat_set_unknown">Not known yet</string>
     <string name="nat_tz_search">Search for a place</string>
     <string name="nat_tz_none">No time zone found.</string>
-    <string name="nat_dev_note">The browsers and phones that are linked to your account.</string>
     <string name="nat_dev_this_phone">This phone</string>
     <string name="nat_dev_browsers">Browsers with notifications</string>
     <string name="set_time_block">Time</string>
@@ -1205,9 +1196,6 @@
     <string name="set_app_version">app %1$s</string>
     <string name="set_fix_location">Location reminders need location access all the time. Open Settings → Apps → Tick → Location → Allow all the time.</string>
     <string name="set_fix_notifications">Notifications are off for Tick. Open Settings → Apps → Tick → Notifications and turn them on.</string>
-    <string name="set_group_use">Use</string>
-    <string name="set_group_you">For you</string>
-    <string name="set_group_admin">Manage</string>
     <string name="set_this_device">This device only</string>
     <string name="set_language">Language</string>
     <string name="set_lang_auto">Automatic</string>
@@ -1272,7 +1260,7 @@
     <string name="help_guide_note">Every feature step by step, in English, on GitHub</string>
     <string name="nat_news_new">New</string>
     <string name="nat_display_account">On all your devices</string>
-    <string name="nat_features_sub">Switch parts of Tick on or off</string>
+    <string name="nat_features_sub">Put away what you do not use</string>
     <string name="nat_features_note">What is off shows nothing and does no work in the background.</string>
     <!-- {what} -->
     <string name="nat_feature_needs">The phone does not allow this yet: %1$s.</string>
@@ -1311,7 +1299,7 @@
     <string name="nat_help_search">The magnifying glass finds tasks by their words, completed ones too.</string>
     <string name="nat_help_list">Make a list with New list… in the menu. Hold a list there, or tap the three dots at the top of a list, to rename or delete it.</string>
     <string name="nat_help_drag">Hold a task and drag it up or down to change the order.</string>
-    <string name="nat_help_manager">Tidy up in the bar at the bottom brings back tasks you have not looked at in a while, one by one: schedule, move to top, leave or delete. Turn it off in Settings › Features.</string>
+    <string name="nat_help_manager">Tidy up in the bar at the bottom brings back tasks you have not looked at in a while, one by one: schedule, move to top, leave or delete. Turn it off in Settings › Turn features on or off.</string>
     <string name="nat_name_condall">Only when all match</string>
     <string name="nat_line_attachments">Photos and files with a task.</string>
     <string name="nat_line_hatrigger">A task can wait until Home Assistant gives a signal.</string>
@@ -1320,15 +1308,15 @@
     <string name="nat_line_timeprefs">Time zone, the time of a reminder without a time, and the first day of the week.</string>
     <string name="nat_line_devices">The phones and browsers of your account.</string>
     <string name="hatrigger_settings">Home Assistant</string>
-    <string name="nat_web_calendar">Calendars</string>
-    <string name="nat_web_calendar_note">Link a calendar with its address, so your appointments show up in Tick</string>
+    <string name="nat_web_calendar">Link a calendar with its address</string>
+    <string name="nat_web_calendar_note">So your appointments show up in Tick</string>
     <string name="nat_web_hatrigger">Home Assistant</string>
     <string name="nat_web_hatrigger_note">The link with Home Assistant, and who may use your triggers</string>
-    <string name="nat_web_advanced">Advanced</string>
-    <string name="nat_web_advanced_note">Keys and a webhook, for links with other apps</string>
+    <string name="nat_web_advanced">Keys and webhook</string>
+    <string name="nat_web_advanced_note">For links with other apps</string>
     <string name="nat_web_ai">AI features</string>
     <string name="nat_web_ai_note">The AI features that are on for you, and your credit for today</string>
-    <string name="nat_web_admin">Administration</string>
+    <string name="nat_web_admin">Manage this Tick</string>
     <string name="nat_web_admin_note">Opens this Tick in your browser. Log in there to manage accounts and reports.</string>
     <string name="nat_opens_in_browser">Opens in your browser</string>
     <string name="nat_login_demo">Try it first (demo)</string>
@@ -1417,10 +1405,7 @@
     <string name="set_celebrate_pixel">Pixel party</string>
     <string name="set_celebrate_off">Nothing</string>
     <string name="set_celebrate_try">Try it</string>
-    <string name="set_celebrate_note">A small party when you tick off a task: confetti, one of 150 little critters on a coin, or one of 150 pixel animations. With reduced motion on your device it stays calm · On all your devices</string>
-    <string name="set_drive_note">When Tick notices you are driving, the screen gets bigger and simpler. Uses your location only on this device and only while Tick is open · On all your devices</string>
     <string name="set_tickmanager">Show Tickmanager</string>
-    <string name="set_tickmanager_note">Tidy up at the bottom of your phone, the orange button on a tablet, the item under Inbox and the card next to your list, for tasks you have not looked at in a while · On all your devices</string>
     <string name="drive_off_done">Driving mode is off. You can turn it back on in Settings.</string>
     <!-- {reason} -->
     <string name="drive_off_failed">Turning driving mode off failed: %1$s</string>
@@ -1434,6 +1419,104 @@
     <string name="nat_welcome_step">Step %1$s of %2$s</string>
     <string name="nat_welcome_skip">Skip</string>
     <string name="nat_welcome_later">Skip all</string>
-    <string name="nat_welcome_end">That was all. You can change this later in Settings, under Tick on this phone.</string>
+    <string name="nat_welcome_end">That was all. You can change this later in Settings, under What the phone must allow.</string>
     <string name="nat_line_welcome">A short walk past what this phone must allow, once after you log in.</string>
+    <string name="nat_set_search">Find a setting</string>
+    <string name="nat_set_search_none">No setting found. Try another word.</string>
+    <string name="nat_group_notify">Notifications and places</string>
+    <string name="nat_group_tasks">Tasks and widget</string>
+    <string name="nat_group_time">Calendar and time</string>
+    <string name="nat_group_account">Account and devices</string>
+    <string name="nat_group_help">Help and news</string>
+    <string name="nat_head_places">Places</string>
+    <string name="nat_head_road">On the road</string>
+    <string name="nat_head_calendars">Calendars</string>
+    <string name="nat_head_phone">This phone</string>
+    <string name="nat_head_links">Links with other apps</string>
+    <string name="nat_head_app">The app</string>
+    <!-- {theme}, {size} -->
+    <string name="nat_now_look">%1$s, text %2$s</string>
+    <string name="nat_now_theme_auto">automatically light or dark</string>
+    <string name="nat_now_theme_light">always light</string>
+    <string name="nat_now_theme_dark">always dark</string>
+    <string name="nat_now_notify_on">on</string>
+    <string name="nat_now_notify_off">notifications are off</string>
+    <!-- {time} -->
+    <string name="nat_now_overdue">overdue tasks every day at %1$s</string>
+    <string name="nat_now_quickadd">quick add</string>
+    <string name="nat_now_voice">speaking tasks</string>
+    <string name="nat_now_celebrate">a party when you tick off</string>
+    <string name="nat_now_manager">tidy up</string>
+    <string name="nat_now_widget">widget</string>
+    <string name="nat_now_cal_none">no calendar linked</string>
+    <string name="nat_now_cal_one">1 calendar linked</string>
+    <!-- {n} -->
+    <string name="nat_now_cal_many">%1$s calendars linked</string>
+    <string name="nat_now_week_mon">week starts on Monday</string>
+    <string name="nat_now_week_sun">week starts on Sunday</string>
+    <!-- {name}, {address} -->
+    <string name="nat_now_account">%1$s on %2$s</string>
+    <string name="nat_now_news">what\'s new</string>
+    <string name="nat_now_help">help</string>
+    <string name="nat_now_version">version</string>
+    <string name="nat_now_permissions">permissions</string>
+    <string name="nat_now_battery">battery</string>
+    <string name="nat_now_links">links with other apps</string>
+    <string name="nat_now_features">features on or off</string>
+    <string name="nat_notify_on">Notifications are on</string>
+    <string name="nat_notify_off">Notifications are off</string>
+    <string name="nat_notify_test">Test</string>
+    <string name="nat_loc_on">Location notifications are on</string>
+    <string name="nat_loc_off">Location notifications do not work yet</string>
+    <string name="nat_drive_note">A big, simple screen while you drive. Uses your location only on this phone and only while Tick is open.</string>
+    <string name="nat_no_notice">Is a notification not coming?</string>
+    <string name="nat_no_notice_note">See what the phone allows and what Tick did.</string>
+    <string name="nat_celebrate_note">With animations off on your phone it stays calm.</string>
+    <string name="nat_phone_perms_all">Everything is allowed</string>
+    <string name="nat_battery_title">Battery</string>
+    <string name="nat_battery_free">Android does not slow Tick down</string>
+    <string name="nat_battery_slow">Android may slow Tick down</string>
+    <string name="nat_geolog_note">What Tick did with your places</string>
+    <string name="nat_find_theme">light dark night mode black appearance look display</string>
+    <string name="nat_find_palette">colours colors retro orange brown look</string>
+    <string name="nat_find_font">font size letters bigger larger smaller reading glasses</string>
+    <string name="nat_find_density">compact roomy distance rows line spacing</string>
+    <string name="nat_find_language">dutch english translate</string>
+    <string name="nat_find_notify">notifications test notification push reminders alarm sound ring turn on</string>
+    <string name="nat_find_reminder_time">default time date only day hour</string>
+    <string name="nat_find_overdue">late missed every day forgotten morning</string>
+    <string name="nat_find_places">place arrive leave location gps home shop near</string>
+    <string name="nat_find_road">car bike driving cycling travel</string>
+    <string name="nat_find_drive">car driving big screen navigation</string>
+    <string name="nat_find_no_notice">problem trouble missing late does not work broken</string>
+    <string name="nat_find_celebrate">party confetti animals critters pixel animation sound fun check off</string>
+    <string name="nat_find_manager">tidy up tickmanager old tasks clean up</string>
+    <string name="nat_find_quickadd">new task add share shortcut window</string>
+    <string name="nat_find_keep_open">several tasks one after another stay open</string>
+    <string name="nat_find_voice">microphone voice dictate speech talk record</string>
+    <string name="nat_find_widget">home screen homescreen</string>
+    <string name="nat_find_phonecal">google samsung outlook appointments busy link calendar</string>
+    <string name="nat_find_web_calendar">ical ics google outlook icloud appointments url</string>
+    <string name="nat_find_week">monday sunday first day</string>
+    <string name="nat_find_day_reset">new day night midnight expired</string>
+    <string name="nat_find_timezone">clock country travel abroad hours</string>
+    <string name="nat_find_account">signed in login user who address server</string>
+    <string name="nat_find_web_account">mail address change security two-step delete account profile</string>
+    <string name="nat_find_devices">phones browsers computer tablet linked lost</string>
+    <string name="nat_find_data">export download restore move csv todoist</string>
+    <string name="nat_find_logout">sign out other account switch user</string>
+    <string name="nat_find_news">changes update version new</string>
+    <string name="nat_find_help">guide manual explanation how question</string>
+    <string name="nat_find_about">version build number app</string>
+    <string name="nat_find_permissions">permission rights access allow microphone location calendar</string>
+    <string name="nat_find_battery">saving background unrestricted sleeping slow</string>
+    <string name="nat_find_placecheck">check place notifications trial</string>
+    <string name="nat_find_geolog">log history place what happened</string>
+    <string name="nat_find_sync">sync synchronize update now not sent waiting</string>
+    <string name="nat_find_hatrigger">smart home trigger signal link</string>
+    <string name="nat_find_keys">api token zapier claude mcp automation link</string>
+    <string name="nat_find_ai">artificial intelligence credit smart</string>
+    <string name="nat_find_features">functions parts switch off hide today calendar tidy up sharing attachments widget party reminders</string>
+    <string name="nat_find_updates">new version download install</string>
+    <string name="nat_find_admin">administrator users reports accounts</string>
 </resources>

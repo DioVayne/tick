@@ -216,6 +216,16 @@ class FeatureRegistryTest {
         assertEquals(null, r.destination("today.help"))
     }
 
+    /** An answer that turns no feature on or off can still change what a feature shows (a page only an administrator has). */
+    @Test fun `what the server says is a flow of its own, also when no feature goes on or off`() {
+        val r = FeatureRegistry(listOf(Fake("webpages")), BuildFlags(), MemoryUserSwitches())
+        assertEquals(ServerConfig.NONE, r.serverFlow.value)
+        val before = r.enabledFlow.value
+        r.setServerConfig(ServerConfig(flags = mapOf("isAdmin" to true)))
+        assertEquals(before, r.enabledFlow.value)
+        assertTrue(r.serverFlow.value.flag("isAdmin"))
+    }
+
     @Test fun `ids are unique and plain`() {
         assertThrows(IllegalArgumentException::class.java) { FeatureRegistry(listOf(Fake("today"), Fake("today")), BuildFlags(), MemoryUserSwitches()) }
         for (bad in listOf("", "Today", "to-day", "to.day", "1day")) {
@@ -242,7 +252,7 @@ class FeatureRegistryTest {
         assertEquals(null, plain.name)
         assertEquals(null, plain.about)
         assertEquals(null, plain.needsLine)
-        assertEquals(null, plain.settingsSection)
+        assertEquals(emptyList<SettingsSection>(), plain.settings(ServerConfig.NONE))
         assertTrue(plain.userSwitchable)
     }
 }

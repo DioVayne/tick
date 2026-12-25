@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object LegacyPhone {
     private const val TAG = "Tick"
 
-    /** The id of the screen "Tick on this phone" (feature/phone); the app shortcut `phone_settings` opens it. */
+    /** The id of the screen "What the phone must allow" (feature/phone); the app shortcut `phone_settings` opens it. */
     const val SCREEN: String = "phone"
 
     /** How many calendars of one phone Tick takes. */
@@ -98,6 +98,9 @@ object LegacyPhone {
         val s = PhoneCalView.state(context.applicationContext)
         PhoneCalState(s.permitted, s.rows.map { PhoneCalRow(it.id, it.label, it.checked) }, s.status)
     }
+
+    /** How many calendars of this phone are ticked. Cheap: a setting of the app. */
+    fun tickedCalendars(context: Context): Int = PhoneCalPlan.split(Prefs.phoneCals(context)).size
 
     /** Ticks or unticks the calendar [id]. False when it may not: [MAX_PHONE_CALS] are ticked already. */
     suspend fun togglePhoneCal(context: Context, id: String, checked: Boolean): Boolean =

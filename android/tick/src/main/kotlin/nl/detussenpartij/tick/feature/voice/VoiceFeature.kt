@@ -6,9 +6,9 @@ import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.phoneNeeds
@@ -42,13 +42,15 @@ object VoiceFeature : Feature {
 
     override fun available(ctx: FeatureContext): Boolean = !ctx.build.playStore && LegacyPhone.voiceInBuild() && ctx.server.flag(SERVER_FLAG)
 
-    override val settingsSection = SettingsSection(
-        id = "voice",
-        title = { stringResource(R.string.voice_button) },
-        order = 44,
-        group = SettingsGroup.Use,
-        icon = TickIcons.Mic,
-        subtitle = { stringResource(R.string.nat_line_voice) },
-        content = { BlockText(stringResource(R.string.nat_voice_help), quiet = true) },
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "voice",
+            title = R.string.voice_button,
+            group = SettingsGroup.Tasks,
+            order = 20,
+            words = R.string.nat_find_voice,
+            line = { stringResource(R.string.nat_now_voice) },
+            content = { BlockText(stringResource(R.string.nat_voice_help), quiet = true) },
+        ),
     )
 }

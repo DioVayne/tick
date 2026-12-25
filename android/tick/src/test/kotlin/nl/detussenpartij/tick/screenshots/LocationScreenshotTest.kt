@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.github.takahirom.roborazzi.captureRoboImage
 import nl.detussenpartij.tick.LegacyLocation.Arrivals
 import nl.detussenpartij.tick.LegacyLocation.BatteryState
@@ -22,6 +23,7 @@ import nl.detussenpartij.tick.feature.battery.BatterySettingsContent
 import nl.detussenpartij.tick.feature.placecheck.PlaceCheckFeature
 import nl.detussenpartij.tick.feature.placecheck.PlaceCheckSettingsContent
 import nl.detussenpartij.tick.feature.places.PlacesFeature
+import nl.detussenpartij.tick.feature.places.PlacesLogContent
 import nl.detussenpartij.tick.feature.places.PlacesSettingsContent
 import nl.detussenpartij.tick.feature.road.RoadFeature
 import nl.detussenpartij.tick.feature.road.RoadSettingsContent
@@ -34,9 +36,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * The four Settings blocks around place alerts, drawn to PNG files: each under its own title, as the Settings screen
- * shows them, in a state where everything is to be seen (something still needed, the log open, the steps for this
- * phone open). For people to look at; see [ShellScreenshotTest] for how to run it.
+ * What Settings has around place alerts, drawn to PNG files: each under its own title, as the Settings screen
+ * shows them, in a state where everything is to be seen (something still needed, the log, the steps for this phone open). For people to look at; see [ShellScreenshotTest] for how to run it.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -44,37 +45,41 @@ import java.io.File
 class LocationScreenshotTest {
     private val dir = File(System.getProperty("tick.screenshots.dir") ?: error("run through Gradle: tick.screenshots.dir is not set"))
 
-    @Test fun `place alerts, when something is still needed and with the log open`() = shots("places") {
-        Block(PlacesFeature.settingsSection!!.title()) {
+    @Test fun `place alerts, when something is still needed and the log`() = shots("places") {
+        Block(settingTitle(PlacesFeature)) {
             PlacesSettingsContent(
                 state = PlacesState(notifications = true, channelBlocked = false, fine = true, background = false, systemLocation = true, skipped = 2),
-                log = null,
-                onEnable = {}, onToggleLog = {}, onCopyLog = {},
+                onEnable = {},
             )
         }
-        Block(PlacesFeature.settingsSection!!.title()) {
+        Block(settingTitle(PlacesFeature)) {
             PlacesSettingsContent(
                 state = PlacesState(
                     notifications = true, channelBlocked = false, fine = true, background = true, systemLocation = true,
                     arrivals = Arrivals(12, 34.0), car = Arrivals(5, -80.0), bike = Arrivals(4, 10.0),
                 ),
+                onEnable = {},
+            )
+        }
+        Block(stringResource(R.string.nat_geolog_title)) {
+            PlacesLogContent(
                 log = "24-12 17:42  Arrived at Shop: notification shown (Buy bread)\n24-12 17:40  3 places registered with Android\n24-12 08:05  Left Home: not shown, already done",
-                onEnable = {}, onToggleLog = {}, onCopyLog = {},
+                onCopy = {},
             )
         }
     }
 
     @Test fun `the road, the battery and the test notification`() = shots("places-more") {
-        Block(RoadFeature.settingsSection!!.title()) {
+        Block(settingTitle(RoadFeature)) {
             RoadSettingsContent(RoadState(on = true, places = true, activity = true, carMargin = 750, bikeMargin = 150), onSwitch = {})
         }
-        Block(BatteryFeature.settingsSection!!.title()) {
+        Block(settingTitle(BatteryFeature)) {
             BatterySettingsContent(
                 state = BatteryState(unrestricted = false, canPrompt = true, brand = "Samsung", steps = R.string.nat_battery_steps_samsung),
                 open = true, onAsk = {}, onToggle = {}, onOpenSettings = {},
             )
         }
-        Block(PlaceCheckFeature.settingsSection!!.title()) {
+        Block(settingTitle(PlaceCheckFeature)) {
             PlaceCheckSettingsContent(PlaceCheckState(PlaceCheckResult.ARRIVED, lateSeconds = 42, locked = false), onTest = {})
         }
     }

@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.GateNote
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.SettingRow
 import nl.detussenpartij.tick.SettingSwitch
@@ -24,21 +23,19 @@ import nl.detussenpartij.tick.TimeDialog
 import nl.detussenpartij.tick.afterSave
 import nl.detussenpartij.tick.clock
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
-import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.gateNote
 import java.time.LocalTime
 
 /*
- * The one thing of the Notifications block that lives on the account and not on this phone, the
- * daily reminder of overdue tasks (`overdueRow` in public/settingsview.js): on or off, and at what time. It counts
- * for every device of the account. Added to the block of this feature by one call in RemindersSettings; everything
- * of it is in this file.
+ * The daily reminder of overdue tasks, saved on the account and not on this phone (`overdueRow` in public/settingsview.js): on or off, and at what time. It counts
+ * for every device of the account.
  */
 
 /**
@@ -86,34 +83,50 @@ internal fun OverdueSettings() {
                 }
             }
         },
-        onLogin = rememberRelogin(),
     )
+}
+
+/** Where the search of Settings opens the time of the reminder. */
+internal const val OVERDUE_TIME = "overdue.time"
+
+/**
+ * "overdue tasks every day at 09:00" for the start screen of Settings; null while it is off. A sync does not bring
+ * this one, so the line asks for it; until the server ever said, it says nothing.
+ */
+@Composable
+internal fun overdueLine(): String? {
+    val settings = LocalRepository.current.settings
+    val prefs by settings.prefs.collectAsStateWithLifecycle(null)
+    val access by settings.access.collectAsStateWithLifecycle(null)
+    LaunchedEffect(access) { if (access == SettingsAccess.OK) settings.load() }
+    return prefs?.takeIf { it.overdueKnown }?.overdueTime?.let { stringResource(R.string.nat_now_overdue, clock(it)) }
 }
 
 private class Pending(val time: LocalTime?)
 
 /** The rows without their wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
 @Composable
-internal fun OverdueContent(view: OverdueView, onChange: (LocalTime?) -> Unit, onLogin: () -> Unit) {
+internal fun OverdueContent(view: OverdueView, onChange: (LocalTime?) -> Unit) {
     val open = view.gate == SettingsGate.OPEN && !view.saving
     var asking by rememberSaveable { mutableStateOf(false) }
     // Switched on again: the time it had a moment ago, as the web app keeps it in its field.
     var last by remember { mutableStateOf(view.time ?: AccountSettings.OVERDUE_DEFAULT) }
     LaunchedEffect(view.time) { view.time?.let { last = it } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        GateNote(view.gate, onLogin, offline = false)
         SettingSwitch(
             label = stringResource(R.string.set_overdue),
             on = view.time != null,
             note = gateNote(view.gate, stringResource(R.string.set_overdue_note)),
             enabled = open,
         ) { on -> onChange(if (on) last else null) }
-        SettingRow(
-            label = stringResource(R.string.set_overdue_time),
-            value = clock(view.time ?: last),
-            note = null,
-            enabled = open && view.time != null,
-        ) { asking = true }
+        SettingSpot(OVERDUE_TIME) {
+            SettingRow(
+                label = stringResource(R.string.set_overdue_time),
+                value = clock(view.time ?: last),
+                note = null,
+                enabled = open && view.time != null,
+            ) { asking = true }
+        }
     }
     if (asking) {
         TimeDialog(stringResource(R.string.set_overdue_time), view.time ?: last, onDismiss = { asking = false }) { time ->

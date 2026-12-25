@@ -34,6 +34,7 @@ class FeatureRegistry(
     private var background = false
     private var running = emptyList<Feature>()
     private val state: MutableStateFlow<List<Feature>>
+    private val serverState = MutableStateFlow(server)
 
     init {
         for (f in all) require(ID.matches(f.id)) { "feature id '${f.id}' must be lowercase letters and digits, starting with a letter" }
@@ -52,6 +53,9 @@ class FeatureRegistry(
     /** [enabled], as a flow that gives a new list when a switch on any layer changes. */
     val enabledFlow: StateFlow<List<Feature>> = state.asStateFlow()
 
+    /** What the server said last ([FeatureContext.server]), as a flow: some of its answers change no feature, but do change what a feature shows. */
+    val serverFlow: StateFlow<ServerConfig> = serverState.asStateFlow()
+
     fun isEnabled(featureId: String): Boolean = enabled().any { it.id == featureId }
 
     /**
@@ -67,6 +71,7 @@ class FeatureRegistry(
             ctx = FeatureContext(build, server, user)
         }
         refresh()
+        serverState.value = server
     }
 
     /**

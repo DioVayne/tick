@@ -9,6 +9,7 @@ import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.feature.devices.DevicesFeature
 import nl.detussenpartij.tick.ui.FeatureList
 import org.junit.Assert.assertEquals
@@ -42,25 +43,22 @@ class AccountSettingsFeaturesTest {
         }
     }
 
-    @Test fun `Time is a block of Settings, Devices a block and a screen of its own that is not in the bar`() {
+    @Test fun `the time settings stand in Settings, Devices has a row and a screen of its own that is not in the bar`() {
         assertEquals("timeprefs", TimePrefsFeature.id)
-        assertEquals("timeprefs", TimePrefsFeature.settingsSection.id)
+        // The time a reminder gets stands with the notifications, the rest with the calendars; all of it on every device.
+        val time = TimePrefsFeature.settings(offers)
+        assertEquals(listOf(SettingsGroup.Notify to "remindertime", SettingsGroup.Time to "timeprefs"), time.map { it.group to it.id })
+        assertTrue(time.all { it.everyDevice && it.place == SettingsPlace.Here })
         assertEquals(emptyList<String>(), TimePrefsFeature.destinations().map { it.id })
         assertEquals("devices", DevicesFeature.id)
-        assertEquals("devices", DevicesFeature.settingsSection.id)
         val screen = DevicesFeature.destinations().single()
         assertEquals(DevicesFeature.SCREEN, screen.id)
         assertEquals(NavPlace.None, screen.place)
         assertFalse(screen.overlay)
-        // As in the web app, under "For you": the notifications, Time, the account, Devices (the whole list is in
-        // SettingsBlocksTest).
-        val reminders = FeatureList.all.first { it.id == "reminders" }.settingsSection!!
-        for (block in listOf(reminders, TimePrefsFeature.settingsSection, DevicesFeature.settingsSection)) assertEquals(SettingsGroup.You, block.group)
-        assertTrue(TimePrefsFeature.settingsSection.order > reminders.order)
-        assertTrue(DevicesFeature.settingsSection.order > TimePrefsFeature.settingsSection.order)
         // The row of Devices opens the screen itself.
-        assertEquals(DevicesFeature.SCREEN, DevicesFeature.settingsSection.opens)
-        assertNull(TimePrefsFeature.settingsSection.opens)
+        val row = DevicesFeature.settings(offers).single()
+        assertEquals("devices", row.id)
+        assertEquals(SettingsPlace.Screen(DevicesFeature.SCREEN), row.place)
     }
 
     @Test fun `without the server's yes the registry has neither the blocks nor the screen`() {

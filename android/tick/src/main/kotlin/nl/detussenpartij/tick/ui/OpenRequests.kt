@@ -180,7 +180,7 @@ sealed interface TickLink {
  *
  * | Link | What it does there | Here |
  * |---|---|---|
- * | `tick://settings` | "Tick on this phone" (`MainActivity`) | the screen "Tick on this phone" |
+ * | `tick://settings` | "Tick on this phone" (`MainActivity`) | the screen "What the phone must allow" |
  * | `tick://settings?show=phonecal` | that screen, at "Calendars on this phone" | Settings, the block "Calendars on this phone" |
  * | `tick://sync?task=…&since=…` | refresh at once, nothing shown (`SyncActivity`) | the same ([LinkActivity]) |
  * | `tick://pair?code=…&base=…&nonce=…` | pair this phone (`PairActivity`) | `PairActivity`, which has no filter yet |
@@ -188,7 +188,7 @@ sealed interface TickLink {
  * Reading a link is pure, so it can be tested without a phone.
  */
 object TickLinks {
-    /** The screen "Tick on this phone" (`LegacyPhone.SCREEN`). */
+    /** The screen "What the phone must allow" (`LegacyPhone.SCREEN`). */
     const val PHONE = "phone"
 
     /** The block "Calendars on this phone" of Settings (the id of the feature `phonecal`). */

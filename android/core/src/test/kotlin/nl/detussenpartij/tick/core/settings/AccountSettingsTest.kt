@@ -132,11 +132,11 @@ class AccountSettingsTest {
 
         fun kept(owner: String, overdue: String) = """{"owner":"$owner","answer":{"timeZone":"Asia/Tokyo","reminderTime":"10:00","overdueTime":$overdue}}"""
         // The stored config wins where both say something: it is what the sync keeps fresh.
-        assertEquals(prefs.copy(overdueTime = LocalTime.of(18, 45)), AccountSettings.read(web, kept("o", "\"18:45\""), "o"))
+        assertEquals(prefs.copy(overdueTime = LocalTime.of(18, 45), overdueKnown = true), AccountSettings.read(web, kept("o", "\"18:45\""), "o"))
         assertEquals("off", null, AccountSettings.read(web, kept("o", "null"), "o").overdueTime)
         assertEquals("nonsense is the default", LocalTime.of(9, 0), AccountSettings.read(web, kept("o", "\"25:99\""), "o").overdueTime)
         // Without a stored config the answer is all there is.
-        assertEquals(AccountPrefs("Asia/Tokyo", LocalTime.of(10, 0), overdueTime = LocalTime.of(18, 45)), AccountSettings.read(null, kept("o", "\"18:45\""), "o"))
+        assertEquals(AccountPrefs("Asia/Tokyo", LocalTime.of(10, 0), overdueTime = LocalTime.of(18, 45), overdueKnown = true), AccountSettings.read(null, kept("o", "\"18:45\""), "o"))
         // An answer of another account is nobody's here.
         assertEquals(prefs, AccountSettings.read(web, kept("other", "null"), "o"))
         assertEquals(prefs, AccountSettings.read(web, kept("o", "null"), null))
@@ -152,7 +152,9 @@ class AccountSettingsTest {
         val server = Server().apply { overdueTime = "07:15" }
         val rig = rig(server = server)
         assertEquals("the default until the server said", LocalTime.of(9, 0), rig.repo.settings.prefs.first().overdueTime)
+        assertFalse("and it says that it is only that", rig.repo.settings.prefs.first().overdueKnown)
         assertEquals(Online.Ok(1), rig.repo.settings.load())
+        assertTrue(rig.repo.settings.prefs.first().overdueKnown)
         assertEquals(Online.Ok(), rig.repo.settings.load())
         assertEquals(listOf("GET /api/settings"), rig.transport.lines())
         assertEquals(LocalTime.of(7, 15), rig.repo.settings.prefs.first().overdueTime)

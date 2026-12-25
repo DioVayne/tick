@@ -11,10 +11,10 @@ import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.nav.Dest
 
 /**
- * Settings: a list of rows in groups, as the web app has (public/settingsview.js). Every row is a block: its own
- * (Display, the account, the features, about the app; see [SettingsBlocks]) or one a feature adds
- * (`Feature.settingsSection`), and opens as a screen of its own: `Navigator.open(Dest.SETTINGS, <block id>)`. No
- * switch of its own.
+ * Settings: a start screen with a search field and seven groups, each with a line that says how it stands, and a
+ * screen per group. What is in them comes from the features (`Feature.settings`) and from [OwnSettings] (the look, the
+ * account, the switches of the features, about the app); see [SettingsBlocks]. `Navigator.open(Dest.SETTINGS, id)`
+ * opens the screen of a section or a setting, at that setting. No switch of its own.
  */
 object SettingsFeature : Feature {
     override val id = "settings"
@@ -29,10 +29,12 @@ object SettingsFeature : Feature {
             icon = TickIcons.Settings,
             place = NavPlace.Sidebar,
             order = 90,
-            // The argument is the id of the block that is open; without it the list of blocks.
-            title = { arg -> SettingsBlocks.all().firstOrNull { it.id == arg }?.title?.invoke() ?: stringResource(R.string.set_title) },
+            // The argument is a group, a section or a setting; without it the start screen.
+            title = { arg -> settingsTitle(arg) },
             content = { arg -> SettingsScreen(arg) },
-            // The dot of "What's new" (or of any block that has something new) is at Settings in the menu too.
+            // Closed and opened again: the start screen from its top, without the words of the last search.
+            fresh = true,
+            // The dot of "What's new" (or of any section that has something new) is at Settings in the menu too.
             mark = {
                 val settings = stringResource(R.string.set_title)
                 val new = stringResource(R.string.nat_news_new)

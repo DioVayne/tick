@@ -5,7 +5,10 @@ import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -26,13 +29,19 @@ object BatteryFeature : Feature {
 
     override val userSwitchable: Boolean get() = false
 
-    override val settingsSection = SettingsSection(
-        id = "battery",
-        title = { stringResource(R.string.nat_battery_dialog_title) },
-        order = 24,
-        group = SettingsGroup.Use,
-        icon = TickIcons.Battery,
-        subtitle = { stringResource(R.string.nat_line_battery) },
-        content = { BatterySettings() },
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "battery",
+            title = R.string.nat_battery_title,
+            group = SettingsGroup.Advanced,
+            order = 20,
+            words = R.string.nat_find_battery,
+            heading = SettingsHeading.Phone,
+            place = SettingsPlace.Page,
+            icon = TickIcons.Battery,
+            subtitle = { batterySubtitle() },
+            line = { stringResource(R.string.nat_now_battery) },
+            content = { BatterySettings() },
+        ),
     )
 }
