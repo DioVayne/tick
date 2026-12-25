@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DONE_PATH, NATIVE_SECTIONS, doneUrl, foldKeyboard, isNative, leaveNative, linkedSection, mapRequest, nativeSection, placeUrl } from '../public/native.js';
 import { withoutAppParams } from '../public/applink.js';
+import { firstRoute } from '../public/route.js';
 import { call } from './helpers';
 
 // Q-95: Tick als webpagina in de native app (?app=native). De stand zelf zet theme.js (vóór de stijl); hier wat de
 // modules ermee doen. Het geheel is in een echte browser nagekeken (zie ARCHITECTURE.md, "Web pages in the app").
 
+const APP = Object.values(import.meta.glob<string>('../public/app.js', { query: '?raw', import: 'default', eager: true }))[0];
 const MAP = Object.values(import.meta.glob<string>('../public/map.js', { query: '?raw', import: 'default', eager: true }))[0];
 
 const g = globalThis as unknown as Record<string, unknown>;
@@ -209,6 +211,17 @@ describe('de pagina zelf', () => {
 });
 
 describe('het adres na een nieuw venster (draaien van het scherm)', () => {
+  it('het ene blok gaat voor op #/settings, dat de pagina zelf achter het adres schreef', () => {
+    const url = new URL('https://tick.example/?settings=hatrigger&app=native#/settings');
+    const page = nativeSection(url.searchParams);
+    expect(page).toBe('hatrigger');
+    expect(firstRoute(url.hash, !!page)).toBeNull();
+    // In de browser telt de bladwijzer, zoals het was.
+    expect(firstRoute('#/settings', false)).toEqual({ page: 'settings' });
+    expect(firstRoute('', false)).toBeNull();
+    // De bladwijzer wordt pas gelezen als bekend is of er één blok gevraagd is.
+    expect(APP).toContain('firstRoute(location.hash, !!(openList || openTask || nativePage))');
+  });
   it('houdt app=native in de native app, zodat dezelfde pagina terugkomt', () => {
     expect(withoutAppParams('https://t.example/?map=1&app=native&theme=light', true)).toBeNull();
     expect(withoutAppParams('https://t.example/?settings=account&app=native&appv=3', true)).toBe('/?settings=account&app=native');

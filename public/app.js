@@ -13,7 +13,7 @@ import { closeManager, hideManager, isManagerOpen, openManager, refreshManager }
 import { startPushNudge } from './pushnudge.js';
 import { closeDrawer, jumps, onListContext, selectDone, selectList, selectToday, selectTrash, setupSidebar } from './sidebar.js';
 import { init, lists, load, on, refreshInvites, state } from './store.js';
-import { parseHash } from './route.js';
+import { firstRoute, parseHash } from './route.js';
 import { normName } from './lists.js';
 import { startBadge, updateBadge } from './badge.js';
 import { startDriveMode } from './driveview.js';
@@ -220,7 +220,10 @@ if (openTask) {
 // was; een nieuw geopend adres krijgt een eerste stap zonder adres, zodat terug na een taak of pagina naar de lijst gaat.
 let ready = false; // de lijsten zijn geladen (eerst lokaal, dan van de server)
 let pendingList = /** @type {string | null} */ (null); // lijst-id uit het adres, nog niet bekend: na het laden opnieuw
-const startRoute = openList || openTask ? null : parseHash(location.hash);
+// Q-95: het ene blok dat de native app als pagina toont (/?settings=account&app=native) gaat voor: deze pagina schrijft
+// zelf #/settings achter dat adres, en na draaien van het scherm stond daardoor de hele pagina Instellingen er.
+const nativePage = isNative() ? nativeSection(params) : null;
+const startRoute = firstRoute(location.hash, !!(openList || openTask || nativePage));
 const reloaded = !!location.hash && history.state?.hash === location.hash;
 if (startRoute && !reloaded) history.replaceState(null, '', location.pathname);
 if (startRoute) goTo(startRoute, { push: !reloaded });
@@ -233,7 +236,6 @@ if (linked) {
 }
 // Q-95: als webpagina in de native app (/?settings=account&app=native): alleen dat blok, zonder eigen stap. Het adres
 // blijft staan, zodat herladen (ook na draaien van het scherm) hier weer uitkomt.
-const nativePage = isNative() ? nativeSection(params) : null;
 if (nativePage) openSettings({ push: false, section: nativePage, only: true });
 // Q-95: de kaart van de plekkiezer van de app (/?map=1&at=…&app=native): alleen de kaart, over de hele pagina. De
 // keuze gaat als adres terug naar de app; zonder keuze (Sluiten, of de kaart laadt niet) is het "gesloten".

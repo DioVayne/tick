@@ -40,3 +40,12 @@ export function parseHash(hash) {
   }
   return !arg && PAGES.includes(page) ? /** @type {Route} */ ({ page }) : null;
 }
+
+/**
+ * Waar Tick mee opent volgens de bladwijzer in het adres, of null. `other`: het adres vraagt al iets anders (?list=,
+ * ?task= of één blok als pagina in de native app); dat gaat voor.
+ * @param {string} hash location.hash
+ * @param {boolean} other
+ * @returns {Route | null}
+ */
+export const firstRoute = (hash, other) => (other ? null : parseHash(hash));
