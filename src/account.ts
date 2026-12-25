@@ -39,7 +39,7 @@ export function revokeDevicesIfUnverifiedStmts(db: D1Database, userId: string, e
   const unverified = 'EXISTS (SELECT 1 FROM users WHERE id = ?1 AND email_verified_at IS NULL AND (?2 IS NULL OR email = ?2))';
   return [
     db.prepare(`DELETE FROM devices WHERE key_id IN (SELECT id FROM api_keys WHERE user_id = ?1) AND ${unverified}`).bind(userId, email),
-    ...['api_keys', 'push_subscriptions', 'pair_codes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND ${unverified}`).bind(userId, email)),
+    ...['api_keys', 'push_subscriptions', 'fcm_tokens', 'pair_codes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND ${unverified}`).bind(userId, email)),
   ];
 }
 
