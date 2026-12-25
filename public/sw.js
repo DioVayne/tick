@@ -1,7 +1,9 @@
 'use strict';
 
-// App-shell voor offline gebruik. Network-first: online krijg je altijd de nieuwste versie (geen mix van oude en
-// nieuwe modules na een deploy), offline de laatst bewaarde. Verhoog de versie als de lijst hieronder verandert.
+// App-shell voor offline gebruik. Network-first: online krijg je altijd de nieuwste versie, offline de laatst bewaarde,
+// en nooit een mix van oude en nieuwe modules in één pagina (zie openPage). Verhoog de versie bij elke wijziging in
+// public/, hier én in index.html (<meta name="tick-shell">, test/sw-versie.test.ts): daaraan ziet de worker of de server al
+// een andere versie heeft dan deze cache.
 const CACHE = 'tick-shell-v170';
 const SHELL = [
   '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/logout.js', '/style.css', '/sortable.min.js',
@@ -53,10 +55,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   // API-data regelt de app zelf (IndexedDB); inlog en de worker zelf altijd via het netwerk.
   if (req.mode === 'navigate') {
-    if (url.pathname === '/') event.respondWith(networkFirst(req, '/'));
+    if (url.pathname === '/') event.respondWith(openPage(req, event.resultingClientId));
     return;
   }
-  if (SHELL.includes(url.pathname)) event.respondWith(networkFirst(req, url.pathname));
+  if (SHELL.includes(url.pathname)) event.respondWith(shellFile(req, url, event.clientId));
   else if (url.pathname.startsWith('/feest/')) event.respondWith(cacheFirst(url.pathname));
 });
 
@@ -70,18 +72,66 @@ async function cacheFirst(path) {
   return res;
 }
 
-async function networkFirst(req, key) {
+// Waar de bestanden van een open pagina vandaan komen (client-id -> stand). Een deploy kan een export toevoegen die een andere
+// module meteen gebruikt; komt de ene van het netwerk en de andere uit de cache, dan start de app niet.
+//   'same':  van het netwerk, dezelfde versie als deze cache: een traag of mislukt bestand mag uit de cache;
+//   'newer': van het netwerk, een andere versie: elke module van het netwerk, hoe traag ook;
+//   'cache': uit de cache (traag of offline): elke module uit de cache, ook als de verbinding intussen terug is.
+// Onbekend (de worker was herstart, of een browser zonder resultingClientId): zoals 'same'.
+const pages = new Map();
+const VERSION = `<meta name="tick-shell" content="${CACHE.slice(PREFIX.length)}">`;
+
+/** Het antwoord van het netwerk als dat op tijd is, anders 'timeout' of 'failed'. */
+const inTime = (network) => Promise.race([
+  network.catch(() => 'failed'),
+  new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT_MS, 'timeout')),
+]);
+
+/** De pagina zelf: die bepaalt voor alle bestanden erna uit welke versie ze komen. */
+async function openPage(req, id) {
   const cache = await caches.open(CACHE);
+  const network = fetch(req).then(async (res) => {
+    if (!cacheable(res)) return { res };
+    const same = (await res.clone().text()).includes(VERSION);
+    if (same) await cache.put('/', res.clone()).catch(() => {}); // zelfde versie, maar misschien een andere taal
+    return { res, from: same ? 'same' : 'newer' };
+  });
+  let first = await inTime(network);
+  if (typeof first === 'string') {
+    const hit = await cache.match('/');
+    if (hit) first = { res: hit, from: 'cache' };
+    // Niets in de cache: bij een trage verbinding toch op het netwerk wachten.
+    else if (first === 'timeout') first = await network;
+    else return Response.error();
+  }
+  if (id && first.from) {
+    pages.set(id, first.from);
+    if (pages.size > 50) pages.delete(pages.keys().next().value);
+  }
+  return first.res;
+}
+
+/** Een bestand uit de schil. Modules komen alleen bij de installatie in de cache, dus die blijft altijd één versie. */
+async function shellFile(req, url, id) {
+  const cache = await caches.open(CACHE);
+  const key = url.pathname;
+  const from = pages.get(id);
+  // config.js is geen code maar de gegevens van wie er is ingelogd: altijd het nieuwste, en dat ook bewaren.
+  const isModule = key.endsWith('.js') && key !== '/config.js';
+  // Met een query (news.js?fresh=…, Controleer op updates) is het juist om de versie op de server te doen.
+  if (from === 'cache' && isModule && !url.search) {
+    const hit = await cache.match(key);
+    if (hit) return hit;
+  }
+  if (from === 'newer' && isModule) return fetch(req).catch(() => fetch(req));
   const network = fetch(req).then((res) => {
-    if (cacheable(res)) cache.put(key, res.clone());
+    if (cacheable(res) && (key === '/config.js' || (from === 'same' && !isModule))) cache.put(key, res.clone());
     return res;
   });
-  const timeout = new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT_MS, 'timeout'));
-  const first = await Promise.race([network.catch(() => 'failed'), timeout]);
+  const first = await inTime(network);
   if (first instanceof Response) return first;
   const hit = await cache.match(key);
   if (hit) return hit;
-  // Niets in de cache: bij een trage verbinding toch op het netwerk wachten.
   return first === 'timeout' ? network : Response.error();
 }
 
