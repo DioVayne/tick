@@ -135,10 +135,12 @@ internal object Js {
                 }
                 c == '{' -> {
                     val end = source.indexOf('}', i)
-                    if (end < 0 || !QUANTIFIER.matches(source.substring(i, end + 1))) bad()
+                    if (end < 0 || !isQuantifier(source.substring(i, end + 1))) bad()
                     out.append(source, i, end + 1)
                     i = end
                 }
+                // A closing brace on its own is a brace in JavaScript and on the JVM; Android's engine refuses it.
+                c == '}' -> out.append("\\}")
                 ignoreCase && c.isLetter() -> out.append('[').append(pairs(c) ?: bad()).append(']')
                 else -> out.append(c)
             }
@@ -160,5 +162,15 @@ internal object Js {
     /** JavaScript's `\s`, as the members of a character class. */
     private const val SPACES = "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF"
     private val GROUPS = listOf("(?:", "(?=", "(?!", "(?<=", "(?<!")
-    private val QUANTIFIER = Regex("""\{[0-9]+(,[0-9]*)?}""")
+
+    /**
+     * Is [s] a count in braces: `{2}`, `{2,}` or `{2,5}`? Read by hand: this object holds no pattern of its own, so
+     * nothing a regular expression engine refuses can stop [pad], [trim] and the rest from working. (Android reads
+     * patterns with another engine than the JVM the unit tests run on; `AndroidRegexTest` says what it refuses.)
+     */
+    private fun isQuantifier(s: String): Boolean {
+        if (s.length < 3 || s.first() != '{' || s.last() != '}') return false
+        val parts = s.substring(1, s.length - 1).split(',')
+        return parts.size <= 2 && parts[0].isNotEmpty() && parts.all { part -> part.all { it in '0'..'9' } }
+    }
 }

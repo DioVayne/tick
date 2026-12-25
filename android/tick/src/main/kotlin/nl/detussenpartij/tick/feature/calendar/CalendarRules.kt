@@ -53,8 +53,9 @@ internal sealed interface DayItem {
      * @property later a coming time of a repeating task that is not the one it is at now: shown, not ticked.
      */
     @Immutable
-    data class TaskItem(val row: RowModel, override val at: Instant, val later: Boolean = false) : DayItem {
-        override val key: String get() = "t:" + row.id + "@" + at.toEpochMilli()
+    data class TaskItem(val row: RowModel, override val at: Instant, val later: Boolean = false, val nth: Int = 1) : DayItem {
+        /** The task and the moment; [nth] only counts when the day holds that pair more than once ([CalendarRules.unique]). */
+        override val key: String get() = "t:" + row.id + "@" + at.toEpochMilli() + if (nth > 1) "#$nth" else ""
     }
 
     /**
@@ -234,7 +235,31 @@ internal object CalendarRules {
             )
         }
         // In order of time; at the same moment the tasks first (the sort keeps the order they have here).
-        return overdue to items.sortedBy { it.at }
+        return unique(overdue) to unique(items.sortedBy { it.at })
+    }
+
+    /**
+     * [items] with a key that no other line of the list has, whatever the data says: a lazy list stops the app when
+     * two of its lines share a key. A line whose key was taken already gets a number behind it.
+     */
+    @Suppress("UNCHECKED_CAST") // a line stays of its own kind: only its number changes
+    fun <T : DayItem> unique(items: List<T>): List<T> {
+        val taken = HashSet<String>()
+        if (items.all { taken.add(it.key) }) return items
+        taken.clear()
+        return items.map { item ->
+            val first: DayItem = item
+            var out = first
+            var n = 1
+            while (!taken.add(out.key)) {
+                n++
+                out = when (first) {
+                    is DayItem.TaskItem -> first.copy(nth = n)
+                    is DayItem.EventItem -> first.copy(key = first.key + "#" + n)
+                }
+            }
+            out as T
+        }
     }
 
     fun model(

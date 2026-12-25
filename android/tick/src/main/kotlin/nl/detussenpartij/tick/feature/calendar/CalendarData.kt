@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import nl.detussenpartij.tick.core.calendar.CalendarState
+import nl.detussenpartij.tick.core.crash.Shown
+import nl.detussenpartij.tick.core.crash.shown
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.tasklist.ListModel
@@ -60,14 +62,20 @@ internal class CalendarData(
     private val base: Flow<Base> = combine(tasks.list(TaskView.All), repo.openTasks, ticks, calendar) { rows, open, ticks, calendar -> Base(rows, open, ticks, calendar) }
     private val time: Flow<Time> = combine(repo.timeZone, repo.review.settings, minutes) { zone, settings, now -> Time(zone, settings.weekStart, now) }
 
-    /** The day it is and the start of the week; changes at midnight and when the setting does. */
-    val frame: Flow<CalendarFrame> =
-        time.map { t -> CalendarFrame(WallClock.parts(Instant.ofEpochMilli(t.now), t.zone).toLocalDate(), t.weekStart, t.zone) }.distinctUntilChanged()
+    /**
+     * The day it is and the start of the week; changes at midnight and when the setting does. Like [model] it never
+     * fails: when it cannot be worked out it says so ([Shown.Failed]) and ends; collecting it anew tries again.
+     */
+    val frame: Flow<Shown<CalendarFrame>> =
+        time.map { t -> CalendarFrame(WallClock.parts(Instant.ofEpochMilli(t.now), t.zone).toLocalDate(), t.weekStart, t.zone) }.distinctUntilChanged().shown()
 
-    /** The screen for the month and the day in [view]. */
-    fun model(view: Flow<CalendarView>): Flow<CalendarModel> = combine(base, time, view) { b, t, v ->
+    /**
+     * The screen for the month and the day in [view]. Whatever the tasks and the appointments hold, the app goes on:
+     * when the sum fails (a repeat rule or an appointment nobody thought of) the screen gets a [Shown.Failed].
+     */
+    fun model(view: Flow<CalendarView>): Flow<Shown<CalendarModel>> = combine(base, time, view) { b, t, v ->
         CalendarRules.model(b.open, b.rows.rows, b.rows.tray, b.ticks, b.calendar, v.month, v.day, Instant.ofEpochMilli(t.now), t.zone, t.weekStart, TaskTimes(t.zone, language))
-    }.distinctUntilChanged().flowOn(work)
+    }.distinctUntilChanged().shown().flowOn(work)
 
     companion object {
         /** The server's switch for linked calendars (`calendarFeeds` in `/config.js`). */

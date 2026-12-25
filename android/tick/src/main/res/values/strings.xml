@@ -1357,4 +1357,10 @@
     <string name="report_thanks">Thanks, we will look at your report.</string>
     <!-- {name} -->
     <string name="report_blocked">%1$s is blocked.</string>
+    <string name="nat_show_failed">This could not be shown.</string>
+    <string name="nat_crash_title">Tick stopped unexpectedly last time.</string>
+    <string name="nat_crash_note">The details are only on this phone. Copy them to pass them on.</string>
+    <string name="nat_crash_copy">Copy details</string>
+    <string name="nat_crash_copied">Details copied</string>
+    <string name="nat_crash_dismiss">Dismiss</string>
 </resources>

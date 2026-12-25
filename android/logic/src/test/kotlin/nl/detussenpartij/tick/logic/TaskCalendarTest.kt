@@ -77,4 +77,34 @@ class TaskCalendarTest {
         assertEquals(listOf(at("2026-10-19T12:00:00.123Z")), TaskCalendar.taskMoments(task, at("2026-10-19T00:00:00Z"), at("2026-10-20T00:00:00Z"), ams))
         assertEquals(at("2026-10-19T12:00:00.123Z"), TaskCalendar.agenda(listOf(task), at("2026-10-20T12:00:00Z"), 1, ams).overdue.single().at)
     }
+
+    /**
+     * `taskMoments` in the JavaScript wraps everything in `try { … } catch { return current }`: whatever is wrong with a
+     * rhythm, the task stands at the one time it has, and the calendar goes on.
+     */
+    @Test fun `a rhythm or a moment nobody can count with never stops the calendar`() {
+        val from = at("2030-01-01T00:00:00Z")
+        val to = at("2030-02-01T00:00:00Z")
+        val own = at("2030-01-09T08:00:00Z")
+        val odd = listOf(
+            Task("no rule", own, repeat = TaskRepeat("", own, own)),
+            Task("not a rule", own, repeat = TaskRepeat("EVERY=NOW;AND=THEN", own, own)),
+            Task("a start beyond counting", own, repeat = TaskRepeat("FREQ=DAILY", Instant.MAX, own)),
+            Task("a start before counting", own, repeat = TaskRepeat("FREQ=WEEKLY;BYDAY=MO", Instant.MIN, own)),
+            Task("a rhythm beyond counting", own, repeat = TaskRepeat("FREQ=HOURLY", own, Instant.MAX)),
+            Task("an interval of nothing", own, repeat = TaskRepeat("FREQ=DAILY;INTERVAL=0", own, own)),
+            Task("a huge interval", own, repeat = TaskRepeat("FREQ=YEARLY;INTERVAL=999999999", own, own)),
+            Task("the 31st of February", own, repeat = TaskRepeat("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=31", own, own)),
+            Task("a moment beyond counting", Instant.MAX),
+            Task("a moment before counting", Instant.MIN, repeat = TaskRepeat("FREQ=DAILY", own, own)),
+        )
+        val byDay = TaskCalendar.tasksByDay(odd, from, to, ams)
+        // Each task that has a moment in the month stands at least at that moment; the two without one are on no day.
+        val onOwnDay = byDay.getValue(LocalDate.of(2030, 1, 9)).filter { it.at == own }.map { it.task.title }.toSet()
+        assertEquals(odd.take(8).map { it.title }.toSet(), onOwnDay)
+        assertEquals(emptyList<String>(), byDay.values.flatten().map { it.task.title }.filter { it.startsWith("a moment") })
+        // And the agenda of today, with what is overdue, goes on as well.
+        val agenda = TaskCalendar.agenda(odd.take(8), at("2030-01-09T09:00:00Z"), 7, ams)
+        assertEquals(8, agenda.overdue.size + agenda.days.sumOf { d -> d.items.count { it.at == own } })
+    }
 }

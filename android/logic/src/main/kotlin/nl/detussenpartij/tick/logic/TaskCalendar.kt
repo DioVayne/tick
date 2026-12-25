@@ -150,15 +150,25 @@ object TaskCalendar {
 
     /** `taskMoments` in milliseconds, as the JavaScript counts. */
     private fun moments(task: CalendarTask, fromMs: Long, toMs: Long, zone: ZoneId): List<Long> {
-        val at = task.remindAt?.toEpochMilli() ?: return emptyList()
         if (task.done || task.deleted) return emptyList()
+        // A moment nobody can count with (the JavaScript's `NaN`) is on no day.
+        val at = try { task.remindAt?.toEpochMilli() } catch (_: ArithmeticException) { null } ?: return emptyList()
         val current = if (at in fromMs until toMs) listOf(at) else emptyList()
         val repeat = task.repeat ?: return current
-        val freq = try { RepeatRule.parse(repeat.rule).freq } catch (_: InvalidRepeatRule) { return current } // a rule that is not known falls back on the one time
-        val start = repeat.start ?: return current
-        val from = maxOf(fromMs, maxOf(at, repeat.at?.toEpochMilli() ?: at) + 1)
-        if (!freq.isSubDay) return current + Repeat.occurrencesBetween(repeat.rule, start, Instant.ofEpochMilli(from), Instant.ofEpochMilli(toMs), zone).map { it.toEpochMilli() }
-        return try { current + firstPerDay(repeat.rule, start, from, toMs, current, zone) } catch (_: NoOccurrenceException) { current }
+        // As the JavaScript (`try { … } catch { return current }`): whatever is wrong with a rhythm (a rule that is
+        // not known, one without a next time, a start nobody can count with), the task stands at the one time it has.
+        return try {
+            val freq = RepeatRule.parse(repeat.rule).freq
+            val start = repeat.start ?: return current
+            val from = maxOf(fromMs, maxOf(at, repeat.at?.toEpochMilli() ?: at) + 1)
+            if (freq.isSubDay) {
+                current + firstPerDay(repeat.rule, start, from, toMs, current, zone)
+            } else {
+                current + Repeat.occurrencesBetween(repeat.rule, start, Instant.ofEpochMilli(from), Instant.ofEpochMilli(toMs), zone).map { it.toEpochMilli() }
+            }
+        } catch (_: RuntimeException) {
+            current
+        }
     }
 
     /** A rhythm per hour or minute: only the first time of every day in [zone]; a day [taken] has a time on already is skipped. */

@@ -1357,4 +1357,10 @@
     <string name="report_thanks">Bedankt, we bekijken je melding.</string>
     <!-- {name} -->
     <string name="report_blocked">%1$s is geblokkeerd.</string>
+    <string name="nat_show_failed">Dit kon niet worden getoond.</string>
+    <string name="nat_crash_title">Tick is de vorige keer onverwacht gestopt.</string>
+    <string name="nat_crash_note">De details staan alleen op deze telefoon. Kopieer ze om ze door te geven.</string>
+    <string name="nat_crash_copy">Details kopiëren</string>
+    <string name="nat_crash_copied">Details gekopieerd</string>
+    <string name="nat_crash_dismiss">Sluiten</string>
 </resources>

@@ -7,9 +7,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.calendar.CalendarLoad
+import nl.detussenpartij.tick.core.crash.Shown
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.tasklist.TaskData
 import nl.detussenpartij.tick.feature.calendar.CalendarData
@@ -57,14 +60,40 @@ class PlanDataTest {
     /** Everything [flow] gives from now on, as a screen that stays open sees it. */
     private fun <T> seen(flow: Flow<T>): List<T> = ArrayList<T>().also { all -> scope.launch { flow.collect { all += it } } }
 
+    /** The screens of the Calendar, when it can be worked out (it can, in every test but the one that says so). */
+    private fun CalendarData.models(view: Flow<CalendarView>): Flow<CalendarModel> = model(view).map { (it as Shown.Ready).value }
+
     private fun CalendarModel.titles(): List<String> = items.map { if (it is DayItem.TaskItem) it.row.title else (it as DayItem.EventItem).event.title }
 
     // ---------- the Calendar ----------
 
+    /**
+     * Whatever fails while the Calendar is worked out (here what was ticked a moment ago, and the clock), the screen
+     * gets that to show and the app goes on. Also for an error of the code itself: a class that could not be made is
+     * what stopped the app when a pattern in `:logic` was one Android refuses.
+     */
+    @Test fun `a Calendar that cannot be worked out is a failure to show, not the end of the app`() = runBlocking {
+        val t = PlanTick().tick
+        val tasks = TaskData(t.repo, t.actions.ticks, { NOW }, "en", Dispatchers.Unconfined)
+        val view = MutableStateFlow(CalendarView(january, today))
+        for (error in listOf(IllegalStateException("a sum"), ExceptionInInitializerError(IllegalArgumentException("a pattern")), NoClassDefFoundError("Js"), StackOverflowError())) {
+            val broken = CalendarData(t.repo, tasks, flow { throw error }, { NOW }, "en", Dispatchers.Unconfined)
+            // (With assertions on, as in a test, coroutines hand over a copy of the error with the place it was caught.)
+            assertEquals(error.javaClass, (broken.model(view).first() as Shown.Failed).error.javaClass)
+            // The month can still be drawn: it does not need what failed.
+            assertTrue(broken.frame.first() is Shown.Ready)
+        }
+        val noClock = CalendarData(t.repo, tasks, t.actions.ticks, { error("no clock") }, "en", Dispatchers.Unconfined)
+        assertTrue(noClock.frame.first() is Shown.Failed)
+        assertTrue(noClock.model(view).first() is Shown.Failed)
+        // Collected anew (what "Try again" does) with what works again, it is there.
+        assertTrue(calendar(PlanTick()).model(view).first() is Shown.Ready)
+    }
+
     @Test fun `the Calendar starts from what the phone has - the day it is, the month and the chosen day`() = runBlocking {
         val data = calendar(PlanTick())
-        assertEquals(CalendarFrame(today, WeekStart.MON, ZoneId.of("Europe/Amsterdam")), data.frame.first())
-        val m = data.model(MutableStateFlow(CalendarView(january, today))).first()
+        assertEquals(CalendarFrame(today, WeekStart.MON, ZoneId.of("Europe/Amsterdam")), (data.frame.first() as Shown.Ready).value)
+        val m = data.models(MutableStateFlow(CalendarView(january, today))).first()
         assertEquals(today, m.today)
         assertEquals("Wednesday 9 January", m.dayTitle)
         assertEquals(listOf("Pay the energy bill"), m.overdue.map { it.row.title })
@@ -82,7 +111,7 @@ class PlanDataTest {
     @Test fun `another day or month gives a new screen, the same view does not`() {
         val view = MutableStateFlow(CalendarView(january, today))
         val plan = PlanTick()
-        val models = seen(calendar(plan).model(view))
+        val models = seen(calendar(plan).models(view))
         assertEquals(1, models.size)
         view.value = CalendarView(january, LocalDate.of(2030, 1, 10))
         assertEquals(2, models.size)
@@ -103,7 +132,7 @@ class PlanDataTest {
 
     @Test fun `a tick moves a task to the tray, Undo brings it back`() {
         val plan = PlanTick()
-        val models = seen(calendar(plan).model(MutableStateFlow(CalendarView(january, today))))
+        val models = seen(calendar(plan).models(MutableStateFlow(CalendarView(january, today))))
         plan.tick.tick("call")
         assertFalse("Call Sanne about the weekend" in models.last().titles())
         assertEquals(listOf("Call Sanne about the weekend"), models.last().tray.map { it.title })
@@ -116,7 +145,7 @@ class PlanDataTest {
     /** `calendarOn` in public/agenda.js: appointments the phone kept count only while this Tick has linked calendars. */
     @Test fun `appointments count only while the Tick has linked calendars`() {
         val plan = PlanTick()
-        val models = seen(calendar(plan).model(MutableStateFlow(CalendarView(january, today))))
+        val models = seen(calendar(plan).models(MutableStateFlow(CalendarView(january, today))))
         assertEquals(3, models.last().cells.getValue(today).events)
         // The administrator turned linked calendars off: the kept appointments are not shown any more.
         plan.plan.calendars = false
@@ -131,14 +160,14 @@ class PlanDataTest {
         val plan = PlanTick()
         plan.tick.server.offline = true
         assertEquals(CalendarLoad.OFFLINE, plan.tick.repo.calendars.refresh())
-        val m = calendar(plan).model(MutableStateFlow(CalendarView(january, LocalDate.of(2030, 1, 10)))).first()
+        val m = calendar(plan).models(MutableStateFlow(CalendarView(january, LocalDate.of(2030, 1, 10)))).first()
         assertEquals(listOf("Take the vitamins", "Dentist"), m.titles())
         assertEquals(NOW, m.fetchedAt)
         assertEquals(CalendarLoad.OFFLINE, plan.tick.repo.calendars.lastLoad.value)
         // A phone that never reached the server: the tasks it has, no appointments, not "loaded".
         val never = PlanTick(fetch = false, setup = { linked = true })
         never.tick.server.offline = true
-        val first = calendar(never).model(MutableStateFlow(CalendarView(january, today))).first()
+        val first = calendar(never).models(MutableStateFlow(CalendarView(january, today))).first()
         assertFalse(first.loaded)
         assertEquals(0, first.cells.getValue(today).events)
         assertEquals(4, first.cells.getValue(today).tasks)

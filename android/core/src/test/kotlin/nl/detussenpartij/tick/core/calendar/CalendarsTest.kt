@@ -78,6 +78,42 @@ class CalendarsTest {
         assertEquals(2, s.numberOf(s.sourceOf(trip)!!))
     }
 
+    /** An older or a newer server, or one that is simply wrong: what can be read is shown, the rest is left out. */
+    @Test fun `an answer with parts missing, of another kind or unknown is read as far as it goes`() {
+        fun read(text: String) = Calendars.state(nl.detussenpartij.tick.core.net.TickJson.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject, 1L)
+        // Nothing at all, and every part of another kind.
+        for (text in listOf("{}", """{"feeds":"none","events":{"a":1},"freeTitles":7}""", """{"feeds":null,"events":null,"freeTitles":null,"new":{"deep":[1,2]}}""")) {
+            val s = read(text)
+            assertTrue(text, s.loaded && !s.linked)
+            assertEquals(text, emptyList<String>(), s.events.orEmpty().map { it.title })
+        }
+        val s = read(
+            """{"feeds":[null,5,"text",{"name":"no id"},{"id":"a","name":null,"color":"red","info":"yes","extra":{"x":1}},{"id":"b","name":7,"color":{},"info":null}],
+            "events":[null,"text",3,[],
+              {"feed":"a","title":"Good","start":"2030-01-09T08:00:00.000Z","end":"2030-01-09T09:00:00.000Z","allDay":false,"free":false,"new":[1]},
+              {"feed":null,"title":null,"start":"2030-01-09T10:00:00.000Z","end":"2030-01-09T11:00:00.000Z"},
+              {"feed":"gone","title":"Of a calendar that is not there","start":"2030-01-09T10:00:00.000Z","end":"2030-01-09T11:00:00.000Z","allDay":"true","free":1},
+              {"feed":"a","title":"Ends before it starts","start":"2030-01-09T12:00:00.000Z","end":"2030-01-09T11:00:00.000Z"},
+              {"feed":"a","title":"No start","end":"2030-01-09T11:00:00.000Z"},
+              {"feed":"a","title":"No end","start":"2030-01-09T11:00:00.000Z"},
+              {"feed":"a","title":"Not a time","start":"tomorrow","end":"later"},
+              {"feed":"a","title":"A number","start":1893492000000,"end":1893495600000},
+              {"feed":"a","title":{"not":"text"},"start":"2030-01-09T13:00:00.000Z","end":"2030-01-09T14:00:00.000Z"}],
+            "freeTitles":["Good",null,5,{"a":1}],"somethingNew":true}""",
+        )
+        assertTrue(s.loaded && s.linked)
+        assertEquals(listOf("a", "b"), s.sources.keys.toList())
+        // Every appointment that has a start and an end is there, whatever else it lacks; none stops the reading.
+        val titles = s.events!!.map { it.title }
+        assertTrue(titles.toString(), titles.containsAll(listOf("Good", "Of a calendar that is not there", "Ends before it starts")))
+        assertTrue(titles.toString(), titles.none { it in setOf("No start", "No end", "Not a time") })
+        assertTrue(s.events!!.first { it.title == "Good" }.marked)
+        // And the day they are on can be worked out, also for the one that ends before it starts.
+        val zone = java.time.ZoneId.of("Europe/Amsterdam")
+        val day = Appointments.byDay(s.events!!, Instant.parse("2030-01-08T23:00:00Z"), Instant.parse("2030-01-09T23:00:00Z"), zone).values.flatten()
+        assertEquals(s.events!!.size, day.size)
+    }
+
     @Test fun `nothing is known until the server answered, and no linked calendar is an answer too`() = runBlocking {
         val rig = rig("""{"feeds":[],"events":[],"freeTitles":[]}""")
         assertEquals(CalendarState.NONE, rig.calendar())

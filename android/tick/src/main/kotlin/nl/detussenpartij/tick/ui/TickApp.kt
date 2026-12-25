@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.ui
 
 import android.app.Application
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Process
 import android.os.StrictMode
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -10,6 +11,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BuildConfig
+import nl.detussenpartij.tick.core.crash.CrashAbout
+import nl.detussenpartij.tick.core.crash.CrashLog
+import nl.detussenpartij.tick.core.crash.CrashRecorder
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.design.AndroidLookHost
 import nl.detussenpartij.tick.core.design.AppLocale
@@ -20,6 +24,7 @@ import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.perf.StartTimer
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.TaskActions
+import java.io.File
 
 /**
  * The process: holds what lives as long as the app does: the feature registry, the data layer, how the app looks and
@@ -36,6 +41,10 @@ class TickApp : Application() {
     lateinit var look: LookStore
         private set
 
+    /** What was kept of the last time the app stopped by itself, and the screen that is open now. */
+    lateinit var crashes: CrashLog
+        private set
+
     /** The data layer; screens use `data.repository` (tasks, lists, the login, the state of the sync). */
     val data: TickCore get() = TickCore.get(this)
 
@@ -46,6 +55,13 @@ class TickApp : Application() {
     val listActions: ListActions by lazy { ListActions(data.repository, data.scope) }
 
     override fun onCreate() {
+        // Before anything else: from here on an error nobody caught is written down before the app stops (see
+        // CrashRecorder). Making the recorder reads and writes nothing, and it never sends anything anywhere.
+        val recorder = CrashRecorder(
+            dir = { File(applicationInfo.dataDir, CRASH_DIR) },
+            about = CrashAbout(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, Build.VERSION.RELEASE.orEmpty(), Build.VERSION.SDK_INT, (Build.MANUFACTURER.orEmpty() + " " + Build.MODEL.orEmpty()).trim()),
+        )
+        recorder.install()
         super.onCreate()
         StartTimer.processStarted(Process.getStartElapsedRealtime())
         if (BuildConfig.DEBUG) {
@@ -57,6 +73,8 @@ class TickApp : Application() {
         // task moves on at once: TickCore's default is the repeat rules of :logic.
         TickCore.setup = TickCore.Setup(defaultBase = BuildConfig.TICK_BASE)
         val core = TickCore.get(this)
+        // What was kept of the last stop is read on the data layer's background thread; the first screen waits for it.
+        crashes = CrashLog(recorder, core.scope)
         // First of all the look, so it is read (on a background thread) while the rest of the app is made: the first
         // screen then has the colours, the text size and the language the user chose in its very first frame.
         look = PrefsLookStore(this, core.scope, AndroidLookHost(this))
@@ -75,6 +93,14 @@ class TickApp : Application() {
                 look.look.map { it.language }.distinctUntilChanged().drop(1).collect { features.languageChanged() }
             }
         }
+    }
+
+    private companion object {
+        /**
+         * Where the report of a stop is kept, under the app's own data folder: Android's folder for what never goes
+         * into a backup (`noBackupFilesDir`), named here so that the start of the app does not touch the disk for it.
+         */
+        const val CRASH_DIR = "no_backup/crash"
     }
 
     /** The phone's settings changed (its language, among others): before Android 13 the app's own language is set again. */

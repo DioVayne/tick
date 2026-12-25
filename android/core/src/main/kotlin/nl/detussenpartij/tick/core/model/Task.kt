@@ -159,10 +159,14 @@ object IsoTime {
 
     fun format(epochMs: Long): String = format(Instant.ofEpochMilli(epochMs))
 
-    /** The moment in [text], or null when there is none or it cannot be read. */
+    /**
+     * The moment in [text], or null when there is none or it cannot be read. A moment outside what JavaScript's
+     * `Date` can hold is not read either, as in the web app: no sum later on can then run out of numbers on a
+     * moment a server made up (`toEpochMilli` fails beyond some 292 million years).
+     */
     fun parse(text: String?): Instant? {
         if (text.isNullOrEmpty()) return null
-        return try {
+        val at = try {
             Instant.parse(text)
         } catch (_: Exception) {
             try {
@@ -171,7 +175,11 @@ object IsoTime {
                 null
             }
         }
+        return at?.takeIf { it.epochSecond in -DATE_RANGE_S..DATE_RANGE_S }
     }
+
+    /** JavaScript's `Date` holds 8 640 000 000 000 000 ms on either side of 1970; in seconds. */
+    private const val DATE_RANGE_S = 8_640_000_000_000L
 
     /** [text] as milliseconds, or null: for comparing two times that may be written differently. */
     fun ms(text: String?): Long? = parse(text)?.toEpochMilli()

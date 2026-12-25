@@ -1,5 +1,9 @@
 package nl.detussenpartij.tick.ui
 
+import androidx.compose.foundation.layout.consumeWindowInsets
+import nl.detussenpartij.tick.CrashBar
+import nl.detussenpartij.tick.core.crash.CrashLog
+import nl.detussenpartij.tick.core.crash.LocalCrashLog
 import nl.detussenpartij.tick.core.sharing.ShareIcons
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -128,16 +132,42 @@ import nl.detussenpartij.tick.logic.Slot
  * @param fixedBase the address this build is fixed on (`BuildConfig.TICK_BASE`), or empty: the login asks for one.
  */
 @Composable
-fun AppRoot(features: FeatureRegistry, repo: TickRepository, actions: TaskActions, look: LookStore, fixedBase: String = "", lists: ListActions? = null) {
+fun AppRoot(
+    features: FeatureRegistry,
+    repo: TickRepository,
+    actions: TaskActions,
+    look: LookStore,
+    fixedBase: String = "",
+    lists: ListActions? = null,
+    crashes: CrashLog? = null,
+) {
     val chosen by look.look.collectAsState()
     TickTheme(mode = chosen.mode, palette = TickPalettes.byId(chosen.palette), textSize = chosen.textSize, density = chosen.density) {
         TickLocals(features, repo, actions, look, lists) {
-            val account by repo.account.collectAsStateWithLifecycle()
-            Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
-                when (account) {
-                    AccountState.Loading -> Unit
-                    is AccountState.LoggedOut -> features.destination(Dest.LOGIN)?.content?.invoke(fixedBase)
-                    is AccountState.LoggedIn -> Shell(features)
+            CompositionLocalProvider(LocalCrashLog provides crashes) {
+                val account by repo.account.collectAsStateWithLifecycle()
+                // What was kept of the last time the app stopped by itself (CrashLog); without one there is nothing to wait for.
+                val crash = crashes?.state?.collectAsStateWithLifecycle()?.value ?: CrashLog.State(loaded = true)
+                val report = crash.report
+                Column(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
+                    if (report != null && crashes != null) CrashBar(report, onDismiss = crashes::dismiss)
+                    // The bar stands under the status bar already: what is under the bar keeps no room for it again.
+                    val under = if (report != null) Modifier.consumeWindowInsets(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)) else Modifier
+                    Box(Modifier.weight(1f).fillMaxWidth().then(under)) {
+                        when {
+                            // Nothing yet: who is logged in and whether the app stopped last time are still being read.
+                            account == AccountState.Loading || !crash.loaded -> Unit
+                            account is AccountState.LoggedOut -> {
+                                SideEffect { crashes?.screen(Dest.LOGIN) }
+                                features.destination(Dest.LOGIN)?.content?.invoke(fixedBase)
+                            }
+                            // Stopped twice in a row with the same screen open: this time the task list, and not what was
+                            // open. Its screens are kept at this place in the code, so never mixed up with those of the
+                            // start that stopped (what is kept goes by the place of the call).
+                            crash.safeStart -> Shell(features, backStack = rememberSaveable(saver = BackStack.Saver) { BackStack(ShellNav.screen(TaskView.All)) })
+                            else -> Shell(features)
+                        }
+                    }
                 }
             }
         }
@@ -244,6 +274,10 @@ fun Shell(
         }
         scope.launch { drawer.close() }
     }
+
+    // For the report of a stop (CrashRecorder): which screen is open, by its id; never what is on it.
+    val crashes = LocalCrashLog.current
+    SideEffect { crashes?.screen(if (overlay != null) shown.id + "+" + overlay.id else shown.id) }
 
     BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
     // The widget and the app shortcuts name a screen to show, a notification its task (OpenRequests).

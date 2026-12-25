@@ -165,6 +165,108 @@ class CalendarLogicTest {
         assertEquals("the same appointment twice still has two keys", 2, twice.map { it.key }.toSet().size)
     }
 
+    // ---------- whatever the data holds ----------
+
+    private fun calendarOf(events: String) = Calendars.state(
+        TickJson.parseToJsonElement("""{"feeds":[{"id":"work","name":"Work","color":null,"info":false},{"id":"home","name":"Home","color":3,"info":false}],"events":[$events],"freeTitles":[]}""") as JsonObject,
+        at = 5L,
+    )
+
+    private fun event(feed: String, title: String, start: String, end: String, allDay: Boolean = false) =
+        """{"feed":"$feed","title":"$title","start":"$start","end":"$end","allDay":$allDay,"free":false}"""
+
+    /**
+     * A lazy list stops the app when two of its lines have the same key. The same appointment can be there more than
+     * once (two accounts on a phone that hold the same calendar; the instances of a repeating appointment that share
+     * everything but the day), and nothing says a task cannot come twice.
+     */
+    @Test fun `no two lines of a day share a key, whatever the data holds`() {
+        val same = event("work", "Stand-up", "2030-01-09T08:00:00.000Z", "2030-01-09T08:15:00.000Z")
+        val cal = calendarOf(
+            listOf(
+                same, same, same,
+                event("home", "Stand-up", "2030-01-09T08:00:00.000Z", "2030-01-09T08:15:00.000Z"),
+                event("work", "", "2030-01-09T08:00:00.000Z", "2030-01-09T08:15:00.000Z"),
+                event("work", "", "2030-01-09T08:00:00.000Z", "2030-01-09T08:15:00.000Z"),
+                event("work", "A|title#2 with marks", "2030-01-09T08:00:00.000Z", "2030-01-09T08:15:00.000Z"),
+                event("work", "Trip", "2030-01-07T23:00:00.000Z", "2030-01-12T23:00:00.000Z", allDay = true),
+                event("work", "Trip", "2030-01-07T23:00:00.000Z", "2030-01-12T23:00:00.000Z", allDay = true),
+                event("work", "No length", "2030-01-09T09:00:00.000Z", "2030-01-09T09:00:00.000Z"),
+                event("work", "Ends before it starts", "2030-01-09T12:00:00.000Z", "2030-01-09T11:00:00.000Z"),
+            ).joinToString(","),
+        )
+        for (day in listOf(today.minusDays(2), today.minusDays(1), today, today.plusDays(1), today.plusDays(3), today.plusDays(4))) {
+            val m = model(day, cal = cal)
+            val keys = m.overdue.map { "late:" + it.key } + m.items.map { it.key }
+            assertEquals("$day: $keys", keys.size, keys.toSet().size)
+        }
+        // All three of the same stand there, and the trip on each of its days.
+        val m = model(cal = cal)
+        assertEquals(4, m.says().count { it.startsWith("09:00–09:15 Stand-up") })
+        assertEquals(2, m.says().count { it.startsWith("all day Trip") })
+        assertEquals(2, model(today.plusDays(3), cal = cal).says().count { it.startsWith("all day Trip") })
+        assertEquals(0, model(today.plusDays(4), cal = cal).says().count { it.startsWith("all day Trip") })
+        assertEquals(11, m.cells.getValue(today).events)
+    }
+
+    @Test fun `lines that would share a key get a number, and a list without doubles is left as it is`() {
+        val m = model()
+        assertTrue(CalendarRules.unique(m.items) === m.items)
+        val task = m.items.first { it is DayItem.TaskItem }
+        val event = m.items.first { it is DayItem.EventItem }
+        val doubled = CalendarRules.unique(listOf(task, event, task, task, event))
+        assertEquals(listOf(task.key, event.key, task.key + "#2", task.key + "#3", event.key + "#2"), doubled.map { it.key })
+        // The lines themselves are what they were.
+        assertEquals(listOf(task, event, task, task, event).map { it.at }, doubled.map { it.at })
+        assertTrue(doubled[2] is DayItem.TaskItem && (doubled[2] as DayItem.TaskItem).row == (task as DayItem.TaskItem).row)
+        // A key that looks like a numbered one is not taken twice either.
+        val e = event as DayItem.EventItem
+        val tricky = CalendarRules.unique(listOf(e, e.copy(key = e.key + "#2"), e))
+        assertEquals(3, tricky.map { it.key }.toSet().size)
+    }
+
+    /** In Amsterdam 31 March 2030 has 23 hours and 27 October 2030 has 25. */
+    @Test fun `a day of 23 or 25 hours is a day like any other`() {
+        val tasks = open + listOf(
+            // 02:30 in winter time: on 31 March that time is not on the clock.
+            task("night", "2030-01-09T01:30:00.000Z", "repeat" to buildJsonObject { put("rule", "FREQ=DAILY"); put("start", "2030-01-01T01:30:00.000Z"); put("at", "2030-01-09T01:30:00.000Z") }),
+            task("hourly", "2030-01-09T06:00:00.000Z", "repeat" to buildJsonObject { put("rule", "FREQ=HOURLY"); put("start", "2030-01-01T06:00:00.000Z"); put("at", "2030-01-09T06:00:00.000Z") }),
+        )
+        val cal = calendarOf(
+            listOf(
+                event("work", "Whole short day", "2030-03-30T23:00:00.000Z", "2030-03-31T22:00:00.000Z", allDay = true),
+                event("work", "Over the gap", "2030-03-31T00:30:00.000Z", "2030-03-31T01:30:00.000Z"),
+                event("work", "Whole long day", "2030-10-26T22:00:00.000Z", "2030-10-27T23:00:00.000Z", allDay = true),
+                event("work", "Twice on the clock", "2030-10-27T00:30:00.000Z", "2030-10-27T01:30:00.000Z"),
+                event("home", "A week over the change", "2030-03-27T23:00:00.000Z", "2030-04-03T22:00:00.000Z", allDay = true),
+            ).joinToString(","),
+        )
+        for (day in listOf(LocalDate.of(2030, 3, 30), LocalDate.of(2030, 3, 31), LocalDate.of(2030, 4, 1), LocalDate.of(2030, 10, 26), LocalDate.of(2030, 10, 27), LocalDate.of(2030, 10, 28))) {
+            val m = model(day, tasks = tasks, cal = cal)
+            assertEquals("$day", 1, m.items.count { it is DayItem.TaskItem && it.row.id == "night" })
+            assertEquals("$day", 1, m.items.count { it is DayItem.TaskItem && it.row.id == "hourly" })
+            assertEquals("$day", m.items.size, m.items.map { it.key }.toSet().size)
+            assertEquals("$day", day, m.day)
+        }
+        val short = model(LocalDate.of(2030, 3, 31), tasks = tasks, cal = cal)
+        assertEquals(setOf("all day Whole short day [Work]", "all day A week over the change [Home]", "01:30–03:30 Over the gap [Work]"), short.says().filter { "[" in it }.toSet())
+        val long = model(LocalDate.of(2030, 10, 27), tasks = tasks, cal = cal)
+        assertEquals(listOf("all day Whole long day [Work]", "02:30–02:30 Twice on the clock [Work]"), long.says().filter { "[" in it })
+        // The whole-day appointments stand on their own day only, and the week on each of its seven days, once.
+        assertEquals(0, model(LocalDate.of(2030, 3, 30), tasks = tasks, cal = cal).says().count { "Whole short day" in it })
+        assertEquals(0, model(LocalDate.of(2030, 4, 1), tasks = tasks, cal = cal).says().count { "Whole short day" in it })
+        assertEquals(0, model(LocalDate.of(2030, 10, 28), tasks = tasks, cal = cal).says().count { "Whole long day" in it })
+        val march = model(LocalDate.of(2030, 3, 31), tasks = tasks, cal = cal).cells
+        assertEquals((28..31).map { LocalDate.of(2030, 3, it) } + (1..3).map { LocalDate.of(2030, 4, it) }, march.filter { it.value.events > 0 }.keys.sorted())
+        assertEquals(3, march.getValue(LocalDate.of(2030, 3, 31)).events)
+        // The grid of a month with a change of the clock has its 42 days in a row.
+        for (month in listOf(YearMonth.of(2030, 3), YearMonth.of(2030, 10))) {
+            val days = CalendarRules.weeks(month, WeekStart.MON).flatten().map { it.day }
+            assertEquals(42, days.size)
+            assertEquals(days, (0 until 42).map { days.first().plusDays(it.toLong()) })
+        }
+    }
+
     @Test fun `without linked calendars the tasks are all there is`() {
         val none = model(cal = CalendarState.NONE)
         assertEquals(listOf("08:00 vitamins", "14:00 agenda", "14:00 meeting"), none.says())

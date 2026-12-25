@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,7 +63,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.CouldNotShow
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.crash.Shown
 import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -121,13 +124,23 @@ internal fun CalendarScreen(open: LocalDate? = null) {
     val clock = LocalClock.current
     val work = LocalWorkDispatcher.current
     val language = LocalConfiguration.current.locales[0].language
-    val data = remember(repo, tasks, actions, clock, work, language) { CalendarData(repo, tasks, actions.ticks, clock, language, work) }
+    // "Try again" after the screen could not be worked out: the data is read and added up anew.
+    var attempt by remember { mutableIntStateOf(0) }
+    val data = remember(repo, tasks, actions, clock, work, language, attempt) { CalendarData(repo, tasks, actions.ticks, clock, language, work) }
     // Until the phone's own data is read (a moment after the start) nothing is drawn: no month that fills up later.
     val frame by remember(data) { data.frame }.collectAsStateWithLifecycle(null)
-    val f = frame ?: return
+    val f = when (val shown = frame) {
+        null -> return
+        is Shown.Failed -> return CouldNotShow(shown.error) { attempt++ }
+        is Shown.Ready -> shown.value
+    }
     val state = rememberSaveable(f.today, f.weekStart, saver = DatePickerState.saver(f.today, f.weekStart)) { DatePickerState(f.today, f.weekStart, open ?: f.today) }
     val model by remember(data, state) { data.model(snapshotFlow { CalendarView(state.month, state.selected ?: state.today) }) }.collectAsStateWithLifecycle(null)
-    val m = model ?: return
+    val m = when (val shown = model) {
+        null -> return
+        is Shown.Failed -> return CouldNotShow(shown.error) { attempt++ }
+        is Shown.Ready -> shown.value
+    }
 
     val colors = TickTheme.colors
     val type = TickTheme.type

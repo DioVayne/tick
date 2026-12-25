@@ -108,6 +108,19 @@ class TaskTest {
         assertNull(IsoTime.parse("tomorrow"))
     }
 
+    /** As `Date.parse` in the web app; and `toEpochMilli` would fail on a moment hundreds of millions of years away. */
+    @Test fun `a moment outside what JavaScript can hold is no moment`() {
+        assertEquals(8_640_000_000_000_000L, IsoTime.ms("+275760-09-13T00:00:00.000Z"))
+        assertEquals(-8_640_000_000_000_000L, IsoTime.ms("-271821-04-20T00:00:00.000Z"))
+        for (text in listOf("+275760-09-13T00:00:01.000Z", "+275760-09-14T00:00:00.000Z", "+999999999-12-31T23:59:59Z", "-999999999-01-01T00:00:00Z", "-271821-04-19T23:59:59.999Z")) {
+            assertNull(text, IsoTime.parse(text))
+            assertNull(text, IsoTime.ms(text))
+        }
+        // A task or an appointment with such a moment is one without it, not the end of the list.
+        val far = Task.fromJson(TickJson.parseToJsonElement("""{"id":"a","title":"Far","list":"Home","position":1,"remind_at":"+999999999-12-31T23:59:59Z"}""") as JsonObject)!!
+        assertNull(far.remindAt)
+    }
+
     @Test fun `a list from the server keeps its JSON`() {
         val raw = """{"name":"Home","open":3,"id":"L1","shared":{"owner":"u1","members":[]},"review":false}"""
         val l = TaskList.fromJson(TickJson.parseToJsonElement(raw) as JsonObject)!!

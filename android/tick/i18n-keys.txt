@@ -1170,3 +1170,10 @@ report.block_text
 report.block_button
 report.thanks
 report.blocked
+# What the app says when something could not be shown, and after it stopped by itself (CrashViews.kt).
+nat.show_failed
+nat.crash_title
+nat.crash_note
+nat.crash_copy
+nat.crash_copied
+nat.crash_dismiss
