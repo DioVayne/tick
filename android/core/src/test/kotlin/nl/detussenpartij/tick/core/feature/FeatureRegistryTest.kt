@@ -138,8 +138,9 @@ class FeatureRegistryTest {
 
         r.startBackground()
         assertEquals(listOf("start"), tasks.log)
-        assertEquals(emptyList<String>(), widget.log)
+        assertEquals("off: what an earlier start of the app left goes", listOf("stop"), widget.log)
         assertEquals(emptyList<String>(), voice.log)
+        widget.log.clear()
 
         users.set("widget", true)
         r.setServerConfig(ServerConfig(flags = mapOf("voiceTasks" to true)))
@@ -153,6 +154,34 @@ class FeatureRegistryTest {
         assertEquals(listOf("start", "stop"), widget.log)
         assertEquals(listOf("start", "stop"), voice.log)
         assertEquals(listOf("start"), tasks.log)
+    }
+
+    /** Android brought the app back on Settings and Reminders was switched off there before any background work ran. */
+    @Test fun `a feature that was switched off before the work started is stopped once when it starts`() {
+        val reminders = Fake("reminders")
+        val places = Fake("places")
+        val news = Fake("news", userSwitchable = false)
+        val voice = Fake("voice")
+        val chat = Fake("chat", needs = { it.server.flag("chat") })
+        val users = MemoryUserSwitches(off = setOf("places", "news", "voice"))
+        val r = FeatureRegistry(listOf(reminders, places, news, voice, chat), BuildFlags(compiledOut = setOf("voice")), users)
+        users.set("reminders", false)
+        assertEquals("nothing runs before the first screen", emptyList<String>(), reminders.log + places.log)
+
+        r.startBackground()
+        assertEquals(listOf("stop"), reminders.log)
+        assertEquals("also when it was off all along", listOf("stop"), places.log)
+        assertEquals("a feature without a switch cannot be off", listOf("start"), news.log)
+        assertEquals("not in this build: nothing to stop", emptyList<String>(), voice.log)
+        assertEquals("the server did not answer yet: that is not off", emptyList<String>(), chat.log)
+
+        // The next screen that is drawn, and an answer of the server, stop nothing again.
+        r.startBackground()
+        r.setServerConfig(ServerConfig(flags = mapOf("chat" to true)))
+        assertEquals(listOf("stop"), reminders.log)
+        assertEquals(listOf("start"), chat.log)
+        users.set("reminders", true)
+        assertEquals(listOf("stop", "start"), reminders.log)
     }
 
     @Test fun `a notification goes to enabled features until one handles it`() {

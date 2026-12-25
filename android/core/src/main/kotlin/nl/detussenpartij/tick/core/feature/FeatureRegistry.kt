@@ -71,10 +71,17 @@ class FeatureRegistry(
 
     /**
      * Start the background work of the enabled features, and from now on start and stop a feature's work when it
-     * goes on or off. Call once, after the first screen is on its way.
+     * goes on or off. Call it when the first screen is on its way; calling again does nothing.
+     *
+     * A feature the user switched off gets one [Feature.stop] here: what an earlier start of the app left behind (an
+     * alarm, places the phone watches, a share target) must go too, also when the switch was turned off at a moment
+     * that nobody heard it. Only the user's switch counts for this: what the server says may not be known yet, and
+     * what is not in this build has nothing to stop.
      */
-    fun startBackground() {
-        synchronized(lock) { background = true }
+    fun startBackground() = synchronized(lock) {
+        if (background) return
+        background = true
+        all.filter { it.userSwitchable && it.id !in build.compiledOut && !user.isOn(it.id) }.forEach { it.stop() }
         refresh()
     }
 

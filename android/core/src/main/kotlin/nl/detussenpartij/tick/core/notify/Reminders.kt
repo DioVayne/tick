@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.logic.ReminderPlan
@@ -58,8 +59,15 @@ class PrefsReminderLedger(context: Context) : ReminderLedger {
         edit.apply()
     }
 
+    private val switches: SharedPreferences by lazy { context.applicationContext.getSharedPreferences(PrefsUserSwitches.FILE, Context.MODE_PRIVATE) }
+
+    /**
+     * The user's own switch counts too, and not only what the feature last said: the feature once did not hear that it was
+     * switched off when Android had brought the app back on Settings, and then this file said "on" for good. So such a
+     * phone is quiet again from the first start after the update, also a start without a screen.
+     */
     override var enabled: Boolean
-        get() = prefs.getBoolean(ENABLED, true)
+        get() = prefs.getBoolean(ENABLED, true) && switches.getBoolean(Reminders.FEATURE, true)
         set(value) {
             prefs.edit().putBoolean(ENABLED, value).apply()
         }
@@ -299,6 +307,9 @@ class Reminders(
     fun showTest(title: String, body: String): Boolean = board.show(Notice(tag = Notice.GENERAL, title = title, body = body, url = "/"))
 
     companion object {
+        /** The id of the feature that shows reminders: the name of the user's switch. */
+        const val FEATURE = "reminders"
+
         /** A burst of changes (a sync replaces many tasks) plans once. */
         const val DEBOUNCE_MS = 400L
 

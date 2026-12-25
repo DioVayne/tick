@@ -93,7 +93,11 @@ interface Feature {
      */
     fun start(ctx: FeatureContext) {}
 
-    /** The feature has been switched off: stop everything [start] began. */
+    /**
+     * The feature has been switched off: stop everything [start] began, in an earlier start of the app too. Also called
+     * once in every start of the app while the user has the feature switched off, without a [start] before it: it must
+     * be safe to repeat, and return quickly (real work off the main thread).
+     */
     fun stop() {}
 
     /**
