@@ -37,6 +37,9 @@ interface ReminderLedger {
 
     /** Reminders are on: the feature is enabled. Kept, because an alarm starts the app without its screens. */
     var enabled: Boolean
+
+    /** The last moment (ms) on which reminders were off or notifications were not allowed; 0: never. */
+    var quietAt: Long
 }
 
 /** [ReminderLedger] in the SharedPreferences file `tick_reminders`: a few hundred short entries at most. */
@@ -64,10 +67,17 @@ class PrefsReminderLedger(context: Context) : ReminderLedger {
             prefs.edit().putBoolean(ENABLED, value).apply()
         }
 
+    override var quietAt: Long
+        get() = prefs.getLong(QUIET_AT, 0)
+        set(value) {
+            prefs.edit().putLong(QUIET_AT, value).apply()
+        }
+
     private companion object {
         const val FILE = "tick_reminders"
         const val SHOWN = "shown:"
         const val ENABLED = "enabled"
+        const val QUIET_AT = "quietAt"
     }
 }
 
@@ -150,6 +160,7 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
  * @param lookup the task with this id as the phone has it, also when it is done or in the trash.
  * @param sync fetches the tasks from the server; false when that did not work.
  * @param me the id of the account that is logged in, or null.
+ * @param firstSync when the first sync of this login finished (ms), or null: what passed before it does not ring late.
  * @param strings a text of the app by its resource id, with the value of its one variable when it has one.
  */
 class Reminders(
@@ -159,6 +170,7 @@ class Reminders(
     private val lookup: suspend (String) -> Task?,
     private val sync: suspend () -> Boolean,
     private val me: () -> String?,
+    private val firstSync: suspend () -> Long?,
     val board: NoticeBoard,
     private val ledger: ReminderLedger,
     private val alarm: ReminderAlarm,
@@ -198,7 +210,10 @@ class Reminders(
     /** The reminders feature was switched on or off. Off: no alarm, and reminders that are due are not shown. */
     fun setEnabled(on: Boolean) {
         scope.launch {
-            if (ledger.enabled != on) ledger.enabled = on
+            if (ledger.enabled != on) {
+                ledger.enabled = on
+                ledger.quietAt = clock()
+            }
             replan()
         }
     }
@@ -223,7 +238,9 @@ class Reminders(
         val now = Instant.ofEpochMilli(clock())
         val items = open.map { it.asReminderTask() }
         val shown = ledger.all()
-        val plan = ReminderPlan.plan(items, now, shown.keys)
+        if (!board.allowed()) ledger.quietAt = clock()
+        val since = firstSync()?.let { Instant.ofEpochMilli(maxOf(it, ledger.quietAt)) }
+        val plan = ReminderPlan.plan(items, now, shown.keys, since)
         val byId = open.associateBy { it.id }
         val added = HashMap<String, Long>()
         for (due in plan.due) {

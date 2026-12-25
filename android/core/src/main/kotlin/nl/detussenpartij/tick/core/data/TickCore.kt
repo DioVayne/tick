@@ -121,6 +121,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         lookup = repository::task,
         sync = ::fetchTasks,
         me = { (repository.account.value as? AccountState.LoggedIn)?.userId },
+        firstSync = { store.read { it.meta(Meta.FIRST_SYNC) }?.toLongOrNull() },
         board = AndroidNoticeBoard(app),
         ledger = PrefsReminderLedger(app),
         alarm = AndroidReminderAlarm(app),

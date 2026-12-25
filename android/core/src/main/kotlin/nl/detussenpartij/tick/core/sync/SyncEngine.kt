@@ -327,7 +327,7 @@ class SyncEngine(
                 tx.allTasks().forEach { tx.removeTask(it.id) }
                 tx.ops().forEach { tx.removeOp(it.seq) }
                 tx.replaceLists(emptyList())
-                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC)) tx.setMeta(key, null)
+                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC)) tx.setMeta(key, null)
             }
             if (was != owner) tx.setMeta(Meta.OWNER, owner)
             tx.meta(Meta.ZONE) to tx.meta(Meta.WEB_CONFIG)
@@ -470,7 +470,10 @@ class SyncEngine(
             }
             if (config != null) tx.setMeta(Meta.CONFIG_AT, now.toString())
             if (userId != account.userId) tx.setMeta(Meta.OWNER, owner(account.copy(userId = userId)))
-            if (open != null) tx.setMeta(Meta.LAST_SYNC, clock().toString())
+            if (open != null) clock().toString().let { at ->
+                if (tx.meta(Meta.FIRST_SYNC) == null) tx.setMeta(Meta.FIRST_SYNC, at)
+                tx.setMeta(Meta.LAST_SYNC, at)
+            }
             true
         }
         if (!written) return SyncResult.Skipped

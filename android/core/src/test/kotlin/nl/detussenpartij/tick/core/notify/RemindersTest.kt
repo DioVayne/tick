@@ -52,6 +52,7 @@ class RemindersTest {
             lookup = rig.repo::task,
             sync = { rig.engine.sync(Parts.TASKS) is SyncResult.Ok },
             me = { (rig.repo.account.value as? AccountState.LoggedIn)?.userId },
+            firstSync = { rig.store.read { it.meta(Meta.FIRST_SYNC) }?.toLongOrNull() },
             board = board,
             ledger = ledger,
             alarm = alarm,
@@ -210,6 +211,101 @@ class RemindersTest {
         )
         b.reminders.replan()
         assertEquals(listOf("unsent", "fresh"), b.board.shown.map { it.tag })
+    }
+
+    @Test fun `a reminder this phone hears about hours late still rings, once`() = runBlocking {
+        val b = Bench()
+        b.given(task("other"))
+        b.reminders.replan()
+
+        // The phone is out of reach for two and a half hours. Meanwhile a reminder is set on a laptop, its time comes,
+        // and after a quarter of an hour the server counts it as done although nothing arrived here.
+        b.rig.now += 150 * minute
+        b.given(b.reminder("late", -120, "notified" to bool(true)))
+        b.reminders.replan()
+        assertEquals(listOf("late"), b.board.shown.map { it.tag })
+
+        // Once: not again after a swipe, nor after another sync.
+        b.board.swipe("late")
+        b.rig.now += 15 * minute
+        b.rig.repo.refresh()
+        b.reminders.replan()
+        assertEquals(1, b.board.shown.size)
+    }
+
+    @Test fun `later than a day is too late`() = runBlocking {
+        val b = Bench()
+        b.given(task("other"))
+        b.rig.now += 3 * 24 * 60 * minute
+        b.given(b.reminder("dayAgo", -24 * 60, "notified" to bool(true)), b.reminder("tooOld", -24 * 60 - 1, "notified" to bool(true)))
+        b.reminders.replan()
+        assertEquals(listOf("dayAgo"), b.board.shown.map { it.tag })
+    }
+
+    @Test fun `a new login does not ring for what passed before it, not at the next sync either`() = runBlocking {
+        val b = Bench(account = null)
+        b.rig.server.put(b.reminder("before", -180, "notified" to bool(true)), b.reminder("justBefore", -30, "notified" to bool(true)))
+        assertTrue(b.rig.repo.loginWithKey("https://tick.test", "tick_test") is nl.detussenpartij.tick.core.account.LoginResult.Ok)
+        assertEquals(2, b.rig.open().size)
+        b.reminders.replan()
+        assertEquals(listOf("justBefore"), b.board.shown.map { it.tag })
+        b.rig.now += 15 * minute
+        b.rig.repo.refresh()
+        b.reminders.replan()
+        assertEquals(1, b.board.shown.size)
+
+        // What comes after the first sync does ring late.
+        b.rig.now += 180 * minute
+        b.given(b.reminder("after", -100, "notified" to bool(true)))
+        b.reminders.replan()
+        assertEquals(listOf("justBefore", "after"), b.board.shown.map { it.tag })
+    }
+
+    @Test fun `late reminders and ticks, edits and repeats`() = runBlocking {
+        val b = Bench()
+        b.given(b.reminder("ticked", 60), b.reminder("moved", 60), b.reminder("weekly", 60))
+        b.reminders.replan()
+        b.rig.now += 300 * minute
+        val rhythm = kotlinx.serialization.json.buildJsonObject {
+            put("rule", str("FREQ=DAILY"))
+            put("start", str(b.at(-1500)))
+            put("at", str(b.at(-120)))
+        }
+        // Ticked elsewhere; moved elsewhere to a time that also passed; a repeating task at its next time, passed too.
+        b.given(
+            b.reminder("ticked", -240, "notified" to bool(true), "done" to bool(true), "done_at" to str(b.at(-200))),
+            b.reminder("moved", -90, "notified" to bool(true)),
+            b.reminder("weekly", -120, "notified" to bool(true), "repeat" to rhythm),
+        )
+        b.reminders.replan()
+        assertEquals(listOf("weekly", "moved"), b.board.shown.map { it.tag })
+        assertEquals(b.at(-90), b.board.shown.last().remindAt)
+
+        // An edit on this phone to a time that passed hours ago: one reminder for the new time, as before.
+        b.rig.repo.editTask("moved") { put("remind_at", str(b.at(-200))) }
+        b.reminders.replan()
+        b.reminders.replan()
+        assertEquals(3, b.board.shown.size)
+    }
+
+    @Test fun `switched on again, or notifications allowed again, does not ring for the hours before`() = runBlocking {
+        val b = Bench()
+        b.given(task("other"))
+        b.ledger.enabled = false
+        b.rig.now += 300 * minute
+        b.given(b.reminder("whileOff", -120, "notified" to bool(true)))
+        b.reminders.replan()
+        b.reminders.setEnabled(true)
+        assertTrue(b.board.shown.isEmpty())
+
+        b.board.allow = false
+        b.rig.now += 300 * minute
+        b.given(b.reminder("whileBlocked", -120, "notified" to bool(true)))
+        b.reminders.replan()
+        b.board.allow = true
+        b.rig.now += minute
+        b.reminders.replan()
+        assertTrue(b.board.shown.isEmpty())
     }
 
     @Test fun `subtasks and repeating tasks remind like any other`() = runBlocking {

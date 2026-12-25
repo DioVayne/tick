@@ -52,6 +52,7 @@ class MemoryLedger : ReminderLedger {
     }
 
     override var enabled = true
+    override var quietAt = 0L
 }
 
 class FakeAlarm(var allowExact: Boolean = true) : ReminderAlarm {
