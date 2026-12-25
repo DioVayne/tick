@@ -59,7 +59,7 @@ class GearButtonTest {
         for (screen in screens) {
             app(SampleTick(lang), lang, *(if (screen == today) arrayOf(today) else arrayOf(today, screen))) {
                 val on = "${screen.id} ${screen.arg.orEmpty()} ($lang)"
-                assertTrue("$on: ${all()}", canClick(gear) && isButton(gear))
+                assertTrue("$on: ${all()}", canTap(gear) && isButton(gear))
                 assertTrue("$on: ${touchSize(gear)} dp to touch", touchSize(gear) >= 47.9f)
                 val at = place(gear)
                 assertEquals("$on: against the button light/dark: $at ${place(theme)}", place(theme).left, at.right, 0.6f)
@@ -98,19 +98,19 @@ class GearButtonTest {
 
     @Test fun `with news the gear has the dot, and says so`() = both { lang ->
         val tick = SampleTick(lang).also { it.newsSeen = null }
-        val news = s(R.string.set_title) + ", " + s(R.string.nat_news_new)
+        fun news() = s(R.string.set_title) + ", " + s(R.string.nat_news_new)
         app(tick, lang, today) {
-            assertTrue("a button that says \"$news\": ${all()}", isButton(news))
+            assertTrue("a button that says \"${news()}\": ${all()}", isButton(news()) && canTap(news()))
         }
-        app(SampleTick(lang), lang, today) { assertFalse(all().toString(), has(news)) }
+        app(SampleTick(lang), lang, today) { assertFalse(all().toString(), has(news())) }
     }
 
     /** `html[data-drive] #btn-gear { display: none }`. */
     @Test fun `driving mode has no gear, as in the web app`() = both { lang ->
         app(LinesTick(lang).tick, lang, today, Screen.Destination(DriveFeature.DEST)) {
-            assertFalse(all().toString(), has(gear))
+            assertFalse(all().toString(), canTap(gear))
             back()
-            assertTrue(all().toString(), canClick(gear))
+            assertTrue(all().toString(), canTap(gear))
         }
     }
 
@@ -151,7 +151,7 @@ class GearButtonTest {
         val long = if (lang == "nl") "Boodschappen" else "Groceries"
         for (offline in listOf(false, true)) narrow(lang, large = false, offline = offline, name = long) {
             inOrder(listOf(place(s(R.string.nat_back)), place(long, heading = true), place(s(R.string.ui_search)), place(s(R.string.lists_menu_named, long)), place(gear), place(theme)))
-            assertFalse("only the dots open the menu", canClick(long))
+            assertFalse("only the dots open the menu", canTap(long))
         }
     }
 }

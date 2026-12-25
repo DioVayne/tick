@@ -75,14 +75,13 @@ class DeleteFlowTest {
 
     @Test fun `what was typed just before Delete comes back with Undo`() = both { lang ->
         val tick = SampleTick(lang).also { it.server.offline = true }
-        val title = tick.task("passport").title
         app(tick, lang, tasks, open("passport")) {
             type(s(R.string.detail_title), "Passport and photo")
             click(s(R.string.detail_add_description))
             type(s(R.string.detail_description), "At the town hall")
             click(delete)
             assertTrue(tick.stored("passport").deleted)
-            click(s(R.string.render_undo_named, title))
+            click(undo("Passport and photo"))
         }
         tick.server.offline = false
         runBlocking { tick.repo.refresh() }
