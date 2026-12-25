@@ -15,7 +15,13 @@
 // the time zone rules: each carries its own copy of the tz database, and a rule for a recent or coming date can differ
 // between copies (tzdata 2026f moved Cuba's clock change of November 2026 after the fact; Node still had 2026e).
 
-import { getTimeZone, setTimeZone } from '../public/repeat.js';
+import { KeyedError, STRINGS, getLocale, setLocale } from '../public/i18n.js';
+import { DAY_RESET, LAPSE_GAP_MS, lapseAt, openAfter, validReset } from '../public/lapse.js';
+import {
+  buildRule, chipDays, customState, describeRule, formatRule, fromWallInput, getDefaultTime, getTimeZone, isSubDay, nextOccurrence,
+  normalizeRule, occurrencesBetween, parseRule, quickRules, setDefaultTime, setTimeZone, setWeekStart, toWallInput, untilOf, wallToUtc,
+  weekdayOrder, withUntil, zonedParts, zonedToUtc,
+} from '../public/repeat.js';
 import { slotTarget, todayDefault, todaySections } from '../public/today.js';
 
 /** Where the fixtures live, from the repo root. */
@@ -33,9 +39,10 @@ const iso = (ms) => new Date(ms).toISOString();
 /** A task as the API gives it, with only the fields the module reads. */
 const task = (id, remind_at, extra = {}) => ({ id, remind_at, done: 0, parent_id: null, deleted_at: null, cond_wait: false, ...extra });
 
+const AMS = 'Europe/Amsterdam';
+
 // public/today.js → nl.detussenpartij.tick.logic.Today
 function today() {
-  const AMS = 'Europe/Amsterdam';
   const basic = [
     task('tonight', '2026-10-21T20:00:00Z'),
     task('overdue', '2026-10-19T08:00:00Z'),
@@ -119,7 +126,516 @@ function today() {
   return { sections, defaults, slots };
 }
 
-const MODULES = { today: { source: 'public/today.js', build: today } };
+// ── Shared by repeat() and lapse() ──────────────────────────────────────────────────────────────────────────────────
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+
+/** A wall-clock time [y, m, d, h, mi] as 'YYYY-MM-DDTHH:MM'. */
+const wallText = ([y, m, d, h, mi]) => `${pad(y, 4)}-${pad(m)}-${pad(d)}T${pad(h)}:${pad(mi)}`;
+
+/** The wall-clock time `min` minutes after another one, by the calendar alone (no time zone). */
+function wallPlus([y, m, d, h, mi], min) {
+  const t = new Date(Date.UTC(y, m - 1, d, h, mi + min));
+  return [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate(), t.getUTCHours(), t.getUTCMinutes()];
+}
+
+/** The UTC moment (ISO) of a wall-clock time in the zone that is set now. */
+const at = (wall) => iso(zonedToUtc(...wall));
+
+/**
+ * The answer of `fn`, or the error repeat.js threw: the key and value of a KeyedError (`err.invalid_rule`), or the
+ * message of "no next occurrence found". Any other error is a mistake in this script and stops it.
+ */
+function outcome(fn) {
+  try { return fn(); } catch (e) {
+    if (e instanceof KeyedError) return { error: { key: e.key, value: e.vars.value } };
+    if (e instanceof Error && e.message.startsWith('no next occurrence found')) return { error: e.message };
+    throw e;
+  }
+}
+
+/** Run `fn` without the console.error that setTimeZone gives for a zone it does not know. */
+function quiet(fn) {
+  const keep = console.error;
+  console.error = () => {};
+  try { return fn(); } finally { console.error = keep; }
+}
+
+/**
+ * The nights the clock changes: `skipped` is a wall-clock time that does not exist that night, `twice` one that comes
+ * twice. East and west of UTC, both hemispheres, whole and half hours, and a change at midnight. Settled years (see the
+ * note at the top).
+ */
+const CHANGES = [
+  { zone: AMS, skipped: [2021, 3, 28, 2, 30], twice: [2021, 10, 31, 2, 30] },
+  { zone: 'Europe/London', skipped: [2021, 3, 28, 1, 30], twice: [2021, 10, 31, 1, 30] }, // UTC itself in winter
+  { zone: 'America/New_York', skipped: [2021, 3, 14, 2, 30], twice: [2021, 11, 7, 1, 30] },
+  { zone: 'America/St_Johns', skipped: [2021, 3, 14, 2, 30], twice: [2021, 11, 7, 1, 30] }, // UTC-03:30
+  { zone: 'America/Sao_Paulo', skipped: [2018, 11, 4, 0, 30], twice: [2019, 2, 16, 23, 30] }, // southern, at midnight
+  { zone: 'Pacific/Auckland', skipped: [2021, 9, 26, 2, 30], twice: [2021, 4, 4, 2, 30] }, // southern, UTC+12 and +13
+  { zone: 'Australia/Lord_Howe', skipped: [2021, 10, 3, 2, 15], twice: [2021, 4, 4, 1, 45] }, // half an hour
+  { zone: 'Pacific/Chatham', skipped: [2021, 9, 26, 3, 0], twice: [2021, 4, 4, 3, 0] }, // UTC+12:45, at 02:45
+];
+const changeOf = (zone) => CHANGES.find((c) => c.zone === zone);
+
+/** Zones without clock changes: UTC, quarter and half hours, the far east and the far west. */
+const STEADY = ['UTC', 'Asia/Kolkata', 'Asia/Kathmandu', 'Pacific/Kiritimati', 'Pacific/Honolulu'];
+
+/** Stop when a time in CHANGES is not what it says, for example because this runtime has other time zone rules. */
+function checkChanges() {
+  for (const c of CHANGES) inZone(c.zone, () => {
+    if (toWallInput(at(c.skipped)) === wallText(c.skipped)) throw new Error(`${c.zone}: ${wallText(c.skipped)} exists`);
+    const first = wallToUtc(...c.twice);
+    if (![HOUR / 2, HOUR].some((gap) => toWallInput(iso(first + gap)) === wallText(c.twice))) throw new Error(`${c.zone}: ${wallText(c.twice)} comes once`);
+  });
+}
+
+// ── public/repeat.js ────────────────────────────────────────────────────────────────────────────────────────────────
+// → nl.detussenpartij.tick.logic: WallClock (time zones), RepeatRule (the text of a rule), Repeat (occurrences, the
+// choices of the picker and what a label is made of), WeekStart and DefaultTime (settings).
+
+/** setTimeZone, setDefaultTime, setWeekStart, weekdayOrder, chipDays: a setting as text → what Tick calculates with. */
+function settingCases() {
+  // What the wall clock says at noon UTC in winter and in summer once the zone is set (an unknown zone is UTC).
+  const zones = [null, '', 'UTC', 'utc', 'Etc/UTC', 'GMT', AMS, 'europe/amsterdam', 'EUROPE/AMSTERDAM', 'America/Argentina/Buenos_Aires',
+    'Asia/Calcutta', 'Asia/Kathmandu', 'Pacific/Kiritimati', 'America/St_Johns', 'Europe/Amsterdm', ' Europe/Amsterdam', 'Amsterdam', 'CEST',
+    'UTC+2', 'GMT+2', 'Z', '+02:00', '-05:30', '+0200', '+02', '+2', '+25:00', '+02:60', '-00:00', 'Japan', 'US/Pacific', 'Etc/GMT+5', 'nonsense',
+    // The old three-letter names: java.time knows them only through ZoneId.SHORT_IDS, so every one of that list is here.
+    ...'ACT AET AGT ART AST BET BST CAT CNT CST CTT EAT ECT EST HST IET IST JST MIT MST NET NST PLT PNT PRT PST SST VST'.split(' '), 'pst']
+    .map((name) => inZone('UTC', () => {
+      quiet(() => setTimeZone(name));
+      return { name, expect: { winter: toWallInput('2021-01-15T12:00:00Z'), summer: toWallInput('2021-07-15T12:00:00Z') } };
+    }));
+
+  const before = getDefaultTime();
+  const defaultTimes = [null, '', '09:00', '07:30', '00:00', '23:59', '19:05', '24:00', '7:30', '07:60', '0730', ' 07:30', '07:30 ', '07:30:00', '12:5', 'ab:cd', '19:05\n']
+    .map((value) => { setDefaultTime(value); return { value, expect: getDefaultTime() }; });
+  setDefaultTime(`${pad(before.h)}:${pad(before.mi)}`);
+
+  const week = chipDays()[0] === 6 ? 'sun' : 'mon';
+  const weekStarts = [null, '', 'mon', 'sun', 'Sun', 'SUN', 'sunday', 'sat', ' sun']
+    .map((value) => { setWeekStart(value); return { value, expect: { weekdayOrder: weekdayOrder(value), chipDays: chipDays(value), setWeekStart: chipDays() } }; });
+  setWeekStart(week);
+
+  return { zones, defaultTimes, weekStarts };
+}
+
+/** zonedParts, zonedToUtc, wallToUtc, toWallInput, fromWallInput. */
+function clockCases() {
+  const parts = [], toUtc = [], picked = [], wallInputs = [], fromWallInputs = [];
+  const partsAt = (zone, ms) => { const p = zonedParts(ms); parts.push({ zone, at: iso(ms), expect: { wall: wallText([p.y, p.m, p.d, p.h, p.mi]), wd: p.wd } }); };
+  const wall = (zone, w) => {
+    toUtc.push({ zone, wall: wallText(w), expect: iso(zonedToUtc(...w)) });
+    picked.push({ zone, wall: wallText(w), expect: iso(wallToUtc(...w)) });
+  };
+
+  // Every quarter of an hour from two hours before to two hours after a time that is skipped or comes twice.
+  for (const c of CHANGES) inZone(c.zone, () => {
+    for (const around of [c.skipped, c.twice]) {
+      for (let min = -120; min <= 120; min += 15) wall(c.zone, wallPlus(around, min));
+      const from = zonedToUtc(...wallPlus(around, -150));
+      for (let i = 0; i < 10; i++) partsAt(c.zone, from + i * HOUR / 2 + (i % 3) * 20_999); // also with seconds
+    }
+  });
+  for (const zone of STEADY) inZone(zone, () => {
+    for (const w of [[2023, 1, 1, 0, 0], [2023, 6, 15, 12, 34], [2024, 2, 29, 23, 59], [2022, 12, 31, 23, 59]]) wall(zone, w);
+    for (const s of ['2023-01-01T00:00:00.000Z', '2023-06-15T12:34:56.789Z', '2024-02-29T23:59:59.999Z', '2022-12-31T10:00:00.000Z']) partsAt(zone, Date.parse(s));
+  });
+  // Samoa skipped 30 December 2011 when it moved across the date line.
+  inZone('Pacific/Apia', () => {
+    for (const w of [[2011, 12, 29, 12, 0], [2011, 12, 29, 23, 59], [2011, 12, 30, 0, 0], [2011, 12, 30, 12, 0], [2011, 12, 30, 23, 59], [2011, 12, 31, 0, 0], [2011, 12, 31, 12, 0]]) wall('Pacific/Apia', w);
+    for (const s of ['2011-12-30T09:59:00.000Z', '2011-12-30T10:00:00.000Z', '2011-12-30T22:00:00.000Z']) partsAt('Pacific/Apia', Date.parse(s));
+  });
+  inZone('UTC', () => {
+    for (const s of ['1969-12-31T23:59:59.999Z', '1970-01-01T00:00:00.000Z', '2000-02-29T12:00:00.000Z', '2100-03-01T00:00:00.000Z']) partsAt('UTC', Date.parse(s));
+  });
+
+  for (const zone of [AMS, 'America/New_York', 'Asia/Kathmandu', 'Pacific/Kiritimati']) inZone(zone, () => {
+    for (const s of [null, '', '2026-11-09T19:00:00.000Z', '2021-03-28T00:30:00.000Z', '2021-03-28T01:30:00.000Z', '2021-10-31T00:30:00.000Z',
+      '2021-10-31T01:30:00.000Z', '2024-02-29T23:59:59.999Z', '2022-12-31T23:30:00.000Z']) wallInputs.push({ zone, at: s, expect: toWallInput(s) });
+  });
+  // The year is written as it is, without leading zeros.
+  inZone('UTC', () => {
+    for (const s of ['0999-06-01T12:00:00.000Z', '+010000-01-01T00:00:00.000Z']) wallInputs.push({ zone: 'UTC', at: s, expect: toWallInput(s) });
+  });
+
+  for (const zone of [AMS, 'America/New_York', 'Australia/Lord_Howe']) inZone(zone, () => {
+    const c = changeOf(zone);
+    for (const around of [c.skipped, c.twice]) {
+      for (const min of [-60, -30, 0, 30, 60]) { const value = wallText(wallPlus(around, min)); fromWallInputs.push({ zone, value, expect: fromWallInput(value) }); }
+    }
+  });
+  inZone(AMS, () => {
+    // Only the start has to fit; numbers that are too large run over into the next month, day or hour.
+    for (const value of [null, '', 'geen datum', '2026-11-09', '2026-11-09T20:00', '2026-11-09T20:00:59', '2026-11-09T20:00Z', '2026-11-09T20:00+09:00',
+      '2026-11-09 20:00', ' 2026-11-09T20:00', '2026-11-09t20:00', '2026-11-09T20:0', '20261109T2000', '2026-11-9T20:00', '2026-13-45T25:61', '2026-00-00T00:00',
+      '2026-02-30T12:00', '2026-11-09T24:00', '٢٠٢٦-11-09T20:00']) fromWallInputs.push({ zone: AMS, value, expect: fromWallInput(value) });
+  });
+  // Years 0-99 are 1900-1999, as in Date.UTC.
+  inZone('UTC', () => { for (const value of ['0050-06-01T12:00', '0099-12-31T23:59', '0100-01-01T00:00']) fromWallInputs.push({ zone: 'UTC', value, expect: fromWallInput(value) }); });
+
+  return { parts, toUtc, picked, wallInputs, fromWallInputs };
+}
+
+/** parseRule, formatRule, normalizeRule, withUntil, untilOf, isSubDay. */
+function ruleCases() {
+  const texts = [];
+  // Every frequency with every kind of addition: which go together and which do not.
+  for (const freq of ['MINUTELY', 'HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'SECONDLY']) {
+    for (const more of ['', 'INTERVAL=1', 'INTERVAL=2', 'INTERVAL=99', 'BYDAY=MO', 'BYDAY=SU,MO,WE,MO', 'BYDAY=2TU', 'BYDAY=-1FR', 'BYDAY=5MO', 'BYDAY=1MO,2TU',
+      'BYMONTHDAY=1', 'BYMONTHDAY=31', 'BYMONTHDAY=15;BYDAY=1MO', 'UNTIL=20261231', 'UNTIL=20261231T173000', 'INTERVAL=3;UNTIL=20240229', 'COUNT=3']) {
+      texts.push(`FREQ=${freq}${more && ';'}${more}`);
+    }
+  }
+  texts.push(
+    // case, order, spaces
+    '', '   ', 'freq=weekly;byday=su,mo;interval=2', 'until=20261101;freq=weekly;byday=su', 'Freq=Daily;Interval=10', 'FREQ=DAILY ', ' FREQ=DAILY', ' \t\nFREQ=DAILY\u00A0',
+    '\uFEFFFREQ=DAILY', '\u001CFREQ=DAILY', 'FREQ=DAILY\n', 'FREQ =DAILY', 'FREQ= DAILY', 'FREQ=DAILY; INTERVAL=2', 'freq=daıly', 'freq=weekly;byday=ſu',
+    // the parts
+    'onzin', 'DAILY', 'FREQ', 'FREQ=', '=DAILY', 'FREQ==DAILY', 'FREQ=DAILY=WEEKLY', 'RRULE:FREQ=DAILY', 'INTERVAL=2', 'FREQ=DAILY;', ';FREQ=DAILY', 'FREQ=DAILY;;INTERVAL=2',
+    'FREQ=DAILY;FREQ=DAILY', 'FREQ=DAILY;FREQ=WEEKLY', 'FREQ=DAILY;WKST=MO', 'FREQ=DAILY;BYSETPOS=1',
+    // interval
+    'FREQ=DAILY;INTERVAL=0', 'FREQ=DAILY;INTERVAL=00', 'FREQ=DAILY;INTERVAL=07', 'FREQ=DAILY;INTERVAL=100', 'FREQ=DAILY;INTERVAL=-1', 'FREQ=DAILY;INTERVAL=1.5',
+    'FREQ=DAILY;INTERVAL= 2', 'FREQ=DAILY;INTERVAL=', 'FREQ=DAILY;INTERVAL=2;INTERVAL=2', 'FREQ=DAILY;INTERVAL=٢',
+    // weekdays
+    'FREQ=WEEKLY;BYDAY=', 'FREQ=WEEKLY;BYDAY=MO,', 'FREQ=WEEKLY;BYDAY=,MO', 'FREQ=WEEKLY;BYDAY=MO TU', 'FREQ=WEEKLY;BYDAY=MO, TU', 'FREQ=WEEKLY;BYDAY=XX', 'FREQ=WEEKLY;BYDAY=3SU',
+    'FREQ=WEEKLY;BYDAY=su,SU,Su', 'FREQ=WEEKLY;BYDAY=SU,SA,FR,TH,WE,TU,MO', 'FREQ=WEEKLY;BYDAY=MON', 'FREQ=MONTHLY;BYDAY=SU', 'FREQ=MONTHLY;BYDAY=1SU,-1SU', 'FREQ=MONTHLY;BYDAY=1SU,1SU',
+    'FREQ=MONTHLY;BYDAY=0SU', 'FREQ=MONTHLY;BYDAY=-2SU', 'FREQ=MONTHLY;BYDAY=+1SU', 'FREQ=MONTHLY;BYDAY=4SA', 'FREQ=MONTHLY;BYDAY=01SU', 'FREQ=MONTHLY;INTERVAL=6;BYDAY=-1mo',
+    // day of the month
+    'FREQ=MONTHLY;BYDAY=1SU;BYMONTHDAY=3', 'FREQ=MONTHLY;BYMONTHDAY=3;BYDAY=1SU', 'FREQ=MONTHLY;BYMONTHDAY=0', 'FREQ=MONTHLY;BYMONTHDAY=32', 'FREQ=MONTHLY;BYMONTHDAY=05',
+    'FREQ=MONTHLY;BYMONTHDAY=-1', 'FREQ=MONTHLY;BYMONTHDAY=1,15', 'FREQ=MONTHLY;BYMONTHDAY=031',
+    // the end: a day or a minute, on the wall clock
+    'FREQ=DAILY;UNTIL=20260231', 'FREQ=DAILY;UNTIL=2026-11-01', 'FREQ=DAILY;UNTIL=20240229', 'FREQ=DAILY;UNTIL=20230229', 'FREQ=DAILY;UNTIL=20261301', 'FREQ=DAILY;UNTIL=20260001',
+    'FREQ=DAILY;UNTIL=20260100', 'FREQ=DAILY;UNTIL=20260431', 'FREQ=DAILY;UNTIL=19000229', 'FREQ=DAILY;UNTIL=20000229', 'FREQ=DAILY;UNTIL=99991231', 'FREQ=DAILY;UNTIL=202612',
+    'FREQ=DAILY;UNTIL=00000229', 'FREQ=DAILY;UNTIL=00000228', 'FREQ=DAILY;UNTIL=00040229', 'FREQ=DAILY;UNTIL=00500101', // years 0-99 count as 1900-1999 (Date.UTC)
+    'FREQ=HOURLY;UNTIL=20261018T143000', 'FREQ=HOURLY;UNTIL=20261018t143000', 'FREQ=HOURLY;UNTIL=20261018T2400', 'FREQ=HOURLY;UNTIL=20261018T240000', 'FREQ=HOURLY;UNTIL=20261018T236000',
+    'FREQ=HOURLY;UNTIL=20261018T143015', 'FREQ=HOURLY;UNTIL=20261018T1430', 'FREQ=HOURLY;UNTIL=20261018T000000', 'FREQ=HOURLY;UNTIL=20261018T235900', 'FREQ=HOURLY;UNTIL=20261018T143000Z',
+    'FREQ=DAILY;UNTIL=20261018;UNTIL=20261019', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;UNTIL=20261018T090500',
+  );
+  const rules = texts.map((text) => ({ text, expect: outcome(() => { const rule = parseRule(text); return { rule, text: formatRule(rule), normalized: normalizeRule(text) }; }) }));
+
+  // formatRule also gets rules that parseRule would never give: it sorts the weekdays and leaves the rest as it is.
+  const rule = (freq, more = {}) => ({ freq, interval: 1, byday: [], bymonthday: null, until: null, ...more });
+  const formats = [
+    rule('DAILY'), rule('DAILY', { interval: 0 }), rule('DAILY', { interval: 2 }), rule('MINUTELY', { interval: 100 }),
+    rule('WEEKLY', { byday: [{ wd: 6, n: null }, { wd: 0, n: null }, { wd: 3, n: null }] }), rule('WEEKLY', { byday: [{ wd: 2, n: null }, { wd: 2, n: null }] }),
+    rule('MONTHLY', { byday: [{ wd: 4, n: -1 }] }), rule('MONTHLY', { interval: 3, byday: [{ wd: 0, n: 2 }], bymonthday: 31 }), rule('MONTHLY', { bymonthday: 7 }),
+    rule('YEARLY', { until: { y: 2026, m: 3, d: 9 } }), rule('HOURLY', { until: { y: 2026, m: 12, d: 31, h: 0, mi: 5 } }), rule('DAILY', { until: { y: 987, m: 1, d: 2 } }),
+  ].map((r) => ({ rule: r, expect: formatRule(r) }));
+
+  const untilValues = [null, '', '2026-12-31', '2026-12-31T17:30', '2026-12-31T00:00', '2024-02-29', '2026-02-31', '2026-13-01', '2026-12-31T24:00', '2026-12-31T17:60',
+    '2026-12-31T17:30:00', '20261231', '2026-12-31 17:30', '2026-12-31T1730', '0000-02-29', '0004-02-29'];
+  const withUntils = ['FREQ=DAILY', 'FREQ=HOURLY;UNTIL=20261231T173000', 'freq=weekly;interval=2;byday=su,mo;until=20261101', 'FREQ=MONTHLY;BYMONTHDAY=31', 'onzin']
+    .flatMap((r) => untilValues.map((until) => ({ rule: r, until, expect: outcome(() => withUntil(r, until)) })));
+
+  const untils = [null, '', ' ', 'onzin', 'FREQ=DAILY', 'FREQ=DAILY;UNTIL=20261231', 'FREQ=HOURLY;UNTIL=20261231T173000', 'FREQ=HOURLY;UNTIL=20261231T000000',
+    'freq=daily;until=20261231t090500', 'FREQ=DAILY;UNTIL=00040229', 'FREQ=DAILY;UNTIL=09870102', 'FREQ=DAILY;UNTIL=20260231', 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20270101']
+    .map((r) => ({ rule: r, expect: untilOf(r) }));
+
+  const subDay = [null, '', 'onzin', 'FREQ=MINUTELY', 'FREQ=MINUTELY;INTERVAL=5', 'FREQ=HOURLY', 'freq=hourly;until=20261231', 'FREQ=DAILY', 'FREQ=WEEKLY', 'FREQ=MONTHLY',
+    'FREQ=YEARLY', 'FREQ=HOURLY;BYDAY=MO', 'FREQ=SECONDLY']
+    .map((r) => ({ rule: r, expect: isSubDay(r) }));
+
+  return { rules, formats, withUntils, untils, subDay };
+}
+
+/** Rules per day, week, month and year: every kind, with intervals, weekdays and month ends. */
+const DAY_RULES = [
+  'FREQ=DAILY', 'FREQ=DAILY;INTERVAL=2', 'FREQ=DAILY;INTERVAL=7', 'FREQ=DAILY;INTERVAL=99',
+  'FREQ=WEEKLY', 'FREQ=WEEKLY;INTERVAL=2', 'FREQ=WEEKLY;BYDAY=MO', 'FREQ=WEEKLY;BYDAY=MO,WE,FR', 'FREQ=WEEKLY;INTERVAL=3;BYDAY=TU,SU',
+  'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SA,SU',
+  'FREQ=MONTHLY', 'FREQ=MONTHLY;INTERVAL=2', 'FREQ=MONTHLY;BYMONTHDAY=31', 'FREQ=MONTHLY;BYMONTHDAY=30', 'FREQ=MONTHLY;BYMONTHDAY=29', 'FREQ=MONTHLY;BYMONTHDAY=1',
+  'FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=15', 'FREQ=MONTHLY;BYDAY=1MO', 'FREQ=MONTHLY;BYDAY=2TU', 'FREQ=MONTHLY;BYDAY=4SU', 'FREQ=MONTHLY;BYDAY=-1FR',
+  'FREQ=MONTHLY;INTERVAL=2;BYDAY=-1SU', 'FREQ=MONTHLY;INTERVAL=12;BYDAY=3WE',
+  'FREQ=YEARLY', 'FREQ=YEARLY;INTERVAL=2', 'FREQ=YEARLY;INTERVAL=4',
+];
+/** Rules per hour and minute: fixed steps in real time. 23 and 24 hours reach the clock change three days later. */
+const STEP_RULES = ['FREQ=HOURLY', 'FREQ=HOURLY;INTERVAL=5', 'FREQ=HOURLY;INTERVAL=23', 'FREQ=HOURLY;INTERVAL=24', 'FREQ=MINUTELY', 'FREQ=MINUTELY;INTERVAL=45', 'FREQ=MINUTELY;INTERVAL=90'];
+
+/** Rules with an end that depends on the start: a last day, or a last minute just before, on or after a time. */
+function endingRules(start) {
+  const s = zonedParts(Date.parse(start));
+  const moment = (days, min) => wallPlus([s.y, s.m, s.d + days, s.h, s.mi], min);
+  const day = (days) => { const [y, m, d] = moment(days, 0); return pad(y, 4) + pad(m) + pad(d); };
+  const minute = (days, min) => { const [y, m, d, h, mi] = moment(days, min); return `${pad(y, 4)}${pad(m)}${pad(d)}T${pad(h)}${pad(mi)}00`; };
+  return [
+    `FREQ=DAILY;UNTIL=${day(2)}`, `FREQ=DAILY;UNTIL=${minute(2, -1)}`, `FREQ=DAILY;UNTIL=${minute(2, 0)}`, `FREQ=WEEKLY;BYDAY=MO,TH;UNTIL=${day(9)}`,
+    `FREQ=MONTHLY;BYMONTHDAY=31;UNTIL=${day(62)}`, `FREQ=YEARLY;UNTIL=${day(366)}`, `FREQ=HOURLY;INTERVAL=5;UNTIL=${day(0)}`,
+    `FREQ=HOURLY;INTERVAL=7;UNTIL=${minute(1, 0)}`, `FREQ=MINUTELY;INTERVAL=25;UNTIL=${minute(0, 60)}`,
+  ];
+}
+
+/** Starts in the zone that is set: three days before each clock change at a time that night skips or repeats, and month and year ends. */
+function startsIn(zone) {
+  const c = changeOf(zone);
+  const ends = [at([2023, 1, 31, 9, 0]), at([2024, 2, 29, 23, 30]), at([2022, 12, 31, 0, 15]), '2023-05-17T12:34:56.789Z'];
+  return c ? [at(wallPlus(c.skipped, -3 * 1440)), at(wallPlus(c.twice, -3 * 1440)), ...ends] : ends;
+}
+
+/** nextOccurrence, occurrencesBetween. */
+function occurrenceCases() {
+  const next = (rule, start, afterMs) => outcome(() => nextOccurrence(rule, start, afterMs));
+  /** The first `count` times of a rule from the start (to the minute), each asked with the one before as "after"; stops at the end (null) or an error. */
+  const follow = (rule, start, count) => {
+    const out = [];
+    let after = Math.floor(Date.parse(start) / 60_000) * 60_000 - 1;
+    while (out.length < count) {
+      const got = next(rule, start, after);
+      out.push(got);
+      if (typeof got !== 'string') break;
+      after = Date.parse(got);
+    }
+    return out;
+  };
+
+  const series = [];
+  const run = (zone, start, rule, count = 4) => series.push({ zone, rule, start, count, expect: follow(rule, start, count) });
+  for (const zone of [AMS, 'America/New_York', 'Pacific/Auckland', 'Asia/Kolkata', 'Pacific/Kiritimati']) inZone(zone, () => {
+    for (const start of startsIn(zone)) for (const rule of [...DAY_RULES, ...STEP_RULES, ...endingRules(start)]) run(zone, start, rule);
+  });
+  // The other clock changes: half hours, at midnight, UTC in winter.
+  for (const zone of ['Europe/London', 'America/St_Johns', 'America/Sao_Paulo', 'Australia/Lord_Howe', 'Pacific/Chatham']) inZone(zone, () => {
+    const c = changeOf(zone);
+    for (const start of [at(wallPlus(c.skipped, -2 * 1440)), at(wallPlus(c.twice, -2 * 1440))]) for (const rule of ['FREQ=DAILY', 'FREQ=WEEKLY;BYDAY=SA,SU,MO', 'FREQ=HOURLY;INTERVAL=12']) run(zone, start, rule, 5);
+  });
+  // Samoa skipped 30 December 2011.
+  inZone('Pacific/Apia', () => { for (const rule of ['FREQ=DAILY', 'FREQ=WEEKLY;BYDAY=TH,FR,SA', 'FREQ=MONTHLY;BYMONTHDAY=30', 'FREQ=HOURLY;INTERVAL=12']) run('Pacific/Apia', '2011-12-27T20:00:00.000Z', rule, 6); });
+  inZone('UTC', () => {
+    // Before 1970 the milliseconds are negative: the start still counts from the whole minute before it.
+    for (const rule of ['FREQ=MINUTELY;INTERVAL=7', 'FREQ=DAILY', 'FREQ=WEEKLY;BYDAY=MO,SU', 'FREQ=MONTHLY;BYDAY=-1SU', 'FREQ=YEARLY']) run('UTC', '1969-11-30T23:59:30.500Z', rule, 5);
+    // An end in the years 0-99 counts as 1900-1999 (Date.UTC).
+    run('UTC', '1949-12-30T10:00:00.000Z', 'FREQ=DAILY;UNTIL=00500101', 5);
+    run('UTC', '1949-12-30T10:00:00.000Z', 'FREQ=HOURLY;INTERVAL=12;UNTIL=00491231T220000', 5);
+    for (const rule of ['onzin', 'FREQ=DAILY;COUNT=3', '']) run('UTC', '2023-05-17T12:00:00.000Z', rule);
+  });
+
+  // One question each: "after" before, on and after the start, in the same minute, and long after (ticked late).
+  const nexts = [];
+  const ask = (zone, rule, start, after, name) => nexts.push({ ...(name ? { name } : {}), zone, rule, start, after: iso(after), expect: next(rule, start, after) });
+  for (const zone of [AMS, 'America/New_York', 'Pacific/Auckland']) inZone(zone, () => {
+    for (const start of [at(wallPlus(changeOf(zone).twice, -3 * 1440)), at([2023, 1, 31, 9, 0])]) {
+      const [until, untilMinute] = [endingRules(start)[3].replace(/^.*UNTIL=/, ''), endingRules(start)[7].replace(/^.*UNTIL=/, '')];
+      const t = Date.parse(start);
+      for (const rule of ['FREQ=DAILY', 'FREQ=DAILY;INTERVAL=3', 'FREQ=WEEKLY', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR', 'FREQ=MONTHLY;BYMONTHDAY=31', 'FREQ=MONTHLY;INTERVAL=2;BYDAY=-1SU',
+        'FREQ=YEARLY', 'FREQ=HOURLY;INTERVAL=5', 'FREQ=MINUTELY;INTERVAL=45', `FREQ=DAILY;UNTIL=${until}`, `FREQ=HOURLY;INTERVAL=5;UNTIL=${untilMinute}`]) {
+        for (const after of [t - 30 * DAY, t - 1, t, t + 30_000, t + 26 * HOUR, t + 3 * DAY - 1, t + 3 * DAY, t + 400 * DAY]) ask(zone, rule, start, after);
+      }
+    }
+  });
+  inZone(AMS, () => {
+    const SUN = '2026-10-18T08:00:00.000Z'; // Sunday 18 October 2026, 10:00 summer time; the clock goes back on the 25th
+    const ms = Date.parse;
+    ask(AMS, 'FREQ=HOURLY', SUN, ms(SUN) - 1, 'hourly: the start itself');
+    ask(AMS, 'FREQ=HOURLY;INTERVAL=3', SUN, ms('2026-10-18T13:30:00Z'), 'every 3 hours keeps the phase of the start');
+    ask(AMS, 'FREQ=MINUTELY;INTERVAL=5', SUN, ms('2026-10-17T00:00:00Z'), 'never before the start');
+    ask(AMS, 'FREQ=HOURLY;UNTIL=20261018T120000', SUN, ms('2026-10-18T09:00:00Z'), 'an end with a time: 12:00 still counts');
+    ask(AMS, 'FREQ=HOURLY;UNTIL=20261018T120000', SUN, ms('2026-10-18T10:00:00Z'), 'an end with a time: 13:00 is too late');
+    ask(AMS, 'FREQ=MINUTELY;INTERVAL=20;UNTIL=20261018T105900', SUN, ms('2026-10-18T08:40:00Z'), 'an end with a time: 11:00 is too late');
+    ask(AMS, 'FREQ=DAILY;UNTIL=20261019T090000', SUN, ms(SUN), 'daily at 10:00 until the 19th 09:00: the 19th falls off');
+    ask(AMS, 'FREQ=DAILY;UNTIL=20261019T100000', SUN, ms(SUN), 'daily at 10:00 until the 19th 10:00: the 19th counts');
+    ask(AMS, 'FREQ=DAILY', '2026-10-18T08:00:00.312Z', ms('2026-10-18T07:00:00Z'), 'a start with milliseconds counts from the whole minute');
+    ask(AMS, 'FREQ=WEEKLY;BYDAY=SU', '2026-10-18T08:00:42Z', ms('2026-10-18T07:00:00Z'), 'a start with seconds counts from the whole minute');
+    ask(AMS, 'FREQ=HOURLY', '2026-10-24T23:00:00.000Z', ms('2026-10-25T00:00:00Z'), 'hourly over the night the clock goes back: real hours');
+    ask(AMS, 'FREQ=HOURLY;INTERVAL=6;UNTIL=20261018', SUN, ms('2026-10-18T20:00:00Z'), 'hourly with a last day: 04:00 the next day is too late');
+    ask(AMS, 'FREQ=WEEKLY;BYDAY=SU', SUN, ms(SUN), 'every Sunday 10:00 stays 10:00 in winter time');
+    ask(AMS, 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU', SUN, ms('2026-10-28T12:00:00Z'), 'every 2 weeks keeps the phase of the start when ticked late');
+    ask(AMS, 'FREQ=WEEKLY;BYDAY=MO,WE,FR', '2026-10-19T07:00:00.000Z', ms('2026-10-19T07:00:00Z'), 'several weekdays');
+    ask(AMS, 'FREQ=MONTHLY;BYMONTHDAY=31', '2026-10-31T08:00:00.000Z', ms('2026-10-31T09:00:00Z'), 'the 31st is the last day in a short month');
+    ask(AMS, 'FREQ=MONTHLY;BYDAY=-1SU', '2026-10-25T09:00:00.000Z', ms('2026-10-25T10:00:00Z'), 'the last Sunday of the month');
+    ask(AMS, 'FREQ=YEARLY', '2028-02-29T08:00:00.000Z', ms('2028-03-01T00:00:00Z'), '29 February is 28 February in a common year');
+    ask(AMS, 'FREQ=WEEKLY;BYDAY=SU;UNTIL=20261101', SUN, ms('2026-10-25T09:00:00Z'), 'the last day counts');
+    ask(AMS, 'FREQ=WEEKLY;BYDAY=SU;UNTIL=20261101', SUN, ms('2026-11-01T09:00:00Z'), 'after the last day there is no next time');
+    ask(AMS, 'onzin', SUN, ms(SUN), 'not a rule');
+  });
+  inZone('America/New_York', () => ask('America/New_York', 'FREQ=DAILY', '2026-01-15T14:00:00.000Z', Date.parse('2026-03-08T15:00:00Z'), '09:00 stays 09:00 over the change to summer time'));
+
+  // A week is counted as a fraction (days / 7). JavaScript numbers lose the last bits of it when the week number passes
+  // 2048 (April 2009) or 4096 (July 2048): a weekly rule that started before such a point finds no next time after it.
+  // The Kotlin port calculates with the same numbers.
+  inZone('UTC', () => {
+    for (const day of ['1971-03-10', '1985-07-01', '1999-12-27', '2008-01-06', '2009-03-25', '2009-04-08', '2012-08-01', '2014-11-03', '2020-02-29', '2026-10-18',
+      '2040-01-01', '2048-06-24', '2048-07-06', '2055-05-05', '2059-09-10', '2070-01-01', '2099-10-18']) {
+      const start = `${day}T09:30:00.000Z`;
+      const t = Date.parse(start);
+      for (const rule of ['FREQ=WEEKLY', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH', 'FREQ=WEEKLY;BYDAY=SU']) {
+        for (const after of [t - 1, t + 10 * DAY, t + 400 * DAY, t + 7000 * DAY]) ask('UTC', rule, start, after);
+      }
+    }
+  });
+
+  const between = [];
+  const window = (zone, rule, start, from, to, more = {}) => between.push({
+    ...(more.name ? { name: more.name } : {}), zone, rule, start, from: iso(from), to: iso(to), ...('cap' in more ? { cap: more.cap } : {}),
+    expect: 'cap' in more ? occurrencesBetween(rule, start, from, to, more.cap) : occurrencesBetween(rule, start, from, to),
+  });
+  // A month of the calendar around a clock change.
+  for (const zone of [AMS, 'Pacific/Auckland']) inZone(zone, () => {
+    for (const start of [at(wallPlus(changeOf(zone).skipped, -3 * 1440)), at(wallPlus(changeOf(zone).twice, -3 * 1440))]) {
+      const t = Date.parse(start);
+      for (const rule of ['FREQ=DAILY;INTERVAL=3', 'FREQ=WEEKLY;BYDAY=MO,WE,FR', 'FREQ=MONTHLY;BYDAY=-1FR', 'FREQ=YEARLY', 'FREQ=HOURLY;INTERVAL=31', endingRules(start)[0]]) {
+        window(zone, rule, start, t - 10 * DAY, t + 32 * DAY);
+      }
+    }
+  });
+  inZone(AMS, () => {
+    const start = '2023-01-31T08:00:00.000Z';
+    const t = Date.parse(start);
+    window(AMS, 'FREQ=DAILY', start, t, t + 3 * DAY, { name: 'the start of the window counts, the end does not' });
+    window(AMS, 'FREQ=DAILY', start, t + 1, t + 3 * DAY + 1, { name: 'one millisecond later' });
+    window(AMS, 'FREQ=DAILY', start, t - 40 * DAY, t - DAY, { name: 'a window before the start is empty' });
+    window(AMS, 'FREQ=DAILY', start, t + DAY, t + DAY, { name: 'an empty window' });
+    window(AMS, 'FREQ=DAILY', start, t + 5 * DAY, t + DAY, { name: 'a window that ends before it begins' });
+    window(AMS, 'FREQ=DAILY', start, t, t + 30 * DAY, { name: 'at most cap times', cap: 3 });
+    window(AMS, 'FREQ=DAILY', start, t, t + 30 * DAY, { name: 'cap 1', cap: 1 });
+    window(AMS, 'FREQ=DAILY', start, t, t + 30 * DAY, { name: 'cap 0', cap: 0 });
+    window(AMS, 'FREQ=MINUTELY', start, t, t + 2 * DAY, { name: 'without a cap: 400 times' });
+    window(AMS, 'FREQ=DAILY;UNTIL=20230203', start, t, t + 30 * DAY, { name: 'stops at the end of the rule' });
+    window(AMS, 'onzin', start, t, t + 30 * DAY, { name: 'not a rule: nothing, no error' });
+    window(AMS, 'FREQ=MONTHLY;BYMONTHDAY=31', start, t, t + 200 * DAY, { name: 'the 31st through the short months' });
+  });
+  inZone('UTC', () => window('UTC', 'FREQ=WEEKLY', '2008-01-06T09:00:00.000Z', Date.parse('2009-03-01T00:00:00Z'), Date.parse('2009-06-01T00:00:00Z'),
+    { name: 'a weekly rule from before April 2009 stops there (see the note on weeks): nothing, no error' }));
+
+  return { series, nexts, between };
+}
+
+/**
+ * Run `fn` while every text a rule label is made of says its own key and variables instead of words, for example
+ * "rep.weekly_many(days=wd.short.0, wd.short.2,n=2)". The fixture then holds what a label is made of, not how it reads,
+ * and stays the same when a text changes. An ordinal is its number, -1 for "last".
+ * @template T
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function asStructure(fn) {
+  const locale = getLocale();
+  const keys = Object.keys(STRINGS.en).filter((k) => /^(rep|wd|month)\./.test(k));
+  const texts = keys.map((k) => [k, STRINGS.en[k], STRINGS.nl[k]]);
+  const neutral = (v) => (typeof v === 'string' ? v.replace(/ord=(\d+)e\b/g, 'ord=$1').replace(/ord=rep\.last\b/g, 'ord=-1')
+    : Array.isArray(v) ? v.map(neutral) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, neutral(x)])) : v);
+  try {
+    for (const [k, en] of texts) {
+      const vars = [...new Set([...en.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
+      STRINGS.en[k] = STRINGS.nl[k] = vars.length ? `${k}(${vars.map((v) => `${v}={${v}}`).join(',')})` : k;
+    }
+    setLocale('nl'); // its ordinals are the number plus "e", which `neutral` takes off again
+    return neutral(fn());
+  } finally {
+    for (const [k, en, nl] of texts) {
+      STRINGS.en[k] = en;
+      if (nl === undefined) delete STRINGS.nl[k]; else STRINGS.nl[k] = nl;
+    }
+    setLocale(locale);
+  }
+}
+
+/** quickRules, buildRule, customState, describeRule. */
+function pickerCases() {
+  const SUN = '2026-10-18T08:00:00.000Z'; // Sunday the 18th in Amsterdam
+  const SAT_31 = '2026-10-31T08:00:00.000Z';
+  const LATE = '2026-10-28T23:30:00.000Z'; // Thursday the 29th in Amsterdam, still Wednesday the 28th in New York
+  const LEAP = '2024-02-29T12:00:00.000Z';
+
+  const quick = [];
+  for (const zone of [AMS, 'America/New_York', 'Pacific/Kiritimati']) inZone(zone, () => {
+    const starts = [1, 7, 8, 14, 15, 21, 22, 28, 29, 30, 31].map((d) => `2026-12-${pad(d)}T08:00:00.000Z`);
+    for (const start of [...starts, LATE, LEAP]) quick.push({ zone, start, expect: asStructure(() => quickRules(start)) });
+  });
+
+  const choices = [
+    ...['minuut', 'uur', 'dag', 'week', 'maand', 'jaar'].flatMap((unit) => [1, 3].map((interval) => ({ interval, unit }))),
+    ...[-3, 0, 2, 99, 100, 500].map((interval) => ({ interval, unit: 'dag' })),
+    { interval: 1, unit: 'week', days: [] }, { interval: 2, unit: 'week', days: [6, 0] }, { interval: 1, unit: 'week', days: [0, 0, 3] },
+    { interval: 1, unit: 'week', days: [2, 4, 1], monthMode: 'weekdag' }, { interval: 4, unit: 'week', days: [0, 1, 2, 3, 4, 5, 6] },
+    { interval: 1, unit: 'maand', monthMode: 'dag' }, { interval: 1, unit: 'maand', monthMode: 'weekdag' }, { interval: 6, unit: 'maand', monthMode: 'weekdag', days: [1] },
+    { interval: 2, unit: 'jaar', monthMode: 'weekdag', days: [1] }, { interval: 1, unit: 'uur', days: [1] },
+  ];
+  const customRules = [null, '', 'onzin', 'FREQ=DAILY', 'FREQ=DAILY;INTERVAL=3', 'FREQ=HOURLY;INTERVAL=3', 'FREQ=MINUTELY;INTERVAL=20', 'FREQ=WEEKLY', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU',
+    'freq=weekly;byday=fr,tu', 'FREQ=MONTHLY', 'FREQ=MONTHLY;BYMONTHDAY=31', 'FREQ=MONTHLY;INTERVAL=2;BYDAY=3SU', 'FREQ=MONTHLY;BYDAY=-1FR', 'FREQ=YEARLY;INTERVAL=5',
+    'FREQ=DAILY;UNTIL=20261231', 'FREQ=WEEKLY;BYDAY=XX', 'FREQ=WEEKLY;BYDAY=WE;UNTIL=20261231T120000'];
+  const described = ['FREQ=MINUTELY', 'FREQ=MINUTELY;INTERVAL=30', 'FREQ=HOURLY', 'FREQ=HOURLY;INTERVAL=2', 'FREQ=DAILY', 'FREQ=DAILY;INTERVAL=3', 'FREQ=WEEKLY', 'FREQ=WEEKLY;INTERVAL=2',
+    'FREQ=WEEKLY;BYDAY=SU', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU', 'FREQ=WEEKLY;BYDAY=MO,WE,FR', 'freq=weekly;byday=su,sa', 'FREQ=MONTHLY', 'FREQ=MONTHLY;INTERVAL=2', 'FREQ=MONTHLY;BYMONTHDAY=19',
+    'FREQ=MONTHLY;BYMONTHDAY=31', 'FREQ=MONTHLY;BYDAY=-1SU', 'FREQ=MONTHLY;INTERVAL=3;BYDAY=2TU', 'FREQ=YEARLY', 'FREQ=YEARLY;INTERVAL=2', 'FREQ=DAILY;UNTIL=20261231',
+    'FREQ=MINUTELY;INTERVAL=30;UNTIL=20261231', 'FREQ=HOURLY;UNTIL=20261231T170500', 'FREQ=HOURLY;INTERVAL=2;UNTIL=20261018T000000', 'FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270101T2359',
+    'FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270101T235900', 'FREQ=MONTHLY;BYDAY=4FR;UNTIL=20270228', 'FREQ=YEARLY;UNTIL=09870102', 'onzin', 'FREQ=DAILY;COUNT=2'];
+
+  const build = [], custom = [], describe = [];
+  for (const [zone, start] of [[AMS, SUN], [AMS, SAT_31], [AMS, LATE], ['America/New_York', LATE], ['Pacific/Kiritimati', LEAP]]) inZone(zone, () => {
+    for (const choice of choices) build.push({ zone, start, choice, expect: buildRule(choice, start) });
+    for (const rule of customRules) custom.push({ zone, start, rule, expect: customState(rule, start) });
+    for (const rule of described) describe.push({ zone, start, rule, expect: outcome(() => asStructure(() => describeRule(rule, start))) });
+  });
+
+  return { quick, build, custom, describe };
+}
+
+function repeat() {
+  checkChanges();
+  return { ...settingCases(), ...clockCases(), ...ruleCases(), ...occurrenceCases(), ...pickerCases() };
+}
+
+// ── public/lapse.js → nl.detussenpartij.tick.logic.Lapse ────────────────────────────────────────────────────────────
+function lapse() {
+  const constants = [{ name: 'DAY_RESET', expect: DAY_RESET }, { name: 'LAPSE_GAP_MS', expect: LAPSE_GAP_MS }];
+
+  const valid = [null, '', '04:00', '00:00', '23:59', '19:05', '24:00', '4:00', '04:60', '0400', ' 04:00', '04:00 ', '04:00:00', '04.00', 'ab:cd', '04:00\n', '٠٤:٠٠']
+    .map((value) => ({ value, expect: validReset(value) }));
+
+  // Moments around both clock changes, the resets on the hour, in the hour that is skipped or repeated, and at the
+  // edges of the day; and month and year ends, where "the day after" and "the day before" are in another month.
+  const RESETS = [undefined, '00:00', '02:30', '14:00', '23:59'];
+  const EDGES = ['2023-01-31T20:00:00.000Z', '2023-02-28T22:30:00.000Z', '2024-02-29T20:00:00.000Z', '2023-12-31T22:59:59.999Z', '2024-01-01T00:00:00.000Z', '2023-03-01T01:00:00.000Z'];
+  const lapses = [], open = [];
+  const both = (zone, reset, ms) => {
+    const given = reset === undefined ? {} : { reset };
+    lapses.push({ zone, ...given, occ: iso(ms), expect: iso(reset === undefined ? lapseAt(ms) : lapseAt(ms, reset)) });
+    open.push({ zone, ...given, now: iso(ms), expect: iso(reset === undefined ? openAfter(ms) : openAfter(ms, reset)) });
+  };
+  for (const zone of [AMS, 'America/New_York', 'America/Sao_Paulo', 'Pacific/Auckland']) inZone(zone, () => {
+    const c = changeOf(zone);
+    for (const reset of RESETS) {
+      for (const around of [c.skipped, c.twice]) {
+        const from = zonedToUtc(...around) - 52 * HOUR;
+        for (let i = 0; i < 8; i++) both(zone, reset, from + i * (13 * HOUR + 7 * 60_000) + i * 1_001);
+      }
+      for (const s of EDGES) both(zone, reset, Date.parse(s));
+    }
+  });
+  for (const zone of ['UTC', 'Asia/Kolkata', 'Pacific/Kiritimati']) inZone(zone, () => {
+    for (const reset of RESETS) for (const s of EDGES) both(zone, reset, Date.parse(s));
+  });
+  // A setting that is not a time counts as the default.
+  inZone(AMS, () => { for (const reset of [null, '', '4:00', '24:00', 'x']) both(AMS, reset, Date.parse('2026-12-01T17:00:00.000Z')); });
+  // The examples of test/lapse.test.ts.
+  inZone(AMS, () => {
+    for (const s of ['2026-12-01T17:00:00Z', '2026-12-01T23:00:00Z', '2026-12-02T01:00:00Z']) both(AMS, undefined, Date.parse(s));
+    both(AMS, '07:30', Date.parse('2026-12-01T17:00:00Z'));
+    both(AMS, '14:00', Date.parse('2026-12-01T08:00:00Z'));
+  });
+
+  return { constants, valid, lapses, open };
+}
+
+// `compact` writes one case per line: a module with thousands of cases stays small, and a diff shows the cases that changed.
+const MODULES = {
+  today: { source: 'public/today.js', build: today },
+  repeat: { source: 'public/repeat.js', build: repeat, compact: true },
+  lapse: { source: 'public/lapse.js', build: lapse, compact: true },
+};
+
+/**
+ * A fixture as text with one case per line. Everything outside ASCII is written as \uXXXX, so that a no-break space or
+ * a byte order mark in an input can be seen.
+ * @param {Record<string, unknown>} file
+ * @returns {string}
+ */
+function compactText(file) {
+  const one = (v) => JSON.stringify(v).replace(/[\u007f-\uffff]/g, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
+  const entry = ([key, value]) => `  ${one(key)}: ${Array.isArray(value) ? `[\n${value.map((c) => '    ' + one(c)).join(',\n')}\n  ]` : one(value)}`;
+  return `{\n${Object.entries(file).map(entry).join(',\n')}\n}\n`;
+}
 
 /**
  * Every fixture, by module name, as the text of its file.
@@ -130,7 +646,8 @@ export function fixtures() {
   const out = {};
   for (const [name, m] of Object.entries(MODULES)) {
     const note = `Generated by tools/golden.mjs from ${m.source}. Do not edit: change the script and run it again.`;
-    out[name] = JSON.stringify({ note, source: m.source, ...m.build() }, null, 2) + '\n';
+    const file = { note, source: m.source, ...m.build() };
+    out[name] = m.compact ? compactText(file) : JSON.stringify(file, null, 2) + '\n';
   }
   return out;
 }
