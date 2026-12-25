@@ -20,7 +20,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class)
 class OpenRequestsTest {
     @After fun tearDown() {
-        OpenRequests.request.value?.let(OpenRequests::done)
+        OpenRequests.request.value?.let { OpenRequests.done(it) }
+        OpenRequests.task.value?.let { OpenRequests.opened(it) }
     }
 
     private fun intent(list: String? = null, screen: String? = null, task: String? = null) = Intent().apply {
@@ -66,6 +67,23 @@ class OpenRequestsTest {
         assertNull(OpenRequests.request.value)
         OpenRequests.accept(tap)
         assertNull("the same intent again asks nothing", OpenRequests.request.value)
+    }
+
+    @Test fun `a row of the widget also asks for its task, and a notification for its task alone`() {
+        OpenRequests.accept(intent(list = "Home", task = "a"))
+        assertEquals(TaskRequest("a"), OpenRequests.task.value)
+        OpenRequests.opened(OpenRequests.task.value!!)
+        OpenRequests.done(OpenRequests.request.value!!)
+
+        OpenRequests.accept(intent(task = "b").putExtra(Notices.EXTRA_WHEN, true))
+        assertNull(OpenRequests.request.value)
+        assertEquals(TaskRequest("b", pickWhen = true), OpenRequests.task.value)
+    }
+
+    @Test fun `an intent replayed from the recent apps asks nothing`() {
+        OpenRequests.accept(intent(list = "Home", task = "a").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+        assertNull(OpenRequests.request.value)
+        assertNull(OpenRequests.task.value)
     }
 
     @Test fun `a second tap replaces the first, and finishing the first does not drop the second`() {

@@ -211,7 +211,11 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
             refuse -> HttpResponse(403, """{"error":"Not allowed","key":"err.forbidden","vars":{}}""")
             request.method == "POST" && path == "/api/tasks" -> {
                 val body = TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject
-                val made = JsonObject(mapOf("user_id" to JsonPrimitive("u1"), "position" to JsonPrimitive(-tasks.size), "done" to JsonPrimitive(false)) + body)
+                // A subtask is in the list of its parent.
+                val list = body.text("parent_id")?.let { tasks[it]?.text("list") } ?: Task.INBOX
+                // A new task goes on top, a new subtask below its siblings.
+                val position = if (body.text("parent_id") != null) tasks.size else -tasks.size
+                val made = JsonObject(mapOf("user_id" to JsonPrimitive("u1"), "position" to JsonPrimitive(position), "done" to JsonPrimitive(false), "list" to JsonPrimitive(list)) + body)
                 tasks[made.text("id")!!] = made
                 HttpResponse(201, made.toString())
             }

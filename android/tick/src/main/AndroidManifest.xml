@@ -25,10 +25,13 @@
         android:theme="@style/Theme.Tick">
 
         <!-- The one screen of the app; Compose draws everything in it. Its name is temporary: at the switch-over the
-             launcher activity takes the name the current app uses, so home-screen icons keep working. -->
+             launcher activity takes the name the current app uses, so home-screen icons keep working.
+             singleTop: a tap on a notification while the app is open goes to the screen that is there (onNewIntent),
+             instead of a second copy of it on top. -->
         <activity
             android:name=".ui.NextActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

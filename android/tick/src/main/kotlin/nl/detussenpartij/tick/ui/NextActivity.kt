@@ -30,7 +30,8 @@ class NextActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         measureStart()
-        // A tap on the widget or an app shortcut names a screen (OpenRequests); a rotation does not ask again.
+        // A tap on the widget, an app shortcut or a notification names a screen or a task (OpenRequests); a rotation
+        // does not ask again.
         if (savedInstanceState == null) OpenRequests.accept(intent)
         val app = application as TickApp
         setContent {
@@ -50,6 +51,7 @@ class NextActivity : ComponentActivity() {
         }
     }
 
+    /** A tap on the widget, an app shortcut or a notification while the app was open. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

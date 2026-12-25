@@ -7,52 +7,75 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.TaskArg
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import java.net.URI
+import java.net.URLDecoder
 
 /**
- * What something outside the app asked it to show.
+ * A screen something outside the app asked it to show.
  *
  * @property view the screen with tasks to bring up (the widget's title or one of its rows), or null.
  * @property screen the id of another screen to open on top (the app shortcut "Phone settings": [Dest.SETTINGS]), or null.
- * @property task the id of the task that was tapped, or null. Nothing opens a single task yet: the shell only brings
- *   up [view], where the task is; the detail panel takes it from here when it exists.
+ * @property task the id of the task that was tapped, or null; it opens through its own [TaskRequest].
  */
 data class OpenRequest(val view: TaskView? = null, val screen: String? = null, val task: String? = null)
 
 /**
- * The launcher activity's intent extras that name a place in the app, and the request they make of the shell
- * (milestone 4A: the home-screen widget and the app shortcuts; the extras themselves are in [Notices]):
+ * A task something outside the app asked it to open (a notification, a row of the widget), and for the button
+ * "Another time" of a reminder its reminder picker.
+ */
+data class TaskRequest(val taskId: String, val pickWhen: Boolean = false)
+
+/**
+ * The launcher activity's intent extras that name a place in the app, and what they ask of the shell (the extras
+ * themselves are in [Notices]):
  *
  * - [Notices.EXTRA_LIST] (`tick.open.list`): the screen to show, as the widget names its view: a list name, `@today`
  *   for Today, an empty text for all tasks.
  * - [Notices.EXTRA_SCREEN] (`tick.open.screen`): the id of a screen to open on top (`settings`).
- * - [Notices.EXTRA_TASK] (`tick.open.task`): the task that was tapped. It is passed on in [OpenRequest.task] and also
- *   left in the intent; the list and screen extras are taken out, so the same intent (a rotation, the app coming back
- *   from the background) does not navigate twice.
+ * - [Notices.EXTRA_TASK] (`tick.open.task`, with [Notices.EXTRA_WHEN]) of a reminder, a push notification or a widget
+ *   row; the `task` in the server's own target [Notices.EXTRA_URL] (`/?task=<id>&geo=1`); or the `id` of a place alert
+ *   ([EXTRA_PLACE_TASK]): the task to open on top.
  *
  * The activity hands its intent to [accept] in `onCreate` (a fresh start only) and `onNewIntent`; the shell follows
- * [request] with [OpenRequestEffect].
+ * [request] and [task] with [OpenRequestEffect]: first the screen, then the task on top of it, once someone is logged
+ * in. A task the phone does not know (deleted meanwhile, another account) opens nothing: the list is where you land.
  */
 object OpenRequests {
     /** The widget's own name for Today (`WidgetFilter.TODAY`). */
     const val TODAY = "@today"
 
-    private val pending = MutableStateFlow<OpenRequest?>(null)
+    /** The extra a place alert carries: the id of its task (`ActionReceiver.EXTRA_ID` of the copied classes). */
+    const val EXTRA_PLACE_TASK = "id"
 
-    /** The request that waits for the shell, or null. */
+    private val pending = MutableStateFlow<OpenRequest?>(null)
+    private val waiting = MutableStateFlow<TaskRequest?>(null)
+
+    /** The screen request that waits for the shell, or null. */
     val request: StateFlow<OpenRequest?> = pending
 
-    /** Takes what [intent] asks, if anything. */
+    /** The task that waits to be opened, or null. */
+    val task: StateFlow<TaskRequest?> = waiting
+
+    /**
+     * Takes what [intent] asks, if anything. The list and screen extras are taken out, so the same intent (a rotation,
+     * the app coming back from the background) does not navigate twice. An intent Android replays from the list of
+     * recent apps asks nothing: its tap was answered when it was new.
+     */
     fun accept(intent: Intent?) {
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        parse(intent)?.let { waiting.value = it }
         val asked = read(intent) ?: return
-        intent?.removeExtra(Notices.EXTRA_LIST)
-        intent?.removeExtra(Notices.EXTRA_SCREEN)
+        intent.removeExtra(Notices.EXTRA_LIST)
+        intent.removeExtra(Notices.EXTRA_SCREEN)
         pending.value = asked
     }
 
-    /** What [intent] asks, or null when it names no list and no screen (a plain start, a notification). */
+    /** The screen [intent] asks for, or null when it names no list and no screen (a plain start, a notification). */
     fun read(intent: Intent?): OpenRequest? {
         val list = intent?.getStringExtra(Notices.EXTRA_LIST)
         val screen = intent?.getStringExtra(Notices.EXTRA_SCREEN)?.takeIf { it.isNotBlank() }
@@ -78,21 +101,66 @@ object OpenRequests {
         return main to asked.screen?.takeIf(has)
     }
 
-    /** The shell did what was asked. */
+    /** The shell did what [asked] wanted. */
     fun done(asked: OpenRequest) {
         pending.compareAndSet(asked, null)
     }
+
+    /**
+     * The task these extras of an intent ask for, or null: `tick.open.task` (with `tick.open.when`) of a reminder or a
+     * push notification, the `task` in the server's own target `tick.open.url` (`/?task=<id>&geo=1`), or the `id` of
+     * a place alert.
+     */
+    fun parse(task: String?, pickWhen: Boolean, url: String?, placeTask: String?): TaskRequest? {
+        val id = task?.takeIf { it.isNotBlank() } ?: taskOf(url) ?: placeTask?.takeIf { it.isNotBlank() } ?: return null
+        return TaskRequest(id, pickWhen && !task.isNullOrBlank())
+    }
+
+    fun parse(intent: Intent?): TaskRequest? {
+        val extras = intent?.extras ?: return null
+        return parse(
+            task = extras.getString(Notices.EXTRA_TASK),
+            pickWhen = extras.getBoolean(Notices.EXTRA_WHEN, false),
+            url = extras.getString(Notices.EXTRA_URL),
+            placeTask = extras.getString(EXTRA_PLACE_TASK),
+        )
+    }
+
+    /** [request] was handled (opened, or its task is not there). */
+    fun opened(request: TaskRequest) {
+        waiting.compareAndSet(request, null)
+    }
+
+    /** The `task` of the query of a server target such as `/?task=<id>&geo=1`. */
+    private fun taskOf(url: String?): String? = try {
+        URI(url.orEmpty()).rawQuery?.split('&')?.firstOrNull { it.startsWith("task=") }?.removePrefix("task=")?.let { URLDecoder.decode(it, Charsets.UTF_8) }?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
 }
 
-/** Brings the stack to what was asked from outside the app ([OpenRequests]); one line in the shell. */
+/**
+ * Brings the stack to what was asked from outside the app ([OpenRequests]); one line in the shell, which only draws
+ * this when someone is logged in. First the screen (the widget's list, a shortcut's screen), then the task on top of
+ * it; the task is read from the phone's own data, which is there as soon as the database is.
+ */
 @Composable
 fun OpenRequestEffect(backStack: BackStack, has: (String) -> Boolean) {
+    val repo = LocalRepository.current
     val asked by OpenRequests.request.collectAsState()
-    LaunchedEffect(asked) {
-        val request = asked ?: return@LaunchedEffect
-        val (main, top) = OpenRequests.route(request, has)
-        if (main != null) backStack.switchTo(main)
-        if (top != null) backStack.open(top)
-        OpenRequests.done(request)
+    val wanted by OpenRequests.task.collectAsState()
+    val canOpen = has(Dest.TASK)
+    LaunchedEffect(asked, wanted, canOpen) {
+        asked?.let { request ->
+            val (main, top) = OpenRequests.route(request, has)
+            if (main != null) backStack.switchTo(main)
+            if (top != null) backStack.open(top)
+            OpenRequests.done(request)
+        }
+        val ask = wanted ?: return@LaunchedEffect
+        if (!canOpen) return@LaunchedEffect
+        val task = repo.task(ask.taskId)
+        OpenRequests.opened(ask)
+        if (task != null && !task.deleted) backStack.open(Dest.TASK, TaskArg(task.id, pickWhen = ask.pickWhen && !task.done).arg)
     }
 }

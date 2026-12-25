@@ -103,15 +103,57 @@ enum class NavPlace { BottomBar, Sidebar, None }
 typealias TaskRowSlot = @Composable (taskId: String) -> Unit
 
 /**
- * A line in the timeline of the composer and the detail panel.
+ * A line in the timeline of the composer and the detail panel: the place of a task, who it is shared with, a Home
+ * Assistant trigger, an attachment. The lines every task has (when, repeat, list, notes, subtasks) are built in
+ * (`core/taskedit`); a feature's line is drawn between them, at its [order].
  *
+ * Draw the line with `TimelineRow` of `core/taskedit` (the dot or tile with [icon], the sentence, Clear), so that it
+ * looks like the built-in ones in both places. `LocalTimelineScope` gives the task that is open (null in the
+ * composer) and `put(field, value)`: in the composer that sets a field of the task that is being made, in the detail
+ * panel it sends the change.
+ *
+ * @property order the place among the lines, low first; see [TimelineOrder] for the places of the web app's lines
+ *   (public/steps.js, composer.js and detail.js). From [TimelineOrder.NOTES] on the line belongs to "Description,
+ *   subtasks or attachment": the composer shows it after a tap on that button, the detail panel under the subtasks.
+ * @property icon the icon of the line: the composer shows it in its row of icons while nothing is typed yet. Without
+ *   one the line is not in that row.
+ * @property label what the icon is called for a screen reader ("Remind me at a place").
+ * @property ownCard in the detail panel in a card of its own under the card with the built-in lines (the web app does
+ *   that for "Together with" and the copies of a task); the composer has one timeline.
  * @property content draws the line; `taskId` is null in the composer for a task that does not exist yet.
  */
 class TimelineLine(
     val id: String,
-    val order: Int = 0,
+    val order: Int = TimelineOrder.FEATURE,
+    val icon: ImageVector? = null,
+    val label: (@Composable () -> String)? = null,
+    val ownCard: Boolean = false,
     val content: @Composable (taskId: String?) -> Unit,
 )
+
+/**
+ * The places of the lines of the timeline, as the web app orders them: the built-in ones and the ones features add.
+ * A line with a number between two of these is drawn between them.
+ */
+object TimelineOrder {
+    const val WHEN = 100
+    /** "Add to calendar" (the detail panel only). */
+    const val CALENDAR = 150
+    const val REPEAT = 200
+    const val PLACE = 300
+    const val HOME_ASSISTANT = 400
+    /** A line that names no place: after the triggers, before the list. */
+    const val FEATURE = 450
+    const val LIST = 500
+    /** "Follow this task" in a shared list. */
+    const val WATCH = 600
+    const val SHARE = 700
+    const val COPIES = 750
+    /** From here on: the lines behind "Description, subtasks or attachment". */
+    const val NOTES = 800
+    const val SUBTASKS = 900
+    const val ATTACHMENT = 1000
+}
 
 /** A feature's block in Settings. */
 class SettingsSection(

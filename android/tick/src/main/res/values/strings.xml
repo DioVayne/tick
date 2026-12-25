@@ -55,7 +55,6 @@
     <string name="add_in">In</string>
     <string name="lists_pick">Choose a list</string>
     <string name="today_add_note">for today</string>
-    <string name="nat_remove_time">Remove the time</string>
     <string name="nat_connect_title">Connect to your Tick</string>
     <string name="nat_connect_intro">Enter the address of your Tick, the one you open in your browser.</string>
     <string name="nat_address_hint">tick.example.com</string>
@@ -648,4 +647,37 @@
     <!-- {n} -->
     <string name="nat_agenda_src_n">Calendar %1$s</string>
     <string name="nat_agenda_task">· task in Tick</string>
+    <string name="ui_task">Task</string>
+    <string name="when_title">Remind me</string>
+    <string name="quickdate_note">from your text</string>
+    <string name="quickdate_ignore">Ignore</string>
+    <string name="detail_remove_reminder">Remove reminder</string>
+    <string name="detail_snooze_hour">Remind me in 1 hour</string>
+    <string name="detail_add_cal">Add to calendar</string>
+    <string name="detail_follows_parent">Follows the parent task</string>
+    <string name="add_more">Description, subtasks or attachment</string>
+    <string name="nat_add_more">Description or subtasks</string>
+    <string name="add_description_placeholder">Notes, a list, a link…</string>
+    <string name="add_subtasks">Subtasks</string>
+    <string name="add_subtasks_one">1 subtask</string>
+    <!-- {n} -->
+    <string name="add_subtasks_many">%1$s subtasks</string>
+    <string name="add_subtask_placeholder">Type a subtask, Enter to add</string>
+    <!-- {title} -->
+    <string name="add_remove_subtask">Remove %1$s</string>
+    <string name="detail_title">Title</string>
+    <string name="detail_parent_task">Parent task</string>
+    <string name="detail_markdown_hint">You can use Markdown.</string>
+    <string name="detail_markdown_link">How it works</string>
+    <string name="detail_subtasks">Subtasks</string>
+    <string name="detail_add_subtask_placeholder">+ Add subtask</string>
+    <string name="detail_add_subtask">Add subtask</string>
+    <string name="detail_saving">Saving…</string>
+    <string name="detail_saved">Saved ✓</string>
+    <string name="detail_saved_offline">Saved, waiting for connection</string>
+    <string name="render_reopen">Reopen</string>
+    <string name="detail_duplicate">Duplicate</string>
+    <string name="detail_duplicated">Task duplicated</string>
+    <!-- {title} -->
+    <string name="detail_confirm_delete">Move \"%1$s\" to the trash?</string>
 </resources>

@@ -24,6 +24,7 @@ import { applyListOp, findList, listColor, mergeLists, normName, pillTarget, sam
 import { countTasks, parseMarkdown, plainText, safeHref, toggleTask } from '../public/markdown.js';
 import { createClock, msToNextMinute } from '../public/clock.js';
 import { findDate } from '../public/quickdate.js';
+import { EVENT_MS, eventMs, googleCalendarUrl } from '../public/ics.js';
 import { DAY as REVIEW_DAY, isStale, nextIndex, reviewPrefsOf, staleDays, staleTasks, topOf } from '../public/review.js';
 import {
   buildRule, chipDays, customState, describeRule, formatRule, fromWallInput, getDefaultTime, getTimeZone, isSubDay, nextOccurrence,
@@ -1960,6 +1961,30 @@ function markdown() {
 }
 
 // `compact` writes one case per line: a module with thousands of cases stays small, and a diff shows the cases that changed.
+// ── ics.js: a task as a calendar event (the part the app needs: how long it lasts and the Google Calendar link) ────
+
+function ics() {
+  const events = [
+    { name: 'a plain task lasts half an hour', title: 'Call the dentist', remind_at: '2026-10-21T13:00:00.000Z' },
+    { name: 'a duration in minutes', title: 'Team meeting', remind_at: '2026-10-21T13:00:00.000Z', duration_min: 90 },
+    { name: 'a duration of zero is no duration', title: 'x', remind_at: '2026-10-21T13:00:00.000Z', duration_min: 0 },
+    { name: 'a negative duration is no duration', title: 'x', remind_at: '2026-10-21T13:00:00.000Z', duration_min: -5 },
+    { name: 'no duration given', title: 'x', remind_at: '2026-10-21T13:00:00.000Z', duration_min: null },
+    { name: 'half a minute', title: 'x', remind_at: '2026-10-21T13:00:00.000Z', duration_min: 0.5 },
+    { name: 'over midnight and the end of the year', title: 'Fireworks', remind_at: '2026-12-31T23:45:00.000Z', duration_min: 45 },
+    { name: 'seconds and milliseconds are dropped from the text, not rounded', title: 'x', remind_at: '2026-03-29T00:59:59.999Z' },
+    { name: 'spaces become plus signs', title: 'Pay the energy bill', remind_at: '2026-01-05T08:00:00.000Z' },
+    { name: 'signs that mean something in a link', title: 'A&B = C? 100% #1 + more/less; a,b: "x" <y>', remind_at: '2026-01-05T08:00:00.000Z' },
+    { name: 'signs a link may keep', title: "it's (ok)! *star* a-b_c.d ~e", remind_at: '2026-01-05T08:00:00.000Z' },
+    { name: 'accents and other scripts', title: 'Café crème, naïve über 東京 привет', remind_at: '2026-01-05T08:00:00.000Z' },
+    { name: 'an emoji', title: 'Party \u{1F389} at 8', remind_at: '2026-01-05T08:00:00.000Z' },
+    { name: 'half an emoji', title: 'broken \ud83c end', remind_at: '2026-01-05T08:00:00.000Z' },
+    { name: 'a line break and a tab', title: 'one\ntwo\tthree', remind_at: '2026-01-05T08:00:00.000Z' },
+    { name: 'an empty title', title: '', remind_at: '2026-01-05T08:00:00.000Z' },
+  ].map((c) => ({ ...c, expect: { minutes: eventMs(c) / 60_000, url: googleCalendarUrl(c) } }));
+  return { eventMinutes: EVENT_MS / 60_000, events };
+}
+
 const MODULES = {
   today: { source: 'public/today.js', build: today },
   repeat: { source: 'public/repeat.js', build: repeat, compact: true },
@@ -1972,6 +1997,7 @@ const MODULES = {
   clock: { source: 'public/clock.js', build: clock, compact: true },
   calendar: { source: 'public/calendar.js', build: calendar, compact: true },
   agenda: { source: 'public/calendar.js', build: agendas, compact: true },
+  ics: { source: 'public/ics.js', build: ics, compact: true },
   collation: { source: 'Intl.Collator and localeCompare, as public/lists.js and public/calendar.js use them', build: collation, compact: true },
 };
 
