@@ -43,7 +43,7 @@ final class NotifyDecision {
         JSONObject loc = task.optJSONObject("location");
         if (loc == null) return Result.ANDERE_PLEK;
         String key = GeoPlan.key(loc);
-        if (fenceKey != null && !fenceKey.equals(key)) return Result.ANDERE_PLEK;
+        if (fenceKey != null && !GeoPlan.sameKey(fenceKey, key)) return Result.ANDERE_PLEK;
         if (key.equals(fired.optString(id, null))) return Result.AL_AFGEGAAN;
         if (exitEvent != GeoPlan.isExit(loc)) return Result.ANDERE_RICHTING;
         return Result.MELDEN;
