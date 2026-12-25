@@ -17,6 +17,7 @@
 
 import { KeyedError, STRINGS, getLocale, setLocale } from '../public/i18n.js';
 import { DAY_RESET, LAPSE_GAP_MS, lapseAt, openAfter, validReset } from '../public/lapse.js';
+import { countTasks, parseMarkdown, plainText, safeHref, toggleTask } from '../public/markdown.js';
 import { findDate } from '../public/quickdate.js';
 import {
   buildRule, chipDays, customState, describeRule, formatRule, fromWallInput, getDefaultTime, getTimeZone, isSubDay, nextOccurrence,
@@ -842,12 +843,166 @@ function quickdate() {
   return { contexts, find };
 }
 
+// ── public/markdown.js → nl.detussenpartij.tick.logic.Markdown ──────────────────────────────────────────────────────
+// parseMarkdown (the tree), plainText, countTasks, toggleTask and safeHref; renderMarkdown builds the page and is not ported.
+function markdown() {
+  /** A description: its tree, its plain text and its checklist count. */
+  const read = (src) => ({ src, expect: { blocks: parseMarkdown(src), plain: plainText(src), tasks: countTasks(src) } });
+  const seen = new Set();
+  const once = (list, src) => { if (!seen.has(src)) { seen.add(src); list.push(read(src)); } };
+
+  // One line: marks, code, links.
+  const lines = [];
+  const line = (...texts) => { for (const text of texts) once(lines, text); };
+  // The examples of test/markdown.test.ts.
+  line('**a** *b* _c_ ~~d~~ `e`', '[site](https://a.nl) en https://b.nl/x', '[x](javascript:alert(1))', 'zie https://a.nl.', 'bel snake_case_naam op', '**open en * los', '<script>x</script>');
+  for (const end of ['!', '?', "'", '"', '*', ').', '!?', '.', ',', ';', ':', ')', '...', '*.', '**', '_', '~', '`', ']', '>', '<', '/', '/.', '#', '?x=1', '?x=1.', '&amp;', '\u00a0x', '\u3002', '\u2026', '\ud83c\udf89']) line(`https://a.nl/x${end}`, `(zie https://a.nl/x${end}`);
+  // Marks: what opens, what closes, what stays text.
+  for (const m of ['*', '**', '_', '__', '~', '~~', '`', '``', '***', '*_', '_*', '~~*', '**_']) {
+    const w = [...m].reverse().join('');
+    line(`${m}a${w}`, `x ${m}a${w} y`, `x${m}a${w}y`, `${m}a b${w}`, `${m} a${w}`, `${m}a ${w}`, `${m}a`, `a${w}`, `${m}${w}`, `${m}`, `${m}a${w}${m}b${w}`, `${m}a${m}`, `${m}\u00e9${w}\u00e9`, `\u00e9${m}a${w}`,
+      `1${m}a${w}`, `${m}a${w}1`, `\ud835\udc00${m}a${w}`, `${m}a${w}\ud835\udc00`, `${m}a\u00a0${w}`, `${m}\u00a0a${w}`, `${m}a\tb${w}`, `(${m}a${w})`, `${m}a${w}.`, `${m}a ${m}b${w} c${w}`, `${m}a\ud83c\udf89${w}`);
+  }
+  line('*a **b** c*', '**a *b* c**', '**a _b_ c**', '_a *b* c_', '~~a **b** c~~', '**a ~~b~~ c**', '*a _b ~~c~~ d_ e*', '***a***', '**a*', '*a**', '**a** b**', '* a *', '*a *b* c', 'a * b * c', '2*3*4', '2 * 3 * 4',
+    '*a\\*b*', '\\*a\\*', 'a*b*c', 'a_b_c', 'a~~b~~c', '_a_b_', '_a_ b_', '_a b_c d_', '__a__', '_ _', '_a__b_', '**a****b**', '****', '** **', '*****', '~~~~', '~~ ~~', '~a~', '~~a~', '~a~~', 'a ~ b ~~ c ~~ d',
+    'snake_case en _cursief_', '_cursief_ en snake_case', '_a_b', 'a_b_', '\u00e9_a_', '_a_\u00e9', '1_a_', '_a_1', '\u4e2d_a_', '_a_\u4e2d', '\ud83c\udf89_a_', '_a_\ud83c\udf89', '\ud835\udc00_a_', '_a_\ud835\udc00', '_a_.', '._a_', '(_a_)',
+    '`a', 'a`', '``', '` `', '`a`b`', '`a``b`', '`*a*`', '*`a`*', '*a`b*c`', '`a*b`c*', '`[x](https://a.nl)`', '`https://a.nl`', 'a `b` c `d` e', '`\u00a0`', '`a\tb`');
+  // Links.
+  line('[a](https://a.nl)', '[a](http://a.nl)', '[a](mailto:sam@example.com)', '[a](HTTPS://A.NL)', '[a](ftp://a.nl)', '[a](data:text/html,x)', '[a](//a.nl)', '[a](/pad)', '[a](a.nl)', '[a]()', '[](https://a.nl)', '[ ](https://a.nl)',
+    '[a] (https://a.nl)', '[a](https://a.nl', '[a](https://a.nl )', '[a]( https://a.nl)', '[a](https://a.nl "titel")', '[a](https://a.nl/x(y))', '[a](https://a.nl/x(y)z)', '[a](https://a.nl/x(y)(z))', '[a](https://a.nl/x(y(z)))',
+    '[a](https://a.nl/x(y)', '[a](https://a.nl/x)y)', '[a](https://a.nl/()', '[a](https://a.nl/())', '[a](())', '[a](()https://a.nl)', '[a]((https://a.nl))', '[a](javascript:alert(1))', '[a](JaVaScRiPt:alert(1))', '[a](javascript:alert(1)) en [b](https://b.nl)',
+    '[a][b](https://a.nl)', '[a]b](https://a.nl)', '[[a]](https://a.nl)', '[a[b](https://a.nl)', '[**a**](https://a.nl)', '[*a* _b_ `c`](https://a.nl)', '**[a](https://a.nl)**', '*[a](https://a.nl)*', '[a *b](https://a.nl) c*', '[[x](https://x.nl)](https://a.nl)',
+    '[https://b.nl](https://a.nl)', '[a https://b.nl c](https://a.nl)', '[a](https://a.nl)[b](https://b.nl)', '[a](https://a.nl) [b](javascript:x) [c](mailto:c@example.com)', '[a]\u00a0(https://a.nl)', '[a](https://a.nl/\u00e9\ud83c\udf89)', '[\ud83c\udf89](https://a.nl)',
+    '[a](https://a.nl/x\u00a0y)', '[a](https://a.nl/x\u200by)', '[a](https://a.nl/x\ty)', '[a](http://)', '[a](https://)', '[a](http://a.nl:99999)', '[a](http://[::1])', '[a](http://[::1)', '[a](mailto:)', '[a](mailto)', '[a](http:a.nl)', '[a](\u0001https://a.nl)',
+    '![a](https://a.nl/x.png)', '[x] geen link', '- [x] geen lijst', '[a]: https://a.nl', '<https://a.nl>', '<a href="https://a.nl">a</a>', '&lt;b&gt;', 'a < b > c', 'a\\[b](https://a.nl)');
+  // Bare addresses.
+  line('https://a.nl', 'http://a.nl', 'HTTPS://a.nl', 'Https://a.nl', 'ftp://a.nl', 'www.a.nl', 'a.nl', 'mailto:sam@example.com', 'sam@example.com', 'xhttps://a.nl', '1https://a.nl', '\u00e9https://a.nl', '_https://a.nl', '-https://a.nl', '(https://a.nl)',
+    '"https://a.nl"', '\ud835\udc00https://a.nl', '\ud83c\udf89https://a.nl', 'https://a.nl/x_y_z', 'https://a.nl/*x*', 'https://a.nl/x*y', '*https://a.nl*', '**https://a.nl**', '_https://a.nl_', '~~https://a.nl~~', '`https://a.nl`', 'https://a.nl<b>', 'https://a.nl\u00a0x',
+    'https://a.nl\u200bx', 'https://a.nl\tx', 'https://a.nl,https://b.nl', 'https://a.nl https://b.nl', 'https://a.nl/https://b.nl', 'https://', 'https://.', 'http://...', 'https:// a.nl', 'https:/a.nl', 'https:a.nl', 'http://a', 'http://a.', 'http://a:80', 'http://a:8a', 'http://a:99999',
+    'http://[::1]/x', 'http://[::1', 'http://1.2.3.4.5/', 'http://a.nl/\u00e9', 'http://\u00e9.nl', 'https://m\u00fcnchen.de/x', 'http://a b', 'http://a%20b', 'http://a.nl/a%20b', 'http://a.nl/(x)', 'http://a.nl/(x).', 'http://a.nl/x).', 'h', 'ht', 'http', 'http:', 'http:/', 'hhttps://a.nl',
+    'h https://a.nl', 'ah', 'hallo https://a.nl hallo http://b.nl.', 'zie:https://a.nl', 'zie[https://a.nl]', 'zie [https://a.nl]', 'https://a.nl/[x](https://b.nl)', 'https://a.nl?q=**x**', 'https://a.nl/_x_ en _y_');
+
+  // Lines mixed by chance from the pieces that mean something.
+  const dice = chance(950);
+  const BITS = ['*', '*', '**', '**', '_', '_', '~', '~~', '~~', '`', '`', '[', ']', '(', ')', ' ', ' ', ' ', ' ', 'a', 'b', 'c d', '\u00e9', '1', 'h', 'https://a.nl', 'http://b.nl/x', 'https://', '.', ',', '!', '<', '>', '\\', '\ud83c\udf89', '\u00a0', '\t',
+    '\ud835\udc00', '](', '](https://a.nl)', '[x]', '[a', 'javascript:alert(1)', 'mailto:sam@example.com', '_x_', '**b**', '#', '-', '\r', '\u2028'];
+  for (let i = 0; i < 1100; i++) {
+    let text = '';
+    for (let n = 1 + dice.below(11); n > 0; n--) text += dice.pick(BITS);
+    line(text);
+  }
+
+  // Whole descriptions: blocks.
+  const docs = [];
+  const doc = (...texts) => { for (const text of texts) once(docs, text); };
+  docs.push({ name: 'no text', ...read(null) });
+  // The examples of test/markdown.test.ts.
+  doc('# Titel\nregel 1\nregel 2\n\n---', 'intro\r\n\r\n- [ ] a\r\n- [x] b', '1. een\n   - sub\n2. twee\n\n> citaat\n\n```\n**geen vet**\n```', 'voor\n\n```\n**a**\nb', '> - [ ] a', '- [ ] a\n- [x] b\n- c',
+    '# Agenda\n- [ ] **lunch** bestellen\n> [site](https://a.nl)', 'Bellen met Sam\nnummer 06-123', '# Kop\r\nregel\r\n- [ ] taak', '>'.repeat(300) + ' x', '>'.repeat(19) + ' - [ ] a', '>'.repeat(20) + ' - [ ] a', '>'.repeat(21) + ' - [ ] a', '> '.repeat(25) + 'x');
+  doc('', ' ', '\n', '\n\n\n', '\r\n', '\r', 'a', 'a\n', '\na', 'a\n\nb', 'a\n \nb', 'a\n\u00a0\nb', 'a\n\u200b\nb', 'a\r\nb', 'a\rb', 'a\r\n\r\nb', 'a\n\rb', 'a\u2028b', 'a  \nb  ', '  a\n\tb', 'a\u00a0\nb\u3000', 'a\ufeff\n\ufeffb');
+  // Headings.
+  doc('# a', '## a', '### a', '#### a', '#a', '# ', '#', '#  a  ', '# a #', ' # a', '#\ta', '# **a** _b_', '# a\nb', 'a\n# b', 'a\n#b', '# a\n# b', '# a\n\n## b\n\n### c', '# a\r', '# a\rb', '# a\u2028b', '# a\u0085b', '#\u00a0a', '# \u00a0', '# a\u00a0', '#  ', '# [a](https://a.nl)',
+    '# - a', '# > a', '# ```', '#1', '# 1. a', '\ufeff# a');
+  // Lines.
+  doc('---', '***', '----', '*****', '--', '**', '___', '- - -', '* * *', '---a', '--- ', '---\t', '---\u00a0', ' ---', '---\n---', 'a\n---', 'a\n---\nb', '---\r', '-*-', '--*', '***a***', '*** a');
+  // Code blocks.
+  doc('```\na\n```', '```js\na\n```', '```\n```', '```', '```\n', '```\na', '```\n\n\na\n\n```', '```\n# a\n- [ ] b\n> c\n```', '```\na\n```\nb', 'a\n```\nb\n```', '```a```', '```\na\n``` b\nc', ' ```\na\n```', '```\na\n ```\nb', '````\na\n````', '``\na\n``',
+    '```\n```\n```', '```\n```\n```\n```', '```\r\na\r\n```\r\n', '```\na\rb\n```', '> ```\n> a\n> ```', '> ```\na\n```', '- ```\na\n```', '```\n  a\n\tb\n```', '```\n\u00a0\n```');
+  // Lists.
+  for (const m of ['-', '*', '+', '1.', '2.', '10.', '0.', '007.', '1)', '\u2022', '1', '-.', '1..', '\u0661.']) {
+    doc(`${m} a`, `${m}a`, `${m} `, `${m}`, `${m}  a`, ` ${m} a`, `  ${m} a`, `${m} a\n${m} b`, `${m} a\n  ${m} b`, `${m} a\n ${m} b`, `${m} a\n    ${m} b\n      ${m} c`, `${m} a\n\n${m} b`, `${m} a\nb`, `a\n${m} b`, `${m} [ ] a`, `${m} [x] a`, `${m} a\r`, `${m} a\u2028b`, `${m}\ta`);
+  }
+  doc('- a\n* b\n+ c', '- a\n1. b', '1. a\n- b', '1. a\n2. b\n3. c', '1. a\n1. b', '3. a\n1. b', '- a\n  1. b\n  - c\n- d', '1. a\n   - b\n   2. c', '  - a\n- b\n    - c', '  - a\n  - b', '  - a\n   - b', '  - a\n    - b', '    - a\n  - b\n- c',
+    '- a\n  - b\n  - c\n- d\n  - e', '  - a', '- a\n  b', '- a\n\n  - b', '- a\n  - b\n\n  - c', '- **a** _b_\n- `c` [d](https://a.nl)\n- https://a.nl.', '- a  \n- b\t', '-  a', '- \u00a0a', '-\u00a0a', '- a\n -b', '- - a', '- * a', '- 1. a', '1. - a', '- # a', '- > a', '- ---', '- ```',
+    '- a\n---\n- b', '- a\n# b\n- c', '- a\n> b\n- c', '- a\n```\n- b\n```', '-', '- ', '-\n- a', '1.\n1. a', '- a\n-\n- b', '9999999999. a', '1.a', '1 . a', 'a. b', '-a', '--a', '- a\n    \n- b');
+  // Checklists.
+  doc('- [ ] a', '- [x] a', '- [X] a', '- [] a', '- [  ] a', '- [y] a', '- [ ]a', '- [x]a', '- [ ]', '- [x]', '- [ ] ', '- [x]  ', '- [ ]  a  ', '- [ ]\ta', '- [ ]\u00a0a', '-  [ ] a', '- [ ] [ ] a', '- [ ] [x](https://a.nl)', '- [x] ~~a~~', '- [ ] **a**\n- [x] _b_',
+    '* [ ] a', '+ [x] a', '1. [ ] a', '2. [x] b', '- [ ] a\n  - [x] b\n  - [ ] c\n- [x] d', '- a\n  - [x] b', '- [ ] a\n    - [x] b\n      - [x] c', '> - [ ] a\n> - [x] b', '> > - [x] a', '>- [x] a', '>  - [x] a', '> 1. [x] a\n> 2. [ ] b', '- [ ] a\n> - [x] b\n- [x] c',
+    '```\n- [ ] a\n```\n- [x] b', '[ ] a', '[x] a', '# [x] a', 'a\n- [x] b\n\nc\n\n- [ ] d\n- [ ] e', '- [ ] a\r\n- [x] b\r\n', '- [ ] a\r', '- [x] a\rb', '\n\n- [x] a\n\n\n- [ ] b', '- [x] a\n1. [x] b\n- [ ] c', '- [x]\n- [ ]\n- [X]');
+  // Quotes.
+  doc('> a', '>a', '>', '> ', '>  a', '> > a', '>> a', '> >a', '>>>a', '> a\n> b', '> a\nb', 'a\n> b', '> a\n\n> b', '> a\n>\n> b', '> # a\n> b', '> - a\n> - b', '> 1. a', '> ```\n> a\n> ```', '> ---', '> > a\n> b\n> > c', '>> a\n> b', '> a\n>> b\n>>> c', ' > a', '\\> a',
+    '> a\r\n> b', '> a\r', '>\u00a0a', '> **a** [b](https://a.nl)', '> a\n> \n> b', '>\n>\n>', '> > > > > a', '>'.repeat(40), '> '.repeat(21) + '# a', '>'.repeat(20) + '# a', '>'.repeat(20) + ' # a', '>'.repeat(20) + '> a\n' + '>'.repeat(20) + '- b');
+  // Paragraphs next to other blocks.
+  doc('a\n# b', 'a\n- b', 'a\n> b', 'a\n---', 'a\n```\nb', 'a\n1. b', 'a\n*b*', 'a\n**', 'a\n#b\n-c\n>d', 'a  \n  b\n\tc', 'a\n\nb\n\n\nc', 'a\n \t \nb', 'tekst met een [link](https://a.nl) en `code`\nen een tweede regel met **vet**\n\n- [x] klaar\n- [ ] nog doen\n  - sub\n\n> citaat\n\n```\ncode\n```\n\n---\nslot');
+
+  // Descriptions mixed by chance from lines of every kind.
+  const ROWS = ['', '', ' ', '# Kop', '## Kop 2', '### Kop 3', '#### geen kop', '#geen', '- a', '- b', '* c', '+ d', '1. een', '2. twee', '10. tien', '  - sub', '    - diep', '   1. sub', '- [ ] taak', '- [x] klaar', '- [X] KLAAR', '- [ ]', '- [x]geen',
+    '1. [ ] genummerd', '  - [x] sub klaar', '> citaat', '>zonder spatie', '> - [ ] in citaat', '> - [x] in citaat klaar', '> > dubbel', '> # kop in citaat', '>', '```', '```', '```js', 'code regel', '---', '***', '----', '- - -', '--', 'tekst', 'tekst  ',
+    'nog een regel', '\ttab', '  twee spaties', 'a\rb', '# kop\r', '- item\u2028x', '**vet** en _cursief_', 'zie https://a.nl.', '[link](https://a.nl)', '[x](javascript:alert(1))', '`code`', '~~weg~~', '\u00a0', '\ud83c\udf89 feest', '> ```', '- ```', '1.', '-'];
+  for (let i = 0; i < 650; i++) {
+    const end = dice.pick(['\n', '\n', '\n', '\n', '\r\n']);
+    let text = '';
+    for (let n = 1 + dice.below(8); n > 0; n--) text += dice.pick(ROWS) + (n > 1 ? (dice.below(12) === 0 ? dice.pick(['\n', '\r\n', '\r']) : end) : dice.pick(['', '', end]));
+    doc(text);
+  }
+
+  // toggleTask: every line of a description, and one before and one after.
+  const toggles = [];
+  const toggle = (src, at) => toggles.push({ src, line: at, expect: toggleTask(src, at) });
+  const everyLine = (src) => { for (let at = -1; at <= src.split('\n').length; at++) toggle(src, at); };
+  for (const src of ['- [ ] a\r\n- [ ] b', '- [X] a', 'geen taak', '> - [ ] a', 'intro\r\n\r\n- [ ] a\r\n- [x] b', '- [ ] a\n  - [x] b\n> - [ ] c\n> > 1. [X] d\n```\n- [ ] e\n```\n', '', '\n', '- [ ]', '- [x]\n', '\n- [x]']) everyLine(src);
+  for (const row of ['- [ ] a', '- [x] a', '- [X] a', '* [ ] a', '+ [x] a', '1. [ ] a', '12. [x] a', '1) [ ] a', '. [ ] a', '1 [ ] a', '- [] a', '- [  ] a', '- [y] a', '-[ ] a', '-  [ ] a', '- [ ]a', '- [x]a', '- [x', '- [x]', '- [ ] [ ] a', ' - [ ] a', '   - [x] a',
+    '\t- [ ] a', '\u00a0- [ ] a', '\u3000- [x] a', '\ufeff- [ ] a', '\u200b- [ ] a', '- [ ] a\r', '> - [ ] a', '>- [x] a', '>> - [ ] a', '> > - [x] a', ' > > - [ ] a', '>\t>\u00a0- [x] a', '> >- [ ] a', '>>>'.repeat(10) + ' - [ ] a', '> a - [ ] b', '>\n', 'a - [ ] b', '# - [ ] a',
+    '- - [ ] a', '- a [ ] b', '-\t[ ] a', '-\u00a0[ ] a', '- [ ] - [ ] a', '\u0661. [ ] a', '1.2. [ ] a', '1.. [ ] a', '> 1. [ ] a', '>1. [X] a', '--- [ ] a', '*** [x] a', '- [x] \ud83c\udf89', '\ud83c\udf89 - [x] a', '']) {
+    toggle(row, 0);
+    toggle(`a\n${row}\r\nb`, 1);
+  }
+  toggle('- [ ] a', 1.5 | 0);
+  for (const d of docs.filter((c) => c.src && c.src.split('\n').length <= 6 && c.expect.tasks.total > 0).slice(0, 120)) everyLine(d.src);
+
+  // safeHref: only an address that URL reads, with http, https or mailto.
+  const hrefs = [];
+  const asked = new Set();
+  const href = (...urls) => { for (const url of urls) if (!asked.has(url)) { asked.add(url); hrefs.push({ url, expect: safeHref(url) }); } };
+  href('javascript:alert(1)', 'mailto:a@b.nl', 'https://a.nl', 'https://b.nl/x', 'http://a.nl', 'HTTP://A.NL', 'hTtPs://a.nl/X', 'MAILTO:Sam@Example.com', 'mailto:', 'mailto', 'mailto:?subject=x', 'mailto:a b', 'mailto:\u00e9', 'mailto:/a', 'mailto://a', 'mailto://a b',
+    'mailto://', 'mailto://:80', 'mailto://a:80', 'mailto://a:x', 'mailto://a:65536', 'mailto://[::1]', 'mailto://[::1', 'mailto://a%20b', 'mailto://a^b', 'mailto://a@', 'mailto://@a', 'mailto:///a b', 'mailto:\\\\a b', 'mailto:#', 'mailto:a\u0000b',
+    '', ' ', 'a', 'a.nl', 'www.a.nl', '//a.nl', '/pad', './pad', '?q', '#f', ':', ':a', 'http', 'http:', 'https:', 'http:/', 'http://', 'http:///', 'http:////', 'https://?', 'https://#', 'https:///a.nl', 'https:////a.nl/x', 'http:a.nl', 'http:/a.nl', 'https:\\\\a.nl', 'https:/\\a.nl',
+    'http:\\a.nl\\x', 'https://a.nl\\@b.nl', ' https://a.nl', 'https://a.nl ', '\thttps://a.nl\n', '\u0000https://a.nl\u001f', '\u00a0https://a.nl', 'https://a.nl\u00a0', '\ufeffhttps://a.nl', 'ht\ttps://a.nl', 'https://a\n.nl', 'h ttps://a.nl', 'https ://a.nl', 'https:// a.nl',
+    'https://a .nl', 'https://a.nl/a b', 'https://a.nl/\u00e9\ud83c\udf89', 'https://a.nl/\ud83c', 'https://a.nl?\u0000', 'https://a.nl#\u0000', 'https://a.nl/%zz', 'https://a.nl/<>"{}|\\^`',
+    'ftp://a.nl', 'file:///etc/passwd', 'file:', 'data:text/html,<script>alert(1)</script>', 'vbscript:x', 'tel:+31612345678', 'sms:1', 'ws://a.nl', 'wss://a.nl', 'blob:https://a.nl/x', 'about:blank', 'view-source:https://a.nl', 'intent://a.nl#Intent;scheme=https;end',
+    'javascript:https://a.nl', 'JAVASCRIPT:alert(1)', 'java\tscript:alert(1)', ' javascript:alert(1)', 'jav&#x61;script:alert(1)', 'https+x://a.nl', 'http.s://a.nl', 'http-s://a.nl', '1http://a.nl', '+http://a.nl', 'h1://a.nl', 'https\u00a0://a.nl', 'https\u0131://a.nl', 'http\u017f://a.nl',
+    'https://m\u00fcnchen.de', 'https://M\u00dcNCHEN.de/x', 'https://\u4f8b\u3048.jp', 'https://a.nl/m\u00fcnchen', 'https://sam:geheim@a.nl', 'https://sam@a.nl', 'https://@a.nl', 'https://:@a.nl', 'https://sam@', 'https://sam:@', 'https://a@b@c.nl', 'https://a@b@', 'https://a:b:c@d.nl',
+    'https://a b@c.nl', 'https://a@b c.nl', 'https://%20@a.nl', 'https://a.nl@', 'https://a.nl@/x', 'https://[::1]@a.nl', 'https://a@[::1]', 'https://a@[::1]:80');
+  // The host: what it may hold, numbers, brackets, ports.
+  const HOSTS = ['a.nl', 'example.com', 'A.NL', 'localhost', 'a', 'a.', '.', '..', '.a', 'a..b', 'a.b.', 'a.b..', '1.2.3.4', '1.2.3', '1.2', '1', '0', '1.', '1.2.3.4.', '1.2.3.4..', '256.1.1.1', '1.2.3.4.5', '1.2.3.256', '1.2.65536', '1.2.65535', '1.16777216', '1.16777215',
+    '4294967295', '4294967296', '99999999999999999999', '0x7f.1', '0x', '0X', '0x.', '0xg', '0x7F000001', '0x100000000', '09', '08.1', '010.1', '0', '00', '000000000000000000000', '0.0.0.0', '1.2.3.0x', 'a.1', 'a.0x1', 'a.0x', 'a.09', '1.a', '1.2.3.a', 'a.1.', 'a.1.b', '1e3', '1.2e3',
+    '0b1', '-1', '+1', '1 ', '1,2', '[::1]', '[::1', '::1]', '::1', '[1:2:3:4:5:6:7:8]', '[1:2:3:4:5:6:7:8:9]', '[1:2:3:4:5:6:7]', '[::1.2.3.4]', '[::1.2.3]', '[::1.2.3.4.5]', '[::1.2.3.256]', '[::01.2.3.4]', '[::1.2.3.4:5]', '[1::2::3]', '[g::1]', '[]', '[:]', '[::]', '[:::]',
+    '[1:2:3:4:5:6:7::]', '[::1:2:3:4:5:6:7]', '[1::2:3:4:5:6:7:8]', '[::ffff:1.2.3.4]', '[1:2:3:4:5:6:1.2.3.4]', '[1:2:3:4:5:6:7:1.2.3.4]', '[1:2:3:4:5:1.2.3.4]', '[12345::]', '[1:]', '[:1]', '[1::]', '[::1]x', 'x[::1]', '[::1].nl', '[::1%eth0]', '[::FFFF:A:b]', '[.1.2.3.4]', '[1.2.3.4]',
+    '[::1.]', '[::.1]', '[::1..2]', '[ ::1]', '[::1 ]', '[::\uff11]', 'a b', 'a%20b', '%41.nl', '%2e', '%2E%2e', '%zz', 'a%', 'a%4', '%', '%00', '%2f', '%3a', '%40', '%5b', '%7f', '%25', '%2541', '%31.%32.%33.%34', '%31.%32.%33.%34.%35', 'a^b', 'a|b', 'a<b', 'a>b', 'a[b', 'a]b', 'a"b',
+    "a'b", 'a{b', 'a}b', 'a`b', 'a~b', 'a_b', 'a-b', '-a', 'a-', '--', 'a!b', 'a$b', 'a&b', 'a(b)', 'a*b', 'a+b', 'a,b', 'a;b', 'a=b', 'a\u0001b', 'a\u001fb', 'a\u007fb', 'a\u0000b', 'a\tb', 'a\nb', 'a'.repeat(300), 'a.'.repeat(150) + 'nl'];
+  const PORTS = ['', ':', ':80', ':0', ':65535', ':65536', ':00000080', ':000000000000000065535', ':99999999999', ':8a', ':-1', ': 80', ':80:80', ':\uff18\uff10', ':80 '];
+  const TAILS = ['', '/', '/p', '?q', '#f', '/p?q#f', '\\p', '/\u00fc', '/a b', '?', '#'];
+  for (const host of HOSTS) {
+    href(`https://${host}`, `http://${host}/x`, `https://${host}:8080`, `https://sam@${host}?q`, `mailto://${host}`, `mailto:${host}`);
+  }
+  // A host outside ASCII: white space of any kind is refused (U+FEFF is dropped), and so is half a character or
+  // bytes that are not UTF-8. What else the tables for international names (UTS #46) refuse is not in the Kotlin port
+  // and so not here: see Href.kt.
+  for (const c of ['\u00a0', '\u1680', '\u2000', '\u2001', '\u2005', '\u200a', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff', '\ufffd', '\ud83c', '\udf89', '\ud83c\udf89', '\u00e9', '\u00df', '\u4e2d']) {
+    href(`https://a${c}b.nl`, `https://a.nl${c}`, `https://${c}.nl/x`, `http://sam@a${c}:80/`, `mailto://a${c}b`);
+  }
+  href('https://a%C2%A0b', 'https://a%E3%80%80b', 'https://%C3%A9.nl', 'https://%c3%a9.nl', 'https://%FF.nl', 'https://%C3.nl', 'https://%ED%A0%BC.nl', 'https://a%EF%BF%BDb', 'https://%F0%9F%8E%89.nl', 'mailto://%FF', 'mailto://a%C2%A0b');
+  for (const port of PORTS) for (const tail of TAILS) href(`https://a.nl${port}${tail}`);
+  for (const port of PORTS) href(`http://[::1]${port}`, `http://1.2.3.4${port}/x`, `mailto://a.nl${port}`, `https://sam:x@a.nl${port}`);
+  // Addresses mixed by chance from those parts.
+  const SCHEMES = ['http:', 'https:', 'https:', 'mailto:', 'HTTP:', 'hTtPs:', 'http', 'javascript:', 'ftp:', ''];
+  const SLASHES = ['//', '//', '//', '/', '', '///', '\\\\', '/\\'];
+  const NAMES = ['', '', '', 'a@', 'a:b@', '@', 'a@b@', ':@'];
+  const WRAP = ['', '', '', '', '', ' ', '\t', '\n', '\u0000', '\u001f', '\u00a0'];
+  for (let i = 0; i < 600; i++) {
+    href(dice.pick(WRAP) + dice.pick(SCHEMES) + dice.pick(SLASHES) + dice.pick(NAMES) + dice.pick(HOSTS.slice(0, -2)) + dice.pick(PORTS) + dice.pick(TAILS) + dice.pick(WRAP));
+  }
+
+  return { lines, docs, toggles, hrefs };
+}
+
 // `compact` writes one case per line: a module with thousands of cases stays small, and a diff shows the cases that changed.
 const MODULES = {
   today: { source: 'public/today.js', build: today },
   repeat: { source: 'public/repeat.js', build: repeat, compact: true },
   lapse: { source: 'public/lapse.js', build: lapse, compact: true },
   quickdate: { source: 'public/quickdate.js', build: quickdate, compact: true },
+  markdown: { source: 'public/markdown.js', build: markdown, compact: true },
 };
 
 /**

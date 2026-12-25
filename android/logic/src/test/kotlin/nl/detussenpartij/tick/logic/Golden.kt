@@ -48,8 +48,8 @@ class Golden private constructor(private val module: String, private val root: J
 
     /** One case: its inputs by name, and what the JavaScript answered under "expect". */
     class Case(private val where: String, val json: JsonObject) {
-        /** Where the case is, with its "name" or else the "text" it is about. */
-        val label: String get() = (json["name"] ?: json["text"])?.let { "$where \"${(it as? JsonPrimitive)?.content ?: it}\"" } ?: where
+        /** Where the case is, with its "name" or else the text it is about ("text", "src" or "url"). */
+        val label: String get() = (json["name"] ?: json["text"] ?: json["src"] ?: json["url"])?.let { "$where ${Json.encodeToString(JsonElement.serializer(), it)}" } ?: where
 
         operator fun get(key: String): JsonElement = json[key] ?: throw AssertionError("$label has no \"$key\"")
         fun string(key: String): String = (get(key) as JsonPrimitive).content
