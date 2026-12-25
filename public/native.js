@@ -54,6 +54,15 @@ export function nativeSection(params) {
 }
 
 /**
+ * Q-62: het blok van de korte link /cal (?settings=calendar) in een gewone browser, of null: dan opent de app de hele
+ * pagina Instellingen met dat blok open. In de native app is hetzelfde adres een pagina met alleen dat blok
+ * (nativeSection); ging de korte link daar voor, dan stond in de app de hele pagina Instellingen.
+ * @param {URLSearchParams} params
+ * @returns {string | null}
+ */
+export const linkedSection = (params) => (!isNative() && params.get('settings') === 'calendar' ? 'calendar' : null);
+
+/**
  * Het adres voor een pagina die klaar is. `why` is alleen een hint voor de app (closed, logout, deleted): de app
  * vraagt daarna zelf aan de server hoe het ervoor staat en logt nooit uit op het woord van een pagina.
  * @param {'closed' | 'logout' | 'deleted'} why
@@ -112,4 +121,12 @@ export const placeUrl = (spot) => `${DONE_PATH}?why=place&lat=${encodeURICompone
 /** De kaart is klaar met een plek: naar het vaste adres, zoals `finish`. */
 export function finishPlace(spot) {
   location.replace(placeUrl(spot));
+}
+
+/**
+ * Klaar met typen in dit veld: het toetsenbord weg, alleen in de native app. Daar wordt de pagina korter zolang het
+ * toetsenbord open is (in een browser schuift het eroverheen), en bleef er op de kaart van de zoekresultaten een streep over.
+ */
+export function foldKeyboard(field) {
+  if (isNative()) field.blur();
 }

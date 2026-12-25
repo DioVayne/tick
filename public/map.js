@@ -4,7 +4,7 @@ import { ask } from './dialog.js';
 import { MAX_PLACES, PHONE_MAX, RADIUS, deletePlace, formatRadius, geocode, loadPlaces, placesOf, renamePlace, savePlace, updatePlace } from './places.js';
 import { el, toast } from './render.js';
 import { inAndroidApp } from './next.js';
-import { isNative } from './native.js';
+import { foldKeyboard, isNative } from './native.js';
 import CONFIG from './settings.js';
 
 // Schermvullend kaartscherm om een plek voor een taak te kiezen, of (vanuit de instellingen) een favoriete plek toe te
@@ -268,6 +268,7 @@ function buildScreen(L, { loc, place, watched = 0, pick: picking = null }, resol
       ? found.map((r) => el('li', {}, el('button', { type: 'button', class: 'ghost', onclick: () => pick(r) }, r.name)))
       : [el('li', { class: 'none' }, t('map.nothing_found'))]));
     results.hidden = false;
+    foldKeyboard(query);
   }
 
   // Nominatim begint een adres met het huisnummer ("38, Dorpsstraat, …"): dan "Dorpsstraat 38", niet alleen "38".
@@ -277,12 +278,14 @@ function buildScreen(L, { loc, place, watched = 0, pick: picking = null }, resol
   }
 
   function pick(r) {
+    // Eerst de resultaten weg: de kaart wordt daar hoger van, en zonder dat te weten blijft er onderin een lege rand.
+    results.hidden = true;
+    results.replaceChildren();
+    map.invalidateSize();
     go(r.lat, r.lng);
     markFav(null);
     autoName = shortName(r.name);
     if (managing && !name.value.trim()) name.value = autoName;
-    results.hidden = true;
-    results.replaceChildren();
   }
 
   // ---------- favorieten ----------

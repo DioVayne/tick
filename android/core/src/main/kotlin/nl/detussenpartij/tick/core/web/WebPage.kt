@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,10 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -280,9 +283,21 @@ fun WebPage(
     // The app's theme changed while the page was open.
     LaunchedEffect(dark, state.phase) { if (state.phase == WebPhase.SHOWN) keep.view?.let { WebHost.applyTheme(it, dark) } }
 
+    // First a question of the page that is open, then a step back in the page, then the page itself.
+    var asking by remember { mutableStateOf(false) }
     fun back() {
         val view = keep.view
-        if (state.phase == WebPhase.SHOWN && view != null && view.canGoBack()) view.goBack() else done(null)
+        // Once more while the page has not answered (it hangs): out of it.
+        if (state.phase != WebPhase.SHOWN || view == null || asking) return done(null)
+        asking = true
+        WebHost.closeDialog(view) { closed ->
+            asking = false
+            when {
+                closed -> Unit
+                keep.view === view && view.canGoBack() -> view.goBack()
+                else -> done(null)
+            }
+        }
     }
     BackHandler { back() }
 
@@ -531,12 +546,17 @@ fun WebPageFrame(
     page: @Composable () -> Unit,
 ) {
     val colors = TickTheme.colors
+    // A keyboard that is still open for a field of the screen below (the title of a new task) would take half the page.
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { keyboard?.hide() }
     Box(
         modifier
             .fillMaxSize()
             .background(colors.bg)
             // A tap here is not a tap on the screen below.
             .pointerInput(Unit) { detectTapGestures { } }
+            // Nor is a swipe over the bar or the "loading" text one that opens the app's drawer.
+            .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume() } }
             .semantics { paneTitle = title },
     ) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -552,7 +572,9 @@ fun WebPageFrame(
                 )
                 BarButton(TickIcons.Close, stringResource(texts.close), onClose)
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            // Clipped: until the page is there a page host paints its background over everything it may draw on, and
+            // without this that was the whole screen, top bar included.
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 page()
                 if (phase != WebPhase.SHOWN) WebStatus(phase, texts, onRetry, onLogin, waitBeforeLoadingText)
             }

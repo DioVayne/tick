@@ -3,9 +3,12 @@ package nl.detussenpartij.tick.core.web
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.view.MotionEvent
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.FrameLayout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,6 +60,43 @@ class WebHostTest {
             assertFalse(javaScriptCanOpenWindowsAutomatically)
             assertTrue(mediaPlaybackRequiresUserGesture)
         }
+    }
+
+    @Test fun `a page is as high as its room, so a height in vh is not zero`() {
+        val view = WebView(context)
+        WebHost.configure(view)
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, view.layoutParams.height)
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, view.layoutParams.width)
+    }
+
+    @Test fun `a finger on the page belongs to the page, not to the drawer of the app around it`() {
+        var claimed = false
+        val around = object : FrameLayout(context) {
+            override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+                claimed = disallowIntercept
+            }
+        }
+        val view = WebView(context)
+        WebHost.configure(view)
+        around.addView(view)
+        val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+        view.dispatchTouchEvent(down)
+        down.recycle()
+        assertTrue(claimed)
+    }
+
+    @Test fun `closing the question of the page goes as Escape does`() {
+        val view = WebView(context)
+        var closed: Boolean? = null
+        WebHost.closeDialog(view) { closed = it }
+        val script = shadowOf(view).lastEvaluatedJavascript
+        assertTrue("dialog[open]" in script)
+        assertTrue("cancel first, so the page can refuse or tidy up", script.indexOf("'cancel'") in 0 until script.indexOf(".close()"))
+        shadowOf(view).lastEvaluatedJavascriptCallback.onReceiveValue("null")
+        assertEquals("anything but yes is no", false, closed)
+        WebHost.closeDialog(view) { closed = it }
+        shadowOf(view).lastEvaluatedJavascriptCallback.onReceiveValue("true")
+        assertEquals(true, closed)
     }
 
     @Test fun `no page host anywhere in the app gets a bridge into the app, or the old file switches`() {
