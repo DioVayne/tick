@@ -13,10 +13,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -68,6 +67,7 @@ import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.TimelineScope
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.reportsOn
 
 /** Whom a new task is shared with and how, as the composer keeps it in its draft until the task is made. */
@@ -205,7 +205,6 @@ private data class Asked(val field: String, val value: String, val name: String)
 private fun TaskShareLine(task: Task, readOnly: Boolean) {
     val repo = LocalRepository.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val state by repo.sharing.state.collectAsStateWithLifecycle(SharingState.NONE)
     val account by repo.account.collectAsStateWithLifecycle()
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
@@ -217,47 +216,45 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
     val owner = share?.mine ?: true
     val names = remember(share, me) { share?.let { ShareRules.names(it, me) }.orEmpty() }
     val modes = if (inList) listOf(ShareMode.COPY) else ShareMode.entries
-    var open by rememberSaveable(task.id) { mutableStateOf(false) }
+    val opened = rememberSaveable(task.id) { mutableStateOf(false) }
+    var open by opened
     var mode by rememberSaveable(task.id) { mutableStateOf(modes.first()) }
     // The share whose end is being asked about.
-    var asking by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
+    val question = rememberSaveable(task.id) { mutableStateOf<String?>(null) }
+    var asking by question
     // Who gets a copy instead of the shared task, once that is confirmed.
-    var converting by remember(task.id) { mutableStateOf<Asked?>(null) }
-    var error by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val copying = remember(task.id) { mutableStateOf<Asked?>(null) }
+    var converting by copying
+    val trouble = rememberSaveable(task.id) { mutableStateOf<String?>(null) }
+    var error by trouble
+    val errand = rememberErrand("share:" + task.id) { ShareHere(opened, question, copying, trouble) }
+    val busy = errand.busy
     val offline = stringResource(R.string.share_online_only)
     val cancel = stringResource(R.string.dialog_cancel)
     // A task someone else shared with you can be reported, on a Tick that has reporting (`reportableTask` in report.js).
     val reportable = share != null && !share.mine && reportsOn()
     var reporting by rememberSaveable(task.id) { mutableStateOf(false) }
 
-    fun invite(who: Pair<String, String>, name: String, convert: Boolean = false) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val res = repo.sharing.invite(task.id, who, mode, convert)
-            busy = false
-            when (res) {
-                is Invited.Done -> {
-                    error = null
-                    converting = null
-                    open = false
-                    val said = when (res.change) {
-                        Invited.Change.COPY -> R.string.share_converted
-                        Invited.Change.MODE -> R.string.share_changed
-                        Invited.Change.SENT -> R.string.share_sent
-                    }
-                    context.toast(context.getString(said, name))
+    fun invite(who: Pair<String, String>, name: String, convert: Boolean = false) = errand.run({ repo.sharing.invite(task.id, who, mode, convert) }) { res, here, shown ->
+        here.error.value = null
+        here.converting.value = null
+        when (res) {
+            is Invited.Done -> {
+                here.open.value = false
+                val said = when (res.change) {
+                    Invited.Change.COPY -> R.string.share_converted
+                    Invited.Change.MODE -> R.string.share_changed
+                    Invited.Change.SENT -> R.string.share_sent
                 }
-                // Typed, so the app could not know: the server says the person is on the task, and wants a yes.
-                Invited.Confirm -> {
-                    error = null
-                    converting = Asked(who.first, who.second, name)
-                }
-                is Invited.Failed -> {
-                    converting = null
-                    error = res.why.trouble(offline)
-                }
+                context.toast(context.getString(said, name))
+            }
+            // Typed, so the app could not know: the server says the person is on the task, and wants a yes. It asks
+            // when the line is opened again; nothing happened yet.
+            Invited.Confirm -> here.converting.value = Asked(who.first, who.second, name)
+            is Invited.Failed -> {
+                val why = res.why.trouble(offline)
+                here.error.value = why
+                if (!shown) why?.let(context::toast)
             }
         }
     }
@@ -273,15 +270,9 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
         }
     }
 
-    fun stop(member: ShareMember) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val res = repo.sharing.stop(member.shareId)
-            busy = false
-            asking = null
-            res.trouble(offline)?.let(context::toast)
-        }
+    fun stop(member: ShareMember) = errand.run({ repo.sharing.stop(member.shareId) }) { res, here, _ ->
+        here.asking.value = null
+        res.trouble(offline)?.let(context::toast)
     }
 
     val editable = owner && !readOnly
@@ -373,3 +364,6 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
         }
     }
 }
+
+/** What an answer of the server changes in the line of a task: see [TaskShareLine]. */
+private class ShareHere(val open: MutableState<Boolean>, val asking: MutableState<String?>, val converting: MutableState<Asked?>, val error: MutableState<String?>)

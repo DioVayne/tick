@@ -15,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +38,7 @@ import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.places.PlaceMapRequest
 import nl.detussenpartij.tick.core.places.PlaceRules
 import nl.detussenpartij.tick.core.places.Spot
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.web.PickedPlace
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebHost
@@ -65,7 +65,8 @@ internal val WebPageTexts = WebTexts(
 internal fun WebPageScreen(entry: WebPageEntry?) {
     val close = rememberClose()
     val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
+    // Not the scope of this screen: it closes first.
+    val scope = LocalEditScope.current
     if (entry == null) {
         LaunchedEffect(Unit) { close() }
         return

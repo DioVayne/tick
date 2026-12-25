@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.feature.lists
 
 import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.offered
+import nl.detussenpartij.tick.core.nav.Navigator
 import nl.detussenpartij.tick.core.sharing.ListShare
 import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.ShareIcons
@@ -24,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,7 +44,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
@@ -59,6 +58,7 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.sync.ListRules
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.ListColors
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.reportsOn
@@ -81,7 +81,6 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     val nav = LocalNavigator.current
     val repo = LocalRepository.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
     val list = lists.firstOrNull { it.name == name }
     var step by rememberSaveable { mutableStateOf(start) }
@@ -90,40 +89,26 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     // The field starts with the name, selected; a screenshot of the merge question starts with the name that was typed.
     val first = if (start == MenuStep.MERGE && startTarget.isNotEmpty()) startTarget else name
     var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(first, TextRange(0, first.length))) }
-    var busy by remember { mutableStateOf(false) }
     val closing = rememberClose()
     val close = { closing(); Unit }
     val listArg = TaskView.OneList(name).arg
+    val errand = rememberErrand("list-menu:$name") { MenuHere(nav, close) }
+    val busy = errand.busy
 
     // The tasks of this list go to [to]: a new name, or the list they join.
-    fun rename(to: String) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val now = repo.renameList(name, to)
-            close()
-            if (now != null) nav.replace(Dest.TASKS, listArg, TaskView.OneList(now).arg)
-        }
+    fun rename(to: String) = errand.run({ repo.renameList(name, to) }) { now, here, _ ->
+        here.close()
+        if (now != null) here.nav.replace(Dest.TASKS, listArg, TaskView.OneList(now).arg)
     }
 
-    fun delete(withTasks: Boolean) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val gone = repo.deleteList(name, withTasks)
-            close()
-            if (gone) nav.replace(Dest.TASKS, listArg, null)
-        }
+    fun delete(withTasks: Boolean) = errand.run({ repo.deleteList(name, withTasks) }) { gone, here, _ ->
+        here.close()
+        if (gone) here.nav.replace(Dest.TASKS, listArg, null)
     }
 
-    fun clear() {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val res = repo.clearDone(name)
-            context.say(OnlineText.failure(res) ?: OnlineText.cleared((res as? Online.Ok)?.count ?: 0))
-            close()
-        }
+    fun clear() = errand.run({ repo.clearDone(name) }) { res, here, _ ->
+        context.say(OnlineText.failure(res) ?: OnlineText.cleared((res as? Online.Ok)?.count ?: 0))
+        here.close()
     }
 
     val open = list?.open ?: 0
@@ -214,6 +199,9 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
         }
     }
 }
+
+/** Where the menu is when what it does is done: see [ListMenu]. */
+private class MenuHere(val nav: Navigator, val close: () -> Unit)
 
 /** The sheet of the menu: the list's name with its colour on top (and [sub], what is being chosen), then the rows. */
 @Composable

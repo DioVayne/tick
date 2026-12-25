@@ -81,6 +81,7 @@ import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.pickers.DatePickerState
 import nl.detussenpartij.tick.core.pickers.PickerFormats
 import nl.detussenpartij.tick.core.settings.SettingsAccess
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
@@ -149,6 +150,7 @@ internal fun CalendarScreen(open: LocalDate? = null) {
     val motion = LocalMotion.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val edits = LocalEditScope.current
     val settingsAccess by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
     val relogin = rememberRelogin()
     val formats = remember(language) { PickerFormats(language) }
@@ -287,7 +289,7 @@ internal fun CalendarScreen(open: LocalDate? = null) {
                 val free = choice == BusyChoice.MARK
                 DialogButton(stringResource(change)) {
                     asked = null
-                    scope.launch {
+                    edits.launch {
                         val res = repo.calendars.setFree(title, free)
                         Toast.makeText(context.applicationContext, context.text(CalendarText.marked(res, title, free)), Toast.LENGTH_LONG).show()
                     }

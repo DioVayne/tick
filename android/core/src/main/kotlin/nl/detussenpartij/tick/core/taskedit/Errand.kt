@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
  *
  * @param H what of the screen the answer is for: its states, its way to close.
  */
-class Errand<H : Any> internal constructor(private val key: String, private val here: H, private val scope: CoroutineScope) {
+class Errand<H : Any> internal constructor(private val key: String, private val here: H, private val scope: CoroutineScope, private val asksScreen: Boolean) {
     /** Still going on: the buttons rest. Also true for a screen that was drawn again since. */
     val busy: Boolean get() = key in running
 
@@ -36,7 +36,7 @@ class Errand<H : Any> internal constructor(private val key: String, private val 
                 answer = work()
                 // While the phone turns there is no screen for a moment.
                 var waited = 0L
-                while (key !in shown && waited < TURNING_MS) {
+                while (asksScreen && key !in shown && waited < TURNING_MS) {
                     delay(STEP_MS)
                     waited += STEP_MS
                 }
@@ -69,5 +69,12 @@ fun <H : Any> rememberErrand(key: String, here: () -> H): Errand<H> {
         Errand.shown[key] = screen
         onDispose { if (Errand.shown[key] === screen) Errand.shown.remove(key) }
     }
-    return remember(key, screen, scope) { Errand(key, screen, scope) }
+    return remember(key, screen, scope) { Errand(key, screen, scope, asksScreen = true) }
+}
+
+/** An [Errand] whose answer is a message and nothing else: the screen has no part in it. */
+@Composable
+fun rememberErrand(key: String): Errand<Unit> {
+    val scope = LocalEditScope.current
+    return remember(key, scope) { Errand(key, Unit, scope, asksScreen = false) }
 }

@@ -23,10 +23,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,8 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.logic.ReviewRound
 
@@ -81,7 +84,7 @@ internal fun ManagerScreen() {
     val repo = LocalRepository.current
     val nav = LocalNavigator.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = LocalEditScope.current
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
@@ -96,8 +99,6 @@ internal fun ManagerScreen() {
         if (first) prefs.edit().putBoolean(INTRO_SEEN, true).apply()
         first
     }
-    // A list whose switch was moved shows the new value until the server's answer is in the lists.
-    var moved by remember { mutableStateOf(emptyMap<String, Boolean>()) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.pad, bottom = 96.dp),
@@ -130,19 +131,28 @@ internal fun ManagerScreen() {
             Text(stringResource(R.string.mgr_lists), style = type.label, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.padding(bottom = sp.tight).semantics { heading() })
             for (line in p.lists) {
                 val id = line.id
-                ListRow(line.copy(included = moved[line.name] ?: line.included)) { include ->
-                    if (id == null || line.name in moved) return@ListRow
-                    moved = moved + (line.name to include)
+                ListRow(line.copy(included = MovedLists[line.name] ?: line.included)) { include ->
+                    if (id == null || line.name in MovedLists) return@ListRow
+                    MovedLists[line.name] = include
                     scope.launch {
-                        val res = repo.review.setListIncluded(id, include)
-                        ManagerText.failed(res)?.let(say)
-                        moved = moved - line.name
+                        try {
+                            val res = repo.review.setListIncluded(id, include)
+                            ManagerText.failed(res)?.let(say)
+                        } finally {
+                            MovedLists.remove(line.name)
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/**
+ * A list whose switch was moved shows the new value until the server's answer is in the lists. For the process: it
+ * holds when the phone is turned meanwhile.
+ */
+private val MovedLists = mutableStateMapOf<String, Boolean>()
 
 /**
  * A number of days (`daysField`): saved when the keyboard's Done is tapped or the field is left. A number that is
@@ -152,14 +162,15 @@ internal fun ManagerScreen() {
 private fun DaysField(label: String, days: Int, say: (Words) -> Unit, enabled: Boolean = true, save: suspend (Int) -> Online) {
     val colors = TickTheme.colors
     val type = TickTheme.type
-    val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     // What is typed survives a rotation; a new value from the server replaces it.
-    var typed by rememberSaveable(days) { mutableStateOf(days.toString()) }
+    val field = rememberSaveable(days) { mutableStateOf(days.toString()) }
+    var typed by field
     var focused by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
+    val now by rememberUpdatedState(field)
+    val errand = rememberErrand("days:$label") { { text: String -> now.value = text } }
     fun commit() {
-        if (saving) return
+        if (errand.busy) return
         val v = ReviewRound.days(typed)
         when {
             v == null -> {
@@ -167,14 +178,9 @@ private fun DaysField(label: String, days: Int, say: (Words) -> Unit, enabled: B
                 say(ManagerText.INVALID)
             }
             v == days -> typed = days.toString()
-            else -> {
-                saving = true
-                scope.launch {
-                    val res = save(v)
-                    saving = false
-                    if (res !is Online.Ok) typed = days.toString()
-                    say(ManagerText.saved(res))
-                }
+            else -> errand.run({ save(v) }) { res, here, _ ->
+                if (res !is Online.Ok) here(days.toString())
+                say(ManagerText.saved(res))
             }
         }
     }

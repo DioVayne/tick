@@ -4,14 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.DayPrefs
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.lists.ListPickerSheet
@@ -124,19 +123,17 @@ fun RepeatSheet(current: String?, start: Instant?, onPick: (String?) -> Unit, on
 @Composable
 fun ListChooser(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
     val lists by repo.lists.collectAsState(emptyList())
     val names = remember(lists, current) { lists.map { it.name }.let { if (current in it) it else it + current } }
+    // A new list is made first; who asked for it hears of it wherever the screen is by then.
+    val pick by rememberUpdatedState(onPick)
+    val dismiss by rememberUpdatedState(onDismiss)
+    val errand = rememberErrand("list-chooser") { { made: String? -> if (made != null) pick(made) else dismiss() } }
     ListPickerSheet(
         names = names,
         current = current,
         onPick = onPick,
-        onNew = { name ->
-            scope.launch {
-                val made = repo.createList(name)
-                if (made != null) onPick(made) else onDismiss()
-            }
-        },
+        onNew = { name -> errand.run({ repo.createList(name) }) { made, here, _ -> here(made) } },
         onDismiss = onDismiss,
     )
 }
