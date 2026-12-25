@@ -54,7 +54,7 @@ How many accounts this Tick has and how many were active this week, with **All a
 
 ## Data
 - **Backup of all your tasks** (**Download**): a file with your own tasks and places (completed tasks included). Not included: settings, keys, tasks others shared with you, and the files of attachments.
-- **Restore a backup** (**Choose file**): shows what is in the file first, then merges by task: tasks in the file overwrite the same task here and deleted ones come back. Nothing is deleted.
+- **Restore a backup** (**Choose file**): shows what is in the file first, then merges by task: tasks in the file overwrite the same task here and deleted ones come back. Nothing is deleted. Sharing doesn't change: a task from a shared list you deleted comes back for you only, and a task that is in a shared list now stays in that list.
 - **Get tasks from TickTick** (**Import .csv**): upload the CSV of a TickTick backup. Importing the same file again skips what is already there and keeps your changes. A row with a date Tick can't read is still imported, without that date.
 - **Get tasks from another app** (**TickTick** or **Todoist**): pick the export of your old app. You see a preview of what comes in first, and **Undo last import** moves the whole import to the trash again. Repeats, notes and priority come along where Tick can. See [Moving from another app](importing.md).
 - **Storage** (only when attachments are set up): how much room your photos and files take, and the limit if your Tick sets one (`MAX_ACCOUNT_MB`). When it is full, delete some attachments to make room.
