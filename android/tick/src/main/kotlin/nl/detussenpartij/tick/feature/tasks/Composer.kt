@@ -170,7 +170,8 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
 
     val lines: List<TimelineLine> = if (features == null) emptyList() else {
         val enabled by features.enabledFlow.collectAsState()
-        remember(enabled) { enabled.flatMap { it.timelineLines() } }
+        // A line that does not belong to a new task in this list is not there (sharing, in a list that is shared already).
+        remember(enabled) { enabled.flatMap { it.timelineLines() } }.filter { it.shows?.invoke(null, state.list) ?: true }
     }
     val guess = state.rules.guess(draft, now(), zone, prefs)
     val placeholder = when {
@@ -240,7 +241,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
             } else {
                 val steps = Timelines.composer(draft, guess, state.rules.defaultList, now(), words, formats)
                 val entries = Timelines.merge(steps, lines.filter { draft.more || it.order < TimelineOrder.NOTES })
-                val scope = remember(draft.fields) { TimelineScope(task = null, fields = draft.fields, put = state::put) }
+                val scope = remember(draft.fields, state.list) { TimelineScope(task = null, fields = draft.fields, put = state::put, list = state.list) }
                 CompositionLocalProvider(LocalTimelineScope provides scope) {
                     TimelineColumn(TimelineLook.Rail, entries.size, Modifier.padding(top = 8.dp)) { i ->
                         when (val entry = entries[i]) {

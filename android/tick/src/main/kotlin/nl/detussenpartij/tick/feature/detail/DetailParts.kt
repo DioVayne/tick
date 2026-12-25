@@ -110,6 +110,7 @@ internal fun DetailHead(
     onTitle: (String) -> Unit,
     onTyping: (Boolean) -> Unit,
     onPin: () -> Unit,
+    lockedBy: String? = null,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
@@ -136,7 +137,8 @@ internal fun DetailHead(
     // The panel closes while the title was still being typed: save it.
     DisposableEffect(task.id) { onDispose { commit(leaving = true) } }
 
-    val label = stringResource(
+    // On someone else's name in a shared list: only that person ticks it, and the box says whose it is.
+    val label = if (lockedBy != null) stringResource(R.string.slist_claimed_by, lockedBy) else stringResource(
         when {
             task.done -> R.string.render_reopen_named
             checked -> R.string.render_undo_named
@@ -146,7 +148,7 @@ internal fun DetailHead(
     )
     Column(Modifier.fillMaxWidth().background(colors.bg)) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
-            DetailCheck(checked, label, onTick)
+            DetailCheck(checked, label, onTick, enabled = lockedBy == null)
             val fieldName = stringResource(R.string.detail_title)
             BasicTextField(
                 value = typed,
@@ -190,15 +192,16 @@ internal fun DetailHead(
 
 /** A tick box with room for a finger around it. */
 @Composable
-internal fun DetailCheck(checked: Boolean, label: String, onClick: () -> Unit, box: Dp = 22.dp) {
+internal fun DetailCheck(checked: Boolean, label: String, onClick: () -> Unit, box: Dp = 22.dp, enabled: Boolean = true) {
     val colors = TickTheme.colors
     Box(
-        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Checkbox, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         val shape = RoundedCornerShape(6.dp)
+        val edge = if (enabled) colors.muted else colors.muted.copy(alpha = 0.4f)
         Box(
-            Modifier.size(box).clip(shape).background(if (checked) colors.accent else Color.Transparent).border(1.8.dp, if (checked) colors.accent else colors.muted, shape),
+            Modifier.size(box).clip(shape).background(if (checked) colors.accent else Color.Transparent).border(1.8.dp, if (checked) colors.accent else edge, shape),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) Icon(TickIcons.Check, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(box - 7.dp))
@@ -264,15 +267,17 @@ internal fun Subtasks(
     onTick: (Task) -> Unit,
     onOpen: (Task) -> Unit,
     onAdd: (String) -> Unit,
+    lockedBy: String? = null,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     kids.forEachIndexed { i, kid ->
         if (i > 0) Hairline(Modifier.padding(start = 50.dp))
         val done = ticked(kid)
-        val label = stringResource(if (done) R.string.render_undo_named else R.string.render_check_named, kid.title)
+        val label = if (lockedBy != null) stringResource(R.string.slist_claimed_by, lockedBy) + ": " + kid.title
+        else stringResource(if (done) R.string.render_undo_named else R.string.render_check_named, kid.title)
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            DetailCheck(done, label, { onTick(kid) }, box = 20.dp)
+            DetailCheck(done, label, { onTick(kid) }, box = 20.dp, enabled = lockedBy == null)
             Text(
                 kid.title,
                 style = type.row,

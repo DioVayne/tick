@@ -16,6 +16,7 @@ import nl.detussenpartij.tick.core.tasklist.RowSection
 import nl.detussenpartij.tick.core.tasklist.TaskList
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.rememberRowActions
+import nl.detussenpartij.tick.core.tasklist.rememberListParts
 import nl.detussenpartij.tick.core.tasklist.rememberRowSlots
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
 
@@ -45,6 +46,7 @@ private fun OpenScreen(view: TaskView) {
         onRefresh = remember(repo) { suspend { repo.refresh(); Unit } },
         slots = rememberRowSlots(),
         empty = stringResource(Empty.open(view)),
+        parts = rememberListParts(view),
     )
 }
 

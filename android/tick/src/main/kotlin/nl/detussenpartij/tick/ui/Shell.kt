@@ -1,5 +1,14 @@
 package nl.detussenpartij.tick.ui
 
+import nl.detussenpartij.tick.core.sharing.ShareIcons
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.key
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -254,10 +263,13 @@ fun Shell(
                     onPage = { page(it.id) },
                     onNewList = if (Dest.NEW_LIST in byId) ({ over(Dest.NEW_LIST) }) else null,
                     onListMenu = if (Dest.LIST_MENU in byId) ({ name -> over(Dest.LIST_MENU, name) }) else null,
+                    sharedMark = Dest.LIST_SHARE in byId,
                 )
             },
         ) {
-            Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
+            // Where the screen was touched last, for what a feature draws over the app (the confetti of a tick).
+            val tap = remember { TapPlace() }
+            Box(Modifier.fillMaxSize().background(TickTheme.colors.bg).pointerInput(tap) { tap.follow(this) }) {
                 // Under a sheet or a panel the screen is not there for a screen reader, as it is not for a finger.
                 Column(Modifier.fillMaxSize().then(if (overlay != null) Modifier.clearAndSetSemantics { } else Modifier)) {
                     TopBar(
@@ -310,9 +322,28 @@ fun Shell(
                     )
                 }
                 if (overlay != null) holder.SaveableStateProvider(overlay.key()) { byId.getValue(overlay.id).content(overlay.arg) }
+                for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
             }
         }
     }
+}
+
+/**
+ * Where the app was touched last, in px of the box the screens are drawn in. It only looks: every touch goes on to
+ * what is under the finger.
+ */
+private class TapPlace {
+    private var at: Offset? = null
+    private var time = 0L
+
+    suspend fun follow(scope: PointerInputScope) = scope.awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        at = down.position
+        time = SystemClock.uptimeMillis()
+    }
+
+    /** The place of a touch of a moment ago, or null: what happens now was not done by a finger on the screen. */
+    fun recent(): Offset? = at?.takeIf { SystemClock.uptimeMillis() - time < 2_000 }
 }
 
 /** Which feature screen draws this place in the app. A new kind of [Screen] gets its line here. */
@@ -601,6 +632,7 @@ private fun Drawer(
     onPage: (Destination) -> Unit,
     onNewList: (() -> Unit)?,
     onListMenu: ((String) -> Unit)?,
+    sharedMark: Boolean = false,
 ) {
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
@@ -642,6 +674,7 @@ private fun Drawer(
                     DrawerRow(
                         list.name, current == view, { onView(view) }, dot = listColors[list.name]?.let { Color(it) } ?: colors.muted, count = list.open,
                         onHold = onListMenu?.let { menu -> { menu(list.name) } }, holdLabel = stringResource(R.string.lists_menu),
+                        shared = stringResource(R.string.slist_shared_list).takeIf { sharedMark && list.shared },
                     )
                 }
                 if (onNewList != null) item(key = "new-list") {
@@ -695,6 +728,7 @@ private fun DrawerRow(
     danger: Boolean = false,
     onHold: (() -> Unit)? = null,
     holdLabel: String? = null,
+    shared: String? = null,
 ) {
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
@@ -723,6 +757,8 @@ private fun DrawerRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        // A list that is shared with others: the two people of the web app's sidebar.
+        if (shared != null) Icon(ShareIcons.Users, contentDescription = shared, tint = colors.muted, modifier = Modifier.size(16.dp))
         if (count > 0) Text(count.toString(), style = TickTheme.type.small, color = if (danger) colors.danger else colors.muted)
     }
 }

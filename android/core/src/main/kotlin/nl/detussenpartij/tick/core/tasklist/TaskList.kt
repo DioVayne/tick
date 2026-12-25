@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -67,6 +68,7 @@ import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.feature.ListPart
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 
@@ -81,6 +83,7 @@ import nl.detussenpartij.tick.core.design.TickTheme
  * @param empty what to say when there is no row at all.
  * @param hint a quiet line under the last block.
  * @param bottom more items under the rows (the notes of a search).
+ * @param parts what features draw above and under the rows (invitations, the completed tasks of a shared list).
  * @param onRefresh fetches fresh data; the mark on top stays until it returns.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,6 +101,7 @@ fun TaskList(
     empty: String? = null,
     hint: String? = null,
     bottom: (LazyListScope.() -> Unit)? = null,
+    parts: ListParts = ListParts.None,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
@@ -164,6 +168,7 @@ fun TaskList(
             modifier = Modifier.fillMaxSize().then(if (more != null) Modifier.followHeldRow(gestures) else Modifier),
             contentPadding = PaddingValues(top = sp.tight, bottom = 80.dp),
         ) {
+            for (part in parts.above) item(key = "part:" + part.id, contentType = "part") { part.content(parts.view) }
             if (top != null) {
                 item(key = "top", contentType = "text") {
                     Text(top, style = type.label, color = colors.muted, modifier = Modifier.padding(horizontal = sp.page, vertical = sp.tight))
@@ -245,6 +250,7 @@ fun TaskList(
                 }
             }
             bottom?.invoke(this)
+            for (part in parts.below) item(key = "part:" + part.id, contentType = "part") { part.content(parts.view) }
         }
         UndoTray(tray, onUndo, Modifier.align(Alignment.BottomCenter), notices) { listActions?.undo(it) }
     }
@@ -257,6 +263,14 @@ fun TaskList(
             }
             DialogButton(stringResource(texts.cancel), kind = ButtonKind.Ghost) { confirm = null }
         }
+    }
+}
+
+/** What the enabled features draw above and under the rows of the task screen [view] (`TaskView.arg`); see `rememberListParts`. */
+@Immutable
+class ListParts(val view: String, val above: List<ListPart>, val below: List<ListPart>) {
+    companion object {
+        val None = ListParts("", emptyList(), emptyList())
     }
 }
 

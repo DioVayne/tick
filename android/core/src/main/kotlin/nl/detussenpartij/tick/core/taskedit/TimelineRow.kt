@@ -60,6 +60,7 @@ val LocalTimelinePlace = compositionLocalOf { TimelinePlace() }
  * @property task the task that is open, or null in the composer (the task does not exist yet).
  * @property fields in the composer: what lines of features have put on the new task so far.
  * @property readOnly the task is completed or in the trash: show, do not change.
+ * @property list the list the task is in, or will be in (the composer).
  * @property put sets a field of the task by the name the server knows (`location`, …); null takes it away. In the
  *   composer the task gets it when it is made, in the detail panel the change is sent at once.
  */
@@ -68,6 +69,7 @@ class TimelineScope(
     val fields: Map<String, JsonElement> = emptyMap(),
     val readOnly: Boolean = false,
     val put: (field: String, value: JsonElement?) -> Unit = { _, _ -> },
+    val list: String = task?.list ?: Task.INBOX,
 )
 
 val LocalTimelineScope = compositionLocalOf { TimelineScope() }

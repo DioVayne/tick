@@ -20,6 +20,9 @@ import nl.detussenpartij.tick.feature.quickadd.QuickAddFeature
 import nl.detussenpartij.tick.feature.widget.WidgetFeature
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
+import nl.detussenpartij.tick.feature.celebrate.CelebrateFeature
+import nl.detussenpartij.tick.feature.share.ShareFeature
+import nl.detussenpartij.tick.feature.sharedlists.SharedListsFeature
 
 /**
  * Every feature of the app, one line each. This list and the feature's own package are the only places that know
@@ -47,6 +50,10 @@ object FeatureList {
         // The Calendar and Tidy up (milestone 5)
         CalendarFeature,
         ManagerFeature,
+        // Sharing: lists and tasks with others, and the small party of a tick (milestone 5)
+        SharedListsFeature,
+        ShareFeature,
+        CelebrateFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

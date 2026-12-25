@@ -2156,6 +2156,13 @@ export const STRINGS = {
     'nat.clear_done_none': 'There are no completed tasks in this list.',
     'nat.search_clear': 'Clear the search',
     'nat.trash_failed': 'The trash could not be loaded.',
+    // Native app, sharing (milestone 5): what only the Android app says.
+    'nat.share_switch': 'Sharing tasks',
+    'nat.sharedlists_switch': 'Shared lists',
+    'nat.celebrate_switch': 'A small party when you tick off',
+    'nat.invites_title': 'Invitations',
+    'nat.invites_none': 'No invitations are waiting.',
+    'nat.share_declined': 'Invitation declined.',
   },
   nl: {
     'err.invalid_json': 'ongeldige JSON',
@@ -4308,6 +4315,13 @@ export const STRINGS = {
     'nat.clear_done_none': 'Er staan geen afgeronde taken in deze lijst.',
     'nat.search_clear': 'Zoekopdracht wissen',
     'nat.trash_failed': 'De prullenbak kon niet worden geladen.',
+    // Native app, delen (mijlpaal 5): wat alleen de Android-app zegt.
+    'nat.share_switch': 'Taken delen',
+    'nat.sharedlists_switch': 'Gedeelde lijsten',
+    'nat.celebrate_switch': 'Een klein feestje bij afvinken',
+    'nat.invites_title': 'Uitnodigingen',
+    'nat.invites_none': 'Er wachten geen uitnodigingen.',
+    'nat.share_declined': 'Uitnodiging geweigerd.',
   },
 };
 

@@ -759,4 +759,84 @@
     <string name="set_save_failed">Opslaan mislukt: %1$s</string>
     <string name="err_invalid_review_days">Het aantal dagen moet een geheel getal van 1 tot en met 365 zijn</string>
     <string name="nat_web_only">Dit kan voorlopig alleen in Tick in je browser.</string>
+    <string name="add_later_offline">Taak toegevoegd. Delen, Home Assistant-triggers en bijlagen kunnen alleen met verbinding: voeg ze toe vanuit de taak als je weer online bent.</string>
+    <string name="add_share">Samen doen met…</string>
+    <string name="add_share_set">Samen met</string>
+    <string name="nat_celebrate_switch">Een klein feestje bij afvinken</string>
+    <string name="nat_invites_none">Er wachten geen uitnodigingen.</string>
+    <string name="nat_invites_title">Uitnodigingen</string>
+    <string name="nat_share_declined">Uitnodiging geweigerd.</string>
+    <string name="nat_share_switch">Taken delen</string>
+    <string name="nat_sharedlists_switch">Gedeelde lijsten</string>
+    <string name="share_accept">Accepteren</string>
+    <string name="share_accepted">doet mee</string>
+    <string name="share_accepted_toast">Toegevoegd aan je Inbox.</string>
+    <string name="share_decline">Weigeren</string>
+    <string name="share_hint">Afvinken geldt voor iedereen.</string>
+    <!-- {name}, {title} -->
+    <string name="share_invite_copy">%1$s stuurt je een kopie van “%2$s”</string>
+    <!-- {name}, {title} -->
+    <string name="share_invite_shared">%1$s deelt “%2$s” met je</string>
+    <string name="share_leave">Stoppen met delen</string>
+    <!-- {title} -->
+    <string name="share_leave_confirm">Stoppen met delen van “%1$s”? De taak verdwijnt uit jouw lijsten; de eigenaar houdt hem.</string>
+    <string name="share_online_only">Delen werkt alleen online.</string>
+    <string name="share_owner">eigenaar</string>
+    <string name="share_pending">wacht op antwoord</string>
+    <string name="share_remove">Verwijderen</string>
+    <!-- {name}, {title} -->
+    <string name="share_remove_confirm">%1$s van “%2$s” afhalen? De taak verdwijnt uit diens lijsten.</string>
+    <string name="share_send">Versturen</string>
+    <!-- {name} -->
+    <string name="share_sent">Verstuurd naar %1$s. Die kan hem in Tick accepteren.</string>
+    <string name="share_to_label">Met wie</string>
+    <string name="share_to_placeholder">Accountnaam of e-mailadres</string>
+    <string name="share_to_placeholder_other">Of typ een naam of e-mailadres</string>
+    <!-- {names} -->
+    <string name="share_waiting_for">Wacht op %1$s</string>
+    <string name="share_you">Jij</string>
+    <!-- {list} -->
+    <string name="slist_accepted_toast">“%1$s” staat nu bij je lijsten.</string>
+    <!-- {name} -->
+    <string name="slist_claimed_by">Op naam van %1$s</string>
+    <!-- {n} -->
+    <string name="slist_clear_text">De %1$s afgevinkte taken gaan voor iedereen in de lijst naar de prullenbak.</string>
+    <string name="slist_clear_text_one">De afgevinkte taak gaat voor iedereen in de lijst naar de prullenbak.</string>
+    <string name="slist_clear_title">Afgevinkte taken opruimen?</string>
+    <string name="slist_close">Sluiten</string>
+    <string name="slist_delete">Verwijderen…</string>
+    <!-- {list}, {names} -->
+    <string name="slist_delete_confirm">“%1$s” verdwijnt ook bij %2$s, met alle taken.</string>
+    <string name="slist_delete_inbox_note">Met “Taken naar Inbox” houd alleen jij ze.</string>
+    <!-- {name}, {when} -->
+    <string name="slist_done_by">%1$s · %2$s</string>
+    <!-- {n} -->
+    <string name="slist_done_head">Afgevinkt · %1$s</string>
+    <string name="slist_i_take">Oppakken</string>
+    <!-- {name}, {list}, {n} -->
+    <string name="slist_invite">%1$s deelt de lijst “%2$s” met je (%3$s open taken)</string>
+    <string name="slist_invite_label">Uitnodigen</string>
+    <string name="slist_leave">Verlaten…</string>
+    <string name="slist_leave_button">Verlaten</string>
+    <!-- {owner} -->
+    <string name="slist_leave_text">De lijst en de taken verdwijnen bij jou. Ze blijven bij %1$s en de anderen; wat op jouw naam stond, is weer van niemand.</string>
+    <!-- {list} -->
+    <string name="slist_leave_title">“%1$s” verlaten?</string>
+    <string name="slist_notify">Meldingen bij afvinken</string>
+    <string name="slist_notify_off">Geen meldingen meer voor deze lijst.</string>
+    <string name="slist_notify_on">Je krijgt een melding als iemand een taak in deze lijst afvinkt.</string>
+    <string name="slist_release">Tik om los te laten</string>
+    <!-- {name}, {list} -->
+    <string name="slist_remove_confirm">%1$s uit “%2$s” halen? De taken die %1$s toevoegde, blijven in de lijst.</string>
+    <string name="slist_share_hint">Iedereen in de lijst kan taken toevoegen, afvinken en verwijderen. Alleen jij nodigt mensen uit of haalt ze eruit.</string>
+    <string name="slist_share_menu">Delen…</string>
+    <!-- {list} -->
+    <string name="slist_share_title">“%1$s” delen</string>
+    <string name="slist_shared_list">Gedeelde lijst</string>
+    <!-- {name} -->
+    <string name="slist_takes">%1$s pakt het op</string>
+    <string name="slist_watch">Meld me als dit is afgevinkt</string>
+    <!-- {name}, {list} -->
+    <string name="slist_withdraw_confirm">De uitnodiging voor %1$s voor “%2$s” intrekken?</string>
+    <string name="slist_you_take">Jij pakt het op</string>
 </resources>

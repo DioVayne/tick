@@ -759,4 +759,84 @@
     <string name="set_save_failed">Saving failed: %1$s</string>
     <string name="err_invalid_review_days">The number of days must be a whole number from 1 to 365</string>
     <string name="nat_web_only">For now this can only be changed in Tick in your browser.</string>
+    <string name="add_later_offline">Task added. Sharing, Home Assistant triggers and attachments need a connection: add them from the task once you are online.</string>
+    <string name="add_share">Do it together with…</string>
+    <string name="add_share_set">Together with</string>
+    <string name="nat_celebrate_switch">A small party when you tick off</string>
+    <string name="nat_invites_none">No invitations are waiting.</string>
+    <string name="nat_invites_title">Invitations</string>
+    <string name="nat_share_declined">Invitation declined.</string>
+    <string name="nat_share_switch">Sharing tasks</string>
+    <string name="nat_sharedlists_switch">Shared lists</string>
+    <string name="share_accept">Accept</string>
+    <string name="share_accepted">joined</string>
+    <string name="share_accepted_toast">Added to your Inbox.</string>
+    <string name="share_decline">Decline</string>
+    <string name="share_hint">Ticking it off counts for everyone.</string>
+    <!-- {name}, {title} -->
+    <string name="share_invite_copy">%1$s sends you a copy of “%2$s”</string>
+    <!-- {name}, {title} -->
+    <string name="share_invite_shared">%1$s shares “%2$s” with you</string>
+    <string name="share_leave">Stop sharing</string>
+    <!-- {title} -->
+    <string name="share_leave_confirm">Stop sharing “%1$s”? It disappears from your lists; the owner keeps it.</string>
+    <string name="share_online_only">Sharing only works while online.</string>
+    <string name="share_owner">owner</string>
+    <string name="share_pending">waiting for an answer</string>
+    <string name="share_remove">Remove</string>
+    <!-- {name}, {title} -->
+    <string name="share_remove_confirm">Remove %1$s from “%2$s”? It disappears from their lists.</string>
+    <string name="share_send">Send</string>
+    <!-- {name} -->
+    <string name="share_sent">Sent to %1$s. They can accept it in Tick.</string>
+    <string name="share_to_label">With whom</string>
+    <string name="share_to_placeholder">Account name or email address</string>
+    <string name="share_to_placeholder_other">Or type a name or email address</string>
+    <!-- {names} -->
+    <string name="share_waiting_for">Waiting for %1$s</string>
+    <string name="share_you">You</string>
+    <!-- {list} -->
+    <string name="slist_accepted_toast">“%1$s” is now in your lists.</string>
+    <!-- {name} -->
+    <string name="slist_claimed_by">On %1$s’s name</string>
+    <!-- {n} -->
+    <string name="slist_clear_text">The %1$s ticked-off tasks go to the trash for everyone in the list.</string>
+    <string name="slist_clear_text_one">The ticked-off task goes to the trash for everyone in the list.</string>
+    <string name="slist_clear_title">Clear ticked-off tasks?</string>
+    <string name="slist_close">Close</string>
+    <string name="slist_delete">Delete…</string>
+    <!-- {list}, {names} -->
+    <string name="slist_delete_confirm">“%1$s” also disappears for %2$s, with all tasks.</string>
+    <string name="slist_delete_inbox_note">With “Move tasks to Inbox” only you keep them.</string>
+    <!-- {name}, {when} -->
+    <string name="slist_done_by">%1$s · %2$s</string>
+    <!-- {n} -->
+    <string name="slist_done_head">Ticked off · %1$s</string>
+    <string name="slist_i_take">Take it</string>
+    <!-- {name}, {list}, {n} -->
+    <string name="slist_invite">%1$s shares the list “%2$s” with you (%3$s open tasks)</string>
+    <string name="slist_invite_label">Invite</string>
+    <string name="slist_leave">Leave…</string>
+    <string name="slist_leave_button">Leave</string>
+    <!-- {owner} -->
+    <string name="slist_leave_text">The list and its tasks disappear for you. They stay with %1$s and the others; what was on your name is free again.</string>
+    <!-- {list} -->
+    <string name="slist_leave_title">Leave “%1$s”?</string>
+    <string name="slist_notify">Notify when ticked off</string>
+    <string name="slist_notify_off">No more notifications for this list.</string>
+    <string name="slist_notify_on">You get a notification when someone ticks off a task in this list.</string>
+    <string name="slist_release">Tap to let go</string>
+    <!-- {name}, {list} -->
+    <string name="slist_remove_confirm">Remove %1$s from “%2$s”? The tasks %1$s added stay in the list.</string>
+    <string name="slist_share_hint">Everyone in the list can add, tick off and delete tasks. Only you can invite or remove people.</string>
+    <string name="slist_share_menu">Share…</string>
+    <!-- {list} -->
+    <string name="slist_share_title">Share “%1$s”</string>
+    <string name="slist_shared_list">Shared list</string>
+    <!-- {name} -->
+    <string name="slist_takes">%1$s is on it</string>
+    <string name="slist_watch">Notify me when this is ticked off</string>
+    <!-- {name}, {list} -->
+    <string name="slist_withdraw_confirm">Withdraw the invitation for %1$s to “%2$s”?</string>
+    <string name="slist_you_take">You’re on it</string>
 </resources>

@@ -137,3 +137,14 @@ fun rememberRowSlots(): RowSlots {
     val enabled by features.enabledFlow.collectAsState()
     return remember(enabled) { enabled.mapNotNull { it.taskRowSlot }.let { if (it.isEmpty()) RowSlots.None else RowSlots(it) } }
 }
+
+/** What the enabled features draw above and under the rows of the task screen [view]. */
+@Composable
+fun rememberListParts(view: TaskView): ListParts {
+    val features = LocalFeatures.current ?: return ListParts.None
+    val enabled by features.enabledFlow.collectAsState()
+    return remember(enabled, view) {
+        val parts = enabled.flatMap { it.listParts() }
+        if (parts.isEmpty()) ListParts.None else ListParts(view.arg, parts.filter { it.above }, parts.filter { !it.above })
+    }
+}

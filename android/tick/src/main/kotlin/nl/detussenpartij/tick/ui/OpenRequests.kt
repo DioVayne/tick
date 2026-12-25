@@ -72,13 +72,14 @@ object OpenRequests {
         val asked = read(intent) ?: return
         intent.removeExtra(Notices.EXTRA_LIST)
         intent.removeExtra(Notices.EXTRA_SCREEN)
+        if (inviteScreen(intent.getStringExtra(Notices.EXTRA_URL)) != null) intent.removeExtra(Notices.EXTRA_URL)
         pending.value = asked
     }
 
     /** The screen [intent] asks for, or null when it names no list and no screen (a plain start, a notification). */
     fun read(intent: Intent?): OpenRequest? {
         val list = intent?.getStringExtra(Notices.EXTRA_LIST)
-        val screen = intent?.getStringExtra(Notices.EXTRA_SCREEN)?.takeIf { it.isNotBlank() }
+        val screen = intent?.getStringExtra(Notices.EXTRA_SCREEN)?.takeIf { it.isNotBlank() } ?: inviteScreen(intent?.getStringExtra(Notices.EXTRA_URL))
         if (list == null && screen == null) return null
         return OpenRequest(list?.let(::view), screen, intent?.getStringExtra(Notices.EXTRA_TASK)?.takeIf { it.isNotBlank() })
     }
@@ -129,6 +130,21 @@ object OpenRequests {
     /** [request] was handled (opened, or its task is not there). */
     fun opened(request: TaskRequest) {
         waiting.compareAndSet(request, null)
+    }
+
+    /**
+     * The screen with invitations a server target is about, or null: `/?share=<id>` is a task someone wants to share
+     * with you ([Dest.SHARE_INVITES]), `/?listInvite=<id>` a list ([Dest.LIST_INVITES]). The screen fetches what waits.
+     */
+    fun inviteScreen(url: String?): String? = try {
+        val keys = URI(url.orEmpty()).rawQuery?.split('&')?.map { it.substringBefore('=') }.orEmpty()
+        when {
+            "share" in keys -> Dest.SHARE_INVITES
+            "listInvite" in keys -> Dest.LIST_INVITES
+            else -> null
+        }
+    } catch (_: Exception) {
+        null
     }
 
     /** The `task` of the query of a server target such as `/?task=<id>&geo=1`. */
