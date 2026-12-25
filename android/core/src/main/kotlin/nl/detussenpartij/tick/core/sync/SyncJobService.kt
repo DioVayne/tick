@@ -39,9 +39,19 @@ class SyncJobService : JobService() {
             if (!flush) SyncHooks.runAfterPeriodic(applicationContext)
             running.remove(params.jobId)
             // The periodic job comes back by itself; the flush is asked again while changes could not be sent.
-            jobFinished(params, flush && (result is SyncResult.Offline || result is SyncResult.Failed))
+            jobFinished(params, flush && again(result))
         }
         return true // still working, on another thread
+    }
+
+    companion object {
+        /**
+         * Must the flush come back after this result? Also after a round that was held back
+         * ([SyncResult.Skipped]): the job starts at once when the phone has a network, also when it is the server that
+         * does not answer, and that is just when the engine waits. It counted as done then, and a change waited for the
+         * 15-minute job.
+         */
+        internal fun again(result: SyncResult): Boolean = result is SyncResult.Offline || result is SyncResult.Failed || result is SyncResult.Skipped
     }
 
     override fun onStopJob(params: JobParameters): Boolean {

@@ -287,7 +287,11 @@ class SyncEngine(
 
     private suspend fun round(parts: Parts, byUser: Boolean): SyncResult {
         val account = accounts.load() ?: return SyncResult.NoAccount
-        if (!byUser && clock() < retryAt) return SyncResult.Skipped
+        if (!byUser && clock() < retryAt) {
+            // Held back, but not forgotten: a change that waits is sent by the flush job, also when nothing else happens.
+            if (store.read { tx -> tx.ops().any { it.waiting } }) onWaiting()
+            return SyncResult.Skipped
+        }
         val mine = epoch
         status.update { it.copy(syncing = true) }
         claim(account, mine)

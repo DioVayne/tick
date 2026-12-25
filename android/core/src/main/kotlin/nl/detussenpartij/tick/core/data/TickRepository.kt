@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -14,7 +15,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -248,7 +248,7 @@ class TickRepository(
         logIn(base) { origin, oldKey -> accept(login.withPairCode(origin, code, oldKey), replaced = oldKey, made = true) }
 
     /** After [LoginResult.WouldLose]: the person agreed to losing [agreed] changes. When there are more by now: asked again. */
-    suspend fun loginAnyway(agreed: Int): LoginResult = whole {
+    suspend fun loginAnyway(agreed: Int): LoginResult = finish {
         switching.withLock {
             val held = pending
             pending = null
@@ -264,7 +264,7 @@ class TickRepository(
     }
 
     /** After [LoginResult.WouldLose]: the person went back. Everything on the phone stays as it was. */
-    suspend fun loginCancel() = whole {
+    suspend fun loginCancel() = finish {
         switching.withLock { drop() }
         // A pairing code may have ended the key this phone had: find that out now, not in a quarter of an hour.
         if (accounts.load() != null) scope.launch { engine.sync(Parts.TASKS, byUser = true) }
@@ -298,10 +298,11 @@ class TickRepository(
     }
 
     /**
-     * What begins here goes on to its end, whatever happens to the screen that asked for it: a login or logout that
-     * stops halfway leaves the server and the phone each with another half.
+     * Does [work] to its end and waits for it, also when the screen that asked goes away half-way: a login or logout
+     * that stops there leaves the server and the phone each with another half. A round too: the page that removed the
+     * account asks for one and closes, and the 401 of that round is what empties the phone. Who asked may stop waiting.
      */
-    private suspend fun <T> whole(block: suspend CoroutineScope.() -> T): T = withContext(NonCancellable + io, block)
+    private suspend fun <T> finish(work: suspend () -> T): T = scope.async(io) { work() }.await()
 
     /** Whose data the phone holds ([Meta.OWNER], or the stored login while the database says less), and how much of it was not sent. */
     private class Holder(val owner: String?, val unsent: Int) {
@@ -319,23 +320,22 @@ class TickRepository(
         return Holder(known, unsent)
     }
 
-    private suspend fun logIn(base: String, how: suspend (origin: String, oldKey: String?) -> LoginResult): LoginResult = withContext(io) {
-        load()
-        val origin = TickAddress.normalize(base) ?: return@withContext LoginResult.Failed(0, ServerError.NONE)
-        switching.withLock {
-            drop()
-            val before = accounts.load()?.takeIf { (TickAddress.normalize(it.base) ?: it.base) == origin }
-            // A login from before the server said whose it is: ask that now, while its key still works. Without an
-            // answer nothing changes; then it is not known whether this is the same person.
-            if (before != null && before.userId.isEmpty()) {
-                val known = (login.whose(origin, before.token) as? LoginResult.Ok)?.account?.takeIf { it.userId.isNotEmpty() }
-                if (known != null) store.write { it.setMeta(Meta.OWNER, Owner.of(known)) }
-            }
-            try {
-                whole { how(origin, before?.token) }
-            } finally {
+    private suspend fun logIn(base: String, how: suspend (origin: String, oldKey: String?) -> LoginResult): LoginResult {
+        val origin = TickAddress.normalize(base) ?: return LoginResult.Failed(0, ServerError.NONE)
+        val asker = currentCoroutineContext()[Job]
+        return finish {
+            load()
+            switching.withLock {
+                drop()
+                val before = accounts.load()?.takeIf { (TickAddress.normalize(it.base) ?: it.base) == origin }
+                // A login from before the server said whose it is: ask that now, while its key still works. Without an
+                // answer nothing changes; then it is not known whether this is the same person.
+                if (before != null && before.userId.isEmpty()) {
+                    val known = (login.whose(origin, before.token) as? LoginResult.Ok)?.account?.takeIf { it.userId.isNotEmpty() }
+                    if (known != null) store.write { it.setMeta(Meta.OWNER, Owner.of(known)) }
+                }
                 // The screen went while the server was answering: nobody is there for the question any more.
-                if (!currentCoroutineContext().isActive) whole { drop() }
+                how(origin, before?.token).also { if (asker?.isActive == false) drop() }
             }
         }
     }
@@ -420,7 +420,7 @@ class TickRepository(
      * [agreed] is how many changes that were not sent the person agreed to lose ([SyncState.unsent] as the question
      * showed it). When there are more, nothing happens and this is false: ask again.
      */
-    suspend fun logout(agreed: Int): Boolean = whole {
+    suspend fun logout(agreed: Int): Boolean = finish {
         leavingState.value = true
         try {
             load()
@@ -523,9 +523,9 @@ class TickRepository(
     // ---------- sync ----------
 
     /** The user asked for fresh data: sends what waits and fetches everything. Returns when that round has ended. */
-    suspend fun refresh(): SyncResult {
+    suspend fun refresh(): SyncResult = finish {
         load()
-        return engine.sync(Parts.ALL, byUser = true)
+        engine.sync(Parts.ALL, byUser = true)
     }
 
     /** Tries a change that was set aside ([SyncState.aside]) again. */

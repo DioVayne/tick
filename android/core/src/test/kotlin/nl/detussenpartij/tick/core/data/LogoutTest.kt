@@ -90,7 +90,7 @@ class LogoutTest {
 
     // ---------- the screen goes away ----------
 
-    /** Does [work] on a screen that goes away while [gate] holds its request. */
+    /** Does [work] on a screen that goes away while [gate] holds its request; the work itself goes on after that. */
     private suspend fun leaveDuring(gate: Gate, work: suspend () -> Unit) {
         val screen = CoroutineScope(Job() + Dispatchers.Default)
         val asked = screen.launch { work() }
@@ -106,6 +106,7 @@ class LogoutTest {
         rig.repo.refresh()
         rig.store.write { it.setMeta(Meta.PUSH, "address\nfcm") }
         leaveDuring(Gate(rig) { it.line() == end }) { rig.repo.logout(agreed = 0) }
+        withTimeout(10_000) { rig.repo.leaving.first { !it } }
         rig.out(keyLeft = false)
     }
 
@@ -138,6 +139,7 @@ class LogoutTest {
         val rig = Rig(null, io = Dispatchers.IO)
         rig.doors()
         leaveDuring(Gate(rig) { it.line() == "POST /api/pair/redeem" }) { rig.repo.loginWithPassword("https://tick.test", "sam@example.com", "secret") }
+        withTimeout(10_000) { while (rig.entered == 0) kotlinx.coroutines.yield() }
         assertEquals(AccountState.LoggedIn("https://tick.test", "u1"), rig.repo.account.value)
         assertEquals("tick_new", rig.accounts.load()!!.token)
         assertEquals(1, rig.entered)
