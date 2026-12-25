@@ -108,7 +108,7 @@ class AccountSettingsTest {
         assertTrue(rig.repo.appLogin.value)
         assertEquals(SettingsAccess.OK, rig.repo.settings.access.first())
         assertEquals(SettingsGate.OPEN, rig.repo.settings.gate.first())
-        rig.repo.logout()
+        rig.repo.logout(agreed = 99)
         assertFalse(rig.repo.appLogin.value)
 
         val old = rig(account = Rig.ACCOUNT)

@@ -143,6 +143,9 @@ tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
 // lists every text that was cut off or ran out of its box.
 def screenshots = project.hasProperty('screenshots')
 tasks.withType(Test).configureEach {
+    // For ApiLevelTest: the oldest Android the app runs on, and the SDK's table of what each Android has.
+    systemProperty 'tick.minSdk', android.defaultConfig.minSdk
+    systemProperty 'tick.apiVersions', new File(android.sdkDirectory, "platforms/${android.compileSdkVersion}/data/api-versions.xml").absolutePath
     systemProperty 'tick.screenshots.dir', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
     systemProperty 'tick.screenshots.large', project.hasProperty('largeText') ? 'true' : 'false'
     systemProperty 'roborazzi.test.record', 'true'

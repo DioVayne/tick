@@ -5,6 +5,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -288,6 +289,27 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
     fun back() {
         activity.onBackPressedDispatcher.onBackPressed()
         settle()
+    }
+
+    /**
+     * The back gesture as a finger makes it (predictive back): it starts at the edge, moves on, and is let go, or taken
+     * back when [cancelled].
+     */
+    fun swipeBack(cancelled: Boolean = false) {
+        val dispatcher = activity.onBackPressedDispatcher
+        fun event(progress: Float) = BackEventCompat(progress * 200f, 400f, progress, BackEventCompat.EDGE_LEFT)
+        dispatcher.dispatchOnBackStarted(event(0f))
+        settle()
+        dispatcher.dispatchOnBackProgressed(event(0.6f))
+        settle()
+        if (cancelled) dispatcher.dispatchOnBackCancelled() else dispatcher.onBackPressed()
+        settle()
+    }
+
+    /** The colour in the middle of what can be tapped that says [name], as it is drawn now (see [pixels]). */
+    fun colour(name: String): Int {
+        val at = named(name).filter { it.clickable() }.minByOrNull { it.says().size }?.boundsInWindow ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        return pixels(name)[at.height.roundToInt() / 2 * at.width.roundToInt() + at.width.roundToInt() / 2]
     }
 
     /** Scrolls the screen [dp] further down. */

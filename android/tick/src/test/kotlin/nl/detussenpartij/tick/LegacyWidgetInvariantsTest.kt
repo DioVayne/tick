@@ -153,7 +153,7 @@ class LegacyWidgetInvariantsTest {
         assertEquals(listOf(17, 4, WidgetLook.ROOMY), listOf(prefs.getInt("widget_7_font", 0), prefs.getInt("widget_7_spacing", 0), prefs.getInt("widget_7_mode", 0)))
         assertEquals("""{"a":5}""", prefs.getString("pending", null))
 
-        Prefs.wipeAccountData(app)
+        Prefs.wipeAccountData(app, false)
         assertEquals("what belongs to the phone stays", kept, prefs.all.keys)
         assertEquals("Home", Prefs.widgetView(app, widget))
         assertTrue(Prefs.quickKeepOpen(app))

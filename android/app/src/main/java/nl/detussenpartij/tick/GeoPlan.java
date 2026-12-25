@@ -23,6 +23,11 @@ final class GeoPlan {
     /** Android staat maximaal 100 geofences per app toe. */
     static final int MAX = 100;
 
+    /** Zo lang mag een request-id bij Play-diensten zijn. */
+    static final int MAX_ID = 100;
+    /** Zo lang mag een taak-id zijn: dan past de langste request-id met een korte key (zie requestId) altijd. Een UUID is 36. */
+    static final int MAX_TASK_ID = 55;
+
     /**
      * Zo vaak worden alle geofences volledig opnieuw aangemeld, ook als de app denkt dat ze er nog staan: Play-diensten
      * kunnen ze kwijtraken (een update, locatie even uit) zonder dat de app dat hoort.
@@ -83,7 +88,7 @@ final class GeoPlan {
     /**
      * Herkent de plek(ken) van een taak: verandert er een, dan mag dezelfde taak opnieuw een melding geven. Met een
      * plek de leesbare vorm van altijd (zodat bestaande geofences en meldingen blijven kloppen); met meer plekken een
-     * korte hash over allemaal, want de key staat in de request-id en die mag hooguit 100 tekens zijn.
+     * korte hash over allemaal. In een te lange request-id komt ook die van één plek als hash (zie requestId).
      */
     static String key(JSONObject location) {
         String one = location.optDouble("lat") + "|" + location.optDouble("lng") + "|"
@@ -119,6 +124,14 @@ final class GeoPlan {
             if (m != null && m.has("lat") && m.has("lng") && m.has("radius")) out.add(m);
         }
         return out;
+    }
+
+    /** Kan Android deze plek bewaken? Buiten deze grenzen weigert de geofence-bouwer hem. */
+    static boolean valid(JSONObject place) {
+        double lat = place.optDouble("lat"), lng = place.optDouble("lng");
+        float radius = (float) place.optDouble("radius");
+        // NaN (ontbreekt of geen getal) valt overal buiten.
+        return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 && radius > 0 && radius <= Float.MAX_VALUE;
     }
 
     /** Plek nummer idx van een taak (0 = de eerste), of de eerste als die er niet (meer) is. */
@@ -178,15 +191,19 @@ final class GeoPlan {
             if (CondAll.waiting(t, now)) continue; // condall: de plek pas na de tijd bewaken
             String id = t.optString("id");
             String key = key(loc);
-            if (id.isEmpty() || key.equals(fired.optString(id, null))) continue;
+            if (id.isEmpty() || id.length() > MAX_TASK_ID || key.equals(fired.optString(id, null))) continue;
             boolean exit = isExit(loc);
             List<JSONObject> all = places(loc);
-            if (out.size() + all.size() > max) {
+            // Een plek die niet kan, telt niet mee en houdt de andere niet tegen.
+            int usable = 0;
+            for (JSONObject pl : all) if (valid(pl)) usable++;
+            if (out.size() + usable > max) {
                 p.skipped++;
                 continue;
             }
             for (int idx = 0; idx < all.size(); idx++) {
                 JSONObject pl = all.get(idx);
+                if (!valid(pl)) continue;
                 float radius = (float) pl.optDouble("radius");
                 Float road = exit ? null : roadRadii.get(fid(id, idx));
                 boolean bigger = road != null && road > radius && mode != null && !mode.isEmpty();
@@ -245,14 +262,40 @@ final class GeoPlan {
     }
 
     /**
-     * Request-id van de geofence: taak-id plus de key van de plek. Zo weet de GeofenceReceiver bij welke plek de
-     * geofence hoorde, ook als de taak intussen een andere plek heeft. Max. 100 tekens (Play-diensten); een UUID
-     * plus key past ruim.
+     * Request-id van de geofence, hooguit MAX_ID tekens:
+     *
+     *   taak-id "#" key ["/" idx] ["@" soort ":" straal]
+     *
+     * - key: GeoPlan.key van de plek(ken) van de taak. Zo weet de GeofenceReceiver bij welke plek de geofence hoorde, ook
+     *   als de taak intussen een andere plek heeft. Zou het geheel langer dan MAX_ID worden, dan staat hier shortKey(key)
+     *   ("s" plus 16 hex-tekens). Vergelijk daarom altijd met sameKey, nooit met equals.
+     * - "/idx": alleen bij een extra plek (1..).
+     * - "@soort:straal": alleen als de cirkel onderweg vergroot is, zodat de melding dat ook weet als de stand al voorbij
+     *   is (Android meldt vaak pas na het uitstappen).
+     *
+     * Een id dat past, is hetzelfde als in oudere versies (tot en met 1.15.23): na een update staan die geofences er nog,
+     * en zo hoeven ze niet weg en melden ze niet dubbel. Nog ouder is een id met alleen het taak-id.
      */
     static String requestId(Fence f) {
-        // Een extra plek: "/idx" achter de key. Onderweg vergroot: "@soort:straal" erachter, zodat de melding dat ook
-        // weet als de stand al voorbij is (Android meldt vaak pas na het uitstappen).
-        return f.id + "#" + f.key + (f.idx == 0 ? "" : "/" + f.idx) + (f.mode.isEmpty() ? "" : "@" + f.mode + ":" + f.radius);
+        String tail = (f.idx == 0 ? "" : "/" + f.idx) + (f.mode.isEmpty() ? "" : "@" + f.mode + ":" + f.radius);
+        String full = f.id + "#" + f.key + tail;
+        return full.length() <= MAX_ID ? full : f.id + "#" + shortKey(f.key) + tail;
+    }
+
+    /** De key voor in een te lange request-id: hooguit 17 tekens. Een key die al zo kort is, blijft zoals hij is. */
+    static String shortKey(String key) {
+        return key.length() <= 17 ? key : "s" + fnv64(key);
+    }
+
+    /** Hoort de key uit een request-id (fenceKey, lang of kort) bij deze GeoPlan.key? */
+    static boolean sameKey(String fenceKey, String key) {
+        return fenceKey.equals(key) || fenceKey.equals(shortKey(key));
+    }
+
+    /** Taak, plek en key van een request-id, gelijk voor de lange en de korte vorm; zonder het onderweg-deel. */
+    private static String samePlace(String requestId) {
+        String key = fenceKey(requestId);
+        return key == null ? requestId : taskId(requestId) + "#" + shortKey(key) + "/" + placeIndex(requestId);
     }
 
     /** Taak-id uit een request-id; een geofence van een oudere versie heeft alleen het taak-id. */
@@ -359,13 +402,13 @@ final class GeoPlan {
         for (String rid : registered) {
             if (!wanted.contains(rid)) d.remove.add(rid);
             if (!roadMode(rid).isEmpty()) wasRoad.add(taskId(rid));
-            wasPlace.add(placeId(rid));
+            wasPlace.add(samePlace(rid));
         }
         for (Fence f : fences) {
             String rid = requestId(f);
             if (registered.contains(rid)) continue;
             // Zelfde plek, andere straal (onderweg vergroot, opnieuw gemeten of weer normaal): met initiële trigger.
-            boolean resized = !f.exit && wasPlace.contains(placeId(rid));
+            boolean resized = !f.exit && wasPlace.contains(samePlace(rid));
             if (!f.exit && f.mode.isEmpty() && wasRoad.contains(f.id) || resized || f.initial) d.addArrived.add(f); // f.initial: condall
             else d.add.add(f);
         }

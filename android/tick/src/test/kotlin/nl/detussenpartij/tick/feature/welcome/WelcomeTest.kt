@@ -129,6 +129,8 @@ class WelcomeTest {
         assertEquals("welcome", WelcomeFeature.id)
         assertFalse(WelcomeFeature.userSwitchable)
         assertFalse(WelcomeStore(app).due("aaaa"))
+        SyncHooks.runAccountWiped(app, mayReturn = true)
+        assertFalse("the server ended the login: the same person needs no second walk", WelcomeStore(app).due("aaaa"))
         SyncHooks.runAccountWiped(app)
         assertTrue(WelcomeStore(app).due("aaaa"))
     }

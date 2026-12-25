@@ -130,6 +130,9 @@ interface OutboxDao {
     fun remove(seq: Long)
 
     /** The rows go, the numbering does not start again (AUTOINCREMENT remembers the highest number). */
+    @Query("SELECT COUNT(*) FROM outbox")
+    fun count(): Int
+
     @Query("DELETE FROM outbox")
     fun clear()
 }
@@ -150,6 +153,9 @@ interface MetaDao {
 
     @Query("DELETE FROM meta")
     fun clear()
+
+    @Query("DELETE FROM meta WHERE name NOT IN (:keep)")
+    fun clearBut(keep: List<String>)
 }
 
 /**

@@ -63,7 +63,10 @@ export function renderTrash(root) {
     el('p', { class: 'muted' }, t('trash.hint')),
     state.trash.length ? el('button', {
       class: 'danger', type: 'button',
-      onclick: async () => { if (await sure(t('trash.empty'), t('trash.empty_text'), t('trash.empty'))) emptyTrash(); },
+      onclick: async () => {
+        const seen = state.trash ?? []; // wat er nu staat; verversen tijdens de vraag telt niet
+        if (await sure(t('trash.empty'), t('trash.empty_text'), t('trash.empty'))) emptyTrash(seen);
+      },
     }, t('trash.empty')) : null);
   root.append(head);
   if (!items.length) {

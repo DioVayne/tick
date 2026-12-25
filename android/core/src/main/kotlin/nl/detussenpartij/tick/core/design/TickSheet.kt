@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.core.design
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
@@ -32,14 +33,17 @@ import androidx.compose.ui.unit.dp
 
 /**
  * A sheet that comes up from the bottom over the screen, above the keyboard: the veil behind it closes it
- * ([onDismiss]), and so does going back when the caller has put it on the back stack. Drawn in the screen itself (no
- * window of its own), so it follows the keyboard without a jump.
+ * ([onDismiss]), and so does going back, whether it is a screen of its own on the back stack or drawn inside one (then
+ * the screen under it stays). Drawn in the screen itself (no window of its own), so it follows the keyboard without a
+ * jump.
  */
 @Composable
 fun TickSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = TickTheme.colors
     val motion = LocalMotion.current
     val shown = remember { MutableTransitionState(!motion).apply { targetState = true } }
+    // Before the content: what is inside (a page of the picker) goes back first.
+    BackHandler(onBack = onDismiss)
     Box(modifier.fillMaxSize()) {
         AnimatedVisibility(visibleState = shown, enter = fadeIn(), exit = fadeOut()) {
             Box(

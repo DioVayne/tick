@@ -1,8 +1,9 @@
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import type { AppEnv } from './index';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { boundKey, bumpSessionVersionStmt, clearCookie, passwordOk, sessionCookie } from './auth';
+import { limitAttempts } from './confirm';
 import { hashPassword } from './password';
 import { getUser } from './users';
 import { deleteAccount } from './users-api';
@@ -41,12 +42,6 @@ export function revokeDevicesIfUnverifiedStmts(db: D1Database, userId: string, e
     db.prepare(`DELETE FROM devices WHERE key_id IN (SELECT id FROM api_keys WHERE user_id = ?1) AND ${unverified}`).bind(userId, email),
     ...['api_keys', 'push_subscriptions', 'fcm_tokens', 'pair_codes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND ${unverified}`).bind(userId, email)),
   ];
-}
-
-/** Zelfde rem als /login, voor elke route die een wachtwoord controleert. */
-async function limitAttempts(c: Context<AppEnv>): Promise<void> {
-  const { success } = await c.env.LOGIN_LIMITER.limit({ key: c.req.header('cf-connecting-ip') ?? 'onbekend' });
-  if (!success) throw new HttpError(429, 'err.too_many_attempts');
 }
 
 accountApi.post('/password', async (c) => {

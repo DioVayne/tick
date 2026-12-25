@@ -5,12 +5,15 @@ import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.web.WebHost
+import nl.detussenpartij.tick.feature.account.LoginDraft
 import nl.detussenpartij.tick.feature.account.LoginScreen
 import nl.detussenpartij.tick.screenshots.SampleServer
 import nl.detussenpartij.tick.screenshots.SampleTick
@@ -45,6 +48,12 @@ class LoginFlowTest {
     private class LoginServer(private val inner: SampleServer) : HttpTransport {
         @Volatile var hello = """{"app":"tick","signup":true,"forgot":true,"demo":true}"""
         @Volatile var pair: () -> HttpResponse = { HttpResponse(201, """{"id":"p1","code":"483920"}""") }
+
+        /** The server took the phone's key away. */
+        @Volatile var revoked = false
+
+        /** Who the password is of; null: it is wrong. */
+        @Volatile var user: String? = null
         val asked = ArrayList<String>()
         val cookies = ArrayList<String?>()
 
@@ -52,6 +61,7 @@ class LoginFlowTest {
             val path = URI(request.url).rawPath
             val post = request.method == "POST"
             return when {
+                revoked && request.headers["Authorization"] != null -> HttpResponse(401, """{"error":"no","key":"err.unauthorized","vars":{}}""")
                 path == "/api/hello" -> HttpResponse(200, hello)
                 post && path == "/api/pair" -> {
                     asked += "pair ${request.body}"
@@ -61,7 +71,7 @@ class LoginFlowTest {
                 post && path == "/api/pair/redeem" -> {
                     asked += "redeem"
                     cookies += request.headers["Cookie"]
-                    HttpResponse(201, """{"key":"tick_sample","user_id":"u1","kind":"app"}""")
+                    HttpResponse(201, """{"key":"tick_sample","user_id":"${user ?: "u1"}","kind":"app"}""")
                 }
                 post && path == "/logout" -> {
                     asked += "logout"
@@ -70,8 +80,10 @@ class LoginFlowTest {
                 }
                 post && path == "/login" -> {
                     asked += "login"
-                    HttpResponse(401, """{"error":"no","key":"err.login_failed","vars":{}}""")
+                    if (user == null) HttpResponse(401, """{"error":"no","key":"err.login_failed","vars":{}}""")
+                    else HttpResponse(200, """{"ok":true}""", mapOf("set-cookie" to listOf("tick_session=1798761600000.abc.1.sid; Path=/; HttpOnly")))
                 }
+                path == "/config.js" && request.headers["Cookie"] != null -> HttpResponse(200, "export default {\"userId\":\"$user\"};\n")
                 else -> inner.send(request)
             }
         }
@@ -154,6 +166,95 @@ class LoginFlowTest {
             assertNull(intent.component)
             assertNull(intent.extras)
             assertNull("not in a page host", view(WebView::class.java))
+        }
+    }
+
+    // ---------- logging in while something was not sent ----------
+
+    /** "Log in again" of a phone with one change that was not sent, as [user]. */
+    private fun again(user: String, lang: String, act: AppStage.(SampleTick) -> Unit) {
+        val tick = SampleTick(lang, wrap = { inner -> LoginServer(inner).also { server = it } })
+        tick.server.offline = true
+        runBlocking { tick.repo.addTask("Buy stamps for the cards") }
+        server.user = user
+        appStage(tick, lang, dialogs = true, content = { LoginScreen(fixedBase = base) }) {
+            type(s(R.string.login_email), "sam@example.com")
+            type(s(R.string.login_password), "secret")
+            tick.server.offline = false
+            click(s(R.string.login_submit))
+            act(tick)
+        }
+    }
+
+    private fun SampleTick.unsent(): Int = runBlocking { repo.syncState.first().unsent }
+
+    @Test fun `the same person logs in again and is asked nothing`() {
+        again("u1", "en") { tick ->
+            assertFalse("${all()}", has(s(R.string.nat_lose_title)))
+            assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
+            assertEquals("the password is not kept", "", LoginDraft.secret)
+            assertEquals("sent with the new key", 0, tick.unsent())
+            assertTrue(runBlocking { tick.repo.openTasks.first() }.any { it.title == "Buy stamps for the cards" })
+        }
+    }
+
+    @Test fun `somebody else is asked, with how many changes go, and can go back`() {
+        for (lang in listOf("en", "nl")) {
+            again("u2", lang) { tick ->
+                assertTrue("asked: ${all()}", has(s(R.string.nat_lose_title)) && has(s(R.string.nat_lose_other, "1")))
+                assertEquals("nothing happened yet", 1, tick.unsent())
+                tick.server.offline = true
+                click(s(R.string.dialog_cancel))
+                assertFalse(has(s(R.string.nat_lose_title)))
+                assertEquals("the password is not kept", "", LoginDraft.secret)
+                assertTrue("the form is there again", has(s(R.string.login_submit)))
+                assertEquals("the session of the other person ended, no key was made", listOf("login", "logout"), server.asked)
+                assertEquals(1, tick.unsent())
+                assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
+            }
+        }
+    }
+
+    @Test fun `somebody else who goes on is logged in, without those changes`() {
+        again("u2", "en") { tick ->
+            click(s(R.string.nat_lose_ok))
+            assertEquals(AccountState.LoggedIn(base, "u2"), tick.repo.account.value)
+            assertEquals(0, tick.unsent())
+            assertFalse(runBlocking { tick.repo.openTasks.first() }.any { it.title == "Buy stamps for the cards" })
+        }
+    }
+
+    @Test fun `a login the server ended says that the changes are kept`() {
+        for (lang in listOf("en", "nl")) {
+            val tick = SampleTick(lang, wrap = { inner -> LoginServer(inner).also { server = it } })
+            tick.server.offline = true
+            runBlocking { tick.repo.addTask("Buy stamps for the cards") }
+            tick.server.offline = false
+            server.revoked = true
+            runBlocking { tick.repo.refresh() }
+            assertTrue(tick.repo.account.value is AccountState.LoggedOut)
+            appStage(tick, lang, content = { LoginScreen(fixedBase = base) }) { assertTrue("${all()}", has(s(R.string.nat_kept_note, "1"))) }
+        }
+    }
+
+    @Test fun `what was typed as password goes with the form`() {
+        login(tick()) {
+            type(s(R.string.login_password), "secret")
+            assertEquals("secret", LoginDraft.secret)
+            click(s(R.string.nat_use_key))
+            assertEquals("", LoginDraft.secret)
+            click(s(R.string.nat_use_password))
+            type(s(R.string.login_password), "secret")
+        }
+        assertEquals("the screen is gone", "", LoginDraft.secret)
+    }
+
+    @Test fun `logged out while the Tick could not be told - the login screen says so`() {
+        for (lang in listOf("en", "nl")) {
+            val tick = SampleTick(lang)
+            tick.server.offline = true
+            assertTrue(runBlocking { tick.repo.logout(agreed = 0) })
+            appStage(tick, lang, content = { LoginScreen(fixedBase = base) }) { assertTrue("${all()}", has(s(R.string.nat_key_left))) }
         }
     }
 

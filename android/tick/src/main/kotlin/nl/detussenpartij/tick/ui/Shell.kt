@@ -76,7 +76,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -171,12 +173,39 @@ fun AppRoot(
                             crash.safeStart -> Shell(features, backStack = rememberSaveable(saver = BackStack.Saver) { BackStack(ShellNav.screen(TaskView.All)) })
                             else -> Shell(features)
                         }
+                        Leaving(repo)
                     }
                 }
             }
         }
     }
 }
+
+/**
+ * Logging out is busy: says so over everything when it takes longer than a moment (it sends what waits and ends the
+ * key first), and keeps the screen under it from being used meanwhile.
+ */
+@Composable
+private fun Leaving(repo: TickRepository) {
+    val leaving by repo.leaving.collectAsStateWithLifecycle()
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(leaving) {
+        shown = false
+        if (leaving) {
+            delay(LEAVING_SHOWN_AFTER_MS)
+            shown = true
+        }
+    }
+    if (!shown) return
+    Box(
+        modifier = Modifier.fillMaxSize().background(TickTheme.colors.bg.copy(alpha = 0.92f)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(R.string.nat_leaving), style = TickTheme.type.heading, color = TickTheme.colors.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
+private const val LEAVING_SHOWN_AFTER_MS = 400L
 
 /**
  * What every screen finds around it: the data, ticking and Undo, the features, the look and the texts of a task row.

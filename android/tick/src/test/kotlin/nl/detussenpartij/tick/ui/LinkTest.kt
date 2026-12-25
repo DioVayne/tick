@@ -83,6 +83,7 @@ class LinkTest {
         assertNull(TickLinks.read("tick://delete", "tick"))
         assertNull(TickLinks.read("https://tick.example.com/settings", "tick"))
         assertNull(TickLinks.read("not a link at all", "tick"))
+        for (broken in listOf("%", "%4", "%zz")) assertNull(broken, TickLinks.read("tick://settings?show=$broken", "tick"))
         // The scheme is that of this build: next to the current app it is not `tick`.
         assertNull(TickLinks.read("tick://settings", "tick-next"))
         assertEquals(TickLink.Open(TickLinks.PHONE), TickLinks.read("tick-next://settings", "tick-next"))

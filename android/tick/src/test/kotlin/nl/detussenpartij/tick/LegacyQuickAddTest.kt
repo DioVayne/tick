@@ -134,6 +134,14 @@ class LegacyQuickAddTest {
         assertEquals("https://example.com/apple-pie", posted().text("description"))
     }
 
+    @Test fun `a list name no server takes, from another app, counts as none`() {
+        val popup = open(Intent().putExtra(QuickAddActivity.EXTRA_VIEW, "a".repeat(101)))
+        popup.type("Milk")
+        popup.send()
+        await("the task") { creations() == 1 }
+        assertEquals("Inbox", posted().text("list"))
+    }
+
     @Test fun `without a connection the task is kept, shown in the widget's list and sent later`() {
         rig.server.offline = true
         val window = open()

@@ -13,6 +13,16 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
+ * How trading a pairing code went.
+ *
+ * @property ok this phone is logged in with it now.
+ * @property lose above 0: nothing happened yet. The code is of somebody else, and this many changes that were not sent
+ *   would be lost; ask, then `LegacyPhone.pairAnyway` or `pairCancel`.
+ * @property sure it is another account; false when the phone does not know whose the changes are.
+ */
+class Paired(@JvmField val ok: Boolean, @JvmField val lose: Int = 0, @JvmField val sure: Boolean = true)
+
+/**
  * The door between the features of milestone 4C (`feature/phonecal`, `voice`, `updates`, `phone`) and the classes
  * copied from the old app (`src/main/java`: PhoneCal, PhoneCalPlan, PhoneCalView, UpdateCheck, DeviceStatus,
  * PairActivity, …; in `src/general/java`, so not in the Google Play app: VoiceAdd and Updates). A feature only talks
@@ -184,9 +194,20 @@ object LegacyPhone {
      * phone again (it dropped that with the old key). True when this phone is now logged in with it. Blocks.
      */
     @JvmStatic
-    fun pair(context: Context, base: String, code: String): Boolean {
+    fun pair(context: Context, base: String, code: String): Paired = paired(context) { it.pair(base, code) }
+
+    /** After [Paired.lose]: the person agreed to losing that many changes. Blocks. */
+    @JvmStatic
+    fun pairAnyway(context: Context, agreed: Int): Paired = paired(context) { it.pairAnyway(agreed) }
+
+    /** After [Paired.lose]: the person went back; everything on the phone stays. Blocks. */
+    @JvmStatic
+    fun pairCancel(context: Context) = LegacyTasks.of(context.applicationContext).pairCancel()
+
+    private fun paired(context: Context, how: (LegacyTasks) -> Paired): Paired {
         val app = context.applicationContext
-        if (!LegacyTasks.of(app).pair(base, code)) return false
+        val result = how(LegacyTasks.of(app))
+        if (!result.ok) return result
         try {
             Prefs.clearPairNonce(app)
             Prefs.setDeviceStatus(app, "", 0)
@@ -195,6 +216,6 @@ object LegacyPhone {
         } catch (e: Exception) {
             Log.w(TAG, "Na het koppelen", e)
         }
-        return true
+        return result
     }
 }

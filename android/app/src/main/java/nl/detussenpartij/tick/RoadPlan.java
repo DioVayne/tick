@@ -66,6 +66,13 @@ final class RoadPlan {
         return (float) Math.max(radius, Math.min(radius + margin, distanceToCenter - GAP));
     }
 
+    /** De plekken die onderweg groter worden: alleen aankomst. Zonder zo'n plek is er ook geen locatie nodig. */
+    static List<GeoPlan.Fence> arrivals(List<GeoPlan.Fence> fences) {
+        List<GeoPlan.Fence> out = new ArrayList<>();
+        for (GeoPlan.Fence f : fences) if (!f.exit) out.add(f);
+        return out;
+    }
+
     /** "car", "bike" of "" voor een DetectedActivity-type. */
     static String modeFor(int activityType) {
         if (activityType == IN_VEHICLE) return "car";

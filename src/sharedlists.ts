@@ -7,6 +7,7 @@ import { recipientOf } from './shares';
 import { translate } from '../public/i18n.js';
 import { addEmailInvite, afterEmailInvite, assertMayShareWith, MAIL_PREFIX, type OpenRecipient, pendingMemberId, resolveOpenRecipient, revokeEmailInvite } from './invites';
 import { openSignup } from './signup';
+import { listByIdOrName } from './listref';
 
 /**
  * Gedeelde lijsten: een lijst delen, de uitnodiging accepteren of weigeren, vertrekken en iemand eruit halen.
@@ -292,11 +293,13 @@ async function readBody(c: Context<AppEnv>): Promise<Record<string, unknown>> {
 sharedListsApi.post('/', async (c) => {
   const b = await readBody(c);
   if (b.mode !== undefined && b.mode !== 'shared') throw new HttpError(400, 'err.list_mode');
-  const name = String(b.name ?? '');
-  if (!name.trim()) throw new HttpError(400, 'err.required', { field: 'name' });
-  if (name === 'Inbox') throw new HttpError(400, 'err.inbox_share');
+  const given = String(b.name ?? '');
+  if (!given.trim()) throw new HttpError(400, 'err.required', { field: 'name' });
+  if (given === 'Inbox') throw new HttpError(400, 'err.inbox_share');
   const db = c.env.DB;
   const userId = c.get('auth').userId;
+  const name = await listByIdOrName(db, userId, given, b.id);
+  if (name === 'Inbox') throw new HttpError(400, 'err.inbox_share');
   const list = await listOf(db, userId, name);
   if (list && list.role !== 'owner') throw new HttpError(403, 'err.shared_list_owner_only');
   if (!list && !(await listNames(db, userId)).has(name)) throw new HttpError(404, 'err.list_unknown');
@@ -389,6 +392,9 @@ sharedListsApi.post('/:id/accept', async (c) => {
       "ON CONFLICT (task_id, to_user) DO UPDATE SET mode = 'shared', status = 'accepted', list = excluded.list, position = excluded.position, " +
       'responded_at = excluded.responded_at',
     ).bind(listId, userId, name, top, STEP, ts),
+    // De naam is vrij, maar kan nog een id hebben van een eigen lijst die leegliep en verdween. Die id mag niet ineens
+    // deze gedeelde lijst aanwijzen: een wachtende privétaak met die id kwam dan bij anderen terecht (src/listref.ts).
+    db.prepare('DELETE FROM list_ids WHERE user_id = ? AND name = ?').bind(userId, name),
   ]);
   if (!res.meta.changes) throw new HttpError(404, 'err.not_found'); // intussen geweigerd of ingetrokken
   return c.json({ ok: true, name });
