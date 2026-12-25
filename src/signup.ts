@@ -190,8 +190,10 @@ export async function purgeUnverified(env: Env, now: number): Promise<number> {
   await db.prepare('DELETE FROM email_invites WHERE expires_at < ?').bind(new Date(now).toISOString()).run();
   if (!openSignup(env) || !mailEnabled(env)) return 0;
   // Alleen zelf aangemaakte accounts die nooit bevestigd werden (verify_deadline); een gewijzigd adres telt niet.
-  const { results } = await db.prepare("SELECT id FROM users WHERE role = 'member' AND email_verified_at IS NULL AND verify_deadline < ? LIMIT 50")
-    .bind(new Date(now).toISOString()).all<{ id: string }>();
-  for (const { id } of results) await deleteAccount(env, id);
-  return results.length;
+  const due = { where: "role = 'member' AND email_verified_at IS NULL AND verify_deadline < ?1", binds: [new Date(now).toISOString()] };
+  const { results } = await db.prepare(`SELECT id FROM users WHERE ${due.where} LIMIT 50`).bind(...due.binds).all<{ id: string }>();
+  // Bij het wissen telt de voorwaarde opnieuw: wie intussen bevestigde, blijft.
+  let gone = 0;
+  for (const { id } of results) if (await deleteAccount(env, id, due)) gone++;
+  return gone;
 }

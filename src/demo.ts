@@ -239,14 +239,17 @@ export async function createDemo(env: Env, lang: Locale, timeZone: string | null
  * verwijderen" (taken, lijsten, deelrijen). Sam eerst, dan gaat zijn lijst over naar de demo en daarna met hem weg.
  */
 export async function purgeDemos(env: Env, now: number): Promise<number> {
-  const { results } = await env.DB.prepare(
-    'SELECT id FROM users WHERE demo_until IS NOT NULL AND (demo_until < ?1 ' +
-    'OR demo_of IN (SELECT id FROM users WHERE demo_until < ?1) ' +
-    'OR (demo_of IS NOT NULL AND demo_of NOT IN (SELECT id FROM users WHERE demo_until IS NOT NULL))) ' +
-    'ORDER BY demo_of IS NULL LIMIT 50',
-  ).bind(iso(now)).all<{ id: string }>();
-  for (const { id } of results) await deleteAccount(env, id);
-  return results.length;
+  const due = {
+    where: 'demo_until IS NOT NULL AND (demo_until < ?1 ' +
+      'OR demo_of IN (SELECT id FROM users WHERE demo_until < ?1) ' +
+      'OR (demo_of IS NOT NULL AND demo_of NOT IN (SELECT id FROM users WHERE demo_until IS NOT NULL)))',
+    binds: [iso(now)],
+  };
+  const { results } = await env.DB.prepare(`SELECT id FROM users WHERE ${due.where} ORDER BY demo_of IS NULL LIMIT 50`).bind(...due.binds).all<{ id: string }>();
+  // Bij het wissen telt de voorwaarde opnieuw: een demo die intussen een echt account werd, blijft.
+  let gone = 0;
+  for (const { id } of results) if (await deleteAccount(env, id, due)) gone++;
+  return gone;
 }
 
 const ip = (c: Context<AppEnv>) => c.req.header('cf-connecting-ip') ?? 'onbekend';
