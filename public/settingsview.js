@@ -16,7 +16,7 @@ import { DAY_RESET } from './lapse.js';
 import { $, el, render, toast } from './render.js';
 import CONFIG, { setLanguage } from './settings.js';
 import { closeDrawer } from './sidebar.js';
-import { SETTINGS_CACHE as CACHE_KEY, load } from './store.js';
+import { SETTINGS_CACHE as CACHE_KEY, load, sharedPeople } from './store.js';
 import { blockedPeople, reportsOn, unblock } from './report.js';
 import { clearAll } from './db.js';
 import { forgetCachedConfig } from './next.js';
@@ -1555,6 +1555,17 @@ function paintWebhook() {
 const kindLabel = (kind) => (kind === 'inbox' ? t('set.kind_inbox') : t('set.kind_full'));
 const lastUsed = (iso) => (iso ? t('set.last_used', { when: ago(iso) }) : t('set.never_used'));
 
+/**
+ * Q-95: na het intrekken van een telefoon of sleutel: delen stopt daar niet mee. Alleen als je iets deelt. Eerst één keer
+ * verversen, want er kan net nog iets gedeeld zijn; bij het openen van Instellingen vraagt dit niets.
+ */
+async function sharingHint() {
+  await load().catch(() => {});
+  const people = sharedPeople(CONFIG.userId);
+  if (!people.length) return;
+  await ask({ title: t('set.sharing_title'), text: t('set.sharing_text', { names: people.join(', ') }), buttons: [{ label: t('set.done'), value: null }] });
+}
+
 async function revokeKey(k) {
   const text = recent(k.last_used_at) ? `${t('set.revoke_text')} ${t('set.recent_warning')}` : t('set.revoke_text');
   const yes = await ask({ title: t('set.revoke_title', { name: k.name }), text, buttons: [
@@ -1564,6 +1575,7 @@ async function revokeKey(k) {
     await request('DELETE', `/api/keys/${encodeURIComponent(k.id)}`);
     paintKeys();
     paintDevices();
+    if (k.kind === 'full') await sharingHint();
   } catch (e) { toast(offlineText(e)); }
 }
 

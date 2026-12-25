@@ -90,6 +90,21 @@ export const listNames = () => lists().map((l) => l.name);
 export const sharedOf = (name) => lists().find((l) => l.name === name)?.shared ?? null;
 
 /**
+ * De namen van iedereen met wie `userId` iets deelt (gedeelde lijsten en taken, ook openstaande uitnodigingen), uit wat
+ * hier al staat. Een kopie telt niet: die geeft geen toegang.
+ */
+export function sharedPeople(userId) {
+  const people = new Map();
+  const add = (id, name) => { if (id !== userId) people.set(id, name); };
+  for (const s of [...state.serverLists.map((l) => l.shared), ...state.open.concat(state.done, state.sharedDone).map((x) => x.share)]) {
+    if (!s) continue;
+    if (s.owner) add(s.owner.id, s.owner.name);
+    for (const m of s.members ?? []) add(m.user_id, m.name);
+  }
+  return [...people.values()].sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' }));
+}
+
+/**
  * Afgevinkte hoofdtaken in lijst `name`: van de server (state.sharedDone, ook die van anderen), uit Afgerond en lokaal
  * afgevinkt (behalve wat nog even in justDone staat). Een lokaal bekende taak wint van de serverkopie (die loopt achter),
  * dus een lokaal heropende taak valt weg. Nieuwste done_at eerst.

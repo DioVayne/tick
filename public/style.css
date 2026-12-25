@@ -864,7 +864,7 @@ a.menu-item { display: block; text-decoration: none; }
 .dialog { width: min(420px, 92vw); padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 10px 30px var(--shadow); }
 .dialog::backdrop { background: var(--scrim); }
 .dialog h2 { margin: 0 0 8px; font-size: 1.0625rem; }
-.dialog p { margin: 0 0 16px; color: var(--muted); line-height: 1.4; }
+.dialog p { margin: 0 0 16px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
 .dialog .dialog-error { margin: 0 0 12px; color: var(--danger); }
 .dialog .dialog-error:empty { display: none; }
 .dialog-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
