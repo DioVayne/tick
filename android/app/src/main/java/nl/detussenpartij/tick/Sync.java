@@ -72,6 +72,7 @@ final class Sync {
             // Eerst weggeveegde meldingen: die zetten location_notified in arr (en de cache) terug op false.
             if (retryRearm(c, arr, pending)) json = arr.toString();
             saveServerList(c, json);
+            Notify.sweep(c, new JSONArray(Prefs.cache(c)), fetchedFrom);
             Prefs.setSyncError(c, null);
             Prefs.setLastSync(c, System.currentTimeMillis());
             retryLocationNotified(c, arr, fetchedFrom);

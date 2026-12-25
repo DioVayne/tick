@@ -1,8 +1,8 @@
 package nl.detussenpartij.tick;
 
+import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Leest tick://pair?code=…&base=… (de PWA geeft hem zo door): de eenmalige code en het adres van de Tick die hem gaf.
@@ -41,8 +41,8 @@ final class PairLink {
             if (!part.startsWith(name + "=")) continue;
             String value;
             try {
-                value = URLDecoder.decode(part.substring(name.length() + 1), StandardCharsets.UTF_8);
-            } catch (IllegalArgumentException e) {
+                value = URLDecoder.decode(part.substring(name.length() + 1), "UTF-8"); // de variant met een Charset bestaat pas vanaf Android 13
+            } catch (UnsupportedEncodingException | IllegalArgumentException e) {
                 return null;
             }
             return value.isEmpty() ? null : value;

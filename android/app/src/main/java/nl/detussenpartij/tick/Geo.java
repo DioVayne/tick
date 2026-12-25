@@ -18,6 +18,7 @@ import com.google.android.gms.tasks.Tasks;
 import org.json.JSONArray;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -91,13 +92,22 @@ final class Geo {
     }
 
     /**
-     * Zet de geofences in fresh zonder initiële trigger (sta je al op de plek, dan meldt hij pas bij de volgende
-     * aankomst) en die in arrived met (GeoPlan.Diff.addArrived). Bewaart daarna signature en request-ids.
+     * Zet de geofences in wantFresh zonder initiële trigger (sta je al op de plek, dan meldt hij pas bij de volgende
+     * aankomst) en die in wantArrived met (GeoPlan.Diff.addArrived). Bewaart daarna signature en request-ids.
      * fullWhy: waarom alles opnieuw aangemeld werd, of null als alleen het verschil. tasks: om een gebruikte initial
      * trigger te onthouden (condall).
      */
-    private static void add(Context app, GeofencingClient client, PendingIntent pi, List<GeoPlan.Fence> fresh,
-                            List<GeoPlan.Fence> arrived, String sig, List<String> ids, String fullWhy, JSONArray tasks) {
+    private static void add(Context app, GeofencingClient client, PendingIntent pi, List<GeoPlan.Fence> wantFresh,
+                            List<GeoPlan.Fence> wantArrived, String sig, List<String> wantIds, String fullWhy, JSONArray tasks) {
+        final List<GeoPlan.Fence> fresh = accepted(wantFresh), arrived = accepted(wantArrived);
+        final List<String> ids = new ArrayList<>(wantIds);
+        for (List<GeoPlan.Fence> want : Arrays.asList(wantFresh, wantArrived)) {
+            for (GeoPlan.Fence f : want) {
+                if (fresh.contains(f) || arrived.contains(f)) continue;
+                Log.w("Tick", "Geofence geweigerd, overgeslagen: " + f.fid());
+                ids.remove(GeoPlan.requestId(f));
+            }
+        }
         try {
             Task<Void> first = fresh.isEmpty() ? Tasks.forResult(null) : client.addGeofences(request(fresh, 0), pi);
             first.onSuccessTask(v -> arrived.isEmpty() ? Tasks.forResult(null)
@@ -120,10 +130,16 @@ final class Geo {
                         Prefs.log(app, GeoLog.regFailed(System.currentTimeMillis(), failure(e)));
                     });
         } catch (SecurityException e) {
-            Log.w("Tick", "Geen locatietoestemming voor geofences", e);
-            Prefs.setGeoSig(app, null);
-            Prefs.log(app, GeoLog.regFailed(System.currentTimeMillis(), "SecurityException"));
+            notSet(app, "Geen locatietoestemming voor geofences", e);
+        } catch (RuntimeException e) {
+            notSet(app, "Geofences zetten mislukt", e); // dit draait vanuit een listener: nooit doorgooien
         }
+    }
+
+    private static void notSet(Context app, String what, RuntimeException e) {
+        Log.w("Tick", what, e);
+        Prefs.setGeoSig(app, null);
+        Prefs.log(app, GeoLog.regFailed(System.currentTimeMillis(), failure(e)));
     }
 
     /** Korte naam van een fout voor het logboek: de statuscode van Play-diensten, of de soort fout. */
@@ -136,15 +152,17 @@ final class Geo {
 
     private static GeofencingRequest request(List<GeoPlan.Fence> fences, int initialTrigger) {
         List<Geofence> list = new ArrayList<>();
-        for (GeoPlan.Fence f : fences) {
-            list.add(new Geofence.Builder()
-                    .setRequestId(GeoPlan.requestId(f))
-                    .setCircularRegion(f.lat, f.lng, f.radius)
-                    .setExpirationDuration(Geofence.NEVER_EXPIRE)
-                    .setTransitionTypes(f.exit ? Geofence.GEOFENCE_TRANSITION_EXIT : Geofence.GEOFENCE_TRANSITION_ENTER)
-                    .build());
-        }
+        for (GeoPlan.Fence f : fences) list.add(geofence(f));
         return new GeofencingRequest.Builder().setInitialTrigger(initialTrigger).addGeofences(list).build();
+    }
+
+    private static Geofence geofence(GeoPlan.Fence f) {
+        return new Geofence.Builder()
+                .setRequestId(GeoPlan.requestId(f))
+                .setCircularRegion(f.lat, f.lng, f.radius)
+                .setExpirationDuration(Geofence.NEVER_EXPIRE)
+                .setTransitionTypes(f.exit ? Geofence.GEOFENCE_TRANSITION_EXIT : Geofence.GEOFENCE_TRANSITION_ENTER)
+                .build();
     }
 
     /**
@@ -165,6 +183,20 @@ final class Geo {
                 // Blijft de signature staan, dan registreert de volgende refresh alles opnieuw; locFired
                 // voorkomt intussen een tweede melding.
                 .addOnFailureListener(e -> Log.w("Tick", "Geofences weghalen mislukt", e));
+    }
+
+    /** De plekken die de geofence-bouwer aanneemt: één plek die hij weigert, mag de andere niet tegenhouden. */
+    static List<GeoPlan.Fence> accepted(List<GeoPlan.Fence> fences) {
+        List<GeoPlan.Fence> out = new ArrayList<>();
+        for (GeoPlan.Fence f : fences) {
+            try {
+                geofence(f);
+                out.add(f);
+            } catch (IllegalArgumentException e) {
+                // Komt niet in de lijst; add meldt het in het log.
+            }
+        }
+        return out;
     }
 
     /** Zelfde als apply, met de laatst opgehaalde lijst (zonder netwerk). */

@@ -81,4 +81,13 @@ public class RoadPlanTest {
         assertFalse(RoadPlan.isActive("", 1000, 1000));
         assertFalse(RoadPlan.isActive(null, 1000, 1000));
     }
+
+    @Test
+    public void alleenOpenAankomstenVragenEenLocatie() {
+        // Q-99: zonder aankomstplek hoeft de gps bij het wegrijden niet aan.
+        GeoPlan.Fence in = new GeoPlan.Fence("a", "", "", "k", 51, 6, 200, false, "");
+        GeoPlan.Fence out = new GeoPlan.Fence("b", "", "", "k", 51, 6, 200, true, "");
+        assertEquals(java.util.Collections.singletonList(in), RoadPlan.arrivals(java.util.Arrays.asList(out, in)));
+        assertEquals(0, RoadPlan.arrivals(java.util.Collections.singletonList(out)).size());
+    }
 }

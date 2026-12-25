@@ -3,6 +3,8 @@ package nl.detussenpartij.tick;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.time.Instant;
+
 /** Moet een afgegane geofence een melding geven? Puur Java, zodat het zonder toestel te testen is. */
 final class NotifyDecision {
     enum Result {
@@ -43,10 +45,37 @@ final class NotifyDecision {
         JSONObject loc = task.optJSONObject("location");
         if (loc == null) return Result.ANDERE_PLEK;
         String key = GeoPlan.key(loc);
-        if (fenceKey != null && !fenceKey.equals(key)) return Result.ANDERE_PLEK;
+        if (fenceKey != null && !GeoPlan.sameKey(fenceKey, key)) return Result.ANDERE_PLEK;
         if (key.equals(fired.optString(id, null))) return Result.AL_AFGEGAAN;
         if (exitEvent != GeoPlan.isExit(loc)) return Result.ANDERE_RICHTING;
         return Result.MELDEN;
+    }
+
+    /**
+     * Ging een melding over een eerdere keer van een herhalende taak? occurrence: repeat.at toen de melding kwam, of null
+     * als die er niet in staat (niet-herhalend, of een melding van voor 1.15.24).
+     */
+    static boolean turnPassed(JSONObject task, String occurrence) {
+        String now = TickBody.occurrence(task);
+        if (occurrence == null || occurrence.isEmpty() || now.isEmpty() || now.equals(occurrence)) return false;
+        try {
+            return !Instant.parse(now).equals(Instant.parse(occurrence));
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /**
+     * Mag een getoonde locatiemelding weg: is de taak af of weg, of is deze keer van een herhalende taak voorbij?
+     * alertId: het nummer van de melding (hashCode van het taak-id; meer weet een oudere melding niet).
+     */
+    static boolean oldAlert(JSONArray tasks, int alertId, String occurrence) {
+        for (int i = 0; i < tasks.length(); i++) {
+            JSONObject t = tasks.optJSONObject(i);
+            if (t == null || t.optString("id").hashCode() != alertId) continue;
+            return t.optBoolean("done") || turnPassed(t, occurrence);
+        }
+        return true;
     }
 
     static JSONObject find(JSONArray tasks, String id) {

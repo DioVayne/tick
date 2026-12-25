@@ -86,15 +86,17 @@ final class PhoneCalPlan {
         return new JSONObject().put("device", device).put("select", select).put("calendars", arr).toString();
     }
 
-    /** De agenda's (nummers op de telefoon) die Tick van deze telefoon heeft, uit het antwoord. */
+    /**
+     * De agenda's (nummers op de telefoon) die Tick van deze telefoon heeft, uit het antwoord. Een antwoord zonder
+     * geldige lijst `feeds` is een fout en geen lege lijst: anders gingen alle vinkjes uit.
+     */
     static Set<String> known(String response) throws JSONException {
         Set<String> out = new LinkedHashSet<>();
-        JSONArray feeds = new JSONObject(response).optJSONArray("feeds");
-        if (feeds == null) return out;
+        JSONArray feeds = new JSONObject(response).getJSONArray("feeds");
         for (int i = 0; i < feeds.length(); i++) {
-            JSONObject f = feeds.optJSONObject(i);
-            String cal = f == null ? "" : f.optString("cal", "");
-            if (!cal.isEmpty()) out.add(cal);
+            String cal = feeds.getJSONObject(i).getString("cal");
+            if (cal.isEmpty()) throw new JSONException("feeds: cal ontbreekt");
+            out.add(cal);
         }
         return out;
     }

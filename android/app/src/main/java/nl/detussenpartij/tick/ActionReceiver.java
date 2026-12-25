@@ -27,6 +27,8 @@ public class ActionReceiver extends BroadcastReceiver {
     static final String EXTRA_TICKED_AT = "tickedAt";
     /** GeoPlan.key van de plek uit de weggeveegde melding. */
     static final String EXTRA_KEY = "key";
+    /** Bij "Afvinken" in een locatiemelding: de keer van een herhalende taak waar de melding over ging. */
+    static final String EXTRA_OCCURRENCE = "occurrence";
     /** "Afvinken" in een locatiemelding. */
     static final String EXTRA_FROM_NOTIFICATION = "fromNotification";
 
@@ -51,6 +53,13 @@ public class ActionReceiver extends BroadcastReceiver {
         if (id == null || id.isEmpty()) return;
         final Context app = context.getApplicationContext();
 
+        final String occurrence = intent.getStringExtra(EXTRA_OCCURRENCE);
+        if (NotifyDecision.turnPassed(cached(app, id), occurrence)) {
+            // De melding ging over een keer die al voorbij is (elders afgevinkt): niet de volgende keer afvinken.
+            Notify.cancel(app, id);
+            return;
+        }
+
         final JSONObject pending = Prefs.pending(app);
         if (!UndoPlan.tick(pending, id)) return; // al afgevinkt en onderweg (of nog in het venster)
         // Het moment van de afvinktik: daaruit volgt het actie-id dat ongedaan maken weer noemt.
@@ -70,8 +79,8 @@ public class ActionReceiver extends BroadcastReceiver {
             if (task != null) remind.put(id, Sync.remindAt(task));
             else remind.remove(id);
             if (task != null) title = task.optString("title");
-            // De keer die de widget toonde gaat mee: is de taak elders al doorgeschoven, dan doet de server niets.
-            body = TickBody.done(task, now);
+            // De keer die de widget (of de melding) toonde gaat mee: is de taak elders al doorgeschoven, dan doet de server niets.
+            body = TickBody.done(task, now, occurrence);
         } catch (Exception e) {
             remind.remove(id);
         }
@@ -98,6 +107,15 @@ public class ActionReceiver extends BroadcastReceiver {
                 result.finish();
             }
         }).start();
+    }
+
+    /** De taak uit de laatst opgehaalde lijst, of null. */
+    private static JSONObject cached(Context app, String id) {
+        try {
+            return NotifyDecision.find(new JSONArray(Prefs.cache(app)), id);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**

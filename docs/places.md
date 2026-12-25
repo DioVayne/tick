@@ -15,7 +15,7 @@ In the Android app you can also add a place straight from **➕** on the widget,
 
 The place is named after the favorite or search result, or "Pinned place". You get one notification per task; changing the place arms it again. A repeating task arms it again each time it moves on.
 
-Not the right moment? **Swipe the notification away** and it comes back the next time you arrive (or leave), not while you are still there. Tap **Done** to finish the task for good.
+Not the right moment? **Swipe the notification away** and it comes back the next time you arrive (or leave), not while you are still there. Tap **Complete** to finish the task for good; for a repeating task that is the turn the notification was about. Finish the task somewhere else, and the notification goes away by itself at the next refresh (app 1.15.24).
 
 Already notified, and you want it again? Under the place it says "Already notified"; tap **Notify again** there. It then notifies you the next time you arrive (or leave). **Clear** next to the place removes it from the task.
 

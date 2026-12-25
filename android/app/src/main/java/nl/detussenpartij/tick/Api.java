@@ -57,12 +57,14 @@ final class Api {
         return res;
     }
 
-    /** Vergeet sleutel, gebruiker en hun gegevens (cache, wachtrijen, geofences). Blokkeert niet lang, maar niet op de hoofdthread als het kan. */
+    /** Vergeet sleutel, gebruiker en hun gegevens (cache, wachtrijen, geofences, locatiemeldingen, onderweg). Blokkeert niet lang, maar niet op de hoofdthread als het kan. */
     static void forgetAccount(Context c) {
         Prefs.setToken(c, "");
         Prefs.wipeAccountData(c);
         Prefs.setUserId(c, "");
+        Notify.cancelPlaces(c);
         Geo.apply(c, new JSONArray(), true);
+        Road.stop(c);
     }
 
     /** Alleen een 401 terwijl er een sleutel is betekent dat die sleutel niet meer geldt; 403 en 5xx niet. */

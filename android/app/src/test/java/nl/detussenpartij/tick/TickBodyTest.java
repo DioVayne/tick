@@ -51,4 +51,16 @@ public class TickBodyTest {
         // Zonder `at` (bijvoorbeeld toevoegen) blijft de body zoals hij is.
         assertEquals("{\"title\":\"x\"}", TickBody.withSent("{\"title\":\"x\"}", 9000L));
     }
+
+    @Test
+    public void klaarInEenMeldingNoemtDeKeerVanDieMelding() throws Exception {
+        // Q-99: de taak is al doorgeschoven naar de 22e; de melding ging over de 15e.
+        JSONObject task = new JSONObject("{\"id\":\"a\",\"repeat\":{\"at\":\"2026-11-22T09:00:00.000Z\"}}");
+        assertEquals("2026-11-15T09:00:00.000Z",
+                new JSONObject(TickBody.done(task, 5L, "2026-11-15T09:00:00.000Z")).getString("occurrence"));
+        // Een melding van voor de update (of de widget) heeft geen keer: dan die uit de cache, zoals altijd.
+        assertEquals(TickBody.done(task, 5L), TickBody.done(task, 5L, null));
+        assertEquals("2026-11-22T09:00:00.000Z", new JSONObject(TickBody.done(task, 5L, null)).getString("occurrence"));
+        assertFalse(new JSONObject(TickBody.done(new JSONObject("{\"id\":\"a\"}"), 5L, null)).has("occurrence"));
+    }
 }

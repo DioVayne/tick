@@ -24,10 +24,14 @@ final class TickBody {
 
     /** Afvinken van `task` (uit de cache; mag null zijn). */
     static String done(JSONObject task, long tickedAt) {
+        return done(task, tickedAt, null);
+    }
+
+    /** Zelfde, voor een melding over een bepaalde keer: die gaat mee in plaats van de keer uit de cache (null: onbekend). */
+    static String done(JSONObject task, long tickedAt, String occurrence) {
         JSONObject b = new JSONObject();
         try {
-            JSONObject repeat = task == null || task.isNull("repeat") ? null : task.optJSONObject("repeat");
-            String at = repeat == null || repeat.isNull("at") ? "" : repeat.optString("at", "");
+            String at = occurrence == null || occurrence.isEmpty() ? occurrence(task) : occurrence;
             if (!at.isEmpty()) b.put("occurrence", at);
             b.put("at", iso(tickedAt));
             b.put("action", action(tickedAt)); // de server bewaart het alleen bij een herhalende taak
@@ -35,6 +39,12 @@ final class TickBody {
             return "{}";
         }
         return b.toString();
+    }
+
+    /** De keer (repeat.at) van een herhalende taak, of "" als hij niet herhaalt. */
+    static String occurrence(JSONObject task) {
+        JSONObject repeat = task == null || task.isNull("repeat") ? null : task.optJSONObject("repeat");
+        return repeat == null || repeat.isNull("at") ? "" : repeat.optString("at", "");
     }
 
     /** Ongedaan maken van de tik op `tickedAt`, gedaan op `now`. */

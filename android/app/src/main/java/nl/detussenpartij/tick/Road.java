@@ -51,9 +51,9 @@ final class Road {
         return available() && c.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Aangezet, met toestemming, en de gewone locatiemeldingen werken. */
+    /** Ingelogd, aangezet, met toestemming, en de gewone locatiemeldingen werken. */
     static boolean on(Context c) {
-        return Prefs.roadOn(c) && permitted(c) && Geo.permitted(c);
+        return !Prefs.token(c).isEmpty() && Prefs.roadOn(c) && permitted(c) && Geo.permitted(c);
     }
 
     private static PendingIntent intent(Context c) {
@@ -83,14 +83,20 @@ final class Road {
         }
     }
 
-    /** Uitzetten: abonnement opzeggen en de cirkels terug naar normaal. */
-    static void unsubscribe(Context c) {
+    /** Alleen het abonnement opzeggen, ook bij uitloggen; de knop blijft staan, dus na het inloggen gaat het weer aan. */
+    static void stop(Context c) {
+        if (!permitted(c)) return; // zonder toestemming is er ook geen abonnement
         Context app = c.getApplicationContext();
         try {
             ActivityRecognition.getClient(app).removeActivityTransitionUpdates(intent(app));
         } catch (SecurityException ignored) {
-            // zonder toestemming is er ook geen abonnement
         }
+    }
+
+    /** Uitzetten: abonnement opzeggen en de cirkels terug naar normaal. */
+    static void unsubscribe(Context c) {
+        Context app = c.getApplicationContext();
+        stop(app);
         Prefs.clearRoad(app);
         Geo.applyFromCache(app, false);
     }
@@ -123,17 +129,17 @@ final class Road {
      * gewone straal (de locatie van het begin wordt niet bewaard).
      */
     static void enter(Context c, String mode, long startedAt) {
-        Location here = currentLocation(c);
         JSONArray tasks;
         try {
             tasks = new JSONArray(Prefs.cache(c));
         } catch (Exception e) {
             tasks = new JSONArray();
         }
+        List<GeoPlan.Fence> arrivals = RoadPlan.arrivals(GeoPlan.select(tasks, Prefs.locFired(c), GeoPlan.MAX));
+        Location here = arrivals.isEmpty() ? null : currentLocation(c);
         double margin = RoadPlan.margin(Prefs.arrivals(c), mode);
         JSONObject radii = new JSONObject();
-        for (GeoPlan.Fence f : GeoPlan.select(tasks, Prefs.locFired(c), GeoPlan.MAX)) {
-            if (f.exit) continue;
+        for (GeoPlan.Fence f : arrivals) {
             Double d = here == null ? null : ArrivalStats.distanceM(f.lat, f.lng, here.getLatitude(), here.getLongitude());
             float r = RoadPlan.roadRadius(f.radius, margin, d);
             try {

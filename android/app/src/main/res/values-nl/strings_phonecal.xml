@@ -18,5 +18,6 @@
     </plurals>
     <string name="phonecal_error_permission">Tick mag je agenda niet meer lezen. Tik op de knop om het weer toe te staan.</string>
     <string name="phonecal_error_send">Sturen lukte niet: %s. Tick probeert het bij de volgende verversing opnieuw.</string>
+    <string name="phonecal_error_read">De agenda\'s op je telefoon waren net niet te lezen. In Tick verandert niets; bij de volgende verversing probeert Tick het opnieuw.</string>
     <string name="phonecal_settings_hint">Sta \"Agenda\" toe bij Rechten</string>
 </resources>

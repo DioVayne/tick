@@ -18,5 +18,6 @@
     </plurals>
     <string name="phonecal_error_permission">Tick may not read your calendar anymore. Tap the button to allow it again.</string>
     <string name="phonecal_error_send">Sending did not work: %s. Tick tries again at the next refresh.</string>
+    <string name="phonecal_error_read">Your phone\'s calendars could not be read just now. Nothing changes in Tick; it tries again at the next refresh.</string>
     <string name="phonecal_settings_hint">Allow \"Calendar\" under Permissions</string>
 </resources>

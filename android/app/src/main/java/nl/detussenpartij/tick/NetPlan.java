@@ -3,6 +3,8 @@ package nl.detussenpartij.tick;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +76,19 @@ final class NetPlan {
             if (farFromAll || wasOutside) put(r.outside, id, key);
         }
         return r;
+    }
+
+    /**
+     * De stand zonder deze taken: hun melding is net getoond. Bleef "buiten" staan, dan gaf het vangnet na wegvegen (of
+     * Klaar bij een herhalende taak) binnen een kwartier nog een aankomst, terwijl je er nog bent.
+     */
+    static JSONObject without(JSONObject outside, Collection<String> taskIds) {
+        JSONObject out = new JSONObject();
+        for (Iterator<String> it = outside.keys(); it.hasNext(); ) {
+            String id = it.next();
+            if (!taskIds.contains(id)) put(out, id, outside.optString(id));
+        }
+        return out;
     }
 
     private static void put(JSONObject o, String id, String key) {

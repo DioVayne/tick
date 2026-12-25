@@ -112,4 +112,31 @@ public class NotifyDecisionTest {
         assertEquals(NotifyDecision.Result.ANDERE_RICHTING,
                 beslis(tasks, GeoPlan.key(vertrek), false, new JSONObject(), new JSONObject()));
     }
+
+    private static JSONObject herhaling(String at) throws Exception {
+        return taak("h", AANKOMST, true, false).put("repeat", new JSONObject().put("at", at));
+    }
+
+    @Test
+    public void klaarOpEenVoorbijeKeerTeltNiet() throws Exception {
+        assertEquals(false, NotifyDecision.turnPassed(herhaling("2026-12-20T09:00:00.000Z"), "2026-12-20T09:00:00.000Z"));
+        assertEquals(false, NotifyDecision.turnPassed(herhaling("2026-12-20T09:00:00Z"), "2026-12-20T09:00:00.000Z"));
+        assertEquals(true, NotifyDecision.turnPassed(herhaling("2026-12-27T09:00:00.000Z"), "2026-12-20T09:00:00.000Z"));
+        // Melding van voor de update, onbekende taak of niet-herhalend: gewoon doorgaan.
+        assertEquals(false, NotifyDecision.turnPassed(herhaling("2026-12-27T09:00:00.000Z"), null));
+        assertEquals(false, NotifyDecision.turnPassed(null, "2026-12-20T09:00:00.000Z"));
+        assertEquals(false, NotifyDecision.turnPassed(taak("h", AANKOMST, true, false), "2026-12-20T09:00:00.000Z"));
+    }
+
+    @Test
+    public void meldingVanEenAfgerondeTaakMagWeg() throws Exception {
+        JSONArray tasks = new JSONArray().put(taak("a", AANKOMST, true, false)).put(taak("b", AANKOMST, true, true))
+                .put(herhaling("2026-12-27T09:00:00.000Z"));
+        assertEquals(false, NotifyDecision.oldAlert(tasks, "a".hashCode(), null));
+        assertEquals(true, NotifyDecision.oldAlert(tasks, "b".hashCode(), null)); // af
+        assertEquals(true, NotifyDecision.oldAlert(tasks, "weg".hashCode(), null)); // niet meer in de lijst
+        assertEquals(true, NotifyDecision.oldAlert(tasks, "h".hashCode(), "2026-12-20T09:00:00.000Z")); // keer voorbij
+        assertEquals(false, NotifyDecision.oldAlert(tasks, "h".hashCode(), "2026-12-27T09:00:00.000Z"));
+        assertEquals(false, NotifyDecision.oldAlert(tasks, "h".hashCode(), null));
+    }
 }

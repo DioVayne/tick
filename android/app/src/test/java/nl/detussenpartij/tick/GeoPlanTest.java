@@ -450,4 +450,103 @@ public class GeoPlanTest {
         assertEquals("a#k", GeoPlan.placeId("a#k"));
         assertEquals("oud", GeoPlan.placeId("oud"));
     }
+
+    private static final String UUID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+    /** Q-99: deze coördinaten zijn geldig, maar maakten met het onderweg-deel een id van meer dan 100 tekens. */
+    private static JSONObject langePlek() throws Exception {
+        return plek(-0.00012345678901234567, -0.00012345678901234567, 500, "enter");
+    }
+
+    private static GeoPlan.Fence een(JSONObject loc, Float road, String mode) throws Exception {
+        Map<String, Float> radii = new HashMap<>();
+        if (road != null) radii.put(UUID, road);
+        return GeoPlan.select(new JSONArray().put(taak(UUID, loc, false, false)), new JSONObject(), GeoPlan.MAX, radii, mode).get(0);
+    }
+
+    @Test
+    public void requestIdPastAltijdOokOnderweg() throws Exception {
+        for (String mode : new String[] {"car", "bike"}) {
+            String rid = GeoPlan.requestId(een(langePlek(), 1500.1234f, mode));
+            assertTrue(rid, rid.length() <= 100);
+            assertEquals(UUID, GeoPlan.taskId(rid));
+            assertEquals(mode, GeoPlan.roadMode(rid));
+            assertEquals(1500.1234f, GeoPlan.roadRadius(rid), 1e-3);
+            assertEquals(0, GeoPlan.placeIndex(rid));
+            // De ontvanger herkent de plek nog, en een andere plek niet.
+            JSONArray tasks = new JSONArray().put(taak(UUID, langePlek(), false, false));
+            assertEquals(NotifyDecision.Result.MELDEN,
+                    NotifyDecision.decide(tasks, UUID, GeoPlan.fenceKey(rid), false, new JSONObject(), new JSONObject()));
+            JSONArray moved = new JSONArray().put(taak(UUID, plek(-0.00012345678901234567, -0.00012345678901234567, 600, "enter"), false, false));
+            assertEquals(NotifyDecision.Result.ANDERE_PLEK,
+                    NotifyDecision.decide(moved, UUID, GeoPlan.fenceKey(rid), false, new JSONObject(), new JSONObject()));
+        }
+    }
+
+    @Test
+    public void idVanVoorDeUpdateBlijftHetzelfde() throws Exception {
+        // Wat paste, houdt precies het oude id: na de update hoeft er niets weg of opnieuw, dus geen dubbele melding.
+        String old = UUID + "#51.6415|6.0462|500.0|enter";
+        GeoPlan.Fence f = een(plek(51.6415, 6.0462, 500, "enter"), null, "");
+        assertEquals(old, GeoPlan.requestId(f));
+        String oldRoad = old + "@car:1500.0";
+        assertEquals(oldRoad, GeoPlan.requestId(een(plek(51.6415, 6.0462, 500, "enter"), 1500f, "car")));
+        String oldLong = UUID + "#-1.2345678901234567E-4|-1.2345678901234567E-4|500.0|enter";
+        GeoPlan.Fence g = een(langePlek(), null, "");
+        assertEquals(oldLong, GeoPlan.requestId(g));
+        GeoPlan.Diff d = GeoPlan.diff(Collections.singletonList(oldLong), Collections.singletonList(g));
+        assertTrue(d.remove.isEmpty() && d.add.isEmpty() && d.addArrived.isEmpty());
+    }
+
+    @Test
+    public void kortEnLangIdHorenBijDezelfdePlek() throws Exception {
+        // Gaan rijden en weer uitstappen: de oude cirkel gaat weg en de nieuwe krijgt de directe trigger.
+        GeoPlan.Fence plain = een(langePlek(), null, "");
+        GeoPlan.Fence road = een(langePlek(), 1500.1234f, "car");
+        GeoPlan.Diff off = GeoPlan.diff(Collections.singletonList(GeoPlan.requestId(plain)), Collections.singletonList(road));
+        assertEquals(Collections.singletonList(GeoPlan.requestId(plain)), off.remove);
+        assertEquals(1, off.addArrived.size());
+        GeoPlan.Diff back = GeoPlan.diff(Collections.singletonList(GeoPlan.requestId(road)), Collections.singletonList(plain));
+        assertEquals(Collections.singletonList(GeoPlan.requestId(road)), back.remove);
+        assertEquals(1, back.addArrived.size());
+    }
+
+    @Test
+    public void ongeldigePlekWordtOvergeslagenEnDeRestBlijft() throws Exception {
+        JSONArray tasks = new JSONArray()
+                .put(taak("lat", plek(91, 6, 200, "enter"), false, false))
+                .put(taak("lng", plek(51, -181, 200, "enter"), false, false))
+                .put(taak("nul", plek(51, 6, 0, "enter"), false, false))
+                .put(taak("min", plek(51, 6, -5, "exit"), false, false))
+                .put(taak("leeg", new JSONObject().put("name", "x"), false, false))
+                .put(taak("tekst", plek(51, 6, 200, "enter").put("lat", "geen getal"), false, false))
+                .put(taak("groot", plek(51, 6, 200, "enter").put("radius", 1e300), false, false))
+                .put(taak("x".concat(String.join("", Collections.nCopies(90, "y"))), plek(51, 6, 200, "enter"), false, false))
+                .put(taak("goed", plek(51, 6, 200, "enter"), false, false));
+        GeoPlan.Plan p = GeoPlan.plan(tasks, new JSONObject(), 1, Collections.emptyMap(), "");
+        assertEquals(1, p.fences.size());
+        assertEquals("goed", p.fences.get(0).id);
+        assertEquals(0, p.skipped);
+    }
+
+    @Test
+    public void eenKapotteExtraPlekHoudtDeAndereNietTegen() throws Exception {
+        JSONObject loc = meer(plek(51, 6, 200, "enter"), new double[][] {{95, 5, 300}, {52, 5, 300}});
+        List<GeoPlan.Fence> f = GeoPlan.select(new JSONArray().put(taak("a", loc, false, false)), new JSONObject(), GeoPlan.MAX);
+        assertEquals(2, f.size());
+        assertEquals(0, f.get(0).idx);
+        assertEquals(2, f.get(1).idx); // het nummer blijft dat van de plek in de taak
+    }
+
+    @Test
+    public void echteGeofenceBouwerNeemtAllesAanWatWeZetten() throws Exception {
+        List<GeoPlan.Fence> all = new java.util.ArrayList<>();
+        all.add(een(langePlek(), 1500.1234f, "car"));
+        // Zo'n plek komt niet door GeoPlan.plan; toch mag hij de rest niet meenemen.
+        all.add(new GeoPlan.Fence("stuk", "", "", "k", 100, 6, 200, false, ""));
+        all.add(een(plek(51, 6, 200, "exit"), null, ""));
+        List<GeoPlan.Fence> ok = Geo.accepted(all);
+        assertEquals(2, ok.size());
+        assertFalse(ok.contains(all.get(1)));
+    }
 }
