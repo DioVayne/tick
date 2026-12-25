@@ -175,7 +175,7 @@ async function sendWeb(env: Env, userId: string, make: (locale: Locale) => Paylo
 /** Dezelfde inhoud als de web push naar de tokens van de native app (FCM); geeft het aantal geslaagd. */
 async function sendNative(env: Env, fcm: NonNullable<ReturnType<typeof fcmSetup>>, userId: string, make: (locale: Locale) => Payload, defaultLocale: Locale, opts: SendOptions, list: FcmToken[], tokens?: FcmToken[]): Promise<number> {
   const sent = await inParallel([...list], SEND_CONCURRENCY, async (t) => {
-    const result = await sendFcm(fcm, t.token, payloadFor(make, t.locale, defaultLocale, userId), opts.ttl ?? DEFAULT_TTL);
+    const result = await sendFcm(fcm, t.token, payloadFor(make, t.locale, defaultLocale, userId), opts.ttl ?? DEFAULT_TTL, t.kind);
     if (result === 'gone') {
       // Het token bestaat niet meer bij FCM (app verwijderd): weg ermee, ook voor de rest van de ronde.
       await dropFcmToken(env, t.token).catch(() => {});

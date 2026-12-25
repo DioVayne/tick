@@ -4,8 +4,12 @@ import { HttpError } from './errors';
 
 /**
  * Push naar de native Android-app via Firebase Cloud Messaging (FCM). Een browser krijgt een web push (src/push.ts);
- * de native app heeft geen browser en meldt hier zijn FCM-token. `sendToAll` stuurt elk token van iemand dezelfde
+ * de native app heeft geen browser en meldt hier zijn adres bij FCM. `sendToAll` stuurt elk adres van iemand dezelfde
  * inhoud als de web push, als data-bericht: de app bouwt er zelf de melding van.
+ *
+ * Het adres ("token" in de tabel en de route) is een installatie-ID van Firebase (FID, `kind: 'fid'`): daar gaat FCM
+ * naartoe, registratietokens zijn verouderd. Een registratietoken (`kind: 'token'`) werkt ook nog; het soort bepaalt
+ * in welk veld het adres naar FCM gaat.
  *
  * Alles staat uit tot de eigenaar het instelt: zonder FCM_PROJECT_ID, FCM_SENDER_ID, FCM_API_KEY, FCM_APPS en het
  * geheim FCM_SERVICE_ACCOUNT bestaat `fcm` niet in GET /api/config, geeft POST /api/push/fcm een 404 en leest of
@@ -16,8 +20,10 @@ import { HttpError } from './errors';
 export type FcmConfig = { projectId: string; senderId: string; apiKey: string; apps: Record<string, string> };
 type ServiceAccount = { clientEmail: string; privateKey: string; keyId: string | null; tokenUri: string };
 export type FcmSetup = { config: FcmConfig; account: ServiceAccount };
-/** Een gemeld token met de taal van die app. */
-export type FcmToken = { token: string; locale: string | null };
+/** Het soort adres: een installatie-ID van Firebase (veld `fid` bij FCM) of een registratietoken (veld `token`). */
+export type FcmKind = 'fid' | 'token';
+/** Een gemeld adres met zijn soort en de taal van die app. */
+export type FcmToken = { token: string; locale: string | null; kind: FcmKind };
 
 /** Hoogstens zoveel tokens per persoon (de oudste vervallen): een mens heeft een paar telefoons. */
 export const MAX_FCM_TOKENS = 10;
@@ -154,20 +160,21 @@ function fcmErrorCode(body: string): string {
 }
 
 /**
- * Stuurt één data-bericht naar één token (FCM HTTP v1), met hoge prioriteit zodat een slapende telefoon het meteen
+ * Stuurt één data-bericht naar één adres (FCM HTTP v1), met hoge prioriteit zodat een slapende telefoon het meteen
  * krijgt. `payload` gaat als JSON in het veld `payload`: FCM kent alleen tekstwaarden. `ttl` (seconden): zo lang
- * bewaart FCM het voor een telefoon die offline is.
+ * bewaart FCM het voor een telefoon die offline is. `kind`: een installatie-ID gaat in het veld `fid`, een
+ * registratietoken in `token` (`fid` neemt alleen installatie-ID's aan).
  *
- * `ok` = aangenomen; `gone` = dit token bestaat niet meer (app verwijderd, of het token hoort bij een ander
+ * `ok` = aangenomen; `gone` = dit adres bestaat niet meer (app verwijderd of afgemeld, of het hoort bij een ander
  * Firebase-project) en kan weg; `failed` = nu niet gelukt. Gooit nooit.
  */
-export async function sendFcm(setup: FcmSetup, token: string, payload: unknown, ttl: number): Promise<'ok' | 'gone' | 'failed'> {
+export async function sendFcm(setup: FcmSetup, token: string, payload: unknown, ttl: number, kind: FcmKind = 'token'): Promise<'ok' | 'gone' | 'failed'> {
   try {
     const bearer = await accessToken(setup.account);
     const res = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(setup.config.projectId)}/messages:send`, {
       method: 'POST',
       headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ message: { token, data: { payload: JSON.stringify(payload) }, android: { priority: 'HIGH', ttl: `${Math.max(0, Math.round(ttl))}s` } } }),
+      body: JSON.stringify({ message: { [kind === 'fid' ? 'fid' : 'token']: token, data: { payload: JSON.stringify(payload) }, android: { priority: 'HIGH', ttl: `${Math.max(0, Math.round(ttl))}s` } } }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     if (res.ok) {
@@ -185,9 +192,9 @@ export async function sendFcm(setup: FcmSetup, token: string, payload: unknown, 
   return 'failed';
 }
 
-/** De tokens van één persoon, de nieuwste eerst. */
+/** De adressen van één persoon, de nieuwste eerst. */
 export const fcmTokensOf = async (env: Env, userId: string): Promise<FcmToken[]> =>
-  (await env.DB.prepare('SELECT token, locale FROM fcm_tokens WHERE user_id = ? ORDER BY created_at DESC, token LIMIT ?').bind(userId, MAX_FCM_TOKENS).all<FcmToken>()).results;
+  (await env.DB.prepare('SELECT token, locale, kind FROM fcm_tokens WHERE user_id = ? ORDER BY created_at DESC, token LIMIT ?').bind(userId, MAX_FCM_TOKENS).all<FcmToken>()).results;
 
 /** Het token is weg bij FCM: ook hier weg. */
 export const dropFcmToken = (env: Env, token: string) => env.DB.prepare('DELETE FROM fcm_tokens WHERE token = ?').bind(token).run();
@@ -196,7 +203,7 @@ export const dropFcmToken = (env: Env, token: string) => env.DB.prepare('DELETE 
 export const dropKeyFcmTokens = (db: D1Database, keyCondition: string, ...args: unknown[]) =>
   db.prepare(`DELETE FROM fcm_tokens WHERE key_id IN (${keyCondition})`).bind(...args);
 
-/** Een registratietoken van Firebase: tekst zonder witruimte, niet te lang. */
+/** Een adres bij Firebase (installatie-ID of registratietoken): tekst zonder witruimte, niet te lang. */
 const validFcmToken = (raw: unknown): raw is string => typeof raw === 'string' && /^[\x21-\x7e]{20,4096}$/.test(raw);
 
 /**
@@ -212,6 +219,9 @@ fcmApi.post('/', async (c) => {
   if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'err.invalid_json');
   // Alleen een app die bij dit Firebase-project hoort: een token van een andere app kan FCM hier niet bezorgen.
   if (!validFcmToken(b.token) || typeof b.app !== 'string' || !Object.hasOwn(setup.config.apps, b.app)) throw new HttpError(400, 'err.invalid_fcm_token');
+  // Het soort adres; zonder is het een registratietoken (het veld `token` van FCM neemt voorlopig beide aan).
+  const kind = b.kind === undefined ? 'token' : b.kind;
+  if (kind !== 'fid' && kind !== 'token') throw new HttpError(400, 'err.invalid_fcm_token');
   const auth = c.get('auth');
   const userId = auth.userId;
   const keyId = auth.kind === 'token' ? auth.keyId : null;
@@ -220,12 +230,12 @@ fcmApi.post('/', async (c) => {
   await db.batch([
     // Ongewijzigd opnieuw gemeld (de app start, het token is hetzelfde): geen schrijfactie.
     db.prepare(
-      'INSERT INTO fcm_tokens (token, user_id, key_id, app, locale, created_at) VALUES (?, ?, ?, ?, ?, ?) ' +
+      'INSERT INTO fcm_tokens (token, user_id, key_id, app, locale, created_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
       'ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, key_id = excluded.key_id, app = excluded.app, ' +
-      'locale = COALESCE(excluded.locale, locale), created_at = excluded.created_at ' +
+      'locale = COALESCE(excluded.locale, locale), created_at = excluded.created_at, kind = excluded.kind ' +
       'WHERE user_id IS NOT excluded.user_id OR key_id IS NOT excluded.key_id OR app IS NOT excluded.app ' +
-      'OR (excluded.locale IS NOT NULL AND locale IS NOT excluded.locale)',
-    ).bind(b.token, userId, keyId, b.app, locale, new Date().toISOString()),
+      'OR kind IS NOT excluded.kind OR (excluded.locale IS NOT NULL AND locale IS NOT excluded.locale)',
+    ).bind(b.token, userId, keyId, b.app, locale, new Date().toISOString(), kind),
     // Een eigen sleutel is één installatie van de app: een nieuw token vervangt het vorige. (API_TOKEN, 'env-api',
     // kan op meer telefoons staan; daar geldt alleen de grens per persoon.)
     ...(keyId && !keyId.startsWith('env-') ? [db.prepare('DELETE FROM fcm_tokens WHERE key_id = ? AND token != ?').bind(keyId, b.token)] : []),

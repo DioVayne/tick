@@ -82,7 +82,7 @@ function fakeGoogle(o: { fcm?: (token: string) => Response | Promise<Response>; 
       expect(url).toBe(SEND_URL);
       const message = JSON.parse(String(init.body)).message;
       seen.sends.push({ bearer: new Headers(init.headers).get('authorization'), message });
-      return o.fcm ? o.fcm(message.token) : Response.json({ name: `projects/${PROJECT}/messages/1` });
+      return o.fcm ? o.fcm(message.token ?? message.fid) : Response.json({ name: `projects/${PROJECT}/messages/1` });
     }
     seen.web.push({ url, headers: new Headers(init.headers), body: init.body as ArrayBuffer });
     return new Response(null, { status: 201 });
@@ -252,6 +252,30 @@ describe('FCM: token melden en afmelden', () => {
     expect(left.map((r) => r.token)).not.toContain(token('a'));
   });
 
+  it('het soort adres: een installatie-ID (fid) of een registratietoken; zonder soort een token', async () => {
+    const kinds = async () => (await env.DB.prepare('SELECT token, kind FROM fcm_tokens ORDER BY token').all<{ token: string; kind: string }>()).results.map((r) => [r.token, r.kind]);
+    const post = (body: Record<string, unknown>) => callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', json: { app: APP, ...body } });
+    const fid = 'dGhpc0lzQW5JbnN0YWxsSWQ'; // 22 tekens, zoals een installatie-ID van Firebase
+    expect((await post({ token: fid, kind: 'fid' })).status).toBe(200);
+    expect((await post({ token: token('oud') })).status).toBe(200);
+    expect((await post({ token: token('ook'), kind: 'token' })).status).toBe(200);
+    expect(await kinds()).toEqual([[fid, 'fid'], [token('ook'), 'token'], [token('oud'), 'token']]);
+    for (const kind of ['FID', 'apns', '', 5, null]) {
+      const res = await post({ token: token('fout'), kind });
+      expect(res.status, String(kind)).toBe(400);
+      expect((await json<any>(res)).key).toBe('err.invalid_fcm_token');
+    }
+    // Hetzelfde adres met een ander soort wordt bijgewerkt; nog eens hetzelfde schrijft niets.
+    const at = () => env.DB.prepare('SELECT created_at FROM fcm_tokens WHERE token = ?').bind(token('oud')).first<{ created_at: string }>();
+    const first = (await at())!.created_at;
+    await new Promise((r) => setTimeout(r, 5));
+    await post({ token: token('oud') });
+    expect((await at())!.created_at).toBe(first);
+    await post({ token: token('oud'), kind: 'fid' });
+    expect((await at())!.created_at).not.toBe(first);
+    expect(await kinds()).toContainEqual([token('oud'), 'fid']);
+  });
+
   it('een token verhuist mee naar wie het als laatste meldt (één telefoon, één account)', async () => {
     const sam = await createUser({ name: 'Sam' });
     const alex = await createUser({ name: 'Alex' });
@@ -327,6 +351,34 @@ describe('FCM: versturen', () => {
     expect(native).toMatchObject({ taskId: 'taak-1', check: true, remindAt: task.remind_at, occurrence: task.repeat_at, actions: [{ action: 'done', title: 'Klaar' }, { action: 'snooze', title: 'Over 1 uur' }] });
   });
 
+  it('een installatie-ID gaat in het veld fid, een registratietoken in token; een afgemeld ID wordt gewist', async () => {
+    const fid = 'dGhpc0lzQW5JbnN0YWxsSWQ';
+    await env.DB.prepare("INSERT INTO fcm_tokens (token, user_id, key_id, app, locale, created_at, kind) VALUES (?, ?, NULL, ?, 'nl', ?, 'fid')")
+      .bind(fid, ADMIN_ID, APP, new Date().toISOString()).run();
+    await addToken(ADMIN_ID, 'oud', 'nl', '2020-01-01T00:00:00.000Z');
+    let seen = fakeGoogle();
+    expect(await sendToAll(fcmEnv, ADMIN_ID, (locale) => reminderPayload(task, locale), 'nl')).toEqual({ ok: 2, total: 2 });
+    const byFid = seen.sends.find((s) => s.message.fid)!.message;
+    const byToken = seen.sends.find((s) => s.message.token)!.message;
+    expect(byFid.fid).toBe(fid);
+    expect(byFid).not.toHaveProperty('token');
+    expect(byToken.token).toBe(token('oud'));
+    expect(byToken).not.toHaveProperty('fid');
+    expect(byFid.data).toEqual(byToken.data);
+    expect(byFid.android).toEqual({ priority: 'HIGH', ttl: '3600s' });
+
+    vi.restoreAllMocks();
+    seen = fakeGoogle({ fcm: (address) => (address === fid ? unregistered() : Response.json({ name: 'ok' })) });
+    expect(await sendToAll(fcmEnv, ADMIN_ID, (locale) => reminderPayload(task, locale), 'nl')).toEqual({ ok: 1, total: 2 });
+    expect((await rows()).map((r) => r.token)).toEqual([token('oud')]);
+    // sendFcm zelf: zonder soort een registratietoken.
+    vi.restoreAllMocks();
+    seen = fakeGoogle();
+    await sendFcm(fcmSetup(fcmEnv)!, token('a'), {}, 60);
+    await sendFcm(fcmSetup(fcmEnv)!, fid, {}, 60, 'fid');
+    expect(seen.sends.map((s) => Object.keys(s.message)[0])).toEqual(['token', 'fid']);
+  });
+
   it('elk token in zijn eigen taal, zonder taal de standaardtaal; ttl uit de opties', async () => {
     await addToken(ADMIN_ID, 'nl', 'nl');
     await addToken(ADMIN_ID, 'en', 'en');
@@ -377,7 +429,7 @@ describe('FCM: versturen', () => {
     const make = () => ({ title: 'Tick', body: 'x' });
     expect(await send(fcmEnv, ADMIN_ID, make, 'nl')).toEqual({ ok: 1, total: 2 });
     expect(await send(fcmEnv, ADMIN_ID, make, 'nl')).toEqual({ ok: 1, total: 1 });
-    expect(select.mock.calls.filter((c) => String(c[0]).startsWith('SELECT token, locale FROM fcm_tokens'))).toHaveLength(1);
+    expect(select.mock.calls.filter((c) => String(c[0]).startsWith('SELECT token, locale, kind FROM fcm_tokens'))).toHaveLength(1);
     expect(seen.sends.map((s) => s.message.token).sort()).toEqual([token('goed'), token('goed'), token('weg')].sort());
   });
 
