@@ -159,6 +159,15 @@ Milestones 2 and 3, and the features inside 4 and 5, can be built in parallel by
   3. Rare screens: **yes**, as web pages in the app for now, the map for places included.
   4. Trying and switching: "Tick Next" next to the normal app after every milestone; the switch-over only after milestone 6 and on the owner's word (GitHub version first, then the open test).
   5. Server: **yes**, the four additions are allowed, always backwards compatible.
+- 2026-12-25: **milestone 1 "Read and tick" built** (not yet tried on a phone).
+  - What works: log in with address + email and password (or a key), Today and all lists from the phone's own database, tick and undo (also repeating tasks and subtasks), add a plain task, pull to refresh, offline with a queue of changes, light/dark, nl/en, minimal Settings (account, theme, feature switches, refused changes, start times).
+  - Not yet: tapping a task (detail panel is milestone 2), notifications, widget, places.
+  - Under the hood: modules `logic`, `core`, `tick`; feature registry with three switch layers; texts generated from `public/i18n.js`; golden tests against the JavaScript for today, repeat, lapse, quickdate, markdown, lists, badge, review, clock, calendar; screenshot tests (41 pictures); a smoke test against a local Tick server (login, sync, add, tick, undo, edit, delete, restore).
+  - Tests: old app 347, logic 133, core 175, tick 29, all green; `npm test` 1708 green.
+  - Size: **2.85 MB** signed and minified (the current app is 10.8 MB). Start time: to be read from Settings → About on the owner's phone.
+  - Test apps: `/srv/dev/tick-play-upload/TickNext-2.0.0-m1.apk` (own Tick, package `nl.detussenpartij.tick.next`, GitHub key) and `TickNext-2.0.0-m1-play.apk` (app.ticktodo.nl, package `nl.ticktodo.app.next`, upload key). Both install next to the normal app.
+  - For landing: a Gradle task name without a module now also builds the new app; the owner's Play command must become `./gradlew -PtickPreset=play :app:testDebugUnitTest :app:bundleRelease` (SETUP.md and the release workflow already say so).
+  - Found on the way, not changed: in `public/repeat.js` the week arithmetic fails for weekly rules that started before April 2009 and for all weekly rules from July 2048; `parseTime` in `public/quickdate.js` reads "1:5" as 15:00. The Kotlin ports copy both on purpose.
 
 ## 6. Server changes (all additive; PWA and old apps unaffected)
 
