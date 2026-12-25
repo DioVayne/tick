@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.ui
 
+import android.Manifest
 import android.content.Context
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,6 +14,7 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.attachments.AttachWork
 import nl.detussenpartij.tick.feature.attachments.photoName
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
+import nl.detussenpartij.tick.feature.places.PlaceHere
 import nl.detussenpartij.tick.screenshots.AttachServer
 import nl.detussenpartij.tick.screenshots.FakePickers
 import nl.detussenpartij.tick.screenshots.LinesTick
@@ -31,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -46,9 +49,9 @@ class TurnTest {
     private val add = Screen.Destination(Dest.ADD, TaskView.All.arg)
     private fun task(id: String) = Screen.Destination(Dest.TASK, id)
 
-    private fun app(tick: SampleTick, vararg over: Screen, pickers: FakePickers? = null, act: AppStage.() -> Unit) {
+    private fun app(tick: SampleTick, vararg over: Screen, pickers: FakePickers? = null, dialogs: Boolean = false, act: AppStage.() -> Unit) {
         val stack = BackStack(listOf<Screen>(tasks) + over)
-        appStage(tick, "en", content = {
+        appStage(tick, "en", dialogs = dialogs, content = {
             if (pickers == null) Shell(tick.features, stack) else CompositionLocalProvider(LocalActivityResultRegistryOwner provides pickers) { Shell(tick.features, stack) }
         }, act = act)
     }
@@ -143,6 +146,29 @@ class TurnTest {
                 pickers.answer()
                 settle()
                 assertTrue("over $screen: ${all()}", all().any { photoName(NOW) in it })
+            }
+        }
+    }
+
+    @Test fun `My location goes on when the phone was turned under the question for permission`() {
+        val pickers = FakePickers(context).apply { waits = true }
+        app(LinesTick("en").tick, add, pickers = pickers, dialogs = true) {
+            type(s(R.string.ui_new_task), "Hang out the washing")
+            click(s(R.string.add_place))
+            click(s(R.string.map_my_location))
+            click(s(R.string.nat_pair_loc_ok))
+            assertEquals(listOf("RequestMultiplePermissions"), pickers.launched)
+            turn(LYING)
+            shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            // There is no location in this test, and that is what the app says: it looked.
+            val real = PlaceHere.locate
+            PlaceHere.locate = { null }
+            try {
+                pickers.answer()
+                settle()
+                assertTrue(all().toString(), has(s(R.string.nat_quick_place_no_location)))
+            } finally {
+                PlaceHere.locate = real
             }
         }
     }

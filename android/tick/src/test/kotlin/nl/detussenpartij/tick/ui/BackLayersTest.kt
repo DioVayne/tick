@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick.ui
 
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -181,6 +183,18 @@ class BackLayersTest {
             assertTrue(has(s(R.string.map_use_place)))
             back()
             assertTrue(has("Renew the passport"))
+        }
+    }
+
+    @Test fun `a sideways swipe opens the menu from a list, and not over an open task`() {
+        for ((over, opens) in listOf(emptyList<Screen>() to true, listOf(task("passport")) to false)) {
+            val tick = SampleTick("en")
+            val drawer = DrawerState(DrawerValue.Closed)
+            val stack = BackStack(listOf<Screen>(tasks) + over)
+            appStage(tick, "en", content = { Shell(tick.features, stack, drawer) }) {
+                drag(y = 40f, from = 30f, to = 380f)
+                assertEquals("over ${stack.screens.last()}", if (opens) DrawerValue.Open else DrawerValue.Closed, drawer.currentValue)
+            }
         }
     }
 

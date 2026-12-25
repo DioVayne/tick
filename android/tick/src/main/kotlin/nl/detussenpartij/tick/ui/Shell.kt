@@ -296,11 +296,10 @@ fun Shell(
     CompositionLocalProvider(LocalNavigator provides backStack) {
         // Features that watch while the app is shown and open a screen of their own (driving mode).
         for (watcher in remember(enabled) { enabled.filterIsInstance<WatchesShell>() }) watcher.Watch()
-        // An overlay that covers the whole app (Destination.covers): the screen under it is silent and the drawer stays shut.
-        val covered = overlay?.let { byId[it.id]?.covers } == true
         ModalNavigationDrawer(
             drawerState = drawer,
-            gesturesEnabled = !covered || drawer.isOpen,
+            // Over a task or another sheet a sideways swipe is not for the menu, which lies under it.
+            gesturesEnabled = overlay == null || drawer.isOpen,
             drawerContent = {
                 Drawer(
                     drawer = drawer,

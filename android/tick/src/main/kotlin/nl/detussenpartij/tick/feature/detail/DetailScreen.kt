@@ -314,7 +314,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                                     onCommit = {
                                         typed = null
                                         notesTyping = false
-                                        saved(edits.description(task, it))
+                                        saved(edits.description(task, it, always = notes.saving))
                                     },
                                     readOnly = readOnly,
                                 )

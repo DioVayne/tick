@@ -3,6 +3,8 @@ package nl.detussenpartij.tick.ui
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -327,6 +329,21 @@ internal class AppStage(
         return walk(activity.window.decorView)
     }
 
+    /** A finger goes sideways over the screen at the height [y], from [from] to [to] (all in dp). */
+    fun drag(y: Float, from: Float, to: Float) {
+        val dp = activity.resources.displayMetrics.density
+        val start = SystemClock.uptimeMillis()
+        fun touch(action: Int, step: Int) {
+            val event = MotionEvent.obtain(start, start + step * 16L, action, (from + (to - from) * step / DRAG_STEPS) * dp, y * dp, 0)
+            activity.window.decorView.dispatchTouchEvent(event)
+            event.recycle()
+            settle()
+        }
+        touch(MotionEvent.ACTION_DOWN, 0)
+        for (step in 1..DRAG_STEPS) touch(MotionEvent.ACTION_MOVE, step)
+        touch(MotionEvent.ACTION_UP, DRAG_STEPS)
+    }
+
     /** The back button or gesture of the phone. */
     fun back() {
         activity.onBackPressedDispatcher.onBackPressed()
@@ -370,5 +387,9 @@ internal class AppStage(
         val dir = LargeText.dir(file.parentFile ?: File("."))
         activity.window.decorView.captureRoboImage(File(dir, file.name))
         if (LargeText.on) LargeText.report(File(dir, LargeText.REPORT), file.name, activity.window.decorView)
+    }
+
+    private companion object {
+        const val DRAG_STEPS = 12
     }
 }

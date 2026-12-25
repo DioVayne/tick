@@ -158,7 +158,7 @@ internal fun PlaceChooser(current: TaskPlace?, taskId: String?, onUse: (TaskPlac
         }
     }
     // "My location" without the permission: the app's explanation, the phone's question, and then the location.
-    var wantsHere by remember { mutableStateOf(false) }
+    var wantsHere by rememberSaveable { mutableStateOf(false) }
     val ask = rememberPlacesAsk(settings = false) {
         if (wantsHere && context.mayLocate()) {
             wantsHere = false

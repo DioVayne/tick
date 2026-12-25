@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
@@ -78,6 +79,9 @@ class PlanFlowTest {
     private val zone = ZoneId.of("Europe/Amsterdam")
     private val webOnly = "For now this can only be changed in Tick in your browser."
     private val intro = "You go through old tasks one by one. You decide what happens to each."
+
+    /** The time on the phone. */
+    private var now = NOW
 
     @Before fun fresh() {
         // What the two features keep on the phone itself: nothing yet.
@@ -165,6 +169,18 @@ class PlanFlowTest {
             click("Today")
             assertTrue(has("January 2030"))
             assertTrue(isSelected("Wednesday 9 January 2030, Today, 4 tasks, 3 appointments"))
+        }
+    }
+
+    @Test fun `the Calendar - what is old when the app comes back is asked again`() {
+        val plan = PlanTick()
+        stage(plan, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST)) {
+            fun asked() = plan.plan.asked.count { it == "POST /api/calendar/refresh" }
+            val before = asked()
+            away { now += Calendars.STALE_MS - 1 }
+            assertEquals("not old yet", before, asked())
+            away { now += 1 }
+            assertEquals(before + 1, asked())
         }
     }
 
@@ -565,7 +581,7 @@ class PlanFlowTest {
         Host.recomposer = recomposer
         Host.content = {
             TickTheme {
-                CompositionLocalProvider(LocalMotion provides false, LocalClock provides { NOW }, LocalWorkDispatcher provides Dispatchers.Unconfined) {
+                CompositionLocalProvider(LocalMotion provides false, LocalClock provides { now }, LocalWorkDispatcher provides Dispatchers.Unconfined) {
                     TickLocals(tick.features, tick.repo, tick.actions, tick.look, tick.listActions) {
                         Shell(tick.features, backStack, remember { DrawerState(DrawerValue.Closed) })
                     }
@@ -615,6 +631,15 @@ class PlanFlowTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
             roots().forEach { it.measureAndLayoutForTest() }
             Thread.sleep(1)
+        }
+
+        /** The app goes to the background, [meanwhile] happens, and it comes back. */
+        fun away(meanwhile: () -> Unit) {
+            controller.pause().stop()
+            settle()
+            meanwhile()
+            controller.restart().resume()
+            settle()
         }
 
         private fun roots(view: View): List<RootForTest> =
