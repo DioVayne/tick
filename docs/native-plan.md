@@ -232,6 +232,8 @@ The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, we
 
 **What the app has to send for the server points** (all optional; `GET /api/config` says `listIds` and `seenIds`): `list_id` next to `list` on a task, `id` next to the name on list calls, and an id of its own (12 characters `0-9a-f`) for a list made offline; on 409 `err.list_changed` the new task goes to Inbox and the app says so. `ids` (at most 1000) when emptying the trash or clearing completed tasks: only what was on the screen, also on the phone itself. A repeat without a time on your own task sends its start as `remind_at`; somebody else's repeating task is computed in `repeat.zone`.
 
+**At the switch-over, the user guide** (`docs/android.md`, `docs/places.md`) gets the new names and places of Settings: "Tick on this phone" is now "What the phone must allow", the log and the test notification are under Advanced, and there is a search field.
+
 Decided: a reminder the phone hears about late is shown up to 24 hours after its time, rather twice than never, but not in the first sync after logging in (R3.3). The ids of place alerts take the form 1.15.24 gives them, so alerts keep working when the new app replaces the current one.
 
 ## 6. Server changes (all additive; PWA and old apps unaffected)
