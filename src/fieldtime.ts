@@ -92,3 +92,17 @@ export function stampSql(groups: FieldGroup[], at: string): string {
 
 /** Het moment om een wijziging mee te stempelen: dat van de client (clientTime) of nu, als ISO. */
 export const stampTime = (b: Record<string, unknown>): string => new Date(clientTime(b) ?? Date.now()).toISOString();
+
+/**
+ * SQL-stuk voor achter de WHERE van een `UPDATE tasks`: alleen als de veldtijden van `groups` nog zijn zoals ze gelezen
+ * werden (`raw`). Kwam er intussen een andere wijziging van zo'n veld tussen, dan verandert de UPDATE niets en leest de
+ * aanroeper de taak opnieuw; een wijziging van een ánder veld houdt hem niet tegen. Het kijkt alleen naar de rij die de
+ * UPDATE toch al leest, dus het kost geen extra rijen. Leeg zonder groepen.
+ */
+export function unchangedSql(groups: FieldGroup[], raw: string | null | undefined): { sql: string; binds: string[] } {
+  const times = fieldTimes(raw);
+  return {
+    sql: groups.map((g) => ` AND COALESCE(json_extract(field_at, '$.${g}'), '') = ?`).join(''),
+    binds: groups.map((g) => String(times[g] ?? '')),
+  };
+}

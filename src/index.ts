@@ -16,7 +16,7 @@ import { nextOccurrence } from '../public/repeat.js';
 import { installPrefsFrom, loadInstallPrefs, loadUserPrefs, requestLocale, type InstallPrefs, type Prefs, userSettingRows } from './prefs';
 import { findLoginUser, getUser, touchLastSeen, type User } from './users';
 import { inZone, localToUtcIso, type Zone } from './time';
-import { clientTime, dropOlder, groupsIn, stampSql, stampTime } from './fieldtime';
+import { clientTime, dropOlder, groupsIn, stampSql, stampTime, unchangedSql } from './fieldtime';
 import { MAX_PUSH_SUBS, inBackground, runReminders, sendToAll, validPushEndpoint } from './push';
 import { localNow, runOverdue } from './overdue';
 import { settingsApi } from './settings-api';
@@ -663,16 +663,17 @@ const tickBase = (b: Record<string, unknown>): number => clientTime(b) ?? Date.n
  * Heropenen draait dat terug zolang undoable() het toestaat. Beide in één batch; de WHERE op repeat_at/repeat_prev
  * zorgt dat een gelijktijdig verzoek niets half of dubbel doet.
  */
-async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<boolean> {
+async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<Ticked> {
   const ts = now();
   // Doorschuiven verandert de tijd en het afvinken: allebei nieuwer dan een offline wijziging van vóór deze tik.
   const both = stampSql(['remind', 'done'], stampTime(b));
   const kidDone = stampSql(['done'], stampTime(b));
   if (done) {
     const action = actionId(b.action);
+    const same = doneUnchanged(t, b);
     const next = inZone(z, () => nextOccurrence(t.repeat_rule!, t.repeat_start!, Math.max(tickBase(b), Date.parse(t.repeat_at!))));
-    if (next === null) return plainDone(db, t, true, actorId, stampTime(b)); // voorbij de einddatum: de laatste keer rondt de taak gewoon af
-    const { results: kids } = await db.prepare('SELECT id, done_at, done_by FROM tasks WHERE parent_id = ? AND user_id = ? AND done = 1 AND deleted_at IS NULL')
+    if (next === null) return plainDone(db, t, true, actorId, b); // voorbij de einddatum: de laatste keer rondt de taak gewoon af
+    const { results: kids } = await db.prepare('SELECT id, done_at, done_by FROM tasks WHERE parent_id = ? AND +user_id = ? AND done = 1 AND deleted_at IS NULL')
       .bind(t.id, t.user_id).all<{ id: string; done_at: string | null; done_by: string | null }>();
     const { results: sharesLoc } = await db.prepare('SELECT id FROM task_shares WHERE task_id = ? AND loc_notified = 1').bind(t.id).all<{ id: string }>();
     // Elke stap overschrijft de stand: ongedaan maken draait altijd de laatste stap terug.
@@ -682,18 +683,18 @@ async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, ac
     } satisfies RepeatPrev);
     const [res] = await db.batch([
       db.prepare('UPDATE tasks SET remind_at = ?, repeat_at = ?, notified = 0, loc_notified = CASE WHEN loc_lat IS NULL THEN loc_notified ELSE 0 END, ' +
-        `repeat_prev = ?, updated_at = ?${both} WHERE id = ? AND done = 0 AND repeat_at = ?`).bind(next, next, prev, ts, t.id, t.repeat_at),
+        `repeat_prev = ?, updated_at = ?${both} WHERE id = ? AND done = 0 AND repeat_at = ?${same.sql}`).bind(next, next, prev, ts, t.id, t.repeat_at, ...same.binds),
       // Alleen als de parent hierboven echt is doorgeschoven (repeat_at en updated_at van deze stap).
-      db.prepare(`UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ?${kidDone} WHERE parent_id = ? AND user_id = ? AND done = 1 AND id IN (SELECT value FROM json_each(?)) ` +
+      db.prepare(`UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ?${kidDone} WHERE parent_id = ? AND +user_id = ? AND done = 1 AND id IN (SELECT value FROM json_each(?)) ` +
         'AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND repeat_at = ? AND updated_at = ?)').bind(ts, t.id, t.user_id, JSON.stringify(kids.map((k) => k.id)), t.id, next, ts),
       // De volgende keer meldt de plek weer bij iedereen die de taak deelt.
       db.prepare('UPDATE task_shares SET loc_notified = 0 WHERE task_id = ? AND loc_notified = 1 ' +
         'AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND loc_lat IS NOT NULL AND repeat_at = ? AND updated_at = ?)').bind(t.id, t.id, next, ts),
     ]);
-    return res.meta.changes > 0;
+    return res.meta.changes > 0 ? 'done' : 'missed';
   }
   const prev = undoable(t, actionId(b.undo));
-  if (!prev) return false;
+  if (!prev) return 'reopened';
   await db.batch([
     // Eerst de subtaken, zolang repeat_prev nog als bewijs in de parent staat.
     ...prev.kids.map((k) => db.prepare(`UPDATE tasks SET done = 1, done_at = ?, done_by = ?, updated_at = ?${kidDone} WHERE id = ? AND parent_id = ? AND user_id = ? AND done = 0 ` +
@@ -703,18 +704,51 @@ async function rollRepeat(db: D1Database, t: TaskRow, done: boolean, z: Zone, ac
     db.prepare(`UPDATE tasks SET remind_at = ?, repeat_at = ?, notified = ?, loc_notified = ?, repeat_prev = NULL, updated_at = ?${both} WHERE id = ? AND repeat_prev = ?`)
       .bind(prev.remind_at, prev.repeat_at, prev.notified, prev.loc_notified, ts, t.id, t.repeat_prev),
   ]);
-  return false;
+  return 'reopened';
 }
+
+/**
+ * Wat er met een tik gebeurde: echt van open naar klaar of doorgeschoven (`done`), heropend of teruggedraaid
+ * (`reopened`), of niets, omdat een ander verzoek er net tussen kwam (`missed`: opnieuw lezen en beslissen, zie tick).
+ */
+type Ticked = 'done' | 'reopened' | 'missed';
+
+/** De voorwaarde dat het afvinken sinds het lezen van `t` niet veranderde; alleen bij een tik met `at` (nieuwste wint). */
+const doneUnchanged = (t: TaskRow, b: Record<string, unknown>) => unchangedSql(clientTime(b) === null ? [] : ['done'], t.field_at);
 
 /**
  * Vinkt een taak af of heropent haar. Afvinken neemt open subtaken mee (met hetzelfde done_at);
  * heropenen zet precies die subtaken weer open, en een heropende subtaak opent ook haar parent.
- * Een open herhalende hoofdtaak gaat via rollRepeat. Geeft true als de taak hierdoor echt van open naar klaar ging
- * (bij herhalen: echt doorschoof); heropenen geeft altijd false. `actorId` is wie afvinkt (`done_by`); `b` de body van
- * het verzoek.
+ * Een open herhalende hoofdtaak gaat via rollRepeat. `actorId` is wie afvinkt (`done_by`); `b` de body van het verzoek.
  */
-async function setDone(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<boolean> {
-  return rolls(t) ? rollRepeat(db, t, done, z, actorId, b) : plainDone(db, t, done, actorId, stampTime(b));
+async function setDone(db: D1Database, t: TaskRow, done: boolean, z: Zone, actorId: string, b: Record<string, unknown>): Promise<Ticked> {
+  return rolls(t) ? rollRepeat(db, t, done, z, actorId, b) : plainDone(db, t, done, actorId, b);
+}
+
+/** Zo vaak leest en beslist een wijziging opnieuw als er steeds een ander verzoek tussen komt; daarna 503 (opnieuw sturen kan). */
+const MAX_TRIES = 5;
+
+/**
+ * Afvinken of heropenen uit een verzoek (PATCH `done`, POST /done en /reopen) van taak `t`, met de meldingen erna. Een
+ * herhalende taak staat altijd open: rollAllowed beslist of dit verzoek over de huidige stap gaat. De beslissing en het
+ * schrijven horen bij dezelfde stand: kwam er een ander verzoek tussen, dan opnieuw lezen en beslissen (nieuwste wint).
+ * Is een herhalende taak intussen al verder, dan ging deze tik over een keer die voorbij is en gebeurt er niets.
+ */
+async function tick(c: Context<AppEnv>, t: Access, done: boolean, b: Record<string, unknown>): Promise<void> {
+  const db = c.env.DB;
+  const userId = c.get('auth').userId;
+  const edit = clientTime(b);
+  for (let cur: Access | null = t, i = 0; cur; i++) {
+    if (i >= MAX_TRIES) throw new HttpError(503, 'err.busy');
+    if (i && (cur.repeat_at !== t.repeat_at || await overtaken(c, t.id))) return;
+    if (edit !== null && !dropOlder({ done }, cur.field_at, edit).left) return;
+    const act = rolls(cur) ? rollAllowed(cur, b, done) : !!cur.done !== done && await kidOfCurrent(db, cur, b);
+    if (!act) return;
+    const res = await setDone(db, cur, done, await ownerZone(c, cur), userId, b);
+    if (res === 'done') await copyDone(c, cur);
+    if (res !== 'missed') return;
+    cur = await getTask(db, userId, t.id);
+  }
 }
 
 /**
@@ -728,26 +762,36 @@ async function kidOfCurrent(db: D1Database, t: TaskRow, b: Record<string, unknow
   return !p?.repeat_at || Date.parse(String(b.occurrence)) === Date.parse(p.repeat_at);
 }
 
-/** `at`: het moment van deze wijziging (stampTime), voor de veldtijd `done` van de taak en de subtaken die meegaan. */
-async function plainDone(db: D1Database, t: TaskRow, done: boolean, actorId: string, at: string): Promise<boolean> {
+/**
+ * De tijd van deze wijziging (stampTime) wordt de veldtijd `done` van de taak en van de subtaken die meegaan. Komt er bij
+ * een tik met `at` een andere tussen het lezen en deze batch, dan verandert er niets: de taak zelf niet (doneUnchanged) en
+ * haar subtaken of ouder ook niet (`mine`). Die laatste kijkt SQLite pas na (en één keer) als er zo'n rij is: de CASE
+ * hangt aan de rij, anders zou elke afvinktik er een gelezen rij bij krijgen. De + voor user_id (ook in rollRepeat) houdt
+ * SQLite bij de index op parent_id; anders kiest het die op (user_id, done) en leest elke tik al je open of afgeronde taken.
+ */
+async function plainDone(db: D1Database, t: TaskRow, done: boolean, actorId: string, b: Record<string, unknown>): Promise<Ticked> {
   const ts = now();
-  const st = stampSql(['done'], at);
-  const stmts = [db.prepare(`UPDATE tasks SET done = ?, done_at = ?, done_by = ?, updated_at = ?${st} WHERE id = ?${done ? ' AND done = 0' : ''}`)
-    .bind(done ? 1 : 0, done ? ts : null, done ? actorId : null, ts, t.id)];
+  const st = stampSql(['done'], stampTime(b));
+  const same = doneUnchanged(t, b);
+  const mine = same.sql ? { sql: ` AND CASE WHEN done = ${done ? 0 : 1} THEN EXISTS (SELECT 1 FROM tasks x WHERE x.id = ? AND x.done = ${done ? 1 : 0} AND x.updated_at = ?) END`, binds: [t.id, ts] }
+    : { sql: '', binds: [] };
+  const stmts = [db.prepare(`UPDATE tasks SET done = ?, done_at = ?, done_by = ?, updated_at = ?${st} WHERE id = ?${done ? ' AND done = 0' : ''}${same.sql}`)
+    .bind(done ? 1 : 0, done ? ts : null, done ? actorId : null, ts, t.id, ...same.binds)];
   if (done) {
-    stmts.push(db.prepare(`UPDATE tasks SET done = 1, done_at = ?, done_by = ?, updated_at = ?${st} WHERE parent_id = ? AND done = 0 AND user_id = ? AND deleted_at IS NULL`)
-      .bind(ts, actorId, ts, t.id, t.user_id));
+    stmts.push(db.prepare(`UPDATE tasks SET done = 1, done_at = ?, done_by = ?, updated_at = ?${st} WHERE parent_id = ? AND done = 0 AND +user_id = ? AND deleted_at IS NULL${mine.sql}`)
+      .bind(ts, actorId, ts, t.id, t.user_id, ...mine.binds));
   } else {
     if (t.done && t.done_at) {
-      stmts.push(db.prepare(`UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ?${st} WHERE parent_id = ? AND done = 1 AND done_at = ? AND user_id = ? AND deleted_at IS NULL`)
-        .bind(ts, t.id, t.done_at, t.user_id));
+      stmts.push(db.prepare(`UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ?${st} WHERE parent_id = ? AND done = 1 AND done_at = ? AND +user_id = ? AND deleted_at IS NULL${mine.sql}`)
+        .bind(ts, t.id, t.done_at, t.user_id, ...mine.binds));
     }
     if (t.parent_id) {
-      stmts.push(db.prepare(`UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ?${st} WHERE id = ? AND done = 1 AND user_id = ?`).bind(ts, t.parent_id, t.user_id));
+      stmts.push(db.prepare(`UPDATE tasks SET done = 0, done_at = NULL, done_by = NULL, updated_at = ?${st} WHERE id = ? AND done = 1 AND user_id = ?${mine.sql}`).bind(ts, t.parent_id, t.user_id, ...mine.binds));
     }
   }
   const [res] = await db.batch(stmts);
-  return done && res.meta.changes > 0;
+  if (!res.meta.changes) return 'missed';
+  return done ? 'done' : 'reopened';
 }
 
 /**
@@ -1049,13 +1093,30 @@ app.patch('/api/tasks/:id', async (c) => {
  * Hetzelfde volgnummer nog eens (opnieuw geprobeerd na een fout) telt niet als verouderd. Zonder header: altijd false.
  */
 async function staleOp(c: Context<AppEnv>, taskId: string): Promise<boolean> {
-  const m = /^([A-Za-z0-9-]{8,64}):(\d{1,15})$/.exec(c.req.header('x-tick-op') ?? '');
-  if (!m) return false;
+  const op = tickOp(c);
+  if (!op) return false;
   const res = await c.env.DB.prepare(
     'INSERT INTO op_seen (user_id, device, task_id, seq, at) VALUES (?, ?, ?, ?, ?) ' +
     'ON CONFLICT (user_id, device, task_id) DO UPDATE SET seq = excluded.seq, at = excluded.at WHERE excluded.seq >= op_seen.seq',
-  ).bind(c.get('auth').userId, m[1], taskId, Number(m[2]), now()).run();
+  ).bind(c.get('auth').userId, op.device, taskId, op.seq, now()).run();
   return res.meta.changes === 0;
+}
+
+/** Het apparaat en volgnummer uit `x-tick-op`, of null zonder (geldige) header. */
+function tickOp(c: Context<AppEnv>): { device: string; seq: number } | null {
+  const m = /^([A-Za-z0-9-]{8,64}):(\d{1,15})$/.exec(c.req.header('x-tick-op') ?? '');
+  return m && { device: m[1], seq: Number(m[2]) };
+}
+
+/**
+ * Kwam er ná staleOp van dit verzoek een nieuwere wijziging van hetzelfde apparaat binnen? Alleen gevraagd als er echt een
+ * wijziging tussen het lezen en het schrijven kwam: hun tijden kunnen te dicht op elkaar liggen (NEWER_BY_MS) om het aan
+ * `at` te zien.
+ */
+async function overtaken(c: Context<AppEnv>, taskId: string): Promise<boolean> {
+  const op = tickOp(c);
+  return !!op && !!(await c.env.DB.prepare('SELECT 1 FROM op_seen WHERE user_id = ? AND device = ? AND task_id = ? AND seq > ?')
+    .bind(c.get('auth').userId, op.device, taskId, op.seq).first());
 }
 
 /**
@@ -1091,13 +1152,16 @@ async function claim(db: D1Database, t: TaskRow, userId: string, on: boolean): P
 /**
  * `moved`: deze aanroep is de rest van een wijziging die de taak net een gedeelde lijst in of uit verhuisde. Blijft er dan
  * niets te wijzigen over (alleen `at`, `sent` en dergelijke), dan is dat geen fout: de verhuizing is gelukt.
+ * `tries`: zo vaak kwam er al een ander verzoek tussen het lezen en het schrijven; dan begint het hier opnieuw.
  */
-async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unknown>, moved = false): Promise<Response> {
+async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unknown>, moved = false, tries = 0): Promise<Response> {
   const db = c.env.DB;
   const userId = c.get('auth').userId;
   const z = c.get('prefs');
   const t = await getTask(db, userId, id);
   if (!t) throw new HttpError(404, 'err.not_found');
+  if (tries && await overtaken(c, id)) return c.json(await presentOne(c.env, userId, id, t));
+  const given = b;
   // Nieuwste wint (src/fieldtime.ts): een wijziging met `at` (uit een offline wachtrij) slaat de velden over die op de
   // server na dat moment veranderden. Blijft er niets over, dan de taak zoals hij is (de outbox gaat gewoon door).
   const edit = clientTime(b);
@@ -1244,17 +1308,26 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
       ? db.prepare('INSERT OR IGNORE INTO task_watch (task_id, user_id) VALUES (?, ?)')
       : db.prepare('DELETE FROM task_watch WHERE task_id = ? AND user_id = ?')).bind(id, userId).run();
   }
+  if (sets.length) {
+    set('updated_at', now());
+    // De veldtijden van wat deze wijziging zet (afvinken stempelt setDone zelf).
+    const groups = groupsIn(b, 'done');
+    const st = stampSql(groups, stampTime(b));
+    // Met `at` hoort de keuze hierboven (dropOlder) bij de veldtijden zoals ze gelezen zijn. Kwam er intussen een andere
+    // wijziging van zo'n veld, of ging de taak naar een andere eigenaar, dan opnieuw lezen en beslissen. Daarom staat dit
+    // vóór de deelrijen: tot hier is alles veilig nog eens te doen.
+    const same = unchangedSql(edit === null ? [] : groups, t.field_at);
+    const res = await db.prepare(`UPDATE tasks SET ${sets.join(', ')}${st} WHERE id = ? AND user_id = ?${same.sql}`).bind(...vals, id, t.user_id, ...same.binds).run();
+    if (!res.meta.changes) {
+      if (tries + 1 >= MAX_TRIES) throw new HttpError(503, 'err.busy');
+      return patchTask(c, id, given, moved, tries + 1);
+    }
+  }
   // Vóór de eigen deelrij, zodat een location_notified in dezelfde PATCH het laatste woord heeft.
   if (resetShares) await db.prepare('UPDATE task_shares SET loc_notified = 0 WHERE task_id = ?').bind(id).run();
   if (shareSets.length) {
     await db.prepare(`UPDATE task_shares SET ${shareSets.map(([col]) => `${col} = ?`).join(', ')} WHERE id = ?`)
       .bind(...shareSets.map(([, v]) => v), t.share_id).run();
-  }
-  if (sets.length) {
-    set('updated_at', now());
-    // De veldtijden van wat deze wijziging zet (afvinken stempelt setDone zelf).
-    const st = stampSql(groupsIn(b, 'done'), stampTime(b));
-    await db.prepare(`UPDATE tasks SET ${sets.join(', ')}${st} WHERE id = ? AND user_id = ?`).bind(...vals, id, t.user_id).run();
   }
   // Subtaken verhuizen mee naar de nieuwe lijst van hun parent.
   if (list !== null && list !== t.list) {
@@ -1262,10 +1335,8 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
   }
   if ('done' in b) {
     // Opnieuw lezen: dezelfde PATCH kan net remind_at of repeat gezet hebben.
-    const cur = sets.length ? (await getTask(db, userId, id))! : t;
-    // Een herhalende taak staat altijd open; rollAllowed beslist of dit verzoek over de huidige stap gaat.
-    const act = rolls(cur) ? rollAllowed(cur, b, !!b.done) : !!b.done !== !!cur.done && await kidOfCurrent(db, cur, b);
-    if (act && await setDone(db, cur, !!b.done, await ownerZone(c, cur), userId, b)) await copyDone(c, cur);
+    const cur = sets.length ? await getTask(db, userId, id) : t;
+    if (cur) await tick(c, cur, !!b.done, b);
   }
   const updated = await getTask(db, userId, id);
   if (estimate && updated) estimateLater(c, id); // aiduration
@@ -1506,11 +1577,7 @@ for (const [path, done] of [['done', true], ['reopen', false]] as const) {
     if (!t) throw new HttpError(404, 'err.not_found');
     await assertMayTick(c.env.DB, t, c.get('auth').userId);
     // Nieuwste wint (src/fieldtime.ts): een tik uit de wachtrij van vóór een nieuwere afvink/heropen elders doet niets.
-    const edit = clientTime(b);
-    if (edit !== null && !dropOlder({ ...b, done }, t.field_at, edit).left) return c.json({ ok: true });
-    // Een herhalende taak staat altijd open: rollAllowed beslist of dit verzoek over de huidige stap gaat.
-    const act = rolls(t) ? rollAllowed(t, b, done) : !!t.done !== done && await kidOfCurrent(c.env.DB, t, b);
-    if (act && await setDone(c.env.DB, t, done, await ownerZone(c, t), c.get('auth').userId, b)) await copyDone(c, t);
+    await tick(c, t, done, b);
     return c.json({ ok: true });
   });
 }
