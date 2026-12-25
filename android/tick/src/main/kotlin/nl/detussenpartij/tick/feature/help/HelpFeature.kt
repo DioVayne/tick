@@ -7,12 +7,16 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.NavPlace
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsPlace
+import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
  * Help: what the buttons of Tick do, in short, as the web app's help page (public/help.js): the same groups and
  * cards, each with an icon, a title and one sentence, and a link to the full user guide. Without the keyboard
  * shortcuts, and without the cards about buttons the app does not have. A card whose feature is off is not shown.
- * Reached from the menu, under Settings. No switch of its own.
+ * Reached from the menu, under Settings, and from "Help and news" in Settings. No switch of its own.
  */
 object HelpFeature : Feature {
     override val id = "help"
@@ -22,6 +26,20 @@ object HelpFeature : Feature {
 
     /** The destination. */
     const val HELP = "help"
+
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "help",
+            title = R.string.help_title,
+            group = SettingsGroup.Help,
+            order = 10,
+            words = R.string.nat_find_help,
+            place = SettingsPlace.Screen(HELP),
+            icon = TickIcons.Book,
+            subtitle = { stringResource(R.string.help_intro) },
+            line = { stringResource(R.string.nat_now_help) },
+        ),
+    )
 
     override fun destinations() = listOf(
         Destination(

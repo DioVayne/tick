@@ -8,10 +8,13 @@ import nl.detussenpartij.tick.core.design.AppLanguage
 import nl.detussenpartij.tick.core.design.RowDensity
 import nl.detussenpartij.tick.core.design.TextSize
 import nl.detussenpartij.tick.core.design.ThemeMode
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.news.News
@@ -19,6 +22,7 @@ import nl.detussenpartij.tick.core.news.NewsSeenStore
 import nl.detussenpartij.tick.feature.help.HelpCards
 import nl.detussenpartij.tick.feature.news.NewsList
 import nl.detussenpartij.tick.screenshots.SampleTick
+import nl.detussenpartij.tick.screenshots.SettingsTick
 import nl.detussenpartij.tick.ui.AppStage
 import nl.detussenpartij.tick.ui.BackStack
 import nl.detussenpartij.tick.ui.FeatureList
@@ -37,8 +41,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Settings in the whole app on a (Robolectric) screen, with the app's real texts, shell and data layer: the list in
- * groups, every block as a screen of its own, Display, Features, What's new and Help. A tap is the action a screen
+ * Settings in the whole app on a (Robolectric) screen, with the app's real texts, shell and data layer: the start
+ * screen, the groups and pages as screens of their own, Display, Features, What's new and Help. (What stands where:
+ * SettingsBlocksTest and SettingsEverythingTest; the search, the lines and the warning: SettingsStartTest.) A tap is the action a screen
  * reader would do on the element with that name, so these tests also hold the screens to their names and states.
  * Each flow runs in English and in Dutch. How it looks: SettingsScreenshotTest.
  */
@@ -52,7 +57,7 @@ class SettingsScreenTest {
 
     private fun app(tick: SampleTick, lang: String, vararg screens: Screen, width: Int = 411, features: FeatureRegistry = tick.features, act: AppStage.(BackStack) -> Unit) {
         val stack = BackStack(screens.toList())
-        appStage(tick, lang, width = width, features = features, content = { Shell(features, stack) }) { act(stack) }
+        appStage(tick, lang, width = width, features = features, dialogs = true, content = { Shell(features, stack) }) { act(stack) }
     }
 
     private fun both(flow: (lang: String) -> Unit) = listOf("en", "nl").forEach(flow)
@@ -61,86 +66,99 @@ class SettingsScreenTest {
     private fun choice(setting: Int, value: Int) = s(R.string.nat_choice, s(setting), s(value))
 
     /** A choice only Display has. */
-    private val language: String get() = choice(R.string.set_language, R.string.set_lang_auto)
+    private val theme: String get() = choice(R.string.set_theme, R.string.set_theme_dark)
 
-    // ---------- the list ----------
+    // ---------- the start screen ----------
 
-    @Test fun `Settings is a list of blocks in the groups of the web app`() = both { lang ->
-        app(SampleTick(lang), lang, today, settings()) {
-            for (group in listOf(R.string.set_group_use, R.string.set_group_you, R.string.set_group_admin)) {
-                assertTrue("${s(group)} is announced as a heading: ${all()}", isHeading(s(group)))
-            }
-            for (row in listOf(R.string.news_title, R.string.set_display, R.string.set_notifications, R.string.set_account, R.string.nat_phone_title, R.string.nat_features, R.string.nat_about)) {
-                assertTrue("a row \"${s(row)}\": ${all()}", canClick(s(row)))
+    @Test fun `the start screen has the search and the seven groups, each with a line that says how it stands`() = both { lang ->
+        app(SettingsTick(lang).tick, lang, today, settings()) {
+            assertTrue("the search: ${all()}", has(s(R.string.nat_set_search)))
+            for (row in listOf(R.string.set_display, R.string.nat_group_notify, R.string.nat_group_tasks, R.string.nat_group_time, R.string.nat_group_account, R.string.nat_group_help, R.string.set_advanced)) {
+                assertTrue("a row \"${s(row)}\": ${all()}", canTap(s(row)) && isButton(s(row)))
                 assertTrue("${s(row)} is ${touchSize(s(row))} dp high", touchSize(s(row)) >= 48f)
             }
-            // The second line says what is behind a row.
-            assertTrue(has(s(R.string.set_this_device)) && has(s(R.string.nat_features_sub)))
-            // Nothing of a block itself is on the list.
-            assertFalse(has(language) || has(s(R.string.ui_logout)))
+            assertTrue("the look: ${all()}", has(s(R.string.nat_now_look, s(R.string.nat_now_theme_auto), s(R.string.set_font_m).lowercase()).replaceFirstChar { it.uppercase() }))
+            assertTrue("the account", has(s(R.string.nat_now_account, "Sam", "tick.example.com")))
+            // Nothing of a group itself is on it.
+            assertFalse(has(theme) || has(s(R.string.ui_logout)))
         }
     }
 
-    @Test fun `a row opens its block as a screen of its own, and Back returns to the list`() = both { lang ->
+    @Test fun `a row opens its group as a screen of its own, and Back returns to the start`() = both { lang ->
         app(SampleTick(lang), lang, today, settings()) { stack ->
             click(s(R.string.set_display))
-            assertEquals(settings(SettingsBlocks.DISPLAY), stack.current)
-            assertTrue("the block: ${all()}", has(language) && isHeading(s(R.string.set_this_device)))
-            assertFalse("the list is gone", has(s(R.string.set_group_admin)))
+            assertEquals(settings(SettingsBlocks.arg(SettingsGroup.Display)), stack.current)
+            assertTrue("the group: ${all()}", has(theme) && isHeading(s(R.string.set_display)) && has(s(R.string.set_this_device)))
+            assertFalse("the start screen is gone", has(s(R.string.nat_set_search)))
             back()
             assertEquals(settings(), stack.current)
-            click(s(R.string.set_account))
-            assertTrue("the account: ${all()}", has(s(R.string.ui_logout)) && has("tick.example.com"))
+            click(s(R.string.nat_group_account))
+            assertTrue("the account: ${all()}", canTap(s(R.string.ui_logout)) && has("tick.example.com"))
             back()
+            click(s(R.string.nat_group_help))
             click(s(R.string.nat_about))
-            assertTrue("about: ${all()}", has(s(R.string.nat_version, nl.detussenpartij.tick.BuildConfig.VERSION_NAME, nl.detussenpartij.tick.BuildConfig.VERSION_CODE.toString())))
+            assertTrue("the page has its own name: ${all()}", isHeading(s(R.string.nat_about)))
+            assertTrue(has(s(R.string.nat_version, nl.detussenpartij.tick.BuildConfig.VERSION_NAME, nl.detussenpartij.tick.BuildConfig.VERSION_CODE.toString())))
+            back()
+            assertEquals("back to the group", settings(SettingsBlocks.arg(SettingsGroup.Help)), stack.current)
             back()
             back()
             assertEquals("one more Back leaves Settings", today, stack.current)
         }
     }
 
-    @Test fun `Tick on this phone opens its own screen`() {
-        app(SampleTick("en"), "en", today, settings()) { stack ->
-            click(s(R.string.nat_phone_title))
-            assertEquals(Screen.Destination(LegacyPhone.SCREEN), stack.current)
+    @Test fun `the headings of a group are announced as headings`() = both { lang ->
+        app(SampleTick(lang), lang, today, settings(SettingsBlocks.arg(SettingsGroup.Advanced))) { stack ->
+            for (heading in listOf(R.string.nat_head_phone, R.string.nat_head_app)) assertTrue("${s(heading)}: ${all()}", isHeading(s(heading)))
+            click(s(R.string.nat_phone_perms_title))
+            assertEquals("what the phone must allow is a screen of the feature", Screen.Destination(LegacyPhone.SCREEN), stack.current)
         }
     }
 
-    @Test fun `a block that is not there leads back to the list`() {
+    @Test fun `what is not there leads back to the start`() {
         app(SampleTick("en"), "en", today, settings(), settings("no-such-block")) { stack ->
             assertEquals(settings(), stack.current)
-            assertTrue(has(s(R.string.set_group_use)))
+            assertTrue(has(s(R.string.nat_set_search)))
         }
     }
 
-    /** A feature of before the groups: it says an id, a title and its content, and nothing else. */
-    @Test fun `a feature that only says what it always said gets a row under Use`() {
+    /** A feature the screens never heard of: it says its group, heading and words, and stands there, is found and opens. */
+    @Test fun `a new feature brings its settings itself - its place, its line and its search words`() {
         val extra = object : Feature {
             override val id = "extra"
             override val userSwitchable = false
-            override val settingsSection = SettingsSection(id = "extra", title = { "Extra block" }, content = { Text("Inside the extra block") })
+            override fun settings(server: ServerConfig) = listOf(
+                SettingsSection("extra", R.string.set_time_block, SettingsGroup.Tasks, 5, R.string.nat_find_week, line = { "EXTRA LINE" }) { Text("Inside the extra block") },
+                SettingsSection("extrapage", R.string.nat_quick_title, SettingsGroup.Tasks, 6, R.string.nat_find_data, place = SettingsPlace.Page, icon = TickIcons.Bell, subtitle = { "Its second line" }) { Text("Inside the extra page") },
+            )
         }
         val tick = SampleTick("en")
         val features = FeatureRegistry(FeatureList.all + extra, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
-        assertEquals(SettingsGroup.Use, extra.settingsSection.group)
         app(tick, "en", today, settings(), features = features) { stack ->
-            click("Extra block")
-            assertEquals(settings("extra"), stack.current)
-            assertTrue(has("Inside the extra block"))
+            assertTrue("in the line of its group: ${all()}", all().any { it.startsWith("EXTRA LINE, ") })
+            click(s(R.string.nat_group_tasks))
+            assertTrue(isHeading(s(R.string.set_time_block)) && has("Inside the extra block") && has("Its second line"))
+            click(s(R.string.nat_quick_title))
+            assertEquals(settings("extrapage"), stack.current)
+            assertTrue(has("Inside the extra page"))
         }
     }
 
-    @Test fun `in a wide window the list and the block stand next to each other`() = both { lang ->
+    @Test fun `in a wide window the start screen and the group stand next to each other`() = both { lang ->
         app(SampleTick(lang), lang, today, settings(), width = 900) { stack ->
-            assertTrue("the list and Display at once: ${all()}", has(s(R.string.set_group_admin)) && has(language))
+            assertTrue("the start screen and Display at once: ${all()}", has(s(R.string.nat_set_search)) && has(theme))
             assertEquals(true, selected(s(R.string.set_display)))
+            click(s(R.string.set_advanced))
+            assertTrue("Advanced next to it: ${all()}", isHeading(s(R.string.nat_head_app)) && has(s(R.string.nat_set_search)))
+            assertFalse(has(theme))
             click(s(R.string.nat_features))
-            assertTrue("Features next to the list: ${all()}", has(s(R.string.nat_features_note)) && has(s(R.string.set_group_use)))
-            assertFalse(has(language))
+            assertTrue("a page too: ${all()}", has(s(R.string.nat_features_note)) && has(s(R.string.nat_set_search)))
             assertEquals("no screen was opened for it", settings(), stack.current)
             back()
-            assertEquals("Back leaves Settings in one step", today, stack.current)
+            assertTrue("Back from the page is its group: ${all()}", isHeading(s(R.string.nat_head_app)))
+            assertEquals(settings(), stack.current)
+            back()
+            assertEquals("and then Back leaves Settings in one step", today, stack.current)
         }
     }
 
@@ -148,8 +166,8 @@ class SettingsScreenTest {
 
     @Test fun `Display changes the look at once, and says which choice is on`() = both { lang ->
         val tick = SampleTick(lang)
-        app(tick, lang, today, settings(SettingsBlocks.DISPLAY)) {
-            assertTrue("kept on this phone: ${all()}", isHeading(s(R.string.set_this_device)))
+        app(tick, lang, today, settings(OwnSettings.DISPLAY)) {
+            assertTrue("kept on this phone: ${all()}", has(s(R.string.set_this_device)))
             assertEquals(true, selected(choice(R.string.set_palette, R.string.set_palette_default)))
             assertEquals(false, selected(choice(R.string.set_palette, R.string.set_palette_retro)))
             click(choice(R.string.set_palette, R.string.set_palette_retro))
@@ -162,30 +180,20 @@ class SettingsScreenTest {
             click(choice(R.string.set_theme, R.string.set_theme_dark))
             assertEquals(ThemeMode.Dark, tick.look.look.value.mode)
             assertEquals(ThemeMode.Dark, tick.look.mode.value)
-            click(choice(R.string.set_language, R.string.set_lang_nl))
+            // The language: a row that says it, and a tap opens the choice.
+            click(s(R.string.set_language))
+            assertTrue("the one that is on", isSelected(s(R.string.set_lang_auto)))
+            click(s(R.string.set_lang_nl))
             assertEquals(AppLanguage.Dutch, tick.look.look.value.language)
-            click(choice(R.string.set_language, R.string.set_lang_auto))
+            click(s(R.string.set_language))
+            click(s(R.string.set_lang_auto), last = true)
             assertEquals(AppLanguage.Auto, tick.look.look.value.language)
-            for (name in listOf(choice(R.string.set_language, R.string.set_lang_en), choice(R.string.set_font, R.string.set_font_s), choice(R.string.set_density, R.string.set_density_compact))) {
+            click(s(R.string.set_language))
+            click(s(R.string.dialog_cancel))
+            assertEquals("Cancel leaves it", AppLanguage.Auto, tick.look.look.value.language)
+            for (name in listOf(s(R.string.set_language), choice(R.string.set_font, R.string.set_font_s), choice(R.string.set_density, R.string.set_density_compact))) {
                 assertTrue("$name is ${touchSize(name)} dp", touchSize(name) >= 48f)
             }
-            // What is saved on the account comes after it, each under its own name (DisplayAccountTest taps them).
-            assertTrue("on the account: ${all()}", isHeading(s(R.string.nat_display_account)) && isHeading(s(R.string.set_celebrate)))
-        }
-    }
-
-    @Test fun `what a feature saves on the account about the look stands inside Display`() {
-        val party = object : Feature {
-            override val id = "party"
-            override val userSwitchable = false
-            override val settingsSection = SettingsSection(id = "party", title = { "Celebration" }, group = SettingsGroup.Display, content = { Text("Confetti or fireworks") })
-        }
-        val tick = SampleTick("en")
-        val features = FeatureRegistry(FeatureList.all + party, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
-        app(tick, "en", today, settings(), features = features) {
-            assertFalse("no row of its own", has("Celebration"))
-            click(s(R.string.set_display))
-            assertTrue("inside Display: ${all()}", isHeading(s(R.string.nat_display_account)) && has("Celebration") && has("Confetti or fireworks"))
         }
     }
 
@@ -193,7 +201,7 @@ class SettingsScreenTest {
 
     @Test fun `every switch has a real name and a line, never an id`() = both { lang ->
         val tick = SampleTick(lang)
-        app(tick, lang, today, settings(SettingsBlocks.FEATURES)) {
+        app(tick, lang, today, settings(OwnSettings.FEATURES)) {
             val said = all()
             assertTrue("Tidy up with its line: $said", has(s(R.string.bb_manager)) && has(s(R.string.nat_line_manager)))
             assertTrue(has(s(R.string.bb_today)) && has(s(R.string.nat_line_today)) && has(s(R.string.bb_calendar)) && has(s(R.string.nat_line_calendar)))
@@ -207,7 +215,7 @@ class SettingsScreenTest {
 
     @Test fun `a switch turns its feature off and on, and says its state`() = both { lang ->
         val tick = SampleTick(lang)
-        app(tick, lang, today, settings(SettingsBlocks.FEATURES)) {
+        app(tick, lang, today, settings(OwnSettings.FEATURES)) {
             // The line under the name: only the switch says it (the bar has an entry "Tidy up" too).
             val tidy = s(R.string.nat_line_manager)
             assertTrue(has(s(R.string.bb_manager)))
@@ -225,7 +233,7 @@ class SettingsScreenTest {
     /** Robolectric's phone allows nothing by itself: location notifications are on, but the phone does not allow them. */
     @Test fun `a feature that is on says what the phone does not allow yet`() = both { lang ->
         val tick = SampleTick(lang)
-        app(tick, lang, today, settings(SettingsBlocks.FEATURES)) {
+        app(tick, lang, today, settings(OwnSettings.FEATURES)) {
             val line = s(R.string.nat_feature_needs, listOf(R.string.nat_phone_perm_notifications, R.string.nat_phone_perm_location).joinToString(", ") { s(it) })
             assertTrue("\"$line\": ${all()}", has(line))
             click(s(R.string.nat_line_places))
@@ -247,13 +255,17 @@ class SettingsScreenTest {
             click(marked)
             click("${s(R.string.set_title)}, ${s(R.string.nat_news_new)}")
             assertEquals(settings(), stack.current)
-            assertTrue("the dot at the row: ${all()}", has(s(R.string.nat_news_new)))
+            assertTrue("the dot at the row of Help and news: ${all()}", has(s(R.string.nat_news_new)))
+            click(s(R.string.nat_group_help))
+            assertTrue("and at its own row: ${all()}", has(s(R.string.nat_news_new)))
             click(s(R.string.news_title))
             assertEquals(settings("news"), stack.current)
             assertTrue("the newest version: ${all()}", isHeading(News.day(newest.date, lang)) && has(s(newest.items.first().text)))
             assertEquals(newest.date, app.getSharedPreferences(NewsSeenStore.FILE, 0).getString(NewsSeenStore.KEY, null))
             back()
-            assertFalse("seen: no dot at the row", has(s(R.string.nat_news_new)))
+            assertFalse("seen: no dot at its row", has(s(R.string.nat_news_new)))
+            back()
+            assertFalse("nor at the group", has(s(R.string.nat_news_new)))
             back()
             assertTrue("and none at More: ${all()}", has(more) && !has(marked))
         }
@@ -262,7 +274,9 @@ class SettingsScreenTest {
     @Test fun `news that was seen has no dot`() {
         app(SampleTick("en"), "en", today, settings()) {
             assertFalse(has(s(R.string.nat_news_new)))
-            assertTrue(has(s(R.string.news_title)))
+            click(s(R.string.nat_group_help))
+            assertTrue(canTap(s(R.string.news_title)))
+            assertFalse(has(s(R.string.nat_news_new)))
         }
     }
 
@@ -293,10 +307,10 @@ class SettingsScreenTest {
     @Test fun `the look the phone keeps is what a screen is drawn in`() {
         val tick = SampleTick("en")
         tick.look.change { it.copy(palette = "retro", textSize = TextSize.XL) }
-        app(tick, "en", today, settings(SettingsBlocks.DISPLAY)) {
+        app(tick, "en", today, settings(OwnSettings.DISPLAY)) {
             assertEquals(true, selected(choice(R.string.set_palette, R.string.set_palette_retro)))
             assertEquals(true, selected(choice(R.string.set_font, R.string.set_font_xl)))
-            assertNull("a heading is no choice", selected(s(R.string.set_this_device)))
+            assertNull("a heading is no choice", selected(s(R.string.set_display)))
         }
     }
 }

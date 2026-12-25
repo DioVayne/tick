@@ -92,6 +92,12 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    // Both languages in every install: the app has its own choice of language, and the search of Settings finds a
+    // setting by its words in either.
+    bundle {
+        language { enableSplit = false }
+    }
+
     testOptions {
         // The screenshot tests draw with the app's real resources (Robolectric).
         unitTests.includeAndroidResources = true

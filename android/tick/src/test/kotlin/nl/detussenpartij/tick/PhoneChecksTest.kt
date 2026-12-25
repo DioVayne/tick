@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Which permissions "Tick on this phone" lists, how each stands, and what its button does. */
+/** Which permissions "What the phone must allow" lists, how each stands, and what its button does. */
 class PhoneChecksTest {
     private val all = setOf("reminders", "push", "places", "road", "battery", "widget", "phonecal", "voice", "updates")
     private val granted = PhoneFacts(
@@ -46,13 +46,21 @@ class PhoneChecksTest {
     }
 
     @Test fun `each line says how the phone stands`() {
-        assertEquals(0, PhoneChecks.missing(PhoneChecks.rows(all, false, granted)))
-        assertEquals(8, PhoneChecks.missing(PhoneChecks.rows(all, false, PhoneFacts(roadOn = true))))
+        assertEquals(emptyList<PhoneCheckRow>(), PhoneChecks.rows(all, false, granted).filter { !it.ok })
+        assertEquals(8, PhoneChecks.rows(all, false, PhoneFacts(roadOn = true)).count { !it.ok })
         val rows = PhoneChecks.rows(all, false, granted.copy(calendar = false, exactAlarms = false))
         assertEquals(listOf(PhoneCheck.EXACT_ALARMS, PhoneCheck.CALENDAR), rows.filter { !it.ok }.map { it.check })
         // "All the time" cannot be there without location itself (Android keeps it when "only while in use" is taken).
         val noLocation = PhoneChecks.rows(setOf("places"), false, granted.copy(location = false))
         assertEquals(listOf(PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS), noLocation.filter { !it.ok }.map { it.check })
+    }
+
+    @Test fun `Settings warns only about what is needed now`() {
+        val nothing = PhoneChecks.rows(all, false, PhoneFacts(roadOn = true))
+        assertEquals("the microphone is asked for at the button itself", PhoneCheck.entries - PhoneCheck.MICROPHONE, PhoneChecks.needed(nothing, calendars = true))
+        assertEquals("no calendar of this phone is ticked", PhoneCheck.entries - PhoneCheck.MICROPHONE - PhoneCheck.CALENDAR, PhoneChecks.needed(nothing, calendars = false))
+        assertEquals(emptyList<PhoneCheck>(), PhoneChecks.needed(PhoneChecks.rows(all, false, granted), calendars = true))
+        assertEquals(emptyList<PhoneCheck>(), PhoneChecks.needed(PhoneChecks.rows(all, false, granted.copy(calendar = false, microphone = false)), calendars = false))
     }
 
     @Test fun `the button asks the phone, or opens the right screen of its settings`() {
