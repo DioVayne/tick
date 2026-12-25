@@ -142,6 +142,10 @@ describe('store: herhalende taken', () => {
     state.open = [{ id: 'r5', title: 'X', list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null, remind_at: null, notified: false, location: null, location_notified: false, repeat: null }] as any;
     await update('r5', { repeat: 'FREQ=DAILY' });
     expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: 'FREQ=DAILY', remind_at: (state.open[0] as any).repeat.start });
+    // De taak van een ander: de server neemt diens standaardtijd en zone, die hier niet bekend zijn. Dus geen start mee.
+    state.open.push({ id: 'r6', title: 'Y', user_id: 'iemand-anders', list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null, remind_at: null, repeat: null } as never);
+    await update('r6', { repeat: 'FREQ=DAILY' });
+    expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: 'FREQ=DAILY' });
     // Met een tijd, of bij uitzetten, blijft de wijziging zoals hij was.
     await update('r5', { repeat: 'FREQ=WEEKLY' });
     expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: 'FREQ=WEEKLY' });

@@ -142,9 +142,10 @@ function defaultStart() {
 /**
  * Een ritme zonder reminder krijgt zijn start hier en stuurt hem mee: komt de wijziging pas later aan (offline), dan zou
  * de server anders bij de dag van aankomst beginnen, en wordt "elke week" een andere weekdag dan hier te zien was.
+ * Niet bij de taak van een ander: daar neemt de server diens standaardtijd en zone, en die zijn hier niet bekend.
  */
-const withStart = (body, remindAt) =>
-  (typeof body.repeat === 'string' && body.repeat.trim() && !remindAt && body.remind_at === undefined ? { ...body, remind_at: defaultStart() } : body);
+const withStart = (body, t) => (typeof body.repeat === 'string' && body.repeat.trim() && !t?.remind_at && body.remind_at === undefined
+  && (!t?.user_id || t.user_id === me.id) ? { ...body, remind_at: defaultStart() } : body);
 
 /** Zet een ritme lokaal zoals de server het doet: de eerste keer vanaf `remindAt` (of vandaag op de standaardtijd). */
 function applyRepeat(t, repeat, remindAt) {
@@ -881,7 +882,7 @@ export async function duplicateTask(task) {
   return id;
 }
 
-export const update = (id, body) => mutate({ type: 'update', id, body: withStart(body, find(id)?.remind_at) });
+export const update = (id, body) => mutate({ type: 'update', id, body: withStart(body, find(id)) });
 
 /** Als update, maar wacht alleen tot de wijziging in de outbox staat. Voor vlak voor een navigatie (Android-app wekken). */
 export async function updateQueued(id, body) {
