@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.screenshots
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -62,6 +63,9 @@ internal class LinesServer(private val inner: SampleServer, lang: String = "en")
     /** The tasks whose time has passed and that wait for the rest (`cond_wait`). */
     val waiting = LinkedHashSet<String>()
 
+    /** How many files each task has; with any, the Tick keeps files (`attachments` in `/config.js`). */
+    val files = LinkedHashMap<String, Int>()
+
     /** A trigger the server remembers for a task. */
     val held = LinkedHashMap<String, JsonObject>()
 
@@ -111,7 +115,7 @@ internal class LinesServer(private val inner: SampleServer, lang: String = "en")
         if (request.method != "GET") asked += request.method + " " + path + " " + request.body.orEmpty()
         return when {
             request.method == "GET" && path == "/config.js" ->
-                json("""export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","driveMode":$driveMode,"dayReset":"04:00"};""" + "\n")
+                json("""export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","driveMode":$driveMode,"dayReset":"04:00"${if (files.isEmpty()) "" else ""","attachments":true,"maxUploadMb":25"""}};""" + "\n")
             // The open tasks, with what the conditions add to each (`markConditions`).
             request.method == "GET" && path == "/api/tasks" && "deleted=1" !in query && "done=1" !in query && "q=" !in query -> {
                 val res = inner.send(request)
@@ -174,10 +178,19 @@ internal class LinesServer(private val inner: SampleServer, lang: String = "en")
 
     private fun marked(task: JsonObject): JsonObject {
         val id = task.text("id")
-        val more = LinkedHashMap<String, JsonPrimitive>()
+        val more = LinkedHashMap<String, JsonElement>()
         if (id in all) more["conditions"] = JsonPrimitive("all")
         if (id in waiting) more["cond_wait"] = JsonPrimitive(true)
         links[id]?.let { link -> if ((link["fired"] ?: JsonNull) is JsonNull) more["ha_wait"] = JsonPrimitive(true) }
+        files[id]?.let { n ->
+            more["attachments"] = JsonArray(
+                (1..n).map { i ->
+                    buildJsonObject {
+                        put("id", "$id-file$i"); put("name", "scan $i.pdf"); put("type", "application/pdf"); put("size", 180_000 * i)
+                    }
+                },
+            )
+        }
         return if (more.isEmpty()) task else JsonObject(task + more)
     }
 }

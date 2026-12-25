@@ -61,11 +61,21 @@ class TaskLinesScreenshotTest {
     /**
      * A picture of the app with [screens] open, after [act].
      *
+     * @param server sets the server up before the app first asks it anything.
      * @param prepare changes the Tick before the app starts.
      */
-    private fun shot(name: String, lang: String, night: Boolean, vararg screens: Screen, fontScale: Float = 1f, prepare: (LinesTick) -> Unit = {}, act: AppStage.(LinesTick) -> Unit = {}) {
+    private fun shot(
+        name: String,
+        lang: String,
+        night: Boolean,
+        vararg screens: Screen,
+        fontScale: Float = 1f,
+        server: (LinesServer) -> Unit = {},
+        prepare: (LinesTick) -> Unit = {},
+        act: AppStage.(LinesTick) -> Unit = {},
+    ) {
         dir.mkdirs()
-        val lines = LinesTick(lang).also(prepare)
+        val lines = LinesTick(lang, server).also(prepare)
         val stack = BackStack(screens.toList())
         appStage(lines.tick, lang, night, fontScale, content = { Shell(lines.tick.features, stack) }) {
             act(lines)
@@ -223,11 +233,13 @@ class TaskLinesScreenshotTest {
 
     // ---------- the marks on a row ----------
 
-    @Test fun `rows with every mark - a place, more places, a trigger, waiting`() {
+    @Test fun `rows with every mark - a place, more places, a trigger, files, waiting`() {
         for ((lang, night) in listOf("en" to false, "nl" to true, "nl" to false)) {
-            shot("rows-marks", lang, night, tasks(), fontScale = if (lang == "nl" && !night) 1.5f else 1f, prepare = { lines ->
+            // "Renew the passport" has every mark at once: a time, three places, a trigger and two files.
+            shot("rows-marks", lang, night, tasks(), fontScale = if (lang == "nl" && !night) 1.5f else 1f, server = { it.files["passport"] = 2 }, prepare = { lines ->
                 // Three places; a trigger; a time that has passed and waits for the place; one that waits for its trigger.
                 lines.place("passport", station(lang), work(lang), garden(lang))
+                lines.server.link("passport", "t3")
                 lines.server.link("plants", "t1")
                 lines.place("call", work(lang))
                 lines.server.all += listOf("call", "vitamins")
