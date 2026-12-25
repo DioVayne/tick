@@ -93,13 +93,6 @@ class DetailLogicTest {
         assertEquals("Call Sanne tonight", tick.here("call").task.title)
     }
 
-    @Test fun `deleting asks differently for a task someone else also has`() {
-        assertFalse(DetailData.shared(task()))
-        assertFalse(DetailData.shared(task("share" to null, "shared_list" to null)))
-        assertTrue(DetailData.shared(task("share" to buildJsonObject { put("id", "s1") })))
-        assertTrue(DetailData.shared(task("shared_list" to buildJsonObject { put("owner", "Sanne") })))
-    }
-
     // ---------- the status line ----------
 
     @Test fun `the status line says what happened to the last change`() {

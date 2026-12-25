@@ -53,8 +53,8 @@ class LargeTextTest {
             assertTrue("said by the dot: ${all()}", has("offline"))
             wide = place("Groceries", heading = true)
         }
-        // The words would take a third of what the title has now.
-        assertTrue("the title is ${wide.width} dp wide", wide.width > 125f)
+        // The words would take a third of what the title has now; the ▾ of the list menu stands beside it.
+        assertTrue("the title is ${wide.width} dp wide", wide.width > 120f)
         bar(large = true, waiting = true) {
             assertTrue(all().toString(), has("Not saved yet – no connection"))
             assertEquals(wide.width, place("Groceries", heading = true).width, 1f)

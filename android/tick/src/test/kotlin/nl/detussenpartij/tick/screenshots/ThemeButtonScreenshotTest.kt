@@ -63,4 +63,24 @@ class ThemeButtonScreenshotTest {
         shots.shell("theme-narrow-xl-offline", "nl", false, today, list("nl"), fontScale = 1.5f, width = 360, sample = { lang -> largest(lang).also { it.server.offline = true } }) { it.tick("call") }
         shots.shell("theme-narrow-offline", "en", false, today, list("en"), width = 360, sample = { lang -> SampleTick(lang).also { it.server.offline = true } }) { it.tick("call") }
     }
+
+    /** The gear next to it: blue while Settings is open, with the dot of "What's new", and with a refused change in the bar. */
+    @Test fun `the gear, in Settings, with news and in the tightest bar`() {
+        val settings = Screen.Destination(Dest.SETTINGS)
+        for ((lang, night) in listOf("nl" to false, "en" to true)) {
+            shots.shell("gear-settings", lang, night, today, settings)
+            shots.shell("gear-news", lang, night, today, list(lang), sample = { SampleTick(it).also { t -> t.newsSeen = null } })
+            shots.shell("gear-narrow-xl-refused", lang, night, today, list(lang), fontScale = 1.5f, width = 360, sample = { largest(it).also { t -> t.server.refuse = true; t.tick("parcel") } })
+            shots.shell("gear-narrow-xl-settings", lang, night, today, settings, fontScale = 1.5f, width = 360, sample = ::largest)
+        }
+    }
+
+    /** Delete in an open task: no question, the bar with Undo on the list, and for a subtask in the task it was in. */
+    @Test fun `just deleted in an open task`() {
+        val all = Screen.Destination(Dest.TASKS, TaskView.All.arg)
+        for ((lang, night) in listOf("nl" to false, "en" to true)) {
+            shots.shell("deleted-list", lang, night, all) { it.listActions.delete(it.task("shopping")) }
+            shots.shell("deleted-subtask", lang, night, all, Screen.Destination(Dest.TASK, "shopping")) { it.listActions.delete(it.task("milk")) }
+        }
+    }
 }

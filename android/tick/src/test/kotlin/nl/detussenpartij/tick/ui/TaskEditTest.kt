@@ -248,13 +248,8 @@ class TaskEditTest {
             assertEquals(3, tick.open().count { it.parentId == copy.id })
             assertTrue(all().toString(), has(s(R.string.render_check_named, kid)))
 
-            // Delete asks first.
+            // Delete asks nothing (DeleteFlowTest: the bar with Undo).
             click(s(R.string.detail_delete))
-            assertTrue(has(s(R.string.detail_confirm_delete, title)))
-            click(s(R.string.dialog_cancel))
-            assertFalse(tick.stored(copy.id)!!.deleted)
-            click(s(R.string.detail_delete))
-            click(s(R.string.detail_delete), last = true)
             assertTrue(tick.stored(copy.id)!!.deleted)
             assertFalse("the panel is closed", has(s(R.string.detail_title)))
             assertFalse("the original is still there", tick.stored("shopping")!!.deleted)

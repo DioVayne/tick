@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -123,6 +124,7 @@ import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.LocalTaskTexts
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
 import nl.detussenpartij.tick.core.taskedit.LocalTaskEditTexts
 import nl.detussenpartij.tick.core.tasknotes.LocalNotesTexts
@@ -200,8 +202,8 @@ fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskAct
 }
 
 /**
- * The frame around every screen, as the web app on a phone: the title with a quiet mark for the sync and the button
- * light/dark on top, the current screen, the bottom bar, and the drawer with the lists behind "More". It knows no feature: the screens come
+ * The frame around every screen, as the web app on a phone: the title with a quiet mark for the sync, the gear and the
+ * button light/dark on top, the current screen, the bottom bar, and the drawer with the lists behind "More". It knows no feature: the screens come
  * from the enabled features in [features] by the ids in [Dest], and an entry whose screen does not exist is not shown.
  *
  * The back stack, the open drawer, each screen's own state (where its list was scrolled to) and a sheet on top (the
@@ -327,25 +329,39 @@ fun Shell(
                         title = screen.title?.invoke(shown.arg) ?: screen.label(),
                         onBack = if (at > 0) ({ backStack.popTo(below[at - 1]) }) else null,
                         mark = { roomFor -> SyncMarkView(sync, roomFor, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) }) },
-                    ) {
-                        // Searching starts from a screen with tasks; a list of your own has its menu behind the dots.
-                        val searchFrom = view?.let(ShellNav::searchFrom)?.takeIf { Dest.SEARCH in byId }
-                        if (searchFrom != null) BarAction(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(Dest.SEARCH, searchFrom.arg) }
-                        val menuOf = view?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }
-                        if (menuOf != null) BarAction(TickIcons.More, stringResource(R.string.lists_menu_named, menuOf)) { backStack.open(Dest.LIST_MENU, menuOf) }
-                        // Light or dark in one tap, as the web app has it at the right end of its top bar: always the
-                        // last one, so it stands in the same place on every screen. It changes the same choice as
-                        // Settings → Display (the look kept on this phone), so the whole app follows at once.
-                        val look = LocalLookStore.current
-                        ShellNav.themeSwitch(shown, dark = TickTheme.colors.isDark)?.let { switch ->
-                            BarAction(switch.icon, stringResource(switch.label)) { look.setMode(switch.to) }
-                        }
-                    }
+                        buttons = buildList {
+                            // Searching starts from a screen with tasks; a list of your own has its menu behind the dots.
+                            val searchFrom = view?.let(ShellNav::searchFrom)?.takeIf { Dest.SEARCH in byId }
+                            if (searchFrom != null) add(BarButton(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(Dest.SEARCH, searchFrom.arg) })
+                            val menuOf = view?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }
+                            if (menuOf != null) add(BarButton(TickIcons.More, stringResource(R.string.lists_menu_named, menuOf), listMenu = true) { backStack.open(Dest.LIST_MENU, menuOf) })
+                            // Settings in one tap, as `#btn-gear` of the web app: directly left of light/dark, blue while
+                            // Settings is open, with the dot of "What's new".
+                            val settings = byId[Dest.SETTINGS]
+                            if (settings != null && ShellNav.hasGear(shown)) {
+                                val news = settings.mark?.invoke()?.takeIf { it.dot }
+                                add(BarButton(TickIcons.Settings, news?.description ?: settings.label(), selected = shown.id == Dest.SETTINGS, dot = news != null) { ShellNav.openSettings(backStack) })
+                            }
+                            // Light or dark in one tap, as the web app has it at the right end of its top bar: always the
+                            // last one, so it stands in the same place on every screen. It changes the same choice as
+                            // Settings → Display (the look kept on this phone), so the whole app follows at once.
+                            val look = LocalLookStore.current
+                            ShellNav.themeSwitch(shown, dark = TickTheme.colors.isDark)?.let { switch ->
+                                add(BarButton(switch.icon, stringResource(switch.label)) { look.setMode(switch.to) })
+                            }
+                        },
+                    )
                     Box(
                         Modifier.weight(1f).fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
                     ) {
                         holder.SaveableStateProvider(shown.key()) { screen.content(shown.arg) }
+                        // A task that was opened over a screen without task rows (from a notification) and deleted there.
+                        val listActions = LocalListActions.current
+                        if (!screen.undoBar && listActions != null) {
+                            val notices by listActions.notices.collectAsState()
+                            UndoTray(emptyList(), onUndo = {}, Modifier.align(Alignment.BottomCenter), notices) { listActions.undo(it) }
+                        }
                     }
                     val slot = ShellNav.slot(below)
                     BottomBar(
@@ -410,53 +426,99 @@ private fun Screen.destination(): Screen.Destination = when (this) {
 /** The name a screen's own state is kept under. */
 private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()
 
+/**
+ * A button of the top bar.
+ *
+ * @property label what a screen reader says for it.
+ * @property selected its page is the one on the screen (the gear while Settings is open); null: it names no page.
+ * @property dot something new waits behind it.
+ * @property listMenu the menu of the list that is shown: where the title gets too narrow it moves into the title.
+ */
+private class BarButton(
+    val icon: ImageVector,
+    val label: String,
+    val selected: Boolean? = null,
+    val dot: Boolean = false,
+    val listMenu: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/**
+ * The top bar: the way back, the title, the mark of the sync and the [buttons], each 48 dp. What gives way when it is
+ * narrow or the text is large, in this order: the title (…), the words of the mark ([ShellNav.titleFits]), and then
+ * the dots of the list: its name opens the menu instead, as the title of a list does in the web app
+ * ([ShellNav.menuInTitle]). The other buttons always stay.
+ */
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable (roomFor: (String) -> Boolean) -> Unit, actions: @Composable RowScope.() -> Unit) {
+private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable (roomFor: (String) -> Boolean) -> Unit, buttons: List<BarButton>) {
     val sp = TickTheme.spacing
     val type = TickTheme.type
     val measurer = rememberTextMeasurer()
-    Row(
-        modifier = Modifier
+    BoxWithConstraints(
+        Modifier
             .fillMaxWidth()
             .background(TickTheme.colors.bg)
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .heightIn(min = 52.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
-        if (onBack != null) {
-            val back = stringResource(R.string.nat_back)
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = back },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(TickIcons.Back, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+        val density = LocalDensity.current
+        val em = with(density) { type.title.fontSize.toPx() }
+        val titleWidth = measurer.measure(title, type.title, maxLines = 1).size.width
+        val room = constraints.maxWidth - with(density) { ((if (onBack != null) BAR_BUTTON else sp.page) + sp.tight + BAR_BUTTON * buttons.size).roundToPx() }
+        val inTitle = buttons.firstOrNull { it.listMenu }?.takeIf { ShellNav.menuInTitle(titleWidth, room, em) }
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                val back = stringResource(R.string.nat_back)
+                Box(
+                    Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = back },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(TickIcons.Back, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+                }
+            } else {
+                Spacer(Modifier.width(sp.page))
             }
-        } else {
-            Spacer(Modifier.width(sp.page))
+            BoxWithConstraints(Modifier.weight(1f)) {
+                // The words of the mark stand beside the title as long as they leave it enough room; else only its dot does.
+                val roomFor: (String) -> Boolean = { words ->
+                    val left = constraints.maxWidth - measurer.measure(words, type.small, maxLines = 1).size.width - with(density) { (sp.block * 2 + MARK_DOT + sp.gap).roundToPx() }
+                    ShellNav.titleFits(titleWidth, left, em)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val name = @Composable { modifier: Modifier ->
+                        Text(
+                            text = title,
+                            style = type.title,
+                            color = TickTheme.colors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = modifier.semantics { heading() },
+                        )
+                    }
+                    if (inTitle == null) {
+                        name(Modifier.weight(1f))
+                    } else {
+                        Row(
+                            Modifier.weight(1f).heightIn(min = BAR_BUTTON).clip(TickTheme.shapes.control)
+                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.lists_menu), onClick = inTitle.onClick)
+                                .semantics(mergeDescendants = true) { },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            name(Modifier.weight(1f, fill = false))
+                            // The ▾ behind the name, as in the web app.
+                            Icon(TickIcons.Chevron, contentDescription = null, tint = TickTheme.colors.muted, modifier = Modifier.padding(start = sp.hair).size(14.dp).rotate(90f))
+                        }
+                    }
+                    mark(roomFor)
+                }
+            }
+            for (button in buttons) if (button !== inTitle) BarAction(button.icon, button.label, button.selected, button.dot, button.onClick)
+            Spacer(Modifier.width(sp.tight))
         }
-        BoxWithConstraints(Modifier.weight(1f)) {
-            val density = LocalDensity.current
-            // The words of the mark stand beside the title as long as they leave it enough room; else only its dot does.
-            val roomFor: (String) -> Boolean = { words ->
-                val left = constraints.maxWidth - measurer.measure(words, type.small, maxLines = 1).size.width - with(density) { (sp.block * 2 + MARK_DOT + sp.gap).roundToPx() }
-                ShellNav.titleFits(measurer.measure(title, type.title, maxLines = 1).size.width, left, with(density) { type.title.fontSize.toPx() })
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    style = type.title,
-                    color = TickTheme.colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-                mark(roomFor)
-            }
-        }
-        actions()
-        Spacer(Modifier.width(sp.tight))
     }
 }
+
+/** A button of the top bar, to touch. */
+private val BAR_BUTTON = 48.dp
 
 /** The moon makes the screen dark, the sun makes it light: the icons of `#btn-lightdark` in public/index.html. */
 internal val ThemeSwitch.icon: ImageVector
@@ -472,14 +534,23 @@ internal val ThemeSwitch.label: Int
         ThemeSwitch.ToLight -> R.string.ui_theme_light
     }
 
-/** A round button in the top bar: an icon, 48 dp to touch, and what it does for a screen reader. */
+/**
+ * A round button in the top bar: an icon, 48 dp to touch, and what it does for a screen reader. With [selected] true
+ * it is blue on a soft disc (`#btn-gear[aria-pressed="true"]`), and with [dot] something new waits there.
+ */
 @Composable
-internal fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = null, dot: Boolean = false, onClick: () -> Unit) {
+    val colors = TickTheme.colors
     Box(
-        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics {
+            contentDescription = label
+            if (selected != null) this.selected = selected
+        },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+        if (selected == true) Box(Modifier.size(38.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.14f).compositeOver(colors.fill)))
+        Icon(icon, contentDescription = null, tint = if (selected == true) colors.accent else colors.text, modifier = Modifier.size(22.dp))
+        if (dot) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(8.dp).clip(CircleShape).background(colors.accent))
     }
 }
 

@@ -71,6 +71,17 @@ class ShellNavTest {
         assertFalse("no room at all", ShellNav.titleFits(title = 100, left = -10, em = 20f))
     }
 
+    @Test fun `the menu of a list moves into its title when only a few letters of it would be left`() {
+        assertFalse("it fits whole", ShellNav.menuInTitle(title = 60, left = 60, em = 20f))
+        assertFalse("a good part shows", ShellNav.menuInTitle(title = 400, left = 100, em = 20f))
+        assertTrue("Gro…", ShellNav.menuInTitle(title = 400, left = 99, em = 20f))
+    }
+
+    @Test fun `the gear is everywhere but in driving mode`() {
+        for (screen in listOf(today, tasks(), done, settings, Screen.Destination("calendar"), Screen.Destination("help"))) assertTrue("$screen", ShellNav.hasGear(screen))
+        assertFalse(ShellNav.hasGear(Screen.Destination(DriveFeature.DEST)))
+    }
+
     @Test fun `the sync mark is quiet until there is something to say`() {
         val aside = AsideChange(seq = 1, type = OpType.UPDATE, taskId = "a", title = "Call Sam", status = 403, errorKey = "err.forbidden", message = null, at = 0)
         fun mark(s: SyncState, slowSync: Boolean = false, slowSave: Boolean = false) = ShellNav.syncMark(s, slowSync, slowSave)

@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +57,6 @@ import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
-import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.taskedit.ComposerRules
 import nl.detussenpartij.tick.core.taskedit.TaskEdits
 import nl.detussenpartij.tick.core.tasknotes.rememberLinkOpener
@@ -64,6 +64,17 @@ import nl.detussenpartij.tick.logic.TextCut
 
 /** Where "How it works" under the notes goes, as in the web app. */
 private const val MARKDOWN_HELP = "https://www.markdownguide.org/cheat-sheet/"
+
+/** What is being typed in the panel and was not saved yet, for who has to have it saved now: Delete. */
+internal class Unsaved {
+    var title: () -> Unit = {}
+    var notes: () -> Unit = {}
+
+    fun save() {
+        title()
+        notes()
+    }
+}
 
 /** The bar on top: back, and for a subtask the task it belongs to. */
 @Composable
@@ -112,6 +123,7 @@ internal fun DetailHead(
     onTyping: (Boolean) -> Unit,
     onPin: () -> Unit,
     lockedBy: String? = null,
+    unsaved: Unsaved? = null,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
@@ -137,6 +149,7 @@ internal fun DetailHead(
     }
     // The panel closes while the title was still being typed: save it.
     DisposableEffect(task.id) { onDispose { commit(leaving = true) } }
+    SideEffect { unsaved?.title = { commit(leaving = true) } }
 
     // On someone else's name in a shared list: only that person ticks it, and the box says whose it is.
     val label = if (lockedBy != null) stringResource(R.string.slist_claimed_by, lockedBy) else stringResource(
@@ -349,26 +362,5 @@ private fun FootButton(text: String, danger: Boolean, onClick: () -> Unit, modif
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = TickTheme.type.label, color = if (danger) colors.danger else colors.text, fontWeight = FontWeight.Medium, maxLines = 1)
-    }
-}
-
-/** "Move … to the trash?", as the dialog of the web app: Cancel, or Delete. */
-@Composable
-internal fun ConfirmDelete(task: Task, onCancel: () -> Unit, onDelete: () -> Unit) {
-    val colors = TickTheme.colors
-    val type = TickTheme.type
-    val title = stringResource(R.string.detail_delete_title)
-    PickerFrame(title = title, onDismiss = onCancel) {
-        Text(title, style = type.heading, color = colors.text, modifier = Modifier.padding(horizontal = 6.dp).semantics { heading() })
-        Text(
-            stringResource(if (DetailData.shared(task)) R.string.detail_confirm_delete_shared else R.string.detail_confirm_delete, task.title),
-            style = type.body,
-            color = colors.text,
-            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 16.dp),
-        )
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FootButton(stringResource(R.string.dialog_cancel), danger = false, onClick = onCancel)
-            FootButton(stringResource(R.string.detail_delete), danger = true, onClick = onDelete)
-        }
     }
 }

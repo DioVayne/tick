@@ -31,16 +31,13 @@ class HelpCardsTest {
         }.toList()
     }
 
-    /** The card of the web app the app leaves out: its top bar has no gear (Settings is in the menu). The moon it has. */
-    private val notInTheApp = setOf("gear")
-
     @Test fun `the groups and cards are those of the web app, in its order, without the keyboard`() {
         val web = webGroups()
         assertEquals(listOf("basic", "order", "time", "together", "back"), web.map { it.first })
         val app = HelpCards.visible(everything, screens)
         assertEquals(web.map { "help_group_${it.first}" }, app.map { name(it.title) })
         assertEquals(
-            web.map { (_, cards) -> cards.filter { it !in notInTheApp }.map { "help_${it}_h" } },
+            web.map { (_, cards) -> cards.map { "help_${it}_h" } },
             app.map { group -> group.cards.map { name(it.title) } },
         )
         // The web app's own sentence, or the app's own where that one names something the app does not have.
@@ -56,18 +53,20 @@ class HelpCardsTest {
     @Test fun `with everything on, every card is there`() {
         val all = HelpCards.visible(everything, screens)
         assertEquals(HelpCards.groups.sumOf { it.cards.size }, all.sumOf { it.cards.size })
-        assertEquals(19, all.sumOf { it.cards.size })
+        assertEquals(20, all.sumOf { it.cards.size })
         assertEquals("a title is used once", titles(all).distinct(), titles(all))
     }
 
-    /** The button light/dark stands in the top bar of the app as in the web app: its card is back, after Search. */
-    @Test fun `the card about light or dark is there, with the app's own sentence`() {
+    /** The button light/dark stands in the top bar of the app as in the web app: its card is there, after Search and the gear. */
+    @Test fun `the cards about the gear and light or dark are there, with the sentences of the web app`() {
         val basic = HelpCards.visible(emptySet(), emptySet()).first { it.title == R.string.help_group_basic }
         val card = basic.cards.single { it.title == R.string.help_theme_h }
-        assertEquals("the app has no gear next to the moon", R.string.nat_help_theme, card.text)
+        assertEquals("the moon stands next to the gear", R.string.help_theme, card.text)
+        assertEquals(R.string.help_gear, basic.cards.single { it.title == R.string.help_gear_h }.text)
         assertEquals("the moon of the button", "moon", card.icon.name)
         val all = HelpCards.groups.first().cards.map { name(it.title) }
-        assertEquals("after Search, as in the web app", all.indexOf("help_search_h") + 1, all.indexOf("help_theme_h"))
+        val at = all.indexOf("help_search_h")
+        assertEquals("after Search, as in the web app", listOf("help_gear_h", "help_theme_h"), all.subList(at + 1, at + 3))
     }
 
     @Test fun `a card about a feature that is off is not shown`() {

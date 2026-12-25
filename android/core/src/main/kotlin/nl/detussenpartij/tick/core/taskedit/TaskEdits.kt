@@ -111,7 +111,7 @@ class TaskEdits(
         onAdded(id)
     }
 
-    /** To the trash, with its subtasks. */
+    /** To the trash, with its subtasks, without Undo: only where the app has no `ListActions` (a preview). */
     fun delete(task: Task): Job = scope.launch { repo.deleteTask(task.id) }
 
     companion object {
