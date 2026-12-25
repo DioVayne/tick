@@ -15,6 +15,14 @@ import nl.detussenpartij.tick.core.feature.PrefsUserSwitches;
 final class Features {
     /** Het id van de functie plekmeldingen (feature/places). */
     static final String PLACES = "places";
+    /** De widget (feature/widget): uit tekent hij een rustige regel "staat uit" en ververst er niets. */
+    static final String WIDGET = "widget";
+    /** Snel toevoegen (feature/quickadd): de popup, de snelkoppelingen van het icoon en delen naar Tick. */
+    static final String QUICKADD = "quickadd";
+    /** Kies in je agenda (feature/agendapick): het rooster met afspraken bij "Herinner me…" in snel toevoegen. */
+    static final String AGENDAPICK = "agendapick";
+    /** De instelling van de server die zegt dat deze Tick agenda's kan koppelen (AgendaPickFeature.SERVER_FLAG). */
+    static final String CALENDARS = "calendarFeeds";
 
     /** Heeft de gebruiker deze functie aan laten staan? Zonder keuze: aan. */
     static boolean on(Context c, String name) {

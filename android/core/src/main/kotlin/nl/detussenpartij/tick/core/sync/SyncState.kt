@@ -11,6 +11,8 @@ import nl.detussenpartij.tick.core.store.OpType
  * @property errorKey why the last round failed otherwise: the server's i18n key (`err.…`), or [LOAD_FAILED] when it
  *   gave none; null when the last round went well. [errorMessage] is the server's own text, if any.
  * @property waiting changes made on this phone that the server does not have yet.
+ * @property waitingSince when the oldest of those changes was made (ms); null when nothing waits. For a status line
+ *   that only mentions waiting changes after a moment (the widget).
  * @property aside changes that left the queue without being sent: refused by the server, or failing again and again
  *   while everything else works. They are kept until the user tries again or drops them.
  */
@@ -22,6 +24,7 @@ data class SyncState(
     val errorMessage: String? = null,
     val waiting: Int = 0,
     val aside: List<AsideChange> = emptyList(),
+    val waitingSince: Long? = null,
 ) {
     companion object {
         /** The i18n key (as in `public/i18n.js`) for "could not load", when the server gave no key of its own. */

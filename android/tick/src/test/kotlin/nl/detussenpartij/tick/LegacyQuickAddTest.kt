@@ -1,0 +1,301 @@
+package nl.detussenpartij.tick
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.os.Looper
+import android.view.View
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.TextView
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.TickJson
+import nl.detussenpartij.tick.core.net.text
+import org.json.JSONArray
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Quick add on the data layer of `:core`: the window of the old app, opened as the widget, the app shortcut and
+ * "Share" open it, puts its task in the data layer (which sends it, now or later) and asks the server for the agenda
+ * only where the feature exists.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class LegacyQuickAddTest {
+    private val app: Application get() = RuntimeEnvironment.getApplication()
+    private val draw = LegacyWidget.redraw
+    private lateinit var rig: LegacyRig
+
+    @Before fun setUp() {
+        rig = LegacyRig()
+        LegacyTasks.override = rig.tasks
+        LegacyWidget.redraw = {}
+        // The window itself only asks whether there is a key (Prefs.token); the data layer has the account.
+        app.getSharedPreferences("tick", Context.MODE_PRIVATE).edit().putString("token", LegacyRig.ACCOUNT.token).commit()
+        runBlocking { rig.repo.refresh() }
+        rig.server.requests.clear()
+    }
+
+    @After fun tearDown() {
+        LegacyTasks.override = null
+        LegacyWidget.redraw = draw
+        QuickAddActivity.voice = null
+    }
+
+    /** Lets the window's background work finish: until [done], at most three seconds. */
+    private fun await(what: String, done: () -> Boolean) {
+        val until = System.currentTimeMillis() + 3_000
+        while (System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (done()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("waited in vain for: $what")
+    }
+
+    private fun open(intent: Intent = Intent()): QuickAddActivity {
+        val window = Robolectric.buildActivity(QuickAddActivity::class.java, intent).setup().get()
+        // The lists and the open tasks come from the data layer on a background thread.
+        Thread.sleep(50)
+        shadowOf(Looper.getMainLooper()).idle()
+        return window
+    }
+
+    private fun QuickAddActivity.type(text: String) = findViewById<EditText>(R.id.title).setText(text)
+    private fun QuickAddActivity.send() = findViewById<View>(R.id.send).performClick()
+    private fun QuickAddActivity.statusText(): String? = findViewById<TextView>(R.id.status).takeIf { it.visibility == View.VISIBLE }?.text?.toString()
+
+    private fun posted(): JsonObject = TickJson.parseToJsonElement(rig.server.requests.last { it.method == "POST" && it.url.endsWith("/api/tasks") }.body!!) as JsonObject
+    private fun creations(): Int = rig.server.requests.count { it.method == "POST" && it.url.endsWith("/api/tasks") }
+    private fun titles(): List<String> = JSONArray(rig.tasks.cache()).let { arr -> (0 until arr.length()).map { arr.getJSONObject(it).getString("title") } }
+
+    // ---------- adding ----------
+
+    @Test fun `a task typed in the window goes to the data layer and the window closes`() {
+        val window = open()
+        assertFalse("nothing to send yet", window.findViewById<View>(R.id.send).isEnabled)
+        window.type("Buy bread")
+        window.send()
+        await("the task") { creations() == 1 }
+        assertEquals("Buy bread", posted().text("title"))
+        assertEquals("Inbox", posted().text("list"))
+        assertNull("no reminder unless it was opened from Today", posted().text("remind_at"))
+        await("the window to close") { window.isFinishing }
+        assertEquals(app.getString(R.string.nat_quick_added), ShadowToast.getTextOfLatestToast())
+        assertEquals(listOf("Buy bread"), titles())
+    }
+
+    @Test fun `from the widget of a list the task goes to that list`() {
+        val window = open(Intent().putExtra(QuickAddActivity.EXTRA_VIEW, "Home"))
+        window.type("Sort the shed")
+        window.send()
+        await("the task") { creations() == 1 }
+        assertEquals("Home", posted().text("list"))
+    }
+
+    @Test fun `from the widget of Today the task gets a reminder today, so it shows there`() {
+        val window = open(Intent().putExtra(QuickAddActivity.EXTRA_VIEW, WidgetFilter.TODAY))
+        window.type("Call Sam")
+        window.send()
+        await("the task") { creations() == 1 }
+        val at = Instant.parse(posted().text("remind_at")!!).atZone(ZoneId.systemDefault()).toLocalDate()
+        assertEquals(java.time.LocalDate.now(), at)
+        assertEquals("Inbox", posted().text("list"))
+    }
+
+    @Test fun `a page shared from another app becomes a task with its title, and the link in the description`() {
+        val shared = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "Apple pie, the easy way")
+            .putExtra(Intent.EXTRA_TEXT, "https://example.com/apple-pie")
+        val window = open(shared)
+        assertEquals("Apple pie, the easy way", window.findViewById<EditText>(R.id.title).text.toString())
+        window.send()
+        await("the task") { creations() == 1 }
+        assertEquals("Apple pie, the easy way", posted().text("title"))
+        assertEquals("https://example.com/apple-pie", posted().text("description"))
+    }
+
+    @Test fun `without a connection the task is kept, shown in the widget's list and sent later`() {
+        rig.server.offline = true
+        val window = open()
+        window.type("Water the plants")
+        window.send()
+        await("the window to close") { window.isFinishing }
+        assertEquals(listOf("Water the plants"), titles())
+        assertEquals(1, rig.tasks.widget(rig.now).waiting)
+        rig.server.offline = false
+        assertTrue(rig.tasks.sync())
+        assertEquals("Water the plants", posted().text("title"))
+    }
+
+    @Test fun `with Add another one the window stays open, empty, and says what was added`() {
+        Prefs.setQuickKeepOpen(app, true)
+        val window = open(Intent().putExtra(QuickAddActivity.EXTRA_VIEW, "Home"))
+        assertTrue(window.findViewById<CheckBox>(R.id.keep_open).isChecked)
+        window.type("Buy bread")
+        window.send()
+        await("the task") { window.statusText() != null }
+        assertEquals(app.getString(R.string.nat_quick_added_named, "Buy bread"), window.statusText())
+        assertEquals("", window.findViewById<EditText>(R.id.title).text.toString())
+        assertFalse(window.isFinishing)
+
+        window.type("Buy milk")
+        window.send()
+        await("the second task") { creations() == 2 }
+        assertEquals("the list that was chosen stays", "Home", posted().text("list"))
+    }
+
+    @Test fun `a second tap on Send while the task is being kept adds it once`() {
+        val window = open()
+        window.type("Buy bread")
+        window.send()
+        window.send()
+        await("the window to close") { window.isFinishing }
+        assertEquals(1, creations())
+    }
+
+    @Test fun `without a login it says so and keeps the text`() {
+        app.getSharedPreferences("tick", Context.MODE_PRIVATE).edit().remove("token").commit()
+        val window = open()
+        window.type("Buy bread")
+        window.send()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(app.getString(R.string.nat_quick_failed, app.getString(R.string.nat_error_no_key)), window.statusText())
+        assertEquals("Buy bread", window.findViewById<EditText>(R.id.title).text.toString())
+        assertFalse(window.isFinishing)
+        assertEquals(0, creations())
+    }
+
+    @Test fun `closing the window with a text keeps it as a draft, and adding clears the draft`() {
+        var window = Robolectric.buildActivity(QuickAddActivity::class.java, Intent())
+        window.setup().get().type("Half a thou")
+        window.pause()
+        assertTrue(Prefs.quickDraft(app).contains("Half a thou"))
+
+        val again = open()
+        assertEquals("Half a thou", again.findViewById<EditText>(R.id.title).text.toString())
+        again.type("Half a thought")
+        again.send()
+        await("the window to close") { again.isFinishing }
+        assertEquals("", Prefs.quickDraft(app))
+        window = Robolectric.buildActivity(QuickAddActivity::class.java, Intent())
+        assertEquals("", window.setup().get().findViewById<EditText>(R.id.title).text.toString())
+    }
+
+    // ---------- the agenda picker ----------
+
+    private fun agendaAsked() = rig.server.lines().count { it == "POST /api/calendar/refresh" }
+
+    private fun withCalendars() {
+        rig.server.calendars = true
+        rig.server.answers["POST /api/calendar/refresh"] = HttpResponse(200, """{"events":[],"sources":[]}""")
+        runBlocking { rig.repo.refresh() }
+        rig.server.requests.clear()
+    }
+
+    @Test fun `on a Tick with calendars the window asks for the appointments and keeps them`() {
+        withCalendars()
+        open()
+        await("the agenda") { agendaAsked() == 1 && Prefs.agenda(app).isNotEmpty() }
+        assertEquals("""{"events":[],"sources":[]}""", Prefs.agenda(app))
+    }
+
+    @Test fun `on a Tick without calendars the server is not asked`() {
+        open()
+        Thread.sleep(150)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, agendaAsked())
+    }
+
+    @Test fun `with the agenda picker switched off the server is not asked`() {
+        withCalendars()
+        app.getSharedPreferences("tick_features_user", Context.MODE_PRIVATE).edit().putBoolean(Features.AGENDAPICK, false).commit()
+        open()
+        Thread.sleep(150)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, agendaAsked())
+    }
+
+    @Test fun `when the server says there are no calendars any more what was kept goes`() {
+        withCalendars()
+        Prefs.setAgenda(app, """{"events":[{"id":"x"}]}""")
+        rig.server.answers["POST /api/calendar/refresh"] = HttpResponse(403, """{"error":"no","key":"err.forbidden","vars":{}}""")
+        open()
+        await("the refusal") { agendaAsked() == 1 && Prefs.agenda(app).isEmpty() }
+    }
+
+    @Test fun `without a connection the appointments that were kept stay`() {
+        withCalendars()
+        Prefs.setAgenda(app, """{"events":[{"id":"x"}]}""")
+        rig.server.offline = true
+        open()
+        await("the attempt") { agendaAsked() == 1 }
+        Thread.sleep(50)
+        assertEquals("""{"events":[{"id":"x"}]}""", Prefs.agenda(app))
+    }
+
+    // ---------- the hook for speaking tasks ----------
+
+    @Test fun `the microphone stays hidden without the hook for speaking tasks`() {
+        val window = open()
+        assertEquals(View.GONE, window.findViewById<View>(R.id.voice).visibility)
+    }
+
+    @Test fun `the hook gets the button and the window, and hears when it pauses and closes`() {
+        val heard = ArrayList<String>()
+        var host: QuickAddActivity.VoiceHost? = null
+        QuickAddActivity.voice = object : QuickAddActivity.Voice {
+            override fun attach(popup: QuickAddActivity, button: View, h: QuickAddActivity.VoiceHost) {
+                heard += "attach"
+                assertSame(popup.findViewById<View>(R.id.voice), button)
+                button.visibility = View.VISIBLE
+                host = h
+            }
+
+            override fun pause(popup: QuickAddActivity) {
+                heard += "pause"
+            }
+
+            override fun onPermission(popup: QuickAddActivity, code: Int, results: IntArray): Boolean {
+                heard += "permission $code"
+                return code == 9
+            }
+
+            override fun release(popup: QuickAddActivity) {
+                heard += "release"
+            }
+        }
+        val controller = Robolectric.buildActivity(QuickAddActivity::class.java, Intent().putExtra(QuickAddActivity.EXTRA_VIEW, "Home"))
+        val window = controller.setup().get()
+        assertEquals(View.VISIBLE, window.findViewById<View>(R.id.voice).visibility)
+        assertNotNull(host)
+        assertEquals("spoken tasks without a list of their own go to the list of the window", "Home", host!!.fallbackList())
+
+        host!!.status("Listening…", false)
+        assertEquals("Listening…", window.statusText())
+        window.onRequestPermissionsResult(9, arrayOf("android.permission.RECORD_AUDIO"), intArrayOf(0))
+        host!!.added("2 added")
+        assertTrue("the window closes after speaking, unless Add another one is on", window.isFinishing)
+        controller.pause().stop().destroy()
+        assertEquals(listOf("attach", "permission 9", "pause", "release"), heard)
+    }
+}

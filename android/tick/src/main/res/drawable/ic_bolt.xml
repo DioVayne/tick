@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lijnicoon uit public/icons.js (bolt; Q-51: wacht op een Home Assistant-trigger), voor de metaregel van de widget. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M13 2 4 14h7l-1 8 9-12h-7l1-8z"
+        android:strokeColor="@color/widget_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2" />
+</vector>

@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.ui
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
@@ -29,6 +30,8 @@ class NextActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         measureStart()
+        // A tap on the widget or an app shortcut names a screen (OpenRequests); a rotation does not ask again.
+        if (savedInstanceState == null) OpenRequests.accept(intent)
         val app = application as TickApp
         setContent {
             val mode by app.look.mode.collectAsState()
@@ -45,6 +48,12 @@ class NextActivity : ComponentActivity() {
             }
             AppRoot(app.features, app.data.repository, app.actions, app.look, fixedBase = BuildConfig.TICK_BASE, lists = app.listActions)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        OpenRequests.accept(intent)
     }
 
     private fun measureStart() {

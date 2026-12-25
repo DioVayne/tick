@@ -126,6 +126,7 @@ class SyncEngine(
                 val a = op.aside!!
                 AsideChange(op.seq, op.type, op.taskId, op.title, a.status, a.key, a.message, a.at)
             },
+            waitingSince = ops.filter { it.waiting }.minOfOrNull { it.at },
         )
     }.distinctUntilChanged()
 

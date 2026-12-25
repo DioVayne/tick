@@ -209,6 +209,8 @@ fun Shell(
     }
 
     BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
+    // The widget and the app shortcuts name a screen to show (OpenRequests).
+    OpenRequestEffect(backStack) { it in byId }
 
     CompositionLocalProvider(LocalNavigator provides backStack) {
         ModalNavigationDrawer(

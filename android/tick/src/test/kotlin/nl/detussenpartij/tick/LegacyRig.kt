@@ -70,14 +70,24 @@ fun serverTask(
 }
 
 /**
- * A small Tick server in memory with what the location code touches: the open tasks, a change of a task and the
- * report of this phone's state. A test switches it [offline], or lets every request wait ([hold]).
+ * A small Tick server in memory with what the copied classes touch: the open tasks, a new task, a change of a task,
+ * the lists and the report of this phone's state. A test switches it [offline], lets every request wait ([hold]), or
+ * gives an endpoint the fake has no model of its own answer ([answers]).
  */
 class FakeTick : HttpTransport {
     val tasks = LinkedHashMap<String, JsonObject>()
     val requests = CopyOnWriteArrayList<HttpRequest>()
 
     @Volatile var offline = false
+
+    /** Lists the server has besides those of the tasks (an empty list, a shared one). */
+    @Volatile var lists: List<String> = emptyList()
+
+    /** Does this Tick offer calendars (`calendarFeeds` in /config.js)? */
+    @Volatile var calendars = false
+
+    /** Answers by `METHOD /path` (without the query) that go before the fake's own: `/api/places`, a refusal, a failure. */
+    val answers = java.util.concurrent.ConcurrentHashMap<String, HttpResponse>()
 
     /** While set, every request waits on it (to see what happens when the server is slow). */
     @Volatile var hold: java.util.concurrent.CountDownLatch? = null
@@ -103,12 +113,21 @@ class FakeTick : HttpTransport {
         val uri = URI(r.url)
         val path = uri.rawPath
         if (r.headers["Authorization"] != "Bearer ${LegacyRig.ACCOUNT.token}") return HttpResponse(401, """{"error":"no","key":"err.unauthorized","vars":{}}""")
+        answers["${r.method} $path"]?.let { return it }
         return when {
-            r.method == "GET" && path == "/api/tasks" && uri.rawQuery.orEmpty().contains("done=1") -> HttpResponse(200, "[]")
+            r.method == "GET" && path == "/api/tasks" && uri.rawQuery.orEmpty().contains("done=1") -> HttpResponse(200, JsonArray(tasks.values.filter { it.flag("done") == true }).toString())
             r.method == "GET" && path == "/api/tasks" -> HttpResponse(200, JsonArray(tasks.values.filter { it.flag("done") != true }).toString())
-            r.method == "GET" && path == "/api/lists" -> HttpResponse(200, "[]")
+            r.method == "GET" && path == "/api/lists" -> HttpResponse(200, JsonArray(lists.map { buildJsonObject { put("name", it) } }).toString())
             r.method == "GET" && path == "/api/config" -> HttpResponse(200, """{"testFeatures":["placecheck"]}""")
-            r.method == "GET" && path == "/config.js" -> HttpResponse(200, "export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u1\",\"userName\":\"Sam\"};\n")
+            r.method == "GET" && path == "/config.js" -> HttpResponse(200, "export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u1\",\"userName\":\"Sam\",\"calendarFeeds\":$calendars};\n")
+            r.method == "POST" && path == "/api/tasks" -> {
+                val body = TickJson.parseToJsonElement(r.body ?: "{}") as JsonObject
+                val id = body.text("id") ?: return HttpResponse(400, """{"error":"no","key":"err.id_uuid","vars":{}}""")
+                // As the server: the rhythm comes back as an object with the rule.
+                val repeat = body.text("repeat")?.let { rule -> buildJsonObject { put("rule", rule) } } ?: JsonNull
+                tasks[id] = JsonObject(serverTask(id) + body + mapOf("repeat" to repeat, "position" to JsonPrimitive(-1000 * (tasks.size + 1))))
+                HttpResponse(201, tasks.getValue(id).toString())
+            }
             r.method == "PATCH" && path.startsWith("/api/tasks/") -> {
                 val id = path.removePrefix("/api/tasks/")
                 val t = tasks[id] ?: return HttpResponse(404, """{"error":"no","key":"err.not_found","vars":{}}""")

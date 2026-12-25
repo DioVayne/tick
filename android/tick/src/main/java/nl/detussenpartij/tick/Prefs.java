@@ -15,7 +15,9 @@ import java.util.Set;
  * Wat de plekmeldingen op de telefoon onthouden: het deel van Prefs.java van de oude app (android/app) dat bij locatie
  * hoort, met hetzelfde bestand ("tick") en dezelfde sleutels. Bij de overstap heeft de nieuwe app hetzelfde pakket en
  * vindt hij deze stand terug; hernoem dus niets (zie LegacyInvariants). De taken zelf, de wachtrij en de sleutel staan
- * hier niet meer: die komen uit de gegevenslaag (LegacyTasks, :core).
+ * hier niet meer: die komen uit de gegevenslaag (LegacyTasks, :core). Sinds mijlpaal 4A staat hier ook wat de widget en
+ * snel toevoegen onthouden (het uiterlijk per widget, wat net is afgevinkt, het concept, de agenda), ook met de sleutels
+ * van de oude app.
  */
 final class Prefs {
     private static SharedPreferences sp(Context c) {
@@ -39,7 +41,163 @@ final class Prefs {
                 .remove("locFired").remove("locSynced").remove("locRearm").remove("geoSig").remove("geoIds").remove("condInitial")
                 .remove("roadMode").remove("roadModeAt").remove("roadRadii")
                 .remove("geoLog").remove("netOutside").remove("geoFullAt")
-                .remove("deviceStatus").remove("deviceStatusAt").commit();
+                .remove("deviceStatus").remove("deviceStatusAt")
+                // Widget en snel toevoegen: wat net is afgevinkt, het concept en de agenda zijn van het account. Het
+                // uiterlijk van de widgets en "hierna nog een" horen bij het toestel en blijven.
+                .remove("pending").remove("pendingRemind").remove("pendingShown").remove("quickDraft").remove("agenda")
+                .remove("lastSync").commit();
+    }
+
+    /*
+     * Uiterlijk per widget (WidgetLook): tekstgrootte, regelafstand en weergave (Automatisch, Compact, Ruim), onder
+     * widget_<id>_font, _spacing en _mode. Tot versie 1.15.9 golden tekstgrootte en regelafstand voor alle widgets samen
+     * (fontSp, spacingDp); bij het eerste lezen krijgt elke bestaande widget die waarden (migrateLook).
+     */
+    static int widgetFont(Context c, int widgetId) {
+        migrateLook(c);
+        return WidgetLook.clamp(sp(c).getInt(WidgetLook.fontKey(widgetId), WidgetLook.FONT_DEFAULT),
+                WidgetLook.FONT_MIN, WidgetLook.FONT_MAX);
+    }
+
+    static int widgetSpacing(Context c, int widgetId) {
+        migrateLook(c);
+        return WidgetLook.clamp(sp(c).getInt(WidgetLook.spacingKey(widgetId), WidgetLook.SPACING_DEFAULT),
+                WidgetLook.SPACING_MIN, WidgetLook.SPACING_MAX);
+    }
+
+    static int widgetMode(Context c, int widgetId) {
+        return WidgetLook.mode(sp(c).getInt(WidgetLook.modeKey(widgetId), WidgetLook.AUTO));
+    }
+
+    static void setWidgetLook(Context c, int widgetId, int font, int spacing, int mode) {
+        migrateLook(c);
+        sp(c).edit().putInt(WidgetLook.fontKey(widgetId), font).putInt(WidgetLook.spacingKey(widgetId), spacing)
+                .putInt(WidgetLook.modeKey(widgetId), WidgetLook.mode(mode)).apply();
+    }
+
+    /** Eenmalig: de oude algemene tekstgrootte en regelafstand naar elke bestaande widget, daarna weg. */
+    static synchronized void migrateLook(Context c) {
+        SharedPreferences p = sp(c);
+        if (!p.contains(WidgetLook.LEGACY_FONT) && !p.contains(WidgetLook.LEGACY_SPACING)) return;
+        Integer font = p.contains(WidgetLook.LEGACY_FONT) ? p.getInt(WidgetLook.LEGACY_FONT, WidgetLook.FONT_DEFAULT) : null;
+        Integer spacing = p.contains(WidgetLook.LEGACY_SPACING)
+                ? p.getInt(WidgetLook.LEGACY_SPACING, WidgetLook.SPACING_DEFAULT) : null;
+        int[] ids = android.appwidget.AppWidgetManager.getInstance(c).getAppWidgetIds(
+                new android.content.ComponentName(c, TaskWidgetProvider.class));
+        SharedPreferences.Editor e = p.edit();
+        for (Map.Entry<String, Integer> kv : WidgetLook.migrate(font, spacing, ids, p.getAll().keySet()).entrySet()) {
+            e.putInt(kv.getKey(), kv.getValue());
+        }
+        e.remove(WidgetLook.LEGACY_FONT).remove(WidgetLook.LEGACY_SPACING).commit();
+    }
+
+    /** Wat een widget toont: "" (Alles), WidgetFilter.TODAY of een lijstnaam. Per widget-id. */
+    static String widgetView(Context c, int widgetId) {
+        return sp(c).getString("widget_" + widgetId + "_view", "");
+    }
+
+    static void setWidgetView(Context c, int widgetId, String view) {
+        sp(c).edit().putString("widget_" + widgetId + "_view", view == null ? "" : view).apply();
+    }
+
+    /** Een widget is weg: zijn keuze en zijn uiterlijk ook. */
+    static void forgetWidget(Context c, int widgetId) {
+        sp(c).edit().remove("widget_" + widgetId + "_view").remove(WidgetLook.fontKey(widgetId))
+                .remove(WidgetLook.spacingKey(widgetId)).remove(WidgetLook.modeKey(widgetId)).apply();
+    }
+
+    /**
+     * Moment (ms) van de laatste geslaagde verversing, of 0. Alleen voor de omschrijving van de knop Verversen in de
+     * widget (die op de hoofdthread wordt opgebouwd en dan geen database leest); de gegevenslaag houdt zijn eigen tijd bij
+     * en LegacyWidget zet deze na elke gelukte ronde.
+     */
+    static long lastSync(Context c) {
+        return sp(c).getLong("lastSync", 0);
+    }
+
+    static void setLastSync(Context c, long ms) {
+        sp(c).edit().putLong("lastSync", ms).apply();
+    }
+
+    /** Taken die net zijn afgevinkt in de widget: id -> tijdstip van de tik (ms). */
+    static synchronized JSONObject pending(Context c) {
+        try {
+            return new JSONObject(sp(c).getString("pending", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    /**
+     * De open taken zoals de widget ze toonde bij de laatste afvinktik (een JSON-array als tekst), of "[]". De
+     * gegevenslaag haalt een afgevinkte taak meteen uit de open taken; hieruit zet TaskListService hem zolang het venster
+     * van Ongedaan maken loopt terug op zijn plek (UndoPlan.merge). In de oude app deed de cache zelf dat.
+     */
+    static synchronized String pendingShown(Context c) {
+        return sp(c).getString("pendingShown", "[]");
+    }
+
+    /** Een afvinktik: het moment erbij, en de lijst van dat moment als er nog geen vastgehouden rij was. */
+    static synchronized void setPending(Context c, JSONObject pending, String shown) {
+        SharedPreferences.Editor e = sp(c).edit().putString("pending", pending.toString());
+        if (shown != null) e.putString("pendingShown", shown);
+        // pendingRemind hield in de oude app bij of de server een herhalende taak had doorgeschoven; dat weet de
+        // gegevenslaag nu zelf.
+        e.remove("pendingRemind").commit();
+    }
+
+    /**
+     * Haalt weg wat niet meer vastgehouden hoeft: tikken van voor het venster van Ongedaan maken, of alleen de tik van
+     * `id` (ongedaan gemaakt). Is er daarna niets meer, dan gaat ook de bewaarde lijst weg. Geeft terug of er iets
+     * veranderde.
+     */
+    static synchronized boolean dropPending(Context c, String id, long now) {
+        JSONObject pending = pending(c);
+        java.util.List<String> drop = new java.util.ArrayList<>();
+        java.util.Iterator<String> keys = pending.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            if (k.equals(id) || now - pending.optLong(k) > UndoPlan.UNDO_WINDOW_MS) drop.add(k);
+        }
+        if (drop.isEmpty() && pending.length() > 0) return false;
+        for (String k : drop) pending.remove(k);
+        SharedPreferences.Editor e = sp(c).edit().remove("pendingRemind");
+        if (pending.length() == 0) e.remove("pending").remove("pendingShown");
+        else e.putString("pending", pending.toString());
+        e.commit();
+        return !drop.isEmpty();
+    }
+
+    /** "Hierna nog een toevoegen" in de snelle-taak-popup: na Toevoegen blijft hij open. */
+    static boolean quickKeepOpen(Context c) {
+        return sp(c).getBoolean("quickKeepOpen", false);
+    }
+
+    static void setQuickKeepOpen(Context c, boolean on) {
+        sp(c).edit().putBoolean("quickKeepOpen", on).apply();
+    }
+
+    /** Concept van de snelle-taak-popup (QuickAddPlan.Draft als JSON), of leeg. */
+    static String quickDraft(Context c) {
+        return sp(c).getString("quickDraft", "");
+    }
+
+    static void setQuickDraft(Context c, String json) {
+        if (json == null || json.isEmpty()) sp(c).edit().remove("quickDraft").apply();
+        else sp(c).edit().putString("quickDraft", json).apply();
+    }
+
+    /**
+     * De afspraken uit gekoppelde agenda's (het antwoord van POST /api/calendar/refresh), voor "Kies in je agenda" bij
+     * snel toevoegen; leeg zonder agenda of als de server ze (nog) niet geeft.
+     */
+    static String agenda(Context c) {
+        return sp(c).getString("agenda", "");
+    }
+
+    static void setAgenda(Context c, String json) {
+        if (json == null || json.isEmpty()) sp(c).edit().remove("agenda").apply();
+        else sp(c).edit().putString("agenda", json).apply();
     }
 
     /**

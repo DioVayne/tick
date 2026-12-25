@@ -114,6 +114,8 @@ class UrlConnectionTransportTest {
         assertEquals(ApiResult.Failed(302, ServerError.NONE), api.call(base, "GET", "/api/tasks"))
         assertEquals(1, seen.size)
         socket.close()
+        // Wait until the server thread has left accept(): while it is still in there the port can take one more connection.
+        server.join(5000)
         assertEquals(ApiResult.Offline, api.call(base, "GET", "/api/tasks", connectTimeoutMs = 2000, readTimeoutMs = 2000))
     }
 }
