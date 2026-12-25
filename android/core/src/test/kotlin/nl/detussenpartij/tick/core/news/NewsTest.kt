@@ -58,12 +58,7 @@ class NewsTest {
         assertFalse("nothing to show", News.hasUnseen(null, emptyList()))
     }
 
-    @Test fun `opening the news remembers the newest version, never an older one`() {
-        val visible = News.visible(all, 4) { false }
-        assertEquals("2026-12-22", News.seenAfter(null, visible))
-        assertEquals("2026-12-22", News.seenAfter("2026-12-01", visible))
-        assertEquals("2027-01-05", News.seenAfter("2027-01-05", visible))
-        assertEquals("2026-12-01", News.seenAfter("2026-12-01", emptyList()))
+    @Test fun `the newest day that was seen counts, never an older one`() {
         assertEquals("2026-12-22", News.newest("2026-12-22", "2026-12-20"))
         assertEquals("2026-12-22", News.newest("2026-12-20", "2026-12-22"))
         assertEquals("2026-12-20", News.newest(null, "2026-12-20"))

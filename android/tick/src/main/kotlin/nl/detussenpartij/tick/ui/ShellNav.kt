@@ -124,6 +124,15 @@ object ShellNav {
     }
 
     /**
+     * Does the title of the top bar keep enough room beside the words of the mark? It does when it fits whole, or when
+     * what is [left] still shows a good part of it (about a dozen letters). With large text on a small screen it does
+     * not ("Bo…"); then the mark is its dot alone. All in pixels; [em] is the size of the title's letters.
+     */
+    fun titleFits(title: Int, left: Int, em: Float): Boolean = title <= left || left >= TITLE_EMS * em
+
+    private const val TITLE_EMS = 6.5f
+
+    /**
      * The button light/dark in the top bar of the screen [shown], or null where the bar has none. The rule is
      * `toggleTheme` of public/settingsview.js: a tap gives the other one than what is on the screen now ([dark]), also
      * while the theme follows the phone, and from then on that is the choice.

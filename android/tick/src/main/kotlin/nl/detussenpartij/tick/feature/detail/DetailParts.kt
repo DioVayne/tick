@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
@@ -59,6 +60,7 @@ import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.taskedit.ComposerRules
 import nl.detussenpartij.tick.core.taskedit.TaskEdits
 import nl.detussenpartij.tick.core.tasknotes.rememberLinkOpener
+import nl.detussenpartij.tick.logic.TextCut
 
 /** Where "How it works" under the notes goes, as in the web app. */
 private const val MARKDOWN_HELP = "https://www.markdownguide.org/cheat-sheet/"
@@ -152,7 +154,7 @@ internal fun DetailHead(
             BasicTextField(
                 value = typed,
                 onValueChange = {
-                    typed = it.replace('\n', ' ').take(ComposerRules.MAX_TITLE)
+                    typed = TextCut.to(it.replace('\n', ' '), ComposerRules.MAX_TITLE)
                     dirty = true
                     onTyping(true)
                 },
@@ -294,10 +296,10 @@ internal fun Subtasks(
     var typed by rememberSaveable { mutableStateOf("") }
     val label = stringResource(R.string.detail_add_subtask)
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 14.dp), contentAlignment = Alignment.CenterStart) {
-        if (typed.isEmpty()) Text(stringResource(R.string.detail_add_subtask_placeholder), style = type.row, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FieldHint(stringResource(R.string.detail_add_subtask_placeholder), typed = typed.isNotEmpty(), style = type.row, modifier = Modifier.padding(vertical = 10.dp))
         BasicTextField(
             value = typed,
-            onValueChange = { typed = it.replace('\n', ' ').take(ComposerRules.MAX_TITLE) },
+            onValueChange = { typed = TextCut.to(it.replace('\n', ' '), ComposerRules.MAX_TITLE) },
             modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp).semantics { contentDescription = label },
             textStyle = type.row.copy(color = colors.text),
             cursorBrush = SolidColor(colors.accent),

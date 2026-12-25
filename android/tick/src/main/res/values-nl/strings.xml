@@ -716,6 +716,8 @@
     <string name="nat_cal_events">%1$s afspraken</string>
     <string name="nat_cal_events_one">1 afspraak</string>
     <string name="nat_cal_day_empty">Niets op deze dag.</string>
+    <!-- {when} -->
+    <string name="nat_cal_until">tot %1$s</string>
     <string name="nat_cal_add">Nieuwe taak op deze dag</string>
     <!-- {when} -->
     <string name="nat_cal_as_of">Geen verbinding. Dit zijn de afspraken van %1$s.</string>
@@ -1336,6 +1338,10 @@
     <string name="nat_signup_login">Je account is gemaakt. Log hier in met je e-mailadres en wachtwoord.</string>
     <string name="map_pinned_place">Gepinde plek</string>
     <string name="report_button">Melden</string>
+    <string name="report_list_menu">Lijst melden</string>
+    <!-- {name} -->
+    <string name="report_attachment_named">%1$s melden</string>
+    <string name="report_this_person">deze persoon</string>
     <!-- {title} -->
     <string name="report_title">\"%1$s\" melden</string>
     <string name="report_intro">De beheerder van deze Tick bekijkt het. Het verdwijnt meteen uit jouw Tick.</string>

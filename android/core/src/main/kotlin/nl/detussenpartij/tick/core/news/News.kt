@@ -37,13 +37,7 @@ object News {
         return seen.isNullOrEmpty() || seen < top.date
     }
 
-    /** What is remembered after the news was opened: the newest version shown, never older than what was seen already. */
-    fun seenAfter(seen: String?, visible: List<NewsVersion>): String? {
-        val top = visible.firstOrNull()?.date ?: return seen
-        return if (seen.isNullOrEmpty() || seen < top) top else seen
-    }
-
-    /** The newer of two "seen" days: the phone's own and the account's (see `NewsSeen`). */
+    /** The newer of two "seen" days (the phone's own and the account's, see `NewsSeen`): what was seen never goes back. */
     fun newest(a: String?, b: String?): String? = when {
         a.isNullOrEmpty() -> b?.takeIf { it.isNotEmpty() }
         b.isNullOrEmpty() -> a

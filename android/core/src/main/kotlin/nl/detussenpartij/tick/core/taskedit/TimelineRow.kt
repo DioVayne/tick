@@ -42,6 +42,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonElement
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.model.Task
 
 /**
@@ -153,7 +154,7 @@ fun TimelineRow(
             Text(
                 sentence,
                 style = if (rail) type.label else type.row,
-                maxLines = if (stack) 3 else 2,
+                maxLines = (if (stack) 3 else 2) + (if (largeText()) 2 else 0),
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = if (rail) 10.dp else 14.dp, top = 6.dp, bottom = 6.dp).semantics { contentDescription = spoken },
             )

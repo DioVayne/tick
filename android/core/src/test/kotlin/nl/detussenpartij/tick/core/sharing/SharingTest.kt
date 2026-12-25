@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.TickJson
@@ -447,7 +448,7 @@ class SharingTest {
 
     @Test fun `reporting a shared task sends the task, the reason, the note and the block, with the app's key`() = runBlocking {
         val rig = reportRig()
-        assertEquals(Online.Ok(1), rig.repo.sharing.report("t1", "spam", "  keeps sending me things  ", block = true))
+        assertEquals(Online.Ok(1), rig.repo.sharing.report(ReportTarget.task("t1"), "spam", "  keeps sending me things  ", block = true))
         val sent = rig.transport.requests.single { it.line() == "POST /api/reports" }
         assertEquals("""{"task_id":"t1","reason":"spam","note":"keeps sending me things","block":true}""", sent.body)
         assertEquals("Bearer tick_test", sent.headers["Authorization"])
@@ -457,31 +458,63 @@ class SharingTest {
 
     @Test fun `the note is cut to what the server keeps and a reason the server does not know is not sent`() = runBlocking {
         val rig = reportRig()
-        rig.repo.sharing.report("t1", "other", "x".repeat(900), block = false)
+        rig.repo.sharing.report(ReportTarget.task("t1"), "other", "x".repeat(900), block = false)
         val body = rig.transport.requests.single { it.line() == "POST /api/reports" }.body!!
         assertTrue(body.contains("\"note\":\"" + "x".repeat(500) + "\""))
         assertTrue(body.contains("\"block\":false"))
         rig.transport.clear()
-        assertEquals(Online.Refused("err.report_reason", null), rig.repo.sharing.report("t1", "because", "", block = true))
+        assertEquals(Online.Refused("err.report_reason", null), rig.repo.sharing.report(ReportTarget.task("t1"), "because", "", block = true))
         assertEquals(emptyList<String>(), rig.transport.lines())
         assertEquals(listOf("spam", "inappropriate", "illegal", "other"), Sharing.REPORT_REASONS)
     }
 
+    @Test fun `an attachment, a list and an invitation are named as the server asks`() = runBlocking {
+        for ((target, field) in listOf(ReportTarget.attachment("x1") to "attachment_id", ReportTarget.list("x1") to "list_id", ReportTarget.invite("x1") to "share_id")) {
+            val rig = reportRig()
+            assertEquals(Online.Ok(1), rig.repo.sharing.report(target, "illegal", "", block = false))
+            assertEquals("""{"$field":"x1","reason":"illegal","note":"","block":false}""", rig.transport.requests.single { it.line() == "POST /api/reports" }.body)
+            assertEquals(Online.Ok(1), rig.repo.sharing.block(target))
+            assertEquals("""{"$field":"x1"}""", rig.transport.requests.single { it.line() == "POST /api/blocks" }.body)
+        }
+    }
+
+    @Test fun `a note is not cut in the middle of an emoji`() = runBlocking {
+        val rig = reportRig()
+        rig.repo.sharing.report(ReportTarget.task("t1"), "other", "x".repeat(499) + "\uD83C\uDFE0", block = false)
+        assertTrue(rig.transport.requests.single { it.line() == "POST /api/reports" }.body!!.contains("\"note\":\"" + "x".repeat(499) + "\""))
+    }
+
+    /** `reportableAttachment` in public/report.js. */
+    @Test fun `someone else's attachment can be reported in a task that is really shared`() {
+        fun task(more: String) = Task.fromJson(TickJson.parseToJsonElement("""{"id":"t1","title":"Tent","list":"Camping"$more}""") as JsonObject)!!
+        fun share(mine: Boolean, status: String) = ""","share":{"owner":{"id":"${if (mine) "u1" else "u2"}","name":"Sam"},"mine":$mine,"members":[{"share_id":"s1","user_id":"u3","name":"Sanne","status":"$status"}]}"""
+        fun can(more: String, by: String? = "u2", lists: List<String> = emptyList()) = ReportRules.attachment(task(more), by, "u1", lists)
+        assertTrue("a task of someone else", can(share(false, "accepted")))
+        assertTrue("your own, that someone joined", can(share(true, "accepted")))
+        assertFalse("your own, nobody joined yet", can(share(true, "pending")))
+        assertFalse("not shared", can(""))
+        assertFalse("your own file", can(share(false, "accepted"), by = "u1"))
+        assertFalse("nobody knows whose", can(share(false, "accepted"), by = null))
+        assertTrue("in a shared list", can(""","shared_list":"sl1"""", lists = listOf("Camping")))
+        assertFalse("a list this phone does not have", can(""","shared_list":"sl1""""))
+        assertFalse("a subtask whose task is not here", ReportRules.attachment(null, "u2", "u1", emptyList()))
+    }
+
     @Test fun `blocking only sends the task and nothing else`() = runBlocking {
         val rig = reportRig()
-        assertEquals(Online.Ok(1), rig.repo.sharing.block("t1"))
+        assertEquals(Online.Ok(1), rig.repo.sharing.block(ReportTarget.task("t1")))
         assertEquals("""{"task_id":"t1"}""", rig.transport.requests.single { it.line() == "POST /api/blocks" }.body)
     }
 
     @Test fun `a Tick that is not public, your own task and no connection are said as they are`() = runBlocking {
         val closed = reportRig { line -> if (line == "POST /api/reports" || line == "POST /api/blocks") refusal(404, "err.not_found", "Not found") else null }
-        assertEquals(Online.Refused("err.not_found", "Not found"), closed.repo.sharing.report("t1", "spam", "", true))
-        assertEquals(Online.Refused("err.not_found", "Not found"), closed.repo.sharing.block("t1"))
+        assertEquals(Online.Refused("err.not_found", "Not found"), closed.repo.sharing.report(ReportTarget.task("t1"), "spam", "", true))
+        assertEquals(Online.Refused("err.not_found", "Not found"), closed.repo.sharing.block(ReportTarget.task("t1")))
         val own = reportRig { line -> if (line == "POST /api/reports") refusal(400, "err.report_own", "You cannot report your own task") else null }
-        assertEquals(Online.Refused("err.report_own", "You cannot report your own task"), own.repo.sharing.report("t1", "spam", "", true))
+        assertEquals(Online.Refused("err.report_own", "You cannot report your own task"), own.repo.sharing.report(ReportTarget.task("t1"), "spam", "", true))
         val off = reportRig()
         off.server.offline = true
-        assertEquals(Online.Offline, off.repo.sharing.report("t1", "spam", "", true))
-        assertEquals(Online.Offline, off.repo.sharing.block("t1"))
+        assertEquals(Online.Offline, off.repo.sharing.report(ReportTarget.task("t1"), "spam", "", true))
+        assertEquals(Online.Offline, off.repo.sharing.block(ReportTarget.task("t1")))
     }
 }

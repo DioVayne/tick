@@ -233,13 +233,14 @@ class AccountSettingsScreenshotTest {
     }
 
     private fun capture(name: String, lang: String, night: Boolean, height: Int = 891, fontScale: Float = 1f, content: @Composable () -> Unit) {
-        dir.mkdirs()
+        // With -PlargeText: the largest text, into its own folder (LargeText); higher, as these are whole blocks.
+        val height = if (LargeText.on) height * 9 / 4 else height
         RuntimeEnvironment.setQualifiers("+$lang-w411dp-h${height}dp-${if (night) "night" else "notnight"}-420dpi")
-        RuntimeEnvironment.setFontScale(fontScale)
-        val font = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
+        RuntimeEnvironment.setFontScale(LargeText.fontScale(fontScale))
+        val font = if (fontScale == 1f || LargeText.on) "" else "-font${(fontScale * 100).toInt()}"
         try {
-            captureRoboImage(File(dir, "$name-$lang-${if (night) "dark" else "light"}$font.png")) {
-                TickTheme {
+            captureRoboImage(File(LargeText.dir(dir), "$name-$lang-${if (night) "dark" else "light"}$font.png")) {
+                TickTheme(textSize = LargeText.size) {
                     Column(Modifier.fillMaxWidth().background(TickTheme.colors.bg)) { content() }
                 }
             }

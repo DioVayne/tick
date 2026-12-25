@@ -95,6 +95,7 @@ import nl.detussenpartij.tick.core.tasklist.rememberTaskData
 import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.logic.Appointments
 import nl.detussenpartij.tick.logic.BusyChoice
+import nl.detussenpartij.tick.logic.DayPart
 import java.time.Instant
 import java.time.LocalDate
 
@@ -275,7 +276,7 @@ internal fun CalendarScreen(open: LocalDate? = null) {
         val change = CalendarText.button(choice)
         TickDialog(onDismiss = { asked = null }, title = title.ifEmpty { stringResource(R.string.cal_busy) }, text = stringResource(CalendarText.explain(choice))) {
             if (change != null && settingsAccess == SettingsAccess.NEEDS_LOGIN) {
-                // Q-95, milestone 6A: "does not count as busy" is a setting of the account. A login from before the
+                // "Does not count as busy" is a setting of the account. A login from before the
                 // app's own key (or a pasted key) cannot change it: the app's "log in again" instead of the button.
                 Text(stringResource(R.string.nat_set_relogin), style = TickTheme.type.body, color = TickTheme.colors.text)
                 DialogButton(stringResource(R.string.nat_web_relogin_button)) {
@@ -329,7 +330,12 @@ private fun EventRow(item: DayItem.EventItem, modifier: Modifier = Modifier, onC
     val sp = TickTheme.spacing
     val ev = item.event
     val title = ev.title.ifEmpty { stringResource(R.string.cal_busy) }
-    val time = item.time ?: stringResource(R.string.apick_allday)
+    val time = when (item.part) {
+        DayPart.ALL_DAY -> stringResource(R.string.apick_allday)
+        DayPart.FROM -> stringResource(R.string.condall_wait_from, item.time.orEmpty())
+        DayPart.UNTIL -> stringResource(R.string.nat_cal_until, item.time.orEmpty())
+        DayPart.BETWEEN -> item.time.orEmpty()
+    }
     val free = if (ev.info) stringResource(R.string.cal_info_label) else if (ev.free) stringResource(R.string.cal_not_busy) else null
     val calendar = item.source?.let { it.name.ifEmpty { stringResource(R.string.cal_src_n, item.sourceNumber) } }
     val from = if (calendar != null) stringResource(R.string.cal_from_calendar_name, calendar) else stringResource(R.string.cal_from_calendar)

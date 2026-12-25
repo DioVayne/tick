@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import nl.detussenpartij.tick.logic.Markdown
+import nl.detussenpartij.tick.logic.TextCut
 
 /**
  * The notes of a task and whether they are being written, as `createEditor` in public/editor.js keeps them: a read
@@ -42,7 +43,7 @@ class NotesState(text: String = "", editing: Boolean = false, draft: String = te
      * the text to pass on (`onChange`), or null when nothing changed.
      */
     fun change(value: String): String? {
-        val next = value.take(MAX)
+        val next = TextCut.to(value, MAX)
         if (!editing || next == draft) return null
         draft = next
         return next

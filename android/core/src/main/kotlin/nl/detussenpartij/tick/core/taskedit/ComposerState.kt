@@ -22,6 +22,7 @@ import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.logic.QuickDate
+import nl.detussenpartij.tick.logic.TextCut
 import nl.detussenpartij.tick.logic.Today
 import nl.detussenpartij.tick.logic.WallClock
 import java.time.Instant
@@ -190,7 +191,7 @@ class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDra
     val list: String get() = rules.listOf(draft)
 
     fun type(title: String) {
-        draft = draft.copy(title = title.replace('\n', ' ').take(ComposerRules.MAX_TITLE))
+        draft = draft.copy(title = TextCut.to(title.replace('\n', ' '), ComposerRules.MAX_TITLE))
     }
 
     fun remind(at: Instant?) {
@@ -229,7 +230,7 @@ class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDra
 
     /** Enter in the field for a subtask. */
     fun addSubtask(title: String): Boolean {
-        val name = title.trim().take(ComposerRules.MAX_TITLE)
+        val name = TextCut.to(title.trim(), ComposerRules.MAX_TITLE)
         if (name.isEmpty()) return false
         draft = draft.copy(subtasks = draft.subtasks + name)
         return true

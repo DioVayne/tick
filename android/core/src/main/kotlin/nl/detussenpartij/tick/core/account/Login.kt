@@ -10,6 +10,7 @@ import nl.detussenpartij.tick.core.net.Auth
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.logic.TextCut
 
 /**
  * What the Tick at an address offers before logging in, from `GET /api/hello`: the same conditions as its own pages
@@ -219,7 +220,7 @@ class Login(private val api: Api, private val deviceName: String) {
         /** The name for the key: the phone's model plus [suffix], cut to what the server keeps. */
         fun deviceName(model: String?, suffix: String = " (Tick Next)"): String {
             val name = model?.trim().orEmpty().ifEmpty { "Android" }
-            return (name.take((MAX_NAME - suffix.length).coerceAtLeast(1)) + suffix).take(MAX_NAME)
+            return (TextCut.to(name, MAX_NAME - suffix.length) + suffix).take(MAX_NAME)
         }
 
         private const val MAX_NAME = 60

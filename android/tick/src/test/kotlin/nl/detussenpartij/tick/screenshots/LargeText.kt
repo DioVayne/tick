@@ -34,9 +34,12 @@ internal object LargeText {
 
     /** Adds to [report] the texts of the screen in [root] that do not fit. */
     fun report(report: File, screenshot: String, root: View) {
-        val lines = roots(root).flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.flatMap(::cut).distinct()
+        val lines = cut(root)
         if (lines.isNotEmpty()) report.appendText(lines.joinToString("") { "$screenshot\t$it\n" })
     }
+
+    /** The texts of the screen in [root] that do not fit, each as "cut off: …" or "out of its box: …". */
+    fun cut(root: View): List<String> = roots(root).flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.flatMap(::cut).distinct()
 
     private fun cut(node: SemanticsNode): List<String> {
         val layouts = mutableListOf<TextLayoutResult>()

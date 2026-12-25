@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.logic.TextCut
 
 /** The read view is never lower than this (`.desc .md { min-height: 96px }`), so there is something to tap. */
 private val MIN_READ = 96.dp
@@ -98,7 +99,7 @@ fun Notes(
         BasicTextField(
             value = field,
             onValueChange = { next ->
-                val text = next.text.take(NotesState.MAX)
+                val text = TextCut.to(next.text, NotesState.MAX)
                 field = if (text.length == next.text.length) next else next.copy(text = text, selection = TextRange(minOf(next.selection.end, text.length)))
                 state.change(text)?.let(onChange)
             },

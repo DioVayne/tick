@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.notify.Notices
+import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.sharing.Claim
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.TaskShare
@@ -360,6 +361,14 @@ class ShareFlowTest {
         assertEquals(listOf(ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR), ListMenuRules.items(mine))
         assertEquals(listOf(ListMenuRules.Item.SHARE, ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR, ListMenuRules.Item.DELETE), ListMenuRules.items(mine, sharing = true))
         assertEquals(listOf(ListMenuRules.Item.SHARE, ListMenuRules.Item.RENAME, ListMenuRules.Item.MOVE, ListMenuRules.Item.CLEAR, ListMenuRules.Item.DELETE), ListMenuRules.items(plain, sharing = true))
+        // On a public Tick someone else's list can be reported, your own never.
+        val theirs = TaskList("Trip", raw = """{"name":"Trip","shared":{"id":"sl2","mine":false,"owner":{"id":"u2","name":"Alex"},"members":[]}}""", shared = true)
+        assertTrue(ListMenuRules.Item.REPORT !in ListMenuRules.items(theirs, sharing = true))
+        assertEquals(
+            listOf(ListMenuRules.Item.MEMBERS, ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR, ListMenuRules.Item.REPORT, ListMenuRules.Item.LEAVE),
+            ListMenuRules.items(theirs, sharing = true, reports = true),
+        )
+        assertTrue(ListMenuRules.Item.REPORT !in ListMenuRules.items(mine, sharing = true, reports = true))
         assertEquals(listOf("Alex"), ListMenuRules.losers(mine))
         assertEquals(emptyList<String>(), ListMenuRules.losers(plain))
     }
@@ -429,6 +438,77 @@ class ShareFlowTest {
         app(open, lang, tasks(), Screen.Destination(Dest.TASK, "birthday")) {
             assertTrue(has(s(R.string.share_accepted)))
             assertFalse("your own task: ${all()}", all().any { it.startsWith(s(R.string.report_button)) })
+        }
+    }
+
+    @Test fun `a file someone else added to a shared task can be reported, your own cannot`() = both { lang ->
+        lateinit var pdf: String
+        val share = ShareTick(lang) {
+            public = true
+            attach("parcel", "photo.jpg", "image/jpeg", alex, ByteArray(10))
+            pdf = attach("parcel", "note.pdf", "application/pdf", alex, ByteArray(2_000))
+            attach("parcel", "mine.pdf", "application/pdf", sam, ByteArray(2_000))
+        }
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "parcel")) {
+            assertTrue("a flag on each of Alex's files: ${all()}", canClick(s(R.string.report_attachment_named, "photo.jpg")) && canClick(s(R.string.report_attachment_named, "note.pdf")))
+            assertTrue(touchSize(s(R.string.report_attachment_named, "photo.jpg")) >= 48f && touchSize(s(R.string.report_attachment_named, "note.pdf")) >= 48f)
+            assertFalse("not on your own", has(s(R.string.report_attachment_named, "mine.pdf")))
+            click(s(R.string.report_attachment_named, "note.pdf"))
+            // The task only knows an id of who added it.
+            assertTrue("the sheet: ${all()}", has(s(R.string.report_title, "note.pdf")) && has(s(R.string.report_also_block, s(R.string.report_this_person))))
+            click(s(R.string.report_send), last = true)
+            assertEquals("""{"attachment_id":"$pdf","reason":"spam","note":"","block":true}""", share.share.lastReport.toString())
+            assertEquals(s(R.string.report_thanks), toast())
+            assertTrue(share.open().none { it.id == "parcel" })
+        }
+        // Not on a Tick of your own.
+        val home = ShareTick(lang) { attach("parcel", "note.pdf", "application/pdf", alex, ByteArray(2_000)) }
+        app(home, lang, tasks(), Screen.Destination(Dest.TASK, "parcel")) {
+            assertTrue("the file: ${all()}", all().any { "note.pdf" in it })
+            assertFalse(has(s(R.string.report_attachment_named, "note.pdf")))
+        }
+    }
+
+    @Test fun `an invitation to a task or a list can be reported, over the screen it stands on`() = both { lang ->
+        val share = ShareTick(lang) { public = true }
+        val (id, _, title) = share.share.invites.single()
+        val (listId, _, listName) = share.share.listInvites.single()
+        app(share, lang) {
+            val button = s(R.string.report_button) + ": "
+            click(button + s(R.string.share_invite_shared, "Alex", title))
+            assertTrue("the sheet: ${all()}", has(s(R.string.report_title, title)) && has(s(R.string.report_also_block, "Alex")))
+            // Cancel leaves the invitation as it was.
+            click(s(R.string.dialog_cancel), last = true)
+            assertFalse(has(s(R.string.report_intro)))
+            click(button + s(R.string.share_invite_shared, "Alex", title))
+            click(s(R.string.report_send), last = true)
+            assertEquals("""{"share_id":"$id","reason":"spam","note":"","block":true}""", share.share.lastReport.toString())
+            assertFalse("the invitation is gone: ${all()}", has(button + s(R.string.share_invite_shared, "Alex", title)) || has(s(R.string.report_intro)))
+
+            click(button + s(R.string.slist_invite, "Sanne", listName, 2))
+            click(s(R.string.report_block_only))
+            click(s(R.string.report_block_button))
+            assertEquals("""{"list_id":"$listId"}""", share.share.lastReport.toString())
+            assertEquals(s(R.string.report_blocked, "Sanne"), toast())
+            assertFalse("gone too: ${all()}", has(button + s(R.string.slist_invite, "Sanne", listName, 2)))
+        }
+        app(ShareTick(lang), lang) {
+            assertTrue(all().any { it.startsWith(s(R.string.share_accept)) })
+            assertFalse("not on a Tick of your own", all().any { it.startsWith(s(R.string.report_button)) })
+        }
+    }
+
+    @Test fun `a list of someone else can be reported from its menu, and its screen closes`() = both { lang ->
+        val share = ShareTick(lang) { public = true }
+        val (id, _, name) = share.share.listInvites.single()
+        runBlocking { share.tick.repo.sharing.acceptList(id) }
+        share.again()
+        app(share, lang, tasks(), tasks(TaskView.OneList(name)), Screen.Destination(Dest.LIST_MENU, name)) { stack ->
+            click(s(R.string.report_list_menu))
+            assertTrue("the sheet: ${all()}", has(s(R.string.report_title, name)) && has(s(R.string.report_also_block, "Sanne")))
+            click(s(R.string.report_send), last = true)
+            assertEquals("""{"list_id":"$id","reason":"spam","note":"","block":true}""", share.share.lastReport.toString())
+            assertEquals("the list is gone, and its screen", listOf<Screen>(tasks()), stack.screens.toList())
         }
     }
 

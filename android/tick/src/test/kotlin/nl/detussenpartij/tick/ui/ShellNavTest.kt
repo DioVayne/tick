@@ -64,6 +64,13 @@ class ShellNavTest {
         assertNull(ShellNav.view(settings))
     }
 
+    @Test fun `the words of the sync mark give way to a title that would get too narrow`() {
+        assertTrue("it fits whole", ShellNav.titleFits(title = 100, left = 100, em = 20f))
+        assertTrue("a long title still shows a good part", ShellNav.titleFits(title = 400, left = 130, em = 20f))
+        assertFalse("Bo…", ShellNav.titleFits(title = 400, left = 129, em = 20f))
+        assertFalse("no room at all", ShellNav.titleFits(title = 100, left = -10, em = 20f))
+    }
+
     @Test fun `the sync mark is quiet until there is something to say`() {
         val aside = AsideChange(seq = 1, type = OpType.UPDATE, taskId = "a", title = "Call Sam", status = 403, errorKey = "err.forbidden", message = null, at = 0)
         fun mark(s: SyncState, slowSync: Boolean = false, slowSave: Boolean = false) = ShellNav.syncMark(s, slowSync, slowSave)

@@ -104,6 +104,41 @@ public class AgendaLayoutTest {
     }
 
     @Test
+    public void severalDaysSayWhatIsTrueOnEachDay() {
+        AgendaLayout.Words words = new AgendaLayout.Words() {
+            @Override public String from(String time) {
+                return "vanaf " + time;
+            }
+
+            @Override public String until(String time) {
+                return "tot " + time;
+            }
+
+            @Override public String allDay() {
+                return "Hele dag";
+            }
+        };
+        List<AgendaGrid.Day> days = AgendaGrid.days(at(15, 10, 10), 3, AMS);
+        AgendaGrid.Busy congress = busy("Congres", at(15, 14, 0), at(17, 11, 30));
+        assertEquals("vanaf 14:00", AgendaLayout.span(congress, days.get(0), AMS, words));
+        assertEquals("Hele dag", AgendaLayout.span(congress, days.get(1), AMS, words));
+        assertEquals("tot 11:30", AgendaLayout.span(congress, days.get(2), AMS, words));
+        assertEquals("18–19", AgendaLayout.span(busy("Eten", at(15, 18, 0), at(15, 19, 0)), days.get(0), AMS, words));
+        assertEquals("22–0", AgendaLayout.span(busy("Laat", at(15, 22, 0), at(16, 0, 0)), days.get(0), AMS, words));
+    }
+
+    @Test
+    public void neverCutsACharacterInHalf() {
+        String house = "\uD83C\uDFE0", family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67";
+        assertEquals("ab…", AgendaLayout.ellipsize("ab" + house + "cdef", CHARS, 4));
+        assertEquals("ab" + house + "…", AgendaLayout.ellipsize("ab" + house + "cdef", CHARS, 5));
+        assertEquals("ab…", AgendaLayout.ellipsize("ab" + family + "cdef", CHARS, 9));
+        // Ook een woord dat over de regels wordt gebroken.
+        assertEquals(Arrays.asList("abc", house + "d"), AgendaLayout.wrap("abc" + house + "d", CHARS, 4, 2));
+        assertEquals("te smal voor een teken: toch heel", Arrays.asList(family, "x"), AgendaLayout.wrap(family + "x", CHARS, 3, 2));
+    }
+
+    @Test
     public void eventUnderTheFinger() {
         List<AgendaGrid.Event> evs = AgendaGrid.events(day(), Arrays.asList(
                 busy("Links", at(15, 18, 0), at(15, 19, 0)),

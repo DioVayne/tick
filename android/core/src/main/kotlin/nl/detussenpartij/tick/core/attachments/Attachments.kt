@@ -1,9 +1,6 @@
 package nl.detussenpartij.tick.core.attachments
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -109,10 +106,7 @@ class Attachments internal constructor(
     private val engine: SyncEngine,
     private val io: CoroutineDispatcher,
 ) {
-    /** The largest file this Tick takes, in bytes (`maxUploadMb` in `/config.js`, 10 MB when it does not say). */
-    val maxUpload: Flow<Long> = store.meta(Meta.WEB_CONFIG).map { maxUploadOf(it) }.distinctUntilChanged()
-
-    /** The same, in whole megabytes: the number in the web app's "too big" text. */
+    /** The largest file this Tick takes, in whole megabytes (`maxUploadMb` in `/config.js`, 10 when it does not say). */
     suspend fun maxUploadMb(): Int = maxMbOf(store.read { it.meta(Meta.WEB_CONFIG) })
 
     /**
@@ -227,8 +221,6 @@ class Attachments internal constructor(
             }
             return o?.number("maxUploadMb")?.toInt()?.takeIf { it > 0 } ?: DEFAULT_MAX_MB
         }
-
-        fun maxUploadOf(webConfig: String?): Long = maxMbOf(webConfig) * 1024L * 1024L
 
         /** A folder name for [account]: the same for the same Tick and person, and nothing in it that a path minds. */
         fun ownerKey(account: Account): String {

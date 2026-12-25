@@ -21,6 +21,7 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.logic.ReminderPlan
 import nl.detussenpartij.tick.logic.ReminderTask
+import nl.detussenpartij.tick.logic.TextCut
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -254,7 +255,7 @@ class Reminders(
         return Notice(
             tag = task.id,
             title = task.title,
-            body = task.description.take(BODY_MAX),
+            body = TextCut.to(task.description, BODY_MAX),
             taskId = task.id,
             remindAt = task.json.text("remind_at"),
             occurrence = if (task.parentId == null) task.repeat?.at else null,

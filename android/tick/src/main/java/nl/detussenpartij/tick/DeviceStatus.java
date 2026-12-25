@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick;
 
+import nl.detussenpartij.tick.logic.TextCut;
+
 import android.Manifest;
 import android.app.NotificationManager;
 import android.content.Context;
@@ -35,11 +37,7 @@ final class DeviceStatus {
         else if (man.isEmpty() || mod.toLowerCase(java.util.Locale.ROOT).startsWith(man.toLowerCase(java.util.Locale.ROOT))) name = mod;
         else name = man + " " + mod;
         if (name.isEmpty()) return "Android";
-        if (name.length() > MAX_NAME) { // de server telt UTF-16-eenheden (JS-lengte), dus ook wij
-            int end = MAX_NAME;
-            if (Character.isHighSurrogate(name.charAt(end - 1))) end--;
-            name = name.substring(0, end).trim();
-        }
+        name = TextCut.to(name, MAX_NAME).trim(); // de server telt UTF-16-eenheden (JS-lengte), dus ook wij
         // Kapte hij op een spatie af, dan kan er niets overblijven; Android is dan de veilige naam.
         return name.isEmpty() ? "Android" : name;
     }

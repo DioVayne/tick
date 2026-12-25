@@ -117,6 +117,32 @@ class ShareScreenshotTest {
         click(s(R.string.report_block_only))
     }
 
+    /** A task of Alex with files: a photo and a document of Alex, which can be reported, and one of Sam's own. */
+    private val files: ShareServer.() -> Unit = {
+        public = true
+        attach("parcel", "photo.jpg", "image/jpeg", alex, SamplePictures.jpeg(1200, 900, 1))
+        attach("parcel", "collect-note.pdf", "application/pdf", alex, ByteArray(48_000))
+        attach("parcel", "receipt.pdf", "application/pdf", sam, ByteArray(9_000))
+    }
+
+    @Test fun `files of someone else have a flag, your own do not`() = looks("report-files", task("parcel"), setup = files) { _, _ -> scroll(700f) }
+
+    @Test fun `reporting a file`() = looks("report-file", task("parcel"), setup = files) { _, _ -> click(s(R.string.report_attachment_named, "collect-note.pdf")) }
+
+    @Test fun `the invitations on a public Tick - with Report`() = looks("report-invites", { listOf(tasks()) }, setup = { public = true })
+
+    @Test fun `reporting an invitation`() = looks("report-invite", { listOf(tasks()) }, setup = { public = true }) { share, _ ->
+        click(s(R.string.report_button) + ": " + s(R.string.share_invite_shared, "Alex", share.share.invites.single().third))
+    }
+
+    @Test fun `the menu of a list of someone else on a public Tick - with Report`() = looks("report-list-menu", { listOf(tasks()) }, setup = { public = true; invites.clear() }) { share, stack ->
+        val camping = share.share.listInvites.single().third
+        click(s(R.string.share_accept) + ": " + s(R.string.slist_invite, "Sanne", camping, 2))
+        stack.push(tasks(TaskView.OneList(camping)))
+        stack.push(Screen.Destination(Dest.LIST_MENU, camping))
+        settle()
+    }
+
     @Test fun `a task of a shared list that someone else took on`() = looks("share-claimed", task("charcoal"))
 
     @Test fun `the invitations on top of the tasks`() = looks("share-invites", { listOf(tasks()) })

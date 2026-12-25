@@ -10,6 +10,7 @@ import nl.detussenpartij.tick.core.data.TrashState
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.sharing.ReportRules
 import nl.detussenpartij.tick.core.sync.ListRules
 import nl.detussenpartij.tick.core.tasklist.DoneHits
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
@@ -52,19 +53,20 @@ internal object OnlineText {
 
 /** What the menu of a list offers and what a typed name means: the rules of public/listmenu.js, without a screen. */
 internal object ListMenuRules {
-    enum class Item { SHARE, MEMBERS, RENAME, MOVE, CLEAR, DELETE, LEAVE }
+    enum class Item { SHARE, MEMBERS, RENAME, MOVE, CLEAR, REPORT, DELETE, LEAVE }
 
     /**
      * Inbox has no menu. A shared list can be renamed and cleared; moving its tasks away is refused by the server.
      * With [sharing] (the screen with the members of a list is there, `Dest.LIST_SHARE`) a list of your own can be
      * shared and, as its owner, deleted; in someone else's list you see who is in it and can leave. Without it the
-     * menu knows nothing of sharing, and a shared list can only be renamed and cleared here.
+     * menu knows nothing of sharing, and a shared list can only be renamed and cleared here. With [reports] (a public
+     * Tick) someone else's list can be reported.
      */
-    fun items(list: TaskList?, sharing: Boolean = false): List<Item> = when {
+    fun items(list: TaskList?, sharing: Boolean = false, reports: Boolean = false): List<Item> = when {
         list == null || list.isInbox -> emptyList()
         list.shared && !sharing -> listOf(Item.RENAME, Item.CLEAR)
         list.shared && ListShare.of(list)?.mine == true -> listOf(Item.SHARE, Item.RENAME, Item.CLEAR, Item.DELETE)
-        list.shared -> listOf(Item.MEMBERS, Item.RENAME, Item.CLEAR, Item.LEAVE)
+        list.shared -> listOfNotNull(Item.MEMBERS, Item.RENAME, Item.CLEAR, Item.REPORT.takeIf { reports && ReportRules.list(ListShare.of(list)) }, Item.LEAVE)
         sharing -> listOf(Item.SHARE, Item.RENAME, Item.MOVE, Item.CLEAR, Item.DELETE)
         else -> listOf(Item.RENAME, Item.MOVE, Item.CLEAR, Item.DELETE)
     }

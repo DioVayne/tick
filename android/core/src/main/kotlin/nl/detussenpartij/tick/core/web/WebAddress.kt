@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.core.web
 
 import nl.detussenpartij.tick.core.places.PlaceMapRequest
 import nl.detussenpartij.tick.core.places.PlaceRules
+import nl.detussenpartij.tick.logic.TextCut
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -260,9 +261,7 @@ object WebAddress {
             return null
         }
         if (decoded.any { it.isISOControl() || it == '\u2028' || it == '\u2029' || it == '\u202e' || it == '\u202d' || it == '\ufeff' }) return null
-        val cut = decoded.trim().take(MAX_PLACE_NAME)
-        // Never half a character at the end.
-        return (if (cut.isNotEmpty() && cut.last().isHighSurrogate()) cut.dropLast(1) else cut).trim()
+        return TextCut.to(decoded.trim(), MAX_PLACE_NAME).trim()
     }
 
     // ---------- pages without a login (making an account, a forgotten password) ----------

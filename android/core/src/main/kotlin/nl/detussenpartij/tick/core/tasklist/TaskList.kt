@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,7 @@ import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.feature.ListPart
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -368,11 +370,12 @@ private fun TrayRow(at: Long, icon: ImageVector, text: String, undoLabel: String
         Icon(icon, contentDescription = null, tint = colors.bg, modifier = Modifier.size(18.dp))
         Text(
             text = text,
-            style = type.row,
+            // With large text a second line; a long word is then broken as it should be.
+            style = type.row.copy(hyphens = Hyphens.Auto),
             color = lerp(colors.text, colors.bg, 0.72f),
-            maxLines = 1,
+            maxLines = if (largeText()) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = sp.pad),
+            modifier = Modifier.weight(1f).padding(horizontal = sp.pad, vertical = sp.gap),
         )
         Box(
             modifier = Modifier

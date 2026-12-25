@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -84,6 +85,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -324,8 +326,8 @@ fun Shell(
                     TopBar(
                         title = screen.title?.invoke(shown.arg) ?: screen.label(),
                         onBack = if (at > 0) ({ backStack.popTo(below[at - 1]) }) else null,
+                        mark = { roomFor -> SyncMarkView(sync, roomFor, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) }) },
                     ) {
-                        SyncMarkView(sync, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) })
                         // Searching starts from a screen with tasks; a list of your own has its menu behind the dots.
                         val searchFrom = view?.let(ShellNav::searchFrom)?.takeIf { Dest.SEARCH in byId }
                         if (searchFrom != null) BarAction(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(Dest.SEARCH, searchFrom.arg) }
@@ -369,12 +371,9 @@ fun Shell(
                             }
                         },
                         onOpen = { page(it.id) },
-                        onAdd = if (Dest.ADD !in byId) null else ({
-                            // From a page (Settings, Completed) first back to the tasks, as the web app does.
-                            val under = below.lastOrNull(ShellNav::isTaskScreen)
-                            if (!ShellNav.isTaskScreen(shown)) { if (under != null) backStack.popTo(under) else backStack.switchTo(tasks()) }
-                            backStack.open(Dest.ADD, ShellNav.addView(below).arg)
-                        }),
+                        // Over the screen it is tapped on, whichever that is: closing the sheet shows that screen again.
+                        // (The web app has its field on the task screens only, so it leaves a page for it.)
+                        onAdd = if (Dest.ADD !in byId) null else ({ backStack.open(Dest.ADD, ShellNav.addView(below).arg) }),
                         onMore = { scope.launch { drawer.open() } },
                     )
                 }
@@ -412,8 +411,10 @@ private fun Screen.destination(): Screen.Destination = when (this) {
 private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()
 
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable RowScope.() -> Unit) {
+private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable (roomFor: (String) -> Boolean) -> Unit, actions: @Composable RowScope.() -> Unit) {
     val sp = TickTheme.spacing
+    val type = TickTheme.type
+    val measurer = rememberTextMeasurer()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -433,15 +434,26 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable RowSc
         } else {
             Spacer(Modifier.width(sp.page))
         }
-        Text(
-            text = title,
-            style = TickTheme.type.title,
-            color = TickTheme.colors.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        mark()
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val density = LocalDensity.current
+            // The words of the mark stand beside the title as long as they leave it enough room; else only its dot does.
+            val roomFor: (String) -> Boolean = { words ->
+                val left = constraints.maxWidth - measurer.measure(words, type.small, maxLines = 1).size.width - with(density) { (sp.block * 2 + MARK_DOT + sp.gap).roundToPx() }
+                ShellNav.titleFits(measurer.measure(title, type.title, maxLines = 1).size.width, left, with(density) { type.title.fontSize.toPx() })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    style = type.title,
+                    color = TickTheme.colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                mark(roomFor)
+            }
+        }
+        actions()
         Spacer(Modifier.width(sp.tight))
     }
 }
@@ -477,7 +489,7 @@ internal fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit) {
  * where it can be tried again or dropped.
  */
 @Composable
-private fun SyncMarkView(sync: SyncState, onRefused: () -> Unit) {
+private fun SyncMarkView(sync: SyncState, roomFor: (String) -> Boolean, onRefused: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
@@ -502,29 +514,48 @@ private fun SyncMarkView(sync: SyncState, onRefused: () -> Unit) {
                 Icon(TickIcons.Info, contentDescription = null, tint = colors.danger, modifier = Modifier.size(22.dp))
             }
         }
-        SyncMark.Offline -> Text(stringResource(R.string.render_offline), style = type.small, color = colors.muted, modifier = Modifier.padding(horizontal = sp.block))
+        SyncMark.Offline -> {
+            val words = stringResource(R.string.render_offline)
+            if (roomFor(words)) Text(words, style = type.small, color = colors.muted, modifier = Modifier.padding(horizontal = sp.block)) else MarkDot(words, colors.muted)
+        }
         SyncMark.OfflineWaiting -> {
             val label = stringResource(R.string.render_pending_offline)
-            Row(
+            val words = stringResource(R.string.render_offline)
+            if (!roomFor(words)) MarkDot(label, colors.bell) else Row(
                 modifier = Modifier.padding(horizontal = sp.block).semantics(mergeDescendants = true) { contentDescription = label },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(sp.gap),
             ) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(colors.bell))
-                Text(stringResource(R.string.render_offline), style = type.small, color = colors.muted)
+                Box(Modifier.size(MARK_DOT).clip(CircleShape).background(colors.bell))
+                Text(words, style = type.small, color = colors.muted)
             }
         }
-        SyncMark.Saving -> Text(stringResource(R.string.render_pending), style = type.small, color = colors.muted, modifier = Modifier.padding(horizontal = sp.block))
-        SyncMark.Syncing -> {
-            val label = stringResource(R.string.nat_syncing)
-            CircularProgressIndicator(
-                modifier = Modifier.padding(horizontal = sp.block).size(16.dp).semantics { contentDescription = label },
-                color = colors.muted,
-                strokeWidth = 2.dp,
-            )
+        SyncMark.Saving -> {
+            val words = stringResource(R.string.render_pending)
+            if (roomFor(words)) Text(words, style = type.small, color = colors.muted, modifier = Modifier.padding(horizontal = sp.block)) else MarkBusy(words)
         }
+        SyncMark.Syncing -> MarkBusy(stringResource(R.string.nat_syncing))
     }
 }
+
+/** The mark without its words, where the title needs the room: a dot, that still says [label] to a screen reader. */
+@Composable
+private fun MarkDot(label: String, color: Color) {
+    Box(Modifier.padding(horizontal = TickTheme.spacing.pad).size(MARK_DOT + 3.dp).clip(CircleShape).background(color).semantics { contentDescription = label })
+}
+
+/** The small turning ring: something is on its way. */
+@Composable
+private fun MarkBusy(label: String) {
+    CircularProgressIndicator(
+        modifier = Modifier.padding(horizontal = TickTheme.spacing.block).size(16.dp).semantics { contentDescription = label },
+        color = TickTheme.colors.muted,
+        strokeWidth = 2.dp,
+    )
+}
+
+/** The dot of a change that waits for a connection. */
+private val MARK_DOT = 7.dp
 
 /**
  * The bar at the bottom, as public/bottombar.js: one slot that swaps between Today (with the number of tasks for today,

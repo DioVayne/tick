@@ -66,6 +66,7 @@ import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebLink
+import nl.detussenpartij.tick.logic.TextCut
 import java.io.File
 import java.net.URLEncoder
 import java.text.Collator
@@ -519,7 +520,7 @@ class TickRepository(
      * Returns the name that is in use: when a list with this name exists (capitals aside), that spelling. Null: logged out.
      */
     suspend fun createList(name: String): String? {
-        val fresh = ListRules.norm(name).take(ListRules.MAX_NAME)
+        val fresh = TextCut.to(ListRules.norm(name), ListRules.MAX_NAME)
         var known: String? = null
         val op = change { tx ->
             known = ListRules.find(listNames(tx), fresh)
@@ -535,7 +536,7 @@ class TickRepository(
      */
     suspend fun renameList(from: String, to: String): String? {
         if (from == Task.INBOX) return null
-        val wanted = ListRules.norm(to).take(ListRules.MAX_NAME)
+        val wanted = TextCut.to(ListRules.norm(to), ListRules.MAX_NAME)
         var name: String? = null
         change { tx ->
             val target = ListRules.find(listNames(tx).filter { it != from }, wanted) ?: wanted

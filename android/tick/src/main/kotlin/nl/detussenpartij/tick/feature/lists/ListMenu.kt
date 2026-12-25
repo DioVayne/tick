@@ -1,6 +1,9 @@
 package nl.detussenpartij.tick.feature.lists
 
+import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.offered
+import nl.detussenpartij.tick.core.sharing.ListShare
+import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.ShareIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +60,7 @@ import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.sync.ListRules
 import nl.detussenpartij.tick.core.tasklist.ListColors
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.reportsOn
 
 /** Where the menu of a list is: the menu itself, the lists its tasks can go to, or one of its questions. */
 internal enum class MenuStep { MAIN, TARGETS, RENAME, MERGE, MOVE, CLEAR, DELETE }
@@ -126,13 +130,18 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
         MenuStep.MAIN -> MenuSheet(name, lists.map { it.name }, close) {
             // Sharing is another feature's: its rows lead to that feature's screen, and are only there when it is.
             val share = { leave: Boolean -> nav.back(); nav.open(Dest.LIST_SHARE, if (leave) name + "\nleave" else name) }
-            for (item in ListMenuRules.items(list, sharing = offered(Dest.LIST_SHARE))) when (item) {
+            for (item in ListMenuRules.items(list, sharing = offered(Dest.LIST_SHARE), reports = reportsOn() && offered(Dest.REPORT))) when (item) {
                 ListMenuRules.Item.SHARE -> MenuRow(stringResource(R.string.slist_share_menu), ShareIcons.Users) { share(false) }
                 ListMenuRules.Item.MEMBERS -> MenuRow(stringResource(R.string.slist_shared_list), ShareIcons.Users) { share(false) }
                 ListMenuRules.Item.LEAVE -> MenuRow(stringResource(R.string.slist_leave), TickIcons.Close, danger = true) { share(true) }
                 ListMenuRules.Item.RENAME -> MenuRow(stringResource(R.string.lists_rename), TickIcons.Edit) { step = MenuStep.RENAME }
                 ListMenuRules.Item.MOVE -> MenuRow(stringResource(R.string.lists_move_tasks) + "…", TickIcons.Folder) { step = MenuStep.TARGETS }
                 ListMenuRules.Item.CLEAR -> MenuRow(stringResource(R.string.nat_clear_done), TickIcons.Done) { step = MenuStep.CLEAR }
+                ListMenuRules.Item.REPORT -> MenuRow(stringResource(R.string.report_list_menu), TickIcons.Flag) {
+                    val shared = ListShare.of(list)
+                    nav.back()
+                    if (shared != null) nav.open(Dest.REPORT, Reporting.arg(ReportTarget.list(shared.id), name, shared.owner.name))
+                }
                 ListMenuRules.Item.DELETE -> MenuRow(stringResource(if (list?.shared == true) R.string.slist_delete else R.string.lists_delete), TickIcons.Trash, danger = true) { step = MenuStep.DELETE }
             }
         }

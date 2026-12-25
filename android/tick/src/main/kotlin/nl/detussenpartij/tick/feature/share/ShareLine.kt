@@ -39,6 +39,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.ReportThing
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
@@ -51,6 +52,7 @@ import nl.detussenpartij.tick.core.sharing.Invited
 import nl.detussenpartij.tick.core.sharing.ListShare
 import nl.detussenpartij.tick.core.sharing.MemberRow
 import nl.detussenpartij.tick.core.sharing.PeoplePick
+import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.ShareButton
 import nl.detussenpartij.tick.core.sharing.Person
 import nl.detussenpartij.tick.core.sharing.ShareIcons
@@ -66,6 +68,7 @@ import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.TimelineScope
+import nl.detussenpartij.tick.reportsOn
 
 /** Whom a new task is shared with and how, as the composer keeps it in its draft until the task is made. */
 internal object ShareDraft {
@@ -227,23 +230,6 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
     // A task someone else shared with you can be reported, on a Tick that has reporting (`reportableTask` in report.js).
     val reportable = share != null && !share.mine && reportsOn()
     var reporting by rememberSaveable(task.id) { mutableStateOf(false) }
-    var reportError by remember { mutableStateOf<String?>(null) }
-
-    /** Reports or only blocks; when it went well the server ended the sharing, so the task leaves this Tick. */
-    fun send(done: Int, work: suspend () -> Online) {
-        if (busy) return
-        busy = true
-        val who = share?.owner?.name.orEmpty()
-        scope.launch {
-            val res = work()
-            busy = false
-            reportError = res.trouble(offline)
-            if (reportError == null) {
-                reporting = false
-                context.toast(context.getString(done, who))
-            }
-        }
-    }
 
     fun invite(who: Pair<String, String>, name: String, convert: Boolean = false) {
         if (busy) return
@@ -343,10 +329,7 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
                     if (reportable) {
                         val label = stringResource(R.string.report_button)
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                            ShareButton(label, enabled = !busy, says = "$label: ${share.owner.name}") {
-                                reportError = null
-                                reporting = true
-                            }
+                            ShareButton(label, enabled = !busy, says = "$label: ${share.owner.name}") { reporting = true }
                         }
                     }
                 }
@@ -386,15 +369,7 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
     )
     if (reporting && share != null) {
         TimelineOverlay {
-            ReportSheet(
-                title = task.title,
-                name = share.owner.name,
-                busy = busy,
-                error = reportError,
-                onReport = { reason, note, block -> send(R.string.report_thanks) { repo.sharing.report(task.id, reason, note, block) } },
-                onBlock = { send(R.string.report_blocked) { repo.sharing.block(task.id) } },
-                onDismiss = { reporting = false },
-            )
+            ReportThing(ReportTarget.task(task.id), task.title, share.owner.name, onDismiss = { reporting = false }, onDone = { reporting = false })
         }
     }
 }

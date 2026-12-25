@@ -368,3 +368,42 @@ object ShareRules {
 
     internal fun people(a: JsonArray?): List<Person> = a.orEmpty().mapNotNull { Person.of(it as? JsonObject) }
 }
+
+/**
+ * What is reported (`openReportDialog` in public/report.js): the server only hears which thing it is, never who made
+ * it; that it looks up itself.
+ *
+ * @property field the name of the id in the request.
+ */
+data class ReportTarget(val field: String, val id: String) {
+    companion object {
+        /** A task someone shared with you, or put in a list you share. */
+        fun task(id: String) = ReportTarget("task_id", id)
+
+        /** A photo or file someone else added to a shared task. */
+        fun attachment(id: String) = ReportTarget("attachment_id", id)
+
+        /** A list of someone else: one you are in ([ListShare.id]) or are invited to ([ListInvite.id]). */
+        fun list(id: String) = ReportTarget("list_id", id)
+
+        /** An invitation to a task that waits for an answer ([TaskInvite.id]). */
+        fun invite(id: String) = ReportTarget("share_id", id)
+    }
+}
+
+/** What can be reported (public/report.js); that this Tick takes reports at all is asked apart. */
+object ReportRules {
+    /**
+     * Is an attachment by [by] on the task [top] someone else's, in a task that is really shared (`reportableAttachment`)?
+     * [top] is the task itself, or for a subtask the task above it. [sharedLists] are the names of the shared lists.
+     */
+    fun attachment(top: Task?, by: String?, me: String?, sharedLists: Collection<String>): Boolean {
+        if (top == null || by.isNullOrEmpty() || by == me) return false
+        if (ShareRules.inSharedList(top) && top.list in sharedLists) return true
+        val share = TaskShare.of(top) ?: return false
+        return !share.mine || share.members.any { it.accepted }
+    }
+
+    /** Can this shared list be reported? Every one but your own (`report.list_menu` in public/listmenu.js). */
+    fun list(share: ListShare?): Boolean = share != null && !share.mine
+}

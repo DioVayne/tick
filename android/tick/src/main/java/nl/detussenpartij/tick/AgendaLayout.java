@@ -1,5 +1,9 @@
 package nl.detussenpartij.tick;
 
+import nl.detussenpartij.tick.logic.Appointments;
+import nl.detussenpartij.tick.logic.DayPart;
+import nl.detussenpartij.tick.logic.TextCut;
+
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -22,17 +26,17 @@ final class AgendaLayout {
 
     static final String ELLIPSIS = "…";
 
-    /** Een tekst zo inkorten (met …) dat hij in maxW past. */
+    /** Een tekst zo inkorten (met …) dat hij in maxW past, nooit midden in een teken (een halve emoji). */
     static String ellipsize(String s, Measure m, float maxW) {
         if (m.width(s) <= maxW) return s;
         int end = s.length();
-        while (end > 0 && m.width(s.substring(0, end).trim() + ELLIPSIS) > maxW) end--;
+        while (end > 0 && m.width(s.substring(0, end).trim() + ELLIPSIS) > maxW) end = TextCut.end(s, end - 1);
         return end == 0 ? "" : s.substring(0, end).trim() + ELLIPSIS;
     }
 
     /**
-     * Een titel over hoogstens maxLines regels van maxW breed: op woordgrenzen, een te lang woord wordt gebroken, en de
-     * laatste regel krijgt … als er nog tekst overblijft.
+     * Een titel over hoogstens maxLines regels van maxW breed: op woordgrenzen, een te lang woord wordt gebroken (nooit
+     * midden in een teken), en de laatste regel krijgt … als er nog tekst overblijft.
      */
     static List<String> wrap(String text, Measure m, float maxW, int maxLines) {
         List<String> out = new ArrayList<>();
@@ -52,8 +56,12 @@ final class AgendaLayout {
     /** Hoeveel tekens van s op één regel passen: tot de laatste spatie die past, anders zoveel tekens als er passen. */
     private static int fit(String s, Measure m, float maxW) {
         if (m.width(s) <= maxW) return s.length();
-        int chars = 1;
-        while (chars < s.length() && m.width(s.substring(0, chars + 1)) <= maxW) chars++;
+        int chars = TextCut.next(s, 0);
+        while (chars < s.length()) {
+            int next = TextCut.next(s, chars);
+            if (m.width(s.substring(0, next)) > maxW) break;
+            chars = next;
+        }
         int space = s.lastIndexOf(' ', chars);
         return space > 0 ? space : chars;
     }
@@ -82,6 +90,32 @@ final class AgendaLayout {
     /** De korte tijdregel van een afspraak: hele uren zonder ":00" en zonder voorloopnul ("18–19", "9:30–10"). */
     static String span(LocalDateTime start, LocalDateTime end) {
         return hm(start) + "–" + hm(end);
+    }
+
+    /** De woorden voor een afspraak die langer duurt dan de dag: "vanaf 14:00", "tot 11:00", "Hele dag". */
+    interface Words {
+        String from(String time);
+
+        String until(String time);
+
+        String allDay();
+    }
+
+    /**
+     * De korte tijdregel van een afspraak op één dag van het rooster. Een afspraak van meer dagen zegt per dag wat er op
+     * die dag klopt: "vanaf 14:00" op de eerste, "Hele dag" ertussen, "tot 11:00" op de laatste.
+     */
+    static String span(AgendaGrid.Busy b, AgendaGrid.Day day, ZoneId zone, Words words) {
+        LocalDateTime start = AgendaGrid.wallClock(b.start, zone), end = AgendaGrid.wallClock(b.end, zone);
+        DayPart part = Appointments.part(b.start, b.end, day.start, day.end);
+        if (part == DayPart.ALL_DAY) return words.allDay();
+        if (part == DayPart.FROM) return words.from(clock(start));
+        if (part == DayPart.UNTIL) return words.until(clock(end));
+        return span(start, end);
+    }
+
+    private static String clock(LocalDateTime t) {
+        return String.format(Locale.ROOT, "%02d:%02d", t.getHour(), t.getMinute());
     }
 
     private static String hm(LocalDateTime t) {

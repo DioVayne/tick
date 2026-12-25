@@ -69,6 +69,7 @@ object TickIcons {
     val Mic by lazy { line("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11v1a6 6 0 0 0 12 0v-1M12 18v3") }
     val Battery by lazy { line("battery", "M4 8h13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM21 11v2") }
     val Chevron by lazy { line("chevron", "M9 6l6 6-6 6") }
+    val Flag by lazy { line("flag", "M6 21V4M6 5h12l-2.5 4L18 13H6") }
     val Edit by lazy { line("edit", "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4") }
 
     private fun line(name: String, path: String): ImageVector =
