@@ -1633,16 +1633,18 @@ function reveal(section) {
 
 /**
  * Q-95: als webpagina in de native app alleen dit blok, open en zonder kopje: de app heeft zijn eigen titelbalk met
- * terug. De rest verbergt style.css (.set-single).
+ * terug. De rest verbergt style.css (.set-single). Geeft false als dit blok er voor deze persoon niet is (agenda's op
+ * een Tick zonder, AI-functies die uit staan): dan is er niets te tonen.
  */
 function single(section) {
   const d = S.parts[section]?.closest('details');
-  if (!d || !S.root) return;
+  if (!d || !S.root) return false;
   S.single = true;
   d.open = true;
   d.classList.add('set-only');
   d.closest('.set-group')?.classList.add('set-only-group');
   S.root.classList.add('set-single');
+  return true;
 }
 
 /** De geschiedenisstap van een weergave. */
@@ -1706,7 +1708,8 @@ export function openSettings({ push = true, section, view = 'main', only = false
   window.scrollTo(0, 0);
   paintHome(); // eerst met de laatst bekende waarden, uitgeschakeld
   if (section) reveal(section);
-  if (only && section) single(section);
+  // Het gevraagde blok bestaat hier niet: nooit dan maar de hele pagina tonen; de app sluit het venster.
+  if (only && section && !single(section)) { finish('closed'); return; }
   paint('devices', note(t('set.loading')));
   paintUpdate(S.parts.update, { btn, getReg }); // Q-88: Tick bijwerken; werkt ook offline
   const reg = getReg().then((r) => { S.reg = r; S.regChecked = true; if (S.open) paintPush(); });

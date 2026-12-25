@@ -45,7 +45,7 @@ import { mcpApi } from './mcp';
 import { calendarApi, calendarOn, refreshStaleFeeds } from './calendar';
 import { firstFree, futureBusy } from './clash';
 import { testFeatures } from './features';
-import { demoAllowed, demoApi, demoGate, demoPages, purgeDemos } from './demo';
+import { demoAllowed, demoApi, demoGate, demoPages, demoSettings, purgeDemos } from './demo';
 import { haTriggerApi } from './hatrigger';
 import { mayUseVoice, voiceAvailable, voiceApi } from './voicetasks'; // voicetasks
 import { makeSmallerApi, mayMakeSmaller } from './makesmaller'; // makesmaller
@@ -243,8 +243,15 @@ async function asset(c: Context<AppEnv>) {
   return new Response(res.body, res);
 }
 
-// Zonder inlog: de Android-app kijkt hiermee of het ingetypte adres een Tick is.
-app.get('/api/hello', (c) => c.json({ app: 'tick' }));
+// Zonder inlog: de Android-app kijkt hiermee of het ingetypte adres een Tick is. Q-95: de native app leest er ook uit wat
+// deze Tick vóór het inloggen aanbiedt (account maken, wachtwoord vergeten, de demo), onder dezelfde voorwaarden als
+// de pagina's /signup, /forgot en /demo zelf (die anders 404 geven). Een oudere app leest alleen `app`.
+app.get('/api/hello', async (c) => c.json({
+  app: 'tick',
+  signup: openSignup(c.env),
+  forgot: mailEnabled(c.env),
+  demo: demoAllowed(c.env) && (await demoSettings(c.env.DB)).on,
+}));
 app.get('/.well-known/assetlinks.json', (c) => c.json(assetLinks(c.env.ANDROID_PACKAGE, c.env.ANDROID_CERT_SHA256)));
 app.get('/login', async (c) => {
   // De overgang: zolang de beheerder geen e-mailadres heeft, zegt de pagina dat het veld leeg mag (verraadt één bit).

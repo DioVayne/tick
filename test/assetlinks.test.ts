@@ -51,7 +51,8 @@ describe('assetlinks', () => {
   it('/api/hello werkt zonder inlog en zegt dat dit een Tick is', async () => {
     const res = await call('/api/hello', { auth: null });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ app: 'tick' });
+    // Q-95: plus wat deze Tick vóór het inloggen aanbiedt (test/native-inloggen.test.ts); een oudere app leest alleen `app`.
+    expect(await res.json()).toMatchObject({ app: 'tick' });
   });
   it('de route werkt zonder inlog en geeft JSON', async () => {
     const res = await call('/.well-known/assetlinks.json', { auth: null });
