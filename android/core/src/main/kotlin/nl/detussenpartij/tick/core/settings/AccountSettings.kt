@@ -6,12 +6,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.calendar.OnlineCall
@@ -140,6 +143,12 @@ class AccountSettings internal constructor(
     /** May they be changed from the app? */
     val access: Flow<SettingsAccess> = combine(appLogin, store.meta(Meta.CONFIG)) { app, config -> access(app, config) }.distinctUntilChanged()
 
+    /**
+     * The day (`YYYY-MM-DD`) the account has seen "What's new" up to (`newsSeen` in `/config.js`; for an account that
+     * never opened it, the day it was made), or null while the phone has no `/config.js` yet.
+     */
+    val newsSeen: Flow<String?> = store.meta(Meta.WEB_CONFIG).map { web -> day(parse(web)?.text("newsSeen")) }.distinctUntilChanged().flowOn(io)
+
     private val reached = MutableStateFlow(true)
 
     /**
@@ -191,6 +200,22 @@ class AccountSettings internal constructor(
     /** Tidy up (the Tickmanager) on or off for the account. */
     suspend fun setTickmanager(on: Boolean): Online = save { put("tickmanager", on) }
 
+    /**
+     * "What's new" was read up to [day] (`markNewsSeen` in public/whatsnew.js): tells the account, so the dot is gone
+     * on every device. Never an older day than the account has, and then without asking the server. Nothing else is
+     * fetched again: only the day itself is taken over.
+     */
+    suspend fun setNewsSeen(day: String): Online {
+        val wanted = day(day) ?: return Online.Refused(null, null)
+        val has = newsSeen.first()
+        if (has != null && has >= wanted) return Online.Ok(0)
+        val owner = store.read { it.meta(Meta.OWNER) }
+        return call("PATCH", "/api/settings", buildJsonObject { put("newsSeen", wanted) }) { answer ->
+            answer.obj?.let { adopt(owner, it) }
+            1
+        }
+    }
+
     private suspend fun save(tasks: Boolean = false, body: JsonObjectBuilder.() -> Unit): Online {
         val owner = store.read { it.meta(Meta.OWNER) }
         val res = call("PATCH", "/api/settings", buildJsonObject(body)) { answer ->
@@ -216,7 +241,10 @@ class AccountSettings internal constructor(
             // Only on top of a `/config.js` the phone has: the sync brings the rest of it (who is logged in, what is on).
             val web = parse(tx.meta(Meta.WEB_CONFIG))
             if (web != null) {
-                val merged = JsonObject(web + SHARED.mapNotNull { name -> answer[name]?.let { name to it } })
+                // The day the news was seen: only a real day, and never back in time (`/config.js` gives the day the
+                // account was made where the settings themselves have none).
+                val seen = day((answer["newsSeen"] as? JsonPrimitive)?.takeIf { it.isString }?.content)?.takeIf { it > day(web.text("newsSeen")).orEmpty() }
+                val merged = JsonObject(web + SHARED.mapNotNull { name -> answer[name]?.let { name to it } } + listOfNotNull(seen?.let { "newsSeen" to JsonPrimitive(it) }))
                 if (merged != web) tx.setMeta(Meta.WEB_CONFIG, merged.toString())
                 // A zone this phone does not know is not kept (as the sync does): the phone's own zone is used then.
                 WebConfig.zone(merged)?.let { zone -> if (tx.meta(Meta.ZONE) != zone.id) tx.setMeta(Meta.ZONE, zone.id) }
@@ -284,6 +312,11 @@ class AccountSettings internal constructor(
                 tickmanager = (config?.flag("tickmanager") ?: answer?.flag("tickmanager")) != false,
             )
         }
+
+        private val DAY = Regex("""\d{4}-\d{2}-\d{2}""")
+
+        /** [text] when it is a day as the server writes it (`YYYY-MM-DD`), else null. */
+        internal fun day(text: String?): String? = text?.takeIf { DAY.matches(it) }
 
         /** A time as the server takes it: "07:05". */
         fun hhmm(time: LocalTime): String = time.hour.toString().padStart(2, '0') + ":" + time.minute.toString().padStart(2, '0')

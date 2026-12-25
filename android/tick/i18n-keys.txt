@@ -1173,6 +1173,7 @@ set.tickmanager_note
 drive.off_done
 drive.off_failed
 drive.no_fix_ok
+set.drive_no_location
 nat.drive_off_phone
 nat.drive_no_fix
 nat.welcome_title
@@ -1181,3 +1182,4 @@ nat.welcome_step
 nat.welcome_skip
 nat.welcome_later
 nat.welcome_end
+nat.line_welcome

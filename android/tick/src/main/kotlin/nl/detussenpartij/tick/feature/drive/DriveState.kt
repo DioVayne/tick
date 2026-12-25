@@ -29,8 +29,13 @@ internal object DriveState {
     private const val PREFS = "tick-drive"
     private const val SNOOZE = "snooze"
 
+    private const val WARNED = "no-fix-told"
+
     /** How often the detector hears the time when no location comes (standing still often gives none). */
     const val TICK_MS = 15_000L
+
+    /** Watching this long without one location: something is wrong, and the person is told (`NO_FIX_MS`). */
+    const val NO_FIX_MS = 60_000L
 
     private var detector = DriveDetector()
     private var snoozed = false
@@ -42,6 +47,16 @@ internal object DriveState {
 
     /** Where the phone is, from the last precise location; null until one came. */
     val position: StateFlow<DrivePoint?> = where
+
+    private var gotFix = false
+    private var watchedSince = 0L
+    private val silent = MutableStateFlow(false)
+
+    /**
+     * The phone gives no location although Tick may use it, so driving mode cannot work: time to say so (`checkNoFix`
+     * in driveview.js). Told once, and again only after locations came in between. [noFixSeen] puts it away.
+     */
+    val noFix: StateFlow<Boolean> = silent
 
     /** The clock; a test sets its own. */
     @Volatile var clock: () -> Long = System::currentTimeMillis
@@ -55,6 +70,12 @@ internal object DriveState {
     /** A location of the phone (`onFix`). */
     @Synchronized
     fun fix(context: Context, fix: DriveFix) {
+        if (!gotFix) {
+            gotFix = true
+            silent.value = false
+            // It works (again): a next time without locations is told anew.
+            prefs(context).let { if (it.contains(WARNED)) it.edit().remove(WARNED).apply() }
+        }
         if (fix.accuracy <= DriveRules.MAX_ACCURACY) where.value = DrivePoint(fix.lat, fix.lng)
         val changed = detector.update(fix)
         // "Not now" lasts as long as the drive does: remember the last moment of driving with the screen away.
@@ -66,6 +87,16 @@ internal object DriveState {
     @Synchronized
     fun tick(context: Context) {
         if (detector.tick(clock())) changed(context)
+        if (gotFix || watchedSince == 0L || clock() - watchedSince < NO_FIX_MS) return
+        val prefs = prefs(context)
+        if (prefs.getBoolean(WARNED, false)) return
+        prefs.edit().putBoolean(WARNED, true).apply()
+        silent.value = true
+    }
+
+    /** The person read that no location comes. */
+    fun noFixSeen() {
+        silent.value = false
     }
 
     private fun changed(context: Context) {
@@ -92,6 +123,9 @@ internal object DriveState {
     fun reset() {
         detector = DriveDetector()
         snoozed = false
+        gotFix = false
+        watchedSince = 0L
+        silent.value = false
         shown.value = false
         where.value = null
     }
@@ -108,6 +142,7 @@ internal object DriveState {
         } catch (_: RuntimeException) {
             return null
         }
+        synchronized(this) { watchedSince = clock() }
         val timer = scope.launch {
             while (isActive) {
                 delay(TICK_MS)
@@ -116,6 +151,7 @@ internal object DriveState {
         }
         return AutoCloseable {
             timer.cancel()
+            synchronized(this) { watchedSince = 0L }
             try {
                 stop.close()
             } catch (_: Exception) {
@@ -124,7 +160,8 @@ internal object DriveState {
         }
     }
 
-    private fun mayLocate(context: Context): Boolean =
+    /** May Tick use the phone's location? Driving mode never asks for it itself. */
+    fun mayLocate(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 

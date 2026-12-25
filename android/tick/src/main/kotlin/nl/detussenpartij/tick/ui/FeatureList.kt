@@ -36,6 +36,7 @@ import nl.detussenpartij.tick.feature.timeprefs.TimePrefsFeature
 import nl.detussenpartij.tick.feature.devices.DevicesFeature
 import nl.detussenpartij.tick.feature.help.HelpFeature
 import nl.detussenpartij.tick.feature.news.NewsFeature
+import nl.detussenpartij.tick.feature.welcome.WelcomeFeature
 
 /**
  * Every feature of the app, one line each. This list and the feature's own package are the only places that know
@@ -91,6 +92,8 @@ object FeatureList {
         // What's new on top of Settings, and Help in the menu (milestone 6)
         NewsFeature,
         HelpFeature,
+        // The walk past the permissions after logging in (milestone 6D)
+        WelcomeFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */
