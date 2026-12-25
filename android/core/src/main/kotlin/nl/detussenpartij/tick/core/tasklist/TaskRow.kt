@@ -69,6 +69,7 @@ import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
+import nl.detussenpartij.tick.core.taskedit.EditIcons
 
 /** The marks the enabled features draw at the end of every task row. */
 @Immutable
@@ -217,6 +218,12 @@ fun TaskRow(
                             val name = if (row.placeMore > 0 && texts.placeMore != 0) stringResource(texts.placeMore, row.place, row.placeMore.toString()) else row.place
                             val place = if (row.wait && texts.waitPlace != 0) stringResource(texts.waitPlace, name) else name
                             Text(place, style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (row.wait) 220.dp else 160.dp))
+                        }
+                    } else if (row.wait && texts.waitTrigger != 0) {
+                        // Waiting without a place: then for its trigger (`wait && !t.location` in public/render.js).
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Mark(EditIcons.Bolt, null, colors.muted, 13.dp)
+                            Text(stringResource(texts.waitTrigger), style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (row.subTotal > 0) {

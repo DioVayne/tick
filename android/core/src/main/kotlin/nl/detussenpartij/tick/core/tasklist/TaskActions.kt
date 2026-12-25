@@ -131,6 +131,8 @@ class TaskTexts(
     @param:StringRes val waitFrom: Int = 0,
     /** "waiting for {place}" (condall.wait_place); 0 for none. */
     @param:StringRes val waitPlace: Int = 0,
+    /** "waiting for trigger": a waiting task without a place (condall.wait_trigger); 0 for none. */
+    @param:StringRes val waitTrigger: Int = 0,
     /** "{name} +{n}": a task with more places (places.and_more); 0 for none. */
     @param:StringRes val placeMore: Int = 0,
 )

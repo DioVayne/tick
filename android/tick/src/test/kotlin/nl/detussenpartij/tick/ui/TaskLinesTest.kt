@@ -3,12 +3,14 @@ package nl.detussenpartij.tick.ui
 import android.Manifest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.drive.DriveFix
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.places.PlaceRules
 import nl.detussenpartij.tick.core.places.Spot
+import nl.detussenpartij.tick.core.places.TaskPlace
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.drive.DriveFeature
 import nl.detussenpartij.tick.feature.drive.DriveState
@@ -261,6 +263,32 @@ class TaskLinesTest {
                 // "and" above the place, and the time now reads "From".
                 assertTrue(all().toString(), has(s(R.string.condall_conn_label, s(R.string.condall_and))))
                 assertTrue(all().toString(), all().any { it.startsWith(s(R.string.condall_from) + " ") })
+            }
+        }
+    }
+
+    @Test fun `a task whose time has passed but that still waits says from, waiting for its place or for its trigger`() {
+        for (lang in listOf("en", "nl")) {
+            val work = if (lang == "nl") "Werk" else "Work"
+            val lines = LinesTick(lang)
+            val tick = lines.tick
+            // "Call Sanne" (09:30, past) waits for Work; "Take the vitamins" (08:00, past) for its trigger (condwait.js).
+            runBlocking {
+                tick.repo.editTask("call", buildJsonObject { put("location", PlaceRules.toJson(TaskPlace(listOf(Spot(work, 52.0801, 5.1105, 500)), exit = false))) })
+            }
+            lines.server.all += listOf("call", "vitamins")
+            lines.server.waiting += listOf("call", "vitamins")
+            lines.server.link("vitamins", "t2")
+            lines.refresh()
+            app(tick, lang) {
+                val from = s(R.string.condall_wait_from, "").trim()
+                // Both rows read "from <time>" instead of a late time, each with what it waits for (public/render.js).
+                assertTrue(all().toString(), all().any { it.startsWith("$from ") && it.endsWith("09:30") })
+                assertTrue(all().toString(), all().any { it.startsWith("$from ") && it.endsWith("08:00") })
+                assertTrue(all().toString(), has(s(R.string.condall_wait_place, work)))
+                assertTrue(all().toString(), has(s(R.string.condall_wait_trigger)))
+                // The words say it: no bolt at the end of that row as well.
+                assertFalse(all().toString(), has(s(R.string.render_ha_wait)))
             }
         }
     }

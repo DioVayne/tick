@@ -286,7 +286,8 @@ private fun SearchList(search: SearchView, typed: String, onFound: (Found) -> Un
     when (search) {
         SearchView.Idle -> Unit
         SearchView.Searching -> Say(stringResource(R.string.nat_quick_place_searching))
-        SearchView.Offline -> Say(stringResource(R.string.map_search_offline), bad = true)
+        // No connection is nobody's mistake: said calmly. Red is for what the server refused.
+        SearchView.Offline -> Say(stringResource(R.string.map_search_offline))
         is SearchView.Failed -> Say(search.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.map_something_wrong), bad = true)
         is SearchView.Results -> if (search.places.isEmpty()) {
             Say(stringResource(R.string.nat_quick_place_nothing_found, typed))
@@ -339,7 +340,7 @@ private fun Chip(
         Modifier
             .clip(shape)
             .background(if (selected) colors.sel else colors.fill)
-            .then(if (selected) Modifier.border(1.dp, colors.accent, shape) else Modifier)
+            .border(1.dp, if (selected) colors.accent else colors.line, shape)
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -368,20 +369,20 @@ private fun Chip(
     }
 }
 
-/** One half of "On arrival / On leaving". */
+/** One half of "On arrival / On leaving"; the chosen one is filled, as a choice in Settings and in the web app. */
 @Composable
 private fun Segment(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = TickTheme.colors
     Box(
         modifier
             .clip(TickTheme.shapes.small)
-            .background(if (selected) colors.card else colors.fill)
+            .background(if (selected) colors.accent else colors.fill)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = TickTheme.type.label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) colors.text else colors.muted, maxLines = 2)
+        Text(label, style = TickTheme.type.label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) colors.accentText else colors.text, maxLines = 2)
     }
 }
 

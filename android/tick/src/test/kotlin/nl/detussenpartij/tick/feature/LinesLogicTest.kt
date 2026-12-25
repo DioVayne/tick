@@ -64,14 +64,14 @@ class LinesLogicTest {
 
     @Test fun `the words around a place, in English and Dutch`() {
         val en = PlaceTexts(context("en"))
-        assertEquals("500 m", en.radius(500))
-        assertEquals("1.3 km", en.radius(1250))
+        assertEquals("500\u00A0m", en.radius(500))
+        assertEquals("1.3\u00A0km", en.radius(1250))
         assertEquals("Station", en.short(at(station)))
         assertEquals("Station +2", en.short(at(station, station.copy(name = "Work"), station.copy(name = "Home"))))
         assertEquals("3 places", en.count(3))
         val nl = PlaceTexts(context("nl"))
-        assertEquals("1,3 km", nl.radius(1250))
-        assertEquals("2,0 km", nl.radius(2000))
+        assertEquals("1,3\u00A0km", nl.radius(1250))
+        assertEquals("2,0\u00A0km", nl.radius(2000))
         assertEquals("3 plekken", nl.count(3))
     }
 

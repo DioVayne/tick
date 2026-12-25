@@ -11,10 +11,13 @@ import nl.detussenpartij.tick.core.places.TaskPlace
 
 /** The words around a place that are made of parts (public/places.js): a radius, "Station +2", "3 places". */
 internal class PlaceTexts(private val context: Context) {
-    /** `formatRadius`: "500 m" or "1,2 km" (the decimal sign is a text of its own, so it follows the language). */
+    /**
+     * `formatRadius`: "500 m" or "1,2 km" (the decimal sign is a text of its own, so it follows the language).
+     * The number and its unit stay on one line (a no-break space), also in a narrow line with big letters.
+     */
     fun radius(metres: Int): String {
-        val km = PlaceRules.radiusText(metres).km ?: return "$metres m"
-        return context.getString(R.string.places_km, km.replace(".", context.getString(R.string.places_decimal)))
+        val km = PlaceRules.radiusText(metres).km ?: return "$metres${NBSP}m"
+        return context.getString(R.string.places_km, km.replace(".", context.getString(R.string.places_decimal))).replace(' ', NBSP)
     }
 
     /** `placeShort`: the first name, with "+n" for the others. */
@@ -25,6 +28,8 @@ internal class PlaceTexts(private val context: Context) {
     fun count(n: Int): String = context.getString(R.string.places_count, n.toString())
 
     companion object {
+        private const val NBSP = '\u00A0'
+
         @Composable
         fun remember(): PlaceTexts {
             val context = LocalContext.current
