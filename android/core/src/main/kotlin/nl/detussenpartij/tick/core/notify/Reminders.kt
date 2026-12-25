@@ -81,7 +81,7 @@ class PrefsReminderLedger(context: Context) : ReminderLedger {
     }
 }
 
-/** The one alarm that wakes the app for the next reminder. */
+/** The alarm that wakes the app for the next reminder. */
 interface ReminderAlarm {
     /** Wake up at [atMs], replacing the alarm that was set; null: no alarm at all. */
     fun set(atMs: Long?)
@@ -97,6 +97,9 @@ interface ReminderAlarm {
  * [ReminderAlarm] with the platform's `AlarmManager`. Exact when the user allows exact alarms (the default on most
  * phones, a switch under "Alarms & reminders"), otherwise an alarm Android may deliver a few minutes late, also while
  * the phone sleeps. Never throws: a phone that refuses an alarm still shows the reminder at the next sync or start.
+ *
+ * When the user withdraws the permission, Android stops the app and drops its exact alarms without telling it. So
+ * behind an exact alarm stands an inexact one, [BACKUP_MS] later. Normally it never rings: the exact one plans anew.
  */
 class AndroidReminderAlarm(context: Context) : ReminderAlarm {
     private val app = context.applicationContext
@@ -104,8 +107,8 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
 
     @Volatile private var current: Pair<Long?, Boolean>? = null
 
-    private fun intent(flags: Int): PendingIntent? =
-        PendingIntent.getBroadcast(app, 0, Intent(ReminderReceiver.ACTION_ALARM, null, app, ReminderReceiver::class.java), flags or PendingIntent.FLAG_IMMUTABLE)
+    private fun intent(request: Int, flags: Int): PendingIntent? =
+        PendingIntent.getBroadcast(app, request, Intent(ReminderReceiver.ACTION_ALARM, null, app, ReminderReceiver::class.java), flags or PendingIntent.FLAG_IMMUTABLE)
 
     override fun exact(): Boolean = try {
         manager?.canScheduleExactAlarms() == true
@@ -124,9 +127,10 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
         if (current == atMs to exact) return
         try {
             if (atMs == null) {
-                intent(PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
+                drop(am, REQUEST)
+                drop(am, BACKUP)
             } else {
-                val pending = intent(PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+                val pending = intent(REQUEST, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
                 if (exact) {
                     try {
                         am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
@@ -134,12 +138,26 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
                         // The permission went away between asking and setting.
                         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
                     }
-                } else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+                    intent(BACKUP, PendingIntent.FLAG_UPDATE_CURRENT)?.let { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs + BACKUP_MS, it) }
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+                    drop(am, BACKUP)
+                }
             }
             current = atMs to exact
         } catch (_: RuntimeException) {
             current = null
         }
+    }
+
+    private fun drop(am: AlarmManager, request: Int) {
+        intent(request, PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
+    }
+
+    private companion object {
+        const val REQUEST = 0
+        const val BACKUP = 1
+        const val BACKUP_MS = 5 * 60_000L
     }
 }
 
