@@ -145,7 +145,8 @@ class ApiTest {
             val asked = transport.requests.single()
             assertEquals("GET", asked.method)
             assertEquals("Bearer tick_secret", asked.headers["Authorization"])
-            assertEquals("the transport writes to a name that is not the file yet", File(dir, "deep/er/photo.jpg.part"), asked.into)
+            assertEquals("the transport writes next to it", into.parentFile, asked.into!!.parentFile)
+            assertTrue("to a name that is not the file yet: ${asked.into}", asked.into!!.name.endsWith(".part"))
             assertEquals(listOf("photo.jpg"), into.parentFile!!.list()!!.toList())
 
             // Refused, failed, no connection, an answer without a file: nothing is left, not even the half file.
@@ -158,6 +159,38 @@ class ApiTest {
             assertEquals(ApiResult.Failed(200, ServerError.NONE), api.download(base, "/api/attachments/att-2", other))
             assertEquals(ApiResult.Offline, api.download("", "/api/attachments/att-2", other))
             assertEquals(emptyList<String>(), other.parentFile!!.list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun `a name as long as the disk takes can be downloaded`() {
+        val dir = java.nio.file.Files.createTempDirectory("tick-api").toFile()
+        try {
+            val into = File(dir, "\u0436".repeat(125) + ".jpg") // 254 bytes; the disk takes 255
+            transport.handler = { HttpResponse(200, "", bytes = byteArrayOf(1, 2, 3)) }
+            assertTrue(api.download(base, "/api/attachments/att-1", into) is ApiResult.Ok)
+            assertEquals(3, into.length())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun `a file this phone cannot save is not a connection that failed`() {
+        val dir = java.nio.file.Files.createTempDirectory("tick-api").toFile()
+        try {
+            transport.handler = { HttpResponse(200, "", bytes = byteArrayOf(1, 2, 3)) }
+            val notSaved = ApiResult.Failed(0, ServerError(Api.NOT_SAVED))
+            // A file where the folder should be.
+            val inTheWay = File(dir, "in-the-way").apply { writeText("x") }
+            assertEquals(notSaved, api.download(base, "/api/attachments/att-1", File(inTheWay, "photo.jpg")))
+            // The transport that writes the file itself says so with its own exception.
+            transport.handler = { throw NotSavedException(IOException("No space left on device")) }
+            assertEquals(notSaved, api.download(base, "/api/attachments/att-1", File(dir, "photo.jpg")))
+            // There is something under its own name that cannot be replaced.
+            transport.handler = { HttpResponse(200, "", bytes = byteArrayOf(1, 2, 3)) }
+            File(dir, "photo.jpg/full").mkdirs()
+            assertEquals(ServerError(Api.NOT_SAVED), (api.download(base, "/api/attachments/att-1", File(dir, "photo.jpg")) as ApiResult.Failed).error)
         } finally {
             dir.deleteRecursively()
         }

@@ -2296,6 +2296,7 @@ export const STRINGS = {
     'nat.att_fetch_failed': "{name} could not be opened: {reason}",
     'nat.att_saved': "{name} was saved.",
     'nat.att_unreadable': "This file could not be read.",
+    'nat.att_not_saved': "This phone could not save the file. Is its storage full?",
     'nat.att_no_app': "This phone has no app for this.",
     'nat.att_no_camera': "This phone has no camera app.",
     // Q-95: the settings of the account in the native app (features timeprefs and devices, the overdue reminder)
@@ -4657,6 +4658,7 @@ export const STRINGS = {
     'nat.att_fetch_failed': "{name} kon niet geopend worden: {reason}",
     'nat.att_saved': "{name} is opgeslagen.",
     'nat.att_unreadable': "Dit bestand kon niet gelezen worden.",
+    'nat.att_not_saved': "Deze telefoon kon het bestand niet bewaren. Is de opslag vol?",
     'nat.att_no_app': "Deze telefoon heeft hier geen app voor.",
     'nat.att_no_camera': "Deze telefoon heeft geen camera-app.",
     // Q-95: de instellingen van het account in de native app (functies timeprefs en devices, de melding van verlopen taken)

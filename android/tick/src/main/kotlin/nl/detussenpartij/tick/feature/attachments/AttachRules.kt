@@ -84,6 +84,21 @@ internal object Prepare {
         while (width / (n * 2) >= wantWidth && height / (n * 2) >= wantHeight) n *= 2
         return n
     }
+
+    /** The longest side and the most bytes a picture may have to be drawn on a screen. */
+    const val DRAW_SIDE = 4096
+    const val DRAW_BYTES = 32L * 1024 * 1024
+
+    /**
+     * [n], or coarser when a picture of [width] × [height] read at [n] would be more than a screen can draw: Android
+     * stops the app at a bitmap over 100 MB, and the graphics chip shows nothing of one that is too long. So a very
+     * long strip loses sharpness rather than its place.
+     */
+    fun drawable(width: Int, height: Int, n: Int): Int {
+        var m = n
+        while (max(width, height) / m > DRAW_SIDE || (width / m).toLong() * (height / m) * 4 > DRAW_BYTES) m *= 2
+        return m
+    }
 }
 
 /** The block as it is ordered (`fillAttachmentsBox`): the pictures as thumbnails first, then the other files as lines. */
@@ -142,10 +157,11 @@ internal object AttachText {
         return error.message?.trim()?.takeIf { it.isNotEmpty() } ?: error.key ?: status.toString()
     }
 
-    /** Why [result] is not a success: no connection in the words of this feature, or the server's reason. */
+    /** Why [result] is not a success: no connection or no room in the words of this feature, or the server's reason. */
     fun reason(result: AttachResult): Any? = when (result) {
         is AttachResult.Ok -> null
         AttachResult.Offline -> Say(R.string.att_offline)
+        AttachResult.NotSaved -> Say(R.string.nat_att_not_saved)
         is AttachResult.Refused -> refused(result.status, result.error)
     }
 
@@ -176,6 +192,12 @@ internal object AttachPaths {
 
     private const val MAX_NAME = 120
 
+    /**
+     * A disk counts the name of a file in bytes and takes at most 255; a letter outside the Latin alphabet is two to
+     * four of them. Some room is left for what others put behind it.
+     */
+    const val MAX_NAME_BYTES = 200
+
     fun root(cacheDir: File): File = File(cacheDir, FOLDER)
 
     /** The fetched file of an attachment. */
@@ -195,10 +217,16 @@ internal object AttachPaths {
         val base = name.substringAfterLast('/').substringAfterLast('\\')
         val clean = base.filter { it.code >= 0x20 && it.code != 0x7f && it !in "/\\:*?\"<>|" }.trim().trimStart('.').trim()
         if (clean.isEmpty()) return "file"
-        if (clean.length <= MAX_NAME) return clean
+        if (clean.length <= MAX_NAME && bytes(clean) <= MAX_NAME_BYTES) return clean
         val ext = clean.substringAfterLast('.', "").takeIf { it.length in 1..10 && '.' in clean }?.let { ".$it" }.orEmpty()
-        return TextCut.to(clean, MAX_NAME - ext.length) + ext
+        val stem = clean.removeSuffix(ext)
+        var end = min(stem.length, MAX_NAME - ext.length)
+        while (end > 0 && bytes(stem.substring(0, end)) > MAX_NAME_BYTES - bytes(ext)) end--
+        // Whole characters only: TextCut goes back to where the last one ends.
+        return TextCut.to(stem, end).trim().ifEmpty { "file" } + ext
     }
+
+    private fun bytes(text: String): Int = text.toByteArray(Charsets.UTF_8).size
 
     /** Letters, digits, `-` and `_` only: an id or a key as a folder name. */
     fun plain(text: String): String = text.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }.take(80).ifEmpty { "x" }

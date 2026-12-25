@@ -160,7 +160,8 @@ class Api(private val transport: HttpTransport) {
 
     /**
      * `GET` [path] and saves the body of the answer as [into] (a file of the server, not JSON): [ApiResult.Ok] with
-     * an empty body when the file is there, complete. Any other outcome leaves no file behind.
+     * an empty body when the file is there, complete. Any other outcome leaves no file behind. When it is this phone
+     * that could not keep the file, that is [ApiResult.Failed] with the key [NOT_SAVED], not [ApiResult.Offline].
      */
     fun download(
         base: String,
@@ -174,12 +175,22 @@ class Api(private val transport: HttpTransport) {
         val all = LinkedHashMap<String, String>()
         authorize(all, auth)
         // First under another name: a download that stops half-way never looks like the file.
-        val part = File(into.parentFile, into.name + ".part")
+        // That name is short whatever the file is called: a name may be as long as the disk takes.
+        val part = File(into.parentFile, Integer.toHexString(into.name.hashCode()) + ".part")
         val res = try {
             part.parentFile?.mkdirs()
             val answer = transport.send(HttpRequest("GET", base + path, all, null, connectTimeoutMs, readTimeoutMs, into = part))
-            if (answer.status in 200..299 && answer.bytes != null) part.writeBytes(answer.bytes)
+            if (answer.status in 200..299 && answer.bytes != null) {
+                try {
+                    part.writeBytes(answer.bytes)
+                } catch (e: IOException) {
+                    throw NotSavedException(e)
+                }
+            }
             answer
+        } catch (_: NotSavedException) {
+            part.delete()
+            return ApiResult.Failed(0, ServerError(NOT_SAVED))
         } catch (_: IOException) {
             part.delete()
             return ApiResult.Offline
@@ -188,9 +199,11 @@ class Api(private val transport: HttpTransport) {
             return ApiResult.Offline
         }
         val result = result(res)
-        if (result is ApiResult.Ok && part.isFile && part.renameTo(into)) return result
+        // An answer that says yes and has no file in it.
+        val empty = result is ApiResult.Ok && !part.isFile
+        if (result is ApiResult.Ok && !empty && part.renameTo(into)) return result
         part.delete()
-        return if (result is ApiResult.Ok) ApiResult.Failed(res.status, ServerError.NONE) else result
+        return if (result is ApiResult.Ok) ApiResult.Failed(res.status, if (empty) ServerError.NONE else ServerError(NOT_SAVED)) else result
     }
 
     private fun authorize(headers: MutableMap<String, String>, auth: Auth) {
@@ -223,6 +236,9 @@ class Api(private val transport: HttpTransport) {
     }
 
     companion object {
+        /** The key of a [download] that this phone could not save; the app's own, no server sends it. */
+        const val NOT_SAVED = "app.not_saved"
+
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 15_000
 

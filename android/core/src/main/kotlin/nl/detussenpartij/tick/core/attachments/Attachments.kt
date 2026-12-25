@@ -87,6 +87,9 @@ sealed interface AttachResult {
     /** No connection, or the task is not on the server yet: nothing happened. */
     data object Offline : AttachResult
 
+    /** The file came, but this phone could not keep it (no room). Only after a download. */
+    data object NotSaved : AttachResult
+
     /** The server said no, or failed: [error] has its i18n key (`err.file_too_big`, …), its numbers and its own text. */
     data class Refused(val status: Int, val error: ServerError) : AttachResult
 }
@@ -204,7 +207,7 @@ class Attachments internal constructor(
         is ApiResult.Ok -> AttachResult.Ok()
         ApiResult.Offline -> AttachResult.Offline
         is ApiResult.Refused -> AttachResult.Refused(res.status, res.error)
-        is ApiResult.Failed -> AttachResult.Refused(res.status, res.error)
+        is ApiResult.Failed -> if (res.error.key == Api.NOT_SAVED) AttachResult.NotSaved else AttachResult.Refused(res.status, res.error)
         is ApiResult.Unauthorized -> AttachResult.Refused(401, res.error.takeIf { it.key != null } ?: ServerError("err.unauthorized"))
     }
 

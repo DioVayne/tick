@@ -183,4 +183,18 @@ class UrlConnectionTransportTest {
         server.join(5000)
         assertEquals(ApiResult.Offline, api.call(base, "GET", "/api/tasks", connectTimeoutMs = 2000, readTimeoutMs = 2000))
     }
+
+    @Test fun `a download this phone cannot save says so, and one the server breaks off is the connection`() {
+        val dir = java.nio.file.Files.createTempDirectory("tick-transport").toFile()
+        try {
+            answer = { Answer(200, "the file") }
+            val inTheWay = File(dir, "in-the-way").apply { writeText("x") }
+            assertEquals(ApiResult.Failed(0, ServerError(Api.NOT_SAVED)), api.download(base, "/api/attachments/att-1", File(inTheWay, "photo.png")))
+            // A piece of 64 bytes is announced and four come: the line broke.
+            answer = { Answer(200, "40\r\nhalf", listOf("Transfer-Encoding: chunked")) }
+            assertEquals(ApiResult.Offline, api.download(base, "/api/attachments/att-1", File(dir, "photo.png")))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

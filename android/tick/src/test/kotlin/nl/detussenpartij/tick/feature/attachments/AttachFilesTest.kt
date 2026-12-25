@@ -258,6 +258,36 @@ class AttachFilesTest {
         assertEquals("one fetch for both", 1, rig.server.asked.size)
     }
 
+    @Test fun `a very long picture can be drawn, as a thumbnail and large`() = runBlocking {
+        val rig = Rig()
+        for ((width, height) in listOf(300 to 24_000, 24_000 to 300)) {
+            val a = rig.photo("strip-$width.jpg", width, height)
+            for ((side, fit) in listOf(364 to false, 2048 to true)) {
+                val shown = (rig.hub().images.picture(a, side, fit) as Picture.Ready).bitmap
+                assertTrue("${shown.width} x ${shown.height}", maxOf(shown.width, shown.height) in 2_000..4_096)
+                assertTrue("${shown.width} x ${shown.height}", minOf(shown.width, shown.height) >= 25)
+            }
+        }
+    }
+
+    @Test fun `a file with a long name in another script is fetched and keeps its extension`() = runBlocking {
+        val rig = Rig()
+        // 196 letters and ".jpg": as long as the server takes, and 592 bytes on the disk.
+        val a = rig.photo("\u4E2D".repeat(196) + ".jpg")
+        val (file, res) = rig.hub().images.file(a)
+        assertEquals(nl.detussenpartij.tick.core.attachments.AttachResult.Ok(), res)
+        assertTrue(file!!.isFile && file.name.endsWith(".jpg"))
+    }
+
+    @Test fun `a file the phone cannot save says so, not that there is no connection`() = runBlocking {
+        val rig = Rig()
+        val a = rig.photo()
+        // A file where the folder of the account should be.
+        root.mkdirs()
+        File(root, rig.tick.repo.attachments.owner()!!).writeText("in the way")
+        assertEquals(Say(R.string.nat_att_not_saved), (rig.hub().images.picture(a, 100) as Picture.Failed).reason)
+    }
+
     @Test fun `a deleted attachment leaves no file, and logging out removes everything`() = runBlocking {
         val rig = Rig()
         val a = rig.photo()

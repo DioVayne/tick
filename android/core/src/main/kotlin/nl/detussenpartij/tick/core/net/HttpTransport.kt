@@ -52,6 +52,12 @@ class HttpResponse(
 }
 
 /**
+ * This phone could not keep what came in ([HttpRequest.into]): no room, or a name it does not take. Not a problem of
+ * the connection, so it is never told as one ([Api.NOT_SAVED]).
+ */
+class NotSavedException(cause: IOException) : IOException("the file could not be saved", cause)
+
+/**
  * How [Api] reaches the network. One method, so tests answer requests themselves; the app uses
  * [UrlConnectionTransport].
  */
@@ -126,13 +132,33 @@ class UrlConnectionTransport : HttpTransport {
             val into = request.into
             if (into != null && status in 200..299) {
                 // A download: straight into the file, never whole in memory.
-                con.inputStream.use { input -> into.outputStream().use { out -> input.copyTo(out, 16 * 1024) } }
+                con.inputStream.use { save(it, into) }
                 return HttpResponse(status, "", headers)
             }
             val text = read(if (status >= 400) con.errorStream else con.inputStream)
             return HttpResponse(status, text, headers)
         } finally {
             con.disconnect()
+        }
+    }
+
+    /** [input] into the file [into]; what goes wrong with the file is a [NotSavedException], with the line it is itself. */
+    private fun save(input: InputStream, into: File) {
+        fun <T> onPhone(work: () -> T): T = try {
+            work()
+        } catch (e: IOException) {
+            throw NotSavedException(e)
+        }
+        val out = onPhone { into.outputStream() }
+        try {
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                onPhone { out.write(buf, 0, n) }
+            }
+        } finally {
+            onPhone { out.close() }
         }
     }
 
