@@ -3,6 +3,7 @@ import { NepIdb } from './nep-idb';
 
 // Q-100: wijzigingen die verloren gingen. Elke `tab()` is een eigen kopie van store.js en db.js op dezelfde nep-IndexedDB.
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const html = (status: number) => new Response('<html>even wachten</html>', { status, headers: { 'content-type': 'text/html' } });
 const task = (id: string, extra: Record<string, unknown> = {}) => ({
   id, title: id, description: '', list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null, remind_at: null, repeat: null, ...extra,
 });
@@ -66,5 +67,39 @@ describe('opslag vol (2)', () => {
     await store.load();
     expect(sent('PATCH').map((c) => c.body.title)).toEqual(['1', '2', '3']);
     expect(await db.outboxAll()).toEqual([]);
+  });
+});
+
+describe('tijdelijke weigering (3)', () => {
+  for (const [name, res] of [
+    ['429', () => reply({ error: 'x' }, 429)], ['408', () => html(408)], ['425', () => html(425)],
+    ['403 zonder Tick-fout', () => html(403)], ['404 zonder Tick-fout', () => html(404)],
+  ] as const) {
+    it(`${name}: niets vervalt; de volgende ronde stuurt alles op volgorde`, async () => {
+      const { store, db, errors } = await tab();
+      await store.init('u1');
+      const online = answer;
+      answer = (m, p, b) => (m === 'PATCH' ? res() : online(m, p, b));
+      await store.update('a', { title: '1' });
+      await store.update('b', { title: '2' });
+      expect(await db.outboxAll()).toHaveLength(2);
+      expect(errors).toEqual([]);
+      answer = online;
+      calls = [];
+      await store.load();
+      expect(sent('PATCH').map((c) => c.body.title)).toEqual(['1', '2']);
+      expect(await db.outboxAll()).toEqual([]);
+    });
+  }
+
+  it('een 403 of 404 van Tick zelf (met key) vervalt nog steeds', async () => {
+    const { store, db, errors } = await tab();
+    await store.init('u1');
+    const online = answer;
+    answer = (m, p, b) => (m === 'PATCH' ? reply({ error: 'x', key: p.endsWith('a') ? 'err.claimed' : 'err.not_found' }, p.endsWith('a') ? 403 : 404) : online(m, p, b));
+    await store.update('a', { title: '1' });
+    await store.update('b', { title: '2' });
+    expect(await db.outboxAll()).toEqual([]);
+    expect(errors).toHaveLength(1); // de 404 vervalt stil
   });
 });

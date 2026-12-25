@@ -534,7 +534,11 @@ async function drainOutbox(flags) {
           state.offline = true;
           return false;
         }
-        if (e.status >= 500) {
+        // Te druk of te traag: niets mis met deze wijziging, dus nooit laten vallen.
+        if (e.status === 408 || e.status === 425 || e.status === 429) return false;
+        // Een 403 of 404 zonder `key` komt niet van Tick zelf maar van iets ervoor (een controlepagina, een storing): als
+        // een serverfout behandelen, anders verdwijnt in één ronde de hele wachtrij.
+        if (e.status >= 500 || (!e.key && (e.status === 403 || e.status === 404))) {
           const now = Date.now();
           op.attempts = (op.attempts ?? 0) + 1;
           op.firstFailAt ??= now;
