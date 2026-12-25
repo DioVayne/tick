@@ -7,11 +7,37 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Reminders (core.notify): showing a notification, and ringing at the exact minute. Both can be refused by the
+         user; the app then shows nothing, or rings a few minutes late. SCHEDULE_EXACT_ALARM, not USE_EXACT_ALARM: Tick
+         is not an alarm clock or a calendar, so the user keeps the switch ("Alarms & reminders"). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
     <application>
         <!-- Sync in the background: job 101 (every 15 minutes) and 102 (send what waits once there is a network). -->
         <service
             android:name="nl.detussenpartij.tick.core.sync.SyncJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Plans the reminders anew: the alarm of the next reminder (sent by the app itself), and what makes the
+             alarm wrong or lost: a restart, an update of the app, the clock, the time zone, the exact-alarm switch.
+             Not exported: only the system and the app itself reach it. -->
+        <receiver
+            android:name="nl.detussenpartij.tick.core.notify.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The buttons of a notification (Done, In 1 hour, Tomorrow, Accept, …). -->
+        <receiver
+            android:name="nl.detussenpartij.tick.core.notify.NoticeButtonReceiver"
+            android:exported="false" />
     </application>
 </manifest>

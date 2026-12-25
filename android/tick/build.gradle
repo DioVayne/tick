@@ -122,9 +122,28 @@ tasks.withType(Test).configureEach {
     if (screenshots) outputs.upToDateWhen { false }
 }
 
+// Push from the server (feature/push) uses Firebase Cloud Messaging. -PtickPush=off builds the app without it: no
+// Firebase library, no service, nothing of Google in the app; the feature then says "not in this build". The switch
+// is a source folder: src/push (Firebase, with its manifest lines) or src/nopush (a stub).
+def tickPush = (project.findProperty('tickPush') ?: 'on').toString().trim().toLowerCase() != 'off'
+android.sourceSets.main.kotlin.srcDir(tickPush ? 'src/push/kotlin' : 'src/nopush/kotlin')
+android.sourceSets.test.kotlin.srcDir(tickPush ? 'src/testPush/kotlin' : 'src/testNopush/kotlin')
+if (tickPush) {
+    androidComponents {
+        onVariants(selector().all()) { variant ->
+            variant.sources.manifests.addStaticManifestFile('src/push/AndroidManifest.xml')
+        }
+    }
+}
+
 dependencies {
     implementation project(':core')
     implementation libs.activity.compose
+    if (tickPush) {
+        // No google-services plugin and no google-services.json: the server says which Firebase project (FirebasePush).
+        implementation platform(libs.firebase.bom)
+        implementation libs.firebase.messaging
+    }
 
     testImplementation libs.junit
     testImplementation libs.robolectric

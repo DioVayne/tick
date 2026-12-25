@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './index';
 import { dropPhoneFeeds } from './calendar';
+import { dropKeyFcmTokens } from './fcm';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { setSetting } from './prefs';
@@ -67,6 +68,8 @@ keysApi.patch('/:id', async (c) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'err.invalid_json');
   if (typeof body.off !== 'boolean') throw new HttpError(400, 'err.invalid_off');
   await setSetting(c.env.DB, ENV_KEYS[id].off, body.off ? '1' : null);
+  // Q-95: een uitgezette sleutel krijgt ook geen push meer in de native app.
+  if (body.off) await dropKeyFcmTokens(c.env.DB, '?', id).run();
   return c.json({ ok: true });
 });
 
@@ -79,6 +82,7 @@ keysApi.delete('/:id', async (c) => {
     c.env.DB.prepare('DELETE FROM api_keys WHERE id = ? AND user_id = ?').bind(id, c.get('auth').userId),
     c.env.DB.prepare('DELETE FROM devices WHERE key_id = ?').bind(id),
     ...dropPhoneFeeds(c.env.DB, '?', id), // Q-64: de agenda's die deze telefoon stuurde
+    dropKeyFcmTokens(c.env.DB, '?', id), // Q-95: en zijn push-token (native app)
   ]);
   return c.json({ ok: true });
 });

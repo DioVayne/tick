@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a build with push adds to the manifest (the default; `-PtickPush=off` leaves this file and the Firebase
+     library out). Merged into every variant by build.gradle. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- Receives the server's pushes (data messages) and new push addresses. -->
+        <service
+            android:name=".feature.push.TickPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Firebase starts only when the Tick server says which project to use (FirebasePush), never by itself:
+             no start-up provider, no push address made on its own, and nothing measured or reported. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <!-- The address is the Firebase installation ID (register/onRegistered), not a registration token. -->
+        <meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false" />
+    </application>
+</manifest>

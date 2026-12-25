@@ -34,11 +34,16 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
+import nl.detussenpartij.tick.core.net.Api
+import nl.detussenpartij.tick.core.net.ApiResult
+import nl.detussenpartij.tick.core.net.Auth
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.notify.PushAddress
+import nl.detussenpartij.tick.core.notify.PushConfig
 import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.OpType
@@ -199,7 +204,10 @@ class TickRepository(
      */
     suspend fun logout() = withContext(io) {
         load()
-        forget(accounts.load())
+        val account = accounts.load()
+        // While the key still works: take this phone's push address off the server (no answer: FCM tells the server later).
+        if (account != null) dropPush(account, Api.CONNECT_TIMEOUT_MS / 2)
+        forget(account)
     }
 
     /** Forgets [account]; when another login took its place meanwhile, nothing happens. */
@@ -364,6 +372,73 @@ class TickRepository(
     }
 
     private fun update(t: Task, body: JsonObject) = OutboxOp(type = OpType.UPDATE, taskId = t.id, body = body.toString(), at = clock(), title = t.title)
+
+    // ---------- notifications ----------
+
+    /** The Firebase project this Tick pushes through (`fcm` in `GET /api/config`), or null when its owner set none up. */
+    val pushConfig: Flow<PushConfig?> = store.meta(Meta.CONFIG).map { PushConfig.parse(it) }.distinctUntilChanged()
+
+    /**
+     * "In 1 hour" in a reminder: moves the reminder to [minutes] from now. The same change as `snooze` in store.js (a
+     * plain edit of `remind_at`: the server then counts the reminder as not sent), so it works offline like any edit.
+     */
+    suspend fun snooze(id: String, minutes: Int = 60) = editTask(id) { put("remind_at", IsoTime.format(clock() + minutes * 60_000L)) }
+
+    /**
+     * Something only the server can do, asked by a button in a notification (`/api/tasks/<id>/tomorrow`,
+     * `/api/shares/<id>/accept`, …): `POST` [path] with an empty body. Not queued: without a connection the answer is
+     * [ApiResult.Offline] and the caller says so.
+     */
+    suspend fun post(path: String): ApiResult = withContext(io) {
+        load()
+        val account = accounts.load() ?: return@withContext ApiResult.Unauthorized(ServerError.NONE)
+        engine.api.call(account.base, "POST", path, JsonObject(emptyMap()), Auth.Key(account.token))
+    }
+
+    /**
+     * Tells the server where to push to this phone (`POST /api/push/fcm`): [address] is what Firebase gave, [app] the
+     * application id, [locale] the language pushes should come in (`en` or `nl`). What was registered is remembered,
+     * so the same call again costs no request; once a day it is said again all the same (the server writes nothing
+     * for it), so an address the server lost comes back by itself.
+     */
+    suspend fun registerPush(address: PushAddress, app: String, locale: String?): ApiResult = withContext(io) {
+        load()
+        val account = accounts.load() ?: return@withContext ApiResult.Unauthorized(ServerError.NONE)
+        val day = IsoTime.format(clock()).take(10)
+        val mark = listOf(address.value, address.kind, app, locale.orEmpty(), day).joinToString("\n")
+        if (store.read { it.meta(Meta.PUSH) } == mark) return@withContext ApiResult.Ok(200, "{}")
+        val body = buildJsonObject {
+            put("token", address.value)
+            put("kind", address.kind)
+            put("app", app)
+            if (locale != null) put("locale", locale)
+        }
+        val res = engine.api.call(account.base, "POST", "/api/push/fcm", body, Auth.Key(account.token))
+        // Only for the account that asked: a login that changed meanwhile has its own store.
+        if (res is ApiResult.Ok && accounts.load() == account) store.write { it.setMeta(Meta.PUSH, mark) }
+        res
+    }
+
+    /** Takes this phone's push address off the server, when one was registered (the server stopped offering push). */
+    suspend fun unregisterPush() = withContext(io) {
+        load()
+        accounts.load()?.let { dropPush(it, Api.CONNECT_TIMEOUT_MS) }
+    }
+
+    private suspend fun dropPush(account: Account, timeoutMs: Int) {
+        try {
+            val token = store.read { it.meta(Meta.PUSH) }?.substringBefore('\n')?.takeIf { it.isNotEmpty() } ?: return
+            val res = engine.api.call(
+                account.base, "DELETE", "/api/push/fcm", buildJsonObject { put("token", token) }, Auth.Key(account.token),
+                connectTimeoutMs = timeoutMs, readTimeoutMs = timeoutMs,
+            )
+            if (res is ApiResult.Ok || res is ApiResult.Refused) store.write { it.setMeta(Meta.PUSH, null) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The store does not open: logging out goes on.
+        }
+    }
 
     // A subtask of a repeating task: the occurrence of the parent goes along. When the tick arrives after the parent
     // was ticked elsewhere, the server does not apply it to the next occurrence.

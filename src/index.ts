@@ -29,6 +29,7 @@ import { forgotPages } from './forgot';
 import { mailEnabled, mailProviders } from './mail';
 import { deliverQueued, mailBacklog } from './mailqueue';
 import { deviceApi, devicesApi } from './devices';
+import { fcmApi, fcmSetup } from './fcm'; // Q-95: push naar de native app
 import { exportApi, importApi } from './data';
 import { importerApi } from './importer';
 import { purgeTrash, wipeStmts } from './trash';
@@ -127,6 +128,17 @@ export type Env = {
   AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   /** Dagbudget per persoon in tokens voor alle AI-functies samen (src/ai.ts; standaard 100000). */
   AI_DAILY_TOKENS?: string;
+  /**
+   * Push naar de native Android-app via Firebase Cloud Messaging (src/fcm.ts). Alle vijf nodig, anders staat FCM uit:
+   * project-id, afzendernummer (sender id) en de Android-API-sleutel van het Firebase-project.
+   */
+  FCM_PROJECT_ID?: string;
+  FCM_SENDER_ID?: string;
+  FCM_API_KEY?: string;
+  /** JSON van Android-package naar de app-id van Firebase, bijv. `{"com.example.tick.next":"1:123:android:abc"}`. */
+  FCM_APPS?: string | Record<string, string>;
+  /** Secret: het sleutelbestand (JSON) van een service-account dat via FCM mag versturen. */
+  FCM_SERVICE_ACCOUNT?: string;
 };
 
 export type TaskRow = {
@@ -374,6 +386,7 @@ app.route('/api/voice', voiceApi); // voicetasks: ingesproken taken
 app.route('/api/makesmaller', makeSmallerApi); // makesmaller: Maak kleiner
 app.route('/api/aimanager', aiManagerApi); // aimanager: Tickmanager met AI-hulp
 app.route('/api/app', appUpdateApi); // Q-88: nieuwste Android-app (Instellingen › Tick bijwerken)
+app.route('/api/push/fcm', fcmApi); // Q-95: de native app meldt zijn FCM-token
 // De MCP-tools roepen deze app zelf aan (met dezelfde sleutel); pas bij een request, dus alle routes staan er dan.
 app.route('/mcp', mcpApi((req, env, ctx) => Promise.resolve(app.fetch(req, env, ctx))));
 
@@ -774,7 +787,9 @@ app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, t
   voiceTasks: mayUseVoice(c.env, c.get('user')), // voicetasks
   makeSmaller: mayMakeSmaller(c.env, c.get('user')), // makesmaller
   aiDuration: mayEstimate(c.env, c.get('user')), // aiduration
-  aiManager: mayAiManager(c.env, c.get('user')) })); // aimanager
+  aiManager: mayAiManager(c.env, c.get('user')), // aimanager
+  // Q-95: waarmee de native app Firebase start (src/fcm.ts); ontbreekt zolang FCM niet is ingesteld.
+  fcm: fcmSetup(c.env)?.config }));
 
 // voicetasks, makesmaller, aiduration: het AI-verbruik van vandaag voor de balk in Instellingen (src/ai.ts). Alleen voor
 // wie minstens één AI-functie heeft; anders bestaat de route niet.

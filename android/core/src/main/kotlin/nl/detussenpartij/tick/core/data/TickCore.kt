@@ -6,18 +6,36 @@ import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.PrefsAccountStore
+import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.net.Api
+import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.UrlConnectionTransport
+import nl.detussenpartij.tick.core.notify.AndroidNoticeBoard
+import nl.detussenpartij.tick.core.notify.AndroidReminderAlarm
+import nl.detussenpartij.tick.core.notify.NoticeBackend
+import nl.detussenpartij.tick.core.notify.Notices
+import nl.detussenpartij.tick.core.notify.PrefsReminderLedger
+import nl.detussenpartij.tick.core.notify.PushRegistrar
+import nl.detussenpartij.tick.core.notify.Reminders
+import nl.detussenpartij.tick.core.notify.asReminderTask
+import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.room.RoomStore
 import nl.detussenpartij.tick.core.store.room.TickDatabase
 import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
+import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.RepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncJobs
+import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncTriggers
+import nl.detussenpartij.tick.logic.ReminderTask
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -52,6 +70,63 @@ class TickCore private constructor(context: Context, setup: Setup) {
         onAccount = { loggedIn -> if (loggedIn) SyncJobs.schedulePeriodic(app) else SyncJobs.cancel(app) },
     )
 
+    /** The application: for features that need a context outside a screen (background work). */
+    val context: Context get() = app
+
+    private val lastSync = store.meta(Meta.LAST_SYNC).map { it?.toLongOrNull() }.distinctUntilChanged()
+
+    // A light round: send what waits and fetch the open tasks.
+    private suspend fun fetchTasks(): Boolean = engine.sync(Parts.TASKS) is SyncResult.Ok
+
+    /**
+     * Reminders on the phone itself and what a push of the server shows (`core.notify`): one alarm for the next
+     * reminder, the notifications and their buttons. It runs in every start of the process (also one for an alarm or
+     * a push), as long as the reminders feature registered its texts ([Notices.texts]).
+     */
+    val reminders = Reminders(
+        openTasks = repository.openTasks,
+        lastSync = lastSync,
+        ready = {
+            repository.load()
+            repository.account.value is AccountState.LoggedIn
+        },
+        lookup = repository::task,
+        sync = ::fetchTasks,
+        me = { (repository.account.value as? AccountState.LoggedIn)?.userId },
+        board = AndroidNoticeBoard(app),
+        ledger = PrefsReminderLedger(app),
+        alarm = AndroidReminderAlarm(app),
+        backend = object : NoticeBackend {
+            override suspend fun task(taskId: String): ReminderTask? = repository.task(taskId)?.asReminderTask()
+            override suspend fun refresh(): Boolean = fetchTasks()
+            override suspend fun done(taskId: String, occurrence: String?) {
+                val on = repository.task(taskId)?.repeat?.at
+                if (occurrence != null && on != null && IsoTime.ms(occurrence) != IsoTime.ms(on)) return
+                repository.setDone(taskId)
+            }
+            override suspend fun snooze(taskId: String, minutes: Int) = repository.snooze(taskId, minutes)
+            override suspend fun post(path: String): ApiResult = repository.post(path)
+        },
+        strings = { id, arg -> if (arg == null) app.getString(id) else app.getString(id, arg) },
+        scope = scope,
+    )
+
+    /**
+     * Push from the server (Firebase Cloud Messaging): keeps the server informed of this phone's address. Dormant
+     * until the push feature gives it a Firebase (`attach`/`start`) and the server offers push; see [PushRegistrar].
+     */
+    val push = PushRegistrar(
+        account = repository.account,
+        config = repository.pushConfig,
+        tick = lastSync,
+        register = repository::registerPush,
+        unregister = { repository.unregisterPush() },
+        appPackage = app.packageName,
+        // The app has English and Dutch texts; pushes come in the one the phone shows.
+        locale = { if (Locale.getDefault().language == "nl") "nl" else "en" },
+        scope = scope,
+    )
+
     private val started = AtomicBoolean()
 
     /**
@@ -61,6 +136,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
      */
     fun start() {
         if (!started.compareAndSet(false, true)) return
+        reminders.start()
         scope.launch {
             repository.load()
             (app as? Application)?.let { SyncTriggers(it, engine, scope).start() }
@@ -90,5 +166,8 @@ class TickCore private constructor(context: Context, setup: Setup) {
         fun get(context: Context): TickCore = instance ?: synchronized(this) {
             instance ?: TickCore(context, setup).also { instance = it }
         }
+
+        /** The core when it was made already, or null: for code that has no context at hand (a feature's `start`). */
+        fun peek(): TickCore? = instance
     }
 }

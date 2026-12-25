@@ -3,6 +3,7 @@ import type { Env } from './index';
 import { loadUserPrefs, type InstallPrefs, type UserPrefs } from './prefs';
 import { getUser } from './users';
 import { gateReminders } from './condall';
+import { dropFcmToken, fcmSetup, fcmTokensOf, sendFcm, type FcmToken } from './fcm'; // Q-95: push naar de native app
 import { translate } from '../public/i18n.js';
 
 type Sub = { endpoint: string; p256dh: string; auth: string; locale: string | null };
@@ -99,26 +100,54 @@ export async function inParallel<T, R>(items: readonly T[], limit: number, fn: (
 const subsOf = async (env: Env, userId: string) => (await env.DB.prepare('SELECT endpoint,p256dh,auth,locale FROM push_subscriptions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
   .bind(userId, MAX_PUSH_SUBS).all<Sub>()).results;
 
+/** Wat één ontvanger krijgt: met knoppen ook de tekst voor als zo'n knop mislukt, in dezelfde taal; bij een controle ook voor wie hij is. */
+function payloadFor(make: (locale: Locale) => Payload, stored: string | null, defaultLocale: Locale, userId: string): Payload {
+  const locale = stored === 'nl' || stored === 'en' ? stored : defaultLocale;
+  const made = make(locale);
+  return { ...made, ...(made.actions?.length ? { failed: failedTexts(locale) } : {}), ...(made.check ? { to: userId } : {}) };
+}
+
 /**
  * Verstuurt naar alle abonnementen van één gebruiker, elk in zijn eigen taal (zonder taal: defaultLocale), tot
  * SEND_CONCURRENCY tegelijk. Geeft het aantal geslaagd en het aantal abonnementen terug. `subs` (van pushRound): de
  * abonnementen al gelezen; een verlopen abonnement gaat er dan ook uit.
+ *
+ * Met FCM ingesteld (src/fcm.ts) telt elk token van de native app als een abonnement: het krijgt dezelfde inhoud als
+ * data-bericht. Zonder FCM wordt de tabel met tokens niet eens gelezen. `tokens` (van pushRound): al gelezen.
  */
-export async function sendToAll(env: Env, userId: string, make: (locale: Locale) => Payload, defaultLocale: Locale, opts: SendOptions = {}, subs?: Sub[]): Promise<{ ok: number; total: number }> {
-  const list = subs ?? await subsOf(env, userId);
-  if (!list.length) return { ok: 0, total: 0 };
-  const total = list.length;
+export async function sendToAll(env: Env, userId: string, make: (locale: Locale) => Payload, defaultLocale: Locale, opts: SendOptions = {}, subs?: Sub[], tokens?: FcmToken[]): Promise<{ ok: number; total: number }> {
+  const fcm = fcmSetup(env);
+  const [list, native] = await Promise.all([subs ?? subsOf(env, userId), fcm ? tokens ?? nativeTokensOf(env, userId) : []]);
+  const total = list.length + native.length;
+  if (!total) return { ok: 0, total: 0 };
+  const [web, app] = await Promise.all([
+    sendWeb(env, userId, make, defaultLocale, opts, list, subs),
+    // Een fout bij FCM mag de web push en de cron nooit raken.
+    fcm ? sendNative(env, fcm, userId, make, defaultLocale, opts, native, tokens).catch((e) => {
+      console.warn('fcm error', (e as Error).message);
+      return 0;
+    }) : 0,
+  ]);
+  return { ok: web + app, total };
+}
+
+/** De tokens van de native app; lukt het lezen niet, dan gaat de web push gewoon door. */
+const nativeTokensOf = (env: Env, userId: string): Promise<FcmToken[]> => fcmTokensOf(env, userId).catch((e) => {
+  console.warn('fcm error', (e as Error).message);
+  return [];
+});
+
+/** De web push naar de browsers; geeft het aantal geslaagd. */
+async function sendWeb(env: Env, userId: string, make: (locale: Locale) => Payload, defaultLocale: Locale, opts: SendOptions, list: Sub[], subs?: Sub[]): Promise<number> {
+  if (!list.length) return 0;
   const privateJWK = parseVapidKey(env.VAPID_PRIVATE_KEY);
   if (!privateJWK) {
     // Eén duidelijke melding in plaats van een JSON-fout per abonnement.
     console.error('push: VAPID_PRIVATE_KEY is geen geldige JWK (JSON-object); er gaat geen push uit');
-    return { ok: 0, total };
+    return 0;
   }
   const sent = await inParallel([...list], SEND_CONCURRENCY, async (s) => {
-    const locale = s.locale === 'nl' || s.locale === 'en' ? s.locale : defaultLocale;
-    const made = make(locale);
-    // Met knoppen ook de tekst voor als zo'n knop mislukt, in dezelfde taal; bij een controle ook voor wie hij is.
-    const payload = { ...made, ...(made.actions?.length ? { failed: failedTexts(locale) } : {}), ...(made.check ? { to: userId } : {}) };
+    const payload = payloadFor(make, s.locale, defaultLocale, userId);
     try {
       const { endpoint, headers, body } = await buildPushHTTPRequest({
         privateJWK,
@@ -140,19 +169,35 @@ export async function sendToAll(env: Env, userId: string, make: (locale: Locale)
     }
     return false;
   });
-  return { ok: sent.filter(Boolean).length, total };
+  return sent.filter(Boolean).length;
+}
+
+/** Dezelfde inhoud als de web push naar de tokens van de native app (FCM); geeft het aantal geslaagd. */
+async function sendNative(env: Env, fcm: NonNullable<ReturnType<typeof fcmSetup>>, userId: string, make: (locale: Locale) => Payload, defaultLocale: Locale, opts: SendOptions, list: FcmToken[], tokens?: FcmToken[]): Promise<number> {
+  const sent = await inParallel([...list], SEND_CONCURRENCY, async (t) => {
+    const result = await sendFcm(fcm, t.token, payloadFor(make, t.locale, defaultLocale, userId), opts.ttl ?? DEFAULT_TTL, t.kind);
+    if (result === 'gone') {
+      // Het token bestaat niet meer bij FCM (app verwijderd): weg ermee, ook voor de rest van de ronde.
+      await dropFcmToken(env, t.token).catch(() => {});
+      const i = tokens ? tokens.indexOf(t) : -1;
+      if (i >= 0) tokens!.splice(i, 1);
+    }
+    return result === 'ok';
+  });
+  return sent.filter(Boolean).length;
 }
 
 /**
  * Een Sender voor één ronde (de cron): leest de abonnementen van elke persoon maar één keer, ook als hij meer meldingen
  * krijgt, en tegelijk vragen geeft één query. Alleen voor binnen één ronde: een nieuw abonnement telt pas de volgende.
+ * Met FCM ingesteld geldt hetzelfde voor de tokens van de native app.
  */
 export function pushRound(): Sender {
-  const cache = new Map<string, Promise<Sub[]>>();
+  const cache = new Map<string, Promise<[Sub[], FcmToken[]]>>();
   return (env, userId, make, defaultLocale, opts = {}) => {
-    let subs = cache.get(userId);
-    if (!subs) cache.set(userId, (subs = subsOf(env, userId)));
-    return subs.then((list) => sendToAll(env, userId, make, defaultLocale, opts, list));
+    let targets = cache.get(userId);
+    if (!targets) cache.set(userId, (targets = Promise.all([subsOf(env, userId), fcmSetup(env) ? nativeTokensOf(env, userId) : []])));
+    return targets.then(([subs, tokens]) => sendToAll(env, userId, make, defaultLocale, opts, subs, tokens));
   };
 }
 

@@ -1,0 +1,147 @@
+package nl.detussenpartij.tick.core.notify
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.net.ApiResult
+
+/** How push from the server stands on this phone, for the line in Settings. */
+enum class PushState {
+    /** This build of the app has no push (built with `-PtickPush=off`). */
+    NOT_IN_BUILD,
+
+    /** The server has no Firebase set up, or not for this app; or nobody is logged in. */
+    NOT_CONFIGURED,
+
+    /** Getting an address from Firebase, or telling the server. */
+    BUSY,
+
+    /** The server knows where to push. */
+    ON,
+
+    /** It did not work (no Google Play services, no connection, the server refused); tried again after the next sync. */
+    ERROR,
+}
+
+/**
+ * Where the server can push to this install of the app.
+ *
+ * @property value the address itself, as the push service gave it.
+ * @property kind what it is, as the server's `POST /api/push/fcm` names it: [FID] (a Firebase installation ID, what
+ *   Firebase Cloud Messaging delivers to now) or [TOKEN] (a registration token, the older kind).
+ */
+data class PushAddress(val value: String, val kind: String = FID) {
+    companion object {
+        const val FID = "fid"
+        const val TOKEN = "token"
+    }
+}
+
+/**
+ * Where the app's push address comes from. The build with push implements it with Firebase Cloud Messaging; the code
+ * in `:core` and the tests never see Firebase.
+ */
+interface PushSource {
+    /**
+     * The address of this app in the Firebase project in [config], starting Firebase and registering with it when
+     * needed; [appId] is the id Firebase gave this app. Null when it could not be had.
+     */
+    suspend fun address(config: PushConfig, appId: String): PushAddress?
+
+    /** Gives the address up: this phone gets no pushes any more. Does nothing when there never was one. */
+    suspend fun forget()
+}
+
+/**
+ * Keeps the server informed of where to push to this phone. Dormant by design: while the server gives no `fcm` in
+ * `GET /api/config` (its owner has not set Firebase up), or does not list this app's package, nothing here talks to
+ * Firebase and [state] says [PushState.NOT_CONFIGURED].
+ *
+ * With a config and a login it asks [PushSource] for the address and registers it (`POST /api/push/fcm`); the
+ * repository remembers what it registered, so this costs a request only when the address, the language or the
+ * account changed. When the config goes away the address is given up. Logging out unregisters in the repository
+ * (while the key still works) and gives the address up here.
+ *
+ * @param register tells the server (`TickRepository.registerPush`).
+ * @param unregister takes this phone's address off the server (`TickRepository.unregisterPush`).
+ * @param tick anything that changes when it is worth trying again after a failure (the moment of the last sync).
+ * @param appPackage the application id of this app, looked up in [PushConfig.apps].
+ * @param locale the language of the app, `en` or `nl`: pushes arrive in it.
+ */
+class PushRegistrar(
+    private val account: Flow<AccountState>,
+    private val config: Flow<PushConfig?>,
+    private val tick: Flow<*>,
+    private val register: suspend (address: PushAddress, app: String, locale: String?) -> ApiResult,
+    private val unregister: suspend () -> Unit,
+    private val appPackage: String,
+    private val locale: () -> String?,
+    private val scope: CoroutineScope,
+) {
+    private val current = MutableStateFlow(PushState.NOT_IN_BUILD)
+    private val mutex = Mutex()
+    private var watching: Job? = null
+
+    @Volatile private var source: PushSource? = null
+
+    val state: StateFlow<PushState> = current
+
+    /** Gives the registrar its Firebase. Without this call (a build without push) nothing ever happens. */
+    fun attach(source: PushSource) {
+        if (this.source == null) this.source = source
+        if (current.value == PushState.NOT_IN_BUILD) current.value = PushState.NOT_CONFIGURED
+    }
+
+    /** Starts following the login and the server's config. Safe to call again. */
+    @Synchronized
+    fun start(source: PushSource) {
+        attach(source)
+        if (watching?.isActive == true) return
+        watching = scope.launch {
+            combine(account, config, tick) { a, c, _ -> a to c }.collectLatest { (a, c) -> apply(a, c) }
+        }
+    }
+
+    /** Stops following. What was registered stays as it is. */
+    @Synchronized
+    fun stop() {
+        watching?.cancel()
+        watching = null
+    }
+
+    /** Looks again now: Firebase gave a new address, or the user asked. Works without [start] (a background start). */
+    fun retry() {
+        scope.launch { apply(account.first { it !is AccountState.Loading }, config.first()) }
+    }
+
+    private suspend fun apply(account: AccountState, config: PushConfig?) = mutex.withLock {
+        val source = source ?: return@withLock
+        if (account is AccountState.Loading) return@withLock
+        try {
+            val appId = config?.apps?.get(appPackage)
+            if (account !is AccountState.LoggedIn || config == null || appId == null) {
+                current.value = PushState.NOT_CONFIGURED
+                if (account is AccountState.LoggedIn) unregister()
+                source.forget()
+                return@withLock
+            }
+            if (current.value != PushState.ON) current.value = PushState.BUSY
+            val address = source.address(config, appId)
+            current.value = if (address != null && register(address, appPackage, locale()) is ApiResult.Ok) PushState.ON else PushState.ERROR
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            current.value = PushState.ERROR
+        }
+    }
+}

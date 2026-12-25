@@ -6,6 +6,8 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.feature.account.AccountFeature
 import nl.detussenpartij.tick.feature.settings.SettingsFeature
 import nl.detussenpartij.tick.feature.tasks.TasksFeature
+import nl.detussenpartij.tick.feature.push.PushFeature
+import nl.detussenpartij.tick.feature.reminders.RemindersFeature
 import nl.detussenpartij.tick.feature.today.TodayFeature
 
 /**
@@ -18,6 +20,8 @@ object FeatureList {
         TodayFeature,
         TasksFeature,
         SettingsFeature,
+        RemindersFeature,
+        PushFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

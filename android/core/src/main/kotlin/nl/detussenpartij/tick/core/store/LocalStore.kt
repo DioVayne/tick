@@ -95,6 +95,9 @@ object Meta {
 
     /** "1" while the screen may show a change the server refused: the next round fetches everything. */
     const val RESYNC = "resync"
+
+    /** The push address this account registered with the server, and when: address, kind, app, language and day, a line each. */
+    const val PUSH = "push"
 }
 
 /**

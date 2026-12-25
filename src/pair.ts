@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from './index';
 import { dropPhoneFeeds } from './calendar';
+import { dropKeyFcmTokens } from './fcm';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { createKey, hashKey, newKey } from './keys';
@@ -56,6 +57,8 @@ export async function redeem(c: Context<AppEnv>) {
       c.env.DB.prepare("UPDATE calendar_feeds SET key_id = ? WHERE user_id = ? AND key_id IN (SELECT id FROM api_keys WHERE hash = ? AND kind = 'full')")
         .bind(keyId, used.user_id, old),
       ...dropPhoneFeeds(c.env.DB, "SELECT id FROM api_keys WHERE hash = ? AND kind = 'full'", old),
+      // Q-95: het push-token van de oude sleutel vervalt; de app meldt het opnieuw met de nieuwe.
+      dropKeyFcmTokens(c.env.DB, "SELECT id FROM api_keys WHERE hash = ? AND kind = 'full'", old),
       c.env.DB.prepare("DELETE FROM api_keys WHERE hash = ? AND kind = 'full'").bind(old),
     ]);
   }

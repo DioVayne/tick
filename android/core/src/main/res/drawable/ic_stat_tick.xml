@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small icon of a notification in the status bar (only the shape counts, Android colours it): Tick's pin with
+     the check mark cut out. The same shapes as the app icon (ic_launcher_foreground) and as the current app's
+     ic_notify; the check is the outline of the icon's stroke, so it can be a hole (evenOdd). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:translateX="-4.41"
+        android:translateY="-4.67"
+        android:scaleX="0.0641"
+        android:scaleY="0.0641">
+        <path
+            android:fillType="evenOdd"
+            android:pathData="M256,104 C184,104 132,158 132,226 C132,312 256,416 256,416 C256,416 380,312 380,226 C380,158 328,104 256,104 Z M216.73,213.27 L241.3,237.8 L300.62,171.95 A18,18 0 0,1 327.38,196.05 L242.7,290.1 L191.27,238.73 A18,18 0 0,1 216.73,213.27 Z"
+            android:fillColor="#FFFFFF" />
+    </group>
+</vector>

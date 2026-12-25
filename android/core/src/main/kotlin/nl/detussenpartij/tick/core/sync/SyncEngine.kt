@@ -63,7 +63,8 @@ import java.util.UUID
  * Everything here may be called from any thread; the network and the database are used on [io].
  */
 class SyncEngine(
-    private val api: Api,
+    /** Also for the few calls the repository makes outside a round (a button of a notification, the push address). */
+    internal val api: Api,
     private val accounts: AccountStore,
     private val store: LocalStore,
     private val clock: () -> Long = System::currentTimeMillis,

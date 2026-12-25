@@ -122,4 +122,29 @@
     <!-- {when} -->
     <string name="nat_last_sync">Laatst ververst: %1$s</string>
     <string name="nat_never_synced">Nog niet ververst</string>
+    <string name="reminders_channel">Herinneringen</string>
+    <string name="reminders_channel_hint">Herinneringen aan je taken, en wat anderen met je delen.</string>
+    <string name="push_done">Klaar</string>
+    <string name="push_snooze">Over 1 uur</string>
+    <string name="push_test_body">Testmelding: push werkt.</string>
+    <string name="push_failed_offline">Dat lukte niet: geen verbinding. Probeer het opnieuw.</string>
+    <string name="push_failed_auth">Dat lukte niet: je bent niet ingelogd. Tik om Tick te openen.</string>
+    <!-- {status} -->
+    <string name="push_failed_server">Dat lukte niet: serverfout %1$s. Probeer het opnieuw.</string>
+    <string name="set_notifications">Meldingen</string>
+    <string name="set_push_test">Stuur testmelding</string>
+    <string name="set_push_on_and_test">Aanzetten en testmelding sturen</string>
+    <string name="set_push_off_hint">Meldingen staan uit op dit apparaat. De knop zet ze eerst aan en stuurt dan een testmelding.</string>
+    <string name="set_push_blocked_app">Je telefoon staat nog geen meldingen van Tick toe. Open de Instellingen van je telefoon › Apps › Tick › Meldingen en zet Meldingen toestaan aan, en ook alle categorieën daaronder. Kom daarna terug en tik op de knop hierboven.</string>
+    <string name="set_push_test_sent">Testmelding verstuurd</string>
+    <string name="set_push_on_test">Meldingen aan. Testmelding verstuurd.</string>
+    <string name="reminders_open_settings">Open de meldingsinstellingen</string>
+    <string name="reminders_exact_on">Herinneringen komen op de minuut.</string>
+    <string name="reminders_exact_off">Je telefoon mag herinneringen een paar minuten later tonen. Sta \"Wekkers en herinneringen\" toe voor Tick om ze op de minuut te krijgen.</string>
+    <string name="reminders_exact_open">Op de minuut toestaan</string>
+    <string name="reminders_push_on">Deze telefoon krijgt ook meldingen rechtstreeks van Tick, zoals een taak die iemand met je deelt.</string>
+    <string name="reminders_push_busy">Verbinden met de meldingsdienst…</string>
+    <string name="reminders_push_none">Deze Tick stuurt nog geen meldingen naar de app. Herinneringen aan je eigen taken werken wel.</string>
+    <string name="reminders_push_build">Deze versie van de app kan geen meldingen van Tick ontvangen. Herinneringen aan je eigen taken werken wel.</string>
+    <string name="reminders_push_error">Verbinden met de meldingsdienst lukte niet. Tick probeert het vanzelf opnieuw. Herinneringen aan je eigen taken werken wel.</string>
 </resources>
