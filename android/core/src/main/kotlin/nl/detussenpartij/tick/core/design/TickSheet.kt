@@ -61,15 +61,18 @@ fun TickSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Co
             exit = slideOutVertically { it },
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                    .background(colors.card)
-                    // A tap on the sheet itself is not a tap on the veil.
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                modifier = Modifier.fillMaxWidth().sheetSurface(),
                 content = content,
             )
         }
     }
 }
+
+/** The surface of a sheet at the bottom of the screen: the card with its round top, clear of the keyboard and the bars. */
+@Composable
+internal fun Modifier.sheetSurface(): Modifier = this
+    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+    .background(TickTheme.colors.card)
+    // A tap on the sheet itself is not a tap on the veil.
+    .pointerInput(Unit) { detectTapGestures { } }
+    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
