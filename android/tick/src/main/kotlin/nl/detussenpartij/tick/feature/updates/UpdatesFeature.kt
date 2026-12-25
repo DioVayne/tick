@@ -1,0 +1,39 @@
+package nl.detussenpartij.tick.feature.updates
+
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.LegacyPhone
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsSection
+
+/**
+ * The update check of the general app (the one from GitHub, not from Google Play): once a day the app asks GitHub
+ * Releases whether there is a newer version and tells so in a notification; Settings has a button that asks now. A
+ * tap opens the download in the browser. The app never downloads or installs anything by itself, and has no
+ * permission to install: Android asks when the downloaded file is opened. The work is the code of the old app
+ * (`src/general/java`: Updates; `src/main/java`: UpdateCheck).
+ *
+ * The safety rule (UpdateRule): the app may only ever offer a file that updates THIS app. The release files are built
+ * for one application id; while this app has another one (Tick Next's ends in `.next`) the feature is not available
+ * and offers nothing. Not in the Google Play build either: that build does not compile Updates at all, and the app's
+ * feature list leaves the id out.
+ *
+ * Switched off (Settings → Features) the app does not look and tells nothing.
+ */
+object UpdatesFeature : Feature {
+    override val id = "updates"
+
+    init {
+        LegacyPhone.install()
+    }
+
+    override fun available(ctx: FeatureContext): Boolean = !ctx.build.playStore && LegacyPhone.updatesAvailable()
+
+    override val settingsSection = SettingsSection(
+        id = "updates",
+        title = { stringResource(R.string.nat_update_channel) },
+        order = 95,
+        content = { UpdatesSettings() },
+    )
+}

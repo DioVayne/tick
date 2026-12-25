@@ -1,0 +1,45 @@
+package nl.detussenpartij.tick.feature.phonecal
+
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.LegacyPhone
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsSection
+
+/**
+ * "Calendars on this phone": Tick uses the calendars that are already on the phone (Google, Samsung, the Outlook
+ * app), without an address. The app reads the ticked calendars (it never writes) and sends the titles and times of
+ * the next six weeks to the server, which then knows when you are busy, also on your computer. The work is the code
+ * of the old app (`src/main/java`: PhoneCal, PhoneCalPlan, PhoneCalView); this feature adds its block to Settings.
+ *
+ * It only exists on a Tick that offers calendars (`calendarFeeds` in the server's settings; the address it sends to
+ * does not exist otherwise). Sending rides on the sync (`LegacyPhone.install`), with the brake of the old app: at
+ * most once per 14 minutes, at once when the ticks changed.
+ *
+ * Switched off (Settings → Features) nothing is read or sent, and the server is told once to forget the calendars of
+ * this phone; the ticks stay on the phone and go to the server again when the feature is switched on.
+ */
+object PhoneCalFeature : Feature {
+    override val id = "phonecal"
+
+    /** The server's setting that says calendars can be linked on this Tick. */
+    const val SERVER_FLAG = LegacyPhone.CALENDARS_FLAG
+
+    init {
+        LegacyPhone.install()
+    }
+
+    override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(SERVER_FLAG)
+
+    override val settingsSection = SettingsSection(
+        id = "phonecal",
+        title = { stringResource(R.string.nat_phonecal_title) },
+        order = 54,
+        content = { PhoneCalSettings() },
+    )
+
+    override fun start(ctx: FeatureContext) = LegacyPhone.phoneCalSwitched()
+
+    override fun stop() = LegacyPhone.phoneCalSwitched()
+}

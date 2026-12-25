@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.IsoTime
@@ -209,6 +210,72 @@ class LegacyTasks(
     } catch (e: Exception) {
         Log.w(TAG, "Taak toevoegen mislukt", e)
         null
+    }
+
+    /**
+     * A new subtask at the bottom of the task [parentId] (in that task's list), as [add] for a task; for the tasks
+     * spoken in Quick add (VoiceAdd). Returns the id, or null when it could not be kept (no title, the parent is gone).
+     */
+    fun addSub(title: String, parentId: String): String? = try {
+        runBlocking { repo.addTask(title, parentId = parentId) }
+    } catch (e: Exception) {
+        Log.w(TAG, "Subtaak toevoegen mislukt", e)
+        null
+    }
+
+    /**
+     * The answer to [upload]: [status] as in [Answer], [body] the answer of a 2xx, and for an error answer what the
+     * server said: its i18n key ([key], empty when it gave none) and the variables that go with it.
+     */
+    class Reply(@JvmField val status: Int, @JvmField val body: String, @JvmField val key: String, private val vars: Map<String, String>) {
+        val ok: Boolean get() = status in 200..299
+
+        /** The variable [name] of the error as a number, or [def]. */
+        fun number(name: String, def: Int): Int = vars[name]?.toDoubleOrNull()?.toInt() ?: def
+    }
+
+    /**
+     * Sends [data] (a recording) to `POST` [path] as the logged-in account, as `Api.upload` of the old app. Not
+     * queued. Blocks (up to [readMs] for the answer); never throws.
+     */
+    fun upload(path: String, contentType: String, data: ByteArray, connectMs: Int, readMs: Int): Reply = try {
+        when (val r = runBlocking { engine.upload(path, contentType, data, connectMs, readMs) }) {
+            null -> Reply(Answer.NO_ACCOUNT, "", "", emptyMap())
+            is ApiResult.Ok -> Reply(r.status, r.body, "", emptyMap())
+            is ApiResult.Unauthorized -> Reply(401, "", r.error.key.orEmpty(), r.error.vars)
+            is ApiResult.Offline -> Reply(Answer.OFFLINE, "", "", emptyMap())
+            is ApiResult.Refused -> Reply(r.status, "", r.error.key.orEmpty(), r.error.vars)
+            is ApiResult.Failed -> Reply(if (r.status in 100..599) r.status else 500, "", r.error.key.orEmpty(), r.error.vars)
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "POST $path mislukt", e)
+        Reply(Answer.OFFLINE, "", "", emptyMap())
+    }
+
+    /** The Tick this phone is on (`https://host`), or empty when none was ever entered. */
+    fun base(): String = try {
+        runBlocking {
+            repo.load()
+            when (val a = repo.account.value) {
+                is AccountState.LoggedIn -> a.base
+                is AccountState.LoggedOut -> a.base
+                else -> ""
+            }
+        }
+    } catch (e: Exception) {
+        ""
+    }
+
+    /**
+     * Trades the pairing [code] of a link for a key at the Tick [base], as `Api.redeem` and what followed it in the
+     * old PairActivity: the same account keeps the phone's data, another account or another Tick starts clean
+     * (`TickRepository.loginWithPairCode`). True when this phone is now logged in with it. Blocks; never throws.
+     */
+    fun pair(base: String, code: String): Boolean = try {
+        runBlocking { repo.loginWithPairCode(base, code) } is LoginResult.Ok
+    } catch (e: Exception) {
+        Log.w(TAG, "Koppelen mislukt", e)
+        false
     }
 
     /** Does the server's settings say [name] (`calendarFeeds`, …)? False until the first answer of the server is in. */

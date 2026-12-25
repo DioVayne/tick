@@ -1,0 +1,134 @@
+package nl.detussenpartij.tick;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Supplier;
+
+public class VoicePlanTest {
+    private static Supplier<String> ids() {
+        int[] n = {0};
+        return () -> "id" + (++n[0]);
+    }
+
+    @Test
+    public void parsesTasksSubtasksDatesAndLists() {
+        VoicePlan.Answer a = VoicePlan.parse("{\"transcript\":\"verjaardag Sam: taart, slingers. Morgen bellen\",\"left\":4,"
+                + "\"tasks\":[{\"title\":\"Verjaardag Sam\",\"when\":null,\"remind_at\":null,\"list\":null,\"subtasks\":[\"Taart\",\"Slingers\"]},"
+                + "{\"title\":\"Bellen\",\"when\":\"morgen\",\"remind_at\":\"2026-12-19T08:00:00.000Z\",\"list\":\"Werk\",\"subtasks\":[]}]}");
+        assertEquals("verjaardag Sam: taart, slingers. Morgen bellen", a.transcript);
+        assertEquals(2, a.tasks.size());
+        assertEquals("Verjaardag Sam", a.tasks.get(0).title);
+        assertEquals(Arrays.asList("Taart", "Slingers"), a.tasks.get(0).subtasks);
+        assertNull(a.tasks.get(0).remindAt);
+        assertNull(a.tasks.get(0).list);
+        assertEquals("2026-12-19T08:00:00Z", a.tasks.get(1).remindAt);
+        assertEquals("Werk", a.tasks.get(1).list);
+        assertEquals(4, a.left);
+        assertTrue(a.warnLeft());
+    }
+
+    @Test
+    public void brokenOrHostileAnswersOnlyKeepCleanText() {
+        assertTrue(VoicePlan.parse("geen json").tasks.isEmpty());
+        assertTrue(VoicePlan.parse("{}").tasks.isEmpty());
+        assertEquals(-1, VoicePlan.parse("{}").left);
+        VoicePlan.Answer a = VoicePlan.parse("{\"tasks\":[{\"title\":\"  Melk\\u200B\\n halen \",\"remind_at\":\"morgen\",\"list\":7,"
+                + "\"subtasks\":[\"\",5,\"Echt\"],\"id\":\"x\",\"share\":\"iedereen\"},{\"title\":\"\"},\"tekst\",{\"title\":3}],\"left\":\"veel\"}");
+        assertEquals(1, a.tasks.size());
+        assertEquals("Melk halen", a.tasks.get(0).title);
+        assertNull(a.tasks.get(0).remindAt); // geen tijdstip: geen herinnering
+        assertNull(a.tasks.get(0).list);
+        assertEquals(Collections.singletonList("Echt"), a.tasks.get(0).subtasks);
+        assertEquals(-1, a.left);
+        assertFalse(a.warnLeft());
+    }
+
+    @Test
+    public void limitsCountsAndLength() throws Exception {
+        JSONArray tasks = new JSONArray();
+        JSONArray subs = new JSONArray();
+        for (int i = 0; i < 30; i++) subs.put("s" + i);
+        StringBuilder longTitle = new StringBuilder();
+        for (int i = 0; i < 700; i++) longTitle.append('a');
+        for (int i = 0; i < 30; i++) tasks.put(new JSONObject().put("title", i == 0 ? longTitle.toString() : "t" + i).put("subtasks", subs));
+        VoicePlan.Answer a = VoicePlan.parse(new JSONObject().put("tasks", tasks).toString());
+        assertEquals(VoicePlan.MAX_TASKS, a.tasks.size());
+        assertEquals(VoicePlan.MAX_SUBTASKS, a.tasks.get(0).subtasks.size());
+        assertEquals(VoicePlan.MAX_TITLE, a.tasks.get(0).title.length());
+    }
+
+    @Test
+    public void createsParentThenItsSubtasks() throws Exception {
+        VoicePlan.Answer a = VoicePlan.parse("{\"tasks\":[{\"title\":\"Feest\",\"subtasks\":[\"Taart\",\"Slingers\"]},"
+                + "{\"title\":\"Bellen\",\"remind_at\":\"2026-12-19T08:00:00Z\",\"list\":\"Werk\"},{\"title\":\"Weg\"}]}");
+        List<VoicePlan.Choice> choices = new ArrayList<>();
+        choices.add(new VoicePlan.Choice(a.tasks.get(0), "Feestje", Collections.singletonList("Taart"))); // Slingers uitgevinkt
+        choices.add(new VoicePlan.Choice(a.tasks.get(1), "Bellen", Collections.emptyList()));
+        List<VoicePlan.Create> c = VoicePlan.creates(choices, "Thuis", ids());
+        assertEquals(3, c.size());
+        JSONObject top = c.get(0).body;
+        assertEquals(3, top.length());
+        assertEquals("id1", top.getString("id"));
+        assertEquals("Feestje", top.getString("title"));
+        assertEquals("Thuis", top.getString("list"));
+        JSONObject child = c.get(1).body;
+        assertEquals(3, child.length()); // geen lijst of datum: die van de hoofdtaak geldt
+        assertEquals("id2", child.getString("id"));
+        assertEquals("Taart", child.getString("title"));
+        assertEquals("id1", c.get(1).parentId());
+        assertNull(c.get(0).parentId());
+        assertEquals("Werk", c.get(2).body.getString("list"));
+        assertEquals("2026-12-19T08:00:00Z", c.get(2).body.getString("remind_at"));
+        assertEquals(2, VoicePlan.topLevel(c));
+    }
+
+    @Test
+    public void inboxIsNotSentAndEmptyTitlesDrop() throws Exception {
+        VoicePlan.Answer a = VoicePlan.parse("{\"tasks\":[{\"title\":\"Een\",\"subtasks\":[\"x\"]},{\"title\":\"Twee\"}]}");
+        List<VoicePlan.Choice> choices = Arrays.asList(
+                new VoicePlan.Choice(a.tasks.get(0), "  ", Collections.singletonList("x")),
+                new VoicePlan.Choice(a.tasks.get(1), "Twee", Arrays.asList(" ", "y")));
+        List<VoicePlan.Create> c = VoicePlan.creates(choices, WidgetFilter.INBOX, ids());
+        assertEquals(2, c.size()); // de lege hoofdtaak valt weg, met zijn subtaak
+        assertFalse(c.get(0).body.has("list"));
+        assertEquals("y", c.get(1).title);
+    }
+
+    @Test
+    public void localSubtaskHasParentAndList() throws Exception {
+        VoicePlan.Answer a = VoicePlan.parse("{\"tasks\":[{\"title\":\"Feest\",\"subtasks\":[\"Taart\"]}]}");
+        List<VoicePlan.Create> c = VoicePlan.creates(Collections.singletonList(
+                new VoicePlan.Choice(a.tasks.get(0), "Feest", a.tasks.get(0).subtasks)), "Thuis", ids());
+        JSONObject sub = VoicePlan.localTask(c.get(1), "Thuis", "2026-12-18T10:00:00Z");
+        assertEquals("id1", sub.getString("parent_id"));
+        assertEquals("Thuis", sub.getString("list"));
+        assertTrue(VoicePlan.localTask(c.get(0), "Thuis", "2026-12-18T10:00:00Z").isNull("parent_id"));
+    }
+
+    @Test
+    public void errorKeyAndVars() {
+        String body = "{\"error\":\"…\",\"key\":\"err.voice_limit\",\"vars\":{\"max\":30}}";
+        assertEquals("err.voice_limit", VoicePlan.errorKey(body));
+        assertEquals(30, VoicePlan.errorVar(body, "max", 0));
+        assertEquals("", VoicePlan.errorKey("<html>"));
+        assertEquals(7, VoicePlan.errorVar("{}", "max", 7));
+    }
+
+    @Test
+    public void clock() {
+        assertEquals("0:00 / 1:00", VoicePlan.clock(0));
+        assertEquals("0:07 / 1:00", VoicePlan.clock(7_400));
+        assertEquals("1:00 / 1:00", VoicePlan.clock(75_000));
+    }
+}

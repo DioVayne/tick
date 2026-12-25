@@ -29,9 +29,16 @@ package nl.detussenpartij.tick;
  * <li>{@code .QuickAddActivity} (exported): delen naar Tick ({@code SEND}, {@code text/plain}) en de snelkoppeling
  *     "Nieuwe taak" onder het app-icoon (id {@code quick_add}; een vastgezette snelkoppeling wijst naar deze klasse).
  *     De andere snelkoppeling heeft id {@code phone_settings} en opent de app zelf.
+ * <li>{@code .PairActivity}: de koppellink {@code tick://pair?code=…&base=…&nonce=…}. In de oude app exported met
+ *     een intent-filter (VIEW, DEFAULT, BROWSABLE, schema {@code tick}, host {@code pair}); hier zolang de apps naast
+ *     elkaar staan ZONDER filter en niet exported. De overstap zet het filter terug. De oude app had ook
+ *     {@code .MainActivity} ({@code tick://settings}, met {@code ?show=phonecal} naar het agendablok) en
+ *     {@code .SyncActivity} ({@code tick://sync}); die zijn niet meegekomen: het eerste is het scherm
+ *     "Tick op deze telefoon" (functie {@code phone}) en Instellingen, het tweede doet de gegevenslaag zelf.
  * </ul>
  *
- * <p><b>Meldingen</b>: kanaal {@code locatie} (Notify.CHANNEL; de gebruiker kan het kanaal zelf ingesteld hebben);
+ * <p><b>Meldingen</b>: kanaal {@code updates} (Updates.CHANNEL), meldings-id en request-code {@code 0x7ac0}: de
+ * updatemelding van de algemene app. Kanaal {@code locatie} (Notify.CHANNEL; de gebruiker kan het kanaal zelf ingesteld hebben);
  * meldings-id {@code taakId.hashCode()}; request-code van "weggeveegd" {@code code ^ 0x5EED}; de data-URI
  * {@code tick://taak/<id>} houdt alleen de PendingIntents per taak uit elkaar (er hoort geen intent-filter bij);
  * extra {@code tick_key} in de melding (GeoPlan.key van de plek).
@@ -59,6 +66,11 @@ package nl.detussenpartij.tick;
  * <li>{@code pending} (net afgevinkt in de widget: taak-id naar het tijdstip van de tik), {@code quickDraft} (het
  *     concept van snel toevoegen), {@code agenda} (de afspraken van "Kies in je agenda"), {@code lastSync}: horen bij
  *     het account en gaan dan weg.
+ * <li>Agenda's van deze telefoon (PhoneCal): {@code phoneCals} (de aangevinkte agenda's, de nummers op de telefoon
+ *     met komma's), {@code phoneCalsDirty}, {@code phoneCalsSent}, {@code phoneCalsError}; horen bij het account en gaan
+ *     dan weg. Nieuw in deze app: {@code phoneCalsOffSent} (de functie staat uit en de server weet dat).
+ * <li>De updatecheck: {@code updateCheckedAt}, {@code updateNotified}; horen bij het toestel en blijven.
+ * <li>Het koppelgeheim van de oude app: {@code pairNonce}, {@code pairNonceAt}; blijven tot er gekoppeld is.
  * </ul>
  * Bestand {@code tick_placecheck}: {@code requested}, {@code fired}, {@code shown}, {@code locked} (de proefmelding).
  *
@@ -103,6 +115,25 @@ final class LegacyInvariants {
     static final String[] WIDGET_WIPED = {"pending", "pendingShown", "quickDraft", "agenda", "lastSync"};
     /** De ids van de snelkoppelingen onder het app-icoon. */
     static final String[] SHORTCUTS = {"quick_add", "phone_settings"};
+
+    /**
+     * Agenda's van deze telefoon, inspreken, de updatecheck en de koppellink (mijlpaal 4C). Sleutels in het bestand
+     * tick: van het account (gaan weg als het vergeten wordt) en van het toestel (blijven).
+     */
+    static final String[] PHONE_WIPED = {"phoneCals", "phoneCalsDirty", "phoneCalsSent", "phoneCalsError", "phoneCalsOffSent"};
+    static final String[] PHONE_KEPT = {"updateCheckedAt", "updateNotified", "pairNonce", "pairNonceAt"};
+    /** Het kanaal van de updatemelding, en haar meldings-id (ook de request-code van haar PendingIntent). */
+    static final String UPDATE_CHANNEL = "updates";
+    static final int UPDATE_NOTIFICATION = 0x7ac0;
+    /**
+     * Vraagcodes voor toestemmingen in de oude app: de microfoon in snel toevoegen (VoiceAdd.REQ_MIC, naast
+     * QuickAddActivity.REQ_LOCATION = 1) en de agenda in "Tick op deze telefoon" (PhoneCalView.REQ, naast 1, 2 en 3 van
+     * MainActivity). Het systeem bewaart ze niet; ze staan hier omdat twee vragen in hetzelfde scherm nooit dezelfde
+     * code mogen krijgen.
+     */
+    static final int REQ_MIC = 2, REQ_CALENDAR = 4;
+    /** De koppellink: schema en host van het intent-filter dat de overstap aan .PairActivity teruggeeft. */
+    static final String PAIR_SCHEME = "tick", PAIR_HOST = "pair";
 
     private LegacyInvariants() {}
 }

@@ -17,6 +17,10 @@ import nl.detussenpartij.tick.feature.today.TodayFeature
 import nl.detussenpartij.tick.feature.agendapick.AgendaPickFeature
 import nl.detussenpartij.tick.feature.quickadd.QuickAddFeature
 import nl.detussenpartij.tick.feature.widget.WidgetFeature
+import nl.detussenpartij.tick.feature.phone.PhoneFeature
+import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
+import nl.detussenpartij.tick.feature.updates.UpdatesFeature
+import nl.detussenpartij.tick.feature.voice.VoiceFeature
 
 /**
  * Every feature of the app, one line each. This list and the feature's own package are the only places that know
@@ -40,6 +44,11 @@ object FeatureList {
         WidgetFeature,
         QuickAddFeature,
         AgendaPickFeature,
+        // Calendars on this phone, voice add, the update check and "Tick on this phone" (milestone 4C)
+        PhoneFeature,
+        PhoneCalFeature,
+        VoiceFeature,
+        UpdatesFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */
@@ -49,7 +58,7 @@ object FeatureList {
      * Ids of features the Google Play build does not contain: Play does not allow them, or they would need a new
      * Data safety form (docs/native-plan.md, "Feature switches"). An id nobody registered yet is harmless.
      */
-    val PLAY_LEAVES_OUT: Set<String> = setOf("voice", "road")
+    val PLAY_LEAVES_OUT: Set<String> = setOf("voice", "road", "updates")
 
     fun buildFlags(playStore: Boolean) = BuildFlags(playStore = playStore, compiledOut = if (playStore) PLAY_LEAVES_OUT else emptySet())
 }

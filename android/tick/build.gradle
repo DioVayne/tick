@@ -100,6 +100,12 @@ if (tickPreset == 'play') {
     }
 }
 
+// Voice add and the update check (milestone 4C) are not in the Google Play app at all: the classes that record and
+// that look on GitHub are in src/general/java, which only the general build compiles; the Play build compiles
+// src/play/java instead (an empty GeneralParts). So the Play app does not contain them, shrunk or not.
+android.sourceSets.main.java.srcDir(tickPreset == 'play' ? 'src/play/java' : 'src/general/java')
+android.sourceSets.test.kotlin.srcDir(tickPreset == 'play' ? 'src/testPlay/kotlin' : 'src/testGeneral/kotlin')
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

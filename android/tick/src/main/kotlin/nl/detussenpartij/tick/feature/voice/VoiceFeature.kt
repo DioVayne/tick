@@ -1,0 +1,43 @@
+package nl.detussenpartij.tick.feature.voice
+
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.BlockText
+import nl.detussenpartij.tick.LegacyPhone
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsSection
+
+/**
+ * Speaking tasks: the microphone button in Quick add records up to a minute, the server turns it into a list of
+ * tasks, and nothing is added until you checked that list and tapped Add. The work is the code of the old app
+ * (`src/general/java`: VoiceAdd; `src/main/java`: VoicePlan); `LegacyPhone.install` puts it on the hook of
+ * QuickAddActivity.
+ *
+ * Not in the Google Play build: that build does not compile VoiceAdd at all (`src/play/java`), has no microphone
+ * permission, and the app's feature list leaves the id out. In the general build it exists only on a Tick where the
+ * owner turned the test feature `voicetasks` on and the server can do it (`voiceTasks` in the server's settings).
+ *
+ * Switched off (Settings → Features) the microphone button is not in Quick add. The window of Quick add runs without
+ * the registry of features having started anything, so it reads the layers itself (VoiceAdd.available: the build,
+ * the user's switch and the server's setting); this object gives the feature its switch and its block in Settings.
+ */
+object VoiceFeature : Feature {
+    override val id = "voice"
+
+    /** The server's setting that says speaking tasks is on for this Tick. */
+    const val SERVER_FLAG = LegacyPhone.VOICE_FLAG
+
+    init {
+        LegacyPhone.install()
+    }
+
+    override fun available(ctx: FeatureContext): Boolean = !ctx.build.playStore && LegacyPhone.voiceInBuild() && ctx.server.flag(SERVER_FLAG)
+
+    override val settingsSection = SettingsSection(
+        id = "voice",
+        title = { stringResource(R.string.voice_button) },
+        order = 53,
+        content = { BlockText(stringResource(R.string.nat_voice_help), quiet = true) },
+    )
+}

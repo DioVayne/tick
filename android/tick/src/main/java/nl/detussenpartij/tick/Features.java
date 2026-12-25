@@ -24,6 +24,15 @@ final class Features {
     /** De instelling van de server die zegt dat deze Tick agenda's kan koppelen (AgendaPickFeature.SERVER_FLAG). */
     static final String CALENDARS = "calendarFeeds";
 
+    /** Agenda's van deze telefoon (feature/phonecal): uit wordt er niets gelezen of verstuurd. */
+    static final String PHONECAL = "phonecal";
+    /** Zoeken naar een nieuwe versie (feature/updates): uit kijkt de app niet en meldt hij niets. */
+    static final String UPDATES = "updates";
+    /** Taken inspreken (feature/voice): uit staat de microfoonknop niet in snel toevoegen. */
+    static final String VOICE = "voice";
+    /** De instelling van de server die zegt dat inspreken op deze Tick aan staat (de testfunctie voicetasks). */
+    static final String VOICE_TASKS = "voiceTasks";
+
     /** Heeft de gebruiker deze functie aan laten staan? Zonder keuze: aan. */
     static boolean on(Context c, String name) {
         return c.getSharedPreferences(PrefsUserSwitches.FILE, Context.MODE_PRIVATE).getBoolean(name, true);
