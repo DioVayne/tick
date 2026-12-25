@@ -12,8 +12,8 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.TaskArg
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.logic.UrlText
 import java.net.URI
-import java.net.URLDecoder
 
 /**
  * A screen something outside the app asked it to show.
@@ -206,7 +206,7 @@ object OpenRequests {
 
     /** The `task` of the query of a server target such as `/?task=<id>&geo=1`. */
     private fun taskOf(url: String?): String? = try {
-        URI(short(url)).rawQuery?.split('&')?.firstOrNull { it.startsWith("task=") }?.removePrefix("task=")?.let { URLDecoder.decode(it, Charsets.UTF_8) }?.takeIf { it.isNotBlank() }
+        URI(short(url)).rawQuery?.split('&')?.firstOrNull { it.startsWith("task=") }?.removePrefix("task=")?.let(UrlText::decode)?.takeIf { it.isNotBlank() }
     } catch (_: Exception) {
         null
     }
@@ -255,7 +255,7 @@ object TickLinks {
         }
         if (!uri.scheme.equals(scheme, ignoreCase = true)) return null
         val query = uri.rawQuery.orEmpty().split('&').filter { it.isNotEmpty() }.associate { part ->
-            part.substringBefore('=') to URLDecoder.decode(part.substringAfter('=', ""), Charsets.UTF_8)
+            part.substringBefore('=') to (UrlText.decode(part.substringAfter('=', "")) ?: return null)
         }
         return when (uri.host?.lowercase()) {
             "settings" -> if (query["show"] == PHONECAL) TickLink.Open(Dest.SETTINGS, PHONECAL) else TickLink.Open(PHONE)
