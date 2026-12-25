@@ -116,7 +116,7 @@ describe('store: lijsten op id', () => {
       return reply(String(input).startsWith('/api/lists') ? LISTS : []);
     });
     await shareList('Werk', { to: 'alex@example.test' });
-    await clearDone('Werk');
+    await clearDone('Werk', []);
     expect(bodies).toEqual([{ name: 'Werk', id: 'aaaaaaaaaaaa', to: 'alex@example.test' }, expect.objectContaining({ name: 'Werk', id: 'aaaaaaaaaaaa' })]);
   });
 });

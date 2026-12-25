@@ -197,7 +197,7 @@ export function doneBlock(name) {
       buttons: [{ label: t('dialog.cancel'), value: null, kind: 'ghost' }, { label: t('slist.clear'), value: 'ok', kind: 'danger' }],
     });
     if (answer !== 'ok' || !online()) return;
-    const res = await clearDone(name);
+    const res = await clearDone(name, tasks);
     if (res) toast(plural('slist.cleared', res.deleted), 'ok');
   };
   return el('section', { class: 'done-block', 'aria-labelledby': 'done-block-h' },

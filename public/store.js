@@ -988,10 +988,12 @@ export function toggleDone(t) {
 
 // ---------- prullenbak (alleen online) ----------
 
+const TRASH_LIMIT = 200;
+
 /** Haalt de prullenbak op; offline blijft state.trash null en toont de weergave dat. */
 export async function loadTrash() {
   try {
-    state.trash = await request('GET', '/api/tasks?deleted=1&limit=200');
+    state.trash = await request('GET', `/api/tasks?deleted=1&limit=${TRASH_LIMIT}`);
   } catch (e) {
     state.trash = null;
     if (!(e instanceof Offline)) report(tr('store.load_failed', { reason: e.message }));
@@ -1000,9 +1002,9 @@ export async function loadTrash() {
 }
 
 /** Een prullenbakactie op de server, daarna prullenbak en takenlijst opnieuw ophalen. */
-async function trashAction(method, path) {
+async function trashAction(method, path, body = {}) {
   try {
-    await request(method, path, method === 'POST' ? {} : undefined);
+    await request(method, path, method === 'POST' ? body : undefined);
   } catch (e) {
     report(e instanceof Offline ? tr('trash.offline') : tr('store.change_refused', { reason: e.message }));
     return;
@@ -1012,7 +1014,11 @@ async function trashAction(method, path) {
 
 export const restoreTask = (id) => trashAction('POST', `/api/tasks/${id}/restore`);
 export const purgeTask = (id) => trashAction('DELETE', `/api/tasks/${id}?purge=1`);
-export const emptyTrash = () => trashAction('POST', '/api/trash/empty');
+/**
+ * Wist wat er bij de bevestiging in beeld stond (`seen`): een taak die intussen op een ander apparaat teruggezet of pas
+ * verwijderd is, blijft. Was de prullenbak groter dan wat hier opgehaald is, dan alles.
+ */
+export const emptyTrash = (seen) => trashAction('POST', '/api/trash/empty', seen.length < TRASH_LIMIT ? { ids: seen.map((t) => t.id) } : {});
 
 // ---------- gedeelde lijsten (alleen online) ----------
 
@@ -1036,8 +1042,8 @@ export const answerListInvite = (id, accept) => listAction('POST', `/api/shared-
 export const leaveList = (id) => listAction('DELETE', `/api/shared-lists/${id}/members/${me.id}`);
 export const removeListMember = (id, userId) => listAction('DELETE', `/api/shared-lists/${id}/members/${userId}`);
 export const setListNotify = (id, on) => listAction('PATCH', `/api/shared-lists/${id}/me`, { notify_done: on });
-/** Alle afgevinkte taken in lijst `name` naar de prullenbak (in een gedeelde lijst voor iedereen). Geeft `{ deleted }`. */
-export const clearDone = (name) => listAction('POST', '/api/lists/clear-done', { name, id: listIdOf(name) });
+/** De afgevinkte taken `seen` in lijst `name` naar de prullenbak (in een gedeelde lijst voor iedereen). Geeft `{ deleted }`. */
+export const clearDone = (name, seen) => listAction('POST', '/api/lists/clear-done', { name, id: listIdOf(name), ids: seen.map((t) => t.id) });
 
 // ---------- Tickmanager ----------
 

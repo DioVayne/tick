@@ -869,6 +869,8 @@ app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, t
   webLogin: true,
   // Q-95: `list_id` en `id` bij taken en lijsten (src/listref.ts); een oudere server negeert ze en kijkt alleen naar de naam.
   listIds: true,
+  // Q-95: `ids` bij prullenbak legen en afgevinkte taken opruimen; een oudere server negeert ze en neemt alles.
+  seenIds: true,
   // Q-95: deze Tick laat de sleutel van de native app de instellingen van het account lezen en wijzigen
   // (sessionOrApp in src/guards.ts); zonder dit toont de app ze alleen.
   appSettings: true }));
@@ -1437,16 +1439,34 @@ app.post('/api/tasks/:id/restore', async (c) => {
   return c.json({ ok: true });
 });
 
+const MAX_SEEN = 1000;
+/**
+ * De taken die de persoon zag toen hij bevestigde (`ids`, voor prullenbak legen en afgevinkte taken opruimen), als JSON
+ * voor json_each, of null zonder het veld: dan alles. Een veld dat niet klopt is een fout, nooit "alles".
+ */
+function seenIds(b: Record<string, unknown>): string | null {
+  if (!('ids' in b)) return null;
+  if (!Array.isArray(b.ids) || b.ids.length > MAX_SEEN || !b.ids.every((id) => typeof id === 'string')) {
+    throw new HttpError(400, 'err.invalid_ids', { max: MAX_SEEN });
+  }
+  return JSON.stringify(b.ids);
+}
+
 app.post('/api/trash/empty', async (c) => {
   const db = c.env.DB;
   const userId = c.get('auth').userId;
+  // De body mag ontbreken (oudere clients); staat er wel iets, dan moet het kloppen: hier wordt definitief gewist.
+  const ids = seenIds((await c.req.text()).trim() ? await body(c) : {});
+  // Met `ids` alleen wat de persoon zag en wat er nu nog in ligt; een teruggezette of later verwijderde taak blijft.
+  const seen = ids ? [ids] : [];
+  const only = (col: string, mark: string) => (ids ? ` AND ${col} IN (SELECT value FROM json_each(${mark}))` : '');
   // Andermans gedeelde taken in jouw prullenbak: net als één keer definitief verwijderen stop je met delen.
   const theirs = "SELECT task_id FROM task_shares WHERE to_user = ?1 AND status = 'accepted' " +
-    'AND task_id IN (SELECT id FROM tasks WHERE deleted_at IS NOT NULL AND user_id != ?1)';
+    `AND task_id IN (SELECT id FROM tasks WHERE deleted_at IS NOT NULL AND user_id != ?1)${only('task_id', '?2')}`;
   const res = await db.batch([
-    db.prepare(`DELETE FROM reminder_sent WHERE user_id = ?1 AND (task_id IN (${theirs}) OR task_id IN (SELECT id FROM tasks WHERE parent_id IN (${theirs})))`).bind(userId),
-    db.prepare(`DELETE FROM task_shares WHERE to_user = ?1 AND task_id IN (${theirs})`).bind(userId),
-    ...wipeStmts(db, 'user_id = ? AND deleted_at IS NOT NULL', [userId]),
+    db.prepare(`DELETE FROM reminder_sent WHERE user_id = ?1 AND (task_id IN (${theirs}) OR task_id IN (SELECT id FROM tasks WHERE parent_id IN (${theirs})))`).bind(userId, ...seen),
+    db.prepare(`DELETE FROM task_shares WHERE to_user = ?1 AND task_id IN (${theirs})`).bind(userId, ...seen),
+    ...wipeStmts(db, `user_id = ? AND deleted_at IS NOT NULL${only('id', '?')}`, [userId, ...seen]),
   ]);
   return c.json({ deleted: res[1].meta.changes + res[4].meta.changes + res[5].meta.changes });
 });
@@ -1605,7 +1625,10 @@ app.post('/api/lists/clear-done', async (c) => {
   const db = c.env.DB;
   const userId = c.get('auth').userId;
   const name = await listByIdOrName(db, userId, existingListName(b.name, 'name'), b.id);
-  const rows = await visibleTasks(db, userId, 't.done = 1 AND t.deleted_at IS NULL AND t.parent_id IS NULL AND COALESCE(s.list, t.list) = ?', [name]);
+  const seen = seenIds(b);
+  const all = await visibleTasks(db, userId, 't.done = 1 AND t.deleted_at IS NULL AND t.parent_id IS NULL AND COALESCE(s.list, t.list) = ?', [name]);
+  const only = seen && new Set(JSON.parse(seen) as string[]);
+  const rows = only ? all.filter((r) => only.has(r.id)) : all;
   if (!rows.length) return c.json({ deleted: 0 });
   // Zoals trashStmts, maar in één statement voor alle taken: D1 telt elk statement als query.
   const ts = now();
