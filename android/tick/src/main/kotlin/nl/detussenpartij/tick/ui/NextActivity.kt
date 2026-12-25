@@ -1,32 +1,49 @@
 package nl.detussenpartij.tick.ui
 
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import nl.detussenpartij.tick.core.design.TickTheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import nl.detussenpartij.tick.BuildConfig
+import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.perf.StartTimer
 
 /**
- * The app's one activity: a window for the Compose [Shell]. ("Next" only while the app lives next to the current
+ * The app's one activity: a window for the Compose [AppRoot]. ("Next" only while the app lives next to the current
  * one; the activity names of the current app are kept free for the switch-over.)
  *
  * It must come up at once: no splash work and nothing that waits for the disk or the network before the first frame.
  * The first screen says when its list is drawn (`ReportDrawn` in the screen); that reaches the system as
- * `reportFullyDrawn()` and the [StartTimer] for the About screen.
+ * `reportFullyDrawn()` and the [StartTimer] for the About block in Settings.
  */
 class NextActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         measureStart()
-        val features = (application as TickApp).features
+        val app = application as TickApp
         setContent {
-            TickTheme {
-                Shell(features)
+            val mode by app.look.mode.collectAsState()
+            val dark = when (mode) {
+                ThemeMode.Auto -> isSystemInDarkTheme()
+                ThemeMode.Light -> false
+                ThemeMode.Dark -> true
             }
+            // The clock and the battery in the status bar must be readable on the theme the user chose, which is not
+            // always the phone's.
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            AppRoot(app.features, app.data.repository, app.actions, app.look, fixedBase = BuildConfig.TICK_BASE)
         }
     }
 

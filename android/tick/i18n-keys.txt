@@ -2,22 +2,119 @@
 # One key per line. After a change run:  node tools/i18n-android.mjs
 # That writes src/main/res/values/strings.xml (en) and values-nl/strings.xml (nl); commit them with this file.
 # In Kotlin a key is R.string.<key with dots as underscores>: today.title is R.string.today_title.
+# Keys that start with nat. are texts only the native app has (no counterpart in the web app).
 
-# The shell (ui/): the bottom bar
+# The shell (ui/): the bottom bar, the drawer, the top bar with the sync mark
 bb.nav
 bb.tasks
-bb.calendar
+bb.today
 bb.more
+ui.menu
+ui.all
+ui.lists
+ui.completed
+ui.new_task
+today.open_count
+today.open_count_late
+render.offline
+render.pending
+render.pending_offline
+nat.back
+nat.syncing
+nat.refused
+
+# A task row and the undo tray (core/tasklist, through TaskTexts)
+render.check_named
+render.undo_named
+render.reopen_named
+render.cancel
+render.more_done
+render.subs_progress
+render.open_list
+today.late_short
+today.star
+nat.pinned
+nat.repeats
 
 # feature/today
 today.title
 today.late
 today.empty
-render.check_named
+today.hint
 
-# feature/today: example tasks until the app has its own data (PreviewData)
-demo.t_dentist
-demo.t_bins
-demo.t_rent
-demo.t_groceries
-demo.t_slides
+# feature/tasks: the lists, Completed and the sheet for a new task
+render.nothing_to_do
+render.list_empty
+render.nothing_done
+render.done_offline
+render.loading
+ui.new_task_placeholder
+today.add_placeholder
+sidebar.add_to_list
+ui.add
+add.in
+lists.pick
+today.add_note
+nat.remove_time
+
+# feature/account: logging in
+nat.connect_title
+nat.connect_intro
+nat.address_hint
+nat.continue
+nat.checking
+nat.address_invalid
+nat.address_not_tick
+nat.address_unreachable
+nat.other_address
+login.welcome
+login.email
+login.password
+login.submit
+login.forgot
+login.no_account
+login.signup
+nat.signing_in
+nat.login_offline
+nat.login_error
+nat.show_password
+nat.hide_password
+nat.use_key
+nat.use_password
+nat.key_intro
+nat.key_wrong
+set.key
+err.login_failed
+err.too_many_attempts
+err.account_suspended
+err.account_suspended_plain
+
+# feature/settings
+set.title
+set.account
+set.address
+ui.logout
+dialog.cancel
+nat.logout_confirm
+nat.logout_note
+nat.logout_unsent
+set.display
+set.theme
+set.theme_auto
+set.theme_light
+set.theme_dark
+nat.features
+nat.aside_title
+nat.aside_note
+nat.aside_drop
+render.retry
+store.change_refused
+err.unauthorized
+err.forbidden
+err.not_found
+err.server
+nat.about
+nat.version
+nat.start_times
+nat.last_sync
+nat.never_synced

@@ -1,0 +1,212 @@
+package nl.detussenpartij.tick.screenshots
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.Login
+import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.design.MemoryLookStore
+import nl.detussenpartij.tick.core.feature.FeatureRegistry
+import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
+import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.net.Api
+import nl.detussenpartij.tick.core.net.HttpRequest
+import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.HttpTransport
+import nl.detussenpartij.tick.core.net.TickJson
+import nl.detussenpartij.tick.core.net.flag
+import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.store.MemoryStore
+import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
+import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.core.tasklist.TaskActions
+import nl.detussenpartij.tick.ui.FeatureList
+import java.io.IOException
+import java.net.URI
+import java.time.Instant
+import java.time.ZoneId
+
+/** The moment every screenshot is taken: Wednesday 9 January 2030, 11:15 in Amsterdam. */
+internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
+
+/**
+ * The app's real data layer for a screenshot: a made-up Tick in memory (tidy tasks of a made-up household, in the
+ * language of the screenshot), the real sync, repository, ticking and feature registry on top of it, a clock that
+ * stands still at [NOW], and everything on the calling thread so a screen is complete when it is drawn.
+ *
+ * @param lang "nl" for Dutch tasks and lists, anything else for English.
+ * @param empty a Tick without tasks.
+ * @param loggedIn false for the login screens.
+ */
+internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true) {
+    val server = SampleServer(if (empty) emptyList() else SampleData.tasks(lang))
+    private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1") else null, base = "")
+    private val store = MemoryStore()
+    private val api = Api(server)
+    private var ids = 0
+    private val newId = { "00000000-0000-4000-8000-%012d".format(++ids) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val engine = SyncEngine(api, accounts, store, clock = { NOW }, io = Dispatchers.Unconfined, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
+
+    val repo = TickRepository(accounts, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = Dispatchers.Unconfined, clock = { NOW }, newId = newId)
+    val actions = TaskActions(repo, scope, clock = { NOW }, autoExpire = false)
+    val features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
+    val look = MemoryLookStore()
+
+    init {
+        runBlocking {
+            repo.load()
+            if (loggedIn) repo.refresh()
+        }
+    }
+
+    /** The open task with this id as the phone has it, with its open subtasks: what a tap on its tick box ticks. */
+    fun tick(id: String) = runBlocking {
+        val open = repo.openTasks.first()
+        actions.tick(open.first { it.id == id }, open.filter { it.parentId == id })
+    }
+
+    companion object {
+        const val BASE = "https://tick.example.com"
+    }
+}
+
+/** The tasks of the made-up household, as the server presents them. Names of people: Sam, Alex and Sanne only. */
+internal object SampleData {
+    fun tasks(lang: String): List<JsonObject> {
+        val nl = lang == "nl"
+        fun t(en: String, dutch: String) = if (nl) dutch else en
+        val home = t("Home", "Thuis")
+        val work = t("Work", "Werk")
+        val shop = t("Groceries", "Boodschappen")
+        val weekly = buildJsonObject { put("rule", "FREQ=WEEKLY"); put("start", "2030-01-02T17:00:00.000Z"); put("at", "2030-01-09T17:00:00.000Z") }
+        val daily = buildJsonObject { put("rule", "FREQ=DAILY"); put("start", "2030-01-01T07:00:00.000Z"); put("at", "2030-01-09T07:00:00.000Z") }
+        val postOffice = buildJsonObject { put("name", t("Post office", "Postkantoor")); put("lat", 52.09); put("lng", 5.12); put("radius", 150); put("trigger", "enter") }
+        var position = 0
+        fun task(id: String, title: String, list: String = Task.INBOX, vararg more: Pair<String, JsonElement>) = buildJsonObject {
+            put("id", id)
+            put("user_id", "u1")
+            put("title", title)
+            put("description", "")
+            put("list", list)
+            put("parent_id", JsonNull)
+            put("position", ++position)
+            put("remind_at", JsonNull)
+            put("notified", false)
+            put("done", false)
+            put("done_at", JsonNull)
+            put("pinned", false)
+            put("deleted_at", JsonNull)
+            put("location", JsonNull)
+            put("location_notified", false)
+            put("repeat", JsonNull)
+            for ((k, v) in more) put(k, v)
+        }
+        fun at(iso: String) = "remind_at" to JsonPrimitive(iso)
+        fun under(id: String) = "parent_id" to JsonPrimitive(id)
+        val yes = JsonPrimitive(true)
+        fun doneAt(iso: String) = arrayOf("done" to yes, "done_at" to JsonPrimitive(iso))
+        return listOf(
+            task("meeting", t("Prepare the team meeting", "Teamoverleg voorbereiden"), work, at("2030-01-09T13:00:00.000Z"), "pinned" to yes, "sub_done" to JsonPrimitive(1)),
+            task("room", t("Book a room", "Ruimte reserveren"), work, under("meeting")),
+            task("agenda", t("Send the agenda to Alex", "Agenda naar Alex sturen"), work, under("meeting")),
+            task("figures", t("Collect the figures", "Cijfers verzamelen"), work, under("meeting"), *doneAt("2030-01-09T08:40:00.000Z")),
+            task("bill", t("Pay the energy bill", "Energierekening betalen"), Task.INBOX, at("2030-01-07T08:00:00.000Z"), "notified" to yes),
+            task("call", t("Call Sanne about the weekend", "Sanne bellen over het weekend"), home, at("2030-01-09T08:30:00.000Z"), "notified" to yes),
+            task("vitamins", t("Take the vitamins", "Vitamines innemen"), home, at("2030-01-09T07:00:00.000Z"), "repeat" to daily, "notified" to yes),
+            task("plants", t("Water the plants", "Planten water geven"), home, at("2030-01-09T17:00:00.000Z"), "repeat" to weekly),
+            task("parcel", t("Pick up the parcel", "Pakket ophalen"), Task.INBOX, "location" to postOffice),
+            task("shopping", t("Weekly shopping", "Weekboodschappen"), shop),
+            task("milk", t("Milk", "Melk"), shop, under("shopping")),
+            task("bread", t("Bread", "Brood"), shop, under("shopping")),
+            task("apples", t("Apples", "Appels"), shop, under("shopping")),
+            task("passport", t("Renew the passport", "Paspoort verlengen"), Task.INBOX, at("2030-01-15T09:00:00.000Z")),
+            task(
+                "birthday",
+                t("Plan Sam's birthday: order the cake, send the invitations and think of a present", "Verjaardag van Sam plannen: taart bestellen, uitnodigingen sturen en een cadeau bedenken"),
+                home,
+            ),
+            task("dentist", t("Make an appointment with the dentist", "Afspraak maken bij de tandarts"), Task.INBOX, *doneAt("2030-01-09T09:05:00.000Z")),
+            task("invoice", t("Send the invoice to Alex", "Factuur naar Alex sturen"), work, *doneAt("2030-01-08T15:20:00.000Z")),
+            task("books", t("Return the library books", "Bibliotheekboeken terugbrengen"), home, *doneAt("2030-01-08T10:00:00.000Z")),
+            task("holiday", t("Book the summer holiday", "Zomervakantie boeken"), home, *doneAt("2030-01-06T19:30:00.000Z")),
+            task("tickets", t("Compare the train tickets", "Treinkaartjes vergelijken"), home, under("holiday"), *doneAt("2030-01-06T19:30:00.000Z")),
+        )
+    }
+}
+
+/**
+ * A very small Tick server in memory: what the app asks while it syncs and ticks, answered as `src/index.ts` does for
+ * the plain cases. [offline] makes every request fail as without a network; [refuse] makes it refuse changes.
+ */
+internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
+    private val tasks = LinkedHashMap(tasks.associateBy { it.text("id")!! })
+
+    @Volatile var offline = false
+
+    @Volatile var refuse = false
+
+    @Synchronized
+    override fun send(request: HttpRequest): HttpResponse {
+        if (offline) throw IOException("no network")
+        val uri = URI(request.url)
+        val path = uri.rawPath
+        val query = uri.rawQuery.orEmpty()
+        val id = path.removePrefix("/api/tasks/").substringBefore('/')
+        return when {
+            path == "/api/hello" -> HttpResponse(200, """{"app":"tick"}""")
+            request.method == "GET" && path == "/api/tasks" -> {
+                val done = "done=1" in query
+                HttpResponse(200, JsonArray(tasks.values.filter { (it.flag("done") == true) == done }).toString())
+            }
+            request.method == "GET" && path == "/api/lists" -> HttpResponse(
+                200,
+                JsonArray(tasks.values.map { it.text("list")!! }.distinct().map { name -> buildJsonObject { put("name", name); put("id", "list-$name"); put("open", 0) } }).toString(),
+            )
+            request.method == "GET" && path == "/api/config" -> HttpResponse(200, """{"vapidPublicKey":"x","testFeatures":[]}""")
+            request.method == "GET" && path == "/config.js" -> HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam"};""" + "\n")
+            refuse -> HttpResponse(403, """{"error":"Not allowed","key":"err.forbidden","vars":{}}""")
+            request.method == "POST" && path == "/api/tasks" -> {
+                val body = TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject
+                val made = JsonObject(mapOf("user_id" to JsonPrimitive("u1"), "position" to JsonPrimitive(-tasks.size), "done" to JsonPrimitive(false)) + body)
+                tasks[made.text("id")!!] = made
+                HttpResponse(201, made.toString())
+            }
+            request.method == "PATCH" && tasks[id] != null -> {
+                val body = TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject
+                val done = body.flag("done")
+                val changed = LinkedHashMap(tasks.getValue(id) + body.filterKeys { it !in setOf("done", "occurrence", "action", "undo", "at", "sent", "claimed") })
+                val repeat = changed["repeat"] as? JsonObject
+                if (done == true && repeat != null) {
+                    // A repeating task moves on to its next time and stays open.
+                    val next = LogicRepeatEngine.next(repeat.text("rule")!!, repeat.text("start")!!, IsoTime.parse(repeat.text("at"))!!.toEpochMilli(), ZoneId.of("Europe/Amsterdam"))
+                    if (next != null) {
+                        changed["remind_at"] = JsonPrimitive(next)
+                        changed["repeat"] = JsonObject(repeat + mapOf("at" to JsonPrimitive(next)))
+                    }
+                } else if (done != null && repeat == null) {
+                    changed["done"] = JsonPrimitive(done)
+                    changed["done_at"] = if (done) JsonPrimitive(IsoTime.format(NOW)) else JsonNull
+                    for (kid in tasks.values.filter { it.text("parent_id") == id }) {
+                        tasks[kid.text("id")!!] = JsonObject(kid + mapOf("done" to JsonPrimitive(done), "done_at" to changed.getValue("done_at")))
+                    }
+                }
+                tasks[id] = JsonObject(changed)
+                HttpResponse(200, tasks.getValue(id).toString())
+            }
+            else -> HttpResponse(404, """{"error":"Not found","key":"err.not_found","vars":{}}""")
+        }
+    }
+}

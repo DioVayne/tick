@@ -61,6 +61,14 @@ class BackStack(screens: List<Screen>) : Navigator {
         return true
     }
 
+    /** Go back until [screen] is on top; false (and nothing happens) when it is not in the stack. */
+    fun popTo(screen: Screen): Boolean {
+        val at = stack.lastIndexOf(screen)
+        if (at < 0) return false
+        while (stack.lastIndex > at) stack.removeAt(stack.lastIndex)
+        return true
+    }
+
     /** Go to another main screen (the bottom bar): [screen] becomes the start screen and everything on top closes. */
     fun switchTo(screen: Screen) {
         if (stack.size == 1 && current == screen) return

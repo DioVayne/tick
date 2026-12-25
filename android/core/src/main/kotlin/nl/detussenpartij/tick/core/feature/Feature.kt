@@ -74,9 +74,12 @@ interface Feature {
  *
  * @property id unique across all features; the name the back stack and [nl.detussenpartij.tick.core.nav.Navigator]
  *   use. Start it with the feature id.
- * @property label the title, as a text resource of the app (texts come from public/i18n.js).
+ * @property label the name of its entry in the bar, as a text resource of the app (texts come from public/i18n.js).
  * @property place where the shell offers it; [NavPlace.None] for screens that are only opened from other screens.
  * @property order position within its place, low first.
+ * @property title the title above the screen when that depends on `arg` (the name of a list); without it [label].
+ * @property overlay drawn over the screen below instead of in its place (a sheet): that screen stays visible, and
+ *   going back closes the overlay.
  * @property content the screen; `arg` is what the opener passed (a task id, a list id) or null.
  */
 class Destination(
@@ -85,6 +88,8 @@ class Destination(
     val icon: ImageVector? = null,
     val place: NavPlace = NavPlace.None,
     val order: Int = 0,
+    val title: (@Composable (arg: String?) -> String)? = null,
+    val overlay: Boolean = false,
     val content: @Composable (arg: String?) -> Unit,
 )
 

@@ -47,6 +47,18 @@ class BackStackTest {
         assertEquals(listOf(tasks), stack.screens)
     }
 
+    @Test fun `going back to a screen closes everything on top of it`() {
+        val stack = BackStack(today)
+        stack.push(tasks)
+        stack.push(task("a"))
+        stack.push(task("b"))
+        assertTrue(stack.popTo(tasks))
+        assertEquals(listOf(today, tasks), stack.screens)
+        assertTrue("already on top: nothing to close", stack.popTo(tasks))
+        assertFalse("not in the stack: nothing happens", stack.popTo(task("zzz")))
+        assertEquals(listOf(today, tasks), stack.screens)
+    }
+
     @Test fun `features navigate by id through the Navigator`() {
         val stack = BackStack(today)
         stack.open("task", "a")

@@ -4,16 +4,122 @@
 <resources>
     <string name="bb_nav">Main menu</string>
     <string name="bb_tasks">Tasks</string>
-    <string name="bb_calendar">Calendar</string>
+    <string name="bb_today">Today</string>
     <string name="bb_more">More</string>
+    <string name="ui_menu">Menu</string>
+    <string name="ui_all">All</string>
+    <string name="ui_lists">Lists</string>
+    <string name="ui_completed">Completed</string>
+    <string name="ui_new_task">New task</string>
+    <!-- {n} -->
+    <string name="today_open_count">Today: %1$s, the number on the Tick icon</string>
+    <!-- {n}, {late} -->
+    <string name="today_open_count_late">Today: %1$s, of which %2$s overdue</string>
+    <string name="render_offline">offline</string>
+    <string name="render_pending">Saving…</string>
+    <string name="render_pending_offline">Not saved yet – no connection</string>
+    <string name="nat_back">Back</string>
+    <string name="nat_syncing">Refreshing</string>
+    <string name="nat_refused">A change was not saved. Tap to see which one.</string>
+    <!-- {title} -->
+    <string name="render_check_named">Complete: %1$s</string>
+    <!-- {title} -->
+    <string name="render_undo_named">Undo: %1$s</string>
+    <!-- {title} -->
+    <string name="render_reopen_named">Reopen: %1$s</string>
+    <string name="render_cancel">Undo</string>
+    <!-- {n} -->
+    <string name="render_more_done">+%1$s done</string>
+    <!-- {done}, {total} -->
+    <string name="render_subs_progress">Subtasks done: %1$s of %2$s</string>
+    <!-- {list} -->
+    <string name="render_open_list">Open list %1$s</string>
+    <string name="today_late_short">overdue</string>
+    <string name="today_star">For today</string>
+    <string name="nat_pinned">Pinned to the top</string>
+    <string name="nat_repeats">Repeats</string>
     <string name="today_title">Today</string>
     <string name="today_late">Overdue</string>
     <string name="today_empty">Nothing left for today.</string>
-    <!-- {title} -->
-    <string name="render_check_named">Complete: %1$s</string>
-    <string name="demo_t_dentist">Call the dentist for a check-up</string>
-    <string name="demo_t_bins">Put the bins out 🗑️</string>
-    <string name="demo_t_rent">Pay the rent</string>
-    <string name="demo_t_groceries">Weekend shopping</string>
-    <string name="demo_t_slides">Prepare the presentation</string>
+    <string name="today_hint">Everything for today is here. In Tasks these tasks have a star.</string>
+    <string name="render_nothing_to_do">Nothing to do. 🎉</string>
+    <string name="render_list_empty">No tasks here yet.</string>
+    <string name="render_nothing_done">Nothing completed yet.</string>
+    <string name="render_done_offline">Completed tasks are not available offline.</string>
+    <string name="render_loading">Loading…</string>
+    <string name="ui_new_task_placeholder">New task…</string>
+    <string name="today_add_placeholder">New task for today…</string>
+    <!-- {list} -->
+    <string name="sidebar_add_to_list">Add task to \"%1$s\"</string>
+    <string name="ui_add">Save</string>
+    <string name="add_in">In</string>
+    <string name="lists_pick">Choose a list</string>
+    <string name="today_add_note">for today</string>
+    <string name="nat_remove_time">Remove the time</string>
+    <string name="nat_connect_title">Connect to your Tick</string>
+    <string name="nat_connect_intro">Enter the address of your Tick, the one you open in your browser.</string>
+    <string name="nat_address_hint">tick.example.com</string>
+    <string name="nat_continue">Continue</string>
+    <string name="nat_checking">Checking…</string>
+    <string name="nat_address_invalid">That isn\'t a valid address. Use https, for example tick.example.com.</string>
+    <!-- {address} -->
+    <string name="nat_address_not_tick">No Tick found at %1$s. Check the address. If your Tick is older, update it first.</string>
+    <!-- {address} -->
+    <string name="nat_address_unreachable">Couldn\'t reach %1$s. Check the address and your internet connection.</string>
+    <string name="nat_other_address">Other address</string>
+    <string name="login_welcome">Your to-do list, on all your devices.</string>
+    <string name="login_email">Email address</string>
+    <string name="login_password">Password</string>
+    <string name="login_submit">Sign in</string>
+    <string name="login_forgot">Forgot password?</string>
+    <string name="login_no_account">New to Tick?</string>
+    <string name="login_signup">Create account</string>
+    <string name="nat_signing_in">Signing in…</string>
+    <string name="nat_login_offline">No connection. Check your internet and try again.</string>
+    <string name="nat_login_error">Signing in failed. Try again.</string>
+    <string name="nat_show_password">Show password</string>
+    <string name="nat_hide_password">Hide password</string>
+    <string name="nat_use_key">Sign in with a key</string>
+    <string name="nat_use_password">Sign in with a password</string>
+    <string name="nat_key_intro">Paste a key you made in Tick in your browser: Settings, Advanced, Keys.</string>
+    <string name="nat_key_wrong">This key does not work. Check that you copied all of it.</string>
+    <string name="set_key">Key</string>
+    <string name="err_login_failed">Unknown email address or wrong password.</string>
+    <string name="err_too_many_attempts">Too many attempts. Wait a minute and try again.</string>
+    <!-- {email} -->
+    <string name="err_account_suspended">This account has been suspended. Questions? Email %1$s.</string>
+    <string name="err_account_suspended_plain">This account has been suspended.</string>
+    <string name="set_title">Settings</string>
+    <string name="set_account">Account</string>
+    <string name="set_address">Address</string>
+    <string name="ui_logout">Log out</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="nat_logout_confirm">Log out on this phone?</string>
+    <string name="nat_logout_note">Your tasks stay on your Tick. You can sign in again at any time.</string>
+    <!-- {n} -->
+    <string name="nat_logout_unsent">Changes that have not been sent yet will be lost: %1$s.</string>
+    <string name="set_display">Display</string>
+    <string name="set_theme">Theme</string>
+    <string name="set_theme_auto">Automatic</string>
+    <string name="set_theme_light">Light</string>
+    <string name="set_theme_dark">Dark</string>
+    <string name="nat_features">Features</string>
+    <string name="nat_aside_title">Changes that were not saved</string>
+    <string name="nat_aside_note">The server did not accept these changes. Try again, or discard them.</string>
+    <string name="nat_aside_drop">Discard</string>
+    <string name="render_retry">Try again</string>
+    <!-- {reason} -->
+    <string name="store_change_refused">Change refused: %1$s</string>
+    <string name="err_unauthorized">not logged in</string>
+    <string name="err_forbidden">not allowed with this sign-in</string>
+    <string name="err_not_found">not found</string>
+    <string name="err_server">server error</string>
+    <string name="nat_about">About</string>
+    <!-- {name}, {code} -->
+    <string name="nat_version">Version %1$s (build %2$s)</string>
+    <!-- {first}, {full} -->
+    <string name="nat_start_times">Start: first screen after %1$s ms, list after %2$s ms</string>
+    <!-- {when} -->
+    <string name="nat_last_sync">Last refreshed: %1$s</string>
+    <string name="nat_never_synced">Not refreshed yet</string>
 </resources>

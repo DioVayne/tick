@@ -13,6 +13,7 @@ import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.UrlConnectionTransport
 import nl.detussenpartij.tick.core.store.room.RoomStore
 import nl.detussenpartij.tick.core.store.room.TickDatabase
+import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.RepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncJobs
@@ -71,12 +72,13 @@ class TickCore private constructor(context: Context, setup: Setup) {
      *
      * @property defaultBase the address this build is fixed on (the app's `TICK_BASE`), or empty: the user types one.
      * @property deviceSuffix what comes after the phone's model in the name of the key, as shown under Devices.
-     * @property repeatEngine the port of the repeat rules, once `:logic` has it.
+     * @property repeatEngine the repeat rules: `:logic`'s port of public/repeat.js. Null switches them off on the phone (a
+     *   ticked repeating task then waits for the server to move on).
      */
     data class Setup(
         val defaultBase: String = "",
         val deviceSuffix: String = " (Tick Next)",
-        val repeatEngine: RepeatEngine? = null,
+        val repeatEngine: RepeatEngine? = LogicRepeatEngine,
     )
 
     companion object {

@@ -21,4 +21,14 @@ class MetricsTest {
         assertEquals(8.dp, TickSpacing(RowDensity.Roomy).rowPad)
         assertEquals(TickSpacing().rowPad, TickSpacing(RowDensity.Normal).rowPad)
     }
+    @Test fun `the stored theme is read back, and an unknown word follows the phone`() {
+        assertEquals(ThemeMode.Dark, PrefsLookStore.parse("dark"))
+        assertEquals(ThemeMode.Light, PrefsLookStore.parse("Light"))
+        assertEquals(ThemeMode.Auto, PrefsLookStore.parse(null))
+        assertEquals(ThemeMode.Auto, PrefsLookStore.parse("sepia"))
+        val look = MemoryLookStore()
+        assertEquals(ThemeMode.Auto, look.mode.value)
+        look.setMode(ThemeMode.Dark)
+        assertEquals(ThemeMode.Dark, look.mode.value)
+    }
 }

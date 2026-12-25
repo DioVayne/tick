@@ -4,16 +4,122 @@
 <resources>
     <string name="bb_nav">Hoofdmenu</string>
     <string name="bb_tasks">Taken</string>
-    <string name="bb_calendar">Agenda</string>
+    <string name="bb_today">Vandaag</string>
     <string name="bb_more">Meer</string>
+    <string name="ui_menu">Menu</string>
+    <string name="ui_all">Alle</string>
+    <string name="ui_lists">Lijsten</string>
+    <string name="ui_completed">Afgerond</string>
+    <string name="ui_new_task">Nieuwe taak</string>
+    <!-- {n} -->
+    <string name="today_open_count">Vandaag: %1$s, het getal op het Tick-icoon</string>
+    <!-- {n}, {late} -->
+    <string name="today_open_count_late">Vandaag: %1$s, waarvan %2$s te laat</string>
+    <string name="render_offline">offline</string>
+    <string name="render_pending">Wordt opgeslagen…</string>
+    <string name="render_pending_offline">Nog niet opgeslagen – geen verbinding</string>
+    <string name="nat_back">Terug</string>
+    <string name="nat_syncing">Bezig met verversen</string>
+    <string name="nat_refused">Een wijziging is niet opgeslagen. Tik om te zien welke.</string>
+    <!-- {title} -->
+    <string name="render_check_named">Afvinken: %1$s</string>
+    <!-- {title} -->
+    <string name="render_undo_named">Ongedaan maken: %1$s</string>
+    <!-- {title} -->
+    <string name="render_reopen_named">Heropenen: %1$s</string>
+    <string name="render_cancel">Annuleren</string>
+    <!-- {n} -->
+    <string name="render_more_done">+%1$s afgevinkt</string>
+    <!-- {done}, {total} -->
+    <string name="render_subs_progress">Subtaken af: %1$s van %2$s</string>
+    <!-- {list} -->
+    <string name="render_open_list">Lijst %1$s openen</string>
+    <string name="today_late_short">te laat</string>
+    <string name="today_star">Voor vandaag</string>
+    <string name="nat_pinned">Bovenaan vastgepind</string>
+    <string name="nat_repeats">Herhaalt</string>
     <string name="today_title">Vandaag</string>
     <string name="today_late">Te laat</string>
     <string name="today_empty">Niets meer voor vandaag.</string>
-    <!-- {title} -->
-    <string name="render_check_named">Afvinken: %1$s</string>
-    <string name="demo_t_dentist">Tandarts bellen voor controle</string>
-    <string name="demo_t_bins">Vuilnisbak aan de straat zetten 🗑️</string>
-    <string name="demo_t_rent">Huur overmaken</string>
-    <string name="demo_t_groceries">Boodschappen voor het weekend</string>
-    <string name="demo_t_slides">Presentatie voorbereiden</string>
+    <string name="today_hint">Alles voor vandaag staat hier. In Taken staan deze taken met een sterretje.</string>
+    <string name="render_nothing_to_do">Niets te doen. 🎉</string>
+    <string name="render_list_empty">Hier staan nog geen taken.</string>
+    <string name="render_nothing_done">Nog niets afgerond.</string>
+    <string name="render_done_offline">Afgeronde taken zijn offline niet beschikbaar.</string>
+    <string name="render_loading">Laden…</string>
+    <string name="ui_new_task_placeholder">Nieuwe taak…</string>
+    <string name="today_add_placeholder">Nieuwe taak voor vandaag…</string>
+    <!-- {list} -->
+    <string name="sidebar_add_to_list">Taak toevoegen aan \"%1$s\"</string>
+    <string name="ui_add">Opslaan</string>
+    <string name="add_in">In</string>
+    <string name="lists_pick">Lijst kiezen</string>
+    <string name="today_add_note">voor vandaag</string>
+    <string name="nat_remove_time">Tijd weghalen</string>
+    <string name="nat_connect_title">Verbinden met je Tick</string>
+    <string name="nat_connect_intro">Vul het adres van je Tick in, het adres dat je in je browser opent.</string>
+    <string name="nat_address_hint">tick.voorbeeld.nl</string>
+    <string name="nat_continue">Verder</string>
+    <string name="nat_checking">Controleren…</string>
+    <string name="nat_address_invalid">Dat is geen geldig adres. Gebruik https, bijvoorbeeld tick.voorbeeld.nl.</string>
+    <!-- {address} -->
+    <string name="nat_address_not_tick">Geen Tick gevonden op %1$s. Controleer het adres. Is je Tick ouder, werk hem dan eerst bij.</string>
+    <!-- {address} -->
+    <string name="nat_address_unreachable">%1$s is niet bereikbaar. Controleer het adres en je internetverbinding.</string>
+    <string name="nat_other_address">Ander adres</string>
+    <string name="login_welcome">Je takenlijst, op al je apparaten.</string>
+    <string name="login_email">E-mailadres</string>
+    <string name="login_password">Wachtwoord</string>
+    <string name="login_submit">Inloggen</string>
+    <string name="login_forgot">Wachtwoord vergeten?</string>
+    <string name="login_no_account">Nieuw bij Tick?</string>
+    <string name="login_signup">Account aanmaken</string>
+    <string name="nat_signing_in">Bezig met inloggen…</string>
+    <string name="nat_login_offline">Geen verbinding. Controleer je internet en probeer het opnieuw.</string>
+    <string name="nat_login_error">Inloggen is niet gelukt. Probeer het opnieuw.</string>
+    <string name="nat_show_password">Wachtwoord tonen</string>
+    <string name="nat_hide_password">Wachtwoord verbergen</string>
+    <string name="nat_use_key">Inloggen met een sleutel</string>
+    <string name="nat_use_password">Inloggen met een wachtwoord</string>
+    <string name="nat_key_intro">Plak een sleutel die je in Tick in je browser hebt gemaakt: Instellingen, Geavanceerd, Sleutels.</string>
+    <string name="nat_key_wrong">Deze sleutel werkt niet. Controleer of je hem helemaal hebt gekopieerd.</string>
+    <string name="set_key">Sleutel</string>
+    <string name="err_login_failed">Onbekend e-mailadres of onjuist wachtwoord.</string>
+    <string name="err_too_many_attempts">Te veel pogingen. Wacht een minuut en probeer het opnieuw.</string>
+    <!-- {email} -->
+    <string name="err_account_suspended">Dit account is geschorst. Vragen? Mail naar %1$s.</string>
+    <string name="err_account_suspended_plain">Dit account is geschorst.</string>
+    <string name="set_title">Instellingen</string>
+    <string name="set_account">Account</string>
+    <string name="set_address">Adres</string>
+    <string name="ui_logout">Uitloggen</string>
+    <string name="dialog_cancel">Annuleren</string>
+    <string name="nat_logout_confirm">Uitloggen op deze telefoon?</string>
+    <string name="nat_logout_note">Je taken blijven op je Tick staan. Je kunt altijd opnieuw inloggen.</string>
+    <!-- {n} -->
+    <string name="nat_logout_unsent">Wijzigingen die nog niet verstuurd zijn, gaan verloren: %1$s.</string>
+    <string name="set_display">Weergave</string>
+    <string name="set_theme">Thema</string>
+    <string name="set_theme_auto">Automatisch</string>
+    <string name="set_theme_light">Licht</string>
+    <string name="set_theme_dark">Donker</string>
+    <string name="nat_features">Functies</string>
+    <string name="nat_aside_title">Wijzigingen die niet zijn opgeslagen</string>
+    <string name="nat_aside_note">De server nam deze wijzigingen niet aan. Probeer het opnieuw, of gooi ze weg.</string>
+    <string name="nat_aside_drop">Weggooien</string>
+    <string name="render_retry">Opnieuw proberen</string>
+    <!-- {reason} -->
+    <string name="store_change_refused">Wijziging geweigerd: %1$s</string>
+    <string name="err_unauthorized">niet ingelogd</string>
+    <string name="err_forbidden">niet toegestaan met deze inlog</string>
+    <string name="err_not_found">niet gevonden</string>
+    <string name="err_server">serverfout</string>
+    <string name="nat_about">Over</string>
+    <!-- {name}, {code} -->
+    <string name="nat_version">Versie %1$s (build %2$s)</string>
+    <!-- {first}, {full} -->
+    <string name="nat_start_times">Start: eerste scherm na %1$s ms, lijst na %2$s ms</string>
+    <!-- {when} -->
+    <string name="nat_last_sync">Laatst ververst: %1$s</string>
+    <string name="nat_never_synced">Nog niet ververst</string>
 </resources>

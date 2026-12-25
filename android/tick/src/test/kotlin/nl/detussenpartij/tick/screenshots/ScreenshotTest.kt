@@ -1,0 +1,234 @@
+package nl.detussenpartij.tick.screenshots
+
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.LocalClock
+import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.account.LoginDraft
+import nl.detussenpartij.tick.feature.account.LoginPreview
+import nl.detussenpartij.tick.feature.account.LoginScreen
+import nl.detussenpartij.tick.feature.account.LoginStep
+import nl.detussenpartij.tick.feature.account.Message
+import nl.detussenpartij.tick.ui.BackStack
+import nl.detussenpartij.tick.ui.Screen
+import nl.detussenpartij.tick.ui.Shell
+import nl.detussenpartij.tick.ui.TickLocals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+/**
+ * Draws the app's screens to PNG files, so the look can be reviewed without a phone: the real shell and feature
+ * screens on the real data layer, filled from a made-up Tick ([SampleTick]). Not an assertion on pixels: the files are
+ * for people to look at.
+ *
+ * Run with `./gradlew :tick:testDebugUnitTest -Pscreenshots`; the files land in `<build folder>/tick/screenshots`,
+ * named `<screen>-<language>-<light|dark>[-font150].png`. A new screen gets a test here that calls [shot].
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
+class ScreenshotTest {
+    private val dir = File(System.getProperty("tick.screenshots.dir") ?: error("run through Gradle: tick.screenshots.dir is not set"))
+
+    private val today = Screen.Destination(Dest.TODAY)
+    private fun tasks(view: TaskView = TaskView.All) = Screen.Destination(Dest.TASKS, view.arg)
+    private val settings = Screen.Destination(Dest.SETTINGS)
+    private fun add(view: TaskView) = Screen.Destination(Dest.ADD, view.arg)
+
+    // ---------- logging in ----------
+
+    @Test fun `login, the address of the Tick`() {
+        for ((lang, night) in listOf("nl" to false, "en" to true)) {
+            shot("login-address", lang, night, SampleTick(loggedIn = false)) { LoginScreen(fixedBase = "") }
+        }
+        shot("login-address-error", "en", false, SampleTick(loggedIn = false)) {
+            LoginScreen("", LoginPreview(LoginStep.Address, address = "example.com", error = Message(R.string.nat_address_not_tick, listOf("example.com"))))
+        }
+    }
+
+    @Test fun `login, a wrong password`() {
+        for ((lang, night) in listOf("nl" to false, "en" to false, "en" to true)) wrongPassword(lang, night)
+    }
+
+    private fun wrongPassword(lang: String, night: Boolean, fontScale: Float = 1f) {
+        LoginDraft.secret = "not-the-password"
+        try {
+            shot("login-password-error", lang, night, SampleTick(loggedIn = false), fontScale) {
+                LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, email = "sam@example.com", error = Message(R.string.err_login_failed)))
+            }
+        } finally {
+            LoginDraft.secret = ""
+        }
+    }
+
+    // ---------- the task screens ----------
+
+    @Test fun `Today`() = everyLook { lang, night -> shell("today", lang, night, today) }
+
+    @Test fun `all tasks, with subtasks, a pinned, an overdue and a repeating task`() = everyLook { lang, night -> shell("tasks", lang, night, tasks()) }
+
+    @Test fun `one list, opened from Today`() {
+        shell("list", "nl", false, today, tasks(TaskView.OneList("Thuis")))
+        shell("list", "en", true, today, tasks(TaskView.OneList("Home")))
+    }
+
+    @Test fun `Completed`() {
+        shell("completed", "nl", false, tasks(TaskView.Done))
+        shell("completed", "en", true, tasks(TaskView.Done))
+    }
+
+    @Test fun `the drawer`() {
+        shell("drawer", "nl", false, today, drawer = DrawerValue.Open)
+        shell("drawer", "en", true, tasks(), drawer = DrawerValue.Open)
+    }
+
+    @Test fun `the sheet for a new task`() {
+        shell("add-today", "nl", false, today, add(TaskView.Today))
+        shell("add-today", "en", true, today, add(TaskView.Today))
+        shell("add-list", "en", false, tasks(TaskView.OneList("Home")), add(TaskView.OneList("Home")))
+    }
+
+    @Test fun `just ticked, with Undo`() {
+        // A plain task and one with subtasks in the tray, a subtask and a repeating task ticked in place.
+        val ticked: (SampleTick) -> Unit = { tick -> listOf("parcel", "shopping", "room", "plants").forEach { tick.tick(it) } }
+        shell("undo", "nl", false, tasks(), then = ticked)
+        shell("undo", "en", true, tasks(), then = ticked)
+        shell("undo-today", "en", false, today) { tick -> listOf("call", "vitamins").forEach { tick.tick(it) } }
+    }
+
+    @Test fun `no tasks`() {
+        shell("empty-today", "nl", false, today, sample = { SampleTick(it, empty = true) })
+        shell("empty-tasks", "en", true, tasks(), sample = { SampleTick(it, empty = true) })
+        shell("empty-completed", "en", false, tasks(TaskView.Done), sample = { SampleTick(it, empty = true) })
+    }
+
+    @Test fun `without a connection, with a change waiting`() {
+        shell("offline", "en", false, today, sample = { lang -> SampleTick(lang).also { it.server.offline = true } }) { it.tick("call") }
+    }
+
+    // ---------- Settings ----------
+
+    @Test fun `Settings`() = everyLook { lang, night -> shell("settings", lang, night, today, settings) }
+
+    @Test fun `Settings with a change the server did not take`() {
+        shell("settings-refused", "en", false, today, settings, sample = { lang -> SampleTick(lang).also { it.server.refuse = true; it.tick("parcel") } })
+        shell("refused-mark", "nl", false, tasks(), sample = { lang -> SampleTick(lang).also { it.server.refuse = true; it.tick("parcel") } })
+    }
+
+    // ---------- large text ----------
+
+    @Test fun `large text, one and a half times`() {
+        shell("today", "nl", false, today, fontScale = 1.5f)
+        shell("tasks", "en", false, tasks(), fontScale = 1.5f)
+        shell("add-today", "en", false, today, add(TaskView.Today), fontScale = 1.5f)
+        shell("settings", "nl", true, today, settings, fontScale = 1.5f)
+        wrongPassword("nl", false, fontScale = 1.5f)
+    }
+
+    // ---------- how a screenshot is made ----------
+
+    private fun everyLook(draw: (lang: String, night: Boolean) -> Unit) {
+        for (lang in listOf("en", "nl")) for (night in listOf(false, true)) draw(lang, night)
+    }
+
+    /** The shell on the screens of [stack] (the last one on top), on a sample Tick in the language of the screenshot. */
+    private fun shell(
+        name: String,
+        lang: String,
+        night: Boolean,
+        vararg stack: Screen.Destination,
+        drawer: DrawerValue = DrawerValue.Closed,
+        fontScale: Float = 1f,
+        sample: (lang: String) -> SampleTick = { SampleTick(it) },
+        then: (SampleTick) -> Unit = {},
+    ) {
+        val tick = sample(lang)
+        shot(name, lang, night, tick, fontScale, then = { then(tick) }) {
+            val backStack = remember { BackStack(stack.first()).also { s -> stack.drop(1).forEach { s.push(it) } } }
+            Shell(tick.features, backStack, remember { DrawerState(drawer) })
+        }
+    }
+
+    /**
+     * [content] in a phone-sized window (411 × 891 dp), in the Tick theme and with what the shell provides around
+     * it, drawn once everything that arrives a moment later has arrived (the flows of the data layer), and after [then].
+     * Nothing moves: sheets and marks stand in their final place, and the clock stands still at [NOW].
+     *
+     * The screen is composed by a recomposer of this test, on this thread, with frames the test sends itself. Compose's
+     * own (one loop for the whole process, on the main thread's queue) stops after the first test in Robolectric,
+     * which empties that queue between tests; Compose's test rule does the same, and is not a dependency here.
+     */
+    private fun shot(name: String, lang: String, night: Boolean, tick: SampleTick, fontScale: Float = 1f, then: () -> Unit = {}, content: @Composable () -> Unit) {
+        dir.mkdirs()
+        RuntimeEnvironment.setQualifiers("+$lang-w411dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
+        RuntimeEnvironment.setFontScale(fontScale)
+        val frames = BroadcastFrameClock()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
+        val recomposer = Recomposer(scope.coroutineContext)
+        scope.launch { recomposer.runRecomposeAndApplyChanges() }
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        var frame = 0L
+        // Lets the screen come to rest: changed state, a frame, and what the main thread still has to do.
+        fun settle() = repeat(15) {
+            Snapshot.sendApplyNotifications()
+            frame += 16_000_000
+            frames.sendFrame(frame)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+            Thread.sleep(2)
+        }
+        try {
+            val activity = controller.get()
+            activity.setContent(recomposer) {
+                TickTheme {
+                    CompositionLocalProvider(LocalMotion provides false, LocalClock provides { NOW }, LocalWorkDispatcher provides Dispatchers.Unconfined) {
+                        TickLocals(tick.features, tick.repo, tick.actions, tick.look) {
+                            Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) { content() }
+                        }
+                    }
+                }
+            }
+            settle()
+            then()
+            settle()
+            val font = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
+            activity.window.decorView.captureRoboImage(File(dir, "$name-$lang-${if (night) "dark" else "light"}$font.png"))
+        } finally {
+            controller.pause().stop().destroy()
+            recomposer.cancel()
+            scope.cancel()
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+}

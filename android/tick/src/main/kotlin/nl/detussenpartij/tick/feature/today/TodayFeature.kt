@@ -6,20 +6,18 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.NavPlace
+import nl.detussenpartij.tick.core.nav.Dest
 
 /**
- * The Today screen: everything behind the number on the app icon, overdue first. For now it shows example tasks
- * ([PreviewData]); the rules for what belongs where are already the real ones (`Today` in `:logic`).
+ * The Today screen: everything behind the number on the app icon, overdue first (`Today` in `:logic` decides what
+ * belongs where). The user can switch it off; the app then opens on the tasks.
  */
 object TodayFeature : Feature {
     override val id = "today"
 
-    /** The id of the screen, for the back stack and `Navigator.open`. */
-    const val SCREEN = "today"
-
     override fun destinations() = listOf(
         Destination(
-            id = SCREEN,
+            id = Dest.TODAY,
             label = { stringResource(R.string.today_title) },
             icon = TickIcons.Sun,
             place = NavPlace.BottomBar,

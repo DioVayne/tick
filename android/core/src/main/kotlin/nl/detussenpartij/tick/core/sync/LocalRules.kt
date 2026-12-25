@@ -18,9 +18,9 @@ import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The repeat rules of `public/repeat.js`, as far as a local change needs them. `:logic` gets the port; until the app
- * hands one to `TickCore`, a repeating task that is ticked shows as done on the phone until the server's answer puts
- * it on its next time (the change that is sent is right either way).
+ * The repeat rules of `public/repeat.js`, as far as a local change needs them. The app's one is [LogicRepeatEngine]
+ * (the port in `:logic`). Without one, a repeating task that is ticked shows as done on the phone until the server's
+ * answer puts it on its next time (the change that is sent is right either way).
  */
 fun interface RepeatEngine {
     /**

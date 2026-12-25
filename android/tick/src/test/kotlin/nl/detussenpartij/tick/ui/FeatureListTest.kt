@@ -3,8 +3,12 @@ package nl.detussenpartij.tick.ui
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.NavPlace
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.feature.today.TodayFeature
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -21,6 +25,14 @@ class FeatureListTest {
         assertTrue(FeatureList.START in r.destinations(NavPlace.BottomBar).map { it.id })
     }
 
+    @Test fun `every screen the shell opens by its id exists`() {
+        val r = registry()
+        for (id in listOf(Dest.LOGIN, Dest.TODAY, Dest.TASKS, Dest.ADD, Dest.SETTINGS)) assertNotNull(id, r.destination(id))
+        assertNull("nothing opens a single task yet: rows are not buttons", r.destination(Dest.TASK))
+        assertTrue("the sheet for a new task is drawn over the screen below", r.destination(Dest.ADD)!!.overlay)
+        assertFalse(r.destination(Dest.TASKS)!!.overlay)
+    }
+
     @Test fun `screen ids are unique across features`() {
         val ids = FeatureRegistry.destinations(FeatureList.all).map { it.id }
         assertEquals(ids.distinct(), ids)
@@ -28,7 +40,15 @@ class FeatureListTest {
 
     @Test fun `a feature the user switched off contributes no screen`() {
         val r = registry(off = setOf(TodayFeature.id))
-        assertEquals(emptyList<String>(), r.destinations(NavPlace.BottomBar).map { it.id })
+        assertNull(r.destination(Dest.TODAY))
+        assertEquals("the tasks are still there to start on", listOf(Dest.TASKS), r.destinations(NavPlace.BottomBar).map { it.id })
+    }
+
+    @Test fun `only what the app can do without has a switch`() {
+        assertEquals(listOf(TodayFeature.id), registry().switchable().map { it.id })
+        // Switching the others "off" in the stored switches changes nothing: logging in, the tasks and Settings stay.
+        val r = registry(off = setOf("account", "tasks", "settings"))
+        for (id in listOf(Dest.LOGIN, Dest.TASKS, Dest.ADD, Dest.SETTINGS)) assertNotNull(id, r.destination(id))
     }
 
     @Test fun `the Play build leaves out what Play does not allow`() {

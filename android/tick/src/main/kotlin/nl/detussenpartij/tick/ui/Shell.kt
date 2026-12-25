@@ -2,81 +2,260 @@ package nl.detussenpartij.tick.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.design.LocalLookStore
+import nl.detussenpartij.tick.core.design.LookStore
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.NavPlace
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.model.TaskList
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.tasklist.Counts
+import nl.detussenpartij.tick.core.tasklist.ListColors
+import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
+import nl.detussenpartij.tick.core.tasklist.LocalTaskTexts
+import nl.detussenpartij.tick.core.tasklist.TaskActions
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.tasklist.rememberTaskData
+import nl.detussenpartij.tick.logic.Slot
 
 /**
- * The frame around every screen: a title on top, the current screen, the bottom bar. It knows no feature: the
- * screens and the entries of the bar come from the enabled features in [features], and it follows the switches.
+ * The whole app, from the first frame: the look the user chose, then by who is logged in nothing yet (the login is
+ * still being read: an empty page, no spinner that flashes), the login screens, or the [Shell] with the tasks.
  *
- * Draws edge to edge; the bars keep clear of the status bar, the gesture area and a display cutout.
+ * @param fixedBase the address this build is fixed on (`BuildConfig.TICK_BASE`), or empty: the login asks for one.
  */
 @Composable
-fun Shell(features: FeatureRegistry, backStack: BackStack = rememberBackStack(Screen.Destination(FeatureList.START))) {
-    val enabled by features.enabledFlow.collectAsState()
-    val all = remember(enabled) { FeatureRegistry.destinations(enabled) }
-    val bar = remember(all) { all.filter { it.place == NavPlace.BottomBar } }
+fun AppRoot(features: FeatureRegistry, repo: TickRepository, actions: TaskActions, look: LookStore, fixedBase: String = "") {
+    val mode by look.mode.collectAsState()
+    TickTheme(mode = mode) {
+        TickLocals(features, repo, actions, look) {
+            val account by repo.account.collectAsStateWithLifecycle()
+            Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
+                when (account) {
+                    AccountState.Loading -> Unit
+                    is AccountState.LoggedOut -> features.destination(Dest.LOGIN)?.content?.invoke(fixedBase)
+                    is AccountState.LoggedIn -> Shell(features)
+                }
+            }
+        }
+    }
+}
 
-    // The screen on top of the stack; when its feature is off (or no longer exists), the first screen of the bar.
-    val top = backStack.current.destination()
-    val shown = all.firstOrNull { it.id == top.id } ?: bar.firstOrNull()
-    // The entry of the bar that is "current": the main screen at the bottom of the stack.
-    val root = backStack.screens.first().destination().id.takeIf { id -> all.any { it.id == id } } ?: shown?.id
+/** What every screen finds around it: the data, ticking and Undo, the features, the look and the texts of a task row. */
+@Composable
+fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskActions, look: LookStore, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalRepository provides repo,
+        LocalTaskActions provides actions,
+        LocalFeatures provides features,
+        LocalLookStore provides look,
+        LocalTaskTexts provides AppTexts.task,
+        content = content,
+    )
+}
+
+/**
+ * The frame around every screen, as the web app on a phone: the title with a quiet mark for the sync on top, the
+ * current screen, the bottom bar, and the drawer with the lists behind "More". It knows no feature: the screens come
+ * from the enabled features in [features] by the ids in [Dest], and an entry whose screen does not exist is not shown.
+ *
+ * The back stack, the open drawer, each screen's own state (where its list was scrolled to) and a sheet on top (the
+ * text typed in it) survive a rotation and the system stopping the app. Draws edge to edge.
+ */
+@Composable
+fun Shell(
+    features: FeatureRegistry,
+    backStack: BackStack = rememberBackStack(Screen.Destination(FeatureList.START)),
+    drawer: DrawerState = rememberDrawerState(DrawerValue.Closed),
+) {
+    val enabled by features.enabledFlow.collectAsState()
+    val byId = remember(enabled) { FeatureRegistry.destinations(enabled).associateBy { it.id } }
+    val repo = LocalRepository.current
+    val data = rememberTaskData()
+    val counts by remember(data) { data.counts() }.collectAsStateWithLifecycle(Counts())
+    val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
+    val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
+    val scope = rememberCoroutineScope()
+    val holder = rememberSaveableStateHolder()
+
+    // The screens that exist now, the start screen first. When the start screen's feature is off: the tasks.
+    val stack = backStack.screens.map { it.destination() }.filter { it.id in byId }
+        .ifEmpty { listOfNotNull(Screen.Destination(Dest.TASKS).takeIf { it.id in byId } ?: byId.keys.firstOrNull()?.let { Screen.Destination(it) }) }
+    if (stack.isEmpty()) return
+    // The screen that is drawn is the topmost that is not an overlay; an overlay (a sheet) is drawn over it.
+    val at = stack.indexOfLast { byId[it.id]?.overlay != true }.coerceAtLeast(0)
+    val below = stack.subList(0, at + 1)
+    val shown = below.last()
+    val overlay = stack.drop(at + 1).lastOrNull()
+    val screen = byId.getValue(shown.id)
+
+    // The list "Tasks" goes back to from Today: the one that was open last.
+    var lastList by rememberSaveable { mutableStateOf(TaskView.All.arg) }
+    val view = ShellNav.view(shown)
+    SideEffect { if (shown.id == Dest.TASKS && view != null && view != TaskView.Done) lastList = view.arg }
+    // A sheet that was closed starts empty the next time; screens keep their state for when you come back.
+    val overlayKey = overlay?.key()
+    var lastOverlay by remember { mutableStateOf(overlayKey) }
+    SideEffect {
+        val old = lastOverlay
+        if (old != null && old != overlayKey) holder.removeState(old)
+        lastOverlay = overlayKey
+    }
+
+    val hasToday = Dest.TODAY in byId
+    val hasTasks = Dest.TASKS in byId
+    fun tasks() = Screen.Destination(Dest.TASKS, lastList)
+    fun go(to: Screen.Destination) {
+        backStack.switchTo(to)
+        scope.launch { drawer.close() }
+    }
 
     BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
 
     CompositionLocalProvider(LocalNavigator provides backStack) {
-        Scaffold(
-            topBar = { TopBar(shown?.label?.invoke().orEmpty()) },
-            bottomBar = { BottomBar(bar, current = root, onOpen = { backStack.switchTo(Screen.Destination(it.id)) }) },
-            containerColor = TickTheme.colors.bg,
-            contentColor = TickTheme.colors.text,
-            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-        ) { inner ->
-            Box(Modifier.fillMaxSize().padding(inner)) {
-                shown?.content?.invoke(top.arg.takeIf { shown.id == top.id })
+        ModalNavigationDrawer(
+            drawerState = drawer,
+            drawerContent = {
+                Drawer(
+                    drawer = drawer,
+                    counts = counts,
+                    lists = lists,
+                    current = view.takeIf { overlay == null },
+                    hasToday = hasToday,
+                    hasTasks = hasTasks,
+                    settings = byId[Dest.SETTINGS],
+                    settingsOpen = shown.id == Dest.SETTINGS,
+                    onView = { go(ShellNav.screen(it)) },
+                    onSettings = {
+                        backStack.open(Dest.SETTINGS)
+                        scope.launch { drawer.close() }
+                    },
+                )
+            },
+        ) {
+            Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
+                Column(Modifier.fillMaxSize()) {
+                    TopBar(
+                        title = screen.title?.invoke(shown.arg) ?: screen.label(),
+                        onBack = if (at > 0) ({ backStack.popTo(below[at - 1]) }) else null,
+                    ) {
+                        SyncMarkView(sync, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) })
+                    }
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
+                    ) {
+                        holder.SaveableStateProvider(shown.key()) { screen.content(shown.arg) }
+                    }
+                    val slot = ShellNav.slot(below)
+                    BottomBar(
+                        slot = when {
+                            hasToday && hasTasks -> slot.target
+                            hasToday -> Slot.TODAY
+                            hasTasks -> Slot.TASKS
+                            else -> null
+                        },
+                        // With both task screens the slot points at the other one and is never "here"; with one it is a plain entry.
+                        slotSelected = !(hasToday && hasTasks) && ShellNav.isTaskScreen(shown),
+                        counts = counts,
+                        entries = remember(byId) { byId.values.filter { it.place == NavPlace.BottomBar && it.id != Dest.TODAY && it.id != Dest.TASKS }.sortedBy { it.order } },
+                        current = shown.id,
+                        moreSelected = ShellNav.moreSelected(shown),
+                        onSlot = {
+                            val back = slot.back
+                            when {
+                                hasToday && hasTasks && back != null -> backStack.popTo(back)
+                                hasToday && (!hasTasks || slot.target == Slot.TODAY) -> backStack.switchTo(Screen.Destination(Dest.TODAY))
+                                else -> backStack.switchTo(tasks())
+                            }
+                        },
+                        onOpen = { backStack.switchTo(Screen.Destination(it.id)) },
+                        onAdd = if (Dest.ADD !in byId) null else ({
+                            // From a page (Settings, Completed) first back to the tasks, as the web app does.
+                            val under = below.lastOrNull(ShellNav::isTaskScreen)
+                            if (!ShellNav.isTaskScreen(shown)) { if (under != null) backStack.popTo(under) else backStack.switchTo(tasks()) }
+                            backStack.open(Dest.ADD, ShellNav.addView(below).arg)
+                        }),
+                        onMore = { scope.launch { drawer.open() } },
+                    )
+                }
+                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { byId.getValue(overlay.id).content(overlay.arg) }
             }
         }
     }
@@ -87,84 +266,226 @@ private fun Screen.destination(): Screen.Destination = when (this) {
     is Screen.Destination -> this
 }
 
+/** The name a screen's own state is kept under. */
+private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()
+
 @Composable
-private fun TopBar(title: String) {
+private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable () -> Unit) {
+    val sp = TickTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(TickTheme.colors.bg)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .heightIn(min = TickTheme.spacing.touch + TickTheme.spacing.pad)
-            .padding(horizontal = TickTheme.spacing.page),
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onBack != null) {
+            val back = stringResource(R.string.nat_back)
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = back },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(TickIcons.Back, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+            }
+        } else {
+            Spacer(Modifier.width(sp.page))
+        }
         Text(
             text = title,
             style = TickTheme.type.title,
             color = TickTheme.colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
+        mark()
+        Spacer(Modifier.width(sp.tight))
     }
 }
 
 /**
- * The bar at the bottom: one entry per screen the enabled features put there. Tasks, Calendar and More are shown
- * greyed out until those features exist, so the bar already has its shape.
+ * The mark at the end of the top bar: nothing while all is well, and otherwise in a few quiet words or a small sign
+ * what is going on (see [ShellNav.syncMark]). Only a refused change asks for attention: red, and a tap opens Settings,
+ * where it can be tried again or dropped.
  */
 @Composable
-private fun BottomBar(entries: List<Destination>, current: String?, onOpen: (Destination) -> Unit) {
+private fun SyncMarkView(sync: SyncState, onRefused: () -> Unit) {
     val colors = TickTheme.colors
-    val label = stringResource(R.string.bb_nav)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            // Its own surface, apart from the tasks: white in the light, deeper than the page in the dark.
-            .background(if (colors.isDark) colors.side else colors.bg),
-    ) {
-        HorizontalDivider(thickness = 1.dp, color = colors.text.copy(alpha = if (colors.isDark) 0.17f else 0.13f))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(horizontal = TickTheme.spacing.tight)
-                .selectableGroup()
-                .semantics { contentDescription = label },
-            horizontalArrangement = Arrangement.SpaceAround,
-        ) {
-            for (entry in entries) {
-                BarItem(entry.label(), entry.icon, selected = entry.id == current, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f))
+    val type = TickTheme.type
+    val sp = TickTheme.spacing
+    var slowSync by remember { mutableStateOf(false) }
+    var slowSave by remember { mutableStateOf(false) }
+    LaunchedEffect(sync.syncing) {
+        if (sync.syncing) delay(800)
+        slowSync = sync.syncing
+    }
+    LaunchedEffect(sync.waiting > 0) {
+        if (sync.waiting > 0) delay(2_000)
+        slowSave = sync.waiting > 0
+    }
+    when (ShellNav.syncMark(sync, slowSync, slowSave)) {
+        SyncMark.None -> Unit
+        SyncMark.Refused -> {
+            val label = stringResource(R.string.nat_refused)
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onRefused).semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(TickIcons.Info, contentDescription = null, tint = colors.danger, modifier = Modifier.size(22.dp))
             }
-            // Placeholders until the features land; each then comes from the registry like the entries above.
-            BarItem(stringResource(R.string.bb_tasks), TickIcons.Checkbox, selected = false, onClick = null, modifier = Modifier.weight(1f))
-            BarItem(stringResource(R.string.bb_calendar), TickIcons.Calendar, selected = false, onClick = null, modifier = Modifier.weight(1f))
-            BarItem(stringResource(R.string.bb_more), TickIcons.Menu, selected = false, onClick = null, modifier = Modifier.weight(1f))
+        }
+        SyncMark.Offline -> Text(stringResource(R.string.render_offline), style = type.small, color = colors.muted, modifier = Modifier.padding(horizontal = sp.block))
+        SyncMark.OfflineWaiting -> {
+            val label = stringResource(R.string.render_pending_offline)
+            Row(
+                modifier = Modifier.padding(horizontal = sp.block).semantics(mergeDescendants = true) { contentDescription = label },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(sp.gap),
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(colors.bell))
+                Text(stringResource(R.string.render_offline), style = type.small, color = colors.muted)
+            }
+        }
+        SyncMark.Saving -> Text(stringResource(R.string.render_pending), style = type.small, color = colors.muted, modifier = Modifier.padding(horizontal = sp.block))
+        SyncMark.Syncing -> {
+            val label = stringResource(R.string.nat_syncing)
+            CircularProgressIndicator(
+                modifier = Modifier.padding(horizontal = sp.block).size(16.dp).semantics { contentDescription = label },
+                color = colors.muted,
+                strokeWidth = 2.dp,
+            )
         }
     }
 }
 
-/** One entry of the bottom bar; without [onClick] it is a greyed-out placeholder. */
+/**
+ * The bar at the bottom, as public/bottombar.js: one slot that swaps between Today (with the number of tasks for today,
+ * red when one is overdue) and Tasks (with the number of open tasks), the round "+" in the middle and More, which opens
+ * the drawer. Other screens that features put in the bar stand left of the "+" (order below 50) or right of it.
+ */
 @Composable
-private fun BarItem(label: String, icon: ImageVector?, selected: Boolean, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun BottomBar(
+    slot: Slot?,
+    slotSelected: Boolean,
+    counts: Counts,
+    entries: List<Destination>,
+    current: String,
+    moreSelected: Boolean,
+    onSlot: () -> Unit,
+    onOpen: (Destination) -> Unit,
+    onAdd: (() -> Unit)?,
+    onMore: () -> Unit,
+) {
     val colors = TickTheme.colors
-    val tint = when {
-        selected -> colors.link
-        onClick == null -> colors.muted.copy(alpha = 0.5f)
-        else -> colors.muted
+    val label = stringResource(R.string.bb_nav)
+    // Its own surface, apart from the tasks: white in the light, deeper than the page in the dark.
+    val surface = if (colors.isDark) colors.side else colors.bg
+    Column(Modifier.fillMaxWidth().background(surface)) {
+        HorizontalDivider(thickness = 1.dp, color = colors.text.copy(alpha = if (colors.isDark) 0.17f else 0.13f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                .padding(horizontal = TickTheme.spacing.tight)
+                .semantics { contentDescription = label },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when (slot) {
+                Slot.TODAY -> {
+                    val description = if (counts.late > 0) stringResource(R.string.today_open_count_late, counts.due, counts.late) else stringResource(R.string.today_open_count, counts.due)
+                    BarItem(
+                        label = stringResource(R.string.bb_today), icon = TickIcons.Sun, selected = slotSelected, onClick = onSlot, modifier = Modifier.weight(1f),
+                        badge = ShellNav.badge(counts.due), badgeColor = if (counts.late > 0) colors.danger else colors.accent, description = description,
+                    )
+                }
+                Slot.TASKS -> BarItem(
+                    label = stringResource(R.string.bb_tasks), icon = TickIcons.Checkbox, selected = slotSelected, onClick = onSlot, modifier = Modifier.weight(1f),
+                    badge = ShellNav.badge(counts.open), badgeColor = colors.muted,
+                )
+                null -> Unit
+            }
+            for (entry in entries) if (entry.order < 50) {
+                BarItem(entry.label(), entry.icon, selected = entry.id == current, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f))
+            }
+            if (onAdd != null) {
+                val add = stringResource(R.string.ui_new_task)
+                Box(Modifier.weight(1f).heightIn(min = 58.dp), contentAlignment = Alignment.Center) {
+                    // The round button stands a little above the bar, with a rim in the bar's colour.
+                    Box(
+                        modifier = Modifier
+                            .offset(y = (-10).dp)
+                            .size(60.dp)
+                            .shadow(4.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(surface)
+                            .padding(4.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent)
+                            .clickable(role = Role.Button, onClick = onAdd)
+                            .semantics { contentDescription = add },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(26.dp))
+                    }
+                }
+            }
+            for (entry in entries) if (entry.order >= 50) {
+                BarItem(entry.label(), entry.icon, selected = entry.id == current, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f))
+            }
+            BarItem(stringResource(R.string.bb_more), TickIcons.Menu, selected = moreSelected, onClick = onMore, modifier = Modifier.weight(1f))
+        }
     }
+}
+
+/** One entry of the bottom bar, with an optional number on its icon. */
+@Composable
+private fun BarItem(
+    label: String,
+    icon: ImageVector?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    badgeColor: Color = Color.Unspecified,
+    description: String? = null,
+) {
+    val colors = TickTheme.colors
+    val tint = if (selected) colors.link else colors.muted
+    // With large text the number is larger too: it moves outward, so it does not cover the icon.
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
     Column(
         modifier = modifier
             .heightIn(min = 58.dp)
-            .then(
-                if (onClick != null) Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
-                else Modifier.semantics { disabled() },
-            )
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                this.selected = selected
+                if (description != null) contentDescription = description
+            }
             .padding(horizontal = TickTheme.spacing.hair, vertical = TickTheme.spacing.gap),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.hair, Alignment.CenterVertically),
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        Box {
+            if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+            if (badge != null) {
+                Text(
+                    text = badge,
+                    style = TickTheme.type.tiny,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (colors.isDark && badgeColor == colors.muted) colors.bg else Color.White,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 12.dp * scale, y = (-5).dp * scale)
+                        .clip(CircleShape)
+                        .background(badgeColor)
+                        .widthIn(min = 17.dp)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         Text(
             text = label,
             style = TickTheme.type.small,
@@ -173,5 +494,131 @@ private fun BarItem(label: String, icon: ImageVector?, selected: Boolean, onClic
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * The drawer, as the sidebar of the web app: Today, all tasks, Inbox, every list with its colour and its number of
+ * open tasks, Completed and Settings; at the bottom who is logged in and where.
+ *
+ * @param current the view on the screen, to mark its row; null when another screen (or a sheet) is in front.
+ */
+@Composable
+private fun Drawer(
+    drawer: DrawerState,
+    counts: Counts,
+    lists: List<TaskList>,
+    current: TaskView?,
+    hasToday: Boolean,
+    hasTasks: Boolean,
+    settings: Destination?,
+    settingsOpen: Boolean,
+    onView: (TaskView) -> Unit,
+    onSettings: () -> Unit,
+) {
+    val colors = TickTheme.colors
+    val sp = TickTheme.spacing
+    val repo = LocalRepository.current
+    val userName by repo.userName.collectAsStateWithLifecycle(null)
+    val account by repo.account.collectAsStateWithLifecycle()
+    val listColors = remember(lists) { ListColors.map(lists.map { it.name }) }
+    val inbox = lists.firstOrNull { it.isInbox }
+    val own = remember(lists) { lists.filter { !it.isInbox } }
+    val menu = stringResource(R.string.ui_menu)
+    ModalDrawerSheet(
+        drawerState = drawer,
+        modifier = Modifier.widthIn(max = 320.dp).semantics { contentDescription = menu },
+        drawerContainerColor = colors.side,
+        drawerContentColor = colors.text,
+    ) {
+        LazyColumn(Modifier.weight(1f).padding(horizontal = sp.pad), contentPadding = PaddingValues(vertical = sp.pad)) {
+            if (hasToday) item(key = "today") {
+                DrawerRow(stringResource(R.string.bb_today), current == TaskView.Today, { onView(TaskView.Today) }, icon = TickIcons.Sun, count = counts.due, danger = counts.late > 0)
+            }
+            if (hasTasks) {
+                item(key = "all") {
+                    DrawerRow(stringResource(R.string.ui_all), current == TaskView.All, { onView(TaskView.All) }, icon = TickIcons.All, count = counts.open)
+                }
+                item(key = "inbox") {
+                    DrawerRow(Task.INBOX, current == TaskView.Inbox, { onView(TaskView.Inbox) }, icon = TickIcons.Inbox, count = inbox?.open ?: 0)
+                }
+                if (own.isNotEmpty()) item(key = "lists") {
+                    Text(
+                        text = stringResource(R.string.ui_lists),
+                        style = TickTheme.type.small,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.muted,
+                        modifier = Modifier.padding(start = sp.block, top = sp.page, bottom = sp.tight).semantics { heading() },
+                    )
+                }
+                items(own, key = { "list:" + it.name }) { list ->
+                    val view = TaskView.OneList(list.name)
+                    DrawerRow(list.name, current == view, { onView(view) }, dot = listColors[list.name]?.let { Color(it) } ?: colors.muted, count = list.open)
+                }
+                item(key = "rule") { HorizontalDivider(Modifier.padding(vertical = sp.pad), thickness = 1.dp, color = colors.line) }
+                item(key = "done") {
+                    DrawerRow(stringResource(R.string.ui_completed), current == TaskView.Done, { onView(TaskView.Done) }, icon = TickIcons.Done)
+                }
+            }
+            if (settings != null) item(key = "settings") {
+                DrawerRow(settings.label(), settingsOpen, onSettings, icon = settings.icon ?: TickIcons.Settings)
+            }
+        }
+        HorizontalDivider(thickness = 1.dp, color = colors.line)
+        val base = (account as? AccountState.LoggedIn)?.base.orEmpty()
+        val host = base.substringAfter("://")
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = sp.page, vertical = sp.block),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(sp.block),
+        ) {
+            Icon(TickIcons.User, contentDescription = null, tint = colors.muted, modifier = Modifier.size(22.dp))
+            Column {
+                userName?.let { Text(it, style = TickTheme.type.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                if (host.isNotEmpty()) Text(host, style = TickTheme.type.small, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** A row of the drawer: an icon or the colour dot of a list, the name, and a number when there is something to count. */
+@Composable
+private fun DrawerRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    dot: Color? = null,
+    count: Int = 0,
+    danger: Boolean = false,
+) {
+    val colors = TickTheme.colors
+    val sp = TickTheme.spacing
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(TickTheme.shapes.control)
+            .background(if (selected) colors.sel else Color.Transparent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = sp.block),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(sp.block),
+    ) {
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = if (selected) colors.link else colors.muted, modifier = Modifier.size(20.dp))
+            else if (dot != null) Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
+        }
+        Text(
+            text = label,
+            style = TickTheme.type.row,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (count > 0) Text(count.toString(), style = TickTheme.type.small, color = if (danger) colors.danger else colors.muted)
     }
 }

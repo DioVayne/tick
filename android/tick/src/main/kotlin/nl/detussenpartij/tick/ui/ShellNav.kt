@@ -1,0 +1,94 @@
+package nl.detussenpartij.tick.ui
+
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.logic.Slot
+import nl.detussenpartij.tick.logic.Today
+
+/** What the quiet mark in the top bar says about the sync. */
+enum class SyncMark {
+    None,
+
+    /** A change was refused or set aside: the user has to look at it. */
+    Refused,
+    Offline,
+
+    /** Offline, and changes made on this phone wait to be sent. */
+    OfflineWaiting,
+
+    /** Changes are being sent, and that takes longer than a moment. */
+    Saving,
+
+    /** Fetching, and that takes longer than a moment. */
+    Syncing,
+}
+
+/**
+ * What the shell works out from the back stack and the state of the sync. Pure, so it is tested without a screen.
+ * The rules are those of public/bottombar.js and sidebar.js.
+ */
+object ShellNav {
+    /** One of the two screens with open tasks: Today, or a list. Completed, Settings and the rest are pages in front. */
+    fun isTaskScreen(s: Screen.Destination): Boolean = s.id == Dest.TODAY || (s.id == Dest.TASKS && TaskView.parse(s.arg) != TaskView.Done)
+
+    /**
+     * The first slot of the bottom bar.
+     *
+     * @property target the screen its label names and it goes to.
+     * @property back the task screen in the stack that it goes back to because a page stands in front of it; null when
+     *   it switches the main screen instead.
+     */
+    data class SlotState(val target: Slot, val back: Screen.Destination?)
+
+    /**
+     * Where the first slot of the bar goes, for the screens up to the one that is drawn ([stack], the start screen
+     * first). On Today it says Tasks and on a list it says Today; with a page in front (Settings, Completed) it goes
+     * back to the task screen underneath, or to the tasks when there is none.
+     */
+    fun slot(stack: List<Screen.Destination>): SlotState {
+        val under = stack.lastOrNull(::isTaskScreen)
+        val page = stack.lastOrNull()?.let { !isTaskScreen(it) } ?: false
+        val target = Today.slotTarget(page, today = under?.id == Dest.TODAY)
+        return SlotState(target, if (page) under else null)
+    }
+
+    /** Is "More" the current entry of the bar? On the screens that are only reached through the drawer. */
+    fun moreSelected(shown: Screen.Destination): Boolean = !isTaskScreen(shown)
+
+    /** The view "+" adds a task to: the task screen that is showing or lies under the page in front; else all tasks. */
+    fun addView(stack: List<Screen.Destination>): TaskView {
+        val under = stack.lastOrNull(::isTaskScreen) ?: return TaskView.All
+        return if (under.id == Dest.TODAY) TaskView.Today else TaskView.parse(under.arg)
+    }
+
+    /** The screen of a view, for the stack. */
+    fun screen(view: TaskView): Screen.Destination =
+        if (view == TaskView.Today) Screen.Destination(Dest.TODAY) else Screen.Destination(Dest.TASKS, view.arg)
+
+    /** The view a screen shows, or null when it is not a screen with tasks. */
+    fun view(s: Screen.Destination): TaskView? = when (s.id) {
+        Dest.TODAY -> TaskView.Today
+        Dest.TASKS -> TaskView.parse(s.arg)
+        else -> null
+    }
+
+    /**
+     * What the mark in the top bar shows. Sending and fetching only show when they take long ([slowSave], [slowSync]):
+     * a mark that flashes at every change says nothing.
+     */
+    fun syncMark(s: SyncState, slowSync: Boolean, slowSave: Boolean): SyncMark = when {
+        s.aside.isNotEmpty() -> SyncMark.Refused
+        s.offline -> if (s.waiting > 0) SyncMark.OfflineWaiting else SyncMark.Offline
+        s.waiting > 0 && slowSave -> SyncMark.Saving
+        s.syncing && slowSync -> SyncMark.Syncing
+        else -> SyncMark.None
+    }
+
+    /** A number for a badge: at most two digits. */
+    fun badge(n: Int): String? = when {
+        n <= 0 -> null
+        n > 99 -> "99+"
+        else -> n.toString()
+    }
+}

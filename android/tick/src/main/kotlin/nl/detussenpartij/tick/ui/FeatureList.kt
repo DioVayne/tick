@@ -2,6 +2,10 @@ package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.core.feature.BuildFlags
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.feature.account.AccountFeature
+import nl.detussenpartij.tick.feature.settings.SettingsFeature
+import nl.detussenpartij.tick.feature.tasks.TasksFeature
 import nl.detussenpartij.tick.feature.today.TodayFeature
 
 /**
@@ -10,11 +14,14 @@ import nl.detussenpartij.tick.feature.today.TodayFeature
  */
 object FeatureList {
     val all: List<Feature> = listOf(
+        AccountFeature,
         TodayFeature,
+        TasksFeature,
+        SettingsFeature,
     )
 
-    /** The screen the app opens on. */
-    const val START = TodayFeature.SCREEN
+    /** The screen the app opens on (when its feature is switched off: the tasks). */
+    const val START = Dest.TODAY
 
     /**
      * Ids of features the Google Play build does not contain: Play does not allow them, or they would need a new

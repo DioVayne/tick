@@ -1,0 +1,25 @@
+package nl.detussenpartij.tick.feature.account
+
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.feature.Destination
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.nav.Dest
+
+/**
+ * Logging in: the screens the app shows while nobody is logged in (the address of the Tick, then email address and
+ * password, or a key). Part of every Tick: no switch.
+ */
+object AccountFeature : Feature {
+    override val id = "account"
+    override val userSwitchable = false
+
+    override fun destinations() = listOf(
+        Destination(
+            id = Dest.LOGIN,
+            label = { stringResource(R.string.login_submit) },
+            // The argument is the address the build is fixed on; empty in the general app.
+            content = { arg -> LoginScreen(fixedBase = arg.orEmpty()) },
+        ),
+    )
+}

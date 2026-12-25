@@ -1,0 +1,318 @@
+package nl.detussenpartij.tick.core.tasklist
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.TaskRowSlot
+
+/** The marks the enabled features draw at the end of every task row. */
+@Immutable
+class RowSlots(val slots: List<TaskRowSlot>) {
+    companion object {
+        val None = RowSlots(emptyList())
+    }
+}
+
+/**
+ * What the rows of a list do. Make one per screen and keep it (`remember`): a row whose task did not change is then
+ * not drawn again.
+ *
+ * @property onTick the tick box was tapped (a tick, or Undo on a row that is [RowModel.pending], or Reopen).
+ * @property onOpen the row itself was tapped; null when nothing opens a task yet (the row is then not a button).
+ * @property onList the list pill was tapped, with the name of the list; null when it goes nowhere.
+ */
+@Stable
+class RowActions(
+    val onTick: (RowModel) -> Unit,
+    val onOpen: ((RowModel) -> Unit)? = null,
+    val onList: ((String) -> Unit)? = null,
+)
+
+private val CARD = 12.dp
+private val INDENT = 24.dp
+
+/**
+ * A task in a list, as `.row` in public/style.css: the tick box, the title, under it the time (red when it has passed),
+ * the repeat mark, the place, the subtask counter and the list; at the end the marks of features, the pin, and Undo
+ * while the task was ticked a moment ago. A subtask is drawn one level in, inside the card of its parent.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TaskRow(row: RowModel, actions: RowActions, modifier: Modifier = Modifier, slots: RowSlots = RowSlots.None) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    val sp = TickTheme.spacing
+    val texts = LocalTaskTexts.current
+    val minHeight = if (row.sub) 44.dp else 52.dp
+    val open = actions.onOpen
+    val line = colors.text.copy(alpha = 0.16f)
+    val tickLabel = stringResource(if (row.pending) texts.undoNamed else if (row.checked) texts.reopenNamed else texts.check, row.title)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape(row.edge))
+            .background(colors.fill)
+            .then(if (open != null) Modifier.clickable { open(row) } else Modifier)
+            .then(
+                // The line that ties subtasks to their parent, down from the parent's tick box.
+                if (!row.sub) Modifier else Modifier.drawBehind {
+                    val x = INDENT.toPx()
+                    drawLine(line, Offset(x, 0f), Offset(x, if (row.edge == Edge.Last) size.height / 2 else size.height), strokeWidth = 1.dp.toPx())
+                },
+            )
+            .heightIn(min = minHeight)
+            .padding(end = sp.pad),
+    ) {
+        if (row.sub) Spacer(Modifier.width(INDENT))
+        TickBox(
+            checked = row.checked,
+            enabled = !row.locked,
+            small = row.sub,
+            label = tickLabel,
+            height = minHeight,
+            onToggle = { actions.onTick(row) },
+        )
+        if (row.star) {
+            Mark(TickIcons.Star, stringResource(texts.star), colors.bell, 14.dp, Modifier.height(minHeight).padding(end = sp.tight))
+        }
+        Column(
+            modifier = Modifier.weight(1f).align(Alignment.CenterVertically).padding(vertical = sp.rowPad + sp.gap),
+            verticalArrangement = Arrangement.spacedBy(sp.hair),
+        ) {
+            Text(
+                text = row.title,
+                style = if (row.sub) type.meta else type.row,
+                color = if (row.checked) colors.muted else colors.text,
+                textDecoration = if (row.checked) TextDecoration.LineThrough else null,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (row.time != null || row.place != null || row.subTotal > 0 || row.list != null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(sp.pad),
+                    verticalArrangement = Arrangement.spacedBy(sp.hair),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (row.time != null) {
+                        val tint = if (row.timePast) colors.danger else colors.bell
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Mark(TickIcons.Bell, null, tint, 13.dp)
+                            Text(
+                                text = if (row.late) row.time + " · " + stringResource(texts.late) else row.time,
+                                style = type.meta,
+                                color = tint,
+                                fontWeight = if (row.late) FontWeight.SemiBold else null,
+                                maxLines = 1,
+                            )
+                            if (row.repeat) Mark(TickIcons.Repeat, stringResource(texts.repeats), tint, 13.dp)
+                        }
+                    }
+                    if (row.place != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Mark(TickIcons.Place, null, colors.muted, 13.dp)
+                            Text(row.place, style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+                        }
+                    }
+                    if (row.subTotal > 0) {
+                        val progress = stringResource(texts.subsProgress, row.subDone, row.subTotal)
+                        Text(
+                            text = "${row.subDone}/${row.subTotal}",
+                            style = type.meta,
+                            color = colors.muted,
+                            modifier = Modifier.semantics { contentDescription = progress },
+                        )
+                    }
+                    if (row.list != null) ListPill(row.list, row.listColor, actions.onList)
+                }
+            }
+        }
+        for (slot in slots.slots) Box(Modifier.align(Alignment.CenterVertically)) { slot(row.id) }
+        if (row.pinned) {
+            Mark(TickIcons.Pin, stringResource(texts.pinned), colors.muted, 16.dp, Modifier.align(Alignment.CenterVertically).padding(start = sp.tight))
+        }
+        if (row.pending) {
+            val undo = stringResource(texts.undoNamed, row.title)
+            Text(
+                text = stringResource(texts.undo),
+                style = type.label,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.link,
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .clip(TickTheme.shapes.control)
+                    .clickable(role = Role.Button) { actions.onTick(row) }
+                    .semantics { contentDescription = undo }
+                    .heightIn(min = minHeight)
+                    .padding(horizontal = sp.pad)
+                    .padding(top = (minHeight - 20.dp) / 2),
+            )
+        }
+    }
+}
+
+private fun cardShape(edge: Edge): Shape = when (edge) {
+    Edge.Only -> RoundedCornerShape(CARD)
+    Edge.First -> RoundedCornerShape(topStart = CARD, topEnd = CARD)
+    Edge.Last -> RoundedCornerShape(bottomStart = CARD, bottomEnd = CARD)
+    Edge.Middle -> RoundedCornerShape(0.dp)
+}
+
+/**
+ * A small icon in a row; with [label] it is read out, without it is decoration next to a text. It grows with the text
+ * size the user set on the phone, so it stays in proportion to the words next to it.
+ */
+@Composable
+private fun Mark(icon: ImageVector, label: String?, tint: Color, size: Dp, modifier: Modifier = Modifier) {
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(size * scale))
+    }
+}
+
+/** The list a task is in, in the colour of that list (`.list-pill`); a tap opens the list. */
+@Composable
+private fun ListPill(name: String, argb: Long?, onList: ((String) -> Unit)?) {
+    val colors = TickTheme.colors
+    val base = argb?.let { Color(it) }
+    val label = stringResource(LocalTaskTexts.current.openList, name)
+    Text(
+        text = name,
+        style = TickTheme.type.small,
+        color = if (base != null) lerp(colors.text, base, 0.7f) else colors.muted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .widthIn(max = 180.dp)
+            .clip(TickTheme.shapes.small)
+            .background((base ?: colors.muted).copy(alpha = 0.18f))
+            .then(if (onList != null) Modifier.clickable(role = Role.Button, onClickLabel = label) { onList(name) } else Modifier)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/**
+ * The tick box: a rounded square that fills with the accent colour and draws its check, quickly. It shows the tick
+ * the moment it is tapped, before the list has moved the row, with a light tap of the phone.
+ */
+@Composable
+private fun TickBox(checked: Boolean, enabled: Boolean, small: Boolean, label: String, height: Dp, onToggle: () -> Unit) {
+    val colors = TickTheme.colors
+    val haptics = LocalHapticFeedback.current
+    val motion = LocalMotion.current
+    var tapped by remember { mutableStateOf(false) }
+    if (tapped) {
+        // When the tick did not go through after all, the box is empty again.
+        LaunchedEffect(Unit) {
+            delay(700)
+            tapped = false
+        }
+    }
+    val fill by animateFloatAsState(if (checked || tapped) 1f else 0f, if (motion) tween(140) else snap(), label = "tick")
+    val border = colors.muted.copy(alpha = if (enabled) 1f else 0.4f)
+    val accent = colors.accent
+    val mark = colors.accentText
+    Box(
+        modifier = Modifier
+            .width(if (small) 40.dp else 48.dp)
+            .height(height)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = {
+                    if (!checked) {
+                        tapped = true
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    }
+                    onToggle()
+                },
+            )
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(if (small) 14.dp else 18.dp)) {
+            val radius = CornerRadius((if (small) 3.dp else 4.dp).toPx())
+            val stroke = 1.5.dp.toPx()
+            if (fill < 1f) {
+                drawRoundRect(border, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), radius, Stroke(stroke))
+            }
+            if (fill > 0f) {
+                drawRoundRect(accent.copy(alpha = fill), cornerRadius = radius)
+                check(mark, fill)
+            }
+        }
+    }
+}
+
+/** The check mark, drawn as far as [progress] (0..1): first the short stroke down, then the long one up. */
+private fun DrawScope.check(color: Color, progress: Float) {
+    val a = Offset(size.width * 0.24f, size.height * 0.53f)
+    val b = Offset(size.width * 0.43f, size.height * 0.71f)
+    val c = Offset(size.width * 0.77f, size.height * 0.31f)
+    val first = (b - a).getDistance()
+    val second = (c - b).getDistance()
+    val drawn = (first + second) * progress
+    val width = size.width * 0.12f
+    val p = (drawn / first).coerceAtMost(1f)
+    drawLine(color, a, a + (b - a) * p, width, StrokeCap.Round)
+    if (drawn > first) drawLine(color, b, b + (c - b) * ((drawn - first) / second), width, StrokeCap.Round)
+}

@@ -321,4 +321,13 @@ class TickRepositoryTest {
         assertEquals(setOf("condall", "voicetasks"), config.testFeatures)
         assertEquals(mapOf("voiceTasks" to true, "aiManager" to false, "calendarFeeds" to true), config.flags)
     }
+    @Test fun `the name of who is logged in comes with the server's settings`() = runBlocking {
+        val rig = Rig()
+        rig.repo.load()
+        assertNull(rig.repo.userName.first())
+        rig.repo.refresh()
+        assertEquals("Sam", rig.repo.userName.first())
+        assertNull(TickRepository.userName("""{"userName":"  "}"""))
+        assertNull(TickRepository.userName("not json"))
+    }
 }

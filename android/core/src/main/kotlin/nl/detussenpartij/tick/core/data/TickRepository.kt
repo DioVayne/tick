@@ -120,6 +120,9 @@ class TickRepository(
     /** The time zone Tick counts in: the server's setting, or the phone's own zone until the server said. */
     val timeZone: Flow<ZoneId> = store.meta(Meta.ZONE).map { WebConfig.zone(it) ?: ZoneId.systemDefault() }.distinctUntilChanged()
 
+    /** The name of who is logged in, as the server gave it with its settings; null until then. */
+    val userName: Flow<String?> = store.meta(Meta.WEB_CONFIG).map { userName(it) }.distinctUntilChanged()
+
     /** The task with this id as the phone has it now (open, done or in the trash), or null. */
     suspend fun task(id: String): Task? = store.read { it.task(id) }
 
@@ -430,6 +433,9 @@ class TickRepository(
             val tests = ((c ?: w)?.get("testFeatures") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
             return ServerConfig(tests.orEmpty().toSet(), flags)
         }
+
+        /** `userName` in the stored `/config.js`; null when there is none. */
+        fun userName(web: String?): String? = parse(web)?.text("userName")?.trim()?.takeIf { it.isNotEmpty() }
 
         private fun parse(json: String?): JsonObject? = try {
             json?.let { TickJson.parseToJsonElement(it) as? JsonObject }

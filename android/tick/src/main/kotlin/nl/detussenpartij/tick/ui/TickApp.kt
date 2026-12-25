@@ -6,12 +6,16 @@ import android.os.StrictMode
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.design.LookStore
+import nl.detussenpartij.tick.core.design.PrefsLookStore
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.perf.StartTimer
+import nl.detussenpartij.tick.core.tasklist.TaskActions
 
 /**
- * The process: holds what lives as long as the app does: the feature registry and the data layer.
+ * The process: holds what lives as long as the app does: the feature registry, the data layer, how the app looks and
+ * what was ticked a moment ago.
  *
  * Nothing here may wait for the disk or the network: this runs before the first frame of every start.
  */
@@ -20,8 +24,15 @@ class TickApp : Application() {
     lateinit var features: FeatureRegistry
         private set
 
+    /** The look the user chose on this phone (the theme). */
+    lateinit var look: LookStore
+        private set
+
     /** The data layer; screens use `data.repository` (tasks, lists, the login, the state of the sync). */
     val data: TickCore get() = TickCore.get(this)
+
+    /** Ticking and Undo, for every screen; here so a rotation does not lose the last ticks. */
+    val actions: TaskActions by lazy { TaskActions(data.repository, data.scope) }
 
     override fun onCreate() {
         super.onCreate()
@@ -36,9 +47,11 @@ class TickApp : Application() {
             user = PrefsUserSwitches(this),
         )
         // The data layer: making it reads nothing; it reads the login and syncs on its own background thread, and
-        // from there tells the registry what the server allows (layer 2 of the feature switches).
+        // from there tells the registry what the server allows (layer 2 of the feature switches). A ticked repeating
+        // task moves on at once: TickCore's default is the repeat rules of :logic.
         TickCore.setup = TickCore.Setup(defaultBase = BuildConfig.TICK_BASE)
         val core = TickCore.get(this)
+        look = PrefsLookStore(this, core.scope)
         core.start()
         core.scope.launch { core.repository.serverConfig.collect(features::setServerConfig) }
     }

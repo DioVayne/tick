@@ -1,0 +1,129 @@
+package nl.detussenpartij.tick.core.tasklist
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.model.Task
+
+/**
+ * Ticking and Undo for every screen with tasks. One for the whole app (the app keeps it, so a tick made on Today can
+ * be taken back on the list, and a rotation loses nothing); screens get it from [LocalTaskActions].
+ *
+ * A tick shows at once: it is in [ticks] before the database is asked, and the screens draw the open tasks with the
+ * ticks on top ([Ticks.apply]). After [Ticks.UNDO_MS] the tick leaves [ticks] by itself.
+ *
+ * @param autoExpire false in tests that move the clock themselves and call [expire].
+ */
+class TaskActions(
+    private val repo: TickRepository,
+    private val scope: CoroutineScope,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val autoExpire: Boolean = true,
+) {
+    private val state = MutableStateFlow<Map<String, Tick>>(emptyMap())
+    private var waker: Job? = null
+
+    /** What was ticked a moment ago, by task id, in the order of ticking. */
+    val ticks: StateFlow<Map<String, Tick>> = state
+
+    /**
+     * Ticks [task] as it stands on the screen now; [kids] are its open subtasks (they go along with a plain task).
+     * Returns the job that tells the database (tests wait for it).
+     */
+    fun tick(task: Task, kids: List<Task> = emptyList()): Job? {
+        if (task.done || task.deleted) return null
+        val tick = Tick(task, kids, clock(), Ticks.kindOf(task))
+        state.update { (it - task.id) + (task.id to tick) }
+        wake()
+        return scope.launch {
+            repo.setDone(task.id)
+            // Nothing happened (on someone else's name, logged out meanwhile): the task is not ticked after all.
+            val after = repo.task(task.id)
+            if (after == null || after.deleted || (!after.done && after.raw == task.raw)) state.update { if (it[task.id] === tick) it - task.id else it }
+        }
+    }
+
+    /** Takes back the tick of the task [id]; nothing happens when its time is up. The task is back on the screen at once. */
+    fun undo(id: String): Job? {
+        val now = clock()
+        var found = false
+        state.update { all ->
+            val t = all[id]?.takeIf { !it.restoring }
+            found = t != null
+            if (t == null) all else all + (id to t.copy(restoringSince = now))
+        }
+        if (!found) return null
+        wake()
+        return scope.launch { repo.undoDone(id) }
+    }
+
+    /**
+     * A new task (see `TickRepository.addTask`). Here and not in the screen, so the task is also saved when the sheet
+     * it was typed in closes at the same moment.
+     */
+    fun add(title: String, list: String, remindAt: java.time.Instant? = null): Job = scope.launch { repo.addTask(title, list, remindAt) }
+
+    /** Opens a task that is done again (the Completed screen). */
+    fun reopen(id: String): Job = scope.launch { repo.undoDone(id) }
+
+    /** Drops the ticks whose time is up. Runs by itself unless `autoExpire` is false. */
+    fun expire() = state.update { Ticks.expire(it, clock()) }
+
+    private fun wake() {
+        if (!autoExpire) return
+        synchronized(this) {
+            if (waker?.isActive == true) return
+            waker = scope.launch {
+                while (true) {
+                    val next = Ticks.nextExpiry(state.value) ?: break
+                    delay((next - clock()).coerceAtLeast(0) + 20)
+                    expire()
+                }
+            }
+        }
+    }
+}
+
+/** The app's [TaskActions]; the shell provides it. */
+val LocalTaskActions = staticCompositionLocalOf<TaskActions> { error("no TaskActions: the shell provides it") }
+
+/** The clock the screens read (ms); a screenshot test sets a fixed one. */
+val LocalClock = staticCompositionLocalOf<() -> Long> { System::currentTimeMillis }
+
+/**
+ * The texts of a task row and the tray, as string resources of the app (`:core` has no texts of its own: they come
+ * from public/i18n.js into the app module). The shell provides them through [LocalTaskTexts].
+ */
+@Immutable
+class TaskTexts(
+    /** "Complete: {title}" (render.check_named). */
+    @param:StringRes val check: Int,
+    /** "Undo: {title}" (render.undo_named). */
+    @param:StringRes val undoNamed: Int,
+    /** "Reopen: {title}" (render.reopen_named). */
+    @param:StringRes val reopenNamed: Int,
+    /** The word on the Undo button (render.cancel). */
+    @param:StringRes val undo: Int,
+    /** "+{n} done" (render.more_done). */
+    @param:StringRes val moreDone: Int,
+    /** "overdue" after a time (today.late_short). */
+    @param:StringRes val late: Int,
+    /** "Subtasks done: {done} of {total}" (render.subs_progress). */
+    @param:StringRes val subsProgress: Int,
+    @param:StringRes val pinned: Int,
+    /** "For today": the star (today.star). */
+    @param:StringRes val star: Int,
+    /** "Open list {list}" (render.open_list). */
+    @param:StringRes val openList: Int,
+    @param:StringRes val repeats: Int,
+)
+
+val LocalTaskTexts = staticCompositionLocalOf<TaskTexts> { error("no TaskTexts: the shell provides them") }

@@ -1,0 +1,43 @@
+package nl.detussenpartij.tick.feature.tasks
+
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.feature.Destination
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.NavPlace
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.TaskView
+
+/**
+ * The lists of tasks (all, Inbox, one list, what was done recently) and the sheet for a new task. Part of every Tick:
+ * no switch.
+ */
+object TasksFeature : Feature {
+    override val id = "tasks"
+    override val userSwitchable = false
+
+    override fun destinations() = listOf(
+        Destination(
+            id = Dest.TASKS,
+            label = { stringResource(R.string.bb_tasks) },
+            icon = TickIcons.Checkbox,
+            place = NavPlace.BottomBar,
+            order = 20,
+            title = { arg ->
+                when (val view = TaskView.parse(arg)) {
+                    is TaskView.OneList -> view.name
+                    TaskView.Done -> stringResource(R.string.ui_completed)
+                    else -> stringResource(R.string.ui_all)
+                }
+            },
+            content = { arg -> TasksScreen(TaskView.parse(arg)) },
+        ),
+        Destination(
+            id = Dest.ADD,
+            label = { stringResource(R.string.ui_new_task) },
+            overlay = true,
+            content = { arg -> AddSheet(TaskView.parse(arg)) },
+        ),
+    )
+}
