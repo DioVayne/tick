@@ -159,3 +159,46 @@ describe('uitloggen: eerst versturen (7)', () => {
     expect(await store.sendAll(30)).toBe(1);
   });
 });
+
+describe('kleine punten', () => {
+  it('stuurde een ander tabblad mijn wijziging, dan haalt dit tabblad de lijst op', async () => {
+    const one = await tab();
+    await one.store.init('u1');
+    const two = await tab();
+    await two.store.init('u1');
+    const online = answer;
+    answer = () => { throw new TypeError('offline'); };
+    await one.store.update('a', { title: 'van een' });
+    answer = online;
+    await two.store.load();
+    expect(sent('PATCH').at(-1)!.body.title).toBe('van een');
+    calls = [];
+    await one.store.update('b', { title: 'ook' }); // een lichte wijziging: anders alleen het antwoord erop
+    expect(sent('GET').map((c) => c.path)).toContain('/api/tasks');
+    calls = [];
+    await one.store.update('b', { title: 'nog een' });
+    expect(sent('GET')).toEqual([]); // en daarna weer licht
+  });
+
+  it('een hier gemaakte lijst die elders verwijderd is, komt niet terug', async () => {
+    const { store } = await tab();
+    let lists = [{ name: 'Inbox' }];
+    const base = answer;
+    answer = (m, p, b) => (p === '/api/lists' && m === 'GET' ? reply(lists) : base(m, p, b));
+    await store.init('u1');
+    const online = answer;
+    answer = () => { throw new TypeError('offline'); };
+    store.createList('Vakantie');
+    await store.load();
+    answer = (m, p, b) => (p === '/api/lists' && m === 'POST' ? reply({ error: 'x' }, 500) : online(m, p, b));
+    await store.load();
+    expect(store.listNames()).toContain('Vakantie'); // nog niet bij de server: blijft in beeld
+    lists = [{ name: 'Inbox' }, { name: 'Vakantie' }];
+    answer = online;
+    await store.load();
+    expect(store.listNames()).toContain('Vakantie');
+    lists = [{ name: 'Inbox' }];
+    await store.load();
+    expect(store.listNames()).not.toContain('Vakantie');
+  });
+});

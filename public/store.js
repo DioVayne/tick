@@ -413,7 +413,8 @@ async function enqueue(op) {
     // Niet stil: de wijziging staat alleen in beeld en is na de volgende load weg.
     if (!(await ownerReady)) throw ownerError ?? new Error(tr('api.offline'));
     if (!(await stillOwner())) return; // de outbox is nu van een ander
-    await db.outboxAdd(op);
+    const seq = await db.outboxAdd(op);
+    if (seq !== undefined) mine.add(seq);
   } catch (e) {
     report(tr('store.save_failed', { reason: e.message }));
   }
@@ -464,6 +465,20 @@ export async function sendAll(ms = SEND_ALL_MS) {
   await Promise.race([sync().catch(() => {}), new Promise((done) => { timer = setTimeout(done, ms); })]);
   clearTimeout(timer);
   return (await db.outboxAll().catch(() => [])).length;
+}
+
+/** Volgnummers van wijzigingen uit dit tabblad die nog wachten. */
+const mine = new Set();
+/**
+ * Of een ander tabblad een wijziging van hier verstuurde: dan kreeg dat tabblad het antwoord (of de weigering), en is
+ * hier alleen een volledige takenlijst betrouwbaar.
+ */
+async function sentElsewhere() {
+  if (!mine.size) return false;
+  const left = new Set((await db.outboxAll().catch(() => [])).map((op) => op.seq));
+  const gone = [...mine].filter((seq) => !left.has(seq));
+  gone.forEach((seq) => mine.delete(seq));
+  return gone.length > 0;
 }
 
 let syncing = null;
@@ -584,6 +599,7 @@ async function drainOutbox(flags) {
         }
       }
       await db.outboxDelete(op.seq);
+      mine.delete(op.seq);
     }
   }
   state.offline = false;
@@ -673,6 +689,7 @@ async function loadOnce(parts) {
   const unsaved = db.unsavedCount();
   if (unsaved && !unsavedTold) report(tr('store.unsaved'));
   unsavedTold = unsaved > 0;
+  if (await sentElsewhere()) answerTrouble = true;
   if (await lightRound(parts, drained === true)) return;
   // Ging er iets mis met een wijziging, dan ook alles wat die geraakt kan hebben (zoals een zware wijziging).
   if (!parts.tasks) parts = joinParts(parts, { tasks: true, lists: true, sharedDone: true, invites: false });
@@ -699,7 +716,11 @@ async function loadOnce(parts) {
     // Wat de server laat zien, bestaat: dat is niet (meer) vervallen.
     if (abandoned.size) for (const x of [...open, ...(done ?? [])]) abandoned.delete(x.id);
     if (done) { state.done = done; state.doneLoading = false; } // een eerdere ronde zonder Afgerond laat "Laden…" staan
-    if (serverLists) state.serverLists = serverLists;
+    if (serverLists) {
+      state.serverLists = serverLists;
+      // Wat hier gemaakt is, staat nu in serverLists, of zo weer hieronder uit de outbox; anders is het elders verwijderd.
+      if (owned) state.extraLists = [];
+    }
     if (invites) state.invites = invites;
     if (sharedDone) state.sharedDone = sharedDone;
     if (listInvites) state.listInvites = listInvites;
