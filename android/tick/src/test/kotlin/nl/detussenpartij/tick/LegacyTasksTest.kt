@@ -69,6 +69,25 @@ class LegacyTasksTest {
         assertTrue(rig.server.writes().toString(), rig.server.writes().single().startsWith("PATCH /api/tasks/a "))
     }
 
+    @Test fun `a change that is still on its way when a receiver is done, is left to the flush job`() {
+        val rig = LegacyRig(dispatcher = kotlinx.coroutines.Dispatchers.IO)
+        rig.server.put(serverTask("a", lat = 52.0), serverTask("b", lat = 52.0))
+        runBlocking { rig.repo.refresh() }
+        val slow = java.util.concurrent.CountDownLatch(1)
+        rig.server.hold = slow
+        rig.tasks.done("a")
+        assertEquals(1, rig.flushes)
+        rig.tasks.locationNotified("b", true)
+        assertEquals(2, rig.flushes)
+        rig.server.hold = null
+        slow.countDown()
+
+        // Sent before the receiver is done: no job.
+        val quick = rig("a")
+        quick.tasks.done("a")
+        assertEquals(0, quick.flushes)
+    }
+
     @Test fun `location_notified is set on the phone at once and sent to the server`() {
         val rig = rig("a")
         assertTrue(rig.tasks.locationNotified("a", true))

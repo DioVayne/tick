@@ -167,7 +167,10 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
         scope = scope, io = dispatcher, clock = { now }, newId = newId,
         onWiped = { wiped++ },
     )
-    val tasks = LegacyTasks(repo, engine, scope)
+
+    /** How often the job that sends what waits was asked for. */
+    var flushes = 0
+    val tasks = LegacyTasks(repo, engine, scope) { flushes++ }
 
     companion object {
         val ACCOUNT = Account("https://tick.test", "tick_test", "u1")

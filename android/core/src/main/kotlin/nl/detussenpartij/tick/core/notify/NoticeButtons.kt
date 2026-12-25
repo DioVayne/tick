@@ -3,12 +3,14 @@ package nl.detussenpartij.tick.core.notify
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.logic.ReminderTask
 import java.time.Instant
 import java.time.ZoneId
@@ -155,6 +157,8 @@ class NoticeButtonReceiver : BroadcastReceiver() {
         core.scope.launch {
             try {
                 withTimeoutOrNull(BUDGET_MS) { work.join() }
+                // Done and In 1 hour are stored now, but perhaps not sent yet; after finish() Android may stop the app.
+                if (core.repository.syncState.first().waiting > 0) SyncJobs.scheduleFlush(core.context)
             } finally {
                 pending.finish()
             }
