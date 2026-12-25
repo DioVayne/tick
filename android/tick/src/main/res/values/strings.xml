@@ -147,4 +147,150 @@
     <string name="reminders_push_none">This Tick does not send notifications to the app yet. Reminders of your own tasks do work.</string>
     <string name="reminders_push_build">This version of the app cannot receive notifications from Tick. Reminders of your own tasks do work.</string>
     <string name="reminders_push_error">Connecting to the notification service didn\'t work. Tick tries again by itself. Reminders of your own tasks do work.</string>
+    <string name="nat_loc_channel">Location notifications</string>
+    <!-- {place} -->
+    <string name="nat_loc_arrived">📍 Arrived at %1$s</string>
+    <!-- {place} -->
+    <string name="nat_loc_left">📍 Left %1$s</string>
+    <!-- {place} -->
+    <string name="nat_loc_almost">📍 Almost at %1$s</string>
+    <string name="nat_loc_done">Complete</string>
+    <string name="nat_loc_button">Turn on location notifications</string>
+    <string name="nat_loc_status_on">Location notifications: on</string>
+    <!-- {missing} -->
+    <string name="nat_loc_status_missing">Location notifications: still needed: %1$s</string>
+    <!-- {count}, {max} -->
+    <string name="nat_loc_status_too_many_one">%1$s task with a place is not being watched: a phone watches at most %2$s places at once. Tasks higher in the list go first.</string>
+    <!-- {count}, {max} -->
+    <string name="nat_loc_status_too_many">%1$s tasks with a place are not being watched: a phone watches at most %2$s places at once. Tasks higher in the list go first.</string>
+    <string name="nat_loc_missing_notifications">notifications</string>
+    <string name="nat_loc_missing_channel">notification category Location notifications on</string>
+    <string name="nat_loc_missing_location">location</string>
+    <string name="nat_loc_missing_background">allow location all the time</string>
+    <string name="nat_loc_missing_system_location">location turned on on the phone</string>
+    <string name="nat_pair_loc_title">Location reminders</string>
+    <string name="nat_pair_loc_text">"Tick can remind you of a task when you arrive at or leave a place you saved. For that Tick uses your location. Your location stays on this phone: Tick does not send your position to the server.\n\nAndroid will now ask for your location."</string>
+    <string name="nat_pair_loc_ok">Continue</string>
+    <string name="nat_pair_loc_later">Not now</string>
+    <string name="nat_loc_background_title">Allow location all the time</string>
+    <string name="nat_loc_background_text">"Tick uses your location in the background, also when the app is closed or not in use, to remind you of a task when you arrive at or leave a place you saved.\n\nYour location stays on this phone: Tick does not send your position to the server and does not share it.\n\nAndroid asks for this separately: on the next screen, choose Allow all the time."</string>
+    <string name="nat_loc_settings_hint">Turn on the permission in the settings of Tick.</string>
+    <string name="nat_loc_settings_hint_background">Choose Permissions, then Location and then Allow all the time.</string>
+    <!-- {m}, {count} -->
+    <string name="nat_loc_stats_inside">Arrival notifications came %1$s m inside the circle on average (last %2$s).</string>
+    <!-- {m}, {count} -->
+    <string name="nat_loc_stats_before">Arrival notifications came %1$s m before the circle on average (last %2$s).</string>
+    <!-- {mode}, {m} -->
+    <string name="nat_loc_stats_mode_inside">%1$s: %2$s m inside the circle on average.</string>
+    <!-- {mode}, {m} -->
+    <string name="nat_loc_stats_mode_before">%1$s: %2$s m before the circle on average.</string>
+    <string name="nat_road_car">In the car</string>
+    <string name="nat_road_bike">On the bike</string>
+    <string name="nat_geolog_copied">Log copied</string>
+    <string name="nat_geolog_copy">Copy</string>
+    <string name="nat_geolog_empty">Nothing has happened yet.</string>
+    <!-- {n} -->
+    <string name="nat_geolog_event_enter">Android reported: arrival (places: %1$s)</string>
+    <!-- {error} -->
+    <string name="nat_geolog_event_error">Android reported an error: %1$s</string>
+    <!-- {n} -->
+    <string name="nat_geolog_event_exit">Android reported: leaving (places: %1$s)</string>
+    <string name="nat_geolog_help">What Tick did with your places: registering them with Android (with the size of each circle), when you were on the road, what Android reported, what the safety net saw, and whether a notification came. If a notification did not come, this usually says why. Everything stays on this phone.</string>
+    <!-- {km} -->
+    <string name="nat_geolog_km">%1$s km</string>
+    <!-- {m} -->
+    <string name="nat_geolog_m">%1$s m</string>
+    <string name="nat_geolog_mode_bike">bike</string>
+    <string name="nat_geolog_mode_car">car</string>
+    <!-- {m}, {tasks} -->
+    <string name="nat_geolog_net">Safety net checked where you are (accurate to %1$s m). Arrival tasks watched: %2$s</string>
+    <!-- {task}, {distance}, {circle} -->
+    <string name="nat_geolog_net_near">. Nearest: %1$s at %2$s (circle %3$s)</string>
+    <!-- {tasks} -->
+    <string name="nat_geolog_net_no_acc">Safety net checked where you are. Arrival tasks watched: %1$s</string>
+    <string name="nat_geolog_net_no_fix">Safety net: no location found</string>
+    <!-- {title} -->
+    <string name="nat_geolog_net_shown">Safety net: notification shown: %1$s</string>
+    <!-- {title}, {reason} -->
+    <string name="nat_geolog_net_skipped">Safety net: no notification for %1$s: %2$s</string>
+    <string name="nat_geolog_place_exit">leaving</string>
+    <string name="nat_geolog_place_initial">also if you are already there</string>
+    <!-- {n} -->
+    <string name="nat_geolog_places_more">; and %1$s more</string>
+    <string name="nat_geolog_r_direction">other direction (arrival or leaving)</string>
+    <string name="nat_geolog_r_done">the task is done</string>
+    <!-- {n}, {added} -->
+    <string name="nat_geolog_reg">Places registered with Android: %1$s (new: %2$s)</string>
+    <!-- {error} -->
+    <string name="nat_geolog_reg_failed">Registering places with Android failed: %1$s</string>
+    <!-- {n}, {why} -->
+    <string name="nat_geolog_reg_full">All places registered with Android again: %1$s (%2$s)</string>
+    <!-- {times}, {since} -->
+    <string name="nat_geolog_repeat">" (%1$s× since %2$s)"</string>
+    <string name="nat_geolog_r_no_task">the task is no longer open</string>
+    <!-- {mode}, {since}, {n}, {margin} -->
+    <string name="nat_geolog_road">On the road: %1$s (Android: since %2$s). Circles made bigger: %3$s (margin %4$s).</string>
+    <!-- {mode} -->
+    <string name="nat_geolog_road_end">On the road: %1$s over, on foot again; circles normal</string>
+    <!-- {age}, {m} -->
+    <string name="nat_geolog_road_fix">" Location %1$s s old, accurate to %2$s m."</string>
+    <!-- {age} -->
+    <string name="nat_geolog_road_fix_no_acc">" Location %1$s s old."</string>
+    <string name="nat_geolog_road_no_fix">" No location: circles stay normal."</string>
+    <string name="nat_geolog_r_off">notifications are off</string>
+    <string name="nat_geolog_r_other_place">the place has changed</string>
+    <string name="nat_geolog_r_server">already notified, maybe on another phone</string>
+    <string name="nat_geolog_r_this_phone">already notified on this phone</string>
+    <!-- {title} -->
+    <string name="nat_geolog_shown">Notification shown: %1$s</string>
+    <!-- {title}, {reason} -->
+    <string name="nat_geolog_skipped">No notification for %1$s: %2$s</string>
+    <string name="nat_geolog_title">Location notification log</string>
+    <string name="nat_geolog_untitled">(task not found)</string>
+    <string name="nat_geolog_why_daily">daily check</string>
+    <string name="nat_geolog_why_lost">Android had stopped Tick</string>
+    <string name="nat_geolog_why_missed">the safety net caught a missed arrival</string>
+    <string name="nat_geolog_why_start">after a restart, an update, or on opening</string>
+    <string name="nat_road_dialog_title">On time on the road</string>
+    <string name="nat_road_help">Android reports places a few minutes late. By car or bike you are past your circle by then. Turn this on and Tick makes the circles bigger while you drive or cycle, so the notification comes on time.</string>
+    <string name="nat_road_dialog_text">"Android only notices after a few minutes that you are at a place. By car or bike you are already past it.\n\nTick fixes that by making the circles bigger while you drive or cycle. How much bigger, Tick learns by itself from your earlier notifications.\n\nFor that Tick needs to know whether you are driving or cycling. Android will therefore ask for permission for “Physical activity”.\n\nTick only uses this to make the circles bigger or normal again. It is not a health or fitness feature. Only how late earlier notifications came stays on this phone; nothing about where you are or how you travel is sent."</string>
+    <string name="nat_road_dialog_ok">Continue</string>
+    <string name="nat_road_dialog_cancel">Not now</string>
+    <string name="nat_road_status_off">Off.</string>
+    <!-- {car}, {bike} -->
+    <string name="nat_road_status_on">On. In the car circles grow by %1$s m, on the bike by %2$s m.</string>
+    <string name="nat_road_status_permission">On, but permission for “Physical activity” is missing.</string>
+    <string name="nat_road_status_location">Only works when location notifications are on.</string>
+    <string name="nat_road_settings_hint">Allow “Physical activity” under Permissions</string>
+    <string name="nat_battery_dialog_title">Battery saving</string>
+    <string name="nat_battery_status_free">Battery: Tick may refresh in the background</string>
+    <string name="nat_battery_status_limited">Battery: Android may slow Tick down in the background (widget and location notifications)</string>
+    <string name="nat_battery_button">Turn off battery restriction</string>
+    <string name="nat_battery_settings_hint">Choose Battery, then Unrestricted.</string>
+    <!-- {brand} -->
+    <string name="nat_battery_brand_toggle">Battery settings on your %1$s</string>
+    <string name="nat_battery_open_settings">Open Tick\'s app settings</string>
+    <string name="nat_battery_steps_samsung">1. Settings → Apps → Tick → Battery: choose Unrestricted.\n2. Settings → Battery → Background usage limits: make sure Tick is not under Sleeping apps or Deep sleeping apps. Add it to Never sleeping apps.\nThe names can differ a little per version.</string>
+    <string name="nat_battery_steps_xiaomi">1. Settings → Apps → Manage apps → Tick: turn on Autostart.\n2. Same screen → Battery saver: choose No restrictions.\n3. Open recent apps and lock Tick (press and hold the card, or pull it down), so cleaning up does not stop it.\nThe names can differ a little per version (MIUI or HyperOS).</string>
+    <string name="nat_battery_steps_oneplus">1. Settings → Apps → Tick → Battery usage: turn on Allow background activity (and Allow auto launch, if it is there).\n2. In recent apps, lock Tick so cleaning up does not stop it.\nThe names can differ a little per version.</string>
+    <string name="nat_battery_steps_vivo">1. Settings → Battery → Background power consumption management → Tick: choose Allow high background power consumption.\n2. Settings → Apps → Tick → Permissions: turn on Autostart, if it is there.\nThe names can differ a little per version.</string>
+    <string name="nat_battery_steps_huawei">1. Settings → Battery → App launch → Tick: turn off Manage automatically.\n2. In the window that opens, turn on Auto-launch, Secondary launch and Run in background.\nThe names can differ a little per version.</string>
+    <string name="nat_battery_steps_other">1. Settings → Apps → Tick → App battery usage (or Battery): choose Unrestricted.\n2. Check that notifications for Tick are on, including Location notifications.\nThe names can differ a little per phone.</string>
+    <string name="nat_placecheck_button">Test notification in 15 seconds</string>
+    <string name="nat_placecheck_help">Tap the button, lock your phone and wait. After 15 seconds Tick sends a test notification, the same kind you get at a place. This checks that notifications get through on a locked screen. It does not check your location.</string>
+    <!-- {seconds} -->
+    <string name="nat_placecheck_late">%1$s seconds late</string>
+    <string name="nat_placecheck_notification_text">This is how a place notification arrives. Tap to see the result.</string>
+    <string name="nat_placecheck_notification_title">Tick test notification</string>
+    <string name="nat_placecheck_on_time">on time</string>
+    <string name="nat_placecheck_scheduled">Lock your phone now. The test notification comes in 15 seconds.</string>
+    <!-- {when} -->
+    <string name="nat_placecheck_status_arrived_locked">Last test: arrived %1$s, with the screen locked. Place notifications can get through.</string>
+    <!-- {when} -->
+    <string name="nat_placecheck_status_arrived_unlocked">Last test: arrived %1$s, but the screen was not locked. Test again with the screen locked.</string>
+    <string name="nat_placecheck_status_blocked">Last test: the notification could not be shown, because notifications for Tick or Location notifications are off.</string>
+    <string name="nat_placecheck_status_missing">Last test: no notification arrived. Your phone probably stops Tick in the background. Follow the battery steps above and test again.</string>
+    <string name="nat_placecheck_status_none">No test yet.</string>
+    <string name="nat_placecheck_status_waiting">Waiting for the test notification…</string>
+    <string name="nat_placecheck_title">Check place notifications</string>
 </resources>

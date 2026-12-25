@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only with -PtickPreset=play (see tick/build.gradle): the Google Play app does not ask these permissions. Without
+     physical activity the feature "road" is not in the app (FeatureList.PLAY_LEAVES_OUT); without the battery request
+     the battery help only explains and opens the app's settings (Battery.canPrompt). The same as app/src/play. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+</manifest>

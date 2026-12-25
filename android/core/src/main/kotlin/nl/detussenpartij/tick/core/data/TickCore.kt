@@ -31,6 +31,7 @@ import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.RepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncTriggers
@@ -59,6 +60,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
     val engine = SyncEngine(api, accounts, store).also { engine ->
         engine.repeatEngine = setup.repeatEngine
         engine.onWaiting = { SyncJobs.scheduleFlush(app) }
+        engine.onRound = { round -> SyncHooks.runAfterSync(app, round) }
     }
 
     val repository = TickRepository(
@@ -68,6 +70,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         login = Login(api, Login.deviceName(Build.MODEL, setup.deviceSuffix)),
         scope = scope,
         onAccount = { loggedIn -> if (loggedIn) SyncJobs.schedulePeriodic(app) else SyncJobs.cancel(app) },
+        onWiped = { SyncHooks.runAccountWiped(app) },
     )
 
     /** The application: for features that need a context outside a screen (background work). */

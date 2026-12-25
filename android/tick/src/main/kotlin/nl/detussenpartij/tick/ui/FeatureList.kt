@@ -8,6 +8,10 @@ import nl.detussenpartij.tick.feature.settings.SettingsFeature
 import nl.detussenpartij.tick.feature.tasks.TasksFeature
 import nl.detussenpartij.tick.feature.push.PushFeature
 import nl.detussenpartij.tick.feature.reminders.RemindersFeature
+import nl.detussenpartij.tick.feature.battery.BatteryFeature
+import nl.detussenpartij.tick.feature.placecheck.PlaceCheckFeature
+import nl.detussenpartij.tick.feature.places.PlacesFeature
+import nl.detussenpartij.tick.feature.road.RoadFeature
 import nl.detussenpartij.tick.feature.today.TodayFeature
 
 /**
@@ -22,6 +26,11 @@ object FeatureList {
         SettingsFeature,
         RemindersFeature,
         PushFeature,
+        // Place alerts and what belongs to them (milestone 4B)
+        PlacesFeature,
+        RoadFeature,
+        BatteryFeature,
+        PlaceCheckFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

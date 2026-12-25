@@ -45,7 +45,9 @@ class FeatureListTest {
     }
 
     @Test fun `only what the app can do without has a switch`() {
-        assertEquals(listOf(TodayFeature.id, "reminders"), registry().switchable().map { it.id })
+        val switchable = registry().switchable().map { it.id }
+        assertTrue("Today can be switched off", TodayFeature.id in switchable)
+        assertEquals("the parts the app cannot do without have no switch", emptyList<String>(), switchable.filter { it in setOf("account", "tasks", "settings") })
         // Switching the others "off" in the stored switches changes nothing: logging in, the tasks and Settings stay.
         val r = registry(off = setOf("account", "tasks", "settings"))
         for (id in listOf(Dest.LOGIN, Dest.TASKS, Dest.ADD, Dest.SETTINGS)) assertNotNull(id, r.destination(id))
