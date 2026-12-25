@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.ui
 
+import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.sync.SyncState
@@ -23,6 +24,21 @@ enum class SyncMark {
 
     /** Fetching, and that takes longer than a moment. */
     Syncing,
+}
+
+/**
+ * What the button light/dark at the end of the top bar shows and does, as `#btn-lightdark` of the web app: it shows
+ * what a tap gives, never what the screen is now.
+ *
+ * @property to the theme a tap chooses. It is kept as the choice of this phone; Automatic comes back in Settings →
+ *   Display.
+ */
+enum class ThemeSwitch(val to: ThemeMode) {
+    /** On a light screen: the moon, "Dark screen". */
+    ToDark(ThemeMode.Dark),
+
+    /** On a dark screen: the sun, "Light screen". */
+    ToLight(ThemeMode.Light),
 }
 
 /**
@@ -106,6 +122,23 @@ object ShellNav {
         s.syncing && slowSync -> SyncMark.Syncing
         else -> SyncMark.None
     }
+
+    /**
+     * The button light/dark in the top bar of the screen [shown], or null where the bar has none. The rule is
+     * `toggleTheme` of public/settingsview.js: a tap gives the other one than what is on the screen now ([dark]), also
+     * while the theme follows the phone, and from then on that is the choice.
+     *
+     * Every screen with the top bar has it, as in the web app on a phone; only driving mode has not, where the web app
+     * hides it too (`html[data-drive] #btn-lightdark`).
+     */
+    fun themeSwitch(shown: Screen.Destination, dark: Boolean): ThemeSwitch? = when {
+        shown.id == DRIVE -> null
+        dark -> ThemeSwitch.ToLight
+        else -> ThemeSwitch.ToDark
+    }
+
+    /** The screen of driving mode (the id the feature `drive` gives it; ShellNavTest holds the two together). */
+    private const val DRIVE = "drive"
 
     /** A number for a badge: at most two digits. */
     fun badge(n: Int): String? = when {

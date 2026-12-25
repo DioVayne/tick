@@ -21,6 +21,8 @@
     <string name="nat_back">Back</string>
     <string name="nat_syncing">Refreshing</string>
     <string name="nat_refused">A change was not saved. Tap to see which one.</string>
+    <string name="ui_theme_dark">Dark screen</string>
+    <string name="ui_theme_light">Light screen</string>
     <!-- {title} -->
     <string name="render_check_named">Complete: %1$s</string>
     <!-- {title} -->
@@ -1237,6 +1239,7 @@
     <string name="help_today_h">Today</string>
     <string name="help_today">Everything due today or overdue, from all your lists. In your lists these tasks have a star.</string>
     <string name="help_search_h">Search</string>
+    <string name="help_theme_h">Light or dark</string>
     <string name="help_check_h">Tick off</string>
     <string name="help_check">Tap the box in front of a task when it is done.</string>
     <string name="help_list_h">Lists</string>
@@ -1303,6 +1306,7 @@
     <string name="nat_line_news">What changed in Tick, the newest first.</string>
     <string name="nat_help_menu">More in the bar at the bottom opens your lists, Completed, the trash, Settings and this help.</string>
     <string name="nat_help_search">The magnifying glass finds tasks by their words, completed ones too.</string>
+    <string name="nat_help_theme">The moon at the top right makes the screen dark; on a dark screen the sun makes it light again. Automatic (follow your device) is under Settings › Display.</string>
     <string name="nat_help_list">Make a list with New list… in the menu. Hold a list there, or tap the three dots at the top of a list, to rename or delete it.</string>
     <string name="nat_help_drag">Hold a task and drag it up or down to change the order.</string>
     <string name="nat_help_manager">Tidy up in the bar at the bottom brings back tasks you have not looked at in a while, one by one: schedule, move to top, leave or delete. Turn it off in Settings › Features.</string>

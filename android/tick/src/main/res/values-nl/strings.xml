@@ -21,6 +21,8 @@
     <string name="nat_back">Terug</string>
     <string name="nat_syncing">Bezig met verversen</string>
     <string name="nat_refused">Een wijziging is niet opgeslagen. Tik om te zien welke.</string>
+    <string name="ui_theme_dark">Donker scherm</string>
+    <string name="ui_theme_light">Licht scherm</string>
     <!-- {title} -->
     <string name="render_check_named">Afvinken: %1$s</string>
     <!-- {title} -->
@@ -1237,6 +1239,7 @@
     <string name="help_today_h">Vandaag</string>
     <string name="help_today">Alles wat vandaag af moet of te laat is, uit al je lijsten. In je lijsten hebben die taken een sterretje.</string>
     <string name="help_search_h">Zoeken</string>
+    <string name="help_theme_h">Licht of donker</string>
     <string name="help_check_h">Afvinken</string>
     <string name="help_check">Tik op het vakje voor een taak als hij klaar is.</string>
     <string name="help_list_h">Lijsten</string>
@@ -1303,6 +1306,7 @@
     <string name="nat_line_news">Wat er in Tick veranderd is, het nieuwste eerst.</string>
     <string name="nat_help_menu">Meer in de balk onderin opent je lijsten, Afgerond, de prullenbak, Instellingen en deze help.</string>
     <string name="nat_help_search">Het vergrootglas vindt taken op hun woorden, ook afgeronde.</string>
+    <string name="nat_help_theme">De maan rechtsboven maakt het scherm donker; op een donker scherm maakt de zon het weer licht. Automatisch (zoals je apparaat) staat onder Instellingen › Weergave.</string>
     <string name="nat_help_list">Maak een lijst met Nieuwe lijst… in het menu. Houd een lijst daar vast, of tik op de drie puntjes bovenaan een lijst, om hem te hernoemen of te verwijderen.</string>
     <string name="nat_help_drag">Houd een taak vast en sleep hem omhoog of omlaag om de volgorde te veranderen.</string>
     <string name="nat_help_manager">Opruimen in de balk onderin haalt taken terug waar je al een tijd niet naar keek, een voor een: inplannen, bovenaan, laten staan of weg. Uit te zetten bij Instellingen › Functies.</string>
