@@ -16,4 +16,150 @@
     <string name="demo_t_rent">Huur overmaken</string>
     <string name="demo_t_groceries">Boodschappen voor het weekend</string>
     <string name="demo_t_slides">Presentatie voorbereiden</string>
+    <string name="nat_loc_channel">Locatiemeldingen</string>
+    <!-- {place} -->
+    <string name="nat_loc_arrived">📍 Aangekomen bij %1$s</string>
+    <!-- {place} -->
+    <string name="nat_loc_left">📍 Vertrokken van %1$s</string>
+    <!-- {place} -->
+    <string name="nat_loc_almost">📍 Bijna bij %1$s</string>
+    <string name="nat_loc_done">Afvinken</string>
+    <string name="nat_loc_button">Locatiemeldingen aanzetten</string>
+    <string name="nat_loc_status_on">Locatiemeldingen: aan</string>
+    <!-- {missing} -->
+    <string name="nat_loc_status_missing">Locatiemeldingen: nog nodig: %1$s</string>
+    <!-- {count}, {max} -->
+    <string name="nat_loc_status_too_many_one">%1$s taak met een plek wordt niet bewaakt: een telefoon let op hooguit %2$s plekken tegelijk. Taken hoger in de lijst gaan voor.</string>
+    <!-- {count}, {max} -->
+    <string name="nat_loc_status_too_many">%1$s taken met een plek worden niet bewaakt: een telefoon let op hooguit %2$s plekken tegelijk. Taken hoger in de lijst gaan voor.</string>
+    <string name="nat_loc_missing_notifications">meldingen</string>
+    <string name="nat_loc_missing_channel">meldingscategorie Locatiemeldingen aan</string>
+    <string name="nat_loc_missing_location">locatie</string>
+    <string name="nat_loc_missing_background">locatie altijd toestaan</string>
+    <string name="nat_loc_missing_system_location">locatie aan op de telefoon</string>
+    <string name="nat_pair_loc_title">Locatiemeldingen</string>
+    <string name="nat_pair_loc_text">"Tick kan je aan een taak herinneren als je aankomt bij een plek die je hebt opgeslagen, of er weggaat. Daarvoor gebruikt Tick je locatie. Je locatie blijft op deze telefoon: Tick stuurt je positie niet naar de server.\n\nAndroid vraagt zo om je locatie."</string>
+    <string name="nat_pair_loc_ok">Doorgaan</string>
+    <string name="nat_pair_loc_later">Niet nu</string>
+    <string name="nat_loc_background_title">Locatie altijd toestaan</string>
+    <string name="nat_loc_background_text">"Tick gebruikt je locatie op de achtergrond, ook als de app gesloten is of je hem niet gebruikt, om je aan een taak te herinneren als je aankomt bij een plek die je hebt opgeslagen, of er weggaat.\n\nJe locatie blijft op deze telefoon: Tick stuurt je positie niet naar de server en deelt hem met niemand.\n\nAndroid vraagt dit apart: kies op het volgende scherm Altijd toestaan."</string>
+    <string name="nat_loc_settings_hint">Zet de toestemming aan in de instellingen van Tick.</string>
+    <string name="nat_loc_settings_hint_background">Kies Rechten, dan Locatie en dan Altijd toestaan.</string>
+    <!-- {m}, {count} -->
+    <string name="nat_loc_stats_inside">Aankomstmeldingen kwamen gemiddeld %1$s m binnen de cirkel (laatste %2$s).</string>
+    <!-- {m}, {count} -->
+    <string name="nat_loc_stats_before">Aankomstmeldingen kwamen gemiddeld %1$s m vóór de cirkel (laatste %2$s).</string>
+    <!-- {mode}, {m} -->
+    <string name="nat_loc_stats_mode_inside">%1$s: gemiddeld %2$s m binnen de cirkel.</string>
+    <!-- {mode}, {m} -->
+    <string name="nat_loc_stats_mode_before">%1$s: gemiddeld %2$s m vóór de cirkel.</string>
+    <string name="nat_road_car">In de auto</string>
+    <string name="nat_road_bike">Op de fiets</string>
+    <string name="nat_geolog_copied">Logboek gekopieerd</string>
+    <string name="nat_geolog_copy">Kopiëren</string>
+    <string name="nat_geolog_empty">Er is nog niets gebeurd.</string>
+    <!-- {n} -->
+    <string name="nat_geolog_event_enter">Android meldde: aankomst (plekken: %1$s)</string>
+    <!-- {error} -->
+    <string name="nat_geolog_event_error">Android meldde een fout: %1$s</string>
+    <!-- {n} -->
+    <string name="nat_geolog_event_exit">Android meldde: vertrek (plekken: %1$s)</string>
+    <string name="nat_geolog_help">Wat Tick met je plekken deed: aanmelden bij Android (met hoe groot elke cirkel was), wanneer je onderweg was, wat Android meldde, wat het vangnet zag en of er een melding kwam. Kwam een melding niet, dan staat hier meestal waarom. Alles blijft op deze telefoon.</string>
+    <!-- {km} -->
+    <string name="nat_geolog_km">%1$s km</string>
+    <!-- {m} -->
+    <string name="nat_geolog_m">%1$s m</string>
+    <string name="nat_geolog_mode_bike">fiets</string>
+    <string name="nat_geolog_mode_car">auto</string>
+    <!-- {m}, {tasks} -->
+    <string name="nat_geolog_net">Vangnet keek waar je bent (nauwkeurig op %1$s m). Bewaakte aankomsttaken: %2$s</string>
+    <!-- {task}, {distance}, {circle} -->
+    <string name="nat_geolog_net_near">. Dichtstbij: %1$s op %2$s (cirkel %3$s)</string>
+    <!-- {tasks} -->
+    <string name="nat_geolog_net_no_acc">Vangnet keek waar je bent. Bewaakte aankomsttaken: %1$s</string>
+    <string name="nat_geolog_net_no_fix">Vangnet: geen locatie gevonden</string>
+    <!-- {title} -->
+    <string name="nat_geolog_net_shown">Vangnet: melding getoond: %1$s</string>
+    <!-- {title}, {reason} -->
+    <string name="nat_geolog_net_skipped">Vangnet: geen melding voor %1$s: %2$s</string>
+    <string name="nat_geolog_place_exit">vertrek</string>
+    <string name="nat_geolog_place_initial">meldt ook als je er al bent</string>
+    <!-- {n} -->
+    <string name="nat_geolog_places_more">; en nog %1$s</string>
+    <string name="nat_geolog_r_direction">andere richting (aankomst of vertrek)</string>
+    <string name="nat_geolog_r_done">de taak is af</string>
+    <!-- {n}, {added} -->
+    <string name="nat_geolog_reg">Plekken aangemeld bij Android: %1$s (nieuw: %2$s)</string>
+    <!-- {error} -->
+    <string name="nat_geolog_reg_failed">Plekken aanmelden bij Android mislukt: %1$s</string>
+    <!-- {n}, {why} -->
+    <string name="nat_geolog_reg_full">Alle plekken opnieuw aangemeld bij Android: %1$s (%2$s)</string>
+    <!-- {times}, {since} -->
+    <string name="nat_geolog_repeat">" (%1$s× sinds %2$s)"</string>
+    <string name="nat_geolog_r_no_task">de taak staat niet meer open</string>
+    <!-- {mode}, {since}, {n}, {margin} -->
+    <string name="nat_geolog_road">Onderweg: %1$s (volgens Android sinds %2$s). Cirkels groter: %3$s (marge %4$s).</string>
+    <!-- {mode} -->
+    <string name="nat_geolog_road_end">Onderweg: %1$s voorbij, weer te voet; cirkels normaal</string>
+    <!-- {age}, {m} -->
+    <string name="nat_geolog_road_fix">" Locatie %1$s s oud, nauwkeurig op %2$s m."</string>
+    <!-- {age} -->
+    <string name="nat_geolog_road_fix_no_acc">" Locatie %1$s s oud."</string>
+    <string name="nat_geolog_road_no_fix">" Geen locatie: cirkels blijven normaal."</string>
+    <string name="nat_geolog_r_off">meldingen staan uit</string>
+    <string name="nat_geolog_r_other_place">de plek is veranderd</string>
+    <string name="nat_geolog_r_server">al gemeld, misschien op een andere telefoon</string>
+    <string name="nat_geolog_r_this_phone">al gemeld op deze telefoon</string>
+    <!-- {title} -->
+    <string name="nat_geolog_shown">Melding getoond: %1$s</string>
+    <!-- {title}, {reason} -->
+    <string name="nat_geolog_skipped">Geen melding voor %1$s: %2$s</string>
+    <string name="nat_geolog_title">Logboek locatiemeldingen</string>
+    <string name="nat_geolog_untitled">(taak niet gevonden)</string>
+    <string name="nat_geolog_why_daily">dagelijkse controle</string>
+    <string name="nat_geolog_why_lost">Android had Tick gestopt</string>
+    <string name="nat_geolog_why_missed">het vangnet ving een gemiste aankomst</string>
+    <string name="nat_geolog_why_start">na een herstart, een update of bij openen</string>
+    <string name="nat_road_dialog_title">Op tijd melden onderweg</string>
+    <string name="nat_road_help">Android meldt plekken een paar minuten te laat. Met de auto of fiets ben je dan al voorbij je cirkel. Zet je dit aan, dan maakt Tick de cirkels groter zolang je rijdt of fietst, zodat de melding op tijd komt.</string>
+    <string name="nat_road_dialog_text">"Android merkt pas na een paar minuten dat je bij een plek bent. Met de auto of fiets ben je dan al voorbij.\n\nTick lost dat op door de cirkels groter te maken zolang je rijdt of fietst. Hoeveel groter, leert Tick vanzelf van je eerdere meldingen.\n\nDaarvoor moet Tick weten óf je rijdt of fietst. Android vraagt daarom zo om toestemming voor “Fysieke activiteit”.\n\nTick gebruikt dit alleen om de cirkels groter of weer normaal te maken. Het is geen gezondheids- of fitnessfunctie. Alleen hoe laat eerdere meldingen kwamen blijft op deze telefoon; er wordt niets verstuurd over waar je bent of hoe je reist."</string>
+    <string name="nat_road_dialog_ok">Doorgaan</string>
+    <string name="nat_road_dialog_cancel">Niet nu</string>
+    <string name="nat_road_status_off">Uit.</string>
+    <!-- {car}, {bike} -->
+    <string name="nat_road_status_on">Aan. In de auto worden cirkels %1$s m groter, op de fiets %2$s m.</string>
+    <string name="nat_road_status_permission">Aan, maar toestemming voor “Fysieke activiteit” ontbreekt.</string>
+    <string name="nat_road_status_location">Werkt pas als locatiemeldingen aan staan.</string>
+    <string name="nat_road_settings_hint">Sta “Fysieke activiteit” toe onder Rechten</string>
+    <string name="nat_battery_dialog_title">Batterijbesparing</string>
+    <string name="nat_battery_status_free">Batterij: Tick mag op de achtergrond verversen</string>
+    <string name="nat_battery_status_limited">Batterij: Android kan Tick op de achtergrond afremmen (widget en locatiemeldingen)</string>
+    <string name="nat_battery_button">Batterijbeperking uitzetten</string>
+    <string name="nat_battery_settings_hint">Kies Batterij en dan Onbeperkt.</string>
+    <!-- {brand} -->
+    <string name="nat_battery_brand_toggle">Batterij-instellingen op je %1$s</string>
+    <string name="nat_battery_open_settings">App-instellingen van Tick openen</string>
+    <string name="nat_battery_steps_samsung">1. Instellingen → Apps → Tick → Batterij: kies Onbeperkt.\n2. Instellingen → Batterij → Limieten achtergrondgebruik: zorg dat Tick niet bij Apps in slaapstand of Apps in diepe slaapstand staat. Zet hem bij Apps die nooit in slaapstand gaan.\nDe namen kunnen per versie iets verschillen.</string>
+    <string name="nat_battery_steps_xiaomi">1. Instellingen → Apps → Apps beheren → Tick: zet Autostart aan.\n2. Zelfde scherm → Batterijbesparing: kies Geen beperkingen.\n3. Open de recente apps en zet Tick vast (houd de kaart ingedrukt of trek hem omlaag), zodat opruimen hem niet stopt.\nDe namen kunnen per versie iets verschillen (MIUI of HyperOS).</string>
+    <string name="nat_battery_steps_oneplus">1. Instellingen → Apps → Tick → Batterijgebruik: zet Activiteit op de achtergrond toestaan aan (en Automatisch starten toestaan, als dat er staat).\n2. Zet Tick vast in de recente apps, zodat opruimen hem niet stopt.\nDe namen kunnen per versie iets verschillen.</string>
+    <string name="nat_battery_steps_vivo">1. Instellingen → Batterij → Beheer stroomverbruik op achtergrond → Tick: kies Hoog stroomverbruik op achtergrond toestaan.\n2. Instellingen → Apps → Tick → Rechten: zet Autostart aan, als dat er staat.\nDe namen kunnen per versie iets verschillen.</string>
+    <string name="nat_battery_steps_huawei">1. Instellingen → Batterij → App starten → Tick: zet Automatisch beheren uit.\n2. In het venster dat opent: zet Automatisch starten, Secundair starten en Op achtergrond uitvoeren aan.\nDe namen kunnen per versie iets verschillen.</string>
+    <string name="nat_battery_steps_other">1. Instellingen → Apps → Tick → Batterijgebruik van app (of Batterij): kies Onbeperkt.\n2. Controleer dat meldingen van Tick aanstaan, ook Locatiemeldingen.\nDe namen kunnen per telefoon iets verschillen.</string>
+    <string name="nat_placecheck_button">Proefmelding over 15 seconden</string>
+    <string name="nat_placecheck_help">Tik op de knop, vergrendel je telefoon en wacht. Na 15 seconden stuurt Tick een proefmelding, dezelfde soort als bij een plek. Zo zie je of meldingen doorkomen op een vergrendeld scherm. Je locatie wordt hiermee niet gecontroleerd.</string>
+    <!-- {seconds} -->
+    <string name="nat_placecheck_late">%1$s seconden te laat</string>
+    <string name="nat_placecheck_notification_text">Zo komt een plekmelding binnen. Tik om de uitslag te zien.</string>
+    <string name="nat_placecheck_notification_title">Proefmelding van Tick</string>
+    <string name="nat_placecheck_on_time">op tijd</string>
+    <string name="nat_placecheck_scheduled">Vergrendel je telefoon nu. De proefmelding komt over 15 seconden.</string>
+    <!-- {when} -->
+    <string name="nat_placecheck_status_arrived_locked">Laatste proef: aangekomen %1$s, met het scherm op slot. Plekmeldingen kunnen doorkomen.</string>
+    <!-- {when} -->
+    <string name="nat_placecheck_status_arrived_unlocked">Laatste proef: aangekomen %1$s, maar het scherm was niet op slot. Probeer het nog eens met het scherm op slot.</string>
+    <string name="nat_placecheck_status_blocked">Laatste proef: de melding kon niet getoond worden, want meldingen van Tick of Locatiemeldingen staan uit.</string>
+    <string name="nat_placecheck_status_missing">Laatste proef: er kwam geen melding. Waarschijnlijk stopt je telefoon Tick op de achtergrond. Volg de batterijstappen hierboven en probeer het opnieuw.</string>
+    <string name="nat_placecheck_status_none">Nog geen proef gedaan.</string>
+    <string name="nat_placecheck_status_waiting">Wacht op de proefmelding…</string>
+    <string name="nat_placecheck_title">Plekmeldingen controleren</string>
 </resources>

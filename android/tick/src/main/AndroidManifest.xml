@@ -6,6 +6,16 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Place alerts (milestone 4B; the classes in src/main/java, copied from the current app). The Google Play build
+         takes the last two out again (src/play/AndroidManifest.xml). Starting after a restart
+         (RECEIVE_BOOT_COMPLETED) comes from :core. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <application
         android:name=".ui.TickApp"
         android:allowBackup="false"
@@ -25,5 +35,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Place alerts (milestone 4B). The names are the ones the current app uses: at the switch-over the geofences,
+             alarms and notification buttons the system remembers keep working (LegacyInvariants). -->
+        <receiver android:name=".GeofenceReceiver" android:exported="false" />
+        <receiver android:name=".ActionReceiver" android:exported="false" />
+        <receiver android:name=".ActivityReceiver" android:exported="false" />
+        <receiver android:name=".CondAllAlarm" android:exported="false" />
+        <receiver android:name=".PlaceCheck$Receiver" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

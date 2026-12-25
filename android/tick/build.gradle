@@ -90,6 +90,16 @@ android {
     }
 }
 
+// Place alerts (milestone 4B). The Play build leaves out what Google Play does not allow there: recognising driving or
+// cycling and the direct battery question (the same overlay as app/src/play). Keep in step with app/build.gradle.
+if (tickPreset == 'play') {
+    android.sourceSets {
+        debug { manifest.srcFile 'src/play/AndroidManifest.xml' }
+        release { manifest.srcFile 'src/play/AndroidManifest.xml' }
+        preview { manifest.srcFile 'src/play/AndroidManifest.xml' }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
@@ -125,9 +135,13 @@ tasks.withType(Test).configureEach {
 dependencies {
     implementation project(':core')
     implementation libs.activity.compose
+    // Place alerts (milestone 4B): geofences and recognising driving or cycling; the same version as :app.
+    implementation 'com.google.android.gms:play-services-location:21.4.0'
 
     testImplementation libs.junit
     testImplementation libs.robolectric
     testImplementation libs.roborazzi
     testImplementation libs.roborazzi.compose
+    // The tests copied from :app (src/test/java) are plain JUnit and need a real org.json, as they have there.
+    testImplementation 'org.json:json:20240303'
 }

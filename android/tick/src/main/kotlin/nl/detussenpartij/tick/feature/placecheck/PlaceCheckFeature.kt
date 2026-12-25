@@ -1,0 +1,35 @@
+package nl.detussenpartij.tick.feature.placecheck
+
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.LegacyLocation
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsSection
+
+/**
+ * Test feature `placecheck` (ARCHITECTURE.md, "Test features"): a test notification 15 seconds after a button, in the
+ * channel of place alerts, so you can see with a locked screen whether a notification of Tick gets through on this
+ * phone. The work is the code of the old app (`src/main/java`: PlaceCheck, PlaceCheckPlan); this feature is its block
+ * in Settings.
+ *
+ * Only on a Tick whose owner lists `placecheck` in `TEST_FEATURES`: the server says so in `GET /api/config`, and the
+ * registry of features turns this on and off with it. No switch for the user.
+ */
+object PlaceCheckFeature : Feature {
+    override val id = "placecheck"
+
+    override val userSwitchable: Boolean get() = false
+
+    override fun available(ctx: FeatureContext): Boolean = ctx.server.testFeature("placecheck")
+
+    override val settingsSection = SettingsSection(
+        id = "placecheck",
+        title = { stringResource(R.string.nat_placecheck_title) },
+        order = 46,
+        content = { PlaceCheckSettings() },
+    )
+
+    // The server no longer lists the test feature: a test that was still waiting does not come.
+    override fun stop() = LegacyLocation.cancelPlaceCheck()
+}

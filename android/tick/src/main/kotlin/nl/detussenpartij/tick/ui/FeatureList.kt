@@ -2,6 +2,10 @@ package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.core.feature.BuildFlags
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.feature.battery.BatteryFeature
+import nl.detussenpartij.tick.feature.placecheck.PlaceCheckFeature
+import nl.detussenpartij.tick.feature.places.PlacesFeature
+import nl.detussenpartij.tick.feature.road.RoadFeature
 import nl.detussenpartij.tick.feature.today.TodayFeature
 
 /**
@@ -11,6 +15,11 @@ import nl.detussenpartij.tick.feature.today.TodayFeature
 object FeatureList {
     val all: List<Feature> = listOf(
         TodayFeature,
+        // Place alerts and what belongs to them (milestone 4B)
+        PlacesFeature,
+        RoadFeature,
+        BatteryFeature,
+        PlaceCheckFeature,
     )
 
     /** The screen the app opens on. */
