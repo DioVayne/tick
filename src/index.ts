@@ -1088,7 +1088,11 @@ async function claim(db: D1Database, t: TaskRow, userId: string, on: boolean): P
   if (by && by !== userId) throw new HttpError(409, 'err.claimed', { name: await nameOf(db, by) });
 }
 
-async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unknown>): Promise<Response> {
+/**
+ * `moved`: deze aanroep is de rest van een wijziging die de taak net een gedeelde lijst in of uit verhuisde. Blijft er dan
+ * niets te wijzigen over (alleen `at`, `sent` en dergelijke), dan is dat geen fout: de verhuizing is gelukt.
+ */
+async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unknown>, moved = false): Promise<Response> {
   const db = c.env.DB;
   const userId = c.get('auth').userId;
   const z = c.get('prefs');
@@ -1215,7 +1219,7 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
   if ('done' in b) await assertMayTick(db, t, userId);
   if (!sets.length && !shareSets.length && !['done', 'claimed', 'watch'].some((k) => k in b)) {
     // Q-50: alleen een genegeerde te late plekmelding: gewoon de taak, zodat de telefoon hem als doorgegeven vergeet.
-    if (staleLoc) return c.json(await presentOne(c.env, userId, id, t));
+    if (staleLoc || moved) return c.json(await presentOne(c.env, userId, id, t));
     throw new HttpError(400, 'err.nothing_to_change');
   }
   if (move) {
@@ -1231,7 +1235,7 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
     ]);
     if ('position' in b) await rebalanceIfNeeded(db, (await getTask(db, userId, id))!, userId);
     const { list: _list, position: _position, ...rest } = b;
-    return Object.keys(rest).length ? patchTask(c, id, rest) : c.json(await presentOne(c.env, userId, id));
+    return Object.keys(rest).length ? patchTask(c, id, rest, true) : c.json(await presentOne(c.env, userId, id));
   }
   // Eerst op naam: heeft een ander hem al, dan is dat een 409 voordat er iets anders verandert.
   if ('claimed' in b) await claim(db, t, userId, !!b.claimed);
