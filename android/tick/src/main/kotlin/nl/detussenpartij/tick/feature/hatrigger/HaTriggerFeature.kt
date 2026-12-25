@@ -2,6 +2,8 @@ package nl.detussenpartij.tick.feature.hatrigger
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -26,6 +28,8 @@ import nl.detussenpartij.tick.core.taskedit.AfterCreate
  */
 object HaTriggerFeature : Feature, AfterCreate {
     override val id = "hatrigger"
+    override val name: (@Composable () -> String) = { stringResource(R.string.hatrigger_settings) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_hatrigger) }
 
     override val userSwitchable: Boolean get() = false
 

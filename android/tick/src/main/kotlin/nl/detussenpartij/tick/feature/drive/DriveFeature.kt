@@ -24,6 +24,8 @@ import nl.detussenpartij.tick.core.feature.WatchesShell
  */
 object DriveFeature : Feature, WatchesShell {
     override val id = "drive"
+    override val name: (@Composable () -> String) = { stringResource(R.string.set_drive) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_drive) }
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag("driveMode")
 

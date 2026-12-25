@@ -43,6 +43,20 @@ object TickIcons {
     val Undo by lazy { line("undo", "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11") }
     val Done by lazy { line("done", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.5l2.5 2.5 5-5") }
 
+    val Palette by lazy { line("palette", "M12 3a9 9 0 0 0 0 18 2 2 0 0 0 1.5-3.3 2 2 0 0 1 1.5-3.3h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3zM7.5 11.5h.01M9.5 7.5h.01M14.5 7.5h.01") }
+    val Globe by lazy { line("globe", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z") }
+    val Phone by lazy { line("phone", "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2") }
+    val Data by lazy { line("data", "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3") }
+    val Sliders by lazy { line("sliders", "M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4") }
+    val Download by lazy { line("download", "M12 4v11M7 10l5 5 5-5M5 20h14") }
+    val Bolt by lazy { line("bolt", "M13 2 4 14h7l-1 8 9-12h-7l1-8z") }
+    val Move by lazy { line("move", "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3") }
+    val Swipe by lazy { line("swipe", "M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4") }
+    val Sparkle by lazy { line("sparkle", "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 3v4M17 5h4") }
+    val Moon by lazy { line("moon", "M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a7 7 0 0 0 10.7 10.7z") }
+    val Book by lazy { line("book", "M4 19V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14v-4M8 7h8") }
+    val Car by lazy { line("car", "M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11M3 16v-3a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3H3zM5 16v2h3v-2M16 16v2h3v-2M7 13.5h.01M17 13.5h.01") }
+
     /** The star of a task for today: filled, as `.row .star` in style.css. */
     val Star by lazy { filled("star", "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z") }
 
@@ -52,6 +66,9 @@ object TickIcons {
     val EyeOff by lazy { line("eyeoff", "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 4l16 16") }
     val Check by lazy { line("check", "M5 12.5l4.5 4.5L19 7.5") }
     val More by lazy { filled("more", "M12 4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2zM12 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2zM12 16.8a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2z") }
+    val Mic by lazy { line("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11v1a6 6 0 0 0 12 0v-1M12 18v3") }
+    val Battery by lazy { line("battery", "M4 8h13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM21 11v2") }
+    val Chevron by lazy { line("chevron", "M9 6l6 6-6 6") }
     val Edit by lazy { line("edit", "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4") }
 
     private fun line(name: String, path: String): ImageVector =

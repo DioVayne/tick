@@ -38,8 +38,8 @@ android {
         applicationId "${tickSetting('tickPackage') ?: 'com.example.tick'}.next"
         minSdk 31
         targetSdk 36
-        versionCode 1003
-        versionName '2.0.0-m5a'
+        versionCode 1004
+        versionName '2.0.0-m5'
         // Start address (empty in the general app); on the emulator: -PtickBase=http://localhost:8787 (with adb reverse)
         buildConfigField 'String', 'TICK_BASE', "\"${tickBase}\""
         // The Play build leaves out what Google Play does not allow or what would need a new Data safety form (voice,
@@ -124,9 +124,13 @@ tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
 // dark, nl and en, to PNG files in <build folder>/tick/screenshots, for reviewing the look without a phone. They are
 // not part of the normal unit tests (slow, and the first run downloads an Android image):
 //   ./gradlew :tick:testDebugUnitTest -Pscreenshots
+// With -PlargeText as well, every screen is drawn the way the largest text makes it (text size XL in the app and the
+// phone's font at 150%), into <build folder>/tick/screenshots/large, with a file overflow.txt next to them that
+// lists every text that was cut off or ran out of its box.
 def screenshots = project.hasProperty('screenshots')
 tasks.withType(Test).configureEach {
     systemProperty 'tick.screenshots.dir', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
+    systemProperty 'tick.screenshots.large', project.hasProperty('largeText') ? 'true' : 'false'
     systemProperty 'roborazzi.test.record', 'true'
     // Roborazzi's own notes go to the build folder too, not to a build/ folder inside the repo.
     systemProperty 'roborazzi.output.dir', layout.buildDirectory.dir('outputs/roborazzi').get().asFile.absolutePath

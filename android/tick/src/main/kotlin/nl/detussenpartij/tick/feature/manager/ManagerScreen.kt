@@ -47,12 +47,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.GateNote
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.settings.SettingsAccess
+import nl.detussenpartij.tick.core.settings.SettingsGate
+import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.logic.ReviewRound
 
 /** The name Tidy up keeps its own small things under on this phone (the first-time sentence was shown). */
@@ -82,6 +86,8 @@ internal fun ManagerScreen() {
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val say: (Words) -> Unit = remember(context) { { words -> Toast.makeText(context.applicationContext, context.text(words), Toast.LENGTH_LONG).show() } }
+    val access by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
+    val relogin = rememberRelogin()
 
     // Shown the first time, and for the rest of that session (also after a rotation), as the web app (`introShown`).
     val intro = rememberSaveable {
@@ -112,8 +118,12 @@ internal fun ManagerScreen() {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(sp.tight)) {
-            DaysField(stringResource(R.string.mgr_new_days), p.newDays, say) { repo.review.saveDays(newDays = it) }
-            DaysField(stringResource(R.string.mgr_seen_days), p.seenDays, say) { repo.review.saveDays(seenDays = it) }
+            // Q-95, milestone 6A: the days are a setting of the account. A login from before the app's own key (or a
+            // pasted key) cannot change them: the fields only show, with the app's "log in again" under them.
+            val locked = access == SettingsAccess.NEEDS_LOGIN
+            DaysField(stringResource(R.string.mgr_new_days), p.newDays, say, enabled = !locked) { repo.review.saveDays(newDays = it) }
+            DaysField(stringResource(R.string.mgr_seen_days), p.seenDays, say, enabled = !locked) { repo.review.saveDays(seenDays = it) }
+            if (locked) GateNote(SettingsGate.NEEDS_LOGIN, relogin)
         }
 
         Column {
@@ -139,7 +149,7 @@ internal fun ManagerScreen() {
  * not one from 1 to 365, or a save that failed, puts back what was there and says why.
  */
 @Composable
-private fun DaysField(label: String, days: Int, say: (Words) -> Unit, save: suspend (Int) -> Online) {
+private fun DaysField(label: String, days: Int, say: (Words) -> Unit, enabled: Boolean = true, save: suspend (Int) -> Online) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val scope = rememberCoroutineScope()
@@ -185,7 +195,8 @@ private fun DaysField(label: String, days: Int, say: (Words) -> Unit, save: susp
                     focused = it.isFocused
                 }
                 .semantics { contentDescription = label },
-            textStyle = type.body.copy(color = colors.text, textAlign = TextAlign.Center),
+            enabled = enabled,
+            textStyle = type.body.copy(color = if (enabled) colors.text else colors.muted, textAlign = TextAlign.Center),
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             // Leaving the field saves, so Done only has to let go of it.

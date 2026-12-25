@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.screenshots
 
+import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,17 +29,31 @@ import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.news.NewsSeenStore
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.TaskActions
+import nl.detussenpartij.tick.feature.news.NewsState
 import nl.detussenpartij.tick.ui.FeatureList
+import org.robolectric.RuntimeEnvironment
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
 import java.time.Instant
 import java.time.ZoneId
+
+/**
+ * Puts on the (Robolectric) phone what [tick] says it has seen of "What's new", and lets the app read it on the
+ * calling thread. Before a screen of [tick] is drawn.
+ */
+internal fun seeNews(tick: SampleTick) {
+    val app = RuntimeEnvironment.getApplication()
+    app.getSharedPreferences(NewsSeenStore.FILE, Context.MODE_PRIVATE).edit().putString(NewsSeenStore.KEY, tick.newsSeen).commit()
+    NewsState.reader = Dispatchers.Unconfined
+    NewsState.forget()
+}
 
 /** The moment every screenshot is taken: Wednesday 9 January 2030, 11:15 in Amsterdam. */
 internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
@@ -52,10 +67,12 @@ internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
  * @param empty a Tick without tasks.
  * @param loggedIn false for the login screens.
  * @param wrap a server in front of the sample one, that answers more than it does (see `PlanServer`).
+ * @param kind the kind of the key that is logged in: `Account.KIND_APP` for the key of the app itself, empty for a
+ *   login from before that existed (or a pasted key).
  */
-internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }) {
+internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "") {
     val server = SampleServer(if (empty) emptyList() else SampleData.tasks(lang))
-    private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1") else null, base = "")
+    private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1", kind) else null, base = "")
     private val store = MemoryStore()
     private val api = Api(wrap(server))
     private var ids = 0
@@ -68,6 +85,12 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
     val listActions = ListActions(repo, scope, clock = { NOW }, autoExpire = false)
     val features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
     val look = MemoryLookStore()
+
+    /**
+     * The day this phone has seen "What's new" up to (kept on the phone, not on the Tick): everything, so no screen
+     * has the dot that says there is news. Null for a phone that has seen none of it. See [seeNews].
+     */
+    var newsSeen: String? = "2999-12-31"
 
     init {
         runBlocking {

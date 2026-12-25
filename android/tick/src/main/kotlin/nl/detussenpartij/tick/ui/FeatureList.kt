@@ -32,10 +32,18 @@ import nl.detussenpartij.tick.feature.voice.VoiceFeature
 import nl.detussenpartij.tick.feature.celebrate.CelebrateFeature
 import nl.detussenpartij.tick.feature.share.ShareFeature
 import nl.detussenpartij.tick.feature.sharedlists.SharedListsFeature
+import nl.detussenpartij.tick.feature.timeprefs.TimePrefsFeature
+import nl.detussenpartij.tick.feature.devices.DevicesFeature
+import nl.detussenpartij.tick.feature.help.HelpFeature
+import nl.detussenpartij.tick.feature.news.NewsFeature
 
 /**
  * Every feature of the app, one line each. This list and the feature's own package are the only places that know
  * a feature exists: to add one, make `feature/<id>/` with an object that implements [Feature] and add it here.
+ *
+ * Every feature has a name and one line that says what it does (`Feature.name`, `Feature.about`): that is what its
+ * switch in Settings → Features shows, never its id (FeatureListTest checks it). The order here is the order the
+ * features are started in; the order of the switches is `FeatureOrder` in feature/settings.
  */
 object FeatureList {
     val all: List<Feature> = listOf(
@@ -64,6 +72,9 @@ object FeatureList {
         PhoneCalFeature,
         VoiceFeature,
         UpdatesFeature,
+        // The settings that live on the account: time, and the devices of the account (milestone 6A)
+        TimePrefsFeature,
+        DevicesFeature,
         // The Tick's own pages inside the app, for the rarely used screens (core/web)
         WebPagesFeature,
         // Sharing: lists and tasks with others, and the small party of a tick (milestone 5)
@@ -77,6 +88,9 @@ object FeatureList {
         DriveFeature,
         // Photos and files with a task (milestone 5C)
         AttachmentsFeature,
+        // What's new on top of Settings, and Help in the menu (milestone 6)
+        NewsFeature,
+        HelpFeature,
     )
 
     /** The screen the app opens on (when its feature is switched off: the tasks). */

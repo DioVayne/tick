@@ -81,6 +81,17 @@ class FeatureRegistry(
     /** Offer [event] to the enabled features in list order; true when one of them handled it. */
     fun dispatch(event: NotificationEvent): Boolean = enabled().any { it.onNotification(event) }
 
+    /** The language of the app changed: every enabled feature redoes what it made in the old one ([Feature.onLanguageChanged]). */
+    fun languageChanged() {
+        for (feature in enabled()) {
+            try {
+                feature.onLanguageChanged()
+            } catch (_: RuntimeException) {
+                // one feature that fails does not stop the others
+            }
+        }
+    }
+
     /** The screens of the enabled features for [place], in order. */
     fun destinations(place: NavPlace): List<Destination> = destinations(enabled()).filter { it.place == place }
 

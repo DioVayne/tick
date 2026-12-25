@@ -1,12 +1,17 @@
 package nl.detussenpartij.tick.feature.places
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyLocation
+import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.TimelineLine
+import nl.detussenpartij.tick.phoneNeeds
 
 /**
  * Place alerts: a notification for a task when you arrive at or leave its place, also with the app closed. The work
@@ -19,6 +24,9 @@ import nl.detussenpartij.tick.core.feature.TimelineLine
  */
 object PlacesFeature : Feature {
     override val id = "places"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_loc_channel) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_places) }
+    override val needsLine: (@Composable () -> String?) = { phoneNeeds(PhoneCheck.NOTIFICATIONS, PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS) }
 
     init {
         // In every start of the process, also one without a screen (a geofence, the job, a restart): the app's
@@ -29,7 +37,10 @@ object PlacesFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "places",
         title = { stringResource(R.string.nat_loc_channel) },
-        order = 40,
+        order = 20,
+        group = SettingsGroup.Use,
+        icon = TickIcons.Place,
+        subtitle = { stringResource(R.string.nat_line_places) },
         content = { PlacesSettings() },
     )
 
@@ -39,4 +50,6 @@ object PlacesFeature : Feature {
     override fun start(ctx: FeatureContext) = LegacyLocation.startPlaces()
 
     override fun stop() = LegacyLocation.stopPlaces()
+
+    override fun onLanguageChanged() = LegacyLocation.nameChannel()
 }

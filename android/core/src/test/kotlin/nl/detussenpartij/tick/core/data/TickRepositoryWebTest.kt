@@ -136,16 +136,16 @@ class TickRepositoryWebTest {
     @Test fun `the app knows whether this login can open web pages, and follows every change of the login`() = runBlocking {
         val app = rig()
         app.repo.load()
-        assertTrue(app.repo.opensWebPages.value)
+        assertTrue(app.repo.appLogin.value)
         app.repo.logout()
-        assertFalse("logged out: no pages", app.repo.opensWebPages.value)
+        assertFalse("logged out: no pages", app.repo.appLogin.value)
 
         val old = rig(account = Rig.ACCOUNT)
         old.repo.load()
-        assertFalse("a login from before the app's own key, or a pasted key: the map is not offered", old.repo.opensWebPages.value)
+        assertFalse("a login from before the app's own key, or a pasted key: the map is not offered", old.repo.appLogin.value)
         val none = rig(account = null)
         none.repo.load()
-        assertFalse(none.repo.opensWebPages.value)
+        assertFalse(none.repo.appLogin.value)
     }
 
     // ---------- an account made in the page host without a session ----------
@@ -174,7 +174,7 @@ class TickRepositoryWebTest {
         assertEquals(listOf("POST /api/pair", "POST /api/pair/redeem", "POST /logout"), rig.loginLines())
         assertEquals(AccountState.LoggedIn(base, "u9"), rig.repo.account.value)
         assertEquals(Account(base, "tick_webkey", "u9", Account.KIND_APP), rig.accounts.load())
-        assertTrue("this login can open web pages", rig.repo.opensWebPages.value)
+        assertTrue("this login can open web pages", rig.repo.appLogin.value)
         // The cookie went to the pairing and the logout only, on the typed Tick; the key is what the app uses after.
         val withCookie = rig.transport.requests.filter { it.headers["Cookie"] != null }
         assertEquals(listOf("POST /api/pair", "POST /logout"), withCookie.map { it.line() })

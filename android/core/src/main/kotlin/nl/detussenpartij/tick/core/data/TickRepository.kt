@@ -52,6 +52,8 @@ import nl.detussenpartij.tick.core.notify.PushAddress
 import nl.detussenpartij.tick.core.notify.PushConfig
 import nl.detussenpartij.tick.core.review.ReviewData
 import nl.detussenpartij.tick.core.sharing.Sharing
+import nl.detussenpartij.tick.core.settings.AccountSettings
+import nl.detussenpartij.tick.core.settings.Devices
 import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.OpType
@@ -100,7 +102,7 @@ class TickRepository(
     private val onWiped: () -> Unit = {},
 ) {
     private val accountState = MutableStateFlow<AccountState>(AccountState.Loading)
-    private val webPagesState = MutableStateFlow(false)
+    private val appKey = MutableStateFlow(false)
     private val loading = Mutex()
     @Volatile private var loaded = false
 
@@ -121,11 +123,11 @@ class TickRepository(
     val account: StateFlow<AccountState> = accountState
 
     /**
-     * Can this login open the Tick's own pages inside the app (`Account.opensWebPages`: the key of the app itself)?
-     * False while logged out, and for a login from before that existed or with a pasted key: what needs a web page
-     * and has no other way (the map of the place chooser) is then not offered at all.
+     * Is the login the key of the app itself ([Account.opensWebPages])? Such a key may open the Tick's own pages in
+     * the app and change the settings of the account. False for a login from before the app got that key and for a
+     * pasted key: a screen then offers to log in again (see [webLink] and [settings]).
      */
-    val opensWebPages: StateFlow<Boolean> = webPagesState
+    val appLogin: StateFlow<Boolean> = appKey
 
     /** The open tasks (subtasks included, the trash not), in the order of the list: pinned first, then by position. */
     val openTasks: Flow<List<Task>> = store.openTasks()
@@ -168,8 +170,8 @@ class TickRepository(
             if (loaded) return
             withContext(io) {
                 val stored = accounts.load()
+                appKey.value = stored?.opensWebPages == true
                 accountState.value = stored?.let { AccountState.LoggedIn(it.base, it.userId) } ?: AccountState.LoggedOut(accounts.base())
-                webPagesState.value = stored?.opensWebPages == true
                 try {
                     engine.loadSettings()
                 } catch (e: CancellationException) {
@@ -247,7 +249,7 @@ class TickRepository(
             return@withContext result
         }
         accounts.save(account)
-        webPagesState.value = account.opensWebPages
+        appKey.value = account.opensWebPages
         // The server dropped the push address together with the old key: say it again with the new one.
         store.write { it.setMeta(Meta.PUSH, null) }
         onAccount(true)
@@ -264,7 +266,8 @@ class TickRepository(
         onWiped()
         accounts.save(account)
         store.write { it.setMeta(Meta.OWNER, SyncEngine.owner(account)) }
-        webPagesState.value = account.opensWebPages
+        settings.reset()
+        appKey.value = account.opensWebPages
         accountState.value = AccountState.LoggedIn(account.base, account.userId)
         onAccount(true)
         scope.launch { engine.sync(Parts.ALL, byUser = true) }
@@ -293,7 +296,8 @@ class TickRepository(
         accounts.clearLogin()
         store.wipe()
         onWiped()
-        webPagesState.value = false
+        settings.reset()
+        appKey.value = false
         accountState.value = AccountState.LoggedOut(accounts.base())
         onAccount(false)
     }
@@ -701,6 +705,22 @@ class TickRepository(
 
     /** Photos and files on a task: adding, deleting and fetching them, with a connection only. */
     val attachments = Attachments(store, accounts, engine, io)
+
+    // ---------- the settings of the account (features `timeprefs`, `devices`, and the overdue reminder) ----------
+
+    /**
+     * The settings that live on the account and have rows of their own in the app (time zone, default reminder time,
+     * day reset, first day of the week, the overdue reminder): reading, changing, and whether this login may.
+     * After a change the settings are fetched again, and after another time zone the tasks too (the server moved them).
+     */
+    val settings = AccountSettings(
+        store, io, clock, ::online, appKey,
+        adopted = { engine.loadSettings() },
+        renew = { tasks -> engine.sync(if (tasks) Parts.ALL else Parts(config = true), byUser = true) },
+    )
+
+    /** The browsers and phones of the account, for the screen "Devices". */
+    val devices = Devices(::online)
 
     // ---------- notifications ----------
 

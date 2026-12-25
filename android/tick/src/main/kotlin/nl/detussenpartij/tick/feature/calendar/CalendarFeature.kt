@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.calendar
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -18,6 +19,8 @@ import nl.detussenpartij.tick.core.nav.AddOnDay
  */
 object CalendarFeature : Feature {
     override val id = "calendar"
+    override val name: (@Composable () -> String) = { stringResource(R.string.bb_calendar) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_calendar) }
 
     override fun destinations() = listOf(
         Destination(

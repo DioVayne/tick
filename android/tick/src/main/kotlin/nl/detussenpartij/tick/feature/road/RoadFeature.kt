@@ -1,10 +1,13 @@
 package nl.detussenpartij.tick.feature.road
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -21,6 +24,8 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
  */
 object RoadFeature : Feature {
     override val id = "road"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_road_dialog_title) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_road) }
 
     init {
         LegacyLocation.install()
@@ -33,7 +38,10 @@ object RoadFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "road",
         title = { stringResource(R.string.nat_road_dialog_title) },
-        order = 42,
+        order = 22,
+        group = SettingsGroup.Use,
+        icon = TickIcons.Car,
+        subtitle = { stringResource(R.string.nat_line_road) },
         content = { RoadSettings() },
     )
 

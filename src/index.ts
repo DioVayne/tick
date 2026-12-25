@@ -806,7 +806,10 @@ app.get('/api/config', (c) => c.json({ vapidPublicKey: c.env.VAPID_PUBLIC_KEY, t
   // Q-95: waarmee de native app Firebase start (src/fcm.ts); ontbreekt zolang FCM niet is ingesteld.
   fcm: fcmSetup(c.env)?.config,
   // Q-95: deze Tick kent "een webpagina in de app" (POST /api/app/weblogin, src/weblogin.ts).
-  webLogin: true }));
+  webLogin: true,
+  // Q-95: deze Tick laat de sleutel van de native app de instellingen van het account lezen en wijzigen
+  // (sessionOrApp in src/guards.ts); zonder dit toont de app ze alleen.
+  appSettings: true }));
 
 // voicetasks, makesmaller, aiduration: het AI-verbruik van vandaag voor de balk in Instellingen (src/ai.ts). Alleen voor
 // wie minstens één AI-functie heeft; anders bestaat de route niet.

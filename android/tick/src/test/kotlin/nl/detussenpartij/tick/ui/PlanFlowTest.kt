@@ -32,6 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
@@ -190,6 +191,40 @@ class PlanFlowTest {
             click("Counts as busy again")
             assertEquals("\"Lunch with Alex\" counts as busy again", ShadowToast.getTextOfLatestToast())
             assertTrue(has("Lunch with Alex, 12:30–13:30, From your calendar Work"))
+        }
+    }
+
+    @Test fun `the Calendar - on a Tick that takes it from the app, an older login is asked to log in again and the app's own key changes it`() {
+        // Q-95, milestone 6A. An older login (or a pasted key): the line and the app's "log in again", not a button that would be refused.
+        val old = PlanTick(setup = { appSettings = true; keyMayChange = true })
+        stage(old, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, "2030-01-11")) {
+            click("Lunch with Alex, 12:30–13:30, From your calendar Work")
+            assertTrue(has("Log in again to change this."))
+            assertFalse(has("Doesn't count as busy"))
+            assertTrue(canClick("Log in again"))
+            assertFalse("PUT /api/calendar/free" in old.plan.asked)
+            // An appointment that only explains has nothing to change: no line either.
+            click("Close")
+            click("Tuesday 1 January 2030, 1 appointment")
+            click("New Year's Day, All day, for info, From your calendar Holidays")
+            assertFalse(has("Log in again to change this."))
+            click("Close")
+            // The button opens the app's own login for this Tick.
+            click("Friday 11 January 2030, 1 task, 1 appointment")
+            click("Lunch with Alex, 12:30–13:30, From your calendar Work")
+            click("Log in again")
+            assertFalse("the question closed", has("Log in again to change this."))
+            assertFalse("the login screen is on top of the Calendar: ${says("Friday 11 January")}", has("Friday 11 January"))
+        }
+
+        ShadowToast.reset()
+        val app = PlanTick(kind = Account.KIND_APP, setup = { appSettings = true; keyMayChange = true })
+        stage(app, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, "2030-01-11")) {
+            click("Lunch with Alex, 12:30–13:30, From your calendar Work")
+            assertFalse(has("Log in again to change this."))
+            click("Doesn't count as busy")
+            assertEquals("\"Lunch with Alex\" no longer counts as busy", ShadowToast.getTextOfLatestToast())
+            assertTrue("Lunch with Alex" in app.plan.freeTitles)
         }
     }
 
@@ -414,6 +449,35 @@ class PlanFlowTest {
         }
     }
 
+    @Test fun `Tidy up - on a Tick that takes it from the app, an older login sees the days and is asked to log in again, the app's own key saves them`() {
+        val newDays = "A new task is old after (days)"
+        val seenDays = "A task you looked at is old again after (days)"
+        // Q-95, milestone 6A. An older login (or a pasted key): the fields only show.
+        val old = PlanTick(setup = { appSettings = true; keyMayChange = true })
+        stage(old, Screen.Destination(Dest.TODAY), Screen.Destination(ManagerFeature.DEST)) {
+            assertTrue(has("Log in again to change this."))
+            assertTrue(has("What you changed on this phone is sent first."))
+            assertTrue(canClick("Log in again"))
+            assertEquals("30", shown(newDays))
+            assertEquals("90", shown(seenDays))
+            assertFalse(canType(newDays))
+            assertFalse(canType(seenDays))
+            assertFalse("PATCH /api/settings" in old.plan.asked)
+            // The rest of the screen works as always.
+            assertTrue(has("3 tasks have not been looked at in a while"))
+        }
+
+        ShadowToast.reset()
+        val app = PlanTick(kind = Account.KIND_APP, setup = { appSettings = true; keyMayChange = true })
+        stage(app, Screen.Destination(Dest.TODAY), Screen.Destination(ManagerFeature.DEST)) {
+            assertFalse(has("Log in again to change this."))
+            assertTrue(canType(newDays))
+            type(newDays, "45")
+            assertEquals("Saved", ShadowToast.getTextOfLatestToast())
+            assertEquals(45, app.plan.newDays)
+        }
+    }
+
     // ── Both ──
 
     @Test fun `the chosen day and the place in a round survive turning the phone`() {
@@ -599,6 +663,12 @@ class PlanFlowTest {
         }
 
         private fun field(name: String): SemanticsNode = named(name).firstOrNull { it.config.getOrNull(SemanticsActions.SetText) != null } ?: error("no field that says \"$name\"; on the screen: ${screen()}")
+
+        /** Can something be typed in the field that says [name]? Not in one that only shows. */
+        fun canType(name: String): Boolean = named(name).any { it.config.getOrNull(SemanticsActions.SetText) != null && it.config.getOrNull(SemanticsProperties.Disabled) == null }
+
+        /** What the field that says [name] holds, also when nothing can be typed in it. */
+        fun shown(name: String): String? = named(name).firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
 
         /** What stands in the field that says [name]. */
         fun typed(name: String): String = field(name).config[SemanticsProperties.EditableText].text

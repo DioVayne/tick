@@ -12,13 +12,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.github.takahirom.roborazzi.captureRoboImage
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.web.WebPageFrame
 import nl.detussenpartij.tick.core.web.WebPhase
 import nl.detussenpartij.tick.feature.webpages.WebPageTexts
 import nl.detussenpartij.tick.feature.webpages.WebPagesFeature
 import nl.detussenpartij.tick.feature.webpages.WebPagesRows
+import nl.detussenpartij.tick.ui.Screen
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -56,6 +59,21 @@ class WebPagesScreenshotTest {
         shots("web-settings-all", langs = listOf("nl"), nights = listOf(false), fontScale = 1.5f) { Block(all) }
     }
 
+    /** The block as the app shows it, a screen of its own in Settings: an administrator on a Tick with calendars and AI features. */
+    @Test fun `the block inside the app's Settings`() {
+        val app = ScreenshotTest()
+        val everything = { lang: String ->
+            SampleTick(lang, kind = Account.KIND_APP).also { tick ->
+                tick.features.setServerConfig(ServerConfig(flags = mapOf("webLogin" to true, "calendarFeeds" to true, "aiManager" to true, "isAdmin" to true)))
+            }
+        }
+        val settings = Screen.Destination(Dest.SETTINGS)
+        app.everyLook { lang, night ->
+            app.shell("settings-webpages", lang, night, Screen.Destination(Dest.TODAY), settings, Screen.Destination(Dest.SETTINGS, WebPagesFeature.id), sample = everything)
+        }
+        app.shell("settings-webpages", "nl", false, Screen.Destination(Dest.TODAY), settings, Screen.Destination(Dest.SETTINGS, WebPagesFeature.id), fontScale = 1.5f, sample = everything)
+    }
+
     @Test fun `the map of the place chooser, opening`() = shots("web-map-loading") {
         WebPageFrame(title = stringResource(R.string.nat_place_map), texts = WebPageTexts, phase = WebPhase.LOADING, onBack = {}, onClose = {}, onRetry = {}, onLogin = {}, waitBeforeLoadingText = false) {}
     }
@@ -86,11 +104,12 @@ class WebPagesScreenshotTest {
         dir.mkdirs()
         val font = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
         try {
-            RuntimeEnvironment.setFontScale(fontScale)
             for (lang in langs) for (night in nights) {
                 RuntimeEnvironment.setQualifiers("+$lang-w411dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
-                captureRoboImage(File(dir, "$name-$lang-${if (night) "dark" else "light"}$font.png")) {
-                    TickTheme { content() }
+                // With -PlargeText: the largest text, into its own folder (LargeText). Without it the size that was asked.
+                RuntimeEnvironment.setFontScale(LargeText.fontScale(fontScale))
+                captureRoboImage(File(LargeText.dir(dir), "$name-$lang-${if (night) "dark" else "light"}$font.png")) {
+                    TickTheme(textSize = LargeText.size) { content() }
                 }
             }
         } finally {

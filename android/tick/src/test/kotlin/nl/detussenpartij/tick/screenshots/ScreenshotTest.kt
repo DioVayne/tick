@@ -12,6 +12,8 @@ import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.LocalClock
@@ -58,6 +61,9 @@ import java.time.Duration
  *
  * Run with `./gradlew :tick:testDebugUnitTest -Pscreenshots`; the files land in `<build folder>/tick/screenshots`,
  * named `<screen>-<language>-<light|dark>[-font150].png`. A new screen gets a test here that calls [shot].
+ *
+ * With `-PlargeText` as well every screen is drawn with the largest text instead, and what does not fit is listed
+ * ([LargeText]).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -192,6 +198,7 @@ class ScreenshotTest {
     /**
      * The shell on the screens of [stack] (the last one on top), on a sample Tick in the language of the screenshot.
      *
+     * @param width the width of the window in dp: from 600 the app has its wide layout.
      * @param peek rows drawn as in the middle of a swipe or a drag.
      * @param over drawn over the shell: a screen in a state that only a tap reaches (a question of a menu).
      */
@@ -202,13 +209,14 @@ class ScreenshotTest {
         vararg stack: Screen.Destination,
         drawer: DrawerValue = DrawerValue.Closed,
         fontScale: Float = 1f,
+        width: Int = 411,
         sample: (lang: String) -> SampleTick = { SampleTick(it) },
         peek: RowPeek? = null,
         over: (@Composable () -> Unit)? = null,
         then: (SampleTick) -> Unit = {},
     ) {
         val tick = sample(lang)
-        shot(name, lang, night, tick, fontScale, then = { then(tick) }) {
+        shot(name, lang, night, tick, fontScale, width, then = { then(tick) }) {
             val backStack = remember { BackStack(stack.first()).also { s -> stack.drop(1).forEach { s.push(it) } } }
             CompositionLocalProvider(LocalRowPeek provides peek) {
                 Shell(tick.features, backStack, remember { DrawerState(drawer) })
@@ -226,10 +234,24 @@ class ScreenshotTest {
      * own (one loop for the whole process, on the main thread's queue) stops after the first test in Robolectric,
      * which empties that queue between tests; Compose's test rule does the same, and is not a dependency here.
      */
-    internal fun shot(name: String, lang: String, night: Boolean, tick: SampleTick, fontScale: Float = 1f, then: () -> Unit = {}, content: @Composable () -> Unit) {
-        dir.mkdirs()
-        RuntimeEnvironment.setQualifiers("+$lang-w411dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
+    internal fun shot(
+        name: String,
+        lang: String,
+        night: Boolean,
+        tick: SampleTick,
+        fontScale: Float = 1f,
+        width: Int = 411,
+        then: () -> Unit = {},
+        content: @Composable () -> Unit,
+    ) {
+        // The whole set once more with the largest text (`-PlargeText`): see [LargeText].
+        val large = LargeText.on
+        val dir = LargeText.dir(dir)
+        val fontScale = LargeText.fontScale(fontScale)
+        if (large) tick.look.change { it.copy(textSize = LargeText.size) }
+        RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
         RuntimeEnvironment.setFontScale(fontScale)
+        seeNews(tick)
         val frames = BroadcastFrameClock()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
         val recomposer = Recomposer(scope.coroutineContext)
@@ -247,7 +269,9 @@ class ScreenshotTest {
         try {
             val activity = controller.get()
             activity.setContent(recomposer) {
-                TickTheme {
+                // The look of the sample Tick, as the app's own root applies it: a test sets a colour theme or a text size there.
+                val look by tick.look.look.collectAsState()
+                TickTheme(look.mode, TickPalettes.byId(look.palette), look.textSize, look.density) {
                     CompositionLocalProvider(LocalMotion provides false, LocalClock provides { NOW }, LocalWorkDispatcher provides Dispatchers.Unconfined) {
                         TickLocals(tick.features, tick.repo, tick.actions, tick.look, tick.listActions) {
                             Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) { content() }
@@ -258,8 +282,10 @@ class ScreenshotTest {
             settle()
             then()
             settle()
-            val font = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
-            activity.window.decorView.captureRoboImage(File(dir, "$name-$lang-${if (night) "dark" else "light"}$font.png"))
+            val font = if (fontScale == 1f || large) "" else "-font${(fontScale * 100).toInt()}"
+            val file = "$name-$lang-${if (night) "dark" else "light"}$font.png"
+            activity.window.decorView.captureRoboImage(File(dir, file))
+            if (large) LargeText.report(File(dir, LargeText.REPORT), file, activity.window.decorView)
         } finally {
             controller.pause().stop().destroy()
             recomposer.cancel()

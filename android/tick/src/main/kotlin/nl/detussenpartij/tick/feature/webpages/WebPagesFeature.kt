@@ -7,10 +7,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.places.PlaceMap
 import nl.detussenpartij.tick.core.places.PlaceMapRequest
@@ -51,6 +53,8 @@ internal class WebPageEntry(
  */
 object WebPagesFeature : Feature {
     override val id = "webpages"
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_web_section) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_webpages) }
     override val userSwitchable = false
 
     /** The destination; the argument is a [WebPageEntry.id]. */
@@ -93,7 +97,7 @@ object WebPagesFeature : Feature {
     override fun start(ctx: FeatureContext) {
         val core = TickCore.peek() ?: return
         watching?.cancel()
-        watching = core.scope.launch { core.repository.opensWebPages.collect(::offerMap) }
+        watching = core.scope.launch { core.repository.appLogin.collect(::offerMap) }
     }
 
     override fun stop() {
@@ -123,8 +127,11 @@ object WebPagesFeature : Feature {
     override val settingsSection = SettingsSection(
         id = "webpages",
         title = { stringResource(R.string.nat_web_section) },
-        // After the blocks of the features, just above "About".
-        order = 900,
+        order = 20,
+        group = SettingsGroup.Admin,
+        icon = TickIcons.Data,
+        // The names of the pages this person has: "Account and security, Import and backup, Home Assistant, Advanced".
+        subtitle = { webPagesSubtitle() },
         content = { WebPagesSettings() },
     )
 }

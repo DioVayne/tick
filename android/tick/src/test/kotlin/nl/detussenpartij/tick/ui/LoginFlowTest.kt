@@ -200,7 +200,7 @@ class LoginFlowTest {
                 assertEquals(listOf("""pair {"app":true}""", "redeem", "logout"), server.asked)
                 assertEquals("the session went to the pairing and the logout only", listOf(session, null, session), server.cookies)
                 assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
-                assertTrue("this login opens web pages", tick.repo.opensWebPages.value)
+                assertTrue("this login opens web pages", tick.repo.appLogin.value)
                 assertEquals(s(R.string.nat_signup_verify), ShadowToast.getTextOfLatestToast())
                 assertNull("nothing of the page stays on the phone", WebHost.sessionCookie(base))
             }

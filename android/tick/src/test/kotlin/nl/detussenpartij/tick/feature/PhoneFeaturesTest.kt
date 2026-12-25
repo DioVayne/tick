@@ -6,6 +6,7 @@ import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.feature.phone.PhoneFeature
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.feature.updates.UpdatesFeature
@@ -49,7 +50,9 @@ class PhoneFeaturesTest {
         }
         assertEquals("phone", LegacyPhone.SCREEN)
         assertFalse(PhoneFeature.userSwitchable)
-        assertEquals("on top of Settings", FeatureList.all.mapNotNull { it.settingsSection }.minOf { it.order }, PhoneFeature.settingsSection.order)
+        // In Settings it is a row under "For you" that opens the screen itself.
+        assertEquals(SettingsGroup.You, PhoneFeature.settingsSection.group)
+        assertEquals(LegacyPhone.SCREEN, PhoneFeature.settingsSection.opens)
     }
 
     @Test fun `calendars on this phone exist only on a Tick that offers calendars, in every build`() {

@@ -173,6 +173,9 @@ object LegacyWidget {
     }
 
     /** The feature was switched off: nothing refreshes any more and the widgets say so. */
+    /** The language of the app changed: the widgets are drawn again, with their texts in the new one. */
+    fun languageChanged() = background("Widget opnieuw tekenen") { app -> if (on(app)) redraw(app) }
+
     fun stop() = background("Widget stoppen") { app ->
         unwatch()
         TaskWidgetProvider.switchedOff(app)

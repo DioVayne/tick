@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
  * Text size and spacing are parameters because they are settings: change the argument and every screen follows.
  *
  * @param mode light, dark or follow the phone.
- * @param palette the colour theme; [TickPalettes.Standard] until more exist.
+ * @param palette the colour theme, with its own corner shapes.
  */
 @Composable
 fun TickTheme(
@@ -41,7 +41,7 @@ fun TickTheme(
     val colors = palette.colors(dark)
     val type = remember(textSize) { TickTypography(textSize) }
     val spacing = remember(density) { TickSpacing(density) }
-    val shapes = remember { TickShapes() }
+    val shapes = palette.shapes
     CompositionLocalProvider(
         LocalTickColors provides colors,
         LocalTickTypography provides type,

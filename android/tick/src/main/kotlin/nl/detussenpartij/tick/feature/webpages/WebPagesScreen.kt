@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalFeatures
@@ -35,7 +34,6 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
-import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.places.PlaceMapRequest
 import nl.detussenpartij.tick.core.places.PlaceRules
@@ -45,6 +43,7 @@ import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.core.web.WebPage
 import nl.detussenpartij.tick.core.web.WebTexts
+import nl.detussenpartij.tick.core.web.rememberRelogin
 
 /** The app's texts for the page host of `:core` (it has none of its own). */
 internal val WebPageTexts = WebTexts(
@@ -58,32 +57,6 @@ internal val WebPageTexts = WebTexts(
     reloginNote = R.string.nat_web_relogin_note,
     reloginButton = R.string.nat_web_relogin_button,
 )
-
-/**
- * "Log in again" of a page host: the app's own login, for the same Tick; it replaces the key on this phone when it
- * succeeds and changes nothing when it is closed. First send what still waits: a new login starts with a fresh copy.
- * Without an answer the login opens anyway after a moment (it needs the connection itself). [before] runs just
- * before the login opens (the map closes itself first).
- */
-@Composable
-private fun rememberRelogin(before: () -> Unit = {}): () -> Unit {
-    val nav = LocalNavigator.current
-    val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    return {
-        val base = (repo.account.value as? AccountState.LoggedIn)?.base
-        if (base != null && !busy) {
-            busy = true
-            scope.launch {
-                withTimeoutOrNull(SEND_FIRST_MS) { repo.refresh() }
-                busy = false
-                before()
-                nav.open(Dest.LOGIN, base)
-            }
-        }
-    }
-}
 
 /** The screen of the destination: the page [entry], or nothing (and closed at once) for an id that is not a page. */
 @Composable
@@ -106,6 +79,7 @@ internal fun WebPageScreen(entry: WebPageEntry?) {
             // and that logs the app out the usual way.
             if (WebAddress.accountMayHaveChanged(reason) || entry.id == KEYS_PAGE) scope.launch { repo.refresh() }
         },
+        // The app's own login, for the same Tick (the one action for "log in again", shared with the settings of the account).
         onLogin = rememberRelogin(),
     )
 }
@@ -136,7 +110,9 @@ internal fun WebMapScreen(request: PlaceMapRequest, done: (Spot?) -> Unit) {
         title = stringResource(R.string.nat_place_map),
         texts = WebPageTexts,
         onDone = { close(picked[0]?.let { mapSpot(it, request.spot, pinned) }) },
-        onLogin = rememberRelogin(before = { close(null) }),
+        // Cannot happen while the map is offered (it is only offered to a login that opens web pages); the same action
+        // as every page all the same.
+        onLogin = rememberRelogin(),
         onPlace = { picked[0] = it },
     )
 }
@@ -151,19 +127,13 @@ internal fun mapSpot(place: PickedPlace, before: Spot?, pinned: String): Spot {
     return Spot(name.take(WebAddress.MAX_PLACE_NAME), place.lat, place.lng, PlaceRules.clampRadius(place.radius.toDouble()))
 }
 
-// How long "Log in again" waits for the changes that still have to be sent.
-private const val SEND_FIRST_MS = 5_000L
-
 /** The block in Settings: one row per page this person has, and for an administrator the way to the Tick in the browser. */
 @Composable
 internal fun WebPagesSettings() {
     val nav = LocalNavigator.current
     val repo = LocalRepository.current
     val context = LocalContext.current
-    val features = LocalFeatures.current
-    // Drawn again when the features change, which is also when the server's answer changed.
-    val enabled = features?.enabledFlow?.collectAsStateWithLifecycle()?.value
-    val server = remember(enabled) { features?.context?.server ?: ServerConfig.NONE }
+    val server = serverSays()
     WebPagesRows(
         entries = WebPagesFeature.rows(server),
         admin = WebPagesFeature.adminRow(server),
@@ -171,6 +141,22 @@ internal fun WebPagesSettings() {
         onAdmin = { (repo.account.value as? AccountState.LoggedIn)?.base?.let { base -> WebHost.openInBrowser(context, base) } },
     )
 }
+
+/** What the server said last about this person and this Tick; drawn again when that changes. */
+@Composable
+private fun serverSays(): ServerConfig {
+    val features = LocalFeatures.current
+    // The features change when the server's answer changed.
+    val enabled = features?.enabledFlow?.collectAsStateWithLifecycle()?.value
+    return remember(enabled) { features?.context?.server ?: ServerConfig.NONE }
+}
+
+/** The second line of the row "More settings": the names of the pages this person has, so each can be found there. */
+@Composable
+internal fun webPagesSubtitle(): String = pageNames(WebPagesFeature.rows(serverSays()))
+
+@Composable
+internal fun pageNames(entries: List<WebPageEntry>): String = entries.map { stringResource(it.title) }.joinToString(", ")
 
 /** The rows themselves, without where they come from (a screenshot draws them as they are). */
 @Composable

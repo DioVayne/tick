@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages the app has texts in: what the phone offers under "App language" (Android 13 and later), and what
+     Settings → Display → Language in the app offers. Add a language here when public/i18n.js gets one. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="nl" />
+</locale-config>

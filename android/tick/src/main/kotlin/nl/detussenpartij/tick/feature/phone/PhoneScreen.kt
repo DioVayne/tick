@@ -383,6 +383,23 @@ internal fun PhoneSettings() {
     PhoneSettingsContent(PhoneChecks.missing(PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts))) { navigator.open(LegacyPhone.SCREEN) }
 }
 
+/** The second line of the row in Settings: what the phone does not allow yet, or else what the screen is about. */
+@Composable
+internal fun phoneSubtitle(): String {
+    val context = LocalContext.current
+    val enabled = LocalFeatures.current?.enabledFlow?.collectAsState()?.value.orEmpty().map { it.id }.toSet()
+    var facts by remember { mutableStateOf(PhoneChecks.read(context)) }
+    LifecycleResumeEffect(Unit) {
+        facts = PhoneChecks.read(context)
+        onPauseOrDispose {}
+    }
+    return when (val missing = PhoneChecks.missing(PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts))) {
+        0 -> stringResource(R.string.nat_phone_settings_note)
+        1 -> stringResource(R.string.nat_phone_missing_one)
+        else -> stringResource(R.string.nat_phone_missing_many, missing.toString())
+    }
+}
+
 /** The block without its wiring; [missing] is how many permissions the phone does not allow yet. */
 @Composable
 internal fun PhoneSettingsContent(missing: Int, onOpen: () -> Unit) {
