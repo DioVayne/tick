@@ -79,6 +79,8 @@ class TickRepository(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     /** Called with true after a login (or when a stored login was found) and false after the account was forgotten. */
     private val onAccount: (loggedIn: Boolean) -> Unit = {},
+    /** Called after the data of an account was removed from the phone: logout, a revoked key, another login. */
+    private val onWiped: () -> Unit = {},
 ) {
     private val accountState = MutableStateFlow<AccountState>(AccountState.Loading)
     private val loading = Mutex()
@@ -181,6 +183,7 @@ class TickRepository(
         engine.reset()
         ticks.clear()
         store.wipe()
+        onWiped()
         accounts.save(account)
         store.write { it.setMeta(Meta.OWNER, SyncEngine.owner(account)) }
         accountState.value = AccountState.LoggedIn(account.base, account.userId)
@@ -207,6 +210,7 @@ class TickRepository(
         ticks.clear()
         accounts.clearLogin()
         store.wipe()
+        onWiped()
         accountState.value = AccountState.LoggedOut(accounts.base())
         onAccount(false)
     }

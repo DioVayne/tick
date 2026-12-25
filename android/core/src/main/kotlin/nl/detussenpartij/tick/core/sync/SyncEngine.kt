@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -82,6 +83,12 @@ class SyncEngine(
     /** Called when a round ends while changes still wait for a connection or the server. */
     @Volatile var onWaiting: () -> Unit = {}
 
+    /**
+     * Called after every round that ran, with how it ended ([SyncRound]), before [sync] returns to the caller that ran
+     * it. Outside the lock: another round may start meanwhile. `TickCore` hands it to [SyncHooks.afterSync].
+     */
+    @Volatile var onRound: suspend (SyncRound) -> Unit = {}
+
     @Volatile private var zone: ZoneId = ZoneId.systemDefault()
     @Volatile private var me: Me = Me(null)
 
@@ -138,7 +145,8 @@ class SyncEngine(
             wanted = (wanted ?: Parts.NONE) + parts
             wantedByUser = wantedByUser || byUser
         }
-        return mutex.withLock {
+        var ran: SyncRound? = null
+        val result = mutex.withLock {
             val todo: Parts
             val user: Boolean
             synchronized(lock) {
@@ -148,6 +156,7 @@ class SyncEngine(
                 wanted = null
                 wantedByUser = false
             }
+            val startedAt = clock()
             val result = try {
                 withContext(io) { round(todo, user) }
             } catch (e: CancellationException) {
@@ -158,8 +167,30 @@ class SyncEngine(
                 status.update { it.copy(syncing = false) }
             }
             last = result
+            ran = SyncRound(result, todo, startedAt)
             result
         }
+        // What follows a round (place alerts, …) runs for the caller whose request started it, not for those it took along.
+        ran?.let { round ->
+            try {
+                onRound(round)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // what hangs on the sync never changes how the sync ended
+            }
+        }
+        return result
+    }
+
+    /**
+     * A request to the server as the logged-in account, for what is not a change of a task (a feature that reports
+     * the state of this phone). Not queued and not retried: the caller decides what a failure means. Null when nobody
+     * is logged in.
+     */
+    suspend fun call(method: String, path: String, body: JsonElement? = null): ApiResult? = withContext(io) {
+        val account = accounts.load() ?: return@withContext null
+        api.call(account.base, method, path, body, Auth.Key(account.token))
     }
 
     /** The network is back: a round that was waiting after "offline" may go at once. */

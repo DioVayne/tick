@@ -15,6 +15,7 @@ import nl.detussenpartij.tick.core.store.room.RoomStore
 import nl.detussenpartij.tick.core.store.room.TickDatabase
 import nl.detussenpartij.tick.core.sync.RepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.core.sync.SyncTriggers
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,6 +41,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
     val engine = SyncEngine(api, accounts, store).also { engine ->
         engine.repeatEngine = setup.repeatEngine
         engine.onWaiting = { SyncJobs.scheduleFlush(app) }
+        engine.onRound = { round -> SyncHooks.runAfterSync(app, round) }
     }
 
     val repository = TickRepository(
@@ -49,7 +51,11 @@ class TickCore private constructor(context: Context, setup: Setup) {
         login = Login(api, Login.deviceName(Build.MODEL, setup.deviceSuffix)),
         scope = scope,
         onAccount = { loggedIn -> if (loggedIn) SyncJobs.schedulePeriodic(app) else SyncJobs.cancel(app) },
+        onWiped = { SyncHooks.runAccountWiped(app) },
     )
+
+    /** The application: for features that need a context outside a screen (background work). */
+    val context: Context get() = app
 
     private val started = AtomicBoolean()
 
@@ -88,5 +94,8 @@ class TickCore private constructor(context: Context, setup: Setup) {
         fun get(context: Context): TickCore = instance ?: synchronized(this) {
             instance ?: TickCore(context, setup).also { instance = it }
         }
+
+        /** The core when it was made already, or null: for code that has no context at hand (a feature's `start`). */
+        fun peek(): TickCore? = instance
     }
 }
