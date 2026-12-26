@@ -6,8 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Looper
+import android.os.PowerManager
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.sync.Parts
+import nl.detussenpartij.tick.core.sync.SyncHooks
+import nl.detussenpartij.tick.core.sync.SyncResult
+import nl.detussenpartij.tick.core.sync.SyncRound
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -275,5 +280,24 @@ class LegacyPhoneTest {
         val switch = step("tick://pair?code=a&base=https%3A%2F%2Fother.test", "https://tick.test", true)
         assertEquals(app.getString(R.string.nat_pair_confirm_title, "other.test"), PairActivity.title(app, switch))
         assertEquals(app.getString(R.string.nat_pair_confirm_switch, "tick.test", "other.test"), PairActivity.message(app, switch))
+    }
+
+    // ---------- the battery that was left as it is ----------
+
+    @Test fun `the battery that was left counts again once the phone allowed it, also when only a sync saw that`() = runBlocking {
+        val power = shadowOf(app.getSystemService(PowerManager::class.java))
+        power.setIgnoringBatteryOptimizations(app.packageName, false)
+        LegacyPhone.install()
+        assertFalse(BatteryChoice.left(app))
+        BatteryChoice.leave(app)
+        val offline = SyncRound(SyncResult.Offline, Parts.ALL, 0)
+        SyncHooks.runAfterSync(app, offline)
+        assertTrue("still not allowed: the choice stays", BatteryChoice.left(app))
+        Prefs.wipeAccountData(app, false)
+        assertTrue("it is of this phone, not of the account", BatteryChoice.left(app))
+        power.setIgnoringBatteryOptimizations(app.packageName, true)
+        SyncHooks.runAfterSync(app, offline)
+        power.setIgnoringBatteryOptimizations(app.packageName, false)
+        assertFalse("allowed in between, and taken away: news again", BatteryChoice.left(app))
     }
 }

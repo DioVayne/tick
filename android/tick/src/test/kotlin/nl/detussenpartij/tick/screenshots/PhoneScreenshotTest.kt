@@ -84,14 +84,15 @@ class PhoneScreenshotTest {
     }
 
     @Test fun `the warning on the start screen of Settings - one thing and more things`() {
-        for ((lang, night) in looks) capture("phone-notice", lang, night, height = 420) { Warnings() }
-        capture("phone-notice", "nl", false, height = 640, fontScale = 1.5f) { Warnings() }
+        for ((lang, night) in looks) capture("phone-notice", lang, night, height = 620) { Warnings() }
+        capture("phone-notice", "nl", false, height = 960, fontScale = 1.5f) { Warnings() }
     }
 
     @Composable private fun Warnings() {
         Column(Modifier.padding(TickTheme.spacing.page), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.page)) {
-            PhoneNoticeContent(listOf(PhoneCheck.LOCATION_ALWAYS), onAllow = {}, onOpen = {})
-            PhoneNoticeContent(listOf(PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.BATTERY), onAllow = {}, onOpen = {})
+            PhoneNoticeContent(listOf(PhoneCheck.LOCATION_ALWAYS), onAllow = {}, onLeave = {}, onOpen = {})
+            PhoneNoticeContent(listOf(PhoneCheck.BATTERY), onAllow = {}, onLeave = {}, onOpen = {})
+            PhoneNoticeContent(listOf(PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.BATTERY), onAllow = {}, onLeave = {}, onOpen = {})
         }
     }
 

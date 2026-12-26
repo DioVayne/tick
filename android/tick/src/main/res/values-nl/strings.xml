@@ -877,6 +877,7 @@
     <!-- {n} -->
     <string name="nat_phone_missing_many">De telefoon staat %1$s dingen nog niet toe</string>
     <string name="nat_phone_open">Bekijken</string>
+    <string name="nat_phone_leave">Zo laten</string>
     <string name="nat_web_section">Meer instellingen</string>
     <string name="nat_web_account">Naam, e-mail en wachtwoord</string>
     <string name="nat_web_account_note">Ook elders uitloggen en je account verwijderen</string>

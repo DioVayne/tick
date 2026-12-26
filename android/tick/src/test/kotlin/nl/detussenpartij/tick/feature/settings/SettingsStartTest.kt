@@ -167,6 +167,53 @@ class SettingsStartTest {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
     }
 
+    private fun battery(allowed: Boolean) {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app.getSystemService(android.os.PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, allowed)
+    }
+
+    @Test fun `the battery alone can be left as it is, and then only counts again after it was allowed once`() = both { lang ->
+        allowEverything()
+        battery(false)
+        val sample = SampleTick(lang)
+        app(sample, lang, today, settings()) { stack ->
+            assertTrue("the battery: ${all()}", has(s(R.string.nat_phone_missing_one)) && has(s(R.string.nat_phone_perm_battery) + ". " + s(R.string.nat_phone_perm_battery_for)))
+            assertTrue("${touchSize(s(R.string.nat_phone_leave))} dp", canTap(s(R.string.nat_phone_leave)) && touchSize(s(R.string.nat_phone_leave)) >= 48f)
+            click(s(R.string.nat_phone_leave))
+            assertFalse("gone at once: ${all()}", has(s(R.string.nat_phone_missing_one)) || has(s(R.string.nat_phone_leave)))
+            assertEquals(settings(), stack.current)
+            // The list still says it, with the button that asks for it.
+            click(s(R.string.set_advanced))
+            assertTrue("its row names it: ${all()}", has(s(R.string.nat_feature_needs, s(R.string.nat_phone_perm_battery))))
+            click(s(R.string.nat_phone_perms_title))
+            assertTrue(all().toString(), has(s(R.string.nat_phone_perm_battery)) && has(s(R.string.nat_phone_perm_missing)) && canTap(s(R.string.nat_phone_perm_allow)))
+        }
+        app(SampleTick(lang), lang, today, settings()) { assertFalse("the next time too: ${all()}", has(s(R.string.nat_phone_missing_one))) }
+        // Something else warns as always, without the battery and without a way to leave it.
+        val phone = shadowOf(RuntimeEnvironment.getApplication())
+        phone.denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        app(SampleTick(lang), lang, today, settings()) {
+            assertTrue("the location: ${all()}", has(s(R.string.nat_phone_missing_one)) && has(s(R.string.nat_phone_perm_always) + ". " + s(R.string.nat_phone_perm_always_for)))
+            assertFalse("location cannot be left: ${all()}", has(s(R.string.nat_phone_leave)))
+        }
+        phone.grantPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        // Allowed once, and taken away later: that is news.
+        battery(true)
+        app(SampleTick(lang), lang, today, settings()) { assertFalse(has(s(R.string.nat_phone_missing_one))) }
+        battery(false)
+        app(SampleTick(lang), lang, today, settings()) { assertTrue("warns again: ${all()}", has(s(R.string.nat_phone_missing_one)) && has(s(R.string.nat_phone_leave))) }
+    }
+
+    @Test fun `with more things missing the battery cannot be left yet`() = both { lang ->
+        allowEverything()
+        battery(false)
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        app(SampleTick(lang), lang, today, settings()) {
+            assertTrue("two things: ${all()}", has(s(R.string.nat_phone_missing_many, "2")) && has(s(R.string.nat_phone_open)))
+            assertFalse(has(s(R.string.nat_phone_leave)))
+        }
+    }
+
     // ---------- the search ----------
 
     @Test fun `a word finds the setting with its group, a tap opens it there, and Back is the search again`() = both { lang ->
@@ -194,6 +241,67 @@ class SettingsStartTest {
             stack.open(Dest.SETTINGS, null)
             settle()
             assertEquals("", text(search))
+        }
+    }
+
+    private val everything = ServerConfig(
+        testFeatures = setOf("placecheck", "voicetasks"),
+        flags = listOf("webLogin", "appSettings", "calendarFeeds", "voiceTasks", "driveMode", "tickmanager", "isAdmin").associateWith { true },
+    )
+
+    /** What each feature is called at its switch. */
+    private fun names(lang: String): Map<String, String> {
+        val names = HashMap<String, String>()
+        val tick = SampleTick(lang)
+        appStage(tick, lang, content = { for (feature in tick.features.all) names[feature.id] = featureName(feature) }) {}
+        return names
+    }
+
+    /** Is the switch of the feature [name] among the results: its name with the page it is on under it? */
+    private fun AppStage.found(name: String) = all().zipWithNext().any { (first, second) -> first == name && second == s(R.string.nat_features) }
+
+    /** Every feature there is, not a list of some: a new one is found by itself. */
+    @Test fun `a feature that is switched off is found by its name and words, and a tap opens its switch`() = both { lang ->
+        val names = names(lang)
+        val foreign = names(if (lang == "nl") "en" else "nl")
+        val sample = SettingsTick(lang).tick
+        sample.features.setServerConfig(everything)
+        app(sample, lang, today, settings()) { stack ->
+            val search = s(R.string.nat_set_search)
+            for (feature in sample.features.switchable()) {
+                val name = names.getValue(feature.id)
+                val word = feature.settings(everything).firstOrNull()?.let { s(it.words).split(' ').first() }
+                sample.features.context.user.set(feature.id, false)
+                settle()
+                for (typed in listOfNotNull(name, foreign.getValue(feature.id), word)) {
+                    type(search, typed)
+                    assertTrue("$lang: \"$typed\" finds ${feature.id}, which is off: ${all()}", found(name))
+                }
+                type(search, name)
+                click(name, last = true)
+                assertEquals(settings("feature-" + feature.id), stack.current)
+                assertTrue("$lang: the switch of ${feature.id}: ${all()}", switchedOn(name) == false && inView(name))
+                click(name)
+                assertTrue("$lang: ${feature.id} can go on again there", sample.features.isEnabled(feature.id) && switchedOn(name) == true)
+                back()
+                assertEquals("the search is still there", name, text(search))
+            }
+        }
+    }
+
+    @Test fun `a switched off feature this Tick or this build does not have is not found`() {
+        val sample = SampleTick("nl")
+        sample.features.setServerConfig(ServerConfig.NONE)
+        app(sample, "nl", today, settings()) {
+            for (id in listOf("voice", "placecheck")) {
+                assertFalse("$id is not there", sample.features.switchable().any { it.id == id })
+                sample.features.context.user.set(id, false)
+            }
+            settle()
+            for (name in listOf(R.string.voice_button, R.string.nat_placecheck_title)) {
+                type(s(R.string.nat_set_search), s(name))
+                assertFalse("${s(name)}: ${all()}", found(s(name)))
+            }
         }
     }
 

@@ -57,10 +57,11 @@ class PhoneChecksTest {
 
     @Test fun `Settings warns only about what is needed now`() {
         val nothing = PhoneChecks.rows(all, false, PhoneFacts(roadOn = true))
-        assertEquals("the microphone is asked for at the button itself", PhoneCheck.entries - PhoneCheck.MICROPHONE, PhoneChecks.needed(nothing, calendars = true))
-        assertEquals("no calendar of this phone is ticked", PhoneCheck.entries - PhoneCheck.MICROPHONE - PhoneCheck.CALENDAR, PhoneChecks.needed(nothing, calendars = false))
-        assertEquals(emptyList<PhoneCheck>(), PhoneChecks.needed(PhoneChecks.rows(all, false, granted), calendars = true))
-        assertEquals(emptyList<PhoneCheck>(), PhoneChecks.needed(PhoneChecks.rows(all, false, granted.copy(calendar = false, microphone = false)), calendars = false))
+        assertEquals("the microphone is asked for at the button itself", PhoneCheck.entries - PhoneCheck.MICROPHONE, PhoneChecks.needed(nothing, calendars = true, batteryLeft = false))
+        assertEquals("no calendar of this phone is ticked", PhoneCheck.entries - PhoneCheck.MICROPHONE - PhoneCheck.CALENDAR, PhoneChecks.needed(nothing, calendars = false, batteryLeft = false))
+        assertEquals(emptyList<PhoneCheck>(), PhoneChecks.needed(PhoneChecks.rows(all, false, granted), calendars = true, batteryLeft = false))
+        assertEquals(emptyList<PhoneCheck>(), PhoneChecks.needed(PhoneChecks.rows(all, false, granted.copy(calendar = false, microphone = false)), calendars = false, batteryLeft = false))
+        assertEquals("the battery was left on purpose, and only that", PhoneCheck.entries - PhoneCheck.MICROPHONE - PhoneCheck.BATTERY, PhoneChecks.needed(nothing, calendars = true, batteryLeft = true))
     }
 
     @Test fun `the button asks the phone, or opens the right screen of its settings`() {

@@ -75,6 +75,11 @@ internal object SettingsBlocks {
     /** The argument of `Dest.SETTINGS` that opens [group]. No section has such an id: theirs have no dash. */
     fun arg(group: SettingsGroup): String = "group-" + group.name.lowercase()
 
+    /** The argument of `Dest.SETTINGS` that opens the page with the switches of the features at the one of [featureId]. */
+    fun featureArg(featureId: String): String = FEATURE + featureId
+
+    private const val FEATURE = "feature-"
+
     /** The sections of Settings itself and of [features], as they are on a Tick whose server said [server]. */
     fun of(features: List<Feature>, server: ServerConfig): List<SettingsSection> {
         val theirs = features.flatMap { it.settings(server) }
@@ -115,11 +120,12 @@ internal object SettingsBlocks {
     private fun SettingsBlock.isRows() = title == null && sections.all { it.place != SettingsPlace.Here }
 
     /**
-     * Where [arg] leads: a group ([arg]), a section or one setting in it, by its id. Null when there is no such thing
+     * Where [arg] leads: a group ([arg]), the switch of a feature ([featureArg]), a section or one setting in it, by its id. Null when there is no such thing
      * now (its feature is off, this Tick does not have it).
      */
     fun find(arg: String, sections: List<SettingsSection>): SettingsSpot? {
         groups(sections).firstOrNull { arg(it) == arg }?.let { return SettingsSpot(it) }
+        if (arg.startsWith(FEATURE)) return sections.firstOrNull { it.id == OwnSettings.FEATURES }?.let { SettingsSpot(it.group, it, page = true, at = arg) }
         val section = sections.firstOrNull { it.id == arg } ?: sections.firstOrNull { s -> s.finds.any { it.id == arg } } ?: return null
         val page = section.place == SettingsPlace.Page
         return SettingsSpot(section.group, section, page, at = arg.takeIf { !page || it != section.id })

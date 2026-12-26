@@ -2256,6 +2256,7 @@ export const STRINGS = {
     'nat.phone_missing_one': 'The phone does not allow 1 thing yet',
     'nat.phone_missing_many': 'The phone does not allow {n} things yet',
     'nat.phone_open': "Show",
+    'nat.phone_leave': "Leave it",
     // Q-95: a web page in the app (the native Android app shows a page of Tick in its own window; src/weblogin.ts)
     'err.app_key_only': 'Only the Tick app itself can open this.',
     'appweb.done_title': 'Done',
@@ -4731,6 +4732,7 @@ export const STRINGS = {
     'nat.phone_missing_one': 'De telefoon staat 1 ding nog niet toe',
     'nat.phone_missing_many': 'De telefoon staat {n} dingen nog niet toe',
     'nat.phone_open': "Bekijken",
+    'nat.phone_leave': "Zo laten",
     // Q-95: een webpagina in de app (de native Android-app toont een pagina van Tick in een eigen venster; src/weblogin.ts)
     'err.app_key_only': 'Alleen de Tick-app zelf kan dit openen.',
     'appweb.done_title': 'Klaar',
