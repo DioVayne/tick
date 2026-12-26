@@ -816,6 +816,10 @@
     <string name="nat_voice_no_mic">Tick mag de microfoon niet gebruiken. Sta het toe in de instellingen van je telefoon (Apps → Tick → Rechten) en probeer het opnieuw.</string>
     <string name="nat_voice_record_failed">Opnemen lukte niet. Gebruikt een andere app de microfoon? Sluit die en probeer het opnieuw.</string>
     <string name="nat_voice_off">Taken inspreken staat niet aan op je Tick.</string>
+    <string name="nat_voice_kept">Opname bewaard</string>
+    <string name="nat_voice_kept_text">Wat je insprak staat nog op deze telefoon. Zal Tick er taken van maken?</string>
+    <string name="nat_voice_kept_go">Maak taken</string>
+    <string name="nat_voice_kept_later">Later</string>
     <string name="nat_voice_help">De microfoon in Snel toevoegen (de plus van de widget). Zeg een of meer taken; Tick laat zien wat het ervan maakte, en er komt niets bij tot je op Toevoegen tikt. Hooguit een minuut, en alleen met verbinding.</string>
     <string name="nat_update_channel">App-updates</string>
     <!-- {version} -->

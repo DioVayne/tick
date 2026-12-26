@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +37,8 @@ final class Prefs {
      * aan de server gemeld is (deviceStatus) gaat weg, zodat een nieuw account de stand opnieuw krijgt: de oude app
      * deed dat apart bij koppelen en ontkoppelen (DeviceStatus.reset).
      * mayReturn (niet in de oude app): de server heeft de sleutel ingetrokken, niemand koos voor uitloggen. Wat iemand
-     * hier zelf typte of koos (het concept van Snel toevoegen, de aangevinkte agenda's) blijft dan voor als dezelfde
-     * persoon terugkomt; logt een ander in, dan komt hier een tweede ronde zonder mayReturn.
+     * hier zelf typte, insprak of koos (het concept van Snel toevoegen, een opname, de aangevinkte agenda's)
+     * blijft dan voor als dezelfde persoon terugkomt; logt een ander in, dan komt hier een tweede ronde zonder mayReturn.
      */
     static synchronized void wipeAccountData(Context c, boolean mayReturn) {
         SharedPreferences.Editor e = sp(c).edit()
@@ -51,7 +52,11 @@ final class Prefs {
                 .remove("lastSync")
                 // Agenda's van deze telefoon (PhoneCal): de vinkjes zijn van het account.
                 .remove("phoneCalsSent").remove("phoneCalsError").remove("phoneCalsOffSent");
-        if (!mayReturn) e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty");
+        if (!mayReturn) {
+            e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty").remove("voiceKept");
+            File[] spoken = voiceDir(c).listFiles();
+            if (spoken != null) for (File f : spoken) f.delete();
+        }
         e.commit();
     }
 
@@ -192,6 +197,30 @@ final class Prefs {
     static void setQuickDraft(Context c, String json) {
         if (json == null || json.isEmpty()) sp(c).edit().remove("quickDraft").apply();
         else sp(c).edit().putString("quickDraft", json).apply();
+    }
+
+    /**
+     * Wat in snel toevoegen is ingesproken en nog geen taken is (VoiceAdd): een opname of de voorbeeldlijst, als JSON;
+     * leeg als er niets ligt. Hoort bij het account.
+     */
+    static String voiceKept(Context c) {
+        return sp(c).getString("voiceKept", "");
+    }
+
+    /**
+     * token is de sleutel waarmee ingesproken is. Is er intussen uitgelogd of een ander ingelogd, dan verandert er niets
+     * (false): een antwoord dat laat komt, mag niet bij een ander account belanden.
+     */
+    static synchronized boolean setVoiceKept(Context c, String token, String json) {
+        if (!token.equals(token(c))) return false;
+        if (json.isEmpty()) sp(c).edit().remove("voiceKept").commit();
+        else sp(c).edit().putString("voiceKept", json).commit();
+        return true;
+    }
+
+    /** De map van de opnames. Niet de cache: die mag Android legen terwijl er nog een opname ligt. */
+    static File voiceDir(Context c) {
+        return new File(c.getFilesDir(), "voice");
     }
 
     /**

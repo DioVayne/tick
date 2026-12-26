@@ -21,6 +21,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,8 +35,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Testfeature "voicetasks" (Q-83): taken inspreken vanuit de snelle-taak-popup (QuickAddActivity, de + van de widget).
@@ -52,7 +57,11 @@ import java.util.WeakHashMap;
  * - of de knop er staat, bepalen de schakelaar van de functie (Features.VOICE) en de instelling van de server
  *   (voiceTasks: de testfunctie voicetasks staat aan en de server kan het);
  * - de teksten "nog n keer vandaag" en "al je n opnames gebruikt" zijn weg: de server telt sinds Q-79 een dagbudget
- *   voor alle AI-functies samen, geen opnames. De app toont nu de tekst van de web-app (err.voice_limit).
+ *   voor alle AI-functies samen, geen opnames. De app toont nu de tekst van de web-app (err.voice_limit);
+ * - wat je insprak raakt niet stil kwijt: de opname (Prefs.voiceDir) en daarna de voorbeeldlijst blijven bewaard
+ *   (Prefs.voiceKept) tot de taken erin staan of jij ze weggooit. Alleen Annuleren en Weggooien gooien weg; draaien, een
+ *   telefoontje, geen verbinding of een opgeruimd proces niet. De volgende keer dat de popup vooraan staat, biedt hij aan
+ *   wat er ligt (showKept).
  */
 final class VoiceAdd {
     /** Verzoekcode voor de microfoontoestemming (QuickAddActivity stuurt het antwoord door). */
@@ -64,10 +73,20 @@ final class VoiceAdd {
      */
     static final class Hook implements QuickAddActivity.Voice {
         private final Map<QuickAddActivity, VoiceAdd> open = new WeakHashMap<>();
+        // Wat hieronder staat is van het proces, niet van een popup: die kan dichtgaan of opnieuw gemaakt worden terwijl
+        // er iets loopt. Alleen op de hoofdthread, behalve busy.
+        /** De popup die de uitkomst toont: die het laatst vooraan stond, of null. */
+        private VoiceAdd front;
+        /** De opname die nu bij de server ligt, of null. */
+        private Sending sending;
+        /** De taken uit de voorbeeldlijst worden nu bewaard. */
+        private boolean adding;
+        /** Opnames die een thread nog leest: alleen die thread wist ze. */
+        private final Set<File> busy = ConcurrentHashMap.newKeySet();
 
         @Override
         public void attach(QuickAddActivity popup, View button, QuickAddActivity.VoiceHost host) {
-            VoiceAdd voice = new VoiceAdd(popup, host, button);
+            VoiceAdd voice = new VoiceAdd(this, popup, host, button);
             synchronized (open) {
                 open.put(popup, voice);
             }
@@ -81,6 +100,12 @@ final class VoiceAdd {
                     if (!popup.isDestroyed()) button.setVisibility(can ? View.VISIBLE : View.GONE);
                 });
             }).start();
+        }
+
+        @Override
+        public void resume(QuickAddActivity popup) {
+            VoiceAdd voice = of(popup);
+            if (voice != null) voice.resume();
         }
 
         @Override
@@ -113,6 +138,22 @@ final class VoiceAdd {
         }
     }
 
+    /** Eén opname op weg naar de server. Annuleren kan terwijl de thread nog wacht; daarom gaat alles onder zijn slot. */
+    private static final class Sending {
+        final File file;
+        /** De sleutel waarmee ingesproken is (Prefs.setVoiceKept). */
+        final String token;
+        final String fallback;
+        boolean cancelled;
+
+        Sending(File file, String token, String fallback) {
+            this.file = file;
+            this.token = token;
+            this.fallback = fallback;
+        }
+    }
+
+    private final Hook hook;
     private final Activity a;
     private final QuickAddActivity.VoiceHost host;
     /** De microfoonknop van de popup: weg als de server zegt dat inspreken uit staat. */
@@ -122,10 +163,19 @@ final class VoiceAdd {
     private File file;
     private AlertDialog dialog;
     private long began;
-    /** Het lopende verzoek: na annuleren of sluiten telt zijn antwoord niet meer. */
-    private int attempt;
+    private boolean resumed;
+    /** Waar de dialoog over gaat: de tekst uit Prefs.voiceKept, of SENDING. */
+    private String shown = "";
+    private static final String SENDING = "sending";
+    /** "Later" gekozen: niet opnieuw vragen, tot een tik op de microfoon of de volgende popup. */
+    private boolean later;
+    /** De voorbeeldlijst in beeld met zijn rijen, en de sleutel waarbij hij hoort; null zonder. */
+    private VoicePlan.Preview preview;
+    private String owner = "";
+    private final List<Row> rows = new ArrayList<>();
 
-    VoiceAdd(Activity a, QuickAddActivity.VoiceHost host, View button) {
+    private VoiceAdd(Hook hook, Activity a, QuickAddActivity.VoiceHost host, View button) {
+        this.hook = hook;
         this.a = a;
         this.host = host;
         this.button = button;
@@ -139,9 +189,13 @@ final class VoiceAdd {
         return !BuildConfig.PLAY_STORE && Features.on(c, Features.VOICE) && LegacyTasks.of(c).serverFlag(Features.VOICE_TASKS);
     }
 
-    /** Tik op de microfoon: verbinding, toestemming, dan opnemen. */
+    /** Tik op de microfoon: eerst wat er nog ligt, dan verbinding, toestemming en opnemen. */
     void start() {
-        if (!online()) {
+        if (hook.adding) return; // de vorige taken worden nog bewaard; zo klaar
+        later = false;
+        showKept(null);
+        if (dialog != null) return;
+        if (!online()) { // voor het opnemen: anders spreek je voor niets
             host.status(a.getString(R.string.voice_offline), true);
             return;
         }
@@ -158,17 +212,28 @@ final class VoiceAdd {
         else host.status(a.getString(R.string.nat_voice_no_mic), true);
     }
 
-    /** De popup gaat naar de achtergrond: een lopende opname weggooien (Android dempt de microfoon dan toch). */
-    void pause() {
-        if (rec != null) cancel();
+    /** De popup staat vooraan: de uitkomst komt hier, en wat er nog ligt wordt aangeboden. */
+    void resume() {
+        resumed = true;
+        hook.front = this;
+        showKept(null);
     }
 
-    /** De popup gaat dicht: opname stoppen en weggooien, een lopend verzoek telt niet meer. */
+    /**
+     * De popup gaat naar de achtergrond (een andere app, een telefoontje, het scherm uit). Android dempt de microfoon dan:
+     * de opname stopt en blijft liggen tot je terug bent. Verstuurd wordt er pas als je het zegt.
+     */
+    void pause() {
+        resumed = false;
+        if (rec != null) keepRecording();
+        keepPreview();
+    }
+
+    /** De popup is weg: alleen de dialogen dicht. Wat ingesproken is, ligt er nog (pause ging hieraan vooraf). */
     void release() {
-        attempt++;
-        stopRecorder();
-        deleteFile();
+        if (rec != null) keepRecording();
         dismiss();
+        if (hook.front == this) hook.front = null;
     }
 
     private boolean online() {
@@ -182,10 +247,14 @@ final class VoiceAdd {
     }
 
     private void record() {
-        file = new File(a.getCacheDir(), "voice.m4a");
-        deleteFile();
+        // Elke opname haar eigen bestand: een verzoek dat nog loopt, wist het zijne.
+        file = null;
         rec = new MediaRecorder(a);
         try {
+            File dir = Prefs.voiceDir(a);
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("geen map voor opnames");
+            sweep(dir);
+            file = File.createTempFile("voice", ".m4a", dir);
             rec.setAudioSource(MediaRecorder.AudioSource.MIC);
             rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
             rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
@@ -204,7 +273,7 @@ final class VoiceAdd {
         } catch (Exception e) {
             Log.w("Tick", "voicetasks: opnemen mislukt", e);
             stopRecorder();
-            deleteFile();
+            delete(file);
             host.status(a.getString(R.string.nat_voice_record_failed), true);
             return;
         }
@@ -220,10 +289,9 @@ final class VoiceAdd {
                 .setTitle(R.string.voice_recording)
                 .setView(box)
                 .setPositiveButton(R.string.voice_stop, null)
-                .setNegativeButton(R.string.dialog_cancel, (d, w) -> cancel())
-                .setOnCancelListener(d -> cancel())
+                .setNegativeButton(R.string.dialog_cancel, (d, w) -> cancelRecording())
+                .setCancelable(false) // de terugveeg gooit geen minuut inspreken weg: daar is Annuleren voor
                 .create();
-        dialog.setCanceledOnTouchOutside(false);
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> finishRecording());
         // Klaar groen, Annuleren rood (Dio, 2026-12-18), net als in de PWA.
@@ -255,25 +323,105 @@ final class VoiceAdd {
         ui.post(tick);
     }
 
-    /** Annuleren tijdens het opnemen of wachten: niets versturen, niets bewaren. */
-    private void cancel() {
-        attempt++;
+    /** Opnames waar niets meer naar wijst (het proces stopte tijdens het opnemen): die zijn ook niet af te spelen. */
+    private void sweep(File dir) {
+        File[] old = dir.listFiles();
+        if (old != null) for (File f : old) if (!hook.busy.contains(f)) delete(f);
+    }
+
+    /** Annuleren tijdens het opnemen: niets versturen, niets bewaren. */
+    private void cancelRecording() {
         stopRecorder();
-        deleteFile();
+        delete(file);
+        dismiss();
+    }
+
+    /** Annuleren tijdens het wachten: het antwoord telt niet meer en de opname gaat weg. */
+    private void cancelSending(Sending s) {
+        synchronized (s) {
+            s.cancelled = true;
+            Prefs.setVoiceKept(a, s.token, "");
+        }
+        if (hook.sending == s) hook.sending = null;
         dismiss();
     }
 
     /** Stop (of de minuut is om): opname afsluiten en versturen. */
     private void finishRecording() {
-        if (rec == null) return;
+        if (rec != null && keepRecording()) send(file, host.fallbackList());
+    }
+
+    /** Sluit de opname af en onthoudt dat hij er ligt; false (en gezegd) als er niets bruikbaars is opgenomen. */
+    private boolean keepRecording() {
         boolean ok = stopRecorder();
-        if (!ok || file == null || !file.exists() || file.length() == 0) {
-            deleteFile();
-            dismiss();
-            host.status(a.getString(R.string.err_voice_empty), true);
+        dismiss();
+        if (ok && file.length() > 0) {
+            try {
+                String kept = new JSONObject().put("file", file.getName()).put("fallback", host.fallbackList()).toString();
+                if (Prefs.setVoiceKept(a, Prefs.token(a), kept)) return true;
+            } catch (JSONException e) {
+                Log.w("Tick", "voicetasks: opname niet te bewaren", e);
+            }
+        }
+        delete(file);
+        host.status(a.getString(R.string.err_voice_empty), true);
+        return false;
+    }
+
+    /**
+     * Laat zien wat er ligt: het lopende verzoek, de voorbeeldlijst of een opname die nog geen taken is. why is de reden
+     * waarom een poging net mislukte, of null.
+     */
+    private void showKept(String why) {
+        if (rec != null || !resumed) return;
+        String now = hook.adding ? "" : hook.sending != null ? SENDING : Prefs.voiceKept(a);
+        if (dialog != null && dialog.isShowing() && now.equals(shown)) return;
+        dismiss();
+        if (now.isEmpty()) return;
+        if (hook.sending != null) {
+            showSending(hook.sending);
+        } else {
+            try {
+                JSONObject o = new JSONObject(now);
+                if (o.has("preview")) showPreview(VoicePlan.Preview.fromJson(o.getJSONObject("preview")));
+                else if (!later) showRecording(new File(Prefs.voiceDir(a), o.getString("file")), o.getString("fallback"), why);
+            } catch (JSONException e) {
+                Log.w("Tick", "voicetasks: wat er lag is niet te lezen", e);
+                Prefs.setVoiceKept(a, Prefs.token(a), "");
+            }
+        }
+        shown = now;
+    }
+
+    /** Een opname die nog geen taken is: er alsnog taken van maken, weggooien, of later. */
+    private void showRecording(File f, String fallback, String why) {
+        if (f.length() == 0) {
+            Prefs.setVoiceKept(a, Prefs.token(a), "");
+            host.status(a.getString(R.string.err_voice_ai_failed), true);
             return;
         }
-        send();
+        String text = a.getString(R.string.nat_voice_kept_text);
+        dialog = new AlertDialog.Builder(a)
+                .setTitle(R.string.nat_voice_kept)
+                .setMessage(why == null ? text : why + "\n\n" + text)
+                .setPositiveButton(R.string.nat_voice_kept_go, (d, w) -> send(f, fallback))
+                .setNegativeButton(R.string.nat_quick_draft_discard, (d, w) -> discard(f))
+                .setNeutralButton(R.string.nat_voice_kept_later, (d, w) -> later())
+                .setOnCancelListener(d -> later())
+                .create();
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.show();
+    }
+
+    private void later() {
+        later = true;
+        dismiss();
+    }
+
+    private void discard(File f) {
+        Prefs.setVoiceKept(a, Prefs.token(a), "");
+        delete(f);
+        dismiss();
     }
 
     /** Stopt de recorder; false als er niets bruikbaars is opgenomen (te kort, of al gestopt met een fout). */
@@ -292,27 +440,40 @@ final class VoiceAdd {
         return ok;
     }
 
-    private void deleteFile() {
-        if (file != null && file.exists() && !file.delete()) Log.w("Tick", "voicetasks: opname niet gewist");
+    private static void delete(File f) {
+        if (f != null && f.exists() && !f.delete()) Log.w("Tick", "voicetasks: opname niet gewist");
     }
 
     private void dismiss() {
         if (dialog != null && dialog.isShowing()) dialog.dismiss();
         dialog = null;
+        preview = null;
+        shown = "";
     }
 
-    private void send() {
-        dismiss();
-        int mine = ++attempt;
+    private void showSending(Sending s) {
         dialog = new AlertDialog.Builder(a)
                 .setTitle(R.string.voice_working)
                 .setMessage(R.string.voice_working_text)
-                .setNegativeButton(R.string.dialog_cancel, (d, w) -> cancel())
-                .setOnCancelListener(d -> cancel())
+                .setNegativeButton(R.string.dialog_cancel, (d, w) -> cancelSending(s))
+                .setCancelable(false)
                 .create();
-        dialog.setCanceledOnTouchOutside(false);
         dialog.show();
-        File f = file;
+    }
+
+    /**
+     * Verstuurt de opname. De thread hoort bij de opname en niet bij deze popup: het antwoord wordt eerst bewaard, dan pas
+     * getoond (door de popup die dan vooraan staat, of de volgende keer), en de opname gaat pas weg als het bewaard is.
+     */
+    private void send(File f, String fallback) {
+        dismiss();
+        later = false;
+        Sending s = new Sending(f, Prefs.token(a), fallback);
+        hook.sending = s;
+        hook.busy.add(f);
+        showKept(null);
+        Hook hook = this.hook;
+        Handler ui = this.ui;
         Context app = a.getApplicationContext();
         new Thread(() -> {
             LegacyTasks.Reply res = null;
@@ -321,27 +482,49 @@ final class VoiceAdd {
                 res = LegacyTasks.of(app).upload("/api/voice/tasks", VoicePlan.CONTENT_TYPE, data, 10_000, 90_000);
             } catch (IOException e) {
                 Log.w("Tick", "voicetasks: opname niet te lezen", e);
-            } finally {
-                if (!f.delete()) Log.w("Tick", "voicetasks: opname niet gewist");
             }
+            synchronized (s) {
+                try {
+                    if (s.cancelled || (res != null && res.getOk() && Prefs.setVoiceKept(app, s.token,
+                            json(VoicePlan.Preview.of(VoicePlan.parse(res.body), fallback))))) delete(f);
+                } catch (JSONException e) {
+                    Log.w("Tick", "voicetasks: antwoord niet te bewaren", e);
+                }
+            }
+            hook.busy.remove(f);
             final LegacyTasks.Reply answer = res;
             ui.post(() -> {
-                if (mine != attempt || a.isFinishing() || a.isDestroyed()) return;
-                dismiss();
-                if (answer == null || answer.status == LegacyTasks.Answer.OFFLINE || answer.status == LegacyTasks.Answer.NO_ACCOUNT) {
-                    // Geen antwoord: geen login, of geen verbinding.
-                    boolean noKey = answer != null && answer.status == LegacyTasks.Answer.NO_ACCOUNT;
-                    host.status(a.getString(noKey ? R.string.nat_error_no_key : R.string.voice_offline), true);
-                    return;
-                }
-                if (answer.getOk()) preview(VoicePlan.parse(answer.body));
-                else failed(answer);
+                if (hook.sending == s) hook.sending = null;
+                if (!s.cancelled && hook.front != null) hook.front.answered(s, answer);
             });
         }).start();
     }
 
+    private static String json(VoicePlan.Preview p) throws JSONException {
+        return new JSONObject().put("preview", p.toJson()).toString();
+    }
+
+    private void answered(Sending s, LegacyTasks.Reply answer) {
+        String why = null;
+        if (answer == null) {
+            why = a.getString(R.string.err_voice_ai_failed);
+        } else if (answer.status == LegacyTasks.Answer.OFFLINE || answer.status == LegacyTasks.Answer.NO_ACCOUNT) {
+            // Geen antwoord: geen login, of geen verbinding.
+            why = a.getString(answer.status == LegacyTasks.Answer.NO_ACCOUNT ? R.string.nat_error_no_key : R.string.voice_offline);
+        } else if (!answer.getOk()) {
+            why = failed(answer);
+            // Hier komt ook een volgende keer niets uit.
+            if (HOPELESS.contains(answer.key) && Prefs.setVoiceKept(a, s.token, "")) delete(s.file);
+        }
+        if (why != null) host.status(why, true);
+        showKept(why);
+    }
+
+    /** Antwoorden die over de opname zelf gaan: opnieuw proberen heeft geen zin. */
+    private static final Set<String> HOPELESS = Set.of("err.voice_empty", "err.voice_too_big", "err.voice_format");
+
     /** Een foutantwoord van de server in woorden, in de taal van de app (op de sleutel, niet op de servertekst). */
-    private void failed(LegacyTasks.Reply res) {
+    private String failed(LegacyTasks.Reply res) {
         String msg;
         switch (res.key) {
             case "err.voice_limit": msg = a.getString(R.string.err_voice_limit); break;
@@ -358,15 +541,17 @@ final class VoiceAdd {
                     button.setVisibility(View.GONE);
                 } else msg = a.getString(R.string.err_voice_ai_failed);
         }
-        host.status(msg, true);
+        return msg;
     }
 
-    /** Eén rij in de voorbeeldlijst: vinkje en titel. */
+    /** Eén rij in de voorbeeldlijst: vinkje en titel, en de regel waar ze over gaan. */
     private static final class Row {
+        final VoicePlan.Line line;
         final CheckBox on;
         final EditText title;
 
-        Row(CheckBox on, EditText title) {
+        Row(VoicePlan.Line line, CheckBox on, EditText title) {
+            this.line = line;
             this.on = on;
             this.title = title;
         }
@@ -377,7 +562,8 @@ final class VoiceAdd {
     }
 
     /** De voorbeeldlijst. Niets wordt aangemaakt tot je op Toevoegen tikt. */
-    private void preview(VoicePlan.Answer answer) {
+    private void showPreview(VoicePlan.Preview answer) {
+        rows.clear();
         LinearLayout box = column();
         if (!answer.transcript.isEmpty()) {
             TextView heard = text(a.getString(R.string.nat_voice_heard, answer.transcript), 14, false);
@@ -387,9 +573,9 @@ final class VoiceAdd {
         }
         DateTimeFormatter when = DateTimeFormatter.ofPattern("EEE d MMM HH:mm", Locale.getDefault());
         List<Row> tops = new ArrayList<>();
-        List<List<Row>> subs = new ArrayList<>();
-        for (VoicePlan.Task t : answer.tasks) {
-            Row row = row(t.title, false);
+        for (VoicePlan.Item item : answer.items) {
+            VoicePlan.Task t = item.task;
+            Row row = row(item.line, false);
             tops.add(row);
             box.addView(rowView(row, 0));
             List<String> meta = new ArrayList<>();
@@ -401,24 +587,23 @@ final class VoiceAdd {
                 m.setPadding(dp(40), 0, 0, dp(4));
                 box.addView(m);
             }
-            List<Row> mine = new ArrayList<>();
-            for (String s : t.subtasks) {
-                Row sub = row(s, true);
-                mine.add(sub);
-                box.addView(rowView(sub, dp(32)));
-            }
-            subs.add(mine);
+            for (VoicePlan.Line s : item.subs) box.addView(rowView(row(s, true), dp(32)));
         }
         ScrollView scroll = new ScrollView(a);
         scroll.addView(box);
         AlertDialog.Builder b = new AlertDialog.Builder(a)
-                .setTitle(answer.tasks.isEmpty() ? R.string.voice_none : R.string.voice_preview)
+                .setTitle(answer.items.isEmpty() ? R.string.voice_none : R.string.voice_preview)
                 .setView(scroll)
-                .setNegativeButton(R.string.dialog_cancel, null);
-        if (!answer.tasks.isEmpty()) b.setPositiveButton(R.string.nat_voice_add, (d, w) -> create(answer, tops, subs));
+                .setNegativeButton(R.string.dialog_cancel, (d, w) -> discard(null))
+                // Ernaast tikken of terugvegen gooit geen ingesproken taken weg: daar is Annuleren voor.
+                .setCancelable(answer.items.isEmpty())
+                .setOnCancelListener(d -> discard(null));
+        if (!answer.items.isEmpty()) b.setPositiveButton(R.string.nat_voice_add, (d, w) -> create());
         dialog = b.create();
         dialog.show();
-        if (answer.tasks.isEmpty()) return;
+        preview = answer;
+        owner = Prefs.token(a);
+        if (answer.items.isEmpty()) return;
         Button add = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Runnable update = () -> {
             boolean any = false;
@@ -438,19 +623,21 @@ final class VoiceAdd {
         add.requestFocus();
     }
 
-    private Row row(String title, boolean sub) {
+    private Row row(VoicePlan.Line line, boolean sub) {
         CheckBox on = new CheckBox(a);
-        on.setChecked(true);
+        on.setChecked(line.on);
         on.setButtonTintList(a.getColorStateList(R.color.accent));
         on.setContentDescription(a.getString(R.string.voice_keep));
         EditText t = new EditText(a);
-        t.setText(title);
+        t.setText(line.title);
         t.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         t.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(VoicePlan.MAX_TITLE)});
         t.setTextSize(sub ? 15 : 16);
         t.setContentDescription(a.getString(sub ? R.string.voice_subtask : R.string.voice_title));
         t.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        return new Row(on, t);
+        Row row = new Row(line, on, t);
+        rows.add(row);
+        return row;
     }
 
     private LinearLayout rowView(Row r, int indent) {
@@ -463,34 +650,66 @@ final class VoiceAdd {
         return line;
     }
 
+    /** Wat er in de voorbeeldlijst veranderd is bewaren: hierna kan de popup of het proces verdwijnen. */
+    private void keepPreview() {
+        if (preview == null || dialog == null || !dialog.isShowing()) return;
+        read();
+        try {
+            String json = json(preview);
+            if (Prefs.setVoiceKept(a, owner, json)) shown = json;
+        } catch (JSONException e) {
+            Log.w("Tick", "voicetasks: voorbeeldlijst niet te bewaren", e);
+        }
+    }
+
+    private void read() {
+        for (Row r : rows) {
+            r.line.title = r.title.getText().toString();
+            r.line.on = r.on.isChecked();
+        }
+    }
+
     /**
      * Toevoegen: de aangevinkte taken (met hun aangevinkte subtaken) naar de gegevenslaag, zoals een getypte taak. Op
-     * een eigen thread (de database); daarna hoort de popup hoeveel hoofdtaken er bij zijn gekomen.
+     * een eigen thread (de database); daarna hoort de popup hoeveel hoofdtaken er bij zijn gekomen. Een taak gaat pas uit
+     * wat bewaard is als hij in de gegevenslaag staat; wat niet lukte komt terug in de voorbeeldlijst.
      */
-    private void create(VoicePlan.Answer answer, List<Row> tops, List<List<Row>> subs) {
-        List<VoicePlan.Choice> choices = new ArrayList<>();
-        for (int i = 0; i < tops.size(); i++) {
-            Row r = tops.get(i);
-            if (!r.keep()) continue;
-            List<String> kept = new ArrayList<>();
-            for (Row s : subs.get(i)) if (s.keep()) kept.add(s.title.getText().toString());
-            choices.add(new VoicePlan.Choice(answer.tasks.get(i), r.title.getText().toString(), kept));
-        }
-        final String fallback = host.fallbackList();
+    private void create() {
+        read();
+        final VoicePlan.Preview left = preview.chosen();
+        final String token = owner;
+        dismiss();
         final Context app = a.getApplicationContext();
+        final Hook hook = this.hook;
+        hook.adding = true;
         new Thread(() -> {
-            int n = -1;
+            int n = 0;
             try {
-                n = store(LegacyTasks.of(app), VoicePlan.creates(choices, fallback, () -> UUID.randomUUID().toString()));
+                LegacyTasks tick = LegacyTasks.of(app);
+                // false: er is uitgelogd of een ander ingelogd. Dan hoort er niets bij te komen.
+                if (Prefs.setVoiceKept(app, token, json(left))) {
+                    for (VoicePlan.Item item : new ArrayList<>(left.items)) {
+                        if (store(tick, VoicePlan.creates(List.of(item.choice()), left.fallback, () -> UUID.randomUUID().toString())) == 0) continue;
+                        n++;
+                        left.items.remove(item);
+                        Prefs.setVoiceKept(app, token, left.items.isEmpty() ? "" : json(left));
+                    }
+                }
                 if (n > 0) TaskWidgetProvider.updateAll(app);
             } catch (Exception e) {
                 Log.w("Tick", "voicetasks: toevoegen mislukt", e);
             }
             final int added = n;
             ui.post(() -> {
-                if (a.isDestroyed()) return;
-                if (added > 0) host.added(a.getString(R.string.voice_added, String.valueOf(added)));
-                else host.status(a.getString(R.string.nat_quick_failed, a.getString(R.string.nat_error_no_key)), true);
+                hook.adding = false;
+                VoiceAdd v = hook.front;
+                if (v == null) return;
+                if (left.items.isEmpty()) {
+                    v.host.added(v.a.getString(R.string.voice_added, String.valueOf(added)));
+                } else {
+                    v.host.status(v.a.getString(R.string.nat_quick_failed, v.a.getString(R.string.nat_error_no_key)), true);
+                    v.showKept(null);
+                }
             });
         }).start();
     }

@@ -64,7 +64,9 @@ package nl.detussenpartij.tick;
  *     over te zetten (Prefs.migrateLook): {@code fontSp} en {@code spacingDp}. En {@code quickKeepOpen} ("Hierna nog een
  *     toevoegen"). Ze horen bij het toestel en blijven staan als het account vergeten wordt.
  * <li>{@code pending} (net afgevinkt in de widget: taak-id naar het tijdstip van de tik), {@code quickDraft} (het
- *     concept van snel toevoegen), {@code agenda} (de afspraken van "Kies in je agenda"), {@code lastSync}: horen bij
+ *     concept van snel toevoegen), {@code voiceKept} (nieuw in deze app: een opname of ingesproken taken die nog niet
+ *     zijn toegevoegd; de opnames zelf staan in {@code files/voice}),
+ *     {@code agenda} (de afspraken van "Kies in je agenda"), {@code lastSync}: horen bij
  *     het account en gaan dan weg.
  * <li>Agenda's van deze telefoon (PhoneCal): {@code phoneCals} (de aangevinkte agenda's, de nummers op de telefoon
  *     met komma's), {@code phoneCalsDirty}, {@code phoneCalsSent}, {@code phoneCalsError}; horen bij het account en gaan
@@ -112,7 +114,7 @@ final class LegacyInvariants {
     /** Sleutels van de widget en snel toevoegen die bij het toestel horen; {@code %d} is het widget-id. */
     static final String[] WIDGET_KEPT = {"widget_%d_view", "widget_%d_font", "widget_%d_spacing", "widget_%d_mode", "quickKeepOpen"};
     /** Sleutels van de widget en snel toevoegen die bij het account horen en weggaan als dat vergeten wordt. */
-    static final String[] WIDGET_WIPED = {"pending", "pendingShown", "quickDraft", "agenda", "lastSync"};
+    static final String[] WIDGET_WIPED = {"pending", "pendingShown", "quickDraft", "voiceKept", "agenda", "lastSync"};
     /** De ids van de snelkoppelingen onder het app-icoon. */
     static final String[] SHORTCUTS = {"quick_add", "phone_settings"};
 

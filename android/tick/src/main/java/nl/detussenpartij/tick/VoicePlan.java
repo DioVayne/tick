@@ -156,6 +156,107 @@ final class VoicePlan {
         }
     }
 
+    /** Een titel in de voorbeeldlijst zoals hij nu staat, en of hij nog aangevinkt is. */
+    static final class Line {
+        String title;
+        boolean on;
+
+        Line(String title, boolean on) {
+            this.title = title;
+            this.on = on;
+        }
+
+        boolean keep() {
+            return on && !title.trim().isEmpty();
+        }
+    }
+
+    /** Een taak in de voorbeeldlijst met zijn subtaken. */
+    static final class Item {
+        final Task task;
+        final Line line;
+        final List<Line> subs = new ArrayList<>();
+
+        Item(Task task, Line line) {
+            this.task = task;
+            this.line = line;
+        }
+
+        Choice choice() {
+            List<String> kept = new ArrayList<>();
+            for (Line s : subs) if (s.keep()) kept.add(s.title);
+            return new Choice(task, line.title, kept);
+        }
+    }
+
+    /**
+     * De voorbeeldlijst met wat iemand erin veranderde. Als JSON te bewaren, zodat ingesproken taken er nog zijn als de
+     * popup of het proces verdwijnt voor ze zijn toegevoegd.
+     */
+    static final class Preview {
+        final String transcript;
+        /** De lijst waarvoor ingesproken is: daar komen taken zonder eigen lijst. */
+        final String fallback;
+        final List<Item> items = new ArrayList<>();
+
+        Preview(String transcript, String fallback) {
+            this.transcript = transcript;
+            this.fallback = fallback;
+        }
+
+        static Preview of(Answer answer, String fallback) {
+            Preview p = new Preview(answer.transcript, fallback);
+            for (Task t : answer.tasks) {
+                Item item = new Item(t, new Line(t.title, true));
+                for (String s : t.subtasks) item.subs.add(new Line(s, true));
+                p.items.add(item);
+            }
+            return p;
+        }
+
+        /** Alleen wat toegevoegd moet worden. */
+        Preview chosen() {
+            Preview p = new Preview(transcript, fallback);
+            for (Item i : items) if (i.line.keep()) p.items.add(i);
+            return p;
+        }
+
+        JSONObject toJson() throws JSONException {
+            JSONArray arr = new JSONArray();
+            for (Item i : items) {
+                JSONObject o = line(i.line).put("task", i.task.title);
+                if (i.task.remindAt != null) o.put("remind_at", i.task.remindAt);
+                if (i.task.list != null) o.put("list", i.task.list);
+                JSONArray subs = new JSONArray();
+                for (Line s : i.subs) subs.put(line(s));
+                arr.put(o.put("subs", subs));
+            }
+            return new JSONObject().put("transcript", transcript).put("fallback", fallback).put("items", arr);
+        }
+
+        private static JSONObject line(Line l) throws JSONException {
+            return new JSONObject().put("title", l.title).put("on", l.on);
+        }
+
+        static Preview fromJson(JSONObject o) throws JSONException {
+            Preview p = new Preview(o.getString("transcript"), o.getString("fallback"));
+            JSONArray arr = o.getJSONArray("items");
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject t = arr.getJSONObject(i);
+                List<String> none = new ArrayList<>();
+                Item item = new Item(new Task(t.getString("task"), t.has("remind_at") ? t.getString("remind_at") : null,
+                        t.has("list") ? t.getString("list") : null, none), new Line(t.getString("title"), t.getBoolean("on")));
+                JSONArray subs = t.getJSONArray("subs");
+                for (int j = 0; j < subs.length(); j++) {
+                    JSONObject s = subs.getJSONObject(j);
+                    item.subs.add(new Line(s.getString("title"), s.getBoolean("on")));
+                }
+                p.items.add(item);
+            }
+            return p;
+        }
+    }
+
     /** Eén taak voor de wachtrij: het id, de body voor POST /api/tasks en de titel. */
     static final class Create {
         final String id;

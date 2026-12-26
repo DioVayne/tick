@@ -816,6 +816,10 @@
     <string name="nat_voice_no_mic">Tick may not use the microphone. Allow it in your phone\'s settings (Apps → Tick → Permissions) and try again.</string>
     <string name="nat_voice_record_failed">Recording did not start. Does another app use the microphone? Close it and try again.</string>
     <string name="nat_voice_off">Speaking tasks is not on for your Tick.</string>
+    <string name="nat_voice_kept">Recording kept</string>
+    <string name="nat_voice_kept_text">What you said is still on this phone. Shall Tick turn it into tasks?</string>
+    <string name="nat_voice_kept_go">Make tasks</string>
+    <string name="nat_voice_kept_later">Later</string>
     <string name="nat_voice_help">The microphone in Quick add (the plus of the widget). Say one or more tasks; Tick shows what it made of them, and nothing is added until you tap Add. At most one minute, and only with a connection.</string>
     <string name="nat_update_channel">App updates</string>
     <!-- {version} -->
