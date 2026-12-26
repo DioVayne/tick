@@ -167,6 +167,10 @@ class PlanScreenshotTest {
         for ((lang, night) in listOf("en" to false, "nl" to true)) shots.shell("manager-plan", lang, night, tasks, manager, sample = plan(), over = { RoundScreen(RoundPreview(planning = true)) })
     }
 
+    @Test fun `Tidy up - the question before a shared task goes lies over the bars`() {
+        for ((lang, night) in looks) shots.shell("manager-delete-shared", lang, night, tasks, manager, sample = plan(), over = { RoundScreen(RoundPreview(deleting = true)) })
+    }
+
     @Test fun `Tidy up - deleted in the round, with Undo`() {
         shots.shell("manager-deleted", "en", false, tasks, manager, sample = plan(), over = { RoundScreen(RoundPreview(passed = 1, tally = ReviewTally(deleted = 1))) }) { tick ->
             tick.listActions.delete(tick.task("birthday"))

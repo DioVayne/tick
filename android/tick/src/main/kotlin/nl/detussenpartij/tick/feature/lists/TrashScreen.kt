@@ -162,6 +162,7 @@ internal fun TrashScreen(search: Boolean = false) {
     val cancel = stringResource(R.string.dialog_cancel)
     if (asked == EVERYTHING) {
         TickDialog(onDismiss = { asking = null }, title = stringResource(R.string.trash_empty), text = stringResource(R.string.trash_empty_text)) {
+            DialogButton(cancel, kind = ButtonKind.Ghost) { asking = null }
             DialogButton(stringResource(R.string.trash_empty), kind = ButtonKind.Danger) {
                 asking = null
                 // What is on the screen now, and nothing that was deleted meanwhile on another device.
@@ -173,7 +174,6 @@ internal fun TrashScreen(search: Boolean = false) {
                     }
                 }
             }
-            DialogButton(cancel, kind = ButtonKind.Ghost) { asking = null }
         }
     } else if (asked != null) {
         val row = rows.firstOrNull { it.id == asked }
@@ -183,11 +183,11 @@ internal fun TrashScreen(search: Boolean = false) {
             title = stringResource(R.string.trash_purge),
             text = stringResource(if (row.foreign) R.string.trash_purge_shared_text else R.string.trash_purge_text, row.title),
         ) {
+            DialogButton(cancel, kind = ButtonKind.Ghost) { asking = null }
             DialogButton(stringResource(R.string.trash_purge), kind = ButtonKind.Danger) {
                 asking = null
                 run { repo.purgeTask(row.id) }
             }
-            DialogButton(cancel, kind = ButtonKind.Ghost) { asking = null }
         }
     }
 }
