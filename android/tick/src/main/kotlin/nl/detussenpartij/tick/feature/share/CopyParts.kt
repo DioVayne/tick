@@ -50,6 +50,7 @@ import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
+import nl.detussenpartij.tick.core.tasklist.touchOfRow
 
 /*
  * The copies of a task (public/copies.js): everyone has a task of their own, and sees of the others only the name,
@@ -119,7 +120,7 @@ internal fun CopyMarkView(task: Task) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val label = copyLabel(CopyRules.mark(copies))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.touchOfRow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         // With labels behind it the icon carries the sentence; without them the sentence stands there as text.
         Icon(CopyIcons.Copy, contentDescription = label.takeIf { copies.members.isNotEmpty() }, tint = colors.muted, modifier = Modifier.size(13.dp))
         if (copies.members.isEmpty()) Text(label, style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -129,6 +130,7 @@ internal fun CopyMarkView(task: Task) {
         val done = member.done
         Row(
             modifier = Modifier
+                .touchOfRow()
                 .clip(TickTheme.shapes.pill)
                 .background(if (done) colors.ok.copy(alpha = 0.14f) else colors.text.copy(alpha = 0.07f))
                 .padding(horizontal = 7.dp)

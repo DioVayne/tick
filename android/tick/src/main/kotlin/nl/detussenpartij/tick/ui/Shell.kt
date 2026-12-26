@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -55,9 +56,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +75,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -344,6 +349,7 @@ fun Shell(
     val crashes = LocalCrashLog.current
     SideEffect { crashes?.screen(if (overlay != null) shown.id + "+" + overlay.id else shown.id) }
 
+    HiddenFieldEffect(stack.last(), drawer)
     BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
     // The widget and the app shortcuts name a screen to show, a notification its task (OpenRequests).
     OpenRequestEffect(backStack) { it in byId }
@@ -450,6 +456,8 @@ fun Shell(
                         onMore = { scope.launch { drawer.open() } },
                     )
                 }
+                // After the screen under it: what that does with back (Settings ends its search) waits until the sheet is gone.
+                if (overlay != null) BackHandler { backStack.pop() }
                 if (overlay != null) holder.SaveableStateProvider(overlay.key()) { InPlace(overlay) { byId.getValue(overlay.id).content(overlay.arg) } }
                 for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
             }
@@ -458,6 +466,28 @@ fun Shell(
         // a block of Settings closes first, not what lies under it.
         if (drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
     }
+}
+
+/**
+ * What opens over a field that is being typed in ends the typing there: the keyboard goes, and no letter lands in a
+ * field nobody sees (the search under a task opened from it). What the field holds stays. It works while the change is
+ * put on the screen, so before a field of the new [top] asks for the keyboard.
+ */
+@Composable
+private fun HiddenFieldEffect(top: Screen.Destination, drawer: DrawerState) {
+    val keyboard by rememberUpdatedState(LocalSoftwareKeyboardController.current)
+    val focus = LocalFocusManager.current
+    fun leave() {
+        keyboard?.hide()
+        focus.clearFocus()
+    }
+    val last = remember { arrayOf(top) }
+    DisposableEffect(top) {
+        if (last[0] != top) leave()
+        last[0] = top
+        onDispose { }
+    }
+    LaunchedEffect(drawer) { snapshotFlow { drawer.targetValue }.collect { if (it == DrawerValue.Open) leave() } }
 }
 
 /**

@@ -90,6 +90,8 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
     val hits by searcher.hits.collectAsStateWithLifecycle()
     val model: SearchModel? by remember(data, view) { data.search(view, query, searcher.hits) }.collectAsStateWithLifecycle(null)
     val searching = field.text.isNotBlank()
+    // The keyboard comes up for a new search, not on coming back to one that has its words and results.
+    val fresh = remember { field.text.isEmpty() }
     // Today has no done tasks to look for.
     LaunchedEffect(field.text, view) {
         query.value = field.text
@@ -107,7 +109,7 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
                 onValueChange = { field = it },
                 label = stringResource(R.string.ui_search),
                 hint = stringResource(R.string.ui_search_placeholder),
-                focus = typed.isEmpty(),
+                focus = fresh,
                 action = ImeAction.Search,
                 onDone = { keyboard?.hide() },
                 modifier = Modifier.weight(1f),

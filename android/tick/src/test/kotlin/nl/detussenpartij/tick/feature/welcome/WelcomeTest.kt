@@ -90,6 +90,23 @@ class WelcomeTest {
         assertEquals(0, Welcome.next(emptyList(), 0, PhoneFacts()))
     }
 
+    @Test fun `the number of a step goes up by one, whatever is passed over`() {
+        val steps = listOf(PhoneCheck.NOTIFICATIONS, PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS, PhoneCheck.BATTERY)
+        val none = PhoneFacts()
+        assertEquals(1 to 5, Welcome.count(steps, listOf(0), 0, none))
+        assertEquals(3 to 5, Welcome.count(steps, listOf(0, 1, 2), 2, none))
+        assertEquals("location skipped: all the time is no step", 4 to 4, Welcome.count(steps, listOf(0, 1, 2, 4), 4, none))
+        // Location allowed: all the time is the next.
+        assertEquals(4 to 5, Welcome.count(steps, listOf(0, 1, 2, 3), 3, PhoneFacts(location = true)))
+        assertEquals(5 to 5, Welcome.count(steps, listOf(0, 1, 2, 3, 4), 4, PhoneFacts(location = true)))
+        // "All the time" chosen at once in the settings of the phone.
+        assertEquals(4 to 4, Welcome.count(steps, listOf(0, 1, 2, 4), 4, PhoneFacts(location = true, locationAlways = true)))
+        // The short walk of a phone that has the first two: 1 of 3, then 2 of 2.
+        val short = steps.drop(2)
+        assertEquals(1 to 3, Welcome.count(short, listOf(0), 0, none))
+        assertEquals(2 to 2, Welcome.count(short, listOf(0, 2), 2, none))
+    }
+
     @Test fun `the phone keeps a mark of the account, not who it is`() {
         val mark = Welcome.mark("https://tick.example.com", "u1")
         assertTrue(mark, Regex("[0-9a-f]{16}").matches(mark))
@@ -164,10 +181,11 @@ class WelcomeTest {
             assertTrue("this phone allows nothing yet: $steps", steps.size >= 3 && steps.first() == PhoneCheck.NOTIFICATIONS)
             var number = 1
             for (step in steps) {
-                // "All the time" is passed over while location itself was skipped.
+                // "All the time" is passed over while location itself was skipped, and is then no step any more.
                 if (step == PhoneCheck.LOCATION_ALWAYS) continue
+                val total = if (steps.indexOf(step) > steps.indexOf(PhoneCheck.LOCATION)) steps.size - 1 else steps.size
                 val (name, why) = checkTexts(step)
-                assertTrue("step $number says where it is: ${all()}", has(s(R.string.nat_welcome_step, (steps.indexOf(step) + 1).toString(), steps.size.toString())))
+                assertTrue("step $number says where it is: ${all()}", has(s(R.string.nat_welcome_step, number.toString(), total.toString())))
                 assertTrue("${s(name)} is a heading: ${all()}", isHeading(s(name)))
                 assertTrue("and says why it helps", has(s(why)))
                 for (button in listOf(R.string.nat_phone_perm_allow, R.string.nat_welcome_skip, R.string.nat_welcome_later)) {

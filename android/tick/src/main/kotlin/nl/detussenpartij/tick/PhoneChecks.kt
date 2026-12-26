@@ -110,6 +110,12 @@ object PhoneChecks {
         PhoneCheck.BATTERY -> PhoneAction.Battery
     }
 
+    /**
+     * [missing] as a sentence names it: "all the time" is left out while location itself is missing, because it is
+     * asked only after that. The list of permissions has a line for both.
+     */
+    fun named(missing: List<PhoneCheck>): List<PhoneCheck> = if (PhoneCheck.LOCATION in missing) missing - PhoneCheck.LOCATION_ALWAYS else missing
+
     /** Does the phone allow [check] now? */
     fun ok(check: PhoneCheck, facts: PhoneFacts): Boolean = when (check) {
         PhoneCheck.NOTIFICATIONS -> facts.notifications

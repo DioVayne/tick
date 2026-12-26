@@ -185,6 +185,8 @@ fun TaskRow(
         ) {
             Text(
                 text = row.title,
+                // The whole line, so a finger behind a short title is on the task too.
+                modifier = Modifier.fillMaxWidth().touchOfRow(),
                 style = if (row.sub) type.meta else type.row,
                 color = if (row.checked) colors.muted else colors.text,
                 textDecoration = if (row.checked) TextDecoration.LineThrough else null,
@@ -201,7 +203,7 @@ fun TaskRow(
                 ) {
                     if (row.time != null) {
                         val tint = if (row.timePast) colors.danger else if (row.wait) colors.muted else colors.bell
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.touchOfRow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Mark(TickIcons.Bell, null, tint, 13.dp)
                             // Still waiting for a place or a trigger after its time: "from 18:00", not late (condall).
                             val time = if (row.wait && texts.waitFrom != 0) stringResource(texts.waitFrom, row.time) else row.time
@@ -216,7 +218,7 @@ fun TaskRow(
                         }
                     }
                     if (row.place != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.touchOfRow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Mark(TickIcons.Place, null, colors.muted, 13.dp)
                             val name = if (row.placeMore > 0 && texts.placeMore != 0) stringResource(texts.placeMore, row.place, row.placeMore.toString()) else row.place
                             val place = if (row.wait && texts.waitPlace != 0) stringResource(texts.waitPlace, name) else name
@@ -224,7 +226,7 @@ fun TaskRow(
                         }
                     } else if (row.wait && texts.waitTrigger != 0) {
                         // Waiting without a place: then for its trigger (`wait && !t.location` in public/render.js).
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.touchOfRow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Mark(EditIcons.Bolt, null, colors.muted, 13.dp)
                             Text(stringResource(texts.waitTrigger), style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -235,7 +237,7 @@ fun TaskRow(
                             text = "${row.subDone}/${row.subTotal}",
                             style = type.meta,
                             color = colors.muted,
-                            modifier = Modifier.semantics { contentDescription = progress },
+                            modifier = Modifier.touchOfRow().semantics { contentDescription = progress },
                         )
                     }
                     if (row.list != null) ListPill(row.list, row.listColor, actions.onList)
@@ -290,7 +292,10 @@ private fun Mark(icon: ImageVector, label: String?, tint: Color, size: Dp, modif
     }
 }
 
-/** The list a task is in, in the colour of that list (`.list-pill`); a tap opens the list. */
+/**
+ * The list a task is in, in the colour of that list (`.list-pill`); a tap opens the list. The pill is low, so Compose
+ * takes a finger near it as well, up to 48 dp across; not on the title or another mark ([touchOfRow]).
+ */
 @Composable
 private fun ListPill(name: String, argb: Long?, onList: ((String) -> Unit)?) {
     val colors = TickTheme.colors

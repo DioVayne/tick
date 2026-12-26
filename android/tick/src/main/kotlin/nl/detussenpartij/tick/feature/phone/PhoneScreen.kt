@@ -106,17 +106,18 @@ private fun CheckRow(row: PhoneCheckRow, onAllow: () -> Unit) {
     }
 }
 
-/** What the phone does not allow, as the row and the warning in Settings tell it; read again when the app comes back. */
+/** What the phone does not allow, as the row and the warning in Settings name it ([PhoneChecks.named]); read again when the app comes back. */
 private data class Missing(
     /** What does not work now because of it ([PhoneChecks.needed]). */
     val needed: List<PhoneCheck>,
-    /** Everything on the list that is not allowed. */
+    /** Everything that is not allowed. */
     val all: List<PhoneCheck>,
 )
 
 private fun missing(context: Context, enabled: Set<String>, facts: PhoneFacts): Missing {
     val rows = PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts)
-    return Missing(PhoneChecks.needed(rows, calendars = LegacyPhone.tickedCalendars(context) > 0, batteryLeft = BatteryChoice.left(context)), rows.filter { !it.ok }.map { it.check })
+    val needed = PhoneChecks.needed(rows, calendars = LegacyPhone.tickedCalendars(context) > 0, batteryLeft = BatteryChoice.left(context))
+    return Missing(PhoneChecks.named(needed), PhoneChecks.named(rows.filter { !it.ok }.map { it.check }))
 }
 
 /** The second line of the row in Settings: what the phone does not allow yet, or that everything is fine. */

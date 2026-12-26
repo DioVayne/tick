@@ -32,7 +32,7 @@ internal fun phoneNeeds(vararg checks: PhoneCheck): String? {
 internal object PhoneNeeds {
     /** Which of [checks] the phone does not allow; "all the time" is not named while location itself is missing. */
     fun missing(checks: List<PhoneCheck>, facts: PhoneFacts): List<PhoneCheck> =
-        checks.filter { !PhoneChecks.ok(it, facts) }.let { all -> if (PhoneCheck.LOCATION in all) all - PhoneCheck.LOCATION_ALWAYS else all }
+        PhoneChecks.named(checks.filter { !PhoneChecks.ok(it, facts) })
 
     /** What "What the phone must allow" calls a permission. */
     fun label(check: PhoneCheck): Int = when (check) {

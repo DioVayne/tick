@@ -41,6 +41,7 @@ import nl.detussenpartij.tick.core.sharing.TaskShare
 import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.Errand
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
+import nl.detussenpartij.tick.core.tasklist.touchOfRow
 import nl.detussenpartij.tick.reportsOn
 
 /** The mark of a shared task on its row (`shareLabel` in public/trash.js); a task of a shared list has none. */
@@ -56,7 +57,7 @@ internal object ShareMarks {
 internal fun ShareMarkView(task: Task) {
     val mark = remember(task.raw) { ShareMarks.of(task) } ?: return
     val colors = TickTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    Row(Modifier.touchOfRow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         Icon(ShareIcons.Users, contentDescription = null, tint = colors.muted, modifier = Modifier.size(13.dp))
         Text(
             text = stringResource(if (mark is ShareMark.With) R.string.share_with else R.string.share_waiting_for, mark.names),
