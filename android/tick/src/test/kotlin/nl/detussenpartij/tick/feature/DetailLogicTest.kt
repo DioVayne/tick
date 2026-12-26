@@ -113,8 +113,9 @@ class DetailLogicTest {
         assertEquals("Call Sam", plain.title)
         assertEquals(Instant.parse("2030-01-11T14:00:00Z"), plain.start)
         assertEquals(Instant.parse("2030-01-11T14:30:00Z"), plain.end)
-        assertEquals(Instant.parse("2030-01-11T15:15:00Z"), DetailCalendar.event(task("remind_at" to "2030-01-11T14:00:00.000Z", "duration_min" to 75))!!.end)
-        assertEquals(Instant.parse("2030-01-11T14:30:00Z"), DetailCalendar.event(task("remind_at" to "2030-01-11T14:00:00.000Z", "duration_min" to "75"))!!.end)
+        assertEquals(Instant.parse("2030-01-11T15:15:00Z"), DetailCalendar.event(task("remind_at" to "2030-01-11T14:00:00.000Z", "duration_min" to 75), lasts = true)!!.end)
+        assertEquals("without the feature: half an hour", Instant.parse("2030-01-11T14:30:00Z"), DetailCalendar.event(task("remind_at" to "2030-01-11T14:00:00.000Z", "duration_min" to 75))!!.end)
+        assertEquals(Instant.parse("2030-01-11T14:30:00Z"), DetailCalendar.event(task("remind_at" to "2030-01-11T14:00:00.000Z", "duration_min" to "75"), lasts = true)!!.end)
     }
 
     @Test fun `the calendar app gets the title and the times, nothing else`() {
