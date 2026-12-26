@@ -14,6 +14,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.IOException;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -95,10 +97,16 @@ final class PhoneCalView {
         list.removeAllViews();
         Set<String> selected = PhoneCalPlan.split(Prefs.phoneCals(a));
         if (ok) {
-            List<PhoneCal.Info> cals = PhoneCal.calendars(a);
+            List<PhoneCal.Info> cals = Collections.emptyList();
+            int empty = R.string.phonecal_none;
+            try {
+                cals = PhoneCal.calendars(a);
+            } catch (IOException e) {
+                empty = R.string.phonecal_error_read;
+            }
             if (cals.isEmpty()) {
                 TextView none = new TextView(a);
-                none.setText(R.string.phonecal_none);
+                none.setText(empty);
                 list.addView(none);
             }
             for (PhoneCal.Info i : cals) {

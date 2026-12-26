@@ -15,16 +15,17 @@ export const pairApi = new Hono<AppEnv>();
 pairApi.use('*', sessionOnly);
 
 pairApi.post('/', async (c) => {
+  // Q-95: nooit met een websessie van de native app. Een koppelcode wordt een sleutel, en die ontstaat alleen uit een
+  // echte inlog, niet uit een andere sleutel; geen pagina in de app koppelt een telefoon.
+  if (boundKey(c.get('auth'))) throw new HttpError(403, 'err.forbidden');
   const now = new Date();
   // Verlopen en gebruikte rijen ruimen we hier op; een gebruikte rij blijft dus staan tot de volgende aanvraag.
   // Een net gebruikte code van een ander blijft staan, zodat diens PWA nog `used` ziet.
   const userId = c.get('auth').userId;
   // Q-95: `{app: true}` vraagt een code die een app-sleutel mag opleveren (de native app logt zo in). Zonder dat veld,
-  // en zonder body (de PWA, oudere apps), is alles zoals het was. Een websessie die zelf uit een app-sleutel komt,
-  // mag dit niet: een app-sleutel ontstaat alleen uit een echte inlog, nooit uit een andere sleutel.
+  // en zonder body (de PWA, oudere apps), is alles zoals het was.
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   const app = !!body && typeof body === 'object' && !Array.isArray(body) && body.app === true;
-  if (app && boundKey(c.get('auth'))) throw new HttpError(403, 'err.forbidden');
   await c.env.DB.prepare('DELETE FROM pair_codes WHERE expires_at < ? OR (used_at IS NOT NULL AND user_id = ?)').bind(now.toISOString(), userId).run();
   const code = newKey().slice('tick_'.length);
   const id = crypto.randomUUID();

@@ -8,15 +8,9 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,19 +18,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.BlockButton
+import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.StatusLine
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.notify.PushState
@@ -54,19 +44,32 @@ data class RemindersStatus(
     val blocked: Boolean = false,
 )
 
-/** The text for how push from the server stands. */
-fun pushText(state: PushState): Int = when (state) {
-    PushState.ON -> R.string.reminders_push_on
+/** The text for how push from the server stands; null when there is nothing to say: it works. */
+fun pushText(state: PushState): Int? = when (state) {
+    PushState.ON -> null
     PushState.BUSY -> R.string.reminders_push_busy
     PushState.NOT_CONFIGURED -> R.string.reminders_push_none
     PushState.NOT_IN_BUILD -> R.string.reminders_push_build
     PushState.ERROR -> R.string.reminders_push_error
 }
 
+/** The word on the start screen of Settings: "on", or that the phone does not show them. */
+@Composable
+internal fun remindersLine(): String {
+    val context = LocalContext.current
+    val board = remember(context) { TickCore.get(context).reminders.board }
+    var allowed by remember { mutableStateOf(board.allowed()) }
+    LifecycleResumeEffect(Unit) {
+        allowed = board.allowed()
+        onPauseOrDispose {}
+    }
+    return stringResource(if (allowed) R.string.nat_now_notify_on else R.string.nat_now_notify_off)
+}
+
 /**
- * The Notifications block in Settings: are notifications allowed (with a button that turns them on and sends a test
- * notification), do reminders ring on the minute (with a button to the phone's setting when not), and does this
- * phone get notifications straight from the server.
+ * Notifications in Settings: are they allowed (with a button that turns them on and sends a test notification), do
+ * reminders ring on the minute (with a button to the phone's setting when not), and, when that does not work, why
+ * this phone gets no notifications straight from the server.
  */
 @Composable
 fun RemindersSettings() {
@@ -110,8 +113,6 @@ fun RemindersSettings() {
         onOpenNotificationSettings = { context.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) },
         onOpenExactSetting = { context.open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) },
     )
-    // The daily reminder of overdue tasks, which lives on the account. Everything of it is in OverdueSettings.kt.
-    OverdueSettings()
 }
 
 /** Opens a screen of the phone's settings; a phone that does not have it opens the app's own settings page. */
@@ -136,42 +137,27 @@ fun RemindersSettingsContent(
 ) {
     val spacing = TickTheme.spacing
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.pad)) {
-        if (!status.allowed && !status.blocked) Hint(stringResource(R.string.set_push_off_hint))
-        Button(stringResource(if (status.allowed) R.string.set_push_test else R.string.set_push_on_and_test), onTest)
-        status.said?.let { Hint(stringResource(it), color = TickTheme.colors.ok, live = true) }
-        if (status.blocked) {
-            Hint(stringResource(R.string.set_push_blocked_app), live = true)
-            Button(stringResource(R.string.reminders_open_settings), onOpenNotificationSettings)
+        if (status.allowed) {
+            StatusLine(
+                ok = true,
+                title = stringResource(R.string.nat_notify_on),
+                note = if (status.exact) stringResource(R.string.reminders_exact_on) else null,
+                action = stringResource(R.string.nat_notify_test) to stringResource(R.string.set_push_test),
+                onAction = onTest,
+            )
+        } else {
+            StatusLine(ok = false, title = stringResource(R.string.nat_notify_off), note = if (status.blocked) null else stringResource(R.string.set_push_off_hint))
+            BlockButton(stringResource(R.string.set_push_on_and_test), onTest)
         }
-
-        Hint(stringResource(if (status.exact) R.string.reminders_exact_on else R.string.reminders_exact_off))
-        if (!status.exact) Button(stringResource(R.string.reminders_exact_open), onOpenExactSetting)
-
-        Hint(stringResource(pushText(status.push)))
-    }
-}
-
-@Composable
-private fun Hint(text: String, color: Color = TickTheme.colors.muted, live: Boolean = false) {
-    Text(
-        text = text,
-        style = TickTheme.type.label,
-        color = color,
-        modifier = if (live) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
-    )
-}
-
-@Composable
-private fun Button(text: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .heightIn(min = TickTheme.spacing.touch)
-            .clip(TickTheme.shapes.control)
-            .background(TickTheme.colors.fill)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = TickTheme.spacing.block, vertical = TickTheme.spacing.pad),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = TickTheme.type.body, color = TickTheme.colors.text)
+        status.said?.let { BlockText(stringResource(it), color = TickTheme.colors.ok, live = true) }
+        if (status.blocked) {
+            BlockText(stringResource(R.string.set_push_blocked_app), live = true)
+            BlockButton(stringResource(R.string.reminders_open_settings), onOpenNotificationSettings)
+        }
+        if (!status.exact) {
+            BlockText(stringResource(R.string.reminders_exact_off))
+            BlockButton(stringResource(R.string.reminders_exact_open), onOpenExactSetting)
+        }
+        pushText(status.push)?.let { BlockText(stringResource(it), quiet = true) }
     }
 }

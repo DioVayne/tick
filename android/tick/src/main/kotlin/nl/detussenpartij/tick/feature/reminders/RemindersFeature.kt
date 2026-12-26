@@ -5,21 +5,24 @@ import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.TickCore
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.notify.AndroidNoticeBoard
 import nl.detussenpartij.tick.core.notify.NoticeTexts
 import nl.detussenpartij.tick.core.notify.Notices
+import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.phoneNeeds
 
 /**
  * Reminders as real Android notifications: when a task's reminder time comes the phone shows it by itself, also
  * without a connection, with the buttons Done and In 1 hour. The work is in `:core` (`core.notify`: one alarm for the
  * next reminder, the channel `herinneringen`, the buttons, no doubles with a push of the server); this feature gives
- * it the app's texts, switches it on and off, and adds the Notifications block to Settings.
+ * it the app's texts, switches it on and off, and adds what stands under Notifications in Settings.
  *
  * Switched off (Settings → Features) no alarm is set and nothing is shown, not from a push either.
  */
@@ -43,14 +46,33 @@ object RemindersFeature : Feature {
         )
     }
 
-    override val settingsSection = SettingsSection(
-        id = "reminders",
-        title = { stringResource(R.string.set_notifications) },
-        order = 10,
-        group = SettingsGroup.You,
-        icon = TickIcons.Bell,
-        subtitle = { stringResource(R.string.nat_line_reminders) },
-        content = { RemindersSettings() },
+    /** Whether reminders come, and (on the account) the daily reminder of overdue tasks, on a Tick that lets the app change that. */
+    override fun settings(server: ServerConfig) = listOfNotNull(
+        SettingsSection(
+            id = "reminders",
+            title = R.string.set_notifications,
+            group = SettingsGroup.Notify,
+            order = 10,
+            words = R.string.nat_find_notify,
+            heading = SettingsHeading.Notifications,
+            line = { remindersLine() },
+            content = { RemindersSettings() },
+        ),
+        if (!server.flag(AccountSettings.SERVER_FLAG)) null else SettingsSection(
+            id = "overdue",
+            title = R.string.set_overdue,
+            group = SettingsGroup.Notify,
+            order = 30,
+            words = R.string.nat_find_overdue,
+            heading = SettingsHeading.Notifications,
+            finds = listOf(
+                SettingsFind("overdue", R.string.set_overdue, R.string.nat_find_overdue),
+                SettingsFind(OVERDUE_TIME, R.string.set_overdue_time, R.string.nat_find_overdue),
+            ),
+            everyDevice = true,
+            line = { overdueLine() },
+            content = { OverdueSettings() },
+        ),
     )
 
     // The switch is remembered in `:core`, because an alarm starts the app without starting its features.

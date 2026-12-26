@@ -8,6 +8,7 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.WatchesShell
 import nl.detussenpartij.tick.core.settings.AccountSettings
@@ -22,8 +23,8 @@ import nl.detussenpartij.tick.core.settings.AccountSettings
  * feature never asks for a permission. Nothing is spoken, as in the web app.
  *
  * Two switches, and which is which:
- * - **the account's** (`driveMode` in `/config.js`, "Driving mode" in Settings → Display under "On all your
- *   devices", [DriveSettings]): off there is off on every device, as in the web app. "Never" on the screen turns
+ * - **the account's** (`driveMode` in `/config.js`, "Driving mode" in Settings, under "On the road" and
+ *   "On all your devices", [DriveSettings]): off there is off on every device, as in the web app. "Never" on the screen turns
  *   this one off, as the web app does;
  * - **this phone's** (Settings → Features): the feature off on this phone alone.
  *
@@ -44,13 +45,17 @@ object DriveFeature : Feature, WatchesShell {
     /** Has the account driving mode on? */
     internal fun on(server: ServerConfig): Boolean = server.flag(FLAG)
 
-    /** "Driving mode", drawn inside Display under "On all your devices". */
-    override val settingsSection = SettingsSection(
-        id = "drive",
-        title = { stringResource(R.string.set_drive) },
-        order = 70,
-        group = SettingsGroup.Display,
-        content = { DriveSettings() },
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "drive",
+            title = R.string.set_drive,
+            group = SettingsGroup.Notify,
+            order = 60,
+            words = R.string.nat_find_drive,
+            heading = SettingsHeading.Road,
+            everyDevice = true,
+            content = { DriveSettings() },
+        ),
     )
 
     override fun destinations() = listOf(

@@ -17,6 +17,7 @@ import nl.detussenpartij.tick.BlockSwitch
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TickTheme
 
 /**
@@ -47,7 +48,7 @@ internal fun QuickAddSettings() {
 internal fun QuickAddSettingsContent(keepOpen: Boolean, onKeepOpen: (Boolean) -> Unit, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
         BlockText(stringResource(R.string.nat_quick_help), quiet = true)
-        BlockSwitch(stringResource(R.string.nat_quick_keep_open), keepOpen, onKeepOpen)
+        SettingSpot(QuickAddFeature.KEEP_OPEN) { BlockSwitch(stringResource(R.string.nat_quick_keep_open), keepOpen, onKeepOpen) }
         BlockButton(stringResource(R.string.nat_quick_open), onOpen)
     }
 }

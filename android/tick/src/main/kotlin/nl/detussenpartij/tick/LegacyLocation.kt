@@ -83,7 +83,9 @@ object LegacyLocation {
         }
         SyncHooks.afterPeriodic += { context -> withContext(Dispatchers.IO) { periodic(context) } }
         SyncHooks.appFront += { context -> resumed(context) }
-        SyncHooks.accountWiped += { context -> accountWiped(context) }
+        SyncHooks.accountWiped += { context -> accountWiped(context, mayReturn) }
+        SyncHooks.keyReplaced += { context -> keyReplaced(context) }
+        SyncHooks.loggedIn += { context -> loggedIn(context) }
     }
 
     /**
@@ -105,11 +107,32 @@ object LegacyLocation {
      * The data of an account was removed from the phone (logout, a revoked key, another login): what the phone kept
      * about its places goes too, and so do the geofences. The measurements of how late notifications came and the
      * switch of "on time on the road" belong to the phone and stay (the rules of `wipeAccountData` in the old app).
+     * After a revoked key ([mayReturn]) the draft of Quick add and the ticked calendars of this phone stay too: they
+     * are for the same person, and go when somebody else logs in.
      */
-    fun accountWiped(context: Context) {
+    fun accountWiped(context: Context, mayReturn: Boolean = false) {
         val app = context.applicationContext
-        Prefs.wipeAccountData(app)
+        // Driving and cycling are followed for somebody who is logged in; [loggedIn] starts it again.
+        if (Road.available()) Road.end(app)
+        Prefs.wipeAccountData(app, mayReturn)
         Geo.apply(app, JSONArray(), true)
+    }
+
+    /**
+     * The same person logged in again. The server dropped the state of this phone (Settings, Devices) together with
+     * the old key: it hears it again. The ticked calendars stay ticked and go up once more under the new key: the
+     * server moved them there when the old key went along, and has none of them for this key when it did not.
+     */
+    fun keyReplaced(context: Context) {
+        val app = context.applicationContext
+        Prefs.setDeviceStatus(app, "", 0)
+        Prefs.phoneCals(app).let { if (it.isNotEmpty()) Prefs.setPhoneCals(app, it, true) }
+    }
+
+    /** Somebody logged in: "on time on the road" starts again when it is switched on (the places follow the first sync). */
+    fun loggedIn(context: Context) {
+        val app = context.applicationContext
+        background("Onderweg na inloggen") { Road.subscribe(app) }
     }
 
     // ---------- place alerts (feature/places) ----------

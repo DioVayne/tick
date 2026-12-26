@@ -24,6 +24,7 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.settings.AccountSettings
@@ -34,7 +35,7 @@ import nl.detussenpartij.tick.core.settings.AccountSettings
  * bottom bar right of the "+", with the number of old tasks, and in the drawer.
  *
  * Its entries are gone when the person switched the Tickmanager off for the account (`tickmanager` in `/config.js`),
- * as those of the web app are; "Show Tickmanager" in Settings → Display ([ManagerSettings]) changes that for every
+ * as those of the web app are; "Show Tickmanager" in Settings ([ManagerSettings]) changes that for every
  * device, and the user can switch the feature off on this phone alone.
  */
 object ManagerFeature : Feature {
@@ -51,13 +52,19 @@ object ManagerFeature : Feature {
     /** Does the account show the Tickmanager? Yes until the server says no, as `CONFIG.tickmanager !== false`. */
     internal fun shown(server: ServerConfig): Boolean = server.flags[FLAG] != false
 
-    /** "Show Tickmanager", drawn inside Display under "On all your devices". */
-    override val settingsSection = SettingsSection(
-        id = "manager",
-        title = { stringResource(R.string.set_tickmanager) },
-        order = 80,
-        group = SettingsGroup.Display,
-        content = { ManagerSettings() },
+    /** "Show Tickmanager", under the name the screen has in the app. */
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "manager",
+            title = R.string.bb_manager,
+            group = SettingsGroup.Tasks,
+            order = 40,
+            words = R.string.nat_find_manager,
+            finds = listOf(SettingsFind("manager", R.string.set_tickmanager, R.string.nat_find_manager)),
+            everyDevice = true,
+            line = { stringResource(R.string.nat_now_manager) },
+            content = { ManagerSettings() },
+        ),
     )
 
     override fun destinations() = listOf(
@@ -100,7 +107,7 @@ private fun shownNow(): Boolean {
 internal fun ManagerSettings() {
     AccountSwitch(
         name = stringResource(R.string.set_tickmanager),
-        note = stringResource(R.string.set_tickmanager_note),
+        note = stringResource(R.string.nat_line_manager),
         read = { it.tickmanager },
         save = { settings, on -> settings.setTickmanager(on) },
     )

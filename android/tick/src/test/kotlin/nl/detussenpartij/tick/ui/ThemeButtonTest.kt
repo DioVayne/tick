@@ -17,7 +17,7 @@ import nl.detussenpartij.tick.feature.calendar.CalendarFeature
 import nl.detussenpartij.tick.feature.drive.DriveFeature
 import nl.detussenpartij.tick.feature.help.HelpFeature
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
-import nl.detussenpartij.tick.feature.settings.SettingsBlocks
+import nl.detussenpartij.tick.feature.settings.OwnSettings
 import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertEquals
@@ -155,7 +155,7 @@ class ThemeButtonTest {
     @Test fun `Display shows the choice of the button at once, and the button follows a choice in Display`() = both { lang ->
         // The block Display has the top bar too, so both stand on one screen.
         val tick = sample(lang)
-        app(tick, lang, today, settings(SettingsBlocks.DISPLAY)) {
+        app(tick, lang, today, settings(OwnSettings.DISPLAY)) {
             assertEquals("a new install follows the phone: ${all()}", listOf(true, false, false), chosen())
             click(toDark)
             assertEquals("Display says Dark", listOf(false, false, true), chosen())
@@ -174,7 +174,7 @@ class ThemeButtonTest {
         }
         // On a dark phone Automatic is a dark screen. Automatic comes back in Display; the button never gives it.
         val night = sample(lang)
-        app(night, lang, today, settings(SettingsBlocks.DISPLAY), night = true) {
+        app(night, lang, today, settings(OwnSettings.DISPLAY), night = true) {
             assertTrue("a dark phone: ${all()}", has(toLight) && !has(toDark))
             click(toLight)
             assertEquals(listOf(false, true, false), chosen())
@@ -234,7 +234,7 @@ class ThemeButtonTest {
             today, tasks(), tasks(TaskView.Inbox), tasks(TaskView.OneList(home)), tasks(TaskView.Done),
             Screen.Destination(Dest.SEARCH, TaskView.All.arg), Screen.Destination(Dest.TRASH),
             Screen.Destination(CalendarFeature.DEST), Screen.Destination(ManagerFeature.DEST),
-            settings(), settings(SettingsBlocks.DISPLAY), settings(SettingsBlocks.FEATURES), Screen.Destination(HelpFeature.HELP), Screen.Destination(LegacyPhone.SCREEN),
+            settings(), settings(OwnSettings.DISPLAY), settings(OwnSettings.FEATURES), Screen.Destination(HelpFeature.HELP), Screen.Destination(LegacyPhone.SCREEN),
         )
         for (screen in screens) {
             app(sample(lang), lang, *(if (screen == today) arrayOf(today) else arrayOf(today, screen))) { stack ->

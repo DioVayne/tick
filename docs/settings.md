@@ -33,10 +33,10 @@ Shown when linked calendars are switched on for your Tick. See [Linking your cal
 - **Week starts on** Monday or Sunday (you).
 
 ## Account
-Your name and email address, change your **Password**, **Log out on all other devices** (you stay logged in here) and **Log out here only** (that login ends on the server too, so it can't come back; your other devices stay logged in).
+Your name and email address, change your **Password**, **Log out on all other devices** (logs out your other browsers; you stay logged in here; phones and links with a key keep working until you revoke their key under [Advanced](#advanced)) and **Log out here only** (that login ends on the server too, so it can't come back; your other devices stay logged in).
 
 - **Changing your email address** also stops any unused link to choose a new password or to confirm your address: it was for the old address. It asks for your current password: when you type a different address, a password field appears under it. Only the name, or the same address in other capitals, needs no password. The administrator of a Tick without a password of their own uses the login password from the setup.
-- **Changing your password** and **Log out on all other devices** also stop what is still open outside a login: a [moving code](moving.md) you made, and any unused link to choose a new password. The same happens when you choose a new password through such a link (**Forgot password?** or a link from the administrator). Your keys and linked phones keep working.
+- **Changing your password** and **Log out on all other devices** also stop what is still open outside a login: a [moving code](moving.md) you made, and any unused link to choose a new password. The same happens when you choose a new password through such a link (**Forgot password?** or a link from the administrator). Your keys and linked phones keep working until you revoke them.
 
 **Delete account** erases everything in your account: tasks and subtasks, places, attachments, your background photo, settings, keys, linked devices and notifications. You confirm with your password, and it can't be undone. Shared lists pass to another member. Tasks you shared on their own disappear for the others too; copies stay. Your data is removed from Tick right away. Backups are erased automatically within 30 days. On an open Tick, a report you made or that was about you stays as an anonymised record, without your name, email address or note (see [Reporting and blocking](reporting.md#when-an-account-is-deleted)). Afterwards you are logged out and see a confirmation on the login page. Want to keep your tasks? Download a backup first (see [Data](#data)).
 
@@ -46,6 +46,8 @@ The same steps are on a public page, `/delete-account` on your Tick's address (f
 
 ## Devices
 This browser, your other browsers with notifications, and your Android phones with when they were last seen and whether notifications and location work, with a hint when something is off. **+ Link Android phone** is here too: normally not needed, because logging in on the phone links it automatically. On an Android phone in the browser there is also **Connect the Android app**, which opens the Tick app and connects it to this Tick. Opened this way, the app first asks whether to connect (*Connect this phone again?* if it was already connected): it then uses the account you are signed in with. Only say yes when you started this yourself; a link from someone else could otherwise connect your phone to their account. When you sign in inside the app itself, it connects without asking.
+
+**Lost a phone?** Revoke its key under [Advanced](#advanced) → **Keys**: the phone can then no longer reach your tasks on Tick. Logging out on other devices or changing your password does not do that. Sharing doesn't stop with it either: if you share something, Tick then shows with whom, so you can remove anyone you don't know (see [Sharing](sharing.md)).
 
 ## Accounts (administrator)
 How many accounts this Tick has and how many were active this week, with **All accounts** and **+ Invite someone**. **All accounts** opens a page of its own with everyone on this Tick: search by name or email, sort (name, newest account, last seen, most tasks, most devices) and group (no groups, by activity or by signup month); this device remembers your choice. Each account shows its email, when it was created and last seen, and counts only: open and done tasks, devices (app and browser) and shared lists. You never see the content of someone's tasks. **+ Invite someone** and **Reset link** make one-time links (see [Sharing](sharing.md#accounts)). Deleting an account erases all of that person's data; a shared list they own goes to the member who has been in it longest, and a list without members disappears.
@@ -58,7 +60,7 @@ How many accounts this Tick has and how many were active this week, with **All a
 - **Storage** (only when attachments are set up): how much room your photos and files take, and the limit if your Tick sets one (`MAX_ACCOUNT_MB`). When it is full, delete some attachments to make room.
 
 ## Advanced
-- **Keys:** for the Android app (*full*) and automations (*inbox*). A key is shown once; revoke it here and it stops working at once. A phone or automation key can never change your password, settings or keys.
+- **Keys:** for the Android app (*full*) and automations (*inbox*). A key is shown once; revoke it here and it stops working at once. If you share lists or tasks, Tick then shows who with, because sharing goes on without the key. A phone or automation key can never change your password, settings or other keys.
 - **Default language** of this Tick (administrator): for the fallback webhook and devices without a language.
 - **Demo without an account** (administrator, only when the Tick offers a demo): off, or how long a demo lasts, and how many are running. See [Trying Tick without an account](demo.md).
 - **Fallback webhook:** see [Integrations](integrations.md#fallback-webhook).

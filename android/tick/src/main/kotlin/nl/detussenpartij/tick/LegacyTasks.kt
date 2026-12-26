@@ -294,13 +294,31 @@ class LegacyTasks(
     /**
      * Trades the pairing [code] of a link for a key at the Tick [base], as `Api.redeem` and what followed it in the
      * old PairActivity: the same account keeps the phone's data, another account or another Tick starts clean
-     * (`TickRepository.loginWithPairCode`). True when this phone is now logged in with it. Blocks; never throws.
+     * (`TickRepository.loginWithPairCode`), asked first when that loses changes. Blocks; never throws.
      */
-    fun pair(base: String, code: String): Boolean = try {
-        runBlocking { repo.loginWithPairCode(base, code) } is LoginResult.Ok
+    fun pair(base: String, code: String): Paired = paired { repo.loginWithPairCode(base, code) }
+
+    /** The person agreed to losing [agreed] changes (`TickRepository.loginAnyway`). Blocks; never throws. */
+    fun pairAnyway(agreed: Int): Paired = paired { repo.loginAnyway(agreed) }
+
+    /** The person went back (`TickRepository.loginCancel`). Blocks; never throws. */
+    fun pairCancel() {
+        try {
+            runBlocking { repo.loginCancel() }
+        } catch (e: Exception) {
+            Log.w(TAG, "Koppelen afbreken mislukt", e)
+        }
+    }
+
+    private fun paired(how: suspend () -> LoginResult): Paired = try {
+        when (val result = runBlocking { how() }) {
+            is LoginResult.Ok -> Paired(true)
+            is LoginResult.WouldLose -> Paired(false, result.unsent, result.sure)
+            else -> Paired(false)
+        }
     } catch (e: Exception) {
         Log.w(TAG, "Koppelen mislukt", e)
-        false
+        Paired(false)
     }
 
     /** Does the server's settings say [name] (`calendarFeeds`, …)? False until the first answer of the server is in. */

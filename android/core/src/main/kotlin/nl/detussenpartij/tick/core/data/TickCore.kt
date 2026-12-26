@@ -64,7 +64,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         engine.onWaiting = { SyncJobs.scheduleFlush(app) }
     }
 
-    val repository = TickRepository(
+    val repository: TickRepository = TickRepository(
         accounts = accounts,
         store = store,
         engine = engine,
@@ -72,10 +72,17 @@ class TickCore private constructor(context: Context, setup: Setup) {
         scope = scope,
         onAccount = { loggedIn -> if (loggedIn) SyncJobs.schedulePeriodic(app) else SyncJobs.cancel(app) },
         // The page host of `core/web` first (its cookie and storage belong to the account), then what features added.
-        onWiped = {
+        onWiped = { mayReturn ->
             WebHost.wipe(app)
-            SyncHooks.runAccountWiped(app)
+            this@TickCore.reminders.wiped(mayReturn)
+            SyncHooks.runAccountWiped(app, mayReturn)
         },
+        onRenewed = {
+            // A page session belongs to the key it was made with.
+            WebHost.wipe(app)
+            SyncHooks.runKeyReplaced(app)
+        },
+        onEntered = { SyncHooks.runLoggedIn(app) },
     )
 
     /** "What's new" seen, on the account too: the dot is gone on every device once the news was read on one. */
@@ -110,7 +117,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
      * reminder, the notifications and their buttons. It runs in every start of the process (also one for an alarm or
      * a push), as long as the reminders feature registered its texts ([Notices.texts]).
      */
-    val reminders = Reminders(
+    val reminders: Reminders = Reminders(
         openTasks = repository.openTasks,
         lastSync = lastSync,
         ready = {

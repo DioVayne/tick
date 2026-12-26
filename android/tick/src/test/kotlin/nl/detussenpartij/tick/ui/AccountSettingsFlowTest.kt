@@ -8,19 +8,24 @@ import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.LoginNote
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.Navigator
+import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.settings.TimeZones
-import nl.detussenpartij.tick.feature.devices.DevicesFeature
+import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.feature.devices.DevicesScreen
-import nl.detussenpartij.tick.feature.devices.DevicesSettings
 import nl.detussenpartij.tick.feature.reminders.OverdueSettings
+import nl.detussenpartij.tick.feature.timeprefs.TimePrefsPart
 import nl.detussenpartij.tick.feature.timeprefs.TimePrefsSettings
 import nl.detussenpartij.tick.feature.timeprefs.ZoneChooser
 import nl.detussenpartij.tick.logic.WeekStart
@@ -40,8 +45,8 @@ import java.time.ZoneId
 
 /**
  * The settings that live on the account, on a (Robolectric) screen with the app's real texts, data layer and sync,
- * against a small Tick server in memory ([SettingsTick]): the block "Time", the overdue reminder in the Notifications
- * block, and the screen "Devices". What a tap does, on the screen, in what the rest of the app reads, and on the
+ * against a small Tick server in memory ([SettingsTick]): the settings of time, the overdue reminder and the screen
+ * "Devices", in the groups of Settings and by themselves. What a tap does, on the screen, in what the rest of the app reads, and on the
  * server. The rules without a screen: AccountSettingsTest, TimeZonesTest and DevicesTest in `:core`.
  *
  * A tap is the action a screen reader would do on the element with that name, so these also hold the rows to their
@@ -80,11 +85,29 @@ class AccountSettingsFlowTest {
     private fun screen(s: SettingsTick, lang: String = "en", content: @Composable () -> Unit, act: AppStage.() -> Unit) =
         appStage(s.tick, lang, dialogs = true, content = { CompositionLocalProvider(LocalNavigator provides navigator) { content() } }, act = act)
 
+    /** Everything about time under each other, as "Notifications and places" and "Calendar and time" draw it. */
+    @Composable private fun Time() {
+        AccountNote()
+        TimePrefsSettings(TimePrefsPart.REMINDER)
+        TimePrefsSettings(TimePrefsPart.TIME)
+    }
+
+    @Composable private fun Overdue() {
+        AccountNote()
+        OverdueSettings()
+    }
+
+    /** What Settings draws once above the settings of the account: an older login is asked to log in again. */
+    @Composable private fun AccountNote() {
+        val gate by LocalRepository.current.settings.gate.collectAsState(null)
+        if (gate == SettingsGate.NEEDS_LOGIN) LoginNote(rememberRelogin())
+    }
+
     // ── Time ──
 
     @Test fun `Time - the rows show what the server has, and another first day of the week is saved at once`() {
         val s = SettingsTick(setup = { reminderTime = "07:30"; dayReset = "05:00" })
-        stage(s, content = { TimePrefsSettings() }) {
+        stage(s, content = { Time() }) {
             assertTrue(all().toString(), has("Europe/Amsterdam"))
             assertTrue(has("07:30"))
             assertTrue("the sentence of the web app: After 05:00", has("After 05:00"))
@@ -110,7 +133,7 @@ class AccountSettingsFlowTest {
         val phone = TimeZones.ofPhone()
         val far = if (phone == "Asia/Tokyo") "America/Lima" else "Asia/Tokyo"
         val s = SettingsTick(setup = { timeZone = far })
-        stage(s, content = { TimePrefsSettings() }) {
+        stage(s, content = { Time() }) {
             assertTrue(has(far))
             click("From this device ($phone)")
             assertEquals("Saved", toast())
@@ -143,7 +166,7 @@ class AccountSettingsFlowTest {
 
     @Test fun `Time - a time is picked in a window - the hour, then the minutes`() {
         val s = SettingsTick()
-        stage(s, content = { TimePrefsSettings() }) {
+        stage(s, content = { Time() }) {
             click("Reminder without a time")
             click("7 o’clock")
             click("07:15")
@@ -164,7 +187,7 @@ class AccountSettingsFlowTest {
 
     @Test fun `Time - a change the server refuses puts the old value back and says why`() {
         val s = SettingsTick(setup = { refuseChange = true })
-        stage(s, content = { TimePrefsSettings() }) {
+        stage(s, content = { Time() }) {
             click("Sunday")
             assertEquals(webOnly, toast())
             assertTrue(isSelected("Monday"))
@@ -177,7 +200,7 @@ class AccountSettingsFlowTest {
     @Test fun `Time - without a connection the rows show what the phone has and cannot be changed`() {
         val s = SettingsTick(setup = { reminderTime = "07:30" })
         s.tick.server.offline = true
-        stage(s, content = { TimePrefsSettings() }) {
+        stage(s, content = { Time() }) {
             assertTrue(has("Europe/Amsterdam"))
             assertTrue(has("07:30"))
             assertTrue(has(onlineOnly))
@@ -190,7 +213,7 @@ class AccountSettingsFlowTest {
 
     @Test fun `Time - the connection drops while the block is open - the change comes back and the rows close`() {
         val s = SettingsTick()
-        stage(s, content = { TimePrefsSettings() }) {
+        stage(s, content = { Time() }) {
             assertTrue(canClick("Sunday"))
             s.tick.server.offline = true
             click("Sunday")
@@ -203,7 +226,7 @@ class AccountSettingsFlowTest {
 
     @Test fun `Time - an older login reads the settings and is asked to log in again`() {
         val s = SettingsTick(app = false, setup = { reminderTime = "07:30" })
-        stage(s, content = { TimePrefsSettings() }) {
+        stage(s, content = { Time() }) {
             assertTrue(has(relogin))
             assertTrue(has("What you changed on this phone is sent first."))
             assertTrue("what the sync brought is shown", has("07:30"))
@@ -219,7 +242,7 @@ class AccountSettingsFlowTest {
 
     @Test fun `Time - in Dutch`() {
         val s = SettingsTick("nl")
-        stage(s, lang = "nl", content = { TimePrefsSettings() }) {
+        stage(s, lang = "nl", content = { Time() }) {
             assertTrue(all().toString(), has("Tijdzone"))
             assertTrue(has("Herinnering zonder tijd"))
             assertTrue("Na 04:00 uur", has("Na 04:00 uur"))
@@ -251,7 +274,7 @@ class AccountSettingsFlowTest {
         val s = SettingsTick(setup = { overdueTime = "07:30" })
         val name = "Daily reminder for overdue tasks"
         val time = "Time of the overdue reminder"
-        stage(s, content = { OverdueSettings() }) {
+        stage(s, content = { Overdue() }) {
             assertTrue(all().toString(), isOn(name))
             assertTrue(has("07:30"))
             assertTrue(has("Check off or move to tomorrow, straight from the notification"))
@@ -281,7 +304,7 @@ class AccountSettingsFlowTest {
     @Test fun `the overdue reminder - refused, offline, an older login and an older Tick`() {
         val name = "Daily reminder for overdue tasks"
         val refused = SettingsTick(setup = { refuseChange = true })
-        stage(refused, content = { OverdueSettings() }) {
+        stage(refused, content = { Overdue() }) {
             click(name)
             assertEquals(webOnly, toast())
             assertTrue("back on", isOn(name))
@@ -289,14 +312,14 @@ class AccountSettingsFlowTest {
 
         val offline = SettingsTick()
         offline.tick.server.offline = true
-        stage(offline, content = { OverdueSettings() }) {
+        stage(offline, content = { Overdue() }) {
             assertTrue(isOn(name))
             assertFalse(canClick(name))
             assertTrue(has(onlineOnly))
         }
 
         val old = SettingsTick(app = false)
-        stage(old, content = { OverdueSettings() }) {
+        stage(old, content = { Overdue() }) {
             assertTrue(has(relogin))
             assertFalse(canClick(name))
             assertTrue(canClick("Log in again"))
@@ -304,7 +327,7 @@ class AccountSettingsFlowTest {
 
         // A Tick from before the app could change settings: the rows are not there (the web app has them).
         val olderTick = SettingsTick(setup = { appSettings = false })
-        stage(olderTick, content = { OverdueSettings() }) {
+        stage(olderTick, content = { Overdue() }) {
             assertFalse(all().toString(), has(name))
             assertFalse(has(relogin))
         }
@@ -312,58 +335,44 @@ class AccountSettingsFlowTest {
 
     // ── Devices ──
 
-    @Test fun `Devices - the block in Settings opens the screen`() {
-        stage(SettingsTick(), content = { DevicesSettings() }) {
-            assertTrue(has("The browsers and phones that are linked to your account."))
-            click("Show, Devices")
-            assertEquals(listOf<Pair<String, String?>>(DevicesFeature.SCREEN to null), opened)
-        }
-    }
-
     // ── In the app ──
 
-    @Test fun `Settings has the rows in their place - the notifications, Time, the account, Devices - and each opens its own`() {
+    @Test fun `Settings has them in their groups - the notifications, the time, the devices - and asks the server for what it shows`() {
         val s = SettingsTick()
         appStage(s.tick, dialogs = true, content = { Settings(s) }) {
-            val said = all()
-            val you = said.indexOf("For you")
-            val notifications = said.indexOf("Notifications")
-            val time = said.indexOf("Time")
-            val account = said.indexOf("Account")
-            val devices = said.indexOf("Devices")
-            assertTrue(said.toString(), you >= 0 && notifications > you && time > notifications && account > time && devices > account)
-            assertTrue("a row is closed: nothing of the block yet", "Week starts on" !in said && "Daily reminder for overdue tasks" !in said)
+            assertTrue("nothing of a group itself on the start screen", "Week starts on" !in all() && "Daily reminder for overdue tasks" !in all())
+            assertEquals("the line about overdue tasks asks once: a sync does not bring that", 1, s.server.reads)
 
-            // Time opens as a screen of its own.
-            click("Time")
-            assertTrue(all().toString(), has("Week starts on"))
-            assertTrue(isSelected("Monday"))
+            click("Calendar and time")
+            assertTrue(all().toString(), has("Week starts on") && isSelected("Monday") && has("When does a task expire?") && has("Time zone"))
+            assertFalse("that is with the notifications", has("Reminder without a time"))
             back()
 
-            // The rows of the account that are about notifications stand in the Notifications block.
-            click("Notifications")
-            assertTrue(all().toString(), has("Daily reminder for overdue tasks"))
+            click("Notifications and places")
+            assertTrue(all().toString(), has("Daily reminder for overdue tasks") && has("Reminder without a time"))
             back()
-            assertEquals("the two blocks asked the server once", 1, s.server.reads)
+            assertEquals("the screens did not ask again", 1, s.server.reads)
 
             // The row of Devices opens the screen itself.
+            click("Account and devices")
             click("Devices")
             assertTrue(all().toString(), has("Android phones"))
             assertTrue(has("This phone"))
             back()
-            assertTrue(has("For you"))
+            back()
+            assertTrue(has("Account and devices"))
         }
     }
 
     @Test fun `Settings on a Tick from before the app could change settings has none of it`() {
         val s = SettingsTick(setup = { appSettings = false })
         appStage(s.tick, dialogs = true, content = { Settings(s) }) {
-            val said = all()
-            assertTrue(said.toString(), "For you" in said && "Notifications" in said)
-            assertFalse("no row for Time", "Time" in said)
-            assertFalse("no row for Devices", "Devices" in said)
-            click("Notifications")
-            assertFalse(all().toString(), has("Daily reminder for overdue tasks"))
+            assertFalse("nothing under Calendar and time, so it is not there: ${all()}", has("Calendar and time"))
+            click("Account and devices")
+            assertFalse("no row for Devices", has("Devices"))
+            back()
+            click("Notifications and places")
+            assertFalse(all().toString(), has("Daily reminder for overdue tasks") || has("Reminder without a time"))
             assertEquals(0, s.server.reads)
         }
     }

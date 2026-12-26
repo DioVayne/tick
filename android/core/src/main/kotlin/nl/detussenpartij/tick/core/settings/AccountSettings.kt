@@ -81,6 +81,8 @@ enum class SettingsGate {
  * @property celebration the small party of a tick (`celebrationRow`): confetti, critters, the pixel party or nothing.
  * @property driveMode driving mode is on for the account (`driveRow`).
  * @property tickmanager Tidy up is on for the account (`managerRow`).
+ * @property overdueKnown the server said how [overdueTime] is; until then it is only the default. (`/config.js`, which
+ *   comes with every sync, does not have it.)
  */
 data class AccountPrefs(
     val timeZone: String? = null,
@@ -91,6 +93,7 @@ data class AccountPrefs(
     val celebration: Celebration = Celebration.CONFETTI,
     val driveMode: Boolean = true,
     val tickmanager: Boolean = true,
+    val overdueKnown: Boolean = false,
 )
 
 /** What a tick is celebrated with (`celebration` in `/config.js` and `GET /api/settings`; `SETS` in public/celebrate.js). */
@@ -310,6 +313,7 @@ class AccountSettings internal constructor(
                 // On unless the account switched it off, as the server's own default (src/prefs.ts).
                 driveMode = (config?.flag("driveMode") ?: answer?.flag("driveMode")) != false,
                 tickmanager = (config?.flag("tickmanager") ?: answer?.flag("tickmanager")) != false,
+                overdueKnown = answer != null && "overdueTime" in answer,
             )
         }
 

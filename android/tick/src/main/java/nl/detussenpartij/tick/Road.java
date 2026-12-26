@@ -79,7 +79,8 @@ final class Road {
      */
     static void subscribe(Context c) {
         Context app = c.getApplicationContext();
-        if (!on(app)) return;
+        // Zonder login is er niets te melden: na het inloggen begint het abonnement (LegacyLocation.loggedIn).
+        if (!on(app) || Prefs.token(app).isEmpty()) return;
         List<ActivityTransition> list = new ArrayList<>();
         for (int type : new int[] {DetectedActivity.IN_VEHICLE, DetectedActivity.ON_BICYCLE}) {
             list.add(new ActivityTransition.Builder().setActivityType(type)
@@ -98,13 +99,19 @@ final class Road {
     /** Uitzetten: abonnement opzeggen en de cirkels terug naar normaal. Leest de database: niet op de hoofdthread. */
     static void unsubscribe(Context c) {
         Context app = c.getApplicationContext();
+        end(app);
+        Prefs.clearRoad(app);
+        Geo.applyFromCache(app, false);
+    }
+
+    /** Alleen het abonnement opzeggen (het account gaat van de telefoon; de keuze van de gebruiker blijft staan). */
+    static void end(Context c) {
+        Context app = c.getApplicationContext();
         try {
             client(app).removeActivityTransitionUpdates(intent(app));
         } catch (SecurityException ignored) {
             // zonder toestemming is er ook geen abonnement
         }
-        Prefs.clearRoad(app);
-        Geo.applyFromCache(app, false);
     }
 
     /** "car" of "bike" als die stand nu geldt en het aan staat, anders "". */

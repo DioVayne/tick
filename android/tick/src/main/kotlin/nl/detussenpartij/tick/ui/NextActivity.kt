@@ -89,6 +89,9 @@ class NextActivity : ComponentActivity() {
                     return false
                 }
                 content.viewTreeObserver.removeOnPreDrawListener(this)
+                // This is the first frame. Not every screen says when it is drawn, and Android can bring the app back
+                // on any of them (Settings, the Calendar): then the background work starts a moment later by itself.
+                content.postDelayed(::startWork, WORK_MS)
                 return true
             }
         })
@@ -108,13 +111,21 @@ class NextActivity : ComponentActivity() {
         })
         fullyDrawnReporter.addOnReportDrawnListener {
             StartTimer.fullyDrawn(SystemClock.elapsedRealtime())
-            // The first screen is up: now the features may start their background work.
-            (application as TickApp).features.startBackground()
+            startWork()
         }
     }
+
+    /** The first screen is up: now the features may start their background work. Only the first call does something. */
+    private fun startWork() = (application as TickApp).features.startBackground()
 
     private companion object {
         /** The longest the first frame waits for the stored look, in ms. */
         const val HOLD_MS = 400L
+
+        /**
+         * How long after the first frame the background work starts when no screen said it is drawn, in ms: long enough
+         * to leave the start of the app alone while a list is still being read.
+         */
+        const val WORK_MS = 1_500L
     }
 }

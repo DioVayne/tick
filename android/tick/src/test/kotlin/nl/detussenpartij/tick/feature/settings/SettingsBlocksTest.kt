@@ -1,81 +1,171 @@
 package nl.detussenpartij.tick.feature.settings
 
-import nl.detussenpartij.tick.core.feature.Feature
-import nl.detussenpartij.tick.core.feature.SettingsGroup
-import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.ui.FeatureList
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.feature.BuildFlags
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.FeatureRegistry
+import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsFind
+import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsPlace
+import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.feature.updates.UpdatesFeature
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Where a block lands in Settings: its group, its place in it, and the order of the switches under Features. */
+/** Where everything lands in Settings: the groups, the headings in them, what an id opens, and the order of the switches. */
 class SettingsBlocksTest {
-    private fun block(id: String, order: Int = 0, group: SettingsGroup = SettingsGroup.Use) = SettingsSection(id = id, title = { id }, order = order, group = group, content = {})
+    private fun section(id: String, order: Int, group: SettingsGroup = SettingsGroup.Tasks, heading: SettingsHeading? = null, place: SettingsPlace = SettingsPlace.Here, finds: List<SettingsFind>? = null) =
+        SettingsSection(id, R.string.set_time_block, group, order, R.string.nat_find_week, heading, place, finds ?: listOf(SettingsFind(id, R.string.set_time_block, R.string.nat_find_week)))
 
-    private fun ids(rows: List<Pair<SettingsGroup, List<SettingsSection>>>) = rows.map { (group, blocks) -> group to blocks.map { it.id } }
+    /** Every block of [group] as its heading and the ids under it. */
+    private fun ids(group: SettingsGroup, sections: List<SettingsSection>) = SettingsBlocks.blocks(group, sections).map { block -> block.title to block.sections.map { it.id } }
 
-    @Test fun `the groups come in a fixed order, the blocks by their number and then by their name`() {
-        val rows = SettingsBlocks.rows(
-            listOf(
-                block("z", 30, SettingsGroup.Admin), block("b", 20), block("a", 20), block("first", 10), block("you", 5, SettingsGroup.You),
-                block("news", 0, SettingsGroup.Top), block("late", 99, SettingsGroup.Admin),
-            ),
+    @Test fun `the groups have a fixed order, and one without anything in it is not there`() {
+        val sections = listOf(section("z", 1, SettingsGroup.Advanced), section("a", 9, SettingsGroup.Display), section("m", 5, SettingsGroup.Time))
+        assertEquals(listOf(SettingsGroup.Display, SettingsGroup.Time, SettingsGroup.Advanced), SettingsBlocks.groups(sections))
+        assertEquals(emptyList<SettingsGroup>(), SettingsBlocks.groups(emptyList()))
+    }
+
+    @Test fun `what shares a heading stands together at the place of its first, the rest under its own title, rows in one card`() {
+        val road = SettingsHeading.Road
+        val sections = listOf(
+            section("later", 50, heading = road), section("alone", 20), section("first", 10, heading = road),
+            section("row-a", 30, place = SettingsPlace.Page), section("row-b", 35, place = SettingsPlace.Screen("x")), section("end", 40),
+            section("row-c", 60, place = SettingsPlace.Page),
         )
         assertEquals(
             listOf(
-                SettingsGroup.Top to listOf("news"),
-                SettingsGroup.Use to listOf("first", "a", "b"),
-                SettingsGroup.You to listOf("you"),
-                SettingsGroup.Admin to listOf("z", "late"),
+                R.string.nat_head_road to listOf("first", "later"),
+                R.string.set_time_block to listOf("alone"),
+                null to listOf("row-a", "row-b"),
+                R.string.set_time_block to listOf("end"),
+                null to listOf("row-c"),
             ),
-            ids(rows),
+            ids(SettingsGroup.Tasks, sections),
         )
-        assertEquals("a group without a block is not there", listOf(SettingsGroup.Use), SettingsBlocks.rows(listOf(block("only"))).map { it.first })
     }
 
-    /** What a feature of before the groups wrote: an id, a title, a number and its content. */
-    @Test fun `a block that only says what it always said lands under Use, with the plain icon`() {
-        val old = SettingsSection(id = "old", title = { "Old" }, order = 15, content = {})
-        assertEquals(SettingsGroup.Use, old.group)
-        assertNull(old.icon)
-        assertNull(old.subtitle)
-        assertNull(old.dot)
-        assertNull("it opens as a block of Settings", old.opens)
-        val bare = SettingsSection(id = "bare", title = { "Bare" }, content = {})
-        assertEquals(0, bare.order)
-        val rows = SettingsBlocks.rows(SettingsBlocks.own + listOf(old, bare))
-        assertEquals("between Display (10) and the rest, by its number", listOf("bare", "display", "old"), rows.first { it.first == SettingsGroup.Use }.second.map { it.id })
+    // ---------- the app itself ----------
+
+    private val everything = ServerConfig(
+        testFeatures = setOf("placecheck", "voicetasks"),
+        flags = listOf("webLogin", "appSettings", "calendarFeeds", "voiceTasks", "driveMode", "isAdmin").associateWith { true },
+    )
+
+    private fun sections(server: ServerConfig, off: Set<String> = emptySet(), build: BuildFlags = FeatureList.buildFlags(BuildConfig.PLAY_STORE), extra: List<Feature> = emptyList()): List<SettingsSection> {
+        val registry = FeatureRegistry(FeatureList.all, build, MemoryUserSwitches(off)).also { it.setServerConfig(server) }
+        return SettingsBlocks.of(registry.enabled() + extra, server)
     }
 
-    @Test fun `what is saved on the account but about the look is drawn inside Display, not as a row`() {
-        val photo = block("photo", 20, SettingsGroup.Display)
-        val party = block("party", 10, SettingsGroup.Display)
-        val all = SettingsBlocks.own + listOf(photo, party)
-        assertEquals(listOf("party", "photo"), SettingsBlocks.inDisplay(all).map { it.id })
-        assertTrue(SettingsBlocks.rows(all).none { (_, blocks) -> blocks.any { it.id == "photo" || it.id == "party" } })
-        assertEquals(emptyList<SettingsSection>(), SettingsBlocks.inDisplay(SettingsBlocks.own))
-    }
+    /** With every feature there is: also the update check, which is not in Tick Next itself. */
+    private val all = sections(everything, extra = listOf(UpdatesFeature))
 
-    /** The whole app, every feature on: the list a person sees (general build). */
-    @Test fun `the blocks of the app stand in the groups of the web app`() {
-        val all = SettingsBlocks.own + FeatureList.all.mapNotNull(Feature::settingsSection)
-        assertEquals("every block has its own id", all.map { it.id }.distinct(), all.map { it.id })
+    @Test fun `every part of Settings has its place, group by group`() {
+        val play = BuildConfig.PLAY_STORE
+        val here = SettingsGroup.entries.associateWith { ids(it, all) }
+        assertEquals(listOf(null to listOf("display")), here[SettingsGroup.Display])
         assertEquals(
             listOf(
-                SettingsGroup.Top to listOf("news"),
-                SettingsGroup.Use to listOf("display", "places", "road", "battery", "placecheck", "phonecal", "widget", "quickadd", "voice"),
-                SettingsGroup.You to listOf("reminders", "timeprefs", "account", "devices", "phone"),
-                SettingsGroup.Admin to listOf("webpages", "features", "updates", "about"),
+                R.string.set_notifications to listOf("reminders", "remindertime", "overdue"),
+                R.string.nat_head_places to listOf("places"),
+                R.string.nat_head_road to listOfNotNull("road".takeIf { !play }, "drive"),
+                null to listOf("nonotice"),
             ),
-            ids(SettingsBlocks.rows(all)),
+            here[SettingsGroup.Notify],
         )
-        // What is about the look but saved on the account stands inside Display, in the order of the web app's
-        // `paintDisplay`: the celebration, driving mode, the Tickmanager.
-        assertEquals(listOf("celebrate", "drive", "manager"), SettingsBlocks.inDisplay(all).map { it.id })
-        for (block in all.filter { it.group != SettingsGroup.Display }) assertTrue("${block.id}: a row has an icon of its own", block.icon != null)
-        assertTrue(SettingsBlocks.own.all(SettingsBlocks::isOwn))
-        assertTrue(FeatureList.all.mapNotNull(Feature::settingsSection).none(SettingsBlocks::isOwn))
+        assertEquals(
+            listOfNotNull(
+                R.string.nat_quick_title to listOf("quickadd"),
+                (R.string.voice_button to listOf("voice")).takeIf { !play },
+                R.string.set_celebrate to listOf("celebrate"),
+                R.string.bb_manager to listOf("manager"),
+                R.string.nat_name_widget to listOf("widget"),
+            ),
+            here[SettingsGroup.Tasks],
+        )
+        assertEquals(listOf(R.string.nat_head_calendars to listOf("phonecal", "web.calendar"), R.string.set_time_block to listOf("timeprefs")), here[SettingsGroup.Time])
+        assertEquals(listOf(R.string.set_account to listOf("account"), null to listOf("web.account", "devices", "web.data"), R.string.ui_logout to listOf("logout")), here[SettingsGroup.Account])
+        assertEquals(listOf(null to listOf("help", "news", "about")), here[SettingsGroup.Help])
+        assertEquals(
+            listOf(
+                R.string.nat_head_phone to listOf("phone", "battery", "placecheck", "geolog", "sync"),
+                R.string.nat_head_links to listOf("web.hatrigger", "web.advanced", "web.ai"),
+                R.string.nat_head_app to listOf("features", "updates", "web.admin"),
+            ),
+            here[SettingsGroup.Advanced],
+        )
+    }
+
+    @Test fun `ids are used once, and what has a row has an icon and a second line`() {
+        val finds = all.flatMap { it.finds }.map { it.id }
+        assertEquals(finds.distinct(), finds)
+        assertEquals(all.map { it.id }.distinct(), all.map { it.id })
+        val groups = SettingsGroup.entries.map(SettingsBlocks::arg)
+        assertTrue("a group cannot be mistaken for a section", (finds + all.map { it.id }).none { it in groups || '-' in it })
+        for (section in all) {
+            assertTrue("${section.id} can be found", section.finds.isNotEmpty())
+            assertTrue(section.id, section.finds.all { it.id == section.id || it.id.startsWith(section.id + ".") })
+            if (section.place != SettingsPlace.Here) assertTrue("${section.id}: the row", section.icon != null && section.subtitle != null)
+        }
+    }
+
+    @Test fun `what counts for all devices says so`() {
+        assertEquals(setOf("remindertime", "overdue", "drive", "celebrate", "manager", "timeprefs"), all.filter { it.everyDevice }.map { it.id }.toSet())
+    }
+
+    @Test fun `a feature that is off leaves nothing, no heading and no group either`() {
+        val off = sections(everything, off = setOf("places", "reminders", "widget", "quickadd", "voice", "celebrate", "manager", "drive", "phonecal"))
+        assertFalse("nothing under Tasks and widget", SettingsGroup.Tasks in SettingsBlocks.groups(off))
+        // The time a reminder gets stays: a task keeps its time, whether this phone rings or not.
+        val headings = SettingsBlocks.blocks(SettingsGroup.Notify, off).map { it.title }
+        assertFalse(headings.toString(), R.string.nat_head_places in headings)
+        assertFalse("the log goes with the places", off.any { it.id == "geolog" })
+        assertEquals(listOf(listOf("web.calendar"), listOf("timeprefs")), SettingsBlocks.blocks(SettingsGroup.Time, off).map { block -> block.sections.map { it.id } })
+    }
+
+    @Test fun `a Tick that offers less has less - an older server, nobody the administrator, no calendars`() {
+        val old = sections(ServerConfig(flags = mapOf("driveMode" to true))).map { it.id }
+        for (id in listOf("web.account", "web.calendar", "web.admin", "web.ai", "phonecal", "timeprefs", "remindertime", "overdue", "devices", "placecheck", "voice", "updates")) assertFalse(id, id in old)
+        for (id in listOf("display", "reminders", "places", "drive", "celebrate", "manager", "widget", "account", "logout", "phone", "battery", "geolog", "sync", "features", "news", "help", "about")) assertTrue(id, id in old)
+        val user = sections(ServerConfig(flags = everything.flags - "isAdmin" - "voiceTasks")).map { it.id }
+        assertFalse("web.admin" in user || "web.ai" in user)
+        assertTrue("web.calendar" in user)
+    }
+
+    @Test fun `the Google Play build has no road, no speaking tasks and no update check`() {
+        val play = sections(everything, build = FeatureList.buildFlags(playStore = true)).map { it.id }
+        for (id in listOf("road", "voice", "updates")) assertFalse(id, id in play)
+        assertTrue("drive" in play && "phone" in play)
+    }
+
+    // ---------- where an id leads ----------
+
+    @Test fun `an id opens a group, a section on its group's screen, a page of its own, or one setting`() {
+        fun find(arg: String) = SettingsBlocks.find(arg, all)
+        assertEquals(SettingsSpot(SettingsGroup.Time), find("group-time"))
+        val calendars = find("phonecal")!!
+        assertEquals(Triple(SettingsGroup.Time, "phonecal", false), Triple(calendars.group, calendars.section?.id, calendars.page))
+        assertEquals("phonecal", calendars.at)
+        val battery = find("battery")!!
+        assertEquals(Triple("battery", true, null), Triple(battery.section?.id, battery.page, battery.at))
+        val font = find(OwnSettings.FONT)!!
+        assertEquals(Triple("display", false, OwnSettings.FONT), Triple(font.section?.id, font.page, font.at))
+        // A row that leaves the app opens nothing by itself: the screen it is on, at that row.
+        val admin = find("web.admin")!!
+        assertEquals(Triple(SettingsGroup.Advanced, false, "web.admin"), Triple(admin.group, admin.page, admin.at))
+        for (nothing in listOf("", "no-such-thing", "group-", "group-top", "Display", "webpages")) assertNull(nothing, find(nothing))
+        // Ids that are used from outside the app, or were before: they go on working.
+        for (id in listOf("display", "places", "reminders", "phonecal", "widget", "quickadd", "account", "features", "about", "news", "battery")) assertNotNull(id, find(id))
+        assertNull("its feature is off", SettingsBlocks.find("phonecal", sections(everything, off = setOf("phonecal"))))
     }
 
     @Test fun `the switches stand in the order a person looks for them, an unknown one last`() {

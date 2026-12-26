@@ -5,12 +5,14 @@ import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TextSize
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
 import nl.detussenpartij.tick.feature.drive.DriveFeature
 import nl.detussenpartij.tick.feature.help.HelpFeature
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
+import nl.detussenpartij.tick.feature.settings.OwnSettings
 import nl.detussenpartij.tick.feature.settings.SettingsBlocks
 import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.SampleTick
@@ -54,7 +56,7 @@ class GearButtonTest {
             today, tasks(), tasks(TaskView.Inbox), tasks(TaskView.OneList(home)), tasks(TaskView.Done),
             Screen.Destination(Dest.SEARCH, TaskView.All.arg), Screen.Destination(Dest.TRASH),
             Screen.Destination(CalendarFeature.DEST), Screen.Destination(ManagerFeature.DEST),
-            settings(), settings(SettingsBlocks.DISPLAY), Screen.Destination(HelpFeature.HELP), Screen.Destination(LegacyPhone.SCREEN),
+            settings(), settings(SettingsBlocks.arg(SettingsGroup.Display)), settings(OwnSettings.ABOUT), Screen.Destination(HelpFeature.HELP), Screen.Destination(LegacyPhone.SCREEN),
         )
         for (screen in screens) {
             app(SampleTick(lang), lang, *(if (screen == today) arrayOf(today) else arrayOf(today, screen))) {
@@ -73,13 +75,13 @@ class GearButtonTest {
         app(SampleTick(lang), lang, today, home) { stack ->
             click(gear)
             assertEquals(listOf(today, home, settings()), stack.screens)
-            assertTrue("the list of Settings: ${all()}", has(s(R.string.set_display)))
+            assertTrue("the start of Settings: ${all()}", has(s(R.string.set_display)))
             // In Settings a tap does nothing.
             click(gear)
             assertEquals(listOf(today, home, settings()), stack.screens)
-            // From one of its blocks, and from a screen opened out of it, back to the list of Settings.
+            // From one of its groups, and from a screen opened out of it, back to the start of Settings.
             click(s(R.string.set_display))
-            assertEquals(settings(SettingsBlocks.DISPLAY), stack.current)
+            assertEquals(settings(SettingsBlocks.arg(SettingsGroup.Display)), stack.current)
             click(gear)
             assertEquals(listOf(today, home, settings()), stack.screens)
             stack.open(HelpFeature.HELP)
@@ -89,8 +91,8 @@ class GearButtonTest {
             back()
             assertEquals(home, stack.current)
         }
-        // A block that was opened by itself (a link): the list comes in its place, not on top of it.
-        app(SampleTick(lang), lang, today, settings(SettingsBlocks.DISPLAY)) { stack ->
+        // A group that was opened by itself (a link): the start comes in its place, not on top of it.
+        app(SampleTick(lang), lang, today, settings(OwnSettings.DISPLAY)) { stack ->
             click(gear)
             assertEquals(listOf(today, settings()), stack.screens)
         }

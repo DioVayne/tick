@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -144,8 +145,11 @@ internal fun AttachViewer(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
         )
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pill(stringResource(R.string.att_download), ink, ink.copy(alpha = 0.4f), Modifier.weight(1f, fill = false), onClick = onDownload)
-            if (!readOnly) Pill(stringResource(R.string.detail_delete), Color(0xFFFF8A8A), TickTheme.colors.danger, Modifier.weight(1f, fill = false), onClick = onDelete)
+            // New buttons for another photo: a finger that is down while the photo changes does nothing to the new one.
+            key(a.id) {
+                Pill(stringResource(R.string.att_download), ink, ink.copy(alpha = 0.4f), Modifier.weight(1f, fill = false), onClick = onDownload)
+                if (!readOnly) Pill(stringResource(R.string.detail_delete), Color(0xFFFF8A8A), TickTheme.colors.danger, Modifier.weight(1f, fill = false), onClick = onDelete)
+            }
         }
     }
 }

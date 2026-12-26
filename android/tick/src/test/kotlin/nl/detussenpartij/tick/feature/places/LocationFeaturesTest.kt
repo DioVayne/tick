@@ -65,13 +65,13 @@ class LocationFeaturesTest {
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idle()
 
-    @Test fun `the four features are in the app's list, each with one block in Settings and no screen`() {
+    @Test fun `the four features are in the app's list, each with its settings and no screen`() {
         val all = FeatureList.all.associateBy { it.id }
         assertTrue(all.keys.containsAll(ids))
-        // Together and in this order in the group "Use" of Settings.
-        assertEquals(listOf(20, 22, 24, 26), ids.map { all.getValue(it).settingsSection!!.order })
-        assertEquals(setOf(SettingsGroup.Use), ids.map { all.getValue(it).settingsSection!!.group }.toSet())
-        assertEquals(ids, ids.map { all.getValue(it).settingsSection!!.id })
+        // What a person sets with the notifications; what is only to look into a problem under Advanced.
+        val settings = ids.map { all.getValue(it).settings(ServerConfig.NONE) }
+        assertEquals(listOf(listOf("places", "geolog"), listOf("road"), listOf("battery"), listOf("placecheck")), settings.map { list -> list.map { it.id } })
+        assertEquals(mapOf(SettingsGroup.Notify to listOf("places", "road"), SettingsGroup.Advanced to listOf("geolog", "battery", "placecheck")), settings.flatten().groupBy({ it.group }, { it.id }))
         for (id in ids) assertEquals(id, emptyList<String>(), all.getValue(id).destinations().map { it.id })
         // Only place alerts has a switch under Features; the road has its own (off until you turn it on).
         assertEquals(listOf(true, false, false, false), ids.map { all.getValue(it).userSwitchable })
@@ -105,7 +105,7 @@ class LocationFeaturesTest {
     @Test fun `place alerts switched off by the user contribute nothing`() {
         val r = registry(off = setOf("places"))
         assertFalse(r.isEnabled("places"))
-        assertFalse("places" in r.enabledFlow.value.mapNotNull { it.settingsSection?.id })
+        assertFalse(r.enabledFlow.value.flatMap { it.settings(ServerConfig.NONE) }.any { it.id == "places" || it.id == "geolog" })
         assertTrue("the battery help stays", r.isEnabled("battery"))
     }
 

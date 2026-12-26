@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import nl.detussenpartij.tick.core.R
+import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -245,6 +246,16 @@ class AndroidNoticesTest {
         val again = PrefsReminderLedger(context)
         assertEquals(mapOf("b|2" to 2L, "c|3" to 3L), again.all())
         assertFalse(again.enabled)
+    }
+
+    /** Such a phone kept "on" while the switch said off; an alarm or a push starts the app without any screen. */
+    @Test fun `reminders are off when the user's switch says so, also when the feature never heard it`() {
+        PrefsReminderLedger(context).enabled = true
+        val switches = PrefsUserSwitches(context)
+        switches.set(Reminders.FEATURE, false)
+        assertFalse(PrefsReminderLedger(context).enabled)
+        switches.set(Reminders.FEATURE, true)
+        assertTrue(PrefsReminderLedger(context).enabled)
     }
 
     // ---------- the manifest ----------

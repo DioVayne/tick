@@ -61,6 +61,7 @@ class CalendarsTest {
         assertTrue(s.loaded)
         assertTrue(s.linked)
         assertEquals(5L, s.at)
+        assertEquals("one calendar is linked", 1, s.calendars)
         assertEquals(listOf("Stand-up", "Weekend away"), s.events!!.map { it.title })
         assertEquals(Instant.parse("2030-01-09T08:00:00Z"), s.events!![0].start)
         // Marked in Tick: it does not count as busy and can be put back; one calendar has no source of its own.
@@ -72,6 +73,7 @@ class CalendarsTest {
     @Test fun `two calendars have a name and a colour each, and what cannot be read is left out`() {
         val s = Calendars.state(nl.detussenpartij.tick.core.net.TickJson.parseToJsonElement(two) as kotlinx.serialization.json.JsonObject, null)
         assertEquals(listOf(CalendarSource("f1", "Work", 5), CalendarSource("f2", "", null, "#a1b2c3")), s.sources.values.toList())
+        assertEquals(2, s.calendars)
         val trip = s.events!!.single()
         assertTrue(trip.info && trip.free)
         assertEquals(BusyChoice.FEED, Appointments.choice(trip))
@@ -176,7 +178,7 @@ class CalendarsTest {
         assertEquals(CalendarState.NONE, Calendars.read(kept, null))
         assertEquals(CalendarState.NONE, Calendars.read("not json", "x"))
         // Logging out takes it off the phone with everything else.
-        rig.repo.logout()
+        rig.repo.logout(agreed = 99)
         assertNull(rig.store.read { it.meta(Calendars.KEY) })
         assertEquals(CalendarState.NONE, rig.calendar())
     }

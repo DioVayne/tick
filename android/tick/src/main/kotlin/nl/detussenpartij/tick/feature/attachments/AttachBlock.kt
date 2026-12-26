@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -219,7 +220,7 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
         AttachCard(first = list.images.isEmpty()) {
             list.files.forEachIndexed { i, a ->
                 if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 46.dp).height(1.dp).background(TickTheme.colors.line))
-                FileRow(a, readOnly, loading = opening == a.id, onOpen = { open(a) }, onDelete = { remove(a) }, onReport = onReport(a))
+                key(a.id) { FileRow(a, readOnly, loading = opening == a.id, onOpen = { open(a) }, onDelete = { remove(a) }, onReport = onReport(a)) }
             }
         }
     }
@@ -241,6 +242,12 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
             LaunchedEffect(Unit) { viewing = null }
         } else {
             val current = list.images[index]
+            // The photo that was shown is gone and another took its place: from now on that is the one that is shown, so
+            // a photo that is added or deleted elsewhere does not put yet another one there.
+            LaunchedEffect(current.id, index) {
+                viewing = current.id
+                viewIndex = index
+            }
             TimelineOverlay {
                 AttachViewer(
                     hub = hub,
@@ -347,7 +354,9 @@ private fun ThumbGrid(hub: AttachHub, images: List<Attachment>, readOnly: Boolea
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((r, row) in images.chunked(columns).withIndex()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for ((c, a) in row.withIndex()) Thumb(hub, a, readOnly, Modifier.weight(1f), onOpen = { onOpen(r * columns + c) }, onDelete = { onDelete(a) }, onReport = onReport(a))
+                    for ((c, a) in row.withIndex()) key(a.id) {
+                        Thumb(hub, a, readOnly, Modifier.weight(1f), onOpen = { onOpen(r * columns + c) }, onDelete = { onDelete(a) }, onReport = onReport(a))
+                    }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -394,13 +403,17 @@ private fun ThumbButton(icon: ImageVector, says: String, modifier: Modifier, onC
     }
 }
 
-/** The picture of [a] for a place of [side] pixels: there at once when it was read before, else when it has been fetched. */
+/**
+ * The picture of [a] for a place of [side] pixels: there at once when it was read before, else when it has been
+ * fetched. Never the picture of another attachment: each has a state of its own (`produceState` keeps what it had when
+ * only its keys change).
+ */
 @Composable
-internal fun picture(hub: AttachHub, a: Attachment, side: Int, fit: Boolean = false): Picture {
+internal fun picture(hub: AttachHub, a: Attachment, side: Int, fit: Boolean = false): Picture = key(hub, a.id, side) {
     val state = produceState(initialValue = hub.images.ready(a, side)?.let { Picture.Ready(it) } ?: Picture.Loading, hub, a.id, side) {
         if (value !is Picture.Ready) value = hub.images.picture(a, side, fit)
     }
-    return state.value
+    state.value
 }
 
 /** Another file (`.att-files li`): its name, which opens it, its size, a flag that reports it, and a cross that deletes it. */

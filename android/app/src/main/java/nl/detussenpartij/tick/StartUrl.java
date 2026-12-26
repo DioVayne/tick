@@ -1,7 +1,7 @@
 package nl.detussenpartij.tick;
 
+import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 
 /** Adressen waarmee de app de PWA opent. Zonder Android-klassen, zodat het in een gewone JUnit-test draait. */
 final class StartUrl {
@@ -14,12 +14,12 @@ final class StartUrl {
 
     /** Opent een taak (vanuit een melding of de widget). */
     static String task(String base, String taskId, boolean needsPair) {
-        return base + "/?app=android&task=" + URLEncoder.encode(taskId, StandardCharsets.UTF_8) + pair(needsPair);
+        return base + "/?app=android&task=" + encode(taskId) + pair(needsPair);
     }
 
     /** Opent een lijst (vanuit de kop van een widget die die lijst toont). */
     static String list(String base, String name, boolean needsPair) {
-        return base + "/?app=android&list=" + URLEncoder.encode(name, StandardCharsets.UTF_8) + pair(needsPair);
+        return base + "/?app=android&list=" + encode(name) + pair(needsPair);
     }
 
     /**
@@ -36,7 +36,7 @@ final class StartUrl {
         if (!needsPair) return head + tail;
         if (!head.matches(".*[?&]pair=[^&#]*.*")) head += (head.contains("?") ? "&" : "?") + "pair=1";
         if (nonce != null && !nonce.isEmpty()) {
-            head += "&pairnonce=" + URLEncoder.encode(nonce, StandardCharsets.UTF_8);
+            head += "&pairnonce=" + encode(nonce);
         }
         return head + tail;
     }
@@ -63,6 +63,15 @@ final class StartUrl {
             kept.append(part);
         }
         return kept.length() == 0 ? head.substring(0, q) : head.substring(0, q + 1) + kept;
+    }
+
+    /** De variant met een Charset bestaat pas vanaf Android 13 (minSdk is 31). */
+    private static String encode(String s) {
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e); // UTF-8 is er altijd
+        }
     }
 
     private static String pair(boolean needsPair) {

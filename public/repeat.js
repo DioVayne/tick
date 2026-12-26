@@ -46,6 +46,19 @@ export function setTimeZone(tz) {
 /** @returns {string} */
 export const getTimeZone = () => TZ;
 
+/**
+ * Rekent `fn` uit in `tz` (de zone van de eigenaar van een gedeelde taak, `repeat.zone`) en zet daarna de eigen zone terug.
+ * Zonder `tz` gewoon in de eigen zone.
+ * @template T
+ * @param {string | undefined} tz @param {() => T} fn @returns {T}
+ */
+export function withZone(tz, fn) {
+  if (!tz || tz === TZ) return fn();
+  const own = TZ;
+  setTimeZone(tz);
+  try { return fn(); } finally { setTimeZone(own); }
+}
+
 // Net als TZ: globale staat voor de hele installatie, per request gezet uit de instellingen.
 let DEFAULT_TIME = { h: 9, mi: 0 };
 

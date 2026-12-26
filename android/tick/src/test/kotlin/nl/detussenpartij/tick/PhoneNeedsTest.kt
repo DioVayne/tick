@@ -18,7 +18,7 @@ class PhoneNeedsTest {
         assertEquals(listOf(PhoneCheck.NOTIFICATIONS, PhoneCheck.LOCATION), PhoneNeeds.missing(places, PhoneFacts()))
     }
 
-    @Test fun `every permission has the name Tick on this phone gives it`() {
+    @Test fun `every permission has the name the list of permissions gives it`() {
         assertEquals(PhoneCheck.entries.size, PhoneCheck.entries.map(PhoneNeeds::label).distinct().size)
         assertEquals(R.string.nat_phone_perm_location, PhoneNeeds.label(PhoneCheck.LOCATION))
         assertEquals(R.string.nat_phone_perm_notifications, PhoneNeeds.label(PhoneCheck.NOTIFICATIONS))

@@ -424,7 +424,7 @@ class SharingTest {
         val rig = rig()
         rig.repo.sharing.refresh()
         assertTrue(rig.sharing().loaded)
-        rig.repo.logout()
+        rig.repo.logout(agreed = 99)
         assertNull(rig.store.read { it.meta(Sharing.KEY) })
         assertNull(rig.store.read { it.meta(Meta.OWNER) })
         assertEquals(SharingState.NONE, rig.sharing())

@@ -54,7 +54,7 @@ class WelcomeTest {
 
     @Test fun `the steps are what a feature that is on needs and the phone does not allow yet`() {
         val all = listOf(PhoneCheck.NOTIFICATIONS, PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS, PhoneCheck.BATTERY)
-        assertEquals("in the order of Tick on this phone", all, Welcome.steps(everything, playStore = false, PhoneFacts()))
+        assertEquals("in the order of the list of permissions", all, Welcome.steps(everything, playStore = false, PhoneFacts()))
         assertEquals("the calendar, the microphone and physical activity are asked where they are used", all, Welcome.steps(everything, false, PhoneFacts(roadOn = true)))
         assertEquals(all, Welcome.steps(everything, playStore = true, PhoneFacts()))
         // Only what a feature that is on needs.
@@ -129,6 +129,8 @@ class WelcomeTest {
         assertEquals("welcome", WelcomeFeature.id)
         assertFalse(WelcomeFeature.userSwitchable)
         assertFalse(WelcomeStore(app).due("aaaa"))
+        SyncHooks.runAccountWiped(app, mayReturn = true)
+        assertFalse("the server ended the login: the same person needs no second walk", WelcomeStore(app).due("aaaa"))
         SyncHooks.runAccountWiped(app)
         assertTrue(WelcomeStore(app).due("aaaa"))
     }

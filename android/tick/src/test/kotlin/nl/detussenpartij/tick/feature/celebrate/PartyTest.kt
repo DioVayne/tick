@@ -1,8 +1,11 @@
 package nl.detussenpartij.tick.feature.celebrate
 
 import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import nl.detussenpartij.tick.core.settings.Celebration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +37,18 @@ class PartyTest {
     private val films = File(feest, "pixelpret")
 
     private fun near(want: Float, got: Float) = assertEquals(want, got, 0.01f)
+
+    @Test fun `a screen that stopped listening does not keep Try it from the others`() = runBlocking {
+        val asleep = CompletableDeferred<Unit>()
+        val stuck = launch(Dispatchers.Unconfined) { Party.tries.collect { asleep.await() } }
+        val heard = ArrayList<Celebration>()
+        val live = launch(Dispatchers.Unconfined) { Party.tries.collect { heard += it } }
+        repeat(12) { Party.tries.tryEmit(Celebration.PIXEL) }
+        yield()
+        stuck.cancel()
+        live.cancel()
+        assertEquals(List(12) { Celebration.PIXEL }, heard)
+    }
 
     // ---------- the names ----------
 

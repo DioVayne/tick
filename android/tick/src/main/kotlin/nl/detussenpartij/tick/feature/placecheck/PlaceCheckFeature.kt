@@ -7,7 +7,10 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -28,14 +31,19 @@ object PlaceCheckFeature : Feature {
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.testFeature("placecheck")
 
-    override val settingsSection = SettingsSection(
-        id = "placecheck",
-        title = { stringResource(R.string.nat_placecheck_title) },
-        order = 26,
-        group = SettingsGroup.Use,
-        icon = TickIcons.Bell,
-        subtitle = { stringResource(R.string.nat_line_placecheck) },
-        content = { PlaceCheckSettings() },
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "placecheck",
+            title = R.string.nat_placecheck_title,
+            group = SettingsGroup.Advanced,
+            order = 30,
+            words = R.string.nat_find_placecheck,
+            heading = SettingsHeading.Phone,
+            place = SettingsPlace.Page,
+            icon = TickIcons.Bell,
+            subtitle = { stringResource(R.string.nat_line_placecheck) },
+            content = { PlaceCheckSettings() },
+        ),
     )
 
     // The server no longer lists the test feature: a test that was still waiting does not come.

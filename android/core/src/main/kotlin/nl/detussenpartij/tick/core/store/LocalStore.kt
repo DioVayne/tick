@@ -146,8 +146,18 @@ interface LocalStore {
 
     suspend fun <T> write(block: (StoreTx) -> T): T
 
-    /** Removes everything: another account logs in, or this one logged out. */
-    suspend fun wipe()
+    /**
+     * Removes everything: another account logs in, or this one logged out. When the outbox holds more than [atMost]
+     * changes (waiting or set aside) nothing happens and this is false: nobody agreed to losing that many.
+     */
+    suspend fun wipe(atMost: Int = Int.MAX_VALUE): Boolean
+
+    /**
+     * The server ended the login (nobody chose to log out): the tasks, the lists and every stored answer go, but the
+     * outbox stays, with whose it is ([Meta.OWNER]) and the id its numbers belong to ([Meta.DEVICE]). The same person
+     * logging in again sends it after all.
+     */
+    suspend fun wipeButUnsent()
 }
 
 /** The tasks, as the rules for local changes see them. */
