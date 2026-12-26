@@ -6,6 +6,8 @@ import android.content.Context;
 import android.os.Bundle;
 import android.widget.Toast;
 
+import nl.detussenpartij.tick.core.account.LoginResult;
+
 /**
  * tick://pair?code=…&base=…&nonce=…: de web-app geeft een eenmalige koppelcode en haar adres door (de knop "Deze
  * telefoon verbinden", vanuit de browser op de telefoon). Is het adres nieuw of anders, is de app al ingelogd, of
@@ -99,24 +101,20 @@ public class PairActivity extends Activity {
     }
 
     /**
-     * De code is van een ander account en op deze telefoon staan nog wijzigingen die niet verstuurd zijn: eerst vragen,
-     * met hoeveel er verloren gaan. Terug laat alles staan.
+     * De code is van een ander account en op deze telefoon staat nog iets dat niet verstuurd is (wijzigingen, foto's):
+     * eerst vragen, met wat er verloren gaat. Terug laat alles staan.
      */
-    private void askToLose(Paired result) {
+    private void askToLose(LoginResult.WouldLose lose) {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.nat_lose_title)
-                .setMessage(loseMessage(this, result))
-                .setPositiveButton(R.string.nat_lose_ok, (dlg, w) -> anyway(result.lose))
+                .setMessage(UnsentText.lose(this, lose))
+                .setPositiveButton(R.string.nat_lose_ok, (dlg, w) -> anyway(lose))
                 .setNegativeButton(R.string.dialog_cancel, (dlg, w) -> back())
                 .setOnCancelListener(dlg -> back())
                 .show();
     }
 
-    static String loseMessage(Context c, Paired result) {
-        return c.getString(result.sure ? R.string.nat_lose_other : R.string.nat_lose_unknown, String.valueOf(result.lose));
-    }
-
-    private void anyway(int agreed) {
+    private void anyway(LoginResult.WouldLose agreed) {
         final Context app = getApplicationContext();
         new Thread(() -> {
             Paired result = LegacyPhone.pairAnyway(app, agreed);
@@ -132,10 +130,10 @@ public class PairActivity extends Activity {
     }
 
     private void done(Paired result) {
-        if (result.lose > 0) {
+        if (result.lose != null) {
             // Weg van dit scherm zonder antwoord: dan gaat er niets verloren.
             if (isFinishing() || isDestroyed()) back();
-            else askToLose(result);
+            else askToLose(result.lose);
             return;
         }
         if (!result.ok) {

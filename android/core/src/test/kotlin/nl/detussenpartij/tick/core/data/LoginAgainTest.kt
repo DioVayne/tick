@@ -9,6 +9,7 @@ import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.Sessions
+import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.text
@@ -225,6 +226,61 @@ class LoginAgainTest {
             rig.doors("u2")
             assertTrue(way, login(rig.repo, "https://tick.test") is LoginResult.Ok)
             assertEquals(way, "u2", rig.accounts.load()!!.userId)
+        }
+    }
+
+    // ---------- what features keep on the phone ----------
+
+    private val photos = Unsent(2, what = 7)
+
+    /** With and without changes that were not sent, and while the login is still there or after the server ended it. */
+    @Test fun `what features keep is asked about as changes are, by every way, and stays when the person goes back`() = runBlocking {
+        for ((way, login) in ways) for (changes in listOf(0, 1)) for (ended in listOf(false, true)) {
+            val how = "$way, $changes changes, ended $ended"
+            val rig = Rig()
+            rig.keeps = listOf(photos)
+            rig.server.offline = true
+            repeat(changes) { rig.repo.addTask("Waits") }
+            rig.server.offline = false
+            if (ended) {
+                rig.server.token = "tick_gone"
+                rig.repo.refresh()
+                assertEquals(how, AccountState.LoggedOut("https://tick.test"), rig.repo.account.value)
+                assertEquals("$how: told with nobody logged in", listOf(photos), rig.repo.unsentBesides())
+            }
+            rig.doors("u2")
+            val question = LoginResult.WouldLose(changes, sure = true, listOf(photos))
+            assertEquals(how, question, login(rig.repo, "https://tick.test"))
+            assertEquals(how, question, rig.repo.loginQuestion)
+            rig.server.offline = true
+            rig.repo.loginCancel()
+            assertEquals(how, null, rig.repo.loginQuestion)
+            assertEquals("$how: kept", listOf(photos), rig.keeps)
+            assertFalse("$how: nothing was thrown away", false in rig.wiped)
+            rig.server.offline = false
+
+            assertEquals(how, question, login(rig.repo, "https://tick.test"))
+            rig.keeps = listOf(photos.copy(count = 3))
+            assertEquals("$how: more than was agreed to", question.copy(besides = rig.keeps), rig.repo.loginAnyway(question.unsent, question.others))
+            assertEquals(how, 3, rig.keeps.single().count)
+            assertTrue(how, rig.repo.loginAnyway(question.unsent, 3) is LoginResult.Ok)
+            assertEquals(how, emptyList<Unsent>(), rig.keeps)
+            assertEquals(how, "u2", rig.accounts.load()!!.userId)
+        }
+    }
+
+    @Test fun `the same person keeps what features keep, and is asked nothing`() = runBlocking {
+        for ((way, login) in ways) for (ended in listOf(false, true)) {
+            val rig = Rig()
+            rig.repo.refresh()
+            rig.keeps = listOf(photos)
+            if (ended) {
+                rig.server.token = "tick_gone"
+                rig.repo.refresh()
+            }
+            rig.doors("u1")
+            assertTrue("$way, ended $ended", login(rig.repo, "https://tick.test") is LoginResult.Ok)
+            assertEquals("$way, ended $ended", listOf(photos), rig.keeps)
         }
     }
 

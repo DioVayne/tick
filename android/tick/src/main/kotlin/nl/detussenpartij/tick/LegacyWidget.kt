@@ -280,6 +280,10 @@ object LegacyWidget {
     const val SHORTCUT_ADD = "quick_add"
     const val SHORTCUT_SETTINGS = "phone_settings"
 
+    /** Does the window of Quick add still have a task that was typed and not added, as it would show it when it opens? Reads: not on the main thread. */
+    fun draftWaits(context: Context): Boolean =
+        QuickAddPlan.Draft.fromJson(Prefs.quickDraft(context.applicationContext))?.let { it.worthKeeping() && !it.expired(System.currentTimeMillis()) } == true
+
     /** Quick add went on: the popup can be opened again (also by sharing to Tick) and the app icon offers "New task". */
     fun startQuickAdd() = background("Snel toevoegen starten") { app -> quickAdd(app, true) }
 

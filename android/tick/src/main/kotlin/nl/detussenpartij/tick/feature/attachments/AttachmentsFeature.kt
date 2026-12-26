@@ -11,6 +11,7 @@ import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.KeepsUnsent
+import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
@@ -85,11 +86,11 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
     }
 
     /** The photos that wait on the phone ([KeptPhotos]). */
-    override suspend fun unsent(context: Context, repo: TickRepository): String? {
-        val mark = repo.sessions.peek() ?: return null
+    override suspend fun unsent(context: Context, repo: TickRepository): Unsent? {
         val kept = AttachHub.of(context, repo).kept
-        kept.look(mark)
-        val count = kept.state.value.size
-        return if (count > 0) context.getString(R.string.nat_logout_photos, count.toString()) else null
+        if (kept.waiting() == 0) return null
+        // What waited too long, and is not shown any more, goes first.
+        repo.sessions.peek()?.let { kept.look(it) }
+        return kept.waiting().takeIf { it > 0 }?.let { Unsent(it, R.string.nat_unsent_photos) }
     }
 }

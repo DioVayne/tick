@@ -13,6 +13,8 @@ import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncRound
+import nl.detussenpartij.tick.feature.attachments.AttachHub
+import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -218,7 +220,13 @@ class LegacyPhoneTest {
     }
 
     /** Whose code it is shows only after trading it; then the question comes, with how many changes go. */
-    @Test fun `a code of somebody else asks before it takes changes that were not sent`() {
+    @Test fun `a code of somebody else asks before it takes changes and photos that were not sent`() {
+        val what = app.getString(R.string.nat_unsent_changes, "1") + ", " + app.getString(R.string.nat_unsent_photos, "1")
+        val kept = AttachHub.of(app, rig.repo).kept
+        val mark = rig.repo.sessions.current()!!
+        kept.expect(mark, "shot", "a")
+        AttachPaths.camera(AttachPaths.root(app.cacheDir), "shot").also { it.parentFile!!.mkdirs() }.writeBytes(ByteArray(9))
+        assertNotNull(kept.arrived(mark, "shot"))
         fun question(): Pair<PairActivity, android.app.AlertDialog> {
             ShadowAlertDialog.reset()
             val activity = Robolectric.buildActivity(PairActivity::class.java, link()).setup().get()
@@ -228,7 +236,7 @@ class LegacyPhoneTest {
             settle { ShadowAlertDialog.getLatestAlertDialog() !== first }
             val second = ShadowAlertDialog.getLatestAlertDialog()
             assertEquals(app.getString(R.string.nat_lose_title), shadowOf(second).title)
-            assertEquals(app.getString(R.string.nat_lose_other, "1"), shadowOf(second).message)
+            assertEquals(app.getString(R.string.nat_lose_other, what), shadowOf(second).message)
             return activity to second
         }
         rig.server.offline = true
@@ -247,6 +255,7 @@ class LegacyPhoneTest {
         assertNull(rig.accounts.load())
         assertEquals("nothing went", 1, runBlocking { rig.store.read { it.ops() } }.size)
         assertEquals(1, rig.wiped)
+        assertEquals("nor the photo", 1, runBlocking { kept.waiting() })
 
         val (gone, again) = question()
         again.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()

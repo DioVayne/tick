@@ -20,6 +20,7 @@ import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.ui.FeatureList
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -55,9 +56,12 @@ import java.util.concurrent.CountDownLatch
 class LegacyQuickAddTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
     private val draw = LegacyWidget.redraw
+    /** The hook of the app itself, put in place once by its list of features; other tests go on with it. */
+    private val hook = FeatureList.all.let { QuickAddActivity.voice }
     private lateinit var rig: LegacyRig
 
     @Before fun setUp() {
+        QuickAddActivity.voice = null
         rig = LegacyRig()
         LegacyTasks.override = rig.tasks
         LegacyWidget.redraw = {}
@@ -70,7 +74,7 @@ class LegacyQuickAddTest {
     @After fun tearDown() {
         LegacyTasks.override = null
         LegacyWidget.redraw = draw
-        QuickAddActivity.voice = null
+        QuickAddActivity.voice = hook
     }
 
     /** Lets the window's background work finish: until [done], at most three seconds. */
@@ -190,6 +194,31 @@ class LegacyQuickAddTest {
         assertEquals("Water the plants", posted().text("title"))
     }
 
+    /** The list of the widget was deleted elsewhere: a task under its name would make it again. */
+    @Test fun `a window for a list that is gone adds to Inbox, one for a list the phone cannot check does not`() {
+        for ((lists, to) in listOf("""[{"id":"i","name":"Inbox"},{"id":"w","name":"Work"}]""" to "Inbox", """[{"id":"i","name":"Inbox"},{"id":"h","name":"Home"}]""" to "Home", """[{"name":"Inbox"}]""" to "Home")) {
+            rig.server.answers["GET /api/lists"] = HttpResponse(200, lists)
+            runBlocking { rig.repo.refresh() }
+            rig.server.requests.clear()
+            val window = open(Intent().putExtra(QuickAddActivity.EXTRA_VIEW, "Home"))
+            val until = System.currentTimeMillis() + 1_000
+            while (System.currentTimeMillis() < until && window.findViewById<android.view.View>(R.id.step_list).says().contains("Home") == (to == "Inbox")) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+            window.type("Buy bread")
+            window.send()
+            await("the task") { creations() == 1 }
+            assertEquals(lists, to, posted().text("list") ?: "Inbox")
+        }
+    }
+
+    private fun android.view.View.says(): String = when (this) {
+        is android.widget.TextView -> text.toString()
+        is android.view.ViewGroup -> (0 until childCount).joinToString(" ") { getChildAt(it).says() }
+        else -> ""
+    }
+
     /** The window that stood open is of the login it was opened under, whoever logs in meanwhile. */
     @Test fun `somebody else logs in while the window is open - the task is not theirs, nor the draft`() {
         val controller = Robolectric.buildActivity(QuickAddActivity::class.java, Intent()).setup()
@@ -198,7 +227,9 @@ class LegacyQuickAddTest {
         controller.pause().stop()
         rig.server.key = "tick_alex"
         rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u2\",\"userName\":\"Alex\"};\n")
-        assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
+        // Asked about the draft first (UnsentTest); Alex goes on.
+        val asked = runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } as LoginResult.WouldLose
+        assertTrue(runBlocking { rig.repo.loginAnyway(asked.unsent, asked.others) } is LoginResult.Ok)
         Prefs.wipeAccountData(app, false)
         assertEquals("the draft went with the login", "", Prefs.quickDraft(app))
 
