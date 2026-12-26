@@ -1,8 +1,16 @@
 package nl.detussenpartij.tick.ui
 
 import android.content.Intent
+import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Recomposer
+import androidx.compose.ui.platform.compositionContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
@@ -75,6 +83,8 @@ class IntentDoorTest {
     private val other = Server()
     private val app: TickApp get() = RuntimeEnvironment.getApplication() as TickApp
     private var controller: ActivityController<NextActivity>? = null
+    private val frames = BroadcastFrameClock()
+    private val scope = CoroutineScope(SupervisorJob() + Handler(Looper.getMainLooper()).asCoroutineDispatcher() + frames)
 
     @Before fun logIn() = runBlocking {
         val result = app.data.repository.loginWithKey(own.base, "tick_test")
@@ -85,6 +95,8 @@ class IntentDoorTest {
 
     @After fun tearDown() {
         controller?.pause()?.stop()?.destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        scope.cancel()
         runBlocking { app.data.repository.logout(agreed = Int.MAX_VALUE) }
         OpenRequests.request.value?.let { OpenRequests.done(it) }
         OpenRequests.task.value?.let { OpenRequests.opened(it) }
@@ -97,9 +109,18 @@ class IntentDoorTest {
     private fun intent(screen: String, arg: String?) =
         Intent(Intent.ACTION_MAIN).setClass(app, NextActivity::class.java).putExtra(Notices.EXTRA_SCREEN, screen).putExtra(OpenRequests.EXTRA_ARG, arg)
 
+    /** The activity in a window that draws with a recomposer of this test: Compose's own draws nothing after the first test of a run (see [NextActivityTest]). */
+    private fun start(intent: Intent): ActivityController<NextActivity> {
+        val recomposer = Recomposer(scope.coroutineContext)
+        scope.launch { recomposer.runRecomposeAndApplyChanges() }
+        val made = Robolectric.buildActivity(NextActivity::class.java, intent)
+        made.get().window.decorView.compositionContext = recomposer
+        controller = made
+        return made.setup()
+    }
+
     /** Everything on the screen once it came to rest: background work (the store, the servers) gets real time. */
-    private fun screen(activity: NextActivity, until: (List<String>) -> Boolean): List<String> {
-        val stage = AppStage(activity, BroadcastFrameClock())
+    private fun screen(stage: AppStage, until: (List<String>) -> Boolean): List<String> {
         val end = System.currentTimeMillis() + 10_000
         while (true) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -118,14 +139,15 @@ class IntentDoorTest {
     }
 
     @Test fun `another app cannot open the login screen at its own address, not with a start and not while the app is open`() {
-        val start = Robolectric.buildActivity(NextActivity::class.java, intent(Dest.LOGIN, other.base)).also { controller = it }.setup()
-        assertNoLogin(screen(start.get()) { s(R.string.set_title) in it })
+        val start = start(intent(Dest.LOGIN, other.base))
+        val stage = AppStage(start.get(), frames)
+        assertNoLogin(screen(stage) { s(R.string.set_title) in it })
 
         start.newIntent(intent(Dest.LOGIN, other.base))
         // A good request after it shows that the app had the time to answer both.
         start.newIntent(intent(TickLinks.PHONE, null))
         val phone = s(R.string.nat_phone_perms_title)
-        val all = screen(start.get()) { phone in it }
+        val all = screen(stage) { phone in it }
         assertTrue("What the phone must allow opens: $all", phone in all)
         assertNoLogin(all)
     }
