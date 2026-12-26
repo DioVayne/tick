@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.PhoneCheck
@@ -29,6 +31,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.celebrate.CelebrateFeature
@@ -53,8 +56,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import kotlin.math.roundToInt
 
 /**
  * What milestone 6D added, in its states (Q-95): a copy for everyone when sharing, what is saved on the account but
@@ -131,16 +132,16 @@ class PartDScreenshotTest {
         click(s(R.string.nat_copy_for) + " Alex")
     }
 
-    // ---------- on the account, inside Display ----------
+    // ---------- on the account ----------
 
-    /** The three blocks as Display draws them: under "On all your devices", each under its own title. */
+    /** The three settings under each other, each under its own title. */
     @Composable private fun AccountBlocks() {
         val sp = TickTheme.spacing
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page), verticalArrangement = Arrangement.spacedBy(sp.block)) {
             Text(stringResource(R.string.nat_display_account), style = TickTheme.type.heading, color = TickTheme.colors.text, modifier = Modifier.semantics { heading() })
-            for (block in listOf(CelebrateFeature.settingsSection, DriveFeature.settingsSection, ManagerFeature.settingsSection)) {
+            for (block in listOf(CelebrateFeature, DriveFeature, ManagerFeature).flatMap { it.settings(ServerConfig.NONE) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-                    Text(block.title(), style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = TickTheme.colors.text, modifier = Modifier.semantics { heading() })
+                    Text(stringResource(block.title), style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = TickTheme.colors.text, modifier = Modifier.semantics { heading() })
                     block.content()
                 }
             }

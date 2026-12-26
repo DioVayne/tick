@@ -51,8 +51,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -152,6 +154,10 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         }
     }
     val draft = state.draft
+    // The title with its cursor. A title that was kept is there with the cursor behind it: with only the text the
+    // field starts in front of it, and going on typing put the rest of the title before the beginning.
+    var title by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(draft.title, TextRange(draft.title.length))) }
+    if (title.text != draft.title) title = TextFieldValue(draft.title, TextRange(draft.title.length))
     var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
     // A tap on the icon of a feature's line: the sentences are shown, also without a title.
     var unfolded by rememberSaveable { mutableStateOf(false) }
@@ -223,8 +229,12 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                 Box(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp), contentAlignment = if (largeText()) Alignment.CenterStart else Alignment.TopStart) {
                     FieldHint(placeholder, typed = draft.title.isNotEmpty(), style = type.body)
                     BasicTextField(
-                        value = draft.title,
-                        onValueChange = { state.type(it) },
+                        value = title,
+                        onValueChange = { next ->
+                            state.type(next.text)
+                            val kept = state.draft.title // without a line break, and no longer than a title may be
+                            title = if (kept == next.text) next else TextFieldValue(kept, TextRange(minOf(next.selection.end, kept.length)))
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 28.dp)

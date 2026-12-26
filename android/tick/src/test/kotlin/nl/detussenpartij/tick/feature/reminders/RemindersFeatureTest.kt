@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.notify.NoticeButtonReceiver
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.notify.PushState
@@ -15,6 +16,7 @@ import nl.detussenpartij.tick.ui.FeatureList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,10 +49,11 @@ class RemindersFeatureTest {
         assertEquals("Over 1 uur", context.getString(texts.snooze))
     }
 
-    @Test fun `it adds one block to Settings and no screen`() {
+    @Test fun `it adds its settings and no screen`() {
         val registry = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
         assertTrue(registry.isEnabled(RemindersFeature.id))
-        assertEquals("reminders", RemindersFeature.settingsSection.id)
+        assertEquals("an older Tick keeps the daily reminder for the browser", listOf("reminders"), RemindersFeature.settings(ServerConfig.NONE).map { it.id })
+        assertEquals(listOf("reminders", "overdue"), RemindersFeature.settings(ServerConfig(flags = mapOf("appSettings" to true))).map { it.id })
         assertEquals(emptyList<String>(), RemindersFeature.destinations().map { it.id })
         // The Play build has reminders too.
         assertTrue(FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = true), MemoryUserSwitches()).isEnabled(RemindersFeature.id))
@@ -63,7 +66,7 @@ class RemindersFeatureTest {
         assertEquals(texts.distinct(), texts)
         assertEquals(R.string.reminders_push_build, pushText(PushState.NOT_IN_BUILD))
         assertEquals(R.string.reminders_push_none, pushText(PushState.NOT_CONFIGURED))
-        assertEquals(R.string.reminders_push_on, pushText(PushState.ON))
+        assertNull("it works: nothing to say", pushText(PushState.ON))
     }
 
     @Test fun `the app's manifest asks for notifications and exact alarms, and has the receivers`() {

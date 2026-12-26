@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -538,6 +539,11 @@ final class Prefs {
 
     static synchronized void setNetOutside(Context c, JSONObject outside) {
         sp(c).edit().putString("netOutside", outside.toString()).apply();
+    }
+
+    /** De melding van deze taken is getoond: hun plek telt niet meer als "buiten" (NetPlan.without). */
+    static synchronized void dropNetOutside(Context c, Collection<String> taskIds) {
+        setNetOutside(c, NetPlan.without(netOutside(c), taskIds));
     }
 
     /** Moment (ms) waarop alle plekken voor het laatst volledig opnieuw bij Android aangemeld zijn, of 0. */

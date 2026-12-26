@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.PairActivity
+import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.notify.Notices
@@ -82,6 +83,7 @@ class LinkTest {
         assertNull(TickLinks.read("tick://delete", "tick"))
         assertNull(TickLinks.read("https://tick.example.com/settings", "tick"))
         assertNull(TickLinks.read("not a link at all", "tick"))
+        for (broken in listOf("%", "%4", "%zz")) assertNull(broken, TickLinks.read("tick://settings?show=$broken", "tick"))
         // The scheme is that of this build: next to the current app it is not `tick`.
         assertNull(TickLinks.read("tick://settings", "tick-next"))
         assertEquals(TickLink.Open(TickLinks.PHONE), TickLinks.read("tick-next://settings", "tick-next"))
@@ -162,7 +164,7 @@ class LinkTest {
         assertEquals(OpenRequest(null, Dest.SETTINGS, null, null), OpenRequests.read(Intent().putExtra(Notices.EXTRA_SCREEN, Dest.SETTINGS).putExtra(OpenRequests.EXTRA_ARG, " ")))
     }
 
-    @Test fun `in the app the link opens Tick on this phone, or Settings at the calendars`() {
+    @Test fun `in the app the link opens what the phone must allow, or Settings at the calendars`() {
         val sample = SampleTick("en")
         val today = Screen.Destination(Dest.TODAY)
         val stack = BackStack(today)
@@ -173,7 +175,7 @@ class LinkTest {
             assertNull("answered", OpenRequests.request.value)
             back()
             assertEquals(today, stack.current)
-            // This Tick has no calendars to link: Settings has no such block and steps back by itself.
+            // This Tick has no calendars to link: Settings has no such setting and steps back by itself.
             OpenRequests.accept(Intent().putExtra(Notices.EXTRA_SCREEN, Dest.SETTINGS).putExtra(OpenRequests.EXTRA_ARG, TickLinks.PHONECAL))
             settle()
             assertEquals(today, stack.current)
@@ -182,7 +184,8 @@ class LinkTest {
             OpenRequests.accept(Intent().putExtra(Notices.EXTRA_SCREEN, Dest.SETTINGS).putExtra(OpenRequests.EXTRA_ARG, TickLinks.PHONECAL))
             settle()
             assertEquals(Screen.Destination(Dest.SETTINGS, TickLinks.PHONECAL), stack.current)
-            assertEquals("the id of the block is the id of the feature", TickLinks.PHONECAL, PhoneCalFeature.settingsSection.id)
+            val text = RuntimeEnvironment.getApplication().getString(R.string.nat_phonecal_help)
+            assertTrue("at the calendars: ${all()}", inView(text))
         }
     }
 }

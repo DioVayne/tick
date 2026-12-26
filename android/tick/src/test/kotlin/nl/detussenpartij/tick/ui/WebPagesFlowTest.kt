@@ -9,7 +9,9 @@ import androidx.compose.runtime.remember
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.feature.settings.SettingsBlocks
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,9 +25,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * "More settings" inside the app's own Settings: the row in the group Manage names the pages this person has, the
- * block behind it has a row for each of them and no other, and the administrator's row leaves the app for the
- * browser. What the server said decides, as in the web app's own Settings.
+ * The pages of the web app inside the app's own Settings: a row for each page this person has and no other, in the
+ * group it belongs to, and the administrator's row, which leaves the app for the browser. What the server said decides, as in the web app's own Settings.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -37,25 +38,30 @@ class WebPagesFlowTest {
         tick.features.setServerConfig(ServerConfig(flags = (listOf("webLogin") + flags).associateWith { true }))
     }
 
-    /** The app's shell with Settings open. */
-    @Composable private fun Settings(tick: SampleTick) {
-        val backStack = remember { BackStack(Screen.Destination(Dest.TODAY)).also { it.push(Screen.Destination(Dest.SETTINGS)) } }
+    private fun group(group: SettingsGroup) = SettingsBlocks.arg(group)
+
+    /** The app's shell with [at] in Settings open. */
+    @Composable private fun Settings(tick: SampleTick, at: String) {
+        val backStack = remember { BackStack(Screen.Destination(Dest.TODAY)).also { it.push(Screen.Destination(Dest.SETTINGS, at)) } }
         Shell(tick.features, backStack, remember { DrawerState(DrawerValue.Closed) })
     }
 
-    private val always = listOf(R.string.nat_web_account, R.string.nat_web_data, R.string.nat_web_hatrigger, R.string.nat_web_advanced)
+    /** What stands where: the group, the row and its second line. */
+    private val always = listOf(
+        Triple(SettingsGroup.Account, R.string.nat_web_account, R.string.nat_web_account_note),
+        Triple(SettingsGroup.Account, R.string.nat_web_data, R.string.nat_web_data_note),
+        Triple(SettingsGroup.Advanced, R.string.nat_web_hatrigger, R.string.nat_web_hatrigger_note),
+        Triple(SettingsGroup.Advanced, R.string.nat_web_advanced, R.string.nat_web_advanced_note),
+    )
 
-    @Test fun `the row names the pages everyone has, and the block has a row for each of them and no other`() {
-        for (lang in listOf("en", "nl")) {
+    @Test fun `everyone has the account, the backup, Home Assistant and the keys, each in its group`() {
+        for (lang in listOf("en", "nl")) for ((group, rows) in always.groupBy { it.first }) {
             val tick = tick(lang)
-            appStage(tick, lang, content = { Settings(tick) }) {
-                assertTrue(all().toString(), has(s(R.string.nat_web_section)))
-                assertTrue("the second line says what is behind the row: ${all()}", has(always.joinToString(", ") { s(it) }))
-                click(s(R.string.nat_web_section))
-                for (row in always) {
-                    assertTrue(s(row), canClick(s(row)))
+            appStage(tick, lang, content = { Settings(tick, group(group)) }) {
+                for ((_, title, note) in rows) {
+                    assertTrue("${s(title)}: ${all()}", canClick(s(title)))
+                    assertTrue("the row says what is in it", has(s(note)))
                 }
-                assertTrue("each row says what is in it", has(s(R.string.nat_web_advanced_note)))
                 for (row in listOf(R.string.nat_web_calendar, R.string.nat_web_ai, R.string.nat_web_admin)) assertFalse(s(row), has(s(row)))
             }
         }
@@ -63,11 +69,9 @@ class WebPagesFlowTest {
 
     @Test fun `calendars and AI features only when this Tick has them for this person`() {
         val tick = tick("en", "calendarFeeds", "makeSmaller")
-        appStage(tick, content = { Settings(tick) }) {
-            assertTrue(all().toString(), has("Account and security, Import and backup, Calendars, Home Assistant, Advanced, AI features"))
-            click(s(R.string.nat_web_section))
-            assertTrue(canClick(s(R.string.nat_web_calendar)))
-            assertTrue(canClick(s(R.string.nat_web_ai)))
+        appStage(tick, content = { Settings(tick, group(SettingsGroup.Time)) }) { assertTrue(all().toString(), canClick(s(R.string.nat_web_calendar))) }
+        appStage(tick, content = { Settings(tick, group(SettingsGroup.Advanced)) }) {
+            assertTrue(all().toString(), canClick(s(R.string.nat_web_ai)))
             assertFalse("not an administrator", has(s(R.string.nat_web_admin)))
         }
     }
@@ -75,10 +79,7 @@ class WebPagesFlowTest {
     @Test fun `an administrator gets the row that opens this Tick in the browser, and nothing of it opens in the app`() {
         for (lang in listOf("en", "nl")) {
             val tick = tick(lang, "isAdmin")
-            appStage(tick, lang, content = { Settings(tick) }) {
-                // The administrator's row is not a page: the second line of "More settings" names pages only.
-                assertTrue(all().toString(), has(always.joinToString(", ") { s(it) }))
-                click(s(R.string.nat_web_section))
+            appStage(tick, lang, content = { Settings(tick, group(SettingsGroup.Advanced)) }) {
                 assertTrue("the row says that it leaves the app", has(s(R.string.nat_web_admin_note)))
                 click(s(R.string.nat_web_admin))
                 val intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
@@ -91,10 +92,11 @@ class WebPagesFlowTest {
         }
     }
 
-    @Test fun `without the server's yes there is no row at all`() {
+    @Test fun `without the server's yes there is no row at all, and no heading without rows`() {
         val tick = SampleTick(kind = Account.KIND_APP)
-        appStage(tick, content = { Settings(tick) }) {
-            assertFalse(all().toString(), has(s(R.string.nat_web_section)))
+        appStage(tick, content = { Settings(tick, group(SettingsGroup.Advanced)) }) {
+            assertFalse(all().toString(), has(s(R.string.nat_head_links)) || has(s(R.string.nat_web_advanced)))
         }
+        appStage(tick, content = { Settings(tick, group(SettingsGroup.Account)) }) { assertFalse(all().toString(), has(s(R.string.nat_web_account))) }
     }
 }

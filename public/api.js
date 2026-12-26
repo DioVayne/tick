@@ -4,7 +4,8 @@ import { errorText, t } from './i18n.js';
 export class Offline extends Error {}
 
 /**
- * JSON-request naar de eigen API. Gooit Offline zonder netwerk, en een Error met `status` bij een HTTP-fout.
+ * JSON-request naar de eigen API. Gooit Offline zonder netwerk, en een Error met `status` (en `key`, de vertaalsleutel
+ * van de server) bij een HTTP-fout.
  * @param {string} method
  * @param {string} path
  * @param {unknown} [body]
@@ -23,6 +24,6 @@ export async function request(method, path, body, extra) {
   }
   if (res.status === 401) location.href = '/login';
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(errorText(data, res.statusText)), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(errorText(data, res.statusText)), { status: res.status, key: data?.key });
   return data;
 }

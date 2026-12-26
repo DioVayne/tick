@@ -77,8 +77,12 @@ interface Feature {
     /** Lines this feature adds to the timeline in the composer and the detail panel (when, repeat, place, …). */
     fun timelineLines(): List<TimelineLine> = emptyList()
 
-    /** The block this feature adds to Settings, or null. See [SettingsSection] for where it lands. */
-    val settingsSection: SettingsSection? get() = null
+    /**
+     * What this feature adds to Settings, each with its group and its place there; see [SettingsSection]. Asked again
+     * when the features that are on or the answer of the [server] change: leave out what this Tick does not have.
+     * Must be cheap and free of side effects.
+     */
+    fun settings(server: ServerConfig): List<SettingsSection> = emptyList()
 
     /**
      * The language of the app changed (in the app, or in the phone's settings): redo what was made with texts in the
@@ -93,7 +97,11 @@ interface Feature {
      */
     fun start(ctx: FeatureContext) {}
 
-    /** The feature has been switched off: stop everything [start] began. */
+    /**
+     * The feature has been switched off: stop everything [start] began, in an earlier start of the app too. Also called
+     * once in every start of the app while the user has the feature switched off, without a [start] before it: it must
+     * be safe to repeat, and return quickly (real work off the main thread).
+     */
     fun stop() {}
 
     /**
@@ -123,6 +131,8 @@ interface Feature {
  *   Settings (with the switch to turn it on again) stays: Tidy up.
  * @property undoBar does the screen draw the bar with Undo itself (every screen with task rows does)? On another
  *   screen the shell draws it, for a task that was deleted while it lay over that screen.
+ * @property fresh once it is closed (gone from the back stack) it starts anew the next time: no scroll position, no
+ *   typed words. Without it a screen is as it was left.
  */
 class Destination(
     val id: String,
@@ -137,6 +147,7 @@ class Destination(
     val covers: Boolean = false,
     val offered: (@Composable () -> Boolean)? = null,
     val undoBar: Boolean = false,
+    val fresh: Boolean = false,
 )
 
 /**
@@ -232,55 +243,6 @@ object TimelineOrder {
     const val NOTES = 800
     const val SUBTASKS = 900
     const val ATTACHMENT = 1000
-}
-
-/**
- * A feature's block in Settings. Settings is a list of rows in groups, as in the web app (public/settingsview.js):
- * each block is one row with its [icon], [title] and [subtitle], and opens as a screen of its own with [content].
- *
- * Only [id], [title] and [content] are needed: a block that says nothing more lands in [SettingsGroup.Use], by its
- * [order], with a plain icon.
- *
- * @property id unique across all features; the name the block is opened by (`Navigator.open(Dest.SETTINGS, id)`).
- * @property order the place within its [group], low first.
- * @property group the group the row stands in.
- * @property icon the icon in front of the row.
- * @property subtitle a short second line under the title ("This device only"), or null for none.
- * @property dot is there something new in this block? Its row then has a dot, and so has Settings in the menu.
- * @property opens the id of a screen ([Destination]) the row opens instead of a block of its own ("Tick on this
- *   phone" is a whole screen); [content] is then only drawn where that screen does not exist.
- */
-class SettingsSection(
-    val id: String,
-    val title: @Composable () -> String,
-    val order: Int = 0,
-    val group: SettingsGroup = SettingsGroup.Use,
-    val icon: ImageVector? = null,
-    val subtitle: (@Composable () -> String?)? = null,
-    val dot: (@Composable () -> Boolean)? = null,
-    val opens: String? = null,
-    val content: @Composable () -> Unit,
-)
-
-/** The groups of Settings, in the order they are drawn; Use, You and Admin are those of the web app. */
-enum class SettingsGroup {
-    /** Above the groups, without a heading: "What's new". */
-    Top,
-
-    /** "Use": how the app looks and what it does on this phone. */
-    Use,
-
-    /** "For you": notifications, your account, this phone. */
-    You,
-
-    /** "Manage": your data, the features, updates, about the app. */
-    Admin,
-
-    /**
-     * Not a row of its own: drawn inside Display, under what is kept on this phone, with its title above it. For what
-     * is about the look but saved on the account (the background photo, the celebration, the driving mode, Tidy up).
-     */
-    Display,
 }
 
 /**

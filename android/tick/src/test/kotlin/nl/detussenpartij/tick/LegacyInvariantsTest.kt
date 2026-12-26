@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import kotlinx.serialization.json.JsonPrimitive
+import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.PrefsAccountStore
 import nl.detussenpartij.tick.core.model.IsoTime
 import org.json.JSONArray
 import org.json.JSONObject
@@ -74,6 +76,8 @@ class LegacyInvariantsTest {
         assertTrue("the alarm of condall", exists(7, CondAllAlarm::class.java, PendingIntent.FLAG_IMMUTABLE))
         assertEquals(1, shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.size)
 
+        // Only for somebody who is logged in.
+        PrefsAccountStore(app).save(Account("https://tick.test", "tick_test", "u1"))
         Prefs.setRoadOn(app, true)
         Road.subscribe(app)
         // The Google Play build has no "on the road" and so never asks Android for it.
@@ -153,7 +157,7 @@ class LegacyInvariantsTest {
         val account = setOf("token", "base", "userId")
         assertEquals((LegacyInvariants.WIPED + LegacyInvariants.KEPT).toSet() + account, prefs.all.keys)
 
-        Prefs.wipeAccountData(app)
+        Prefs.wipeAccountData(app, false)
         assertEquals("what belongs to the phone stays, and the login is not this code's to remove", LegacyInvariants.KEPT.toSet() + account, prefs.all.keys)
         assertEquals("""[{"at":1}]""", Prefs.arrivals(app))
         assertTrue(Prefs.roadOn(app))

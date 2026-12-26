@@ -148,8 +148,28 @@ object StoreContract {
             assertNull(store.read { it.meta(Meta.ZONE) })
             assertEquals("1", store.read { it.meta(Meta.LAST_SYNC) })
 
+            // More was not sent than somebody agreed to lose: nothing goes at all.
+            assertFalse(store.wipe(atMost = 2))
+            assertEquals(3, store.read { it.ops() }.size)
+            assertEquals("1", store.read { it.meta(Meta.LAST_SYNC) })
+            assertTrue(store.read { it.allTasks() }.isNotEmpty())
+
+            // The server ended the login: only what was not sent stays, with whose it is.
+            store.write { tx ->
+                tx.setMeta(Meta.OWNER, "https://tick.test|u1")
+                tx.setMeta(Meta.DEVICE, "device-1")
+            }
+            store.wipeButUnsent()
+            assertEquals(emptyList<Task>(), store.read { it.allTasks() })
+            assertEquals(emptyList<TaskList>(), store.read { it.lists() })
+            assertNull(store.read { it.meta(Meta.LAST_SYNC) })
+            assertEquals(listOf("https://tick.test|u1", "device-1"), store.read { listOf(it.meta(Meta.OWNER), it.meta(Meta.DEVICE)) })
+            val kept = store.read { it.ops() }
+            assertEquals(listOf(OpType.CREATE, OpType.DELETE, OpType.RESTORE), kept.map { it.type })
+            assertTrue("the numbers go on", store.write { it.addOp(OutboxOp(type = OpType.DELETE, taskId = "b", at = 14)) }.seq > kept.last().seq)
+
             // Logged out: everything goes.
-            store.wipe()
+            assertTrue(store.wipe(atMost = 4))
             assertEquals(emptyList<Task>(), store.read { it.allTasks() })
             assertEquals(emptyList<OutboxOp>(), store.read { it.ops() })
             assertEquals(emptyList<TaskList>(), store.read { it.lists() })

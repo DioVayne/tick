@@ -250,6 +250,9 @@ internal class AppStage(
     /** As [canClick], but only what is in view: not a row of the closed menu that says the same. */
     fun canTap(name: String): Boolean = named(name).any { it.clickable() && it.boundsInWindow.width > 0f }
 
+    /** Is something that says [name] in view: not scrolled away, and not in the closed menu? */
+    fun inView(name: String): Boolean = named(name).any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
+
     /** Is what can be tapped that says [name] announced as a button? */
     fun isButton(name: String): Boolean = named(name).any { it.clickable() && it.config.getOrNull(SemanticsProperties.Role) == Role.Button }
 
@@ -306,6 +309,9 @@ internal class AppStage(
         checkNotNull(node.config[SemanticsActions.SetText].action).invoke(AnnotatedString(text))
         settle()
     }
+
+    /** Where the cursor stands in the field that says [name]. */
+    fun cursor(name: String): Int? = field(name).config.getOrNull(SemanticsProperties.TextSelectionRange)?.end
 
     /** What the field that says [name] holds. */
     fun text(name: String): String = field(name).config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()

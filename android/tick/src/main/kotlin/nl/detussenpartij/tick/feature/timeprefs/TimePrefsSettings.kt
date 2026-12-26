@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BlockButton
-import nl.detussenpartij.tick.GateNote
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.SettingChoice
 import nl.detussenpartij.tick.SettingRow
@@ -42,6 +41,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -50,7 +50,6 @@ import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.settings.TimeZones
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
-import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.gateNote
 import nl.detussenpartij.tick.logic.WeekStart
 import java.time.LocalTime
@@ -71,16 +70,26 @@ internal class TimePrefsActions(
     val onReminderTime: (LocalTime) -> Unit = {},
     val onDayReset: (LocalTime) -> Unit = {},
     val onWeekStart: (WeekStart) -> Unit = {},
-    val onLogin: () -> Unit = {},
 )
 
+/** Which of the settings: the time a reminder gets stands with the notifications, the rest with the calendars. */
+internal enum class TimePrefsPart { REMINDER, TIME }
+
+/** "week starts on Monday", for the start screen of Settings; null until the server said how this account has it. */
+@Composable
+internal fun weekLine(): String? {
+    val prefs by LocalRepository.current.settings.prefs.collectAsStateWithLifecycle(null)
+    val known = prefs?.takeIf { it.timeZone != null } ?: return null
+    return stringResource(if (known.weekStart == WeekStart.SUN) R.string.nat_now_week_sun else R.string.nat_now_week_mon)
+}
+
 /**
- * The block "Time" in Settings, wired to the account's settings: it asks the server for them when it appears, shows
+ * One [part] of the block "Time" in Settings, wired to the account's settings: it asks the server for them when it appears, shows
  * what the phone has meanwhile, and sends each change at once. A change that did not happen puts the old value back
  * and says why.
  */
 @Composable
-internal fun TimePrefsSettings() {
+internal fun TimePrefsSettings(part: TimePrefsPart) {
     val context = LocalContext.current
     val settings = LocalRepository.current.settings
     // For as long as the app runs: a change that is on its way is not lost when Settings closes.
@@ -111,13 +120,13 @@ internal fun TimePrefsSettings() {
         }
     }
     TimePrefsContent(
+        part = part,
         view = TimePrefsView(pending ?: prefs, now, saving = pending != null),
         actions = TimePrefsActions(
             onZone = { zone -> save(prefs.copy(timeZone = zone)) { settings.setTimeZone(zone) } },
             onReminderTime = { time -> save(prefs.copy(reminderTime = time)) { settings.setReminderTime(time) } },
             onDayReset = { time -> save(prefs.copy(dayReset = time)) { settings.setDayReset(time) } },
             onWeekStart = { start -> save(prefs.copy(weekStart = start)) { settings.setWeekStart(start) } },
-            onLogin = rememberRelogin(),
         ),
     )
 }
@@ -126,48 +135,54 @@ private enum class Asking { ZONE, REMINDER, RESET }
 
 /** The block without its wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
 @Composable
-internal fun TimePrefsContent(view: TimePrefsView, actions: TimePrefsActions) {
+internal fun TimePrefsContent(part: TimePrefsPart, view: TimePrefsView, actions: TimePrefsActions) {
     val prefs = view.prefs
     val open = view.gate == SettingsGate.OPEN && !view.saving
     var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        GateNote(view.gate, actions.onLogin, offline = false)
+        when (part) {
+            TimePrefsPart.REMINDER -> SettingRow(
+                label = stringResource(R.string.set_reminder_time),
+                value = clock(prefs.reminderTime),
+                note = gateNote(view.gate, stringResource(R.string.set_reminder_time_note)),
+                enabled = open,
+            ) { asking = Asking.REMINDER }
 
-        SettingRow(
-            label = stringResource(R.string.set_timezone),
-            value = prefs.timeZone ?: stringResource(R.string.nat_set_unknown),
-            note = gateNote(view.gate, null),
-            enabled = open,
-            stacked = true,
-        ) { asking = Asking.ZONE }
-        // "From this device": only while the phone is somewhere else than the setting says.
-        if (open && view.phoneZone != prefs.timeZone) {
-            BlockButton(stringResource(R.string.set_timezone_device) + " (" + view.phoneZone + ")") { actions.onZone(view.phoneZone) }
+            TimePrefsPart.TIME -> {
+                val starts = listOf(WeekStart.MON, WeekStart.SUN)
+                SettingSpot(TimePrefsFeature.WEEK_START) {
+                    SettingChoice(
+                        label = stringResource(R.string.set_week_start),
+                        choices = listOf(stringResource(R.string.set_week_mon), stringResource(R.string.set_week_sun)),
+                        chosen = starts.indexOf(prefs.weekStart),
+                        note = gateNote(view.gate, null),
+                        enabled = open,
+                    ) { actions.onWeekStart(starts[it]) }
+                }
+                SettingSpot(TimePrefsFeature.DAY_RESET) {
+                    SettingRow(
+                        label = stringResource(R.string.set_day_reset),
+                        // "After 04:00" / "Na 04:00 uur".
+                        value = listOf(stringResource(R.string.set_day_reset_pre), clock(prefs.dayReset), stringResource(R.string.set_day_reset_post)).filter { it.isNotBlank() }.joinToString(" "),
+                        note = gateNote(view.gate, stringResource(R.string.set_day_reset_note)),
+                        enabled = open,
+                    ) { asking = Asking.RESET }
+                }
+                SettingSpot(TimePrefsFeature.TIMEZONE) {
+                    SettingRow(
+                        label = stringResource(R.string.set_timezone),
+                        value = prefs.timeZone ?: stringResource(R.string.nat_set_unknown),
+                        note = gateNote(view.gate, null),
+                        enabled = open,
+                        stacked = true,
+                    ) { asking = Asking.ZONE }
+                    // "From this device": only while the phone is somewhere else than the setting says.
+                    if (open && view.phoneZone != prefs.timeZone) {
+                        BlockButton(stringResource(R.string.set_timezone_device) + " (" + view.phoneZone + ")") { actions.onZone(view.phoneZone) }
+                    }
+                }
+            }
         }
-
-        SettingRow(
-            label = stringResource(R.string.set_reminder_time),
-            value = clock(prefs.reminderTime),
-            note = gateNote(view.gate, stringResource(R.string.set_reminder_time_note)),
-            enabled = open,
-        ) { asking = Asking.REMINDER }
-
-        SettingRow(
-            label = stringResource(R.string.set_day_reset),
-            // "After 04:00" / "Na 04:00 uur".
-            value = listOf(stringResource(R.string.set_day_reset_pre), clock(prefs.dayReset), stringResource(R.string.set_day_reset_post)).filter { it.isNotBlank() }.joinToString(" "),
-            note = gateNote(view.gate, stringResource(R.string.set_day_reset_note)),
-            enabled = open,
-        ) { asking = Asking.RESET }
-
-        val starts = listOf(WeekStart.MON, WeekStart.SUN)
-        SettingChoice(
-            label = stringResource(R.string.set_week_start),
-            choices = listOf(stringResource(R.string.set_week_mon), stringResource(R.string.set_week_sun)),
-            chosen = starts.indexOf(prefs.weekStart),
-            note = gateNote(view.gate, null),
-            enabled = open,
-        ) { actions.onWeekStart(starts[it]) }
     }
 
     when (asking) {

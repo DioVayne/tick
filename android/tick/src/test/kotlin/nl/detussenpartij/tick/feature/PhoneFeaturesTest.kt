@@ -7,6 +7,7 @@ import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.feature.phone.PhoneFeature
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.feature.updates.UpdatesFeature
@@ -41,7 +42,7 @@ class PhoneFeaturesTest {
         assertEquals("voiceTasks", VoiceFeature.SERVER_FLAG)
     }
 
-    @Test fun `Tick on this phone is always there and has no switch`() {
+    @Test fun `what the phone must allow is always there and has no switch`() {
         for (play in listOf(false, true)) {
             val r = registry(playStore = play, off = setOf("phone"))
             assertTrue(r.isEnabled("phone"))
@@ -50,9 +51,11 @@ class PhoneFeaturesTest {
         }
         assertEquals("phone", LegacyPhone.SCREEN)
         assertFalse(PhoneFeature.userSwitchable)
-        // In Settings it is a row under "For you" that opens the screen itself.
-        assertEquals(SettingsGroup.You, PhoneFeature.settingsSection.group)
-        assertEquals(LegacyPhone.SCREEN, PhoneFeature.settingsSection.opens)
+        // In Settings it is a row under Advanced that opens the screen itself, and the warning on the start screen.
+        val row = PhoneFeature.settings(ServerConfig.NONE).first()
+        assertEquals(SettingsGroup.Advanced, row.group)
+        assertEquals(SettingsPlace.Screen(LegacyPhone.SCREEN), row.place)
+        assertNotNull(row.notice)
     }
 
     @Test fun `calendars on this phone exist only on a Tick that offers calendars, in every build`() {
@@ -90,17 +93,17 @@ class PhoneFeaturesTest {
             val r = registry(playStore = play, server = everything)
             assertFalse(r.isEnabled("updates"))
             assertTrue("no switch for what is not there", "updates" !in r.switchable().map { it.id })
-            assertNull("no block in Settings", r.enabled().mapNotNull { it.settingsSection }.firstOrNull { it.id == "updates" })
+            assertNull("no block in Settings", r.enabled().flatMap { it.settings(everything) }.firstOrNull { it.id == "updates" })
         }
         assertTrue("updates" in FeatureList.PLAY_LEAVES_OUT)
         assertFalse(UpdatesFeature.available(nl.detussenpartij.tick.core.feature.FeatureContext(FeatureList.buildFlags(false), everything, MemoryUserSwitches())))
     }
 
     @Test fun `a feature with a switch has a name to show next to it`() {
-        // Settings names a switch after the feature's first screen, else after its block in Settings.
+        // Settings names a switch after the name of the feature, else after its first screen.
         for (feature in listOf(PhoneCalFeature, VoiceFeature, UpdatesFeature)) {
             assertTrue(feature.id, feature.userSwitchable)
-            assertNotNull(feature.id, feature.destinations().firstOrNull()?.label ?: feature.settingsSection?.title)
+            assertNotNull(feature.id, feature.name ?: feature.destinations().firstOrNull()?.label)
         }
     }
 }

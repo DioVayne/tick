@@ -48,7 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.GateNote
+import nl.detussenpartij.tick.LoginNote
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
@@ -56,7 +56,6 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.settings.SettingsAccess
-import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.web.rememberRelogin
@@ -124,7 +123,7 @@ internal fun ManagerScreen() {
             val locked = access == SettingsAccess.NEEDS_LOGIN
             DaysField(stringResource(R.string.mgr_new_days), p.newDays, say, enabled = !locked) { repo.review.saveDays(newDays = it) }
             DaysField(stringResource(R.string.mgr_seen_days), p.seenDays, say, enabled = !locked) { repo.review.saveDays(seenDays = it) }
-            if (locked) GateNote(SettingsGate.NEEDS_LOGIN, relogin)
+            if (locked) LoginNote(relogin)
         }
 
         Column {

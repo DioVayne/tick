@@ -44,8 +44,8 @@ android {
         applicationId tickAppId
         minSdk 31
         targetSdk 36
-        versionCode 1005
-        versionName '2.0.0-m6'
+        versionCode 1006
+        versionName '2.0.0-m6b'
         // Start address (empty in the general app); on the emulator: -PtickBase=http://localhost:8787 (with adb reverse)
         buildConfigField 'String', 'TICK_BASE', "\"${tickBase}\""
         // The Play build leaves out what Google Play does not allow or what would need a new Data safety form (voice,
@@ -90,6 +90,12 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Both languages in every install: the app has its own choice of language, and the search of Settings finds a
+    // setting by its words in either.
+    bundle {
+        language { enableSplit = false }
     }
 
     testOptions {
@@ -137,6 +143,9 @@ tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
 // lists every text that was cut off or ran out of its box.
 def screenshots = project.hasProperty('screenshots')
 tasks.withType(Test).configureEach {
+    // For ApiLevelTest: the oldest Android the app runs on, and the SDK's table of what each Android has.
+    systemProperty 'tick.minSdk', android.defaultConfig.minSdk
+    systemProperty 'tick.apiVersions', new File(android.sdkDirectory, "platforms/${android.compileSdkVersion}/data/api-versions.xml").absolutePath
     systemProperty 'tick.screenshots.dir', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
     systemProperty 'tick.screenshots.large', project.hasProperty('largeText') ? 'true' : 'false'
     systemProperty 'roborazzi.test.record', 'true'

@@ -33,10 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -92,7 +92,7 @@ internal fun DriveWatch() {
     val context = LocalContext.current.applicationContext
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    // Off for the account (Settings → Display, or "Never"): the phone does not look where it is, as `startWatch`
+    // Off for the account (Settings, or "Never"): the phone does not look where it is, as `startWatch`
     // of the web app does not with `CONFIG.driveMode === false`.
     val start = LocalFeatures.current?.context?.server ?: ServerConfig.NONE
     val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(start)
@@ -117,7 +117,7 @@ internal fun DriveWatch() {
 }
 
 /**
- * "Driving mode" in Settings → Display (`driveRow` in public/settingsview.js): on the account, so for every device.
+ * "Driving mode" in Settings, under "On the road" (`driveRow` in public/settingsview.js): on the account, so for every device.
  * Switched on while Tick may not use the location, it says where to allow that; it never asks itself.
  */
 @Composable
@@ -125,7 +125,7 @@ internal fun DriveSettings() {
     val context = LocalContext.current.applicationContext
     AccountSwitch(
         name = stringResource(R.string.set_drive),
-        note = stringResource(R.string.set_drive_note),
+        note = stringResource(R.string.nat_drive_note),
         read = { it.driveMode },
         save = { settings, on -> settings.setDriveMode(on) },
         after = { on, res ->

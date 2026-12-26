@@ -4,6 +4,7 @@ import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Looper
 import android.text.Spanned
 import android.text.style.StrikethroughSpan
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.flag
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +41,7 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /**
  * The widget on the data layer of `:core`: its rows are the rows the old app made of the same tasks, a ticked row
@@ -95,6 +98,20 @@ class LegacyWidgetRowsTest {
         Prefs.setWidgetLook(app, widget, WidgetLook.FONT_DEFAULT, WidgetLook.SPACING_DEFAULT, mode)
         Prefs.setWidgetView(app, widget, view)
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    // ---------- the language ----------
+
+    @Test fun `the fixed words of a row are in the language of the app, not in that of the phone the launcher runs in`() {
+        fun speaking(tag: String): Context =
+            app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) })
+        val task = JSONObject("""{"id":"a","title":"Brood","repeat":{"rule":"FREQ=DAILY"}}""")
+        val dutch = WidgetRows(speaking("nl"), WidgetRows.lookOf(app, widget), "", emptyMap(), emptySet(), Instant.now(), "u1")
+        val row = dutch.task(task, 1L, false, false).apply(speaking("en"), FrameLayout(app))
+        assertEquals("Ongedaan maken", row.findViewById<TextView>(R.id.undo).text.toString())
+        for ((view, word) in listOf(R.id.check to R.string.render_check, R.id.repeat to R.string.nat_repeats, R.id.place to R.string.nat_meta_place, R.id.trigger to R.string.render_ha_wait)) {
+            assertEquals(speaking("nl").getString(word), row.findViewById<View>(view).contentDescription)
+        }
     }
 
     // ---------- reading rows ----------

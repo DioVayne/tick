@@ -41,7 +41,6 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.ReportThing
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.text

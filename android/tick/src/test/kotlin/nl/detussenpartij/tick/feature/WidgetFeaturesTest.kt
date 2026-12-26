@@ -26,7 +26,6 @@ import nl.detussenpartij.tick.ui.FeatureList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -69,8 +68,8 @@ class WidgetFeaturesTest {
             assertTrue(r.isEnabled(WidgetFeature.id) && r.isEnabled(QuickAddFeature.id))
             assertTrue(r.switchable().map { it.id }.containsAll(listOf("widget", "quickadd")))
         }
-        assertEquals("widget", WidgetFeature.settingsSection.id)
-        assertEquals("quickadd", QuickAddFeature.settingsSection.id)
+        assertEquals(listOf("widget"), WidgetFeature.settings(calendars).map { it.id })
+        assertEquals(listOf("quickadd"), QuickAddFeature.settings(calendars).map { it.id })
         val off = registry(off = setOf("widget", "quickadd"))
         assertFalse(off.isEnabled("widget") || off.isEnabled("quickadd"))
         assertTrue("switched off they can be switched on again", off.switchable().map { it.id }.containsAll(listOf("widget", "quickadd")))
@@ -85,7 +84,7 @@ class WidgetFeaturesTest {
         assertTrue("agendapick" in with.switchable().map { it.id })
         assertFalse(registry(server = calendars, off = setOf("agendapick")).isEnabled("agendapick"))
         assertTrue("also in the Google Play build", registry(playStore = true, server = calendars).isEnabled("agendapick"))
-        assertNull("calendars are linked in the web app: no block of its own", AgendaPickFeature.settingsSection)
+        assertTrue("the calendars are linked by others: nothing of its own in Settings", AgendaPickFeature.settings(calendars).isEmpty())
         with.setServerConfig(ServerConfig.NONE)
         assertFalse("the server stopped offering calendars", with.isEnabled("agendapick"))
     }

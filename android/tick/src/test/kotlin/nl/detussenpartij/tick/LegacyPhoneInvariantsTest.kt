@@ -46,12 +46,35 @@ class LegacyPhoneInvariantsTest {
         assertEquals("abc", Prefs.pairNonce(app))
         assertEquals(7L, Prefs.pairNonceAt(app))
 
-        Prefs.wipeAccountData(app)
+        Prefs.wipeAccountData(app, false)
         assertEquals("the calendars belong to the account, the rest to the phone", LegacyInvariants.PHONE_KEPT.toSet(), prefs.all.keys)
 
         Prefs.clearPairNonce(app)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(setOf("updateCheckedAt", "updateNotified"), prefs.all.keys)
+    }
+
+    /** The server ended the login: what somebody typed or chose here waits for the same person. */
+    @Test fun `a revoked key leaves the draft and the ticked calendars, another login takes them`() {
+        Prefs.setPhoneCals(app, "3,7", true)
+        Prefs.setPhoneCalsSent(app, 5)
+        prefs.edit().putString("quickDraft", "{}").putString("agenda", "[]").commit()
+        Prefs.wipeAccountData(app, true)
+        assertEquals(setOf("phoneCals", "phoneCalsDirty", "quickDraft"), prefs.all.keys)
+        Prefs.wipeAccountData(app, false)
+        assertEquals(emptySet<String>(), prefs.all.keys)
+    }
+
+    /** The server moved the calendars to the new key, or has none for it: either way they stay ticked and go up again. */
+    @Test fun `the same person who logs in again keeps the ticked calendars, and they are sent once more`() {
+        Prefs.setPhoneCals(app, "3,7", false)
+        Prefs.setPhoneCalsSent(app, 5)
+        LegacyLocation.keyReplaced(app)
+        assertEquals("3,7", Prefs.phoneCals(app))
+        assertTrue(Prefs.phoneCalsDirty(app))
+        prefs.edit().clear().commit()
+        LegacyLocation.keyReplaced(app)
+        assertFalse("nothing ticked, nothing to send", Prefs.phoneCalsDirty(app))
     }
 
     @Test fun `what is read back is what the old app would have read`() {

@@ -7,26 +7,28 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
- * "Tick on this phone": the screen about the app on this phone, as the old app had (MainActivity, `tick://settings`).
- * What the old screen showed and no other feature shows in its own Settings block is here: which Tick and which
- * account this phone is on, what the phone must still allow for the features that are on (each with a button to the
- * phone's question or settings screen), how the sync stands, the version and the kind of build, and logging out.
- * The other blocks of the old screen live in Settings, with their feature (place alerts, the battery, the widget,
- * calendars on this phone, updates).
+ * This phone: the screen with what the phone must allow for the features that are on (each with a button to the
+ * phone's question or settings screen), the warning on top of Settings while something of that is missing, and the
+ * page about refreshing. The other things of the old app's screen "Tick on this phone" stand in Settings where they
+ * belong: the account and logging out, the version, the battery, the log of place alerts.
  *
- * Reached from its block on top of Settings and from the app shortcut "Phone settings" (`phone_settings`). It also
- * tells the server how the phone stands when that changed (`DeviceStatus`, as the old screen did).
+ * The screen is reached from Settings (Advanced, This phone), from the app shortcut "Phone settings"
+ * (`phone_settings`) and from `tick://settings`. It also tells the server how the phone stands when that changed
+ * (`DeviceStatus`, as the old screen did).
  *
- * No switch: it is information, and the way to see what a feature still needs.
+ * No switch: it is the way to see what a feature still needs.
  */
 object PhoneFeature : Feature {
     override val id = "phone"
-    override val name: (@Composable () -> String) = { stringResource(R.string.nat_phone_title) }
-    override val about: (@Composable () -> String) = { stringResource(R.string.nat_phone_settings_note) }
+    override val name: (@Composable () -> String) = { stringResource(R.string.nat_phone_perms_title) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.nat_phone_perms_note) }
 
     override val userSwitchable: Boolean get() = false
 
@@ -37,21 +39,37 @@ object PhoneFeature : Feature {
     override fun destinations() = listOf(
         Destination(
             id = LegacyPhone.SCREEN,
-            label = { stringResource(R.string.nat_phone_title) },
+            label = { stringResource(R.string.nat_phone_perms_title) },
             icon = TickIcons.Info,
             content = { PhoneScreen() },
         ),
     )
 
-    override val settingsSection = SettingsSection(
-        id = "phone",
-        title = { stringResource(R.string.nat_phone_title) },
-        order = 40,
-        group = SettingsGroup.You,
-        icon = TickIcons.Phone,
-        subtitle = { phoneSubtitle() },
-        // The row opens the screen itself; the block below is what Settings draws where that screen is missing.
-        opens = LegacyPhone.SCREEN,
-        content = { PhoneSettings() },
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "phone",
+            title = R.string.nat_phone_perms_title,
+            group = SettingsGroup.Advanced,
+            order = 10,
+            words = R.string.nat_find_permissions,
+            heading = SettingsHeading.Phone,
+            place = SettingsPlace.Screen(LegacyPhone.SCREEN),
+            icon = TickIcons.Phone,
+            subtitle = { phoneSubtitle() },
+            line = { stringResource(R.string.nat_now_permissions) },
+            notice = { PhoneNotice() },
+        ),
+        SettingsSection(
+            id = "sync",
+            title = R.string.nat_phone_sync_title,
+            group = SettingsGroup.Advanced,
+            order = 50,
+            words = R.string.nat_find_sync,
+            heading = SettingsHeading.Phone,
+            place = SettingsPlace.Page,
+            icon = TickIcons.Repeat,
+            subtitle = { syncSubtitle() },
+            content = { SyncSettings() },
+        ),
     )
 }

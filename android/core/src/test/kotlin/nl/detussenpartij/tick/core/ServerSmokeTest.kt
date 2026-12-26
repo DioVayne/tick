@@ -104,7 +104,7 @@ class ServerSmokeTest {
         return state
     }
 
-    @Test fun `login, sync, add, tick, undo, edit, delete, restore, sync - checked on the server each time`() = runBlocking {
+    @Test fun `login, sync, add, tick, undo, edit, delete, restore, sync - checked on the server each time`(): Unit = runBlocking {
         assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
         try {
             // --- the address and the login ---
@@ -207,12 +207,12 @@ class ServerSmokeTest {
             repo.deleteTask(id)
             repo.deleteTask(rid)
             settled()
-            repo.logout()
+            repo.logout(agreed = 99)
             assertEquals(AccountState.LoggedOut(origin), repo.account.value)
             // The same account, but a pasted key is never the login of the app itself (no web pages, no settings).
             assertEquals(account.copy(kind = ""), (repo.loginWithKey(origin, account.token) as LoginResult.Ok).account)
             settled()
-            repo.logout()
+            repo.logout(agreed = 99)
         } finally {
             scope.cancel()
         }
@@ -222,7 +222,7 @@ class ServerSmokeTest {
      * Milestone 2, part C: what the lists, the order, the pin, the trash and the search of done tasks do, each checked on
      * the server. Logs in once (the test above four times: the server allows five a minute).
      */
-    @Test fun `lists, order, pin, search of done tasks and the trash - checked on the server each time`() = runBlocking {
+    @Test fun `lists, order, pin, search of done tasks and the trash - checked on the server each time`(): Unit = runBlocking {
         assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
         try {
             val origin = (repo.checkAddress(base) as AddressCheck.Ok).base
@@ -334,7 +334,7 @@ class ServerSmokeTest {
             assertEquals(emptyList<String>(), repo.trash.value.tasks.map { it.id })
 
             settled()
-            repo.logout()
+            repo.logout(agreed = 99)
         } finally {
             scope.cancel()
         }
@@ -347,7 +347,7 @@ class ServerSmokeTest {
      * the key is removed.
      * Logs in once; the key it makes is removed again.
      */
-    @Test fun `the app's key opens a web page - link, cookie, redirect, a session-only route, and the session ends with the key`() = runBlocking {
+    @Test fun `the app's key opens a web page - link, cookie, redirect, a session-only route, and the session ends with the key`(): Unit = runBlocking {
         assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
         // An own name for the key, so this run finds it back under Devices.
         val device = Login.deviceName("Smoke web ${System.currentTimeMillis()}")
@@ -441,7 +441,7 @@ class ServerSmokeTest {
      * refused for that key, and a key of another kind gets nothing at all: the app then says "log in again".
      * Logs in once; what it changed is put back and the keys it made are removed.
      */
-    @Test fun `the app's key reads and changes the settings of the account - each checked on the server, and no other key may`() = runBlocking {
+    @Test fun `the app's key reads and changes the settings of the account - each checked on the server, and no other key may`(): Unit = runBlocking {
         assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
         val device = Login.deviceName("Smoke settings ${System.currentTimeMillis()}")
         val accounts = MemoryAccountStore()
@@ -528,7 +528,7 @@ class ServerSmokeTest {
             val link = (repo.webLink(WebAddress.landing("/?settings=account", dark = false)) as WebLink.Ok).url
             val cookie = plain.send(HttpRequest("GET", link, mapOf(WebAddress.APP_HEADER to WebAddress.APP_HEADER_VALUE))).headers("set-cookie").single()
             val session = Auth.Session(Login.sessionCookie(cookie)!!)
-            val made = (api.call(origin, "POST", "/api/keys", buildJsonObject { put("name", "$device ordinary"); put("kind", "full") }, session) as ApiResult.Ok).obj!!
+            val made = (api.call(origin, "POST", "/api/keys", buildJsonObject { put("name", "$device ordinary"); put("kind", "full"); put("password", password) }, session) as ApiResult.Ok).obj!!
             val ordinary = Auth.Key(made.text("key")!!)
             assertTrue("an ordinary key does what it always did", api.call(origin, "GET", "/api/tasks", auth = ordinary) is ApiResult.Ok)
             assertEquals("403 err.forbidden", refusal(api.call(origin, "GET", "/api/settings", auth = ordinary)))
@@ -549,14 +549,14 @@ class ServerSmokeTest {
             assertEquals(before, repo.settings.prefs.first())
 
             // --- the app logged in with the ordinary key (a pasted key): read-only, with "log in again" ---
-            repo.logout()
+            repo.logout(agreed = 99)
             assertTrue(repo.loginWithKey(origin, ordinary.token) is LoginResult.Ok)
             assertEquals(SyncResult.Ok, repo.refresh())
             assertEquals(SettingsAccess.NEEDS_LOGIN, repo.settings.access.first())
             assertEquals("the rows still show what the account has", before.weekStart, repo.settings.prefs.first().weekStart)
             assertEquals(Online.Refused("err.forbidden", null), (repo.settings.setWeekStart(week) as Online.Refused).copy(message = null))
             assertEquals(before.weekStart.key, onServer().text("weekStart"))
-            repo.logout()
+            repo.logout(agreed = 99)
 
             // --- clean up: the two keys this test made (the app's own last: its session ends with it) ---
             val keys = ((api.call(origin, "GET", "/api/keys", auth = session) as ApiResult.Ok).obj!!["keys"] as JsonArray).map { it as JsonObject }
@@ -573,7 +573,7 @@ class ServerSmokeTest {
      * Only on a local server that was started with `--var OPEN_SIGNUP:true` (skipped otherwise). The account is made
      * as the Tick's own signup page makes it; from there on it is the app's own code.
      */
-    @Test fun `an account made on the signup page becomes the app's key without a password, and the new pages open`() = runBlocking {
+    @Test fun `an account made on the signup page becomes the app's key without a password, and the new pages open`(): Unit = runBlocking {
         assumeTrue("set TICK_SMOKE_BASE to run this against a local server", base.isNotEmpty())
         val device = Login.deviceName("Smoke signup ${System.currentTimeMillis()}")
         val accounts = MemoryAccountStore()
@@ -639,7 +639,7 @@ class ServerSmokeTest {
      * gets none. Logs in once; what it changed is put back and the key it made stays behind as a device named
      * "Smoke look …" (a key cannot remove itself).
      */
-    @Test fun `the app's key saves the party, driving mode, Tidy up and the news, and fetches a party picture - each checked on the server`() = runBlocking {
+    @Test fun `the app's key saves the party, driving mode, Tidy up and the news, and fetches a party picture - each checked on the server`(): Unit = runBlocking {
         assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
         val device = Login.deviceName("Smoke look ${System.currentTimeMillis()}")
         val accounts = MemoryAccountStore()
@@ -729,7 +729,7 @@ class ServerSmokeTest {
             val after = onServer()
             for (name in listOf("celebration", "driveMode", "tickmanager")) assertEquals(name, start[name], after[name])
             assertEquals(before, repo.settings.prefs.first())
-            repo.logout()
+            repo.logout(agreed = 99)
         } finally {
             folder.deleteRecursively()
             scope.cancel()

@@ -228,7 +228,7 @@ object LegacyWidget {
             .setIntent(
                 Notify.openApp(context)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    // "Tick on this phone" (feature/phone, milestone 4C), as in the old app.
+                    // "What the phone must allow" (feature/phone, milestone 4C), as in the old app.
                     .setData(Uri.parse("tick://scherm/" + LegacyPhone.SCREEN))
                     .putExtra(Notices.EXTRA_SCREEN, LegacyPhone.SCREEN),
             )

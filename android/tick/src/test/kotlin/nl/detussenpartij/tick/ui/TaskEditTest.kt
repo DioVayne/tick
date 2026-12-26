@@ -206,6 +206,7 @@ class TaskEditTest {
             assertFalse("the composer is closed", has("Save"))
             click("New task")
             assertEquals("Half a thought", text("New task"))
+            assertEquals("going on typing adds to it, not in front of it", "Half a thought".length, cursor("New task"))
             click("Cancel")
             assertFalse(has("Save"))
             click("New task")

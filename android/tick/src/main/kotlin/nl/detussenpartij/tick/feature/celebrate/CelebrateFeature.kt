@@ -30,18 +30,19 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
+import kotlin.random.Random
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.roundToInt
-import kotlin.random.Random
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.settings.Celebration
@@ -52,7 +53,7 @@ import java.io.File
 /**
  * The small party when a task is ticked off (public/celebrate.js), on every tick of an open task (a row, the task
  * itself, a subtask), never on an Undo. What it is follows the choice of the account (`celebration` in `/config.js`,
- * changed in Settings → Display, [CelebrateSettings]):
+ * changed in Settings, [CelebrateSettings]):
  *
  * - **Confetti**: a burst from where the box was tapped.
  * - **Critters**: one of 150 coins with a little animal hops up from the tap. The coin is a drawing of the Tick's
@@ -78,13 +79,18 @@ object CelebrateFeature : Feature {
 
     override val appLayer: (@Composable (lastTap: () -> Offset?) -> Unit) = { lastTap -> PartyLayer(lastTap) }
 
-    /** The choice of the account, drawn inside Display under "On all your devices". */
-    override val settingsSection = SettingsSection(
-        id = "celebrate",
-        title = { stringResource(R.string.set_celebrate) },
-        order = 60,
-        group = SettingsGroup.Display,
-        content = { CelebrateSettings() },
+    /** The choice of the account. */
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "celebrate",
+            title = R.string.set_celebrate,
+            group = SettingsGroup.Tasks,
+            order = 30,
+            words = R.string.nat_find_celebrate,
+            everyDevice = true,
+            line = { stringResource(R.string.nat_now_celebrate) },
+            content = { CelebrateSettings() },
+        ),
     )
 }
 

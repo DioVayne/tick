@@ -49,9 +49,15 @@ class BackStack(screens: List<Screen>) : Navigator {
     /** The whole stack, the start screen first. */
     val screens: List<Screen> get() = stack.toList()
 
-    /** Open [screen] on top of the current one. Opening the screen that is already on top does nothing. */
+    /**
+     * Open [screen] on top of the current one. Opening the screen that is already on top does nothing. The stack is
+     * part of the state the system keeps of the app, which has a limit: past [MAX] screens the oldest one after the
+     * start screen goes.
+     */
     fun push(screen: Screen) {
-        if (screen != current) stack.add(screen)
+        if (screen == current) return
+        stack.add(screen)
+        while (stack.size > MAX) stack.removeAt(1)
     }
 
     /** Go back one screen; false (and nothing happens) on the start screen. */
@@ -99,6 +105,9 @@ class BackStack(screens: List<Screen>) : Navigator {
     }
 
     companion object {
+        /** More screens than anyone goes back through. */
+        const val MAX = 50
+
         private val json = Json { ignoreUnknownKeys = true }
 
         /** The stack as text and back. */
