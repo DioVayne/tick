@@ -66,9 +66,7 @@ class LegacySessionTest {
         "a notification that was swiped away (ActionReceiver)" to { ActionReceiver.dismissed(app, "a", "x") },
         "a task from Quick add" to { rig.tasks.add("Call Sam", "Home", null, "{}") },
         "the draft of Quick add" to { Prefs.setQuickDraft(app, """{"title":"Of Sam"}""") },
-        "the agenda of Quick add" to {
-            rig.tasks.call("POST", "/api/calendar/refresh", "{}").let { if (it.ok) Prefs.setAgenda(app, it.body) }
-        },
+        "the appointments for the grid of Quick add" to { rig.tasks.freshAppointments() },
         "the refresh button of the widget" to { rig.tasks.refresh() },
         "back on the screen (SyncHooks.appFront)" to { LegacyLocation.resumed(app) },
         "alerts that no longer hold (Notify.sweep)" to { Notify.sweep(app) },

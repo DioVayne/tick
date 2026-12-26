@@ -148,11 +148,9 @@ public class QuickAddActivity extends Activity {
     private boolean placeOnExit;
     /** Favoriete plekken uit /api/places; leeg tot ze binnen zijn (of offline). */
     private List<JSONObject> favorites = Collections.emptyList();
-    /** De afspraken uit gekoppelde agenda's (Q-55), of null zonder agenda (dan het rooster zonder afspraken, Q-59). */
-    private AgendaGrid.Data agenda;
     private static final int REQ_LOCATION = 1;
-    /** De functie agendapick is er (de schakelaar van de gebruiker en agenda's op deze Tick); zie loadAgenda. */
-    private boolean agendaPick;
+    /** Het weekrooster van "Herinner me…", zolang het open staat. */
+    private QuickAgenda agenda;
     /** De toevoeging van deze popup die nu bewaard wordt, of null: tot die klaar is, doet een tweede tik op Opslaan niets. */
     private Adding adding;
 
@@ -185,16 +183,16 @@ public class QuickAddActivity extends Activity {
 
     /** Wat een popup die opnieuw gemaakt wordt meekrijgt: alles wat erin staat, dus ook keuzes zonder titel. */
     private static final String STATE_DRAFT = "quick.draft", STATE_DRAFTS_ON = "quick.draftsOn", STATE_MORE = "quick.more",
-            STATE_ADDING = "quick.adding", STATE_OWNER = "quick.owner";
+            STATE_ADDING = "quick.adding", STATE_OWNER = "quick.owner", STATE_AGENDA = "quick.agenda";
     /**
      * De login waarvoor deze popup openging (SessionMark). Alles wat hij ophaalt, bewaart of toevoegt is daarvoor: logt
      * intussen een ander in, dan komt wat hier getypt is niet bij dat account terecht.
      */
     private SessionMark mark = SessionMark.NOBODY;
     /**
-     * De open taken van de gegevenslaag (een JSON-array als tekst), voor de lijstnamen, de taken in het agendarooster
-     * en de recente plekken. De oude app las daarvoor de cache uit Prefs; hier leest loadLists hem op de achtergrond
-     * (de database), dus tot die klaar is, is hij leeg.
+     * De open taken van de gegevenslaag (een JSON-array als tekst), voor de lijstnamen en de recente plekken. De
+     * oude app las daarvoor de cache uit Prefs; hier leest loadLists hem op de achtergrond (de database), dus tot die
+     * klaar is, is hij leeg.
      */
     private volatile String cache = "[]";
 
@@ -410,6 +408,9 @@ public class QuickAddActivity extends Activity {
             }
             if (draft != null) applyDraft(draft, state == null);
         }
+        // Het rooster stond open: dan staat het er weer, op dezelfde plek.
+        Bundle grid = state == null ? null : state.getBundle(STATE_AGENDA);
+        if (grid != null && Features.on(this, Features.AGENDAPICK)) showAgenda(grid);
 
         refreshList();
         refreshRepeat();
@@ -510,6 +511,7 @@ public class QuickAddActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString(STATE_OWNER, mark.getOwner());
+        if (agenda != null && agenda.isShowing()) state.putBundle(STATE_AGENDA, agenda.onSaveInstanceState());
         try {
             state.putString(STATE_DRAFT, currentDraft().toJson().toString());
         } catch (Exception ignored) {
@@ -765,76 +767,30 @@ public class QuickAddActivity extends Activity {
     }
 
     /**
-     * Gekoppelde agenda's: eerst wat de vorige keer binnenkwam (zodat de knop er meteen staat, ook offline), dan vers van
-     * de server (die verouderde agenda's eerst opnieuw ophaalt, net als de web-app bij openen). Zegt de server 403 of 404
-     * (agenda's staan uit, of een Tick van vóór deze versie), dan geen knop.
+     * De afspraken voor het weekrooster staan al op de telefoon (de gegevenslaag bewaart ze); hier worden ze vast ververst,
+     * zodat ze er zijn als iemand "Herinner me…" kiest. Niets met het rooster uit, of op een Tick zonder agenda's.
      */
     private void loadAgenda() {
-        // De functie agendapick: uit bij de gebruiker, of een Tick zonder agenda's: dan de gewone datum- en tijdkiezer
-        // en geen vraag aan de server. De schakelaar is meteen bekend; wat de server biedt leest de draad hieronder
-        // uit de gegevenslaag (tot die klaar is geldt het rooster, zoals de oude app het altijd toonde).
-        agendaPick = Features.on(this, Features.AGENDAPICK);
-        if (!agendaPick) return;
-        setAgenda(Prefs.agenda(this));
-        new Thread(LegacyTasks.pin(mark, () -> {
-            LegacyTasks data = LegacyTasks.of(this);
-            if (!data.serverFlag(Features.CALENDARS)) {
-                runOnUiThread(() -> {
-                    agendaPick = false;
-                    agenda = null;
-                });
-                return;
-            }
-            String body;
-            LegacyTasks.Answer answer = data.call("POST", "/api/calendar/refresh", "{}");
-            if (answer.getOk()) {
-                body = answer.body;
-            } else {
-                if (answer.status != 403 && answer.status != 404) return; // offline of een fout: het bewaarde blijft
-                body = "";
-            }
-            // Intussen uitgelogd of een ander ingelogd: dan zijn dit de afspraken van een ander.
-            if (!Prefs.setAgenda(this, body)) return;
-            final String json = body;
-            runOnUiThread(() -> setAgenda(json));
-        })).start();
-    }
-
-    private void setAgenda(String json) {
-        AgendaGrid.Data d = null;
-        try {
-            if (!json.isEmpty()) d = AgendaGrid.parse(new JSONObject(json));
-        } catch (Exception ignored) {
-            // Kapot: dan geen agenda.
-        }
-        agenda = d != null && d.linked() ? d : null;
+        if (!Features.on(this, Features.AGENDAPICK)) return;
+        new Thread(LegacyTasks.pin(mark, () -> LegacyTasks.of(this).freshAppointments())).start();
     }
 
     /**
-     * "Herinner me…": meteen het rooster met dagkolommen (Q-59), ook zonder gekoppelde agenda (dan zonder afspraken).
-     * Wissen haalt de herinnering weg; "Andere datum…" opent de gewone datum- en tijdkiezer.
+     * "Herinner me…": meteen het weekrooster van de app (QuickAgenda; hetzelfde als bij een taak), ook zonder gekoppelde
+     * agenda. Met die functie uit: de gewone datum- en tijdkiezer.
      */
     private void pickInAgenda() {
-        if (!agendaPick) {
-            pickDateTime();
-            return;
-        }
-        List<AgendaGrid.Task> tasks = Collections.emptyList();
-        try {
-            tasks = AgendaGrid.tasks(new JSONArray(cache));
-        } catch (Exception ignored) {
-            // Geen cache: dan zonder taken in het rooster.
-        }
-        AgendaPicker.show(this, agenda != null ? agenda : AgendaGrid.none(), tasks, remindAt,
-                remindAt != null ? whenValue(LocalDateTime.now()) : null, at -> {
-                    remindAt = at;
-                    remindChanged = true;
-                    refreshWhen();
-                }, () -> {
-                    remindAt = null;
-                    remindChanged = true;
-                    refreshWhen();
-                }, this::pickDateTime);
+        if (Features.on(this, Features.AGENDAPICK)) showAgenda(null); else pickDateTime();
+    }
+
+    /** kept: hoe het rooster stond toen Android de popup weghaalde, of null. */
+    private void showAgenda(Bundle kept) {
+        if (agenda != null && agenda.isShowing()) return;
+        agenda = QuickAgenda.show(this, mark, remindAt, kept, at -> {
+            remindAt = at;
+            remindChanged = true;
+            refreshWhen();
+        });
     }
 
     /** Favoriete plekken ophalen voor de plekkiezer. Mislukt het, dan biedt hij de rest nog aan. */
@@ -1049,6 +1005,7 @@ public class QuickAddActivity extends Activity {
     protected void onDestroy() {
         Voice v = voice;
         if (v != null) v.release(this); // voicetasks
+        if (agenda != null) agenda.dismiss();
         if (adding != null) adding.popup = null;
         super.onDestroy();
     }

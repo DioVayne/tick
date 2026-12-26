@@ -155,7 +155,7 @@ internal fun CopiesLine() {
     val copies = remember(task.raw) { Copies.of(task) } ?: return
     val repo = LocalRepository.current
     val open by repo.openTasks.collectAsStateWithLifecycle(emptyList())
-    val formats = rememberTimelineFormats()
+    val formats = rememberTimelineFormats(during = false)
     val heading = remember(task.raw) { CopyRules.heading(copies, TaskShare.of(task)) }
     val openKids = open.count { it.parentId == task.id && !it.done }
     val mine = remember(task.description, copies.selfTotal, openKids) { CopyRules.ownProgress(task.description, copies.selfTotal, openKids) }

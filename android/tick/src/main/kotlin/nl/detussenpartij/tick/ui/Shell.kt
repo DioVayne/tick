@@ -100,6 +100,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.crash.CrashLog
 import nl.detussenpartij.tick.core.crash.LocalCrashLog
+import nl.detussenpartij.tick.core.agenda.LocalAgendaTexts
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
@@ -270,6 +271,7 @@ fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskAct
         LocalLookStore provides look,
         LocalTaskTexts provides AppTexts.task,
         LocalPickerTexts provides EditTexts.pickers,
+        LocalAgendaTexts provides EditTexts.agenda,
         LocalRepeatTexts provides EditTexts.repeat,
         LocalNotesTexts provides EditTexts.notes,
         LocalListTexts provides AppTexts.list,
