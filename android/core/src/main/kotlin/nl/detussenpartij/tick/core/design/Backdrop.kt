@@ -2,12 +2,14 @@ package nl.detussenpartij.tick.core.design
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -83,7 +85,7 @@ fun panelOnPhoto(color: Color): Color = if (LocalBackdrop.current == null) color
 /** The name of the screen in the top bar (`#title`): on a round surface of its own. */
 @Composable @ReadOnlyComposable
 fun Modifier.titleOnPhoto(): Modifier =
-    if (LocalBackdrop.current == null) this else clip(RoundedCornerShape(ROUND)).background(TickTheme.colors.bg.copy(alpha = SURFACE)).padding(horizontal = 14.dp, vertical = 3.dp)
+    if (LocalBackdrop.current == null) this else wrapContentWidth(Alignment.Start).clip(RoundedCornerShape(ROUND)).background(TickTheme.colors.bg.copy(alpha = SURFACE)).padding(horizontal = 14.dp, vertical = 3.dp)
 
 /** A heading that stands on the page by itself (`.set-group-h`): a round label on the photo. */
 @Composable @ReadOnlyComposable
