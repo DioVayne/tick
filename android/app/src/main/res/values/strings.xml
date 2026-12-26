@@ -195,6 +195,7 @@
         <item quantity="other">%d changes waiting for connection</item>
     </plurals>
     <string name="outbox_dropped">Not saved: “%1$s” (%2$s)</string>
+    <string name="outbox_channel">Changes not saved</string>
     <string name="outbox_gone">task no longer available to you</string>
     <!-- Melding bovenaan de widget (WidgetStatus) en de metaregel van een taak (RowMeta) -->
     <string name="status_offline">No connection</string>

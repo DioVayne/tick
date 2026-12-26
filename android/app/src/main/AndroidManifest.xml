@@ -148,11 +148,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Draaien maakt de popup niet opnieuw: een opname en de voorbeeldlijst van ingesproken taken lopen gewoon door.
+             Wat hem wel opnieuw maakt (donker thema, taal, opgeruimd proces) vangt onSaveInstanceState op. -->
         <activity
             android:name=".QuickAddActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/QuickAddTheme">
             <!-- Delen vanuit andere apps: tekst wordt de titel van een nieuwe taak -->
             <intent-filter>

@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.function.BooleanSupplier;
 
 final class Api {
     /** Korte time-outs voor een broadcast (geofence), die maar beperkt mag doorlopen. */
@@ -23,37 +24,52 @@ final class Api {
         return call(c, method, path, json, 10_000, 15_000);
     }
 
-    /** Zelfde, met eigen time-outs voor verbinden en lezen (ms). Bij een 401 vergeet de app de sleutel. */
+    /** Een HTTP-fout: de boodschap is "HTTP 404" (Outbox.httpCode, Sync.errorText); body zegt of hij van Tick kwam. */
+    static final class HttpException extends IOException {
+        final String body;
+
+        HttpException(int code, String body) {
+            super("HTTP " + code);
+            this.body = body;
+        }
+    }
+
+    /**
+     * Zelfde, met eigen time-outs voor verbinden en lezen (ms). Bij een 401 van Tick zelf vergeet de app de sleutel. Een
+     * 2xx die niet van Tick is (een inlogpagina van een wifi-netwerk of proxy) telt als geen antwoord.
+     */
     static String call(Context c, String method, String path, String json, int connectMs, int readMs) throws IOException {
         String token = Prefs.token(c);
         if (token.isEmpty()) throw new IOException(c.getString(R.string.error_no_key));
         Response res = send(Prefs.base(c), method, path, json, token, connectMs, readMs);
         // Alleen als het nog dezelfde sleutel is: een koppeling die intussen klaar is, mag niet gewist worden.
-        if (shouldForget(res.code, true) && token.equals(Prefs.token(c))) {
+        if (revoked(Prefs.base(c), res, connectMs, readMs) && token.equals(Prefs.token(c))) {
             // De sleutel is ingetrokken of verwijderd: vergeten, zodat de widget "niet gekoppeld" toont en de PWA
             // bij de volgende start opnieuw koppelt (pair=1).
             forgetAccount(c);
             TaskWidgetProvider.updateAll(c);
             Prefs.setSyncError(c, c.getString(R.string.error_no_key));
         }
-        if (res.code < 200 || res.code >= 300) throw new IOException("HTTP " + res.code);
+        if (res.code < 200 || res.code >= 300) throw new HttpException(res.code, res.body);
+        if (!isJson(res.body)) throw new IOException("answer is not from Tick");
         return res.body;
     }
 
     /**
      * Stuurt bytes (bijvoorbeeld een opname) met dit content-type en geeft status en antwoord terug, ook bij een fout,
-     * zodat de app de foutsleutel van de server kan lezen. Een 401 vergeet de sleutel, net als call. Gooit een
-     * IOException alleen als er geen antwoord kwam (geen verbinding, time-out). Blokkeert: niet op de hoofdthread.
+     * zodat de app de foutsleutel van de server kan lezen. Een 401 van Tick vergeet de sleutel, net als call. Gooit een
+     * IOException alleen als er geen antwoord van Tick kwam (geen verbinding, time-out, een inlogpagina ertussen). Blokkeert: niet op de hoofdthread.
      */
     static Response upload(Context c, String path, String contentType, byte[] data, int connectMs, int readMs) throws IOException {
         String token = Prefs.token(c);
         if (token.isEmpty()) throw new IOException(c.getString(R.string.error_no_key));
         Response res = send(Prefs.base(c), "POST", path, data, contentType, token, connectMs, readMs);
-        if (shouldForget(res.code, true) && token.equals(Prefs.token(c))) {
+        if (revoked(Prefs.base(c), res, connectMs, readMs) && token.equals(Prefs.token(c))) {
             forgetAccount(c);
             TaskWidgetProvider.updateAll(c);
             Prefs.setSyncError(c, c.getString(R.string.error_no_key));
         }
+        if (res.code >= 200 && res.code < 300 && !isJson(res.body)) throw new IOException("answer is not from Tick");
         return res;
     }
 
@@ -67,9 +83,46 @@ final class Api {
         Road.stop(c);
     }
 
-    /** Alleen een 401 terwijl er een sleutel is betekent dat die sleutel niet meer geldt; 403 en 5xx niet. */
-    static boolean shouldForget(int httpCode, boolean hasToken) {
-        return httpCode == 401 && hasToken;
+    private static boolean revoked(String base, Response res, int connectMs, int readMs) {
+        return shouldForget(res.code, res.body, () -> {
+            try {
+                return isTick(base, connectMs, readMs);
+            } catch (IOException e) {
+                return false;
+            }
+        });
+    }
+
+    /**
+     * Alleen een 401 van Tick zelf betekent dat de sleutel niet meer geldt; 403 en 5xx niet, en ook niet een 401 van iets
+     * ertussen (Cloudflare, een proxy): vergeten wist ook de wachtrij. Een oudere Tick stuurt geen foutsleutel; lijkt het
+     * antwoord op het zijne, dan beslist of /api/hello er zonder inloggen door komt (reachesTick).
+     */
+    static boolean shouldForget(int httpCode, String body, BooleanSupplier reachesTick) {
+        if (httpCode != 401) return false;
+        if (saysTick(body)) return true;
+        return (body.trim().equals("Unauthorized") || saysOldTick(body)) && reachesTick.getAsBoolean();
+    }
+
+    /** Is deze fout van Tick? Dan heeft hij een sleutel die met "err." begint (errorBody in src/errors.ts). */
+    static boolean saysTick(String body) {
+        return VoicePlan.errorKey(body).startsWith("err.");
+    }
+
+    /** Een fout zoals een Tick van voor 9 november 2026 hem stuurt: {"error": tekst}, zonder sleutel. Een ander kan dat ook. */
+    static boolean saysOldTick(String body) {
+        try {
+            JSONObject o = new JSONObject(body);
+            return o.opt("error") instanceof String && !o.has("key");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** De API antwoordt altijd met een JSON-object of -lijst; een webpagina komt van iets ertussen. */
+    static boolean isJson(String body) {
+        String s = body.trim();
+        return s.startsWith("{") || s.startsWith("[");
     }
 
     /** Uitkomst van het koppelen: de sleutel en de user_id van wie hem heeft ("" als het antwoord er geen had). */
@@ -129,7 +182,11 @@ final class Api {
      * Gooit een IOException als het adres niet bereikbaar is.
      */
     static boolean isTick(String base) throws IOException {
-        Response res = send(base, "GET", "/api/hello", null, null, 10_000, 15_000);
+        return isTick(base, 10_000, 15_000);
+    }
+
+    private static boolean isTick(String base, int connectMs, int readMs) throws IOException {
+        Response res = send(base, "GET", "/api/hello", null, null, connectMs, readMs);
         if (res.code != 200) return false;
         try {
             return "tick".equals(new JSONObject(res.body).optString("app"));
@@ -139,7 +196,7 @@ final class Api {
     }
 
     /** Eén verzoek naar Tick; zonder token (null) gaat het zonder Authorization. */
-    private static Response send(String base, String method, String path, String json, String token, int connectMs, int readMs) throws IOException {
+    static Response send(String base, String method, String path, String json, String token, int connectMs, int readMs) throws IOException {
         byte[] data = json == null ? null : json.getBytes(StandardCharsets.UTF_8);
         return send(base, method, path, data, "application/json", token, connectMs, readMs);
     }
@@ -151,11 +208,13 @@ final class Api {
             con.setRequestMethod(method);
             con.setConnectTimeout(connectMs);
             con.setReadTimeout(readMs);
+            // Een omleiding (naar een inlogpagina) is geen antwoord van Tick, en een POST zou zijn inhoud verliezen.
+            con.setInstanceFollowRedirects(false);
             if (token != null) con.setRequestProperty("Authorization", "Bearer " + token);
             con.setRequestProperty("Accept", "application/json");
             if (data != null) {
+                // Niet streamen (setFixedLengthStreamingMode): dan geeft Android het antwoord bij een 401 niet af.
                 con.setDoOutput(true);
-                con.setFixedLengthStreamingMode(data.length);
                 con.setRequestProperty("Content-Type", contentType);
                 try (OutputStream os = con.getOutputStream()) {
                     os.write(data);

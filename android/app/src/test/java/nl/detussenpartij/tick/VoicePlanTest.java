@@ -16,6 +16,21 @@ import java.util.List;
 import java.util.function.Supplier;
 
 public class VoicePlanTest {
+    @org.junit.Rule public org.junit.rules.TemporaryFolder dir = new org.junit.rules.TemporaryFolder();
+
+    @Test
+    public void elkeOpnameHeeftZijnEigenBestand() throws Exception {
+        long now = System.currentTimeMillis();
+        java.io.File first = VoicePlan.recording(dir.getRoot(), now);
+        java.io.File second = VoicePlan.recording(dir.getRoot(), now);
+        // Het geannuleerde verzoek van de eerste ruimt op: de tweede blijft.
+        assertTrue(first.delete());
+        assertTrue(second.exists());
+        // Wat een gestopt proces liet liggen gaat later weg.
+        VoicePlan.recording(dir.getRoot(), now + VoicePlan.STALE_MS + 60_000);
+        assertFalse(second.exists());
+    }
+
     private static Supplier<String> ids() {
         int[] n = {0};
         return () -> "id" + (++n[0]);

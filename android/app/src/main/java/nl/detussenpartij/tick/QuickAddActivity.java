@@ -149,6 +149,8 @@ public class QuickAddActivity extends Activity {
     /** Testfeature voicetasks: taken inspreken (VoiceAdd), en de microfoonknop (alleen als het aan staat). */
     private VoiceAdd voice;
     private View voiceButton;
+    /** Wat een popup die opnieuw gemaakt wordt meekrijgt: alles wat erin staat, dus ook keuzes zonder titel. */
+    private static final String STATE_DRAFT = "quick.draft", STATE_DRAFTS_ON = "quick.draftsOn", STATE_MORE = "quick.more";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -220,7 +222,7 @@ public class QuickAddActivity extends Activity {
             // De stap Omschrijving toont de eerste regel (de link); tik erop om alles te zien.
             if (!fromShare.description.isEmpty()) notes.setText(fromShare.description);
         }
-        draftsOn = shared == null;
+        draftsOn = shared == null && fromShare == null;
         // Eén regel voor de toets Versturen op het toetsenbord, maar lange titels lopen door over meer regels.
         title.setHorizontallyScrolling(false);
         title.setMaxLines(4);
@@ -291,13 +293,19 @@ public class QuickAddActivity extends Activity {
         draftRow.findViewById(R.id.draft_discard).setOnClickListener(v -> discardDraft());
 
         // Per ongeluk gesloten? Dan staat het concept er weer (niet bij "Delen": dan begint hij met de gedeelde tekst).
-        QuickAddPlan.Draft draft = draftsOn ? QuickAddPlan.Draft.fromJson(Prefs.quickDraft(this)) : null;
-        if (draft != null && (draft.expired(System.currentTimeMillis()) || !draft.worthKeeping())) {
-            Prefs.setQuickDraft(this, null);
-            draft = null;
+        // Opnieuw gemaakt (donker thema, andere taal, opgeruimd proces): dan staat er weer precies wat er stond.
+        QuickAddPlan.Draft before = state == null ? null : QuickAddPlan.Draft.fromJson(state.getString(STATE_DRAFT));
+        if (before != null) {
+            draftsOn = state.getBoolean(STATE_DRAFTS_ON, draftsOn);
+            restore(before, state.getBoolean(STATE_MORE));
+        } else {
+            QuickAddPlan.Draft draft = draftsOn ? QuickAddPlan.Draft.fromJson(Prefs.quickDraft(this)) : null;
+            if (draft != null && (draft.expired(System.currentTimeMillis()) || !draft.worthKeeping())) {
+                Prefs.setQuickDraft(this, null);
+                draft = null;
+            }
+            if (draft != null) applyDraft(draft, state == null);
         }
-        // Na draaien of terugkomen na een opgeruimd proces is het geen nieuws: dan zonder de melding.
-        if (draft != null) applyDraft(draft, state == null);
 
         refreshList();
         refreshRepeat();
@@ -359,19 +367,42 @@ public class QuickAddActivity extends Activity {
     /** Een concept terugzetten. Lijst en herinnering alleen als je die zelf koos (zie QuickAddPlan.Draft). */
     private void applyDraft(QuickAddPlan.Draft d, boolean announce) {
         LocalDateTime now = LocalDateTime.now();
-        title.setText(d.title);
-        notes.setText(d.notes);
-        stepNotes.open(!d.notes.trim().isEmpty());
-        list = d.listFor(openedList);
-        lists.add(list);
-        remindAt = d.remindFor(QuickAddPlan.startReminder(fromToday, now), now);
-        remindChanged = d.keepsReminder(now);
-        repeat = d.repeat;
-        place = d.place;
-        placeOnExit = d.placeOnExit;
+        fill(d, d.listFor(openedList), d.remindFor(QuickAddPlan.startReminder(fromToday, now), now), d.keepsReminder(now));
         setMore(d.usesExtras());
         draftRow.setVisibility(announce ? View.VISIBLE : View.GONE);
         refreshWhen();
+    }
+
+    /** De popup is opnieuw gemaakt: hij gaat verder zoals hij was, dus ook met de lijst en herinnering van daarnet. */
+    private void restore(QuickAddPlan.Draft d, boolean moreOpen) {
+        fill(d, d.list == null ? openedList : d.list, d.remindAt, d.remindChanged);
+        setMore(moreOpen);
+        refreshWhen();
+    }
+
+    private void fill(QuickAddPlan.Draft d, String inList, LocalDateTime at, boolean chosen) {
+        title.setText(d.title);
+        notes.setText(d.notes);
+        stepNotes.open(!d.notes.trim().isEmpty());
+        list = inList;
+        lists.add(list);
+        remindAt = at;
+        remindChanged = chosen;
+        repeat = d.repeat;
+        place = d.place;
+        placeOnExit = d.placeOnExit;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        try {
+            state.putString(STATE_DRAFT, currentDraft().toJson().toString());
+        } catch (Exception ignored) {
+            // Niet op te schrijven: dan geldt het concept.
+        }
+        state.putBoolean(STATE_DRAFTS_ON, draftsOn);
+        state.putBoolean(STATE_MORE, more.getVisibility() == View.VISIBLE);
     }
 
     /** Weggooien: het concept wissen en opnieuw beginnen zoals de popup opende. */
@@ -762,7 +793,8 @@ public class QuickAddActivity extends Activity {
             }
             final Exception error = failed;
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                // Dicht, of intussen opnieuw gemaakt: een dialoog op een popup die weg is, laat de app crashen.
+                if (isFinishing() || isDestroyed()) return;
                 if (error != null) {
                     showStatus(getString(R.string.quick_place_search_failed, why(error)), R.color.overdue);
                     return;
@@ -877,8 +909,10 @@ public class QuickAddActivity extends Activity {
         // Versturen en verversen buiten de popup om: hij mag meteen dicht. Lukt het niet, dan probeert een job het later.
         final android.content.Context app = getApplicationContext();
         new Thread(() -> Sync.refresh(app, true, true)).start();
-        // Toegevoegd: een concept is er dan niet meer.
-        Prefs.setQuickDraft(this, null);
+        // Toegevoegd: een concept is er dan niet meer. Via "Delen" gaat het concept over een andere taak: dat blijft.
+        if (draftsOn) Prefs.setQuickDraft(this, null);
+        // Blijft de popup na delen open, dan is wat je nu typt van jezelf: bewaren, als er geen ander concept ligt.
+        else draftsOn = Prefs.quickDraft(this).isEmpty();
         draftRow.setVisibility(View.GONE);
         if (Prefs.quickKeepOpen(this)) {
             // Nog een: de gekozen lijst blijft, de rest begint opnieuw en het toetsenbord blijft open.

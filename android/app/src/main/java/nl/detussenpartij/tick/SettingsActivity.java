@@ -283,6 +283,7 @@ public class SettingsActivity extends Activity {
         new Thread(() -> {
             try {
                 JSONArray arr = new JSONArray(Api.call(this, "GET", "/api/lists", null));
+                if (WidgetLists.follow(this, arr)) TaskWidgetProvider.updateAll(this); // de gekozen lijst heet intussen anders
                 Set<String> names = namesFromCache();
                 for (int i = 0; i < arr.length(); i++) names.add(WidgetFilter.normName(arr.getJSONObject(i).optString("name")));
                 runOnUiThread(() -> {

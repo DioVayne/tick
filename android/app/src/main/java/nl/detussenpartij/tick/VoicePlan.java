@@ -4,6 +4,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONArray;
 
+import java.io.File;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -219,6 +221,19 @@ final class VoicePlan {
         }
         return t;
     }
+
+    /**
+     * Een nieuw bestand voor een opname. Elke opname haar eigen: een geannuleerd verzoek dat nog loopt, wist het zijne en
+     * niet de volgende opname. Wat een gestopt proces liet liggen (ouder dan STALE_MS), gaat weg.
+     */
+    static File recording(File dir, long now) throws IOException {
+        File[] old = dir.listFiles((d, name) -> name.startsWith("voice") && name.endsWith(".m4a"));
+        if (old != null) for (File f : old) if (now - f.lastModified() > STALE_MS) f.delete();
+        return File.createTempFile("voice", ".m4a", dir);
+    }
+
+    /** Langer dan opnemen en versturen samen ooit duren. */
+    static final long STALE_MS = 10 * 60_000;
 
     /** "0:07 / 1:00" voor de klok tijdens het opnemen. */
     static String clock(long elapsedMs) {

@@ -125,10 +125,10 @@ final class VoiceAdd {
     }
 
     private void record() {
-        file = new File(a.getCacheDir(), "voice.m4a");
-        deleteFile();
+        file = null;
         rec = new MediaRecorder(a);
         try {
+            file = VoicePlan.recording(a.getCacheDir(), System.currentTimeMillis());
             rec.setAudioSource(MediaRecorder.AudioSource.MIC);
             rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
             rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
