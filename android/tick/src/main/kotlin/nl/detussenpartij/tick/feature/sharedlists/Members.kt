@@ -113,7 +113,14 @@ internal fun MembersSheet(arg: String?) {
             }
             if (owner) {
                 val who = desk.who(offer)
-                val send = { if (who != null && !busy) invite(who) }
+                val nobody = stringResource(R.string.nat_share_who_first)
+                val send = {
+                    when {
+                        busy -> Unit
+                        who == null -> desk.error = nobody
+                        else -> invite(who)
+                    }
+                }
                 WhoPick(
                     desk,
                     offer,
@@ -123,7 +130,7 @@ internal fun MembersSheet(arg: String?) {
                     onDone = send,
                 )
                 Text(stringResource(R.string.slist_share_hint), style = TickTheme.type.meta, color = TickTheme.colors.muted)
-                DialogButtons { BoxButton(stringResource(R.string.share_send), send, kind = BoxKind.Primary, enabled = who != null && !busy) }
+                DialogButtons { BoxButton(stringResource(R.string.share_send), send, kind = BoxKind.Primary, enabled = !busy) }
             }
             DialogButtons { BoxButton(stringResource(R.string.slist_close), close) }
         }

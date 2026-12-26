@@ -71,22 +71,22 @@ class AgendaFlowTest {
             assertTrue(canClick("today 11:30"))
             click("tomorrow 12:00")
             assertFalse(grid)
-            assertTrue(all().toString(), has("Remind me Thu 10 Jan, 12:00"))
+            assertTrue(all().toString(), has("Remind me Thu, 10 Jan, 12:00"))
         }
     }
 
     @Test fun `an existing task - it opens at the reminder there is, and Clear takes it away`() {
         val tick = tick()
         app(tick, task("passport")) {
-            click(all().first { it.startsWith("Remind me Tue 15 Jan") })
+            click(all().first { it.startsWith("Remind me Tue, 15 Jan") })
             assertTrue(grid)
-            assertTrue(all().toString(), has("Set for Tue 15 Jan 10:00"))
+            assertTrue(all().toString(), has("Set for Tue, 15 Jan 10:00"))
             assertTrue("the day before it comes first: ${all()}", has("14 Jan – 16 Jan"))
-            assertTrue(all().toString(), isSelected(all().first { it.startsWith("Tue 15 Jan 10:00") }))
-            click("Wed 16 Jan 14:30")
+            assertTrue(all().toString(), isSelected(all().first { it.startsWith("Tue, 15 Jan 10:00") }))
+            click("Wed, 16 Jan 14:30")
             assertFalse(grid)
             assertEquals(Instant.parse("2030-01-16T13:30:00Z"), tick.stored("passport").remindAt)
-            click(all().first { it.startsWith("Remind me Wed 16 Jan") })
+            click(all().first { it.startsWith("Remind me Wed, 16 Jan") })
             click("Clear")
             assertFalse(grid)
             assertNull(tick.stored("passport").remindAt)
@@ -131,7 +131,7 @@ class AgendaFlowTest {
 
     @Test fun `a repeating task says that only this time moves`() {
         app(tick(), task("plants")) {
-            click(all().first { it.startsWith("Remind me today") || it.startsWith("Remind me Wed 9 Jan") })
+            click(all().first { it.startsWith("Remind me today") || it.startsWith("Remind me Wed, 9 Jan") })
             assertTrue(all().toString(), all().any { it.startsWith("Set for today 18:00 · ") })
         }
     }
@@ -148,7 +148,7 @@ class AgendaFlowTest {
                 assertFalse(all().toString(), all().any { it.startsWith("No connection") })
                 assertTrue("a task in the grid is said: ${all()}", canClick("today 14:00 · Prepare the team meeting"))
                 click("tomorrow 09:00")
-                assertTrue(has("Remind me Thu 10 Jan, 09:00"))
+                assertTrue(has("Remind me Thu, 10 Jan, 09:00"))
             }
         }
     }
@@ -183,7 +183,7 @@ class AgendaFlowTest {
             assertFalse(grid)
             click("Tomorrow")
             click("Done")
-            assertTrue(all().toString(), has("Remind me Thu 10 Jan, 12:00"))
+            assertTrue(all().toString(), has("Remind me Thu, 10 Jan, 12:00"))
         }
         app(tick, Screen.Destination(ManagerFeature.DEST), Screen.Destination(ManagerFeature.ROUND), features = off) {
             click("Schedule")
@@ -224,7 +224,7 @@ class AgendaFlowTest {
             tap(today.center.x, today.top - today.height / 2)
             assertTrue("11:00 is over", grid)
             tap(free.center.x, free.center.y)
-            assertTrue(all().toString(), has("Remind me Thu 10 Jan, 12:30"))
+            assertTrue(all().toString(), has("Remind me Thu, 10 Jan, 12:30"))
         }
     }
 
@@ -244,7 +244,7 @@ class AgendaFlowTest {
             click("Sunday 20 January 2030")
             click("Done")
             assertFalse(grid)
-            assertTrue(all().toString(), all().any { it.startsWith("Remind me Sun 20 Jan") })
+            assertTrue(all().toString(), all().any { it.startsWith("Remind me Sun, 20 Jan") })
         }
     }
 
@@ -259,7 +259,7 @@ class AgendaFlowTest {
             assertTrue(all().toString(), canTap("More days"))
             click("More days")
             click("Next week")
-            assertTrue(all().toString(), all().any { it.startsWith("Wed 30 Jan") || it.startsWith("Tue 29 Jan") })
+            assertTrue(all().toString(), all().any { it.startsWith("Wed, 30 Jan") || it.startsWith("Tue, 29 Jan") })
             repeat(4) { click("Previous week") }
             assertTrue(all().toString(), has("9 Jan – 11 Jan"))
         }
@@ -280,7 +280,7 @@ class AgendaFlowTest {
             assertFalse("it did move", has("9 Jan – 11 Jan"))
             // The half hours of a day stand under its head.
             val first = heads.minBy { it.left }
-            val slot = all().first { Regex("""\w+ \d+ Jan 12:00.*""").matches(it) && canTap(it) }
+            val slot = all().first { Regex("""\w+, \d+ Jan 12:00.*""").matches(it) && canTap(it) }
             assertTrue(heads.any { kotlin.math.abs(it.center.x - place(slot).center.x) < 3f } && first.left >= 40f)
         }
     }
@@ -312,7 +312,7 @@ class AgendaFlowTest {
             assertTrue(all().toString(), has("9 Jan – 10 Jan"))
             assertTrue(touchSize("tomorrow 12:00") >= 48f)
             click("tomorrow 12:00")
-            assertTrue(has("Remind me Thu 10 Jan, 12:00"))
+            assertTrue(has("Remind me Thu, 10 Jan, 12:00"))
         }
     }
 

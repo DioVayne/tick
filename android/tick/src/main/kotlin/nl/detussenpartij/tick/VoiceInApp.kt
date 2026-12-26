@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.Tell
+import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
@@ -54,19 +55,23 @@ internal object VoiceInApp {
         val repo = LocalRepository.current
         val work = LocalEditScope.current
         val dark = TickTheme.colors.isDark
+        val palette = TickPalettes.of(TickTheme.colors)
+        val rem = TickTheme.type.rem.value
         // Kept while the question for the microphone is open: the phone may be turned meanwhile.
         var list by rememberSaveable { mutableStateOf(Task.INBOX) }
         val host = remember(activity, repo) {
             object : QuickAddActivity.VoiceHost {
                 // Not called as the value outside, which would be the one of the moment this was made.
                 var night = false
+                var palette = TickPalettes.Standard
+                var rem = 16f
                 var ask: () -> Unit = {}
 
                 override fun status(text: String, error: Boolean) = Tell.show(activity, text)
                 override fun fallbackList(): String = list
                 override fun added(text: String) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
                 override fun askMicrophone(): Boolean = true.also { ask() }
-                override fun look(): Context = dialogs(activity, night)
+                override fun look() = VoiceLook(dialogs(activity, night), palette, rem)
 
                 // The server has just said no: its settings are fetched again, and the microphone goes with them.
                 override fun off() {
@@ -89,6 +94,8 @@ internal object VoiceInApp {
         }
         SideEffect {
             host.night = dark
+            host.palette = palette
+            host.rem = rem
             host.ask = { if (microphone != null) question.launch(arrayOf(microphone)) }
         }
         LifecycleResumeEffect(voice, activity, host) {
@@ -97,8 +104,8 @@ internal object VoiceInApp {
         }
     }
 
-    /** [activity] with the look of Quick add's dialogs, light or dark as the app is now and in the language of the app. */
-    private fun dialogs(activity: Activity, dark: Boolean): Context = ContextThemeWrapper(activity, R.style.VoiceInAppTheme).apply {
+    /** [activity] light or dark as the app is now, and in the language of the app. */
+    private fun dialogs(activity: Activity, dark: Boolean): Context = ContextThemeWrapper(activity, R.style.VoiceDialogTheme).apply {
         applyOverrideConfiguration(
             Configuration().apply {
                 uiMode = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO

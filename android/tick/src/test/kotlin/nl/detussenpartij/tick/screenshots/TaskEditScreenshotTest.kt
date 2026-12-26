@@ -206,6 +206,6 @@ class TaskEditScreenshotTest {
     @Test fun `a subtask, and the question before deleting`() {
         detail("detail-subtask", "en", night = false, id = "bread")
         detail("detail-delete", "nl", night = false, id = "call") { click(s(R.string.detail_delete)) }
-        detail("detail-pick-when", "en", night = true, id = "plants") { click(s(R.string.add_when_set) + " " + "Wed 9 Jan, 18:00") }
+        detail("detail-pick-when", "en", night = true, id = "plants") { click(s(R.string.add_when_set) + " " + "Wed, 9 Jan, 18:00") }
     }
 }

@@ -64,7 +64,7 @@ class TaskEditTest {
             // The week grid: one tap picks (AgendaFlowTest has the rest of it).
             click("Remind me…")
             click("tomorrow 12:00")
-            assertTrue(all().toString(), has("Remind me Thu 10 Jan, 12:00"))
+            assertTrue(all().toString(), has("Remind me Thu, 10 Jan, 12:00"))
             click("Repeat")
             click("Every day")
             assertTrue(all().toString(), has("Every day"))
@@ -139,7 +139,7 @@ class TaskEditTest {
         val tick = tick("en")
         app(tick, "en", stack(Screen.Destination(AddOnDay.DEST, AddOnDay.arg(LocalDate.of(2030, 1, 15))))) {
             type("New task", "Bring the cake")
-            assertTrue(all().toString(), has("Remind me Tue 15 Jan, 09:00"))
+            assertTrue(all().toString(), has("Remind me Tue, 15 Jan, 09:00"))
             click("Save")
             assertEquals(Instant.parse("2030-01-15T08:00:00Z"), tick.open().single { it.title == "Bring the cake" }.remindAt)
         }
@@ -161,7 +161,7 @@ class TaskEditTest {
             click("New task")
             // Dutch words work in the English app too.
             type("New task", "Call the dentist morgen 15:00")
-            assertTrue(all().toString(), has("Remind me Thu 10 Jan, 15:00 from your text"))
+            assertTrue(all().toString(), has("Remind me Thu, 10 Jan, 15:00 from your text"))
             click("Save")
             val made = tick.open().single { it.title == "Call the dentist" }
             assertEquals(Instant.parse("2030-01-10T14:00:00Z"), made.remindAt)
@@ -180,7 +180,7 @@ class TaskEditTest {
         app(tick, "en", BackStack(listOf<Screen>(Screen.Destination(Dest.TODAY)))) {
             click("New task")
             type("New task", "Pack for the trip")
-            assertTrue(all().toString(), has("Remind me Wed 9 Jan, 12:00 for today"))
+            assertTrue(all().toString(), has("Remind me Wed, 9 Jan, 12:00 for today"))
             click("Description or subtasks")
             click("Description")
             type("Description", "Passport and tickets")

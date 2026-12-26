@@ -13,11 +13,11 @@ import java.util.Locale
  */
 class TaskTimes(val zone: ZoneId, language: String) {
     val locale: Locale = if (language == "nl") Locale.forLanguageTag("nl-NL") else Locale.UK
-    private val full = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", locale).withZone(zone)
+    private val full = DateTimeFormatter.ofPattern(shortDay(locale) + ", HH:mm", locale).withZone(zone)
     private val time = DateTimeFormatter.ofPattern("HH:mm", locale).withZone(zone)
     private val day = DateTimeFormatter.ofPattern("EEEE d MMMM", locale).withZone(zone)
 
-    /** "Wed 9 Dec, 14:00" / "wo 9 dec, 14:00". */
+    /** "Wed, 9 Dec, 14:00" / "wo 9 dec, 14:00". */
     fun full(at: Instant): String = full.format(at).replace(".", "")
 
     /** "14:00". */
@@ -28,4 +28,9 @@ class TaskTimes(val zone: ZoneId, language: String) {
 
     override fun equals(other: Any?): Boolean = other is TaskTimes && other.zone == zone && other.locale == locale
     override fun hashCode(): Int = zone.hashCode() * 31 + locale.hashCode()
+
+    companion object {
+        /** The pattern of a day with its short name: English has a comma after the name ("Wed, 9 Dec"), Dutch has none ("wo 9 dec"). */
+        fun shortDay(locale: Locale): String = if (locale.language == "nl") "EEE d MMM" else "EEE, d MMM"
+    }
 }

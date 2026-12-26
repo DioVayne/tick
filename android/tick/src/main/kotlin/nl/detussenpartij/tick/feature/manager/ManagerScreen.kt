@@ -1,8 +1,6 @@
 package nl.detussenpartij.tick.feature.manager
 
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +16,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +58,7 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.core.design.fieldBox
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
@@ -216,27 +215,25 @@ private fun DaysField(label: String, days: Int, say: (Words) -> Unit, enabled: B
             modifier = Modifier
                 .width(96.dp)
                 .heightIn(min = 48.dp)
-                .clip(TickTheme.shapes.control)
-                .background(colors.fill)
-                .then(if (focused) Modifier.border(1.5.dp, colors.accent, TickTheme.shapes.control) else Modifier)
+                .fieldBox()
                 .onFocusChanged {
                     if (focused && !it.isFocused) commit()
                     focused = it.isFocused
                 }
                 .semantics { contentDescription = label },
             enabled = enabled,
-            textStyle = type.body.copy(color = if (enabled) colors.text else colors.muted, textAlign = TextAlign.Center),
+            textStyle = type.body.copy(color = if (enabled) colors.text else colors.muted, textAlign = TextAlign.Start),
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             // Leaving the field saves, so Done only has to let go of it.
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             singleLine = true,
-            decorationBox = { field -> Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) { field() } },
+            decorationBox = { field -> Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) { field() } },
         )
     }
 }
 
-/** A list (`listRow`): its name, how many of its tasks are old ([count]), and the switch "Include". The whole row is the switch. */
+/** A list (`listRow`): its name, how many of its tasks are old ([count]), and a tick box "Include". The whole row is the box. */
 @Composable
 private fun ListRow(line: ListLine, count: Boolean = true, onChange: (Boolean) -> Unit) {
     val colors = TickTheme.colors
@@ -247,7 +244,7 @@ private fun ListRow(line: ListLine, count: Boolean = true, onChange: (Boolean) -
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = line.included, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = line.included, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
             .heightIn(min = 56.dp)
             .padding(vertical = sp.tight),
         verticalAlignment = Alignment.CenterVertically,
@@ -261,7 +258,14 @@ private fun ListRow(line: ListLine, count: Boolean = true, onChange: (Boolean) -
                 color = colors.muted,
             )
         }
-        Text(include, style = type.meta, color = colors.muted)
-        Switch(checked = line.included, onCheckedChange = null, enabled = enabled)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(sp.tight)) {
+            Checkbox(
+                checked = line.included,
+                onCheckedChange = null,
+                enabled = enabled,
+                colors = CheckboxDefaults.colors(checkedColor = colors.accent, checkmarkColor = colors.accentText, uncheckedColor = colors.muted),
+            )
+            Text(include, style = type.label, color = if (enabled) colors.text else colors.muted)
+        }
     }
 }

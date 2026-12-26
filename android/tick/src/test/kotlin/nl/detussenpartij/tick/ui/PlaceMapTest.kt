@@ -68,6 +68,23 @@ class PlaceMapTest {
         }
     }
 
+    @Test fun `the radius is in view at once, with the places used last under it`() {
+        val lines = LinesTick("en")
+        FakeMap().run {
+            use {
+                // The heights of a small and of a larger phone.
+                for (height in listOf(731, 891)) app(lines, height = height) {
+                    click(s(R.string.add_place))
+                    val slider = spot(s(R.string.map_radius), last = true)
+                    assertTrue("$height: the whole slider: $slider", slider.height >= 17f)
+                    val use = place(s(R.string.map_use_place))
+                    assertTrue("$height: above the buttons: $slider, $use", slider.bottom + 10 <= use.top)
+                    assertTrue("the places used last are there: ${all()}", has(s(R.string.nat_place_recent)))
+                }
+            }
+        }
+    }
+
     @Test fun `a favourite goes under the pin, and a pushed map is that favourite no more`() {
         val lines = LinesTick("en")
         FakeMap().run {

@@ -219,7 +219,7 @@ fun TimelineColumn(look: TimelineLook, count: Int, modifier: Modifier = Modifier
     Column(modifier.fillMaxWidth()) {
         for (i in 0 until count) {
             key(id(i)) {
-                if (look == TimelineLook.Card && i > 0) Box(Modifier.fillMaxWidth().padding(start = 58.dp).height(1.dp).background(colors.line))
+                if (look == TimelineLook.Card && i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
                 CompositionLocalProvider(LocalTimelinePlace provides TimelinePlace(look, first = i == 0, last = i == count - 1)) { line(i) }
             }
         }

@@ -17,10 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -40,7 +37,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.Tell
+import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 
@@ -151,17 +151,10 @@ internal fun BlockFold(label: String, open: Boolean, onToggle: () -> Unit, conte
 /** The explanation the app gives before the phone asks for a permission: [confirm] goes on, [dismiss] leaves it. */
 @Composable
 internal fun ExplainDialog(title: String, text: String, confirm: String, dismiss: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, style = TickTheme.type.heading) },
-        text = {
-            // The longest explanation does not fit a small screen with large text.
-            Column(Modifier.verticalScroll(rememberScrollState())) { Text(text, style = TickTheme.type.body) }
-        },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm, color = TickTheme.colors.link) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss, color = TickTheme.colors.text) } },
-        containerColor = TickTheme.colors.card,
-    )
+    TickDialog(onDismiss = onDismiss, title = title, text = text) {
+        DialogButton(dismiss, kind = ButtonKind.Ghost, onClick = onDismiss)
+        DialogButton(confirm, onClick = onConfirm)
+    }
 }
 
 /** Opens a screen of the phone's settings; false when this phone does not have it. */

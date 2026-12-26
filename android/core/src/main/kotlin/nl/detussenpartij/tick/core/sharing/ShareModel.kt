@@ -328,7 +328,7 @@ object ShareRules {
     /** Is "notify me" on for [task]? */
     fun watched(task: Task): Boolean = task.json.flag("watch") == true
 
-    /** Who ticked [task] off in a shared list and when (`done_by`, `done_at`), for "Sanne · Tue 3 Nov, 11:12". */
+    /** Who ticked [task] off in a shared list and when (`done_by`, `done_at`), for "Sanne · Tue, 3 Nov, 11:12". */
     fun doneBy(task: Task): Pair<String?, Instant?> = task.json.child("done_by")?.text("name") to IsoTime.parse(task.json.text("done_at"))
 
     /**

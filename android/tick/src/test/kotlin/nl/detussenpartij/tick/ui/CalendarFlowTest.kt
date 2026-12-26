@@ -219,7 +219,7 @@ class CalendarFlowTest {
         calendar { stack ->
             place("Tuesday 15 January 2030, 2 tasks").let { tap(it.left + 10, it.bottom - 6, hold = true) }
             assertEquals(AddOnDay.DEST to "2030-01-15", stack.top)
-            assertTrue(all().toString(), has("Remind me Tue 15 Jan, 09:00"))
+            assertTrue(all().toString(), has("Remind me Tue, 15 Jan, 09:00"))
         }
         calendar(day = "2030-01-11") { stack ->
             spot("Friday 11 January").let { tap(it.left + 30, it.center.y, hold = true) } // the name above the buttons is no day
@@ -260,10 +260,10 @@ class CalendarFlowTest {
         plan.tick.server.offline = true
         runBlocking { plan.tick.repo.calendars.refresh() }
         calendar(plan, dialogs = true) {
-            assertTrue(has("No connection. These are the appointments of Wed 9 Jan, 11:15."))
+            assertTrue(has("No connection. These are the appointments of Wed, 9 Jan, 11:15."))
             assertTrue(has(today))
             click("Agenda")
-            assertTrue(has("No connection. These are the appointments of Wed 9 Jan, 11:15."))
+            assertTrue(has("No connection. These are the appointments of Wed, 9 Jan, 11:15."))
             assertTrue(has("Project review, 15:00–16:00, From your calendar Work"))
             // Ticking works without a connection too, as everywhere in the app.
             place("09:30 Call Sanne about the weekend").let { tap(it.left + 60, it.center.y, hold = true) }

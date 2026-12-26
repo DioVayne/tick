@@ -340,18 +340,6 @@ internal fun PlaceChooserContent(
                 }
             }
         }
-        if (recent.isNotEmpty()) PlacePart(stringResource(R.string.nat_place_recent)) {
-            PlaceChips {
-                for (place in recent) {
-                    val spot = pick.spot
-                    PlaceChip(
-                        label = place.first.name,
-                        selected = pick.favourite == null && spot != null && spot.name == place.first.name && spot.lat == place.first.lat && spot.lng == place.first.lng,
-                        onClick = { on.recent(place) },
-                    )
-                }
-            }
-        }
         PlacePart(stringResource(R.string.map_when)) {
             WhenChoice(pick.exit, on::trigger)
             PlaceNote(stringResource(if (pick.exit) R.string.map_when_exit_note else R.string.map_when_enter_note))
@@ -373,6 +361,19 @@ internal fun PlaceChooserContent(
         RadiusPart(pick.radius, exitHint = pick.exit, on::radius)
         val total = pick.total(watched)
         if (total > PlaceRules.PHONE_MAX) PlaceNote(stringResource(R.string.map_limit_note, total.toString(), PlaceRules.PHONE_MAX.toString()), warn = true)
+        // Under the radius: how far around the place is set for every task and stands in view at once, as in the web app.
+        if (recent.isNotEmpty()) PlacePart(stringResource(R.string.nat_place_recent)) {
+            PlaceChips {
+                for (place in recent) {
+                    val spot = pick.spot
+                    PlaceChip(
+                        label = place.first.name,
+                        selected = pick.favourite == null && spot != null && spot.name == place.first.name && spot.lat == place.first.lat && spot.lng == place.first.lng,
+                        onClick = { on.recent(place) },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -402,12 +403,12 @@ private fun EditFavourite(place: SavedPlace, failure: MutableState<String?>, bus
             }
         }
         TickField(name, { name = it }, label = stringResource(R.string.map_favorite_name), maxLength = 100, onDone = save)
-        DialogButton(stringResource(R.string.map_save), enabled = !busy, onClick = save)
         DialogButton(stringResource(R.string.map_delete), kind = ButtonKind.Danger, enabled = !busy) {
             failed = null
             deleting = true
         }
         DialogButton(stringResource(R.string.map_cancel), kind = ButtonKind.Ghost, onClick = onClose)
+        DialogButton(stringResource(R.string.map_save), enabled = !busy, onClick = save)
     }
 }
 

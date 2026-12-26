@@ -28,7 +28,7 @@ class PickerFormatsTest {
     @Test fun `a day for a screen reader, in the summary and as an end date`() {
         assertEquals("Wednesday 9 January 2030", en.day(day))
         assertEquals("woensdag 9 januari 2030", nl.day(day))
-        assertEquals("Wed 9 Jan", en.summary(day))
+        assertEquals("Wed, 9 Jan", en.summary(day))
         assertEquals("wo 9 jan", nl.summary(day))
         assertEquals("9 Jan 2030", en.date(day))
         assertEquals("31 dec 2030", nl.date(LocalDate.of(2030, 12, 31)))

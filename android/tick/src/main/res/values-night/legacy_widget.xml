@@ -15,4 +15,10 @@
     <color name="widget_tag">#12161B</color>
     <color name="widget_rule">#2A313B</color>
     <color name="widget_accent">#6CB0FF</color>
+
+    <bool name="quick_light_buttons">false</bool>
+
+    <style name="VoiceDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#4772FA</item>
+    </style>
 </resources>

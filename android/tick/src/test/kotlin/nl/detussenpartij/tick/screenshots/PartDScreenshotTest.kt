@@ -230,7 +230,7 @@ class PartDScreenshotTest {
         appStage(sample, lang, night, fontScale, content = {
             Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
                 TickDialogInScreen(onDismiss = {}, title = stringResource(R.string.set_drive), text = stringResource(R.string.nat_drive_no_fix)) {
-                    DialogButton(stringResource(R.string.drive_no_fix_ok), Modifier.fillMaxWidth(), onClick = {})
+                    DialogButton(stringResource(R.string.drive_no_fix_ok), onClick = {})
                 }
             }
         }) { capture(file("drive-no-fix", lang, night, fontScale)) }

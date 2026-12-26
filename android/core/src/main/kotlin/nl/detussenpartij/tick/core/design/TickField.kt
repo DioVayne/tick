@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.core.design
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -11,12 +12,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -59,7 +64,22 @@ fun FieldHint(hint: String, typed: Boolean, style: TextStyle, modifier: Modifier
 }
 
 /**
- * One line of text to type, in a filled box (a name, a search): [hint] stands in it while it is empty and [label] is
+ * How a field to type in looks everywhere (`input, textarea` in style.css): the surface of a card with a hairline, and
+ * the accent colour around it while the cursor is in it. Goes on the box around the field, before its padding.
+ */
+@Composable
+fun Modifier.fieldBox(): Modifier {
+    val colors = TickTheme.colors
+    val shape = TickTheme.shapes.control
+    var inside by remember { mutableStateOf(false) }
+    return onFocusChanged { inside = it.hasFocus }
+        .clip(shape)
+        .background(colors.card)
+        .border(if (inside) 2.dp else 1.dp, if (inside) colors.accent else colors.line, shape)
+}
+
+/**
+ * One line of text to type, in a box ([fieldBox], a name, a search): [hint] stands in it while it is empty and [label] is
  * what a screen reader calls it. With large text a long hint makes the box higher ([FieldHint]). [onDone] is the
  * keyboard's own button. With [focus] the keyboard comes up at once. At most [maxLength] characters are taken.
  */
@@ -80,7 +100,7 @@ fun TickField(
     val requester = remember { FocusRequester() }
     if (focus) LaunchedEffect(Unit) { requester.requestFocus() }
     Box(
-        modifier = modifier.fillMaxWidth().clip(TickTheme.shapes.control).background(colors.fill).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth().fieldBox().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         FieldHint(hint, typed = value.text.isNotEmpty(), style = type.body)

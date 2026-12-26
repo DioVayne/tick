@@ -96,7 +96,7 @@ internal class AgendaWords(val texts: AgendaTexts, private val resources: Resour
     /** "14:30". */
     fun time(at: Long): String = formats.time(WallClock.parts(Instant.ofEpochMilli(at), zone).toLocalTime())
 
-    /** "today 14:30", "tomorrow 09:00" or "Sat 14 Nov 10:00" (`whenText` in planner.js). */
+    /** "today 14:30", "tomorrow 09:00" or "Sat, 14 Nov 10:00" (`whenText` in planner.js). */
     fun whenText(at: Long, now: Long): String {
         val day = WeekGrid.dateOf(at, zone)
         return when (ChronoUnit.DAYS.between(WeekGrid.dateOf(now, zone), day)) {

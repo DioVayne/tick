@@ -44,7 +44,7 @@ class TimelineTest {
 
     @Test fun `what is picked stands out and can be cleared`() {
         val steps = composer(ComposerDraft(title = "Call Sam", remind = friday, repeat = "FREQ=WEEKLY", list = "Work"))
-        assertEquals(listOf("Remind me Fri 11 Jan, 15:00", "[FREQ=WEEKLY]", "In Work"), steps.sentences())
+        assertEquals(listOf("Remind me Fri, 11 Jan, 15:00", "[FREQ=WEEKLY]", "In Work"), steps.sentences())
         assertTrue(steps.all { it.on })
         assertEquals(listOf("Remove reminder", "Clear: Repeat", "Clear: List"), steps.map { it.actions.single().says })
         assertEquals(listOf("Clear", "Clear", "Clear"), steps.map { it.actions.single().label })
@@ -58,7 +58,7 @@ class TimelineTest {
     @Test fun `a time found in the title is a suggestion with Ignore`() {
         val guess = Guess(friday, "Call Sam", "friday 15:00", today = false)
         val step = composer(ComposerDraft(title = "Call Sam friday 15:00"), guess).of(Step.WHEN)
-        assertEquals("Remind me Fri 11 Jan, 15:00 · from your text", step.sentence)
+        assertEquals("Remind me Fri, 11 Jan, 15:00 · from your text", step.sentence)
         assertTrue(step.on)
         assertEquals(listOf(StepAction(StepAction.IGNORE, "Ignore")), step.actions)
         // The time Today gives says so.
@@ -98,7 +98,7 @@ class TimelineTest {
     @Test fun `a task with a time to come can go to the calendar, and its time can be removed`() {
         val steps = detail(task("a", "remind_at" to str("2030-01-11T14:00:00.000Z")).asTask())
         assertEquals(listOf(Step.WHEN, Step.CALENDAR, Step.REPEAT, Step.LIST), steps.map { it.kind })
-        assertEquals(listOf("Remind me Fri 11 Jan, 15:00", "Add to calendar", "Repeat", "In Inbox"), steps.sentences())
+        assertEquals(listOf("Remind me Fri, 11 Jan, 15:00", "Add to calendar", "Repeat", "In Inbox"), steps.sentences())
         val time = steps.of(Step.WHEN)
         assertTrue(time.on)
         assertFalse(time.past)
@@ -144,7 +144,7 @@ class TimelineTest {
         assertEquals(listOf("In Inbox"), bare.sentences())
         assertFalse(bare.single().opens)
         val full = detail(task("a", "done" to bool(true), "remind_at" to str("2030-01-08T08:00:00.000Z")).asTask())
-        assertEquals(listOf("Remind me Tue 8 Jan, 09:00", "In Inbox"), full.sentences())
+        assertEquals(listOf("Remind me Tue, 8 Jan, 09:00", "In Inbox"), full.sentences())
         assertTrue("nothing to tap, clear or snooze", full.all { !it.opens && it.actions.isEmpty() && it.pills.isEmpty() && !it.past })
         // Ticked a moment ago: the same, though the task itself is still open.
         assertEquals(listOf("In Inbox"), detail(task("a").asTask(), closed = true).sentences())

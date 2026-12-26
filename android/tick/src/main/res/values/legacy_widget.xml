@@ -18,6 +18,9 @@
     <color name="widget_rule">#E3E7EC</color>
     <color name="widget_accent">#1F6FEB</color>
 
+    <!-- Quick add: dark buttons of the phone on the light panel. -->
+    <bool name="quick_light_buttons">true</bool>
+
     <!-- SettingsActivity (one widget's settings): the phone's own look with a title bar, as in the old app. -->
     <style name="LegacyTheme" parent="@android:style/Theme.DeviceDefault.DayNight" />
     <!-- QuickAddActivity: a panel at the bottom over a dark haze (the layout draws both). DayNight, so the date, time
@@ -31,10 +34,28 @@
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowSoftInputMode">stateVisible|adjustResize</item>
+        <!-- The buttons of the phone stand on the panel: without this Android 12 to 14 draw them on black, which also
+             flashed by when the week grid opened. -->
+        <item name="android:navigationBarColor">@color/widget_bg</item>
+        <item name="android:windowLightNavigationBar">@bool/quick_light_buttons</item>
     </style>
-    <!-- The dialogs of speaking tasks in the app itself (VoiceInApp): there no haze lies over the screen yet. -->
-    <style name="VoiceInAppTheme" parent="QuickAddTheme">
-        <item name="android:backgroundDimEnabled">true</item>
+    <!-- The dialogs of speaking tasks; their colours come from the app's own theme (VoiceLook). -->
+    <style name="VoiceDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#3D6CF2</item>
+    </style>
+    <!-- The week grid over Quick add (QuickAgenda): the grid covers the whole screen, also behind the clock and the
+         buttons of the phone. Without these Android paints black strips there. It slides in by itself. -->
+    <style name="QuickAgendaTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
     </style>
     <!-- A quick button in the popup (chip_bg): chosen, it turns blue with white text. -->
     <style name="QuickChip">

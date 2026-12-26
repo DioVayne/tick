@@ -168,6 +168,14 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
         shares[id]?.takeIf { it.isNotEmpty() }?.let { more["share"] = buildJsonObject { put("owner", person(sam)); put("mine", true); put("members", members(it, true)) } }
         theirs[id]?.let { (owner, others) -> more["share"] = buildJsonObject { put("owner", person(owner)); put("mine", false); put("members", members(others, true)) } }
         val list = lists[o.text("list")]
+        // A task in a shared list is shared with everyone who is in the list (src/sharedlists.ts); not with who was only asked.
+        list?.members?.filter { it.status == "accepted" && it.person.id != list.owner.id }?.takeIf { it.isNotEmpty() }?.let { others ->
+            more["share"] = buildJsonObject {
+                put("owner", person(list.owner))
+                put("mine", list.mine)
+                put("members", members(others.map { Member("l-$id-${it.person.id}", it.person, it.status) }, true))
+            }
+        }
         val sent = copies[id].orEmpty()
         val from = copyFrom[id]
         if (sent.isNotEmpty() || from != null) {

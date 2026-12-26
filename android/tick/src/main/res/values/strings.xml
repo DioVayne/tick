@@ -956,6 +956,7 @@
     <string name="nat_invites_title">Invitations</string>
     <string name="nat_share_declined">Invitation declined.</string>
     <string name="nat_share_switch">Sharing tasks</string>
+    <string name="nat_share_who_first">Choose someone first, or type a name or email address.</string>
     <string name="nat_sharedlists_switch">Shared lists</string>
     <string name="share_accept">Accept</string>
     <string name="share_accepted">joined</string>

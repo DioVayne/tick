@@ -206,7 +206,7 @@ class TopCardTest {
                 click("Remind me…")
                 click("tomorrow 12:00")
                 assertEquals(listOf<Screen>(list, card), stack.screens)
-                val set = all().first { it.startsWith("Remind me Thu 10 Jan, 12:00") }
+                val set = all().first { it.startsWith("Remind me Thu, 10 Jan, 12:00") }
                 type(field, "Sort the shed")
                 click(all().first { it.startsWith("In Inbox") })
                 click("Work")

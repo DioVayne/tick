@@ -199,7 +199,7 @@ class TurnTest {
             click(fifteenth())
             turned { how -> assertTrue("$how: ${all()}", isSelected(fifteenth())) }
             click(s(R.string.dp_done))
-            assertTrue(all().toString(), all().any { it.startsWith("Remind me Tue 15 Jan") })
+            assertTrue(all().toString(), all().any { it.startsWith("Remind me Tue, 15 Jan") })
             click("Repeat")
             click(s(R.string.rep_custom))
             type(s(R.string.rep_count), "3")

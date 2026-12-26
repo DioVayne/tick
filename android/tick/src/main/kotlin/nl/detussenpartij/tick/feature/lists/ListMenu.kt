@@ -215,8 +215,8 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
             val found by produceState<DoneSearch?>(null, repo, name) { value = repo.completedIn(name) }
             val seen = (found as? DoneSearch.Page)?.tasks.orEmpty().map { it.id }
             TickDialogInScreen(onDismiss = close, title = stringResource(R.string.nat_clear_done_title), text = context.text(OnlineText.clearing(name, found))) {
-                DialogButton(stringResource(R.string.slist_clear), kind = ButtonKind.Danger, enabled = !busy && seen.isNotEmpty()) { clear(seen) }
                 DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
+                DialogButton(stringResource(R.string.slist_clear), kind = ButtonKind.Danger, enabled = !busy && seen.isNotEmpty()) { clear(seen) }
             }
         }
         MenuStep.DELETE -> TickDialogInScreen(

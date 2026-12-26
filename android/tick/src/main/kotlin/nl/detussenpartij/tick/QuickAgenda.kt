@@ -35,11 +35,12 @@ import java.util.function.Consumer
 
 /**
  * "Remind me…" in Quick add: the week grid of the app ([AgendaPicker]), over the window of the old app. That window is
- * plain Android, so the grid stands in a dialog of its own; it is the same grid, with the same data, as in the app.
+ * plain Android, so the grid stands in a dialog of its own; it is the same grid, with the same data, as in the app. The
+ * dialog covers the whole screen and draws behind the bars of the phone itself (QuickAgendaTheme).
  *
  * Quick add reads and writes its reminder on the phone's own clock, so the grid is drawn in that zone here too.
  */
-internal class QuickAgenda private constructor(activity: Activity, private val look: LookStore) : ComponentDialog(activity, android.R.style.Theme_Translucent_NoTitleBar) {
+internal class QuickAgenda private constructor(activity: Activity, private val look: LookStore) : ComponentDialog(activity, R.style.QuickAgendaTheme) {
     private fun open(mark: SessionMark, current: LocalDateTime?, kept: Bundle?, onPick: Consumer<LocalDateTime?>) {
         val zone = ZoneId.systemDefault()
         val app = context

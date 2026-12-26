@@ -9,9 +9,11 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import android.widget.CheckBox
 import android.view.inputmethod.EditorInfo
@@ -624,6 +626,25 @@ class LegacyQuickAddTest {
         rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"u2\",\"userName\":\"Alex\",\"calendarFeeds\":true};\n")
         assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
         await("the grid of the one before to close") { !gridOpen }
+    }
+
+    /** Android paints its own black strips behind the bars unless the window says it draws there itself. */
+    @Test fun `the grid itself lies under the clock and the buttons of the phone, no black strips`() {
+        val window = open()
+        // From the theme: a window on Android 15 and later is always clear there.
+        @Suppress("DEPRECATION")
+        val bar = window.obtainStyledAttributes(intArrayOf(android.R.attr.navigationBarColor))
+        assertEquals("nor under Quick add itself, while the keyboard goes", window.getColor(R.color.widget_bg), bar.getColor(0, Color.BLACK))
+        bar.recycle()
+        window.step(R.id.step_when)
+        await("the grid") { gridOpen }
+        val over = ShadowDialog.getLatestDialog().window!!
+        assertTrue("draws behind the bars", over.attributes.flags and WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS != 0)
+        @Suppress("DEPRECATION")
+        assertEquals("the status bar and the navigation bar", listOf(Color.TRANSPARENT, Color.TRANSPARENT), listOf(over.statusBarColor, over.navigationBarColor))
+        assertFalse("no veil of Android's own", over.isNavigationBarContrastEnforced)
+        assertEquals("what is behind it does not go dark", 0, over.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        assertEquals("over the whole window", ViewGroup.LayoutParams.MATCH_PARENT to ViewGroup.LayoutParams.MATCH_PARENT, over.attributes.width to over.attributes.height)
     }
 
     @Test fun `on a Tick without calendars the server is not asked, and the grid is there`() {

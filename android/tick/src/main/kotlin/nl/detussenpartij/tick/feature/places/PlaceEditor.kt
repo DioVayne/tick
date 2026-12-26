@@ -1,7 +1,6 @@
 package nl.detussenpartij.tick.feature.places
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -198,7 +197,6 @@ private fun PlaceEditor(place: SavedPlace?, close: () -> Unit) {
                 },
                 label = stringResource(R.string.map_favorite_name),
                 maxLength = 100,
-                modifier = Modifier.border(1.dp, TickTheme.colors.line, TickTheme.shapes.control),
             )
         }
         RadiusPart(pick.radius, exitHint = true) { desk.pick.value = desk.pick.value.radius(it.toDouble()) }

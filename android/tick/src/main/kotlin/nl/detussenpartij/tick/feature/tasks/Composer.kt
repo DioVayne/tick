@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +76,7 @@ import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
+import nl.detussenpartij.tick.core.design.fieldBox
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.model.Task
@@ -264,13 +266,15 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         val open = draft.open || unfolded
         val buttons: @Composable () -> Unit = {
             // Another way to say what there is to do: the microphone.
-            for (button in addButtons) button(state.list)
+            for (button in addButtons) CloseBy { button(state.list) }
             // In the list there is nothing to save or throw away yet: a tap next to the card or back folds it up.
             if (top == null || open) {
-                IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
-                    state.reset()
-                    ComposerDrafts.clear()
-                    closing()
+                CloseBy {
+                    IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
+                        state.reset()
+                        ComposerDrafts.clear()
+                        closing()
+                    }
                 }
                 SaveButton(enabled = draft.title.isNotBlank()) { save() }
             }
@@ -283,7 +287,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
             Box(Modifier.size(28.dp).padding(if (top == null) 0.dp else 2.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
                 Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(if (top == null) 16.dp else 14.dp))
             }
-            Box(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.weight(1f).padding(start = 10.dp, end = 2.dp), contentAlignment = Alignment.CenterStart) {
                 FieldHint(placeholder, typed = draft.title.isNotEmpty(), style = type.body)
                 BasicTextField(
                     value = title,
@@ -324,7 +328,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                 for (line in lines.filter { it.icon != null && it.order < TimelineOrder.LIST }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
                 IconButton(EditIcons.Folder, words.list, ring = true) { pick = Pick.LIST }
                 for (line in lines.filter { it.icon != null && it.order in TimelineOrder.LIST until TimelineOrder.NOTES }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
-                IconButton(TickIcons.Plus, moreLabel) { state.showMore() }
+                IconButton(TickIcons.Plus, moreLabel, ring = true) { state.showMore() }
             }
         } else {
             val steps = Timelines.composer(draft.copy(list = draft.list?.let(state.nowCalled)), guess, state.defaultList, now(), words, formats)
@@ -409,6 +413,19 @@ private fun ComposerStep(step: Step, state: ComposerState, guess: nl.detussenpar
     )
 }
 
+/**
+ * A round button of 48 dp that takes only the room of what is seen of it: the microphone and the cross stand close
+ * together, so what is typed has the width it has in the web app, and a finger still has its room.
+ */
+@Composable
+private fun CloseBy(button: @Composable () -> Unit) {
+    Box(Modifier.layout { measurable, constraints ->
+        val it = measurable.measure(constraints)
+        val over = 6.dp.roundToPx()
+        layout(it.width - 2 * over, it.height) { it.place(-over, 0) }
+    }) { button() }
+}
+
 /** Narrower than this, counted in the size of the text, the row of a new task has no room for its buttons. */
 private const val TIGHT_DP = 200f
 
@@ -422,7 +439,7 @@ private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.heightIn(min = 36.dp).clip(pill).background(if (enabled) colors.accent else colors.fill).padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.heightIn(min = 36.dp).clip(pill).background(if (enabled) colors.accent else colors.fill).padding(horizontal = 14.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(stringResource(R.string.ui_add), style = TickTheme.type.label, color = if (enabled) colors.accentText else colors.muted, maxLines = 1, softWrap = false)
@@ -481,7 +498,7 @@ private fun NotesBox(state: ComposerState) {
     val label = stringResource(R.string.add_description)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Box(Modifier.fillMaxWidth().clip(TickTheme.shapes.control).background(colors.fill).padding(10.dp)) {
+    Box(Modifier.fillMaxWidth().fieldBox().padding(10.dp)) {
         if (state.draft.description.isEmpty()) Text(stringResource(R.string.add_description_placeholder), style = type.row, color = colors.muted)
         BasicTextField(
             value = state.draft.description,
@@ -525,7 +542,7 @@ private fun SubtasksBox(state: ComposerState) {
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().clip(TickTheme.shapes.control).background(colors.fill).padding(10.dp)) {
+        Box(Modifier.fillMaxWidth().fieldBox().padding(10.dp)) {
             FieldHint(stringResource(R.string.add_subtask_placeholder), typed = typed.isNotEmpty(), style = type.row)
             BasicTextField(
                 value = typed,
