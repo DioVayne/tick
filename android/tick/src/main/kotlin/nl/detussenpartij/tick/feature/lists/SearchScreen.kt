@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.FirstUse
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -90,6 +91,7 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
     val hits by searcher.hits.collectAsStateWithLifecycle()
     val model: SearchModel? by remember(data, view) { data.search(view, query, searcher.hits) }.collectAsStateWithLifecycle(null)
     val searching = field.text.isNotBlank()
+    val first by remember(repo) { repo.firstUse }.collectAsStateWithLifecycle(FirstUse.UNKNOWN)
     // The keyboard comes up for a new search, not on coming back to one that has its words and results.
     val fresh = remember { field.text.isEmpty() }
     // Today has no done tasks to look for.
@@ -149,13 +151,13 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
             }
         })
         TaskList(
-            sections = remember(m.open, m.done, completed) { listOf(RowSection("open", m.open), RowSection("done", m.done, title = completed)) },
+            sections = remember(m.open, m.done, completed) { listOf(RowSection("open", m.open), RowSection("done", m.done, title = completed, quiet = true)) },
             tray = m.tray,
             actions = rememberRowActions(data, view, sortable = false),
             onUndo = remember(actions) { { id: String -> actions.undo(id); Unit } },
             onRefresh = remember(repo, searcher) { suspend { repo.refresh(); searcher.again() } },
             slots = rememberRowSlots(),
-            empty = stringResource(SearchText.empty(view, searching, hits.status)) + if (alone) "\n" + stringResource(R.string.render_search_offline) else "",
+            empty = stringResource(SearchText.empty(view, searching, hits.status, known = first == FirstUse.KNOWN || first == FirstUse.TIP)) + if (alone) "\n" + stringResource(R.string.render_search_offline) else "",
             bottom = notes,
             modifier = Modifier.weight(1f),
         )

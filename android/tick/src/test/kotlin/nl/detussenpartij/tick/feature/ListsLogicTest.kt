@@ -106,7 +106,9 @@ class ListsLogicTest {
         assertEquals(R.string.render_nothing_open_found, SearchText.empty(all, searching = true, DoneHits.Status.OFFLINE))
         assertEquals("Today has no done tasks to wait for", R.string.render_nothing_found, SearchText.empty(TaskView.Today, searching = true, DoneHits.Status.NONE))
         assertEquals(R.string.render_nothing_to_do, SearchText.empty(all, searching = false, DoneHits.Status.NONE))
-        assertEquals(R.string.render_list_empty, SearchText.empty(TaskView.OneList("Home"), searching = false, DoneHits.Status.NONE))
+        assertEquals(R.string.render_nothing_to_do, SearchText.empty(TaskView.OneList("Home"), searching = false, DoneHits.Status.NONE))
+        assertEquals("never had a task", R.string.render_list_empty, SearchText.empty(all, searching = false, DoneHits.Status.NONE, known = false))
+        assertEquals(R.string.today_empty, SearchText.empty(TaskView.Today, searching = false, DoneHits.Status.NONE))
     }
 
     @Test fun `under the results stands what is going on with the done tasks`() {

@@ -46,6 +46,8 @@
     <string name="today_hint">Alles voor vandaag staat hier. In Taken staan deze taken met een sterretje.</string>
     <string name="render_nothing_to_do">Niets te doen. 🎉</string>
     <string name="render_list_empty">Hier staan nog geen taken.</string>
+    <string name="render_first_task">Typ hierboven je eerste taak, bijvoorbeeld Melk kopen.</string>
+    <string name="render_tip_open_task">Tip: open je taak om een herinnering in te stellen.</string>
     <string name="render_nothing_done">Nog niets afgerond.</string>
     <string name="render_done_offline">Afgeronde taken zijn offline niet beschikbaar.</string>
     <string name="render_loading">Laden…</string>

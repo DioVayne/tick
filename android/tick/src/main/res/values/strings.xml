@@ -46,6 +46,8 @@
     <string name="today_hint">Everything for today is here. In Tasks these tasks have a star.</string>
     <string name="render_nothing_to_do">Nothing to do. 🎉</string>
     <string name="render_list_empty">No tasks here yet.</string>
+    <string name="render_first_task">Type your first task above, for example Buy milk.</string>
+    <string name="render_tip_open_task">Tip: open your task to set a reminder.</string>
     <string name="render_nothing_done">Nothing completed yet.</string>
     <string name="render_done_offline">Completed tasks are not available offline.</string>
     <string name="render_loading">Loading…</string>

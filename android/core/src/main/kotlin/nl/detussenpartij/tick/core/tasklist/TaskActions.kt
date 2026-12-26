@@ -82,6 +82,9 @@ class TaskActions(
      */
     fun add(title: String, list: String, remindAt: java.time.Instant? = null): Job = scope.launch { repo.addTask(title, list, remindAt) }
 
+    /** The user opens a task to look at it. */
+    fun opened(): Job = scope.launch { repo.taskOpened() }
+
     /** Opens a task that is done again (the Completed screen). */
     fun reopen(id: String): Job = scope.launch { repo.undoDone(id) }
 

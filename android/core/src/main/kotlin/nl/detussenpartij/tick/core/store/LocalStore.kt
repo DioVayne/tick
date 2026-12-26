@@ -118,6 +118,9 @@ object Meta {
     /** Changes that did not do what the person asked and that nobody was told about yet ([nl.detussenpartij.tick.core.sync.ListTaken]), a JSON array. */
     const val LIST_TAKEN = "listTaken"
 
+    /** Whether this account ever had a task: [nl.detussenpartij.tick.core.data.FirstUse]. */
+    const val FIRST_USE = "firstUse"
+
     /** "1" while the screen may show a change the server refused: the next round fetches everything. */
     const val RESYNC = "resync"
 
