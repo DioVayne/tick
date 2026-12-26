@@ -782,7 +782,7 @@ class TickRepository(
         trashState.update { it.copy(status = TrashState.Status.LOADING) }
         val res = engine.api.call(account.base, "GET", "/api/tasks?deleted=1&limit=$TRASH_LIMIT", auth = Auth.Key(account.token))
         if (accounts.load() != account) return@withContext TrashState()
-        val tasks = (res as? ApiResult.Ok)?.array?.mapNotNull { (it as? JsonObject)?.let(Task::fromJson) }
+        val tasks = (res as? ApiResult.Ok)?.array?.let(::answered)
         trashState.update {
             when {
                 tasks != null -> TrashState(TrashState.Status.OK, tasks)
@@ -835,11 +835,15 @@ class TickRepository(
         val path = "/api/tasks?done=1&limit=$DONE_PAGE&offset=$offset&q=" + URLEncoder.encode(query, "UTF-8").replace("+", "%20") +
             (list?.let { "&list=" + URLEncoder.encode(it, "UTF-8").replace("+", "%20") } ?: "")
         when (val res = engine.api.call(account.base, "GET", path, auth = Auth.Key(account.token))) {
-            is ApiResult.Ok -> res.array?.mapNotNull { (it as? JsonObject)?.let(Task::fromJson) }?.let { DoneSearch.Page(it, more = it.size == DONE_PAGE) } ?: DoneSearch.Failed
+            // Whether there is more goes by what the server counted, not by what was left of it.
+            is ApiResult.Ok -> res.array?.let { DoneSearch.Page(answered(it), more = it.size == DONE_PAGE) } ?: DoneSearch.Failed
             ApiResult.Offline -> DoneSearch.Offline
             else -> DoneSearch.Failed
         }
     }
+
+    // The tasks in an answer that goes to a screen without passing the store, each of them once: a list on the screen cannot hold a task twice.
+    private fun answered(array: JsonArray): List<Task> = array.mapNotNull { (it as? JsonObject)?.let(Task::fromJson) }.distinctBy { it.id }
 
     // One request the server has to answer now. Refused or failed: [Online.Refused] with the server's reason.
     private suspend fun online(method: String, path: String, body: JsonObject?, done: suspend (ApiResult.Ok) -> Int): Online = withContext(io) {

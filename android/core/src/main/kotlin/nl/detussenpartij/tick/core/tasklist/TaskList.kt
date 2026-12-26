@@ -74,6 +74,9 @@ import nl.detussenpartij.tick.core.feature.ListPart
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 
+/** The key of the row of task [id] in a list: the lines between the rows ("empty", "head:…") have a key of their own, and no id may meet those. */
+fun rowKey(id: String): String = "task:$id"
+
 /**
  * A screen full of tasks: the rows in their blocks, the tray of what was ticked a moment ago on top of the bottom
  * edge, and pulling down to refresh. Today and the lists are both this, with other rows.
@@ -198,7 +201,7 @@ fun TaskList(
                     }
                 }
                 val rows = if (sortRows != null) gestures.shown(section.rows) else section.rows
-                items(rows, key = { it.id }, contentType = { if (it.sub) "sub" else "row" }) { row ->
+                items(rows, key = { rowKey(it.id) }, contentType = { if (it.sub) "sub" else "row" }) { row ->
                     val active = more != null && labels != null && !row.checked
                     val raised = active && gestures.raised(row, rows)
                     val peeked = peek?.lifted == row.id
