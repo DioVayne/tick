@@ -45,9 +45,10 @@ import nl.detussenpartij.tick.phoneNeeds
  * permission, and the app's feature list leaves the id out. In the general build it exists only on a Tick where the
  * owner turned the test feature `voicetasks` on and the server can do it (`voiceTasks` in the server's settings).
  *
- * Switched off (Settings → Features) there is no microphone anywhere. The window of Quick add runs without
- * the registry of features having started anything, so it reads the layers itself (VoiceAdd.available: the build,
- * the user's switch and the server's setting); this object gives the feature its switch and its block in Settings.
+ * Switched off (Settings → Features, or the page "AI features": the same switch) there is no microphone anywhere. The
+ * window of Quick add runs without the registry of features having started anything, so it reads the layers itself
+ * (VoiceAdd.available: the build, the user's switch and the server's setting); this object gives the feature its
+ * switch and its block in Settings.
  */
 object VoiceFeature : Feature, KeepsUnsent {
     override val id = "voice"

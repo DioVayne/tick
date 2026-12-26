@@ -310,6 +310,30 @@ class VoiceInAppTest {
         app(TaskView.All, Screen.Destination(Dest.ADD)) { assertFalse(all().toString(), has(mic)) }
     }
 
+    @Test fun `the switch on the page with the AI features is that of the microphone, in the bar and in the card`() {
+        val stack = BackStack(listOf<Screen>(Screen.Destination(Dest.TASKS, TaskView.All.arg)))
+        appStage(tick, content = { Shell(tick.features, stack) }) {
+            fun turn(on: Boolean) {
+                stack.push(Screen.Destination(Dest.SETTINGS, "ai"))
+                settle()
+                click(mic)
+                assertEquals(on, switchedOn(mic))
+                back()
+            }
+            assertTrue(canTap(mic))
+            turn(on = false)
+            assertFalse("in the bar: ${all()}", has(mic))
+            click("New task")
+            assertFalse("in the card: ${all()}", has(mic))
+            back()
+            turn(on = true)
+            assertTrue(canTap(mic))
+            click("New task")
+            type("New task", "Half a thought")
+            assertTrue("in the card: ${all()}", canTap(mic))
+        }
+    }
+
     @Test fun `when the server says it is off the settings are asked again and the microphone goes`() = app {
         server.on = false
         server.status = 404
