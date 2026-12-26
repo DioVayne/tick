@@ -101,12 +101,15 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.NoDisplay" />
         <!-- Quick add. Switched off (the feature quickadd) the app disables this component, and with it the share
-             target (LegacyWidget.quickAdd). -->
+             target (LegacyWidget.quickAdd). Turning the phone does not make the window again: a recording, an open
+             picker and the preview of spoken tasks simply go on. What does make it again (dark theme, language, a
+             process that was ended) finds everything back through onSaveInstanceState and Prefs. -->
         <activity
             android:name=".QuickAddActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/QuickAddTheme">
             <!-- Share from other apps: the text becomes the title of a new task. -->
             <intent-filter>

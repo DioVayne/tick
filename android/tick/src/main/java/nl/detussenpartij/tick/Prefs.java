@@ -202,6 +202,13 @@ final class Prefs {
         return sp(c).getString("agenda", "");
     }
 
+    /** Zoals setAgenda, maar alleen als de login nog die van de vraag is (token); anders verandert er niets. */
+    static synchronized boolean setAgendaOf(Context c, String token, String json) {
+        if (!token.equals(token(c))) return false;
+        setAgenda(c, json);
+        return true;
+    }
+
     static void setAgenda(Context c, String json) {
         if (json == null || json.isEmpty()) sp(c).edit().remove("agenda").apply();
         else sp(c).edit().putString("agenda", json).apply();
