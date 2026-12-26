@@ -49,9 +49,15 @@ class BackStack(screens: List<Screen>) : Navigator {
     /** The whole stack, the start screen first. */
     val screens: List<Screen> get() = stack.toList()
 
-    /** Open [screen] on top of the current one. Opening the screen that is already on top does nothing. */
+    /**
+     * Open [screen] on top of the current one. Opening the screen that is already on top does nothing. The stack is
+     * part of the state the system keeps of the app, which has a limit: past [MAX] screens the oldest one after the
+     * start screen goes.
+     */
     fun push(screen: Screen) {
-        if (screen != current) stack.add(screen)
+        if (screen == current) return
+        stack.add(screen)
+        while (stack.size > MAX) stack.removeAt(1)
     }
 
     /** Go back one screen; false (and nothing happens) on the start screen. */
@@ -79,6 +85,15 @@ class BackStack(screens: List<Screen>) : Navigator {
     override fun open(id: String, arg: String?) = push(Screen.Destination(id, arg))
     override fun back(): Boolean = pop()
 
+    /** The screen that was opened last of those; never the only one left. No screen stands twice in a row afterwards. */
+    override fun close(id: String, arg: String?): Boolean {
+        val at = stack.lastIndexOf(Screen.Destination(id, arg))
+        if (at < 0 || !canGoBack) return false
+        stack.removeAt(at)
+        if (at in 1..stack.lastIndex && stack[at - 1] == stack[at]) stack.removeAt(at)
+        return true
+    }
+
     /** No screen stands twice in a row afterwards, and when nothing is left the stack starts at [id] without an argument. */
     override fun replace(id: String, arg: String?, to: String?) {
         val old = Screen.Destination(id, arg)
@@ -90,6 +105,9 @@ class BackStack(screens: List<Screen>) : Navigator {
     }
 
     companion object {
+        /** More screens than anyone goes back through. */
+        const val MAX = 50
+
         private val json = Json { ignoreUnknownKeys = true }
 
         /** The stack as text and back. */

@@ -55,6 +55,19 @@ class ReminderPlanTest {
         assertEquals(emptyList<String>(), plan(task("old", -60L * 24 * 7, notified = true), task("older", -60L * 24 * 30, notified = true)).due.map { it.id })
     }
 
+    @Test fun `what came while this phone was reminding is shown up to a day late`() {
+        fun due(minutes: Long, since: Long) = ReminderPlan.isDue(task("a", minutes, notified = true), now, emptySet(), at(since))
+        assertTrue(due(-61, since = -61))
+        assertTrue(due(-24 * 60, since = -3000))
+        assertFalse(due(-24 * 60 - 1, since = -3000))
+        // Passed before this phone began to remind: only within the hour.
+        assertFalse(due(-61, since = -60))
+        assertTrue(due(-59, since = -10))
+        // A clock that was ahead then: no more than the hour.
+        assertFalse(due(-61, since = 600))
+        assertFalse("shown before", ReminderPlan.isDue(task("a", -120, notified = true), now, setOf(ReminderPlan.key("a", at(-120))), at(-3000)))
+    }
+
     @Test fun `the server did not send it yet - shown however late, as the server would`() {
         assertEquals(listOf("a"), plan(task("a", -60L * 24 * 3)).due.map { it.id })
     }

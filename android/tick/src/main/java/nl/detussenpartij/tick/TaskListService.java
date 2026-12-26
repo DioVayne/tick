@@ -113,6 +113,11 @@ public class TaskListService extends RemoteViewsService {
                 look = WidgetRows.lookOf(ctx, widgetId);
                 return;
             }
+            // Heet de lijst van deze widget intussen anders, dan ook de titel en de plus opnieuw (die tekent de provider).
+            if (LegacyWidget.follow(ctx)) {
+                view = Prefs.widgetView(ctx, widgetId);
+                TaskWidgetProvider.updateAll(ctx);
+            }
             data = LegacyTasks.of(ctx).widget(now);
             JSONObject pending = Prefs.pending(ctx);
             try {

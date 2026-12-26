@@ -46,7 +46,10 @@ data class TriggerLink(val ids: List<String>, val fired: Instant? = null, val re
  */
 data class TriggerState(val loaded: Boolean = false, val triggers: List<Trigger> = emptyList(), val links: Map<String, TriggerLink> = emptyMap()) {
     /** The triggers chosen for [taskId] that still exist, in the order they were chosen. */
-    fun chosen(taskId: String): List<Trigger> = links[taskId]?.ids.orEmpty().mapNotNull { id -> triggers.firstOrNull { it.id == id } }
+    fun chosen(taskId: String): List<Trigger> = chosen(links[taskId]?.ids.orEmpty())
+
+    /** Those of [ids] that still exist, in that order. */
+    fun chosen(ids: List<String>): List<Trigger> = ids.mapNotNull { id -> triggers.firstOrNull { it.id == id } }
 
     /** The names of [ids] that exist, in that order (`haNames` leaves the joining to the screen). */
     fun names(ids: List<String>): List<String> = ids.mapNotNull { id -> triggers.firstOrNull { it.id == id }?.name }

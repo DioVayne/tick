@@ -93,21 +93,24 @@ class SessionGuardTest {
             known("the password being typed, before there is a login; goes when the login ends or is called off", "LoginScreen.secret")
             known("holds the uploads per repository; each batch is pinned to its login", "AttachHub.hubs")
             known("follows the store, which is emptied with the login; what it starts is pinned", "LegacyLocation.watching", "LegacyWidget.watching", "WebPagesFeature.watching")
+            known("by the mark they are of, see Errand.Mine and TriggerWishes", "Errand.running", "Errand.shown", "HaTriggerLine.wishes")
+            known("pinned to its login, and only taken over by a popup that kept its key for the same person", "QuickAddActivity.lastAdding")
+            known("the refresh button: a round carries its mark, and only that login's next tap joins it", "WidgetRefresh.running", "WidgetRefresh.forJob")
             known("the id of a task or a screen to open: a task the phone does not have opens nothing", "OpenRequests.pending", "OpenRequests.waiting")
             known("where this phone is and whether it is driving, nothing of an account", "DriveState.detector", "DriveState.snoozed", "DriveState.shown", "DriveState.where",
-                "DriveState.gotFix", "DriveState.watchedSince", "DriveState.silent")
+                "DriveState.gotFix", "DriveState.watchedSince", "DriveState.silent", "DriveState.opened")
             known("the last news this phone showed; what goes to the account is bound in AccountNews", "NewsBlock.held")
             known("of this installation of the app, for one Firebase project", "FirebasePush.known", "FirebasePush.waiters")
-            known("of this start of the app", "StartTimer.processStart", "StartTimer.firstFrame", "StartTimer.fullyDrawn", "AppLocale.chosen", "WebHost.live")
+            known("of this start of the app", "StartTimer.processStart", "StartTimer.firstFrame", "StartTimer.fullyDrawn", "AppLocale.chosen", "AppLocale.told", "WebHost.live")
             known("wiring: the one instance, hooks, threads, and what a test puts in the place of the phone",
                 "TickCore.setup", "TickCore.instance", "NoticeBoard.texts", "NewsSeen.account", "PlaceMap.screen",
-                "SyncHooks.afterSync", "SyncHooks.afterPeriodic", "SyncHooks.accountWiped", "SyncHooks.keyReplaced", "SyncHooks.loggedIn",
+                "SyncHooks.afterSync", "SyncHooks.afterPeriodic", "SyncHooks.accountWiped", "SyncHooks.keyReplaced", "SyncHooks.loggedIn", "SyncHooks.appFront",
                 "LegacyLocation.worker", "LegacyLocation.application", "LegacyLocation.installed", "LegacyLocation.watchDelayMs", "LegacyLocation.applyPlaces",
                 "LegacyTasks.override", "LegacyTasks.own",
                 "LegacyWidget.source", "LegacyWidget.debounceMs", "LegacyWidget.redraw", "LegacyWidget.worker", "LegacyWidget.application", "LegacyWidget.installed",
                 "LegacyPhone.worker", "LegacyPhone.application", "LegacyPhone.installed",
                 "NewsBlock.reader", "AttachUploads.io", "PlaceChooser.locate", "DriveState.clock", "DriveState.locations",
-                "QuickAddActivity.voice", "Geo.testClient", "Road.testClient", "Updates.fetcher", "TickPushService.onPayload", "TickPushService.onAddress")
+                "QuickAddActivity.voice", "Geo.testClient", "Road.testClient", "Road.testLocation", "WidgetRefresh.waitMs", "Updates.fetcher", "TickPushService.onPayload", "TickPushService.onAddress")
         }
     }
 }

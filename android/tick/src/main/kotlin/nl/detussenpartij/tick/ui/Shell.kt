@@ -1,23 +1,13 @@
 package nl.detussenpartij.tick.ui
 
-import androidx.compose.foundation.layout.consumeWindowInsets
-import nl.detussenpartij.tick.CrashBar
-import nl.detussenpartij.tick.core.crash.CrashLog
-import nl.detussenpartij.tick.core.crash.LocalCrashLog
-import nl.detussenpartij.tick.core.sharing.ShareIcons
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.runtime.key
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +18,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,13 +63,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -87,16 +82,19 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.CrashBar
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.crash.CrashLog
+import nl.detussenpartij.tick.core.crash.LocalCrashLog
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
@@ -108,15 +106,20 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
-import nl.detussenpartij.tick.core.feature.WatchesShell
 import nl.detussenpartij.tick.core.feature.NavPlace
+import nl.detussenpartij.tick.core.feature.WatchesShell
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.LocalPlace
+import nl.detussenpartij.tick.core.nav.Place
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.LocalRepeatTexts
+import nl.detussenpartij.tick.core.sharing.ShareIcons
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.taskedit.ForLogin
+import nl.detussenpartij.tick.core.taskedit.LocalTaskEditTexts
 import nl.detussenpartij.tick.core.tasklist.Counts
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.ListColors
@@ -128,7 +131,6 @@ import nl.detussenpartij.tick.core.tasklist.TaskActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
-import nl.detussenpartij.tick.core.taskedit.LocalTaskEditTexts
 import nl.detussenpartij.tick.core.tasknotes.LocalNotesTexts
 import nl.detussenpartij.tick.logic.Slot
 
@@ -174,10 +176,12 @@ fun AppRoot(
                                 // Stopped twice in a row with the same screen open: this time the task list, and not what
                                 // was open. Its screens are kept at this place in the code, so never mixed up with those of
                                 // the start that stopped (what is kept goes by the place of the call).
-                                if (crash.safeStart) {
-                                    Shell(features, backStack = rememberSaveable(saver = BackStack.Saver) { BackStack(ShellNav.screen(TaskView.All)) })
-                                } else {
-                                    Shell(features)
+                                ForLogin {
+                                    if (crash.safeStart) {
+                                        Shell(features, backStack = rememberSaveable(saver = BackStack.Saver) { BackStack(ShellNav.screen(TaskView.All)) })
+                                    } else {
+                                        Shell(features)
+                                    }
                                 }
                             }
                         }
@@ -286,13 +290,21 @@ fun Shell(
     var lastList by rememberSaveable { mutableStateOf(TaskView.All.arg) }
     val view = ShellNav.view(shown)
     SideEffect { if (shown.id == Dest.TASKS && view != null && view != TaskView.Done) lastList = view.arg }
-    // A sheet that was closed starts empty the next time; screens keep their state for when you come back.
-    val overlayKey = overlay?.key()
-    var lastOverlay by remember { mutableStateOf(overlayKey) }
+    // A sheet that was closed starts empty the next time; one that lies under another (a task under its subtask) is
+    // still there when you come back. Screens keep their state anyway.
+    val overlays = stack.filter { byId[it.id]?.overlay == true }.map { it.key() }.toSet()
+    val lastOverlays = remember { mutableSetOf<String>() }
     SideEffect {
-        val old = lastOverlay
-        if (old != null && old != overlayKey) holder.removeState(old)
-        lastOverlay = overlayKey
+        (lastOverlays - overlays).forEach(holder::removeState)
+        lastOverlays.clear()
+        lastOverlays += overlays
+    }
+    // So does a screen that says so (Settings with its search), once it is not in the stack any more.
+    val fresh = stack.filter { byId.getValue(it.id).fresh }.map { it.key() }
+    var lastFresh by remember { mutableStateOf(fresh) }
+    SideEffect {
+        for (old in lastFresh - fresh.toSet()) holder.removeState(old)
+        lastFresh = fresh
     }
 
     val hasToday = Dest.TODAY in byId
@@ -339,11 +351,10 @@ fun Shell(
     CompositionLocalProvider(LocalNavigator provides backStack) {
         // Features that watch while the app is shown and open a screen of their own (driving mode).
         for (watcher in remember(enabled) { enabled.filterIsInstance<WatchesShell>() }) watcher.Watch()
-        // An overlay that covers the whole app (Destination.covers): the screen under it is silent and the drawer stays shut.
-        val covered = overlay?.let { byId[it.id]?.covers } == true
         ModalNavigationDrawer(
             drawerState = drawer,
-            gesturesEnabled = !covered || drawer.isOpen,
+            // Over a task or another sheet a sideways swipe is not for the menu, which lies under it.
+            gesturesEnabled = overlay == null || drawer.isOpen,
             drawerContent = {
                 Drawer(
                     drawer = drawer,
@@ -401,7 +412,7 @@ fun Shell(
                         Modifier.weight(1f).fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
                     ) {
-                        holder.SaveableStateProvider(shown.key()) { screen.content(shown.arg) }
+                        holder.SaveableStateProvider(shown.key()) { InPlace(shown) { screen.content(shown.arg) } }
                         // A task that was opened over a screen without task rows (from a notification) and deleted there.
                         val listActions = LocalListActions.current
                         if (!screen.undoBar && listActions != null) {
@@ -439,7 +450,7 @@ fun Shell(
                         onMore = { scope.launch { drawer.open() } },
                     )
                 }
-                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { byId.getValue(overlay.id).content(overlay.arg) }
+                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { InPlace(overlay) { byId.getValue(overlay.id).content(overlay.arg) } }
                 for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
             }
         }
@@ -471,6 +482,11 @@ private class TapPlace {
 private fun Screen.destination(): Screen.Destination = when (this) {
     is Screen.Destination -> this
 }
+
+/** Tells [content] which screen it is, so it can close itself and nothing else (`rememberClose`). */
+@Composable
+private fun InPlace(screen: Screen.Destination, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalPlace provides remember(screen) { Place(screen.id, screen.arg) }, content = content)
 
 /** The name a screen's own state is kept under. */
 private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()

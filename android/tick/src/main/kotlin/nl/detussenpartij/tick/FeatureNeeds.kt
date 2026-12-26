@@ -34,7 +34,7 @@ internal object PhoneNeeds {
     fun missing(checks: List<PhoneCheck>, facts: PhoneFacts): List<PhoneCheck> =
         checks.filter { !PhoneChecks.ok(it, facts) }.let { all -> if (PhoneCheck.LOCATION in all) all - PhoneCheck.LOCATION_ALWAYS else all }
 
-    /** What "Tick on this phone" calls a permission. */
+    /** What "What the phone must allow" calls a permission. */
     fun label(check: PhoneCheck): Int = when (check) {
         PhoneCheck.NOTIFICATIONS -> R.string.nat_phone_perm_notifications
         PhoneCheck.EXACT_ALARMS -> R.string.nat_phone_perm_exact

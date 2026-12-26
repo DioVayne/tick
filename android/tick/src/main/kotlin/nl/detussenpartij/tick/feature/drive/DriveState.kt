@@ -48,6 +48,16 @@ internal object DriveState {
     /** Where the phone is, from the last precise location; null until one came. */
     val position: StateFlow<DrivePoint?> = where
 
+    /** The driving screen was opened for this drive. */
+    private var opened = false
+
+    /**
+     * May the driving screen open by itself? Once for a drive: who left it with Back does not get it again when the
+     * phone is turned.
+     */
+    @Synchronized
+    fun opens(): Boolean = (shown.value && !opened).also { if (it) opened = true }
+
     private var gotFix = false
     private var watchedSince = 0L
     private val silent = MutableStateFlow(false)
@@ -105,6 +115,7 @@ internal object DriveState {
             snoozed = DriveRules.snoozeValid(prefs.getLong(SNOOZE, 0L).takeIf { it > 0 }, clock())
         } else {
             snoozed = false
+            opened = false
             prefs.edit().remove(SNOOZE).apply()
         }
         shown.value = detector.driving && !snoozed
@@ -123,6 +134,7 @@ internal object DriveState {
     fun reset() {
         detector = DriveDetector()
         snoozed = false
+        opened = false
         gotFix = false
         watchedSince = 0L
         silent.value = false

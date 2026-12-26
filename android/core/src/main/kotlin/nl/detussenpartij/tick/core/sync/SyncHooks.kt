@@ -36,6 +36,12 @@ object SyncHooks {
     val afterPeriodic = CopyOnWriteArrayList<suspend (Context) -> Unit>()
 
     /**
+     * The app came to the front, every time (also after a moment in the phone's settings, and without a connection).
+     * Called on the main thread: a hook hands its work to a thread of its own.
+     */
+    val appFront = CopyOnWriteArrayList<(Context) -> Unit>()
+
+    /**
      * How an account's data went from the phone.
      *
      * @property mayReturn the server ended the login, nobody chose to: the same person may log in again and then finds
@@ -63,6 +69,8 @@ object SyncHooks {
     suspend fun runAfterSync(context: Context, round: SyncRound) = each(afterSync) { it(context, round) }
 
     suspend fun runAfterPeriodic(context: Context) = each(afterPeriodic) { it(context) }
+
+    fun runAppFront(context: Context) = now(appFront) { it(context) }
 
     fun runAccountWiped(context: Context, mayReturn: Boolean = false) {
         val how = Wiped(mayReturn)

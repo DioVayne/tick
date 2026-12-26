@@ -56,25 +56,24 @@ class PlacesFlowTest {
         assertTrue(ask(post = true, fine = false))
     }
 
-    @Test fun `the status line says on, or what is still needed`() {
+    @Test fun `what is still needed, by name, and nothing when all is there`() {
         RuntimeEnvironment.setQualifiers("+en")
-        assertEquals("Location notifications: on", PlacesFlow.status(context, all))
+        assertNull(PlacesFlow.missing(context, all))
+        assertEquals("Still needed: notifications, location, allow location all the time", PlacesFlow.missing(context, none))
         assertEquals(
-            "Location notifications: still needed: notifications, location, allow location all the time",
-            PlacesFlow.status(context, none),
+            "Still needed: notification category Location notifications on, location turned on on the phone",
+            PlacesFlow.missing(context, all.copy(channelBlocked = true, systemLocation = false)),
         )
-        assertEquals(
-            "Location notifications: still needed: notification category Location notifications on, location turned on on the phone",
-            PlacesFlow.status(context, all.copy(channelBlocked = true, systemLocation = false)),
-        )
-        val one = PlacesFlow.status(context, all.copy(skipped = 1)).lines()
-        assertEquals("Location notifications: on", one[0])
-        assertTrue(one[1], one[1].startsWith("1 task with a place is not being watched: a phone watches at most 100 places"))
-        assertTrue(PlacesFlow.status(context, all.copy(skipped = 3)).lines()[1].startsWith("3 tasks with a place are not being watched"))
-
         RuntimeEnvironment.setQualifiers("+nl")
-        assertEquals("Locatiemeldingen: aan", PlacesFlow.status(context, all))
-        assertTrue(PlacesFlow.status(context, none).startsWith("Locatiemeldingen: nog nodig: meldingen, locatie, "))
+        assertTrue(PlacesFlow.missing(context, none)!!.startsWith("Nog nodig: meldingen, locatie, "))
+    }
+
+    @Test fun `tasks that are not watched because a phone watches only so many places`() {
+        RuntimeEnvironment.setQualifiers("+en")
+        assertNull(PlacesFlow.skipped(context, all))
+        val one = PlacesFlow.skipped(context, all.copy(skipped = 1))!!
+        assertTrue(one, one.startsWith("1 task with a place is not being watched: a phone watches at most 100 places"))
+        assertTrue(PlacesFlow.skipped(context, all.copy(skipped = 3))!!.startsWith("3 tasks with a place are not being watched"))
     }
 
     @Test fun `how late notifications came, in metres and with how many it was measured`() {

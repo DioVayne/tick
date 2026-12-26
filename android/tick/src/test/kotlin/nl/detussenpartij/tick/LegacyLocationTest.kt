@@ -7,6 +7,13 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import java.lang.reflect.Proxy
+import android.os.SystemClock
+import android.location.Location
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.location.FusedLocationProviderClient
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.Account
@@ -68,10 +75,10 @@ class LegacyLocationTest {
     /** Lets Android's answers (which arrive on the main thread) come in. */
     private fun settle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun sync() {
-        runBlocking { rig.repo.refresh() }
-        settle()
-    }
+    private fun sync() = offMain { runBlocking { rig.repo.refresh() } }
+
+    /** As [BootReceiver] does it: on a thread of its own. */
+    private fun restart(refresh: Boolean) = offMain { BootReceiver.restart(app, refresh) }
 
     private fun place(id: String, lat: Double = 52.0, trigger: String = "enter") = serverTask(id, lat = lat, trigger = trigger)
 
@@ -113,6 +120,38 @@ class LegacyLocationTest {
         sync()
         assertEquals(emptyList<String>(), geofences.calls)
         assertEquals("", Prefs.geoSig(app))
+
+        // Nor does it take away what was registered before.
+        rig.server.offline = false
+        sync()
+        val before = Prefs.geoSig(app)
+        geofences.calls.clear()
+        rig.server.offline = true
+        sync()
+        assertEquals(emptyList<String>(), geofences.calls)
+        assertEquals(setOf(rid("a")), geofences.registered)
+        assertEquals(before, Prefs.geoSig(app))
+    }
+
+    @Test fun `what a test left running is over before the next one gets its fakes`() {
+        rig.server.put(place("a"))
+        sync()
+        val go = CompletableDeferred<Unit>()
+        var begun = false
+        var after = false
+        rig.engine.onRound = {
+            begun = true
+            go.await()
+            after = true
+        }
+        // A tick syncs by itself; what follows that round is not waited for.
+        rig.tasks.done("a")
+        val work = rig.scope.coroutineContext.job
+        waitFor { begun }
+        LegacyFakes.reset()
+        assertTrue(work.isCompleted)
+        go.complete(Unit)
+        assertFalse(after)
     }
 
     @Test fun `once a day everything is registered again`() {
@@ -220,8 +259,9 @@ class LegacyLocationTest {
         sync()
         assertTrue(rig.server.writes().toString(), rig.server.writes().any { it.startsWith("""PATCH /api/tasks/a {"location_notified":true""") })
         assertEquals(true, rig.server.task("a")!!.flagOf("location_notified"))
-        // A task that is gone needs no memory; the one that was just handed on is tidied by the round that sent it.
-        assertEquals(0, Prefs.locFired(app).length())
+        // A task that is gone needs no memory; the one that was just handed on is tidied by the round that sent it,
+        // which goes by itself.
+        waitFor { Prefs.locFired(app).length() == 0 }
     }
 
     @Test fun `a place that was set again on the server may go off again`() {
@@ -399,16 +439,14 @@ class LegacyLocationTest {
         rig.server.put(place("b", lat = 51.0))
         rig.server.requests.clear()
 
-        BootReceiver.restart(app, false)
-        settle()
+        restart(false)
         assertEquals("a road state from before the restart no longer counts", "", Prefs.roadMode(app))
         assertEquals(listOf("remove all", "add ${rid("a")}"), geofences.calls)
         assertEquals(GeoLog.Why.START, log().last { it.getString("kind") == GeoLog.REG }.getString("why"))
         assertEquals("no network asked for", emptyList<String>(), rig.server.lines())
 
         geofences.calls.clear()
-        BootReceiver.restart(app, true)
-        settle()
+        restart(true)
         assertTrue(rig.server.lines().toString(), "GET /api/tasks" in rig.server.lines())
         assertTrue(geofences.calls.toString(), geofences.calls.any { it == "add ${rid("b")}" })
     }
@@ -468,6 +506,84 @@ class LegacyLocationTest {
         PrefsAccountStore(app).save(Account("https://tick.test", "tick_abc", "u1"))
         assertEquals("tick_abc", Prefs.token(app))
         assertEquals(LegacyInvariants.PREFS, PrefsAccountStore.FILE)
+    }
+
+    // ---------- places that Android lost ----------
+
+    @Test fun `when the app stops while the places are being set again, the next time sets them`() {
+        rig.server.put(place("a"), place("b", lat = 51.0))
+        sync()
+        // A restart: everything is taken away, and the process is gone before Android answers.
+        geofences.removeHangs = true
+        BootReceiver.restart(app, false)
+        settle()
+        assertEquals(emptySet<String>(), geofences.registered)
+        geofences.removeHangs = false
+        Geo.applyFromCache(app, false)
+        settle()
+        assertEquals(setOf(rid("a"), rid("b")), geofences.registered)
+    }
+
+    @Test fun `also when it stops halfway a change of one place`() {
+        rig.server.put(place("a"), place("b", lat = 51.0))
+        sync()
+        geofences.removeHangs = true
+        rig.server.put(place("a", lat = 53.0))
+        sync()
+        assertEquals("only the changed place went", setOf(rid("b")), geofences.registered)
+        geofences.removeHangs = false
+        // The old place is back on the task: what was stored for it must not count any more.
+        rig.server.put(place("a"))
+        sync()
+        assertEquals(setOf(rid("a"), rid("b")), geofences.registered)
+    }
+
+    @Test fun `without a connection a failed round sets the places again when Android dropped them`() {
+        rig.server.put(place("a"))
+        sync()
+        geofences.registered.clear() // location was switched off: GeofenceReceiver wiped the signature
+        Prefs.setGeoSig(app, null)
+        rig.server.offline = true
+        sync()
+        assertEquals(setOf(rid("a")), geofences.registered)
+    }
+
+    @Test fun `every time the app comes to the front the places are looked at`() {
+        rig.server.put(place("a"))
+        sync()
+        rig.server.offline = true
+        repeat(2) {
+            geofences.registered.clear()
+            Prefs.setGeoSig(app, null)
+            SyncHooks.runAppFront(app)
+            settle()
+            assertEquals(setOf(rid("a")), geofences.registered)
+        }
+        geofences.calls.clear()
+        SyncHooks.runAppFront(app)
+        settle()
+        assertEquals("nothing changed: Android is not asked", emptyList<String>(), geofences.calls)
+    }
+
+    @Test fun `a trip asks for a location only when there is a place to arrive at`() {
+        var asked = 0
+        Road.testLocation = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(FusedLocationProviderClient::class.java)) { _, _, _ ->
+            asked++
+            Tasks.forResult<Location>(Location("test").apply { latitude = 50.0; longitude = 4.9; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+        } as FusedLocationProviderClient
+        Prefs.setRoadOn(app, true)
+        fun enter() = Thread { Road.enter(app, "car", System.currentTimeMillis()) }.run { start(); join() }
+
+        enter()
+        rig.server.put(place("leaving", trigger = "exit"), serverTask("nowhere"))
+        sync()
+        enter()
+        assertEquals("nothing to arrive at", 0, asked)
+        assertEquals("car", Prefs.roadMode(app))
+        rig.server.put(place("a"))
+        sync()
+        enter()
+        assertEquals(1, asked)
     }
 
     // ---------- the 15-minute job ----------

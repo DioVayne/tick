@@ -4,9 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
@@ -23,15 +24,23 @@ object QuickAddFeature : Feature {
     override val name: (@Composable () -> String) = { stringResource(R.string.nat_quick_title) }
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_quickadd) }
 
-    override val settingsSection = SettingsSection(
-        id = "quickadd",
-        title = { stringResource(R.string.nat_quick_title) },
-        order = 42,
-        group = SettingsGroup.Use,
-        icon = TickIcons.Plus,
-        subtitle = { stringResource(R.string.nat_line_quickadd) },
-        content = { QuickAddSettings() },
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "quickadd",
+            title = R.string.nat_quick_title,
+            group = SettingsGroup.Tasks,
+            order = 10,
+            words = R.string.nat_find_quickadd,
+            finds = listOf(
+                SettingsFind("quickadd", R.string.nat_quick_title, R.string.nat_find_quickadd),
+                SettingsFind(KEEP_OPEN, R.string.nat_quick_keep_open, R.string.nat_find_keep_open),
+            ),
+            line = { stringResource(R.string.nat_now_quickadd) },
+            content = { QuickAddSettings() },
+        ),
     )
+
+    const val KEEP_OPEN = "quickadd.keepopen"
 
     override fun start(ctx: FeatureContext) = LegacyWidget.startQuickAdd()
 

@@ -56,8 +56,7 @@ object WallClock {
     fun parts(at: Instant, zone: ZoneId): LocalDateTime = LocalDateTime.ofInstant(at, zone)
 
     /**
-     * The moment of a wall-clock time in [zone], to the minute (`zonedToUtc`): what the repeat rules and the start of
-     * a day use. On the night of a clock change the answer depends on the side of UTC, because the first guess reads
+     * The moment of a wall-clock time in [zone], to the minute (`zonedToUtc`): what the repeat rules use. On the night of a clock change the answer depends on the side of UTC, because the first guess reads
      * the offset at the wrong side of the change: a time that exists twice is the second one east of UTC (Amsterdam)
      * and the first one west of it (New York); a time that is skipped moves an hour forward east of UTC (02:30 is
      * 03:30) and an hour back west of it (02:30 is 01:30). The JavaScript does the same.
@@ -71,8 +70,12 @@ object WallClock {
      */
     fun pickedToInstant(wall: LocalDateTime, zone: ZoneId): Instant = Instant.ofEpochMilli(pickedFromGuess(guess(wall), zone))
 
-    /** The moment [day] starts in [zone] (`startOfDay`). */
-    fun startOfDay(day: LocalDate, zone: ZoneId): Instant = toInstant(day.atStartOfDay(), zone)
+    /**
+     * The moment [day] starts in [zone] (`startOfDay`): the first moment that is on that day. Where the clock goes
+     * forward at midnight (the Azores, Chile, Cuba) that is 01:00; where midnight comes twice, the first one. Not
+     * [toInstant]: west of UTC that gives 23:00 of the evening before, and going from day to day then never gets on.
+     */
+    fun startOfDay(day: LocalDate, zone: ZoneId): Instant = pickedToInstant(day.atStartOfDay(), zone)
 
     /**
      * A moment as the wall clock "YYYY-MM-DDTHH:MM" in [zone] (`toWallInput`), the form of a date and time field;

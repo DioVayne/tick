@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -141,8 +142,11 @@ internal sealed interface PartyArt {
 internal object Party {
     private const val DIR = "feest"
 
-    /** "Try it": show the party of this choice now, from where the screen was touched last. */
-    val tries = MutableSharedFlow<Celebration>(extraBufferCapacity = 4)
+    /**
+     * "Try it": show the party of this choice now, from where the screen was touched last. A screen that does not
+     * listen for a while (it is on its way out) misses some; it must never keep the others from hearing of it.
+     */
+    val tries = MutableSharedFlow<Celebration>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     fun dir(context: Context): File = File(context.cacheDir, DIR)
 

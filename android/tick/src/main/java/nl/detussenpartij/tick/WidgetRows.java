@@ -265,7 +265,11 @@ final class WidgetRows {
     private void bindClicks(RemoteViews rv, JSONObject t, long doneAt) {
         boolean done = doneAt > 0;
         String id = t.optString("id");
-        rv.setOnClickFillInIntent(R.id.check, new Intent().putExtra(ActionReceiver.EXTRA_ID, id));
+        JSONObject repeat = t.optJSONObject("repeat");
+        rv.setOnClickFillInIntent(R.id.check, new Intent()
+                .putExtra(ActionReceiver.EXTRA_ID, id)
+                // De keer die deze rij toont: loopt de widget achter, dan vinkt de tik niet de volgende keer af.
+                .putExtra(ActionReceiver.EXTRA_OCCURRENCE, repeat == null ? null : repeat.optString("at", null)));
         rv.setOnClickFillInIntent(R.id.text_block, new Intent()
                 .putExtra(ActionReceiver.EXTRA_ID, id)
                 // Het scherm van deze widget gaat mee: de app opent de taak op die lijst (Launch.task).

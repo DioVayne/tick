@@ -47,6 +47,21 @@ class BackStackTest {
         assertEquals(listOf(tasks), stack.screens)
     }
 
+    @Test fun `a screen closes itself wherever it is, and nothing when it is gone`() {
+        val stack = BackStack(listOf(tasks, task("a"), task("b")))
+        assertTrue(stack.close("task", "a"))
+        assertEquals(listOf(tasks, task("b")), stack.screens)
+        assertFalse("gone already", stack.close("task", "a"))
+        assertEquals(listOf(tasks, task("b")), stack.screens)
+        assertTrue(stack.close("task", "b"))
+        assertFalse("the last screen stays", stack.close("tasks", null))
+        assertEquals(listOf(tasks), stack.screens)
+        // Opened twice: the last one, and what then stands twice in a row stands there once.
+        val twice = BackStack(listOf(tasks, task("a"), today, task("a")))
+        assertTrue(twice.close("today", null))
+        assertEquals(listOf(tasks, task("a")), twice.screens)
+    }
+
     @Test fun `going back to a screen closes everything on top of it`() {
         val stack = BackStack(today)
         stack.push(tasks)
@@ -104,5 +119,14 @@ class BackStackTest {
         val only = BackStack(listOf(list("Home")))
         only.replace("tasks", "list:Home", null)
         assertEquals(listOf(Screen.Destination("tasks")), only.screens)
+    }
+
+    @Test fun `the stack does not grow without end, and the start screen stays`() {
+        val stack = BackStack(today)
+        repeat(5_000) { stack.push(task("t$it")) }
+        assertEquals(BackStack.MAX, stack.screens.size)
+        assertEquals(today, stack.screens.first())
+        assertEquals("the last ones", task("t4999"), stack.current)
+        assertTrue(BackStack.encode(stack).length < 10_000)
     }
 }

@@ -15,13 +15,15 @@ import android.util.TypedValue;
 import android.widget.RemoteViews;
 import android.widget.Toast;
 
+import java.util.function.Consumer;
+
 public class TaskWidgetProvider extends AppWidgetProvider {
     static final String ACTION_REFRESH = BuildConfig.APPLICATION_ID + ".REFRESH";
     /** Interval van het automatisch verversen. */
     private static final long REFRESH_INTERVAL_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES / 3;
     /** Alleen de knop zet dit; het automatisch verversen blijft stil. */
     private static final String EXTRA_MANUAL = "manual";
-    /** Zo lang wacht een tik op de knop op de server, ruim binnen de 10 s die een broadcast mag duren. */
+    /** Zo lang wacht een tik op de knop op de server (naast de hoofdthread), ruim binnen de 10 s die een broadcast mag duren. */
     private static final long MANUAL_WAIT_MS = 6000;
 
     @Override
@@ -99,30 +101,16 @@ public class TaskWidgetProvider extends AppWidgetProvider {
             final Context app = context.getApplicationContext();
             Toast busy = Toast.makeText(app, R.string.widget_refreshing, Toast.LENGTH_SHORT);
             busy.show();
-            Thread sync = new Thread(() -> {
-                try {
-                    Sync.refresh(app, true, true);
-                } catch (Throwable t) {
-                    // Een fout in deze draad mag de app nooit laten crashen.
-                    Log.w("Tick", "Verversen mislukt", t);
+            final PendingResult result = goAsync();
+            awaitOffMain(() -> Sync.refresh(app, true, true), MANUAL_WAIT_MS, inTime -> {
+                updateAll(app);
+                if (inTime) {
+                    busy.cancel();
+                    manualRefreshFinished(app);
+                } else {
+                    SyncJob.syncNow(app);
                 }
-            });
-            try {
-                sync.start();
-                sync.join(MANUAL_WAIT_MS);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            } finally {
-                updateAll(context);
-            }
-            if (sync.isAlive()) {
-                SyncJob.syncNow(context);
-            } else {
-                busy.cancel();
-                String error = Prefs.syncError(app);
-                Toast.makeText(app, error.isEmpty() ? app.getString(R.string.widget_refreshed) : error,
-                        Toast.LENGTH_SHORT).show();
-            }
+            }, result::finish);
         } else {
             updateAll(context);
             syncInBackground(context);
@@ -144,7 +132,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
         return android.text.format.DateFormat.format("d MMM", when) + " " + time;
     }
 
-    /** Terugval via SyncJob 3 (de tik duurde te lang): de widget kan het dan niet tonen, dus een toast. */
+    /** De uitkomst als toast, vanaf een achtergronddraad: na de tik zelf, of via SyncJob 3 als die te lang duurde. */
     static void manualRefreshFinished(Context app) {
         String error = Prefs.syncError(app);
         String text = error.isEmpty() ? app.getString(R.string.widget_refreshed) : error;
@@ -162,6 +150,31 @@ public class TaskWidgetProvider extends AppWidgetProvider {
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /**
+     * Draait sync en wacht daar hooguit waitMs op, zonder de aanroeper (de hoofdthread) vast te houden. Daarna done, met
+     * of sync op tijd klaar was, en altijd finish (het einde van de broadcast). Een fout mag de app nooit laten crashen.
+     */
+    static void awaitOffMain(Runnable sync, long waitMs, Consumer<Boolean> done, Runnable finish) {
+        new Thread(() -> {
+            try {
+                Thread work = new Thread(() -> {
+                    try {
+                        sync.run();
+                    } catch (Throwable t) {
+                        Log.w("Tick", "Verversen mislukt", t);
+                    }
+                });
+                work.start();
+                work.join(waitMs);
+                done.accept(!work.isAlive());
+            } catch (Throwable t) {
+                Log.w("Tick", "Verversen afronden mislukt", t);
+            } finally {
+                finish.run();
+            }
+        }).start();
     }
 
     /** Haalt de lijst van de server op, zonder de hoofdthread te blokkeren. */

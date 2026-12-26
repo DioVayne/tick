@@ -24,6 +24,7 @@ import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.perf.StartTimer
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.TaskActions
+import nl.detussenpartij.tick.core.tasklist.undoTime
 import java.io.File
 
 /**
@@ -49,10 +50,10 @@ class TickApp : Application() {
     val data: TickCore get() = TickCore.get(this)
 
     /** Ticking and Undo, for every screen; here so a rotation does not lose the last ticks. */
-    val actions: TaskActions by lazy { TaskActions(data.repository, data.scope) }
+    val actions: TaskActions by lazy { TaskActions(data.repository, data.scope, undoMs = undoTime(this)) }
 
     /** Deleting and moving with Undo, pinning and dragging to another place, for every screen. */
-    val listActions: ListActions by lazy { ListActions(data.repository, data.scope) }
+    val listActions: ListActions by lazy { ListActions(data.repository, data.scope, undoMs = undoTime(this)) }
 
     override fun onCreate() {
         // Before anything else: from here on an error nobody caught is written down before the app stops (see

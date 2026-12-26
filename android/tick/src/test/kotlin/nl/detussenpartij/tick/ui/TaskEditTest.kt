@@ -13,6 +13,7 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
 import nl.detussenpartij.tick.screenshots.SampleTick
+import nl.detussenpartij.tick.screenshots.withSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -139,6 +140,16 @@ class TaskEditTest {
             assertTrue(all().toString(), has("Remind me Tue 15 Jan, 09:00"))
             click("Save")
             assertEquals(Instant.parse("2030-01-15T08:00:00Z"), tick.open().single { it.title == "Bring the cake" }.remindAt)
+        }
+    }
+
+    @Test fun `a new task from a day of the Calendar follows the usual time and the time zone of Tick`() {
+        // Tick counts in New York and reminds at 08:00; the phone is somewhere else.
+        val tick = SampleTick("en", wrap = { inner -> withSettings(inner, """"timeZone":"America/New_York","reminderTime":"08:00"""") })
+        app(tick, "en", stack(Screen.Destination(AddOnDay.DEST, AddOnDay.arg(LocalDate.of(2030, 1, 15))))) {
+            type("New task", "Bring the cake")
+            click("Save")
+            assertEquals(Instant.parse("2030-01-15T13:00:00Z"), tick.open().single { it.title == "Bring the cake" }.remindAt)
         }
     }
 
@@ -323,6 +334,24 @@ class TaskEditTest {
 
     // ---------- from a notification ----------
 
+    @Test fun `a task keeps what was typed in it while a subtask lies over it, and starts anew once it was closed`() {
+        val tick = tick("en")
+        app(tick, "en", stack(Screen.Destination(Dest.TASK, "shopping"))) {
+            val field = s(R.string.detail_add_subtask)
+            type(field, "Chee")
+            click(s(R.string.render_check_named, "Bread"))
+            click("Milk")
+            assertEquals("Milk", text(s(R.string.detail_title)))
+            back()
+            assertEquals("Weekly shopping", text(s(R.string.detail_title)))
+            assertEquals("Chee", text(field))
+            assertTrue("the subtask that was just ticked: ${all()}", has("Bread"))
+            back()
+            click("Weekly shopping")
+            assertEquals("a panel that was closed starts empty", "", text(field))
+        }
+    }
+
     @Test fun `a tap on a notification opens its task, and the button Another time its picker`() {
         val tick = tick("en")
         app(tick, "en") {
@@ -332,9 +361,9 @@ class TaskEditTest {
             assertNull(OpenRequests.task.value)
             OpenRequests.accept(Intent().putExtra(Notices.EXTRA_TASK, "passport").putExtra(Notices.EXTRA_WHEN, true))
             settle()
-            assertEquals("Renew the passport", text("Title"))
             assertTrue("the reminder picker is open: ${all()}", has("Tomorrow"))
             click("Cancel")
+            assertEquals("Renew the passport", text("Title"))
             back()
             assertEquals("back to the task that was open", "Pay the energy bill", text("Title"))
         }

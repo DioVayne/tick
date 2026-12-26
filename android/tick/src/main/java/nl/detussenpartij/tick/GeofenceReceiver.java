@@ -108,7 +108,7 @@ public class GeofenceReceiver extends BroadcastReceiver {
             JSONObject place = GeoPlan.place(loc, GeoPlan.placeIndex(rid));
             // Onderweg vergrote cirkel: je bent er nog niet, maar bijna.
             boolean road = !exit && !GeoPlan.roadMode(rid).isEmpty();
-            boolean shown = Notify.location(app, id, GeoPlan.key(loc), task.optString("title"),
+            boolean shown = Notify.location(app, id, GeoPlan.key(loc), NotifyDecision.occurrence(tasks, task), task.optString("title"),
                     app.getString(exit ? R.string.nat_loc_left : road ? R.string.nat_loc_almost : R.string.nat_loc_arrived, place.optString("name")));
             if (!shown) {
                 // Meldingen staan uit: de herinnering niet stilletjes opmaken.
@@ -123,6 +123,7 @@ public class GeofenceReceiver extends BroadcastReceiver {
         }
         if (notified.isEmpty()) return 0;
         Prefs.markLocFired(app, notified);
+        Prefs.dropNetOutside(app, notified.keySet());
         // Alleen deze taken zijn klaar, met al hun plekken; de rest blijft gewoon staan.
         Set<String> gone = new LinkedHashSet<>(done);
         Set<String> registered = Prefs.geoIds(app);

@@ -49,6 +49,7 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import java.time.ZoneId
 
@@ -79,8 +80,10 @@ internal fun TrashScreen() {
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(repo) { repo.loadTrash() }
 
+    // Not with the screen: emptying goes on when you leave, and what went wrong is said anyway.
+    val work = LocalEditScope.current
     fun run(action: suspend () -> Online) {
-        scope.launch { OnlineText.failure(action(), offline = Say(R.string.trash_offline))?.let(context::say) }
+        work.launch { OnlineText.failure(action(), offline = Say(R.string.trash_offline))?.let(context::say) }
     }
 
     PullToRefreshBox(

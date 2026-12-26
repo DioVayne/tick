@@ -3,6 +3,7 @@ import type { AppEnv } from './index';
 import { dropPhoneFeeds } from './calendar';
 import { dropKeyFcmTokens } from './fcm';
 import { boundKey } from './auth';
+import { confirmPassword } from './confirm';
 import { HttpError } from './errors';
 import { sessionOnly } from './guards';
 import { setSetting } from './prefs';
@@ -38,7 +39,26 @@ export async function createKey(db: D1Database, userId: string, name: string, ki
   return { ...row, key };
 }
 
+/** Verwijdert één sleutel van deze gebruiker met alles wat eraan hangt. Websessies uit de sleutel (src/auth.ts) eindigen vanzelf. */
+const dropKey = (db: D1Database, id: string, userId: string) => db.batch([
+  db.prepare('DELETE FROM api_keys WHERE id = ? AND user_id = ?').bind(id, userId),
+  db.prepare('DELETE FROM devices WHERE key_id = ?').bind(id),
+  ...dropPhoneFeeds(db, '?', id), // Q-64: de agenda's die deze telefoon stuurde
+  dropKeyFcmTokens(db, '?', id), // Q-95: en zijn push-token (native app)
+]);
+
 export const keysApi = new Hono<AppEnv>();
+
+// Q-95: uitloggen in de app: de sleutel verwijdert zichzelf, nooit een andere (het verzoek noemt er geen). Staat vóór
+// `sessionOnly`, want dit is juist alleen voor een volledige sleutel uit de lijst: een sessie, de dev-bypass en de oude
+// API_TOKEN krijgen 403 (een inbox-sleutel al eerder). Een Tick zonder deze route antwoordt een sleutel ook met 403.
+keysApi.delete('/self', async (c) => {
+  const auth = c.get('auth');
+  if (auth.kind !== 'token' || isEnvId(auth.keyId)) throw new HttpError(403, 'err.forbidden');
+  await dropKey(c.env.DB, auth.keyId, auth.userId);
+  return c.json({ ok: true });
+});
+
 keysApi.use('*', sessionOnly);
 
 // De oude secrets (API_TOKEN, INBOX_TOKEN) staan als vaste rijen in de lijst.
@@ -67,6 +87,8 @@ keysApi.post('/', async (c) => {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > MAX_NAME) throw new HttpError(400, 'err.invalid_key_name');
   if (body.kind !== 'full' && body.kind !== 'inbox') throw new HttpError(400, 'err.invalid_key_kind');
+  // Q-95: vanuit de native app alleen met het wachtwoord: een sleutel blijft werken als de telefoon is verwijderd.
+  await confirmPassword(c, body.password);
   return c.json(await createKey(c.env.DB, c.get('auth').userId, name, body.kind), 201);
 });
 
@@ -90,11 +112,6 @@ keysApi.delete('/:id', async (c) => {
   // Alleen een eigen sleutel; het devices-rijtje gaat mee, maar alleen als de sleutel echt van deze gebruiker is.
   const own = await c.env.DB.prepare('SELECT id FROM api_keys WHERE id = ? AND user_id = ?').bind(id, c.get('auth').userId).first();
   if (!own) throw new HttpError(404, 'err.not_found');
-  await c.env.DB.batch([
-    c.env.DB.prepare('DELETE FROM api_keys WHERE id = ? AND user_id = ?').bind(id, c.get('auth').userId),
-    c.env.DB.prepare('DELETE FROM devices WHERE key_id = ?').bind(id),
-    ...dropPhoneFeeds(c.env.DB, '?', id), // Q-64: de agenda's die deze telefoon stuurde
-    dropKeyFcmTokens(c.env.DB, '?', id), // Q-95: en zijn push-token (native app)
-  ]);
+  await dropKey(c.env.DB, id, c.get('auth').userId);
   return c.json({ ok: true });
 });

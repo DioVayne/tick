@@ -14,10 +14,9 @@ internal object NewsList {
     const val SHOWN = 4
 
     val versions: List<NewsVersion> = listOf(
+        NewsVersion("2026-12-26", listOf(NewsItem(R.string.news_20261226_android), NewsItem(R.string.news_20261226_safe), NewsItem(R.string.news_20261226_keeps), NewsItem(R.string.news_20261226_sharing))),
+        NewsVersion("2026-12-25", listOf(NewsItem(R.string.news_20261225_newest))),
         NewsVersion("2026-12-22", listOf(NewsItem(R.string.news_20261222_celebrate), NewsItem(R.string.news_20261222_save))),
         NewsVersion("2026-12-21", listOf(NewsItem(R.string.news_20261221_gear), NewsItem(R.string.news_20261221_theme), NewsItem(R.string.news_20261221_update), NewsItem(R.string.news_20261221_badge))),
-        NewsVersion("2026-12-20", listOf(NewsItem(R.string.news_20261220_search), NewsItem(R.string.news_20261220_first_task), NewsItem(R.string.news_20261220_tidy_up), NewsItem(R.string.news_20261220_login))),
-        NewsVersion("2026-12-19", listOf(NewsItem(R.string.news_20261219_android_colors, "calendarFeeds"))),
-        NewsVersion("2026-12-18", listOf(NewsItem(R.string.news_20261218_grid_colors, "calendarFeeds"), NewsItem(R.string.news_20261218_cal_return, "calendarFeeds"), NewsItem(R.string.news_20261218_manager_grid), NewsItem(R.string.news_20261218_cal_compact, "calendarFeeds"))),
     )
 }

@@ -29,8 +29,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -119,34 +117,10 @@ internal fun SettingSwitch(label: String, on: Boolean, note: String?, enabled: B
 }
 
 /**
- * A switch under a heading that names it already (a block inside Display): what it does on the left, the switch on
- * the right, the whole row to tap. A screen reader hears [name], on or off, and the note.
- */
-@Composable
-internal fun NamedSwitch(name: String, on: Boolean, note: String?, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .semantics { contentDescription = name }
-            .heightIn(min = 56.dp)
-            .padding(vertical = sp.tight),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(sp.block),
-    ) {
-        Text(note.orEmpty(), style = TickTheme.type.meta, color = colors.muted, modifier = Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = null, enabled = enabled)
-    }
-}
-
-/**
- * A switch of the account that stands inside Display under its own heading (driving mode, Tidy up): what the phone
- * has, changed with one `PATCH /api/settings`, and "Saved" or why not afterwards. On a Tick that does not take
- * settings from the app only the line that says where to change it.
+ * A switch of the account (driving mode, Tidy up): what the phone has, changed with one `PATCH /api/settings`, and
+ * "Saved" or why not afterwards. On a Tick that does not take settings from the app only the line that says where to
+ * change it.
  *
- * @param name what a screen reader calls the switch (the heading above it).
  * @param read the value in the settings as the phone has them.
  * @param save sends the change; [after] hears how it went (the answer of the server and what was asked).
  */
@@ -186,17 +160,16 @@ internal fun AccountSwitch(
                 }
             }
         },
-        onLogin = rememberRelogin(),
     )
 }
 
 /** [AccountSwitch] without its wiring: drawn from what it is given, so a test or a screenshot can show every state. */
 @Composable
-internal fun AccountSwitchContent(name: String, note: String, on: Boolean, gate: SettingsGate, saving: Boolean, onChange: (Boolean) -> Unit, onLogin: () -> Unit) {
+internal fun AccountSwitchContent(name: String, note: String, on: Boolean, gate: SettingsGate, saving: Boolean, onChange: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
-        GateNote(gate, onLogin, offline = false)
-        // A Tick that keeps its settings for the browser: the line above says so, and there is nothing to switch.
-        if (gate != SettingsGate.WEB_ONLY) NamedSwitch(name, on, gateNote(gate, note), enabled = gate == SettingsGate.OPEN && !saving, onChange = onChange)
+        // A Tick that keeps its settings for the browser: that is said, and there is nothing to switch.
+        if (gate == SettingsGate.WEB_ONLY) OnlyInBrowser(name)
+        else SettingSwitch(name, on, gateNote(gate, note), enabled = gate == SettingsGate.OPEN && !saving, onChange = onChange)
     }
 }
 
@@ -240,21 +213,25 @@ internal fun SettingChoice(label: String, choices: List<String>, chosen: Int, no
 }
 
 /**
- * Why the settings of the account cannot be changed here and now, in one line, with the way out where there is one;
- * nothing when they can. An older login gets the "log in again" of the web pages ([onLogin]: `rememberRelogin`).
- * [offline] false leaves the line for "no connection" out, for a block whose rows say that themselves.
+ * The older login that cannot change the settings of the account: why not, and the "log in again" of the web pages
+ * ([onLogin]: `rememberRelogin`). Settings draws it once above the settings of the account in a card; the other
+ * reasons ([SettingsGate]) are said by the rows themselves ([gateNote], [OnlyInBrowser]).
  */
 @Composable
-internal fun GateNote(gate: SettingsGate, onLogin: () -> Unit, offline: Boolean = true) {
-    when (gate) {
-        SettingsGate.OPEN -> Unit
-        SettingsGate.OFFLINE -> if (offline) BlockText(stringResource(R.string.set_online_only), quiet = true, live = true)
-        SettingsGate.WEB_ONLY -> BlockText(stringResource(R.string.nat_web_only), quiet = true)
-        SettingsGate.NEEDS_LOGIN -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
-            BlockText(stringResource(R.string.nat_set_relogin))
-            BlockText(stringResource(R.string.nat_web_relogin_note), quiet = true)
-            BlockButton(stringResource(R.string.nat_web_relogin_button), onLogin)
-        }
+internal fun LoginNote(onLogin: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
+        BlockText(stringResource(R.string.nat_set_relogin))
+        BlockText(stringResource(R.string.nat_web_relogin_note), quiet = true)
+        BlockButton(stringResource(R.string.nat_web_relogin_button), onLogin)
+    }
+}
+
+/** A setting this Tick does not let the app change (an older server): its [name], if it is not above it already, and where to change it. */
+@Composable
+internal fun OnlyInBrowser(name: String? = null) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.hair)) {
+        if (name != null) Text(name, style = TickTheme.type.body, color = TickTheme.colors.text)
+        BlockText(stringResource(R.string.nat_web_only), quiet = true)
     }
 }
 

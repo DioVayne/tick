@@ -7,6 +7,7 @@ import nl.detussenpartij.tick.core.account.SessionMark;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,13 +31,21 @@ final class Prefs {
      * niet meer is (SessionMark), dan gebeurt er niets en blijft staan wat het volgende account heeft. Wat bij het
      * toestel hoort (het uiterlijk van de widgets, roadOn, arrivals, de updatecontrole) gaat zonder.
      */
-    private static void mine(SharedPreferences.Editor change) {
-        SessionMark.guarded(change::apply);
+    private static boolean mine(SharedPreferences.Editor change) {
+        return SessionMark.guarded(change::apply);
     }
 
     /** Als mine, maar het staat op schijf als dit terugkomt. */
-    private static void mineNow(SharedPreferences.Editor change) {
-        SessionMark.guarded(change::commit);
+    private static boolean mineNow(SharedPreferences.Editor change) {
+        return SessionMark.guarded(change::commit);
+    }
+
+    /**
+     * Als mineNow, voor wat iemand hier typte of insprak: heeft de server de login beëindigd, dan blijft het ook dan
+     * bewaard voor als dezelfde persoon terugkomt, zolang er niemand anders inlogde (wipeAccountData met mayReturn).
+     */
+    private static boolean mineWaiting(SharedPreferences.Editor change) {
+        return SessionMark.guardedWaiting(change::commit);
     }
 
     /** De sleutel van het account, of leeg zonder login. Alleen lezen: de login is van :core (PrefsAccountStore, zelfde bestand en sleutel). */
@@ -51,8 +60,8 @@ final class Prefs {
      * aan de server gemeld is (deviceStatus) gaat weg, zodat een nieuw account de stand opnieuw krijgt: de oude app
      * deed dat apart bij koppelen en ontkoppelen (DeviceStatus.reset).
      * mayReturn (niet in de oude app): de server heeft de sleutel ingetrokken, niemand koos voor uitloggen. Wat iemand
-     * hier zelf typte of koos (het concept van Snel toevoegen, de aangevinkte agenda's) blijft dan voor als dezelfde
-     * persoon terugkomt; logt een ander in, dan komt hier een tweede ronde zonder mayReturn.
+     * hier zelf typte, insprak of koos (het concept van Snel toevoegen, een opname, de aangevinkte agenda's)
+     * blijft dan voor als dezelfde persoon terugkomt; logt een ander in, dan komt hier een tweede ronde zonder mayReturn.
      */
     static synchronized void wipeAccountData(Context c, boolean mayReturn) {
         SharedPreferences.Editor e = sp(c).edit()
@@ -66,7 +75,11 @@ final class Prefs {
                 .remove("lastSync")
                 // Agenda's van deze telefoon (PhoneCal): de vinkjes zijn van het account.
                 .remove("phoneCalsSent").remove("phoneCalsError").remove("phoneCalsOffSent");
-        if (!mayReturn) e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty");
+        if (!mayReturn) {
+            e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty").remove("voiceKept");
+            File[] spoken = voiceDir(c).listFiles();
+            if (spoken != null) for (File f : spoken) f.delete();
+        }
         e.commit();
     }
 
@@ -118,13 +131,30 @@ final class Prefs {
         return sp(c).getString("widget_" + widgetId + "_view", "");
     }
 
-    static void setWidgetView(Context c, int widgetId, String view) {
-        sp(c).edit().putString("widget_" + widgetId + "_view", view == null ? "" : view).apply();
+    /** Een nieuwe keuze: van welke lijst de naam is, zoekt LegacyWidget.follow daarna opnieuw uit. */
+    static synchronized void setWidgetView(Context c, int widgetId, String view) {
+        sp(c).edit().putString("widget_" + widgetId + "_view", view == null ? "" : view)
+                .remove("widget_" + widgetId + "_list").apply();
+    }
+
+    /**
+     * De vaste id van de lijst die een widget toont, of leeg als die (nog) niet bekend is: een widget van de oude app kent
+     * alleen de naam. De naam erbij (widgetView) is hoe de lijst nu heet; zie LegacyWidget.follow.
+     */
+    static String widgetList(Context c, int widgetId) {
+        return sp(c).getString("widget_" + widgetId + "_list", "");
+    }
+
+    /** De lijst van een widget heet nu view en heeft deze id; niet als er sinds het lezen (seen) iets anders is gekozen. */
+    static synchronized boolean followWidgetList(Context c, int widgetId, String seen, String view, String listId) {
+        if (!seen.equals(widgetView(c, widgetId))) return false;
+        // De keuze is van het toestel, maar deze naam en id komen uit de lijsten van een account: alleen zolang dat er is.
+        return mineNow(sp(c).edit().putString("widget_" + widgetId + "_view", view).putString("widget_" + widgetId + "_list", listId));
     }
 
     /** Een widget is weg: zijn keuze en zijn uiterlijk ook. */
     static void forgetWidget(Context c, int widgetId) {
-        sp(c).edit().remove("widget_" + widgetId + "_view").remove(WidgetLook.fontKey(widgetId))
+        sp(c).edit().remove("widget_" + widgetId + "_view").remove("widget_" + widgetId + "_list").remove(WidgetLook.fontKey(widgetId))
                 .remove(WidgetLook.spacingKey(widgetId)).remove(WidgetLook.modeKey(widgetId)).apply();
     }
 
@@ -205,8 +235,32 @@ final class Prefs {
     }
 
     static void setQuickDraft(Context c, String json) {
-        if (json == null || json.isEmpty()) mine(sp(c).edit().remove("quickDraft"));
-        else mine(sp(c).edit().putString("quickDraft", json));
+        if (json == null || json.isEmpty()) mineWaiting(sp(c).edit().remove("quickDraft"));
+        else mineWaiting(sp(c).edit().putString("quickDraft", json));
+    }
+
+    /**
+     * Wat in snel toevoegen is ingesproken en nog geen taken is (VoiceAdd): een opname of de voorbeeldlijst, als JSON;
+     * leeg als er niets ligt. Hoort bij het account.
+     */
+    static String voiceKept(Context c) {
+        return sp(c).getString("voiceKept", "");
+    }
+
+    /**
+     * mark is de login waarvoor ingesproken is. Is er intussen uitgelogd of een ander ingelogd, dan verandert er niets
+     * (false): een antwoord dat laat komt, mag niet bij een ander account belanden.
+     */
+    static boolean setVoiceKept(Context c, SessionMark mark, String json) {
+        final boolean[] kept = {false};
+        SessionMark.runOn(mark, () -> kept[0] = mineWaiting(json.isEmpty()
+                ? sp(c).edit().remove("voiceKept") : sp(c).edit().putString("voiceKept", json)));
+        return kept[0];
+    }
+
+    /** De map van de opnames. Niet de cache: die mag Android legen terwijl er nog een opname ligt. */
+    static File voiceDir(Context c) {
+        return new File(c.getFilesDir(), "voice");
     }
 
     /**
@@ -217,9 +271,9 @@ final class Prefs {
         return sp(c).getString("agenda", "");
     }
 
-    static void setAgenda(Context c, String json) {
-        if (json == null || json.isEmpty()) mine(sp(c).edit().remove("agenda"));
-        else mine(sp(c).edit().putString("agenda", json));
+    /** False: de login van de vraag is er niet meer, en er is niets veranderd. */
+    static boolean setAgenda(Context c, String json) {
+        return json == null || json.isEmpty() ? mine(sp(c).edit().remove("agenda")) : mine(sp(c).edit().putString("agenda", json));
     }
 
     /**
@@ -389,8 +443,9 @@ final class Prefs {
 
     /** Een lege signature betekent: onbekend wat er staat; dan ook de request-ids vergeten (volgende keer alles). */
     static synchronized void setGeoSig(Context c, String sig) {
-        SharedPreferences.Editor e = sp(c).edit().putString("geoSig", sig == null ? "" : sig);
-        if (sig == null || sig.isEmpty()) e.remove("geoIds");
+        SharedPreferences.Editor e = sp(c).edit();
+        if (sig == null || sig.isEmpty()) e.remove("geoSig").remove("geoIds");
+        else e.putString("geoSig", sig);
         mine(e);
     }
 
@@ -447,6 +502,11 @@ final class Prefs {
 
     static synchronized void setNetOutside(Context c, JSONObject outside) {
         mine(sp(c).edit().putString("netOutside", outside.toString()));
+    }
+
+    /** Van deze taken is net een melding getoond: niet meer "buiten" (zie NetPlan.without). */
+    static synchronized void dropNetOutside(Context c, java.util.Collection<String> taskIds) {
+        setNetOutside(c, NetPlan.without(netOutside(c), taskIds));
     }
 
     /** Moment (ms) waarop alle plekken voor het laatst volledig opnieuw bij Android aangemeld zijn, of 0. */

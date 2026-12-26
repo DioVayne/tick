@@ -84,6 +84,7 @@ nat.use_key
 nat.use_password
 nat.key_intro
 nat.key_wrong
+set.advanced
 set.key
 err.login_failed
 err.too_many_attempts
@@ -148,7 +149,6 @@ reminders.open_settings
 reminders.exact_on
 reminders.exact_off
 reminders.exact_open
-reminders.push_on
 reminders.push_busy
 reminders.push_none
 reminders.push_build
@@ -162,7 +162,6 @@ nat.loc_left
 nat.loc_almost
 nat.loc_done
 nat.loc_button
-nat.loc_status_on
 nat.loc_status_missing
 nat.loc_status_too_many_one
 nat.loc_status_too_many
@@ -234,11 +233,9 @@ nat.geolog_why_start
 
 # On time on the road (feature/road; not in the Google Play build)
 nat.road_dialog_title
-nat.road_help
 nat.road_dialog_text
 nat.road_dialog_ok
 nat.road_dialog_cancel
-nat.road_status_off
 nat.road_status_on
 nat.road_status_permission
 nat.road_status_location
@@ -710,6 +707,10 @@ nat.voice_add
 nat.voice_no_mic
 nat.voice_record_failed
 nat.voice_off
+nat.voice_kept
+nat.voice_kept_text
+nat.voice_kept_go
+nat.voice_kept_later
 nat.voice_help
 nat.update_channel
 nat.update_title
@@ -728,8 +729,6 @@ nat.pair_confirm_ok
 nat.pair_link_title
 nat.pair_relink_title
 nat.pair_relink_text
-nat.phone_title
-nat.phone_linked
 nat.phone_user
 nat.phone_perms_title
 nat.phone_perms_ok
@@ -761,12 +760,10 @@ nat.phone_waiting_one
 nat.phone_waiting_many
 nat.phone_build_general
 nat.phone_build_play
-nat.phone_log_note
-nat.phone_log_copy
-nat.phone_settings_note
 nat.phone_missing_one
 nat.phone_missing_many
 nat.phone_open
+nat.phone_leave
 # Q-95: web pages in the app (feature webpages, core/web)
 nat.web_section
 nat.web_account
@@ -978,6 +975,8 @@ nat.att_loading
 nat.att_fetch_failed
 nat.att_saved
 nat.att_unreadable
+nat.att_not_cleaned
+nat.att_not_saved
 nat.att_no_app
 nat.att_no_camera
 # Q-95: the settings of the account (features timeprefs and devices, the overdue rows of reminders)
@@ -985,7 +984,6 @@ nat.set_relogin
 nat.set_unknown
 nat.tz_search
 nat.tz_none
-nat.dev_note
 nat.dev_this_phone
 nat.dev_browsers
 set.time_block
@@ -1031,9 +1029,6 @@ set.fix_notifications
 # Q-95, milestone 6 part B: Settings in groups (feature/settings), Display, the names and lines of the features,
 # What's new (feature/news; its sentences are in res/values*/news.xml, made by tools/news-android.mjs) and Help
 # (feature/help). First the web app's own texts, then the texts only the Android app has.
-set.group_use
-set.group_you
-set.group_admin
 set.this_device
 set.language
 set.lang_auto
@@ -1230,10 +1225,7 @@ set.celebrate_animals
 set.celebrate_pixel
 set.celebrate_off
 set.celebrate_try
-set.celebrate_note
-set.drive_note
 set.tickmanager
-set.tickmanager_note
 drive.off_done
 drive.off_failed
 drive.no_fix_ok
@@ -1247,3 +1239,104 @@ nat.welcome_skip
 nat.welcome_later
 nat.welcome_end
 nat.line_welcome
+
+# feature/settings: the start screen, its groups and its search, and what the features say there
+# The start screen: its search, the groups and the headings in them
+nat.set_search
+nat.set_search_none
+nat.group_notify
+nat.group_tasks
+nat.group_time
+nat.group_account
+nat.group_help
+nat.head_places
+nat.head_road
+nat.head_calendars
+nat.head_phone
+nat.head_links
+nat.head_app
+# How a group stands now, in a few words each; the app joins them with commas and makes the first letter a capital
+nat.now_look
+nat.now_theme_auto
+nat.now_theme_light
+nat.now_theme_dark
+nat.now_notify_on
+nat.now_notify_off
+nat.now_overdue
+nat.now_quickadd
+nat.now_voice
+nat.now_celebrate
+nat.now_manager
+nat.now_widget
+nat.now_cal_none
+nat.now_cal_one
+nat.now_cal_many
+nat.now_week_mon
+nat.now_week_sun
+nat.now_account
+nat.now_news
+nat.now_help
+nat.now_version
+nat.now_permissions
+nat.now_battery
+nat.now_links
+nat.now_features
+# Notifications and places
+nat.notify_on
+nat.notify_off
+nat.notify_test
+nat.loc_on
+nat.loc_off
+nat.drive_note
+nat.no_notice
+nat.no_notice_note
+nat.celebrate_note
+# This phone
+nat.phone_perms_all
+nat.battery_title
+nat.battery_free
+nat.battery_slow
+nat.geolog_note
+# Everyday words the search of Settings also finds a setting by, never shown
+nat.find_theme
+nat.find_palette
+nat.find_font
+nat.find_density
+nat.find_language
+nat.find_notify
+nat.find_reminder_time
+nat.find_overdue
+nat.find_places
+nat.find_road
+nat.find_drive
+nat.find_no_notice
+nat.find_celebrate
+nat.find_manager
+nat.find_quickadd
+nat.find_keep_open
+nat.find_voice
+nat.find_widget
+nat.find_phonecal
+nat.find_web_calendar
+nat.find_week
+nat.find_day_reset
+nat.find_timezone
+nat.find_account
+nat.find_web_account
+nat.find_devices
+nat.find_data
+nat.find_logout
+nat.find_news
+nat.find_help
+nat.find_about
+nat.find_permissions
+nat.find_battery
+nat.find_placecheck
+nat.find_geolog
+nat.find_sync
+nat.find_hatrigger
+nat.find_keys
+nat.find_ai
+nat.find_features
+nat.find_updates
+nat.find_admin

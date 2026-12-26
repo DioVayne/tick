@@ -1,11 +1,11 @@
 package nl.detussenpartij.tick.feature.places
 
 import android.content.Context
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.PlacesState
 import nl.detussenpartij.tick.R
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** What the button "Turn on location notifications" does next; see [PlacesFlow]. */
 enum class PlacesStep {
@@ -79,8 +79,8 @@ object PlacesFlow {
         return notificationPermission || notificationRationale
     }
 
-    /** "Location notifications: on", or what is still needed; and how many tasks do not fit in what a phone watches. */
-    fun status(context: Context, s: PlacesState): String {
+    /** "Still needed: location", or null when place alerts work. */
+    fun missing(context: Context, s: PlacesState): String? {
         val missing = buildList {
             if (!s.notifications) add(context.getString(R.string.nat_loc_missing_notifications))
             else if (s.channelBlocked) add(context.getString(R.string.nat_loc_missing_channel))
@@ -88,13 +88,14 @@ object PlacesFlow {
             if (!s.background) add(context.getString(R.string.nat_loc_missing_background))
             if (!s.systemLocation) add(context.getString(R.string.nat_loc_missing_system_location))
         }
-        var status = if (missing.isEmpty()) context.getString(R.string.nat_loc_status_on)
-        else context.getString(R.string.nat_loc_status_missing, missing.joinToString(", "))
-        if (s.skipped > 0) {
-            val text = if (s.skipped == 1) R.string.nat_loc_status_too_many_one else R.string.nat_loc_status_too_many
-            status += "\n" + context.getString(text, s.skipped.toString(), LegacyLocation.MAX_PLACES.toString())
-        }
-        return status
+        return if (missing.isEmpty()) null else context.getString(R.string.nat_loc_status_missing, missing.joinToString(", "))
+    }
+
+    /** How many tasks do not fit in what a phone watches; null when all do. */
+    fun skipped(context: Context, s: PlacesState): String? {
+        if (s.skipped <= 0) return null
+        val text = if (s.skipped == 1) R.string.nat_loc_status_too_many_one else R.string.nat_loc_status_too_many
+        return context.getString(text, s.skipped.toString(), LegacyLocation.MAX_PLACES.toString())
     }
 
     /** How late arrival notifications came, in all and by car and by bike; null without measurements. */

@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.screenshots
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +45,9 @@ import java.net.URI
 import java.net.URLDecoder
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Puts on the (Robolectric) phone what [tick] says it has seen of "What's new", and lets the app read it on the
@@ -76,13 +80,15 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
     private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1", kind) else null, base = "")
     private val sessions = Sessions(accounts)
     private val store = MemoryStore()
-    private val api = Api(wrap(server))
+    private val gate = Gate(wrap(server))
+    private val api = Api(gate)
+    private val io = SwitchDispatcher()
     private var ids = 0
     private val newId = { "00000000-0000-4000-8000-%012d".format(++ids) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private val engine = SyncEngine(api, sessions, store, clock = { NOW }, io = Dispatchers.Unconfined, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
+    private val engine = SyncEngine(api, sessions, store, clock = { NOW }, io = io, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
 
-    val repo = TickRepository(sessions, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = Dispatchers.Unconfined, clock = { NOW }, newId = newId)
+    val repo = TickRepository(sessions, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = io, clock = { NOW }, newId = newId)
     val actions = TaskActions(repo, scope, clock = { NOW }, autoExpire = false)
     val listActions = ListActions(repo, scope, clock = { NOW }, autoExpire = false)
     val features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
@@ -101,6 +107,15 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
         }
     }
 
+    /**
+     * From now on the server is slow, on a thread of its own as in the app: what [which] says of a request, its answer
+     * waits until [Gate.release]. The server itself has done what was asked by then.
+     */
+    fun slow(which: (HttpRequest) -> Boolean): Gate {
+        io.to = Dispatchers.IO
+        return gate.also { it.hold = which }
+    }
+
     /** The open task with this id as the phone has it, with its open subtasks: what a tap on its tick box ticks. */
     fun tick(id: String) = runBlocking {
         val open = repo.openTasks.first()
@@ -113,6 +128,39 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
     companion object {
         const val BASE = "https://tick.example.com"
     }
+}
+
+/** A server whose answers can be held back: see [SampleTick.slow]. */
+internal class Gate(private val inner: HttpTransport) : HttpTransport {
+    @Volatile var hold: (HttpRequest) -> Boolean = { false }
+    private val held = Semaphore(0)
+    private val asked = Semaphore(0)
+
+    override fun send(request: HttpRequest): HttpResponse {
+        val wait = hold(request)
+        val answer = runCatching { inner.send(request) }
+        if (wait) {
+            asked.release()
+            check(held.tryAcquire(30, TimeUnit.SECONDS)) { "nobody let the answer go" }
+        }
+        return answer.getOrThrow()
+    }
+
+    /** Waits until a request whose answer is held has reached the server. */
+    fun arrived() = check(asked.tryAcquire(10, TimeUnit.SECONDS)) { "the server was not asked" }
+
+    /** Has another one reached the server? */
+    fun another(): Boolean = asked.tryAcquire(200, TimeUnit.MILLISECONDS)
+
+    /** Lets the answer of one request go. */
+    fun release() = held.release()
+}
+
+/** Everything on the calling thread, until a test wants it otherwise. */
+private class SwitchDispatcher : CoroutineDispatcher() {
+    @Volatile var to: CoroutineDispatcher = Dispatchers.Unconfined
+    override fun isDispatchNeeded(context: CoroutineContext): Boolean = to.isDispatchNeeded(context)
+    override fun dispatch(context: CoroutineContext, block: Runnable) = to.dispatch(context, block)
 }
 
 /** The tasks of the made-up household, as the server presents them. Names of people: Sam, Alex and Sanne only. */
@@ -285,4 +333,10 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
             else -> HttpResponse(404, """{"error":"Not found","key":"err.not_found","vars":{}}""")
         }
     }
+}
+
+/** The Tick behind [inner] with other settings in its `/config.js`: [json] holds `"timeZone":"America/New_York"` and so on. */
+internal fun withSettings(inner: HttpTransport, json: String): HttpTransport = object : HttpTransport {
+    override fun send(request: HttpRequest): HttpResponse =
+        if (request.url.endsWith("/config.js")) HttpResponse(200, "export default {$json,\"userId\":\"u1\",\"userName\":\"Sam\"};\n") else inner.send(request)
 }

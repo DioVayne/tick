@@ -2,207 +2,82 @@ package nl.detussenpartij.tick.feature.phone
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.BatteryChoice
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.BuildConfig
-import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyPhone
+import nl.detussenpartij.tick.NoticeCard
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.PhoneCheckRow
 import nl.detussenpartij.tick.PhoneChecks
+import nl.detussenpartij.tick.PhoneFacts
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.checkTexts
-import nl.detussenpartij.tick.rememberPhoneAsk
-import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalFeatures
-import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.RowDivider
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.LocalNavigator
-import nl.detussenpartij.tick.core.sync.SyncState
-import nl.detussenpartij.tick.core.tasklist.TaskTimes
-import java.time.Instant
-import java.time.ZoneId
+import nl.detussenpartij.tick.rememberPhoneAsk
 
 /**
- * What the screen shows, without where it comes from.
- *
- * @property host the Tick this phone is on, without `https://`.
- * @property user the name of the account, or null while the server has not said it yet.
- * @property checks what the phone must allow for the features that are on.
- * @property lastSync when the phone last had what the server has, as text; null: never.
- * @property waiting how many changes wait to be sent.
- * @property problem why the last round failed, as text; null: it went well.
- * @property playStore the Google Play build.
- * @property log the log of place alerts can be copied (place alerts are on).
- */
-data class PhoneView(
-    val host: String,
-    val user: String?,
-    val checks: List<PhoneCheckRow>,
-    val lastSync: String?,
-    val waiting: Int,
-    val problem: String?,
-    val versionName: String,
-    val versionCode: Int,
-    val playStore: Boolean,
-    val log: Boolean,
-)
-
-/**
- * "Tick on this phone": which Tick and account, what the phone must still allow, how the sync stands, about the app,
- * and logging out. See [PhoneFeature].
+ * What the phone must allow for the features that are on, each with what it is for, how it stands and the button that
+ * asks for it. See [PhoneFeature].
  */
 @Composable
 internal fun PhoneScreen() {
-    val context = LocalContext.current
-    val repo = LocalRepository.current
-    val features = LocalFeatures.current
-    val scope = rememberCoroutineScope()
-    val account by repo.account.collectAsStateWithLifecycle()
-    val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
-    val userName by repo.userName.collectAsStateWithLifecycle(null)
-    val zone by repo.timeZone.collectAsStateWithLifecycle(ZoneId.systemDefault())
-    val enabled = features?.enabledFlow?.collectAsState()?.value.orEmpty().map { it.id }.toSet()
-    // What the phone allows now, and the way to ask (shared with the walk after logging in).
-    val ask = rememberPhoneAsk(enabled)
-    val facts = ask.facts
-    var confirmLogout by rememberSaveable { mutableStateOf(false) }
-
-    val language = LocalConfiguration.current.locales[0].language
-    val view = PhoneView(
-        host = (account as? AccountState.LoggedIn)?.base.orEmpty().substringAfter("://"),
-        user = userName,
-        checks = PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts),
-        lastSync = sync.lastSync?.let { remember(zone, language) { TaskTimes(zone, language) }.full(Instant.ofEpochMilli(it)) },
-        waiting = sync.waiting,
-        problem = problem(context, sync),
-        versionName = BuildConfig.VERSION_NAME,
-        versionCode = BuildConfig.VERSION_CODE,
-        playStore = BuildConfig.PLAY_STORE,
-        log = "places" in enabled,
-    )
-    PhoneScreenContent(
-        view = view,
-        onAllow = ask.go,
-        onRefresh = { scope.launch { repo.refresh() } },
-        onCopyLog = { LegacyLocation.copyLog(context) },
-        onLogout = { confirmLogout = true },
-    )
-
-    if (confirmLogout) {
-        val colors = TickTheme.colors
-        AlertDialog(
-            onDismissRequest = { confirmLogout = false },
-            title = { Text(stringResource(R.string.nat_logout_confirm), style = TickTheme.type.heading) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-                    Text(stringResource(R.string.nat_logout_note), style = TickTheme.type.body)
-                    if (sync.unsent > 0) Text(stringResource(R.string.nat_logout_unsent, sync.unsent.toString()), style = TickTheme.type.body, color = colors.danger)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmLogout = false
-                    // More that was not sent than the question said: ask again, with the right number.
-                    scope.launch { if (!repo.logout(agreed = sync.unsent)) confirmLogout = true }
-                }) { Text(stringResource(R.string.ui_logout), color = colors.danger) }
-            },
-            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.dialog_cancel)) } },
-            containerColor = colors.card,
-        )
-    }
+    val ask = rememberPhoneAsk(enabledIds())
+    PhoneScreenContent(PhoneChecks.rows(enabledIds(), BuildConfig.PLAY_STORE, ask.facts), onAllow = ask.go)
 }
 
-/** Why the last round of the sync failed, in words; null when it went well. */
-internal fun problem(context: Context, sync: SyncState): String? = when {
-    sync.offline -> context.getString(R.string.nat_sync_failed, context.getString(R.string.nat_error_offline))
-    sync.errorKey != null || sync.errorMessage != null -> context.getString(R.string.nat_sync_failed, sync.errorMessage ?: sync.errorKey.orEmpty())
-    else -> null
-}
-
-/** The screen without its wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
+/** The ids of the features that are on now. */
 @Composable
-internal fun PhoneScreenContent(view: PhoneView, onAllow: (PhoneCheck) -> Unit, onRefresh: () -> Unit, onCopyLog: () -> Unit, onLogout: () -> Unit) {
+private fun enabledIds(): Set<String> = LocalFeatures.current?.enabledFlow?.collectAsState()?.value.orEmpty().map { it.id }.toSet()
+
+/** The screen without its wiring: drawn from [checks] alone, so a test or a screenshot can show every state. */
+@Composable
+internal fun PhoneScreenContent(checks: List<PhoneCheckRow>, onAllow: (PhoneCheck) -> Unit) {
     val sp = TickTheme.spacing
     val colors = TickTheme.colors
+    val shape = TickTheme.shapes.card
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.tight, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(sp.page),
     ) {
-        Section(stringResource(R.string.set_account)) {
-            BlockText(stringResource(R.string.nat_phone_linked))
-            view.user?.let { Line(stringResource(R.string.nat_phone_user), it) }
-            Line(stringResource(R.string.set_address), view.host)
-        }
-
-        Section(stringResource(R.string.nat_phone_perms_title)) {
-            BlockText(stringResource(if (view.checks.all { it.ok }) R.string.nat_phone_perms_ok else R.string.nat_phone_perms_note), quiet = true)
-            for (row in view.checks) CheckRow(row) { onAllow(row.check) }
-        }
-
-        Section(stringResource(R.string.nat_phone_sync_title)) {
-            BlockText(if (view.lastSync != null) stringResource(R.string.nat_last_sync, view.lastSync) else stringResource(R.string.nat_never_synced))
-            BlockText(
-                when (view.waiting) {
-                    0 -> stringResource(R.string.nat_phone_waiting_none)
-                    1 -> stringResource(R.string.nat_phone_waiting_one)
-                    else -> stringResource(R.string.nat_phone_waiting_many, view.waiting.toString())
-                },
-            )
-            view.problem?.let { BlockText(it, live = true, color = colors.danger) }
-            BlockButton(stringResource(R.string.nat_phone_refresh), onRefresh)
-        }
-
-        Section(stringResource(R.string.nat_about)) {
-            BlockText(stringResource(R.string.nat_version, view.versionName, view.versionCode.toString()))
-            BlockText(stringResource(if (view.playStore) R.string.nat_phone_build_play else R.string.nat_phone_build_general), quiet = true)
-            if (view.log) {
-                BlockText(stringResource(R.string.nat_phone_log_note), quiet = true)
-                BlockButton(stringResource(R.string.nat_phone_log_copy), onCopyLog)
-            }
-        }
-
-        Section(stringResource(R.string.ui_logout)) {
-            BlockText(stringResource(R.string.nat_logout_note), quiet = true)
-            OutlinedButton(onClick = onLogout, shape = TickTheme.shapes.control, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.ui_logout), style = TickTheme.type.label, color = colors.danger)
+        BlockText(stringResource(if (checks.all { it.ok }) R.string.nat_phone_perms_ok else R.string.nat_phone_perms_note), quiet = true)
+        if (checks.isNotEmpty()) Column(
+            modifier = Modifier.fillMaxWidth().clip(shape).background(colors.card).border(1.dp, colors.line, shape).padding(horizontal = 14.dp, vertical = sp.block),
+            verticalArrangement = Arrangement.spacedBy(sp.block),
+        ) {
+            checks.forEachIndexed { at, row ->
+                if (at > 0) RowDivider()
+                CheckRow(row) { onAllow(row.check) }
             }
         }
     }
@@ -231,80 +106,68 @@ private fun CheckRow(row: PhoneCheckRow, onAllow: () -> Unit) {
     }
 }
 
-/** A block of the screen: its heading and, in a card, what belongs to it (as the blocks of Settings). */
-@Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-        Text(
-            text = title,
-            style = TickTheme.type.label,
-            fontWeight = FontWeight.Bold,
-            color = colors.text,
-            modifier = Modifier.padding(horizontal = sp.tight).semantics { heading() },
-        )
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.card).background(colors.fill).padding(sp.block),
-            verticalArrangement = Arrangement.spacedBy(sp.pad),
-            content = content,
-        )
-    }
+/** What the phone does not allow, as the row and the warning in Settings tell it; read again when the app comes back. */
+private data class Missing(
+    /** What does not work now because of it ([PhoneChecks.needed]). */
+    val needed: List<PhoneCheck>,
+    /** Everything on the list that is not allowed. */
+    val all: List<PhoneCheck>,
+)
+
+private fun missing(context: Context, enabled: Set<String>, facts: PhoneFacts): Missing {
+    val rows = PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts)
+    return Missing(PhoneChecks.needed(rows, calendars = LegacyPhone.tickedCalendars(context) > 0, batteryLeft = BatteryChoice.left(context)), rows.filter { !it.ok }.map { it.check })
 }
 
-/** "Address   tick.example.com". The value wraps: an address must be readable to its end. */
-@Composable
-private fun Line(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TickTheme.spacing.block)) {
-        Text(label, style = TickTheme.type.label, color = TickTheme.colors.muted)
-        Text(value, style = TickTheme.type.label, color = TickTheme.colors.text, modifier = Modifier.weight(1f))
-    }
-}
-
-/**
- * The block on top of Settings that leads to the screen: one line on how the phone stands (how many permissions are
- * still missing) and the button.
- */
-@Composable
-internal fun PhoneSettings() {
-    val context = LocalContext.current
-    val navigator = LocalNavigator.current
-    val features = LocalFeatures.current
-    val enabled = features?.enabledFlow?.collectAsState()?.value.orEmpty().map { it.id }.toSet()
-    var facts by remember { mutableStateOf(PhoneChecks.read(context)) }
-    LifecycleResumeEffect(Unit) {
-        facts = PhoneChecks.read(context)
-        onPauseOrDispose {}
-    }
-    PhoneSettingsContent(PhoneChecks.missing(PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts))) { navigator.open(LegacyPhone.SCREEN) }
-}
-
-/** The second line of the row in Settings: what the phone does not allow yet, or else what the screen is about. */
+/** The second line of the row in Settings: what the phone does not allow yet, or that everything is fine. */
 @Composable
 internal fun phoneSubtitle(): String {
     val context = LocalContext.current
-    val enabled = LocalFeatures.current?.enabledFlow?.collectAsState()?.value.orEmpty().map { it.id }.toSet()
+    val enabled = enabledIds()
     var facts by remember { mutableStateOf(PhoneChecks.read(context)) }
     LifecycleResumeEffect(Unit) {
         facts = PhoneChecks.read(context)
+        BatteryChoice.saw(context, facts.battery)
         onPauseOrDispose {}
     }
-    return when (val missing = PhoneChecks.missing(PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts))) {
-        0 -> stringResource(R.string.nat_phone_settings_note)
-        1 -> stringResource(R.string.nat_phone_missing_one)
-        else -> stringResource(R.string.nat_phone_missing_many, missing.toString())
+    val missing = missing(context, enabled, facts)
+    return when {
+        missing.needed.isNotEmpty() -> missingTitle(missing.needed.size)
+        // Not used yet or left as it is on purpose, so nothing is wrong: named all the same.
+        missing.all.isNotEmpty() -> stringResource(R.string.nat_feature_needs, names(missing.all))
+        else -> stringResource(R.string.nat_phone_perms_all)
     }
 }
 
-/** The block without its wiring; [missing] is how many permissions the phone does not allow yet. */
 @Composable
-internal fun PhoneSettingsContent(missing: Int, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        when (missing) {
-            0 -> BlockText(stringResource(R.string.nat_phone_settings_note), quiet = true)
-            1 -> BlockText(stringResource(R.string.nat_phone_missing_one), live = true, color = TickTheme.colors.danger)
-            else -> BlockText(stringResource(R.string.nat_phone_missing_many, missing.toString()), live = true, color = TickTheme.colors.danger)
-        }
-        BlockButton(stringResource(R.string.nat_phone_open), onOpen)
+private fun missingTitle(n: Int): String = if (n == 1) stringResource(R.string.nat_phone_missing_one) else stringResource(R.string.nat_phone_missing_many, n.toString())
+
+@Composable
+private fun names(checks: List<PhoneCheck>): String = checks.map { stringResource(checkTexts(it).first) }.joinToString(", ")
+
+/**
+ * The warning on top of Settings while the phone does not allow something that is switched on and used: one thing with
+ * what it is for and the button that asks for it, more things with their names and the way to the list. The battery
+ * alone can also be left as it is ([BatteryChoice]).
+ */
+@Composable
+internal fun PhoneNotice() {
+    val context = LocalContext.current
+    val nav = LocalNavigator.current
+    val enabled = enabledIds()
+    val ask = rememberPhoneAsk(enabled)
+    PhoneNoticeContent(missing(context, enabled, ask.facts).needed, onAllow = ask.go, onLeave = { BatteryChoice.leave(context) }) { nav.open(LegacyPhone.SCREEN) }
+}
+
+/** The warning without its wiring; nothing when nothing is [missing]. */
+@Composable
+internal fun PhoneNoticeContent(missing: List<PhoneCheck>, onAllow: (PhoneCheck) -> Unit, onLeave: () -> Unit, onOpen: () -> Unit) {
+    val one = missing.singleOrNull()
+    if (one != null) {
+        val (name, why) = checkTexts(one)
+        val leave = if (one == PhoneCheck.BATTERY) stringResource(R.string.nat_phone_leave) to onLeave else null
+        NoticeCard(missingTitle(1), stringResource(name) + ". " + stringResource(why), stringResource(R.string.nat_phone_perm_allow), other = leave) { onAllow(one) }
+    } else if (missing.isNotEmpty()) {
+        NoticeCard(missingTitle(missing.size), names(missing), stringResource(R.string.nat_phone_open), onClick = onOpen)
     }
 }

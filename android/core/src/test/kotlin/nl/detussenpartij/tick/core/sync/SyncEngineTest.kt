@@ -381,6 +381,77 @@ class SyncEngineTest {
         assertFalse(rig.open().first { it.id == "a" }.pinned)
     }
 
+    /** A wifi that wants a login, a proxy, a firewall: it answers for the whole address, and nothing of it is Tick's word. */
+    @Test fun `an answer from something in between neither drops a change nor sets it aside, and does not log out`() = runBlocking {
+        server.put(task("a"), task("b"))
+        rig.repo.refresh()
+        server.offline = true
+        rig.repo.editTask("a") { put("title", str("Kept")) }
+        rig.repo.setDone("b")
+        val fresh = rig.repo.addTask("New")!!
+        server.offline = false
+        for ((status, body) in listOf(200 to "<html>Log in</html>", 200 to "ok", 401 to "<html>Log in</html>", 403 to "Forbidden", 404 to "<html>Not found</html>", 302 to "")) {
+            server.intercept = { HttpResponse(status, body) }
+            repeat(SyncEngine.SET_ASIDE_ATTEMPTS + 1) {
+                rig.now += 5 * 60_000
+                assertEquals("$status $body", SyncResult.Failed(SyncState.LOAD_FAILED), rig.repo.refresh())
+            }
+            assertEquals("$status $body", 3, rig.state().waiting)
+            assertEquals("$status $body", emptyList<AsideChange>(), rig.state().aside)
+        }
+        assertEquals(setOf("Kept", "New"), rig.titles().toSet())
+
+        server.intercept = { null }
+        assertEquals(SyncResult.Ok, rig.repo.refresh())
+        assertEquals(0, rig.state().waiting)
+        assertEquals("Kept", server.title("a"))
+        assertEquals("New", server.title(fresh))
+        assertTrue(server.tasks.getValue("b").flag("done") == true)
+    }
+
+    /** A firewall that stumbles over the words of one task: that one is kept, and does not hold up the rest for ever. */
+    @Test fun `one change that something in between keeps refusing is set aside in the end, and the rest goes on`() = runBlocking {
+        for (status in listOf(403, 404)) {
+            val rig = Rig()
+            val server = rig.server
+            server.put(task("a"), task("b"))
+            rig.repo.refresh()
+            server.intercept = { r -> if (r.line() == "PATCH /api/tasks/a") HttpResponse(status, "<html>Blocked</html>") else null }
+            rig.repo.editTask("a") { put("title", str("drop table")) }
+            rig.repo.editTask("b") { put("title", str("Behind it")) }
+            assertEquals("tried once, both wait", 2, rig.state().waiting)
+            repeat(SyncEngine.SET_ASIDE_ATTEMPTS) {
+                rig.now += SyncEngine.SET_ASIDE_AFTER_MS / 4
+                rig.repo.refresh()
+            }
+            val aside = rig.state().aside.single()
+            assertEquals("kept, to be tried again", "a" to status, aside.taskId to aside.status)
+            assertEquals("Behind it", server.title("b"))
+            assertEquals(0, rig.state().waiting)
+        }
+    }
+
+    /** Mirrors store-verlies.test.ts 'tijdelijke weigering': 408, 425 and 429, whoever says it, say nothing about the change. */
+    @Test fun `too busy or too slow never counts against a change, and the next good round sends all in order`() = runBlocking {
+        for (answer in listOf(refusal(429, "err.too_many_attempts"), HttpResponse(429, ""), HttpResponse(408, "<html>Slow</html>"), HttpResponse(425, ""))) {
+            val rig = Rig()
+            val server = rig.server
+            server.put(task("a"), task("b"))
+            rig.repo.refresh()
+            server.intercept = { r -> if (r.method == "PATCH") answer else null }
+            rig.repo.editTask("a") { put("title", str("1")) }
+            rig.repo.editTask("b") { put("title", str("2")) }
+            repeat(2 * SyncEngine.SET_ASIDE_ATTEMPTS) {
+                rig.now += SyncEngine.SET_ASIDE_AFTER_MS
+                rig.repo.refresh()
+            }
+            assertEquals("$answer", 2 to emptyList<AsideChange>(), rig.state().let { it.waiting to it.aside })
+            server.intercept = { null }
+            assertEquals(SyncResult.Ok, rig.repo.refresh())
+            assertEquals(listOf("1", "2"), listOf(server.title("a"), server.title("b")))
+        }
+    }
+
     /** Mirrors store-opzij.test.ts 'server helemaal plat, een uur lang: niets gaat opzij en er komt geen opzij-melding; de wijzigingen wachten'. */
     @Test fun `with the whole server down nothing is set aside, however long`() = runBlocking {
         server.put(task("a"))
@@ -511,6 +582,20 @@ class SyncEngineTest {
         rig.engine.networkBack()
         assertEquals(SyncResult.Ok, rig.engine.sync(Parts.ALL))
         assertFalse(rig.engine.wantsNetwork)
+    }
+
+    @Test fun `a clock that is set back does not hold up the rounds, nor the server's settings`() = runBlocking {
+        val day = 24 * 60 * 60_000L
+        rig.now += day // the clock is ahead
+        assertEquals(SyncResult.Ok, rig.engine.sync(Parts.ALL))
+        server.offline = true
+        assertEquals(SyncResult.Offline, rig.engine.sync(Parts.ALL))
+        assertEquals(SyncResult.Skipped, rig.engine.sync(Parts.ALL))
+        server.offline = false
+        transport.clear()
+        rig.now += SyncEngine.BACKOFF_MS - day // put right
+        assertEquals(SyncResult.Ok, rig.engine.sync(Parts.ALL))
+        assertTrue(transport.lines().toString(), "GET /api/config" in transport.lines())
     }
 
     /** Mirrors store.test.ts 'een mislukte ronde houdt de volgende rondes niet tegen'. */

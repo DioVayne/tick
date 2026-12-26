@@ -19,7 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /*
- * Asking the phone for what a feature needs, for every screen that lists it ("Tick on this phone", and the walk past
+ * Asking the phone for what a feature needs, for every screen that lists it ("What the phone must allow", and the walk past
  * the permissions after logging in): one way of asking, so the two can never differ. Location is never asked without
  * Tick's own explanation first, and a question the phone no longer shows leads to the app's page in its settings.
  */
@@ -83,6 +83,7 @@ internal fun rememberPhoneAsk(enabled: Set<String>): PhoneAsk {
     fun changed() {
         val before = facts
         facts = PhoneChecks.read(context)
+        BatteryChoice.saw(context, facts.battery)
         if ("places" in on && PhoneChecks.gainedLocation(before, facts)) LegacyLocation.permissionsChanged(context)
         LegacyPhone.reportStatus()
     }

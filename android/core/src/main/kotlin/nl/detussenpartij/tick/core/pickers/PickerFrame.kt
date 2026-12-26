@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickSheet
+import nl.detussenpartij.tick.core.design.sheetSurface
 import nl.detussenpartij.tick.core.design.TickTheme
 
 /** From this width on a picker is a dialog in the middle of the window; below it a sheet from the bottom. */
@@ -91,67 +95,72 @@ fun PickerFrame(
     hideKeyboard: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
     if (hideKeyboard) {
         val keyboard = LocalSoftwareKeyboardController.current
         LaunchedEffect(Unit) { keyboard?.hide() }
     }
     val insets = WindowInsets.safeDrawing
-    val density = LocalDensity.current
-    if (!wide) {
-        TickSheet(onDismiss = onDismiss, modifier = modifier) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // Never up into the status bar: the veil stays visible above the sheet.
-                    .layout { measurable, constraints ->
-                        val top = insets.getTop(density) + 16.dp.roundToPx()
-                        val max = if (constraints.hasBoundedHeight) (constraints.maxHeight - top).coerceAtLeast(constraints.minHeight) else constraints.maxHeight
-                        val placeable = measurable.measure(constraints.copy(maxHeight = max))
-                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                    }
-                    .semantics { paneTitle = title }
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 16.dp),
-                content = content,
-            )
-        }
-        return
-    }
     val colors = TickTheme.colors
     val shape = TickTheme.shapes.sheet
     val motion = LocalMotion.current
     val shown = remember { MutableTransitionState(!motion).apply { targetState = true } }
+    // Before the content: what is inside (a page of the picker) goes back first.
+    BackHandler(onBack = onDismiss)
     Box(modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(colors.scrim)
-                .clearAndSetSemantics { }
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-        )
-        Box(Modifier.fillMaxSize().windowInsetsPadding(insets).padding(16.dp), contentAlignment = Alignment.Center) {
-            AnimatedVisibility(
-                visibleState = shown,
-                enter = fadeIn() + scaleIn(initialScale = 0.96f),
-                exit = fadeOut() + scaleOut(targetScale = 0.96f),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = dialogWidth())
-                        .fillMaxWidth()
-                        .shadow(12.dp, shape)
-                        .clip(shape)
-                        .background(colors.card)
-                        .border(1.dp, colors.line, shape)
-                        // A tap on the dialog itself is not a tap on the veil.
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .semantics { paneTitle = title }
-                        .verticalScroll(rememberScrollState())
-                        .padding(14.dp),
-                    content = content,
-                )
-            }
+        AnimatedVisibility(visibleState = shown, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(colors.scrim)
+                    .clearAndSetSemantics { }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+            )
+        }
+        AnimatedVisibility(
+            visibleState = shown,
+            modifier = if (wide) Modifier.align(Alignment.Center).windowInsetsPadding(insets).padding(16.dp) else Modifier.align(Alignment.BottomCenter),
+            enter = if (wide) fadeIn() + scaleIn(initialScale = 0.96f) else slideInVertically { it },
+            exit = if (wide) fadeOut() + scaleOut(targetScale = 0.96f) else slideOutVertically { it },
+        ) {
+            Column(
+                modifier = (if (wide) dialogLook(shape) else sheetLook(insets))
+                    .semantics { paneTitle = title }
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (wide) 14.dp else 16.dp),
+                // The one place the content is drawn, sheet or dialog: what is kept with `rememberSaveable` goes by the
+                // place of the call, and turning the phone goes from the one to the other.
+                content = content,
+            )
         }
     }
+}
+
+/** A card in the middle of the window. */
+@Composable
+private fun dialogLook(shape: Shape): Modifier {
+    val colors = TickTheme.colors
+    return Modifier
+        .widthIn(max = dialogWidth())
+        .fillMaxWidth()
+        .shadow(12.dp, shape)
+        .clip(shape)
+        .background(colors.card)
+        .border(1.dp, colors.line, shape)
+        // A tap on the dialog itself is not a tap on the veil.
+        .pointerInput(Unit) { detectTapGestures { } }
+}
+
+/** The look of a [TickSheet], and never up into the status bar: the veil stays visible above it. */
+@Composable
+private fun sheetLook(insets: WindowInsets): Modifier {
+    val density = LocalDensity.current
+    return Modifier
+        .fillMaxWidth()
+        .sheetSurface()
+        .layout { measurable, constraints ->
+            val top = insets.getTop(density) + 16.dp.roundToPx()
+            val max = if (constraints.hasBoundedHeight) (constraints.maxHeight - top).coerceAtLeast(constraints.minHeight) else constraints.maxHeight
+            val placeable = measurable.measure(constraints.copy(maxHeight = max))
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
 }

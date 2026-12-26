@@ -7,16 +7,18 @@ import { Offline, request } from './api.js';
 import { appVersion, connectApp, isInApp, openPhoneCalendars, openPhoneSettings } from './androidapp.js';
 import { finish, isNative } from './native.js';
 import { phoneCalOffer } from './applink.js';
-import { ask } from './dialog.js';
+import { ask, askPassword } from './dialog.js';
 import { icon } from './icons.js';
 import { dateLocale, errorText, t } from './i18n.js';
+import { logoutFlow } from './logout.js';
 import { disablePush, forgetPush, pushState, resubscribeLocale, turnOnAndTest } from './push.js';
 import { getTimeZone, setDefaultTime, setTimeZone, setWeekStart } from './repeat.js';
 import { DAY_RESET } from './lapse.js';
 import { $, el, render, toast } from './render.js';
 import CONFIG, { setLanguage } from './settings.js';
 import { closeDrawer } from './sidebar.js';
-import { SETTINGS_CACHE as CACHE_KEY, load } from './store.js';
+import { flushPending } from './detail.js';
+import { SETTINGS_CACHE as CACHE_KEY, load, sendAll, sharedPeople, tellAccountChange } from './store.js';
 import { blockedPeople, reportsOn, unblock } from './report.js';
 import { clearAll } from './db.js';
 import { forgetCachedConfig } from './next.js';
@@ -219,6 +221,26 @@ function modal({ title, body, buttons }) {
     document.body.append(dialog);
     dialog.showModal();
     /** @type {HTMLElement | null} */ (dialog.querySelector('input, select, button'))?.focus();
+  });
+}
+
+/**
+ * Q-95: een stap die iets maakt dat blijft werken als je de telefoon verwijdert (sleutel, verhuiscode, webhook). In een
+ * webpagina van de native app vraagt de server daar je wachtwoord bij (src/confirm.ts): `run` krijgt het dan als
+ * `{ password }` om mee te sturen, en een fout blijft in de dialoog staan. In een browser is het alleen `run()`.
+ * Geeft wat `run` gaf, of null als je annuleert of als er geen wachtwoord is (dan staat er waar het wel kan).
+ * @param {(extra?: { password: string }) => Promise<any>} run
+ */
+async function withPassword(run) {
+  if (!CONFIG.nativeSession) return run();
+  const title = t('appweb.password_title');
+  if (CONFIG.hasPassword === false) {
+    await ask({ title, text: t('err.no_password'), buttons: [{ label: t('move.close'), value: null }] });
+    return null;
+  }
+  return askPassword({
+    title, text: t('appweb.password_text'), label: t('set.delete_account_password'), confirm: t('move.next'), cancel: t('set.cancel'),
+    run: (password) => run({ password }), message: offlineText,
   });
 }
 
@@ -993,7 +1015,7 @@ async function askKey({ title, text, withKind }) {
 
 async function createKey(name, kind) {
   try {
-    return await request('POST', '/api/keys', { name, kind });
+    return await withPassword((extra) => request('POST', '/api/keys', { name, kind, ...extra }));
   } catch (e) {
     toast(t('set.key_failed', { reason: offlineText(e) }));
     return null;
@@ -1044,20 +1066,41 @@ function passwordForm() {
   return form;
 }
 
+const logoutFailed = (e) => toast(t('app.logout_failed', { reason: navigator.onLine === false ? t('app.you_are_offline') : e.message }));
+
+/** Blijft er na het versturen nog iets over, dan gaat dat bij uitloggen verloren: eerst vragen. */
+const confirmUnsent = async (n) => (await ask({
+  title: t('set.logout_unsent_title'),
+  text: t(n === 1 ? 'set.logout_unsent_one' : 'set.logout_unsent_many', { n }),
+  buttons: [{ label: t('set.logout_stay'), value: null, kind: 'ghost' }, { label: t('set.logout_anyway'), value: 'go', kind: 'danger' }],
+})) === 'go';
+
 /**
- * Uitloggen laat niets achter voor wie hierna in deze browser inlogt: eerst push afmelden (anders krijgt deze
- * browser nog meldingen van dit account), dan de sessie, dan de lokale kopie, outbox en de cache van de instellingen.
+ * Uitloggen laat niets achter voor wie hierna in deze browser inlogt: eerst de sessie, dan de lokale kopie, outbox en
+ * de cache van de instellingen, en push afmelden (anders krijgt deze browser nog meldingen van dit account). Push pas na
+ * de sessie: mislukt uitloggen, dan blijf je ingelogd en horen je herinneringen te blijven komen. Alleen in de browser
+ * zelf: de server ruimt het abonnement op zodra de pushdienst bij de volgende melding zegt dat het weg is.
  */
+let leaving = false; // versturen kan even duren: een tweede tik telt niet
 async function logout() {
-  try { await disablePush(S.reg ?? await getReg()); } catch { /* offline of al afgemeld: uitloggen gaat voor */ }
-  try {
-    const res = await fetch('/logout', { method: 'POST' });
-    if (!res.ok) throw new Error(res.statusText);
-  } catch (e) {
-    toast(t('app.logout_failed', { reason: navigator.onLine === false ? t('app.you_are_offline') : e.message }));
-    return;
-  }
-  await clearBrowser();
+  if (leaving) return;
+  if (navigator.onLine === false) { logoutFailed(); return; } // kan toch niet: dan ook niets vragen
+  leaving = true;
+  flushPending(); // een titel of omschrijving die nog in het paneel staat
+  const out = await logoutFlow({
+    send: sendAll,
+    confirm: confirmUnsent,
+    end: async () => {
+      const res = await fetch('/logout', { method: 'POST' });
+      if (!res.ok) throw new Error(res.statusText);
+    },
+    cleanup: async () => {
+      await clearBrowser();
+      try { await forgetPush(S.reg ?? await getReg()); } catch { /* al afgemeld */ }
+    },
+    failed: logoutFailed,
+  }).finally(() => { leaving = false; });
+  if (!out) return;
   // Q-95: als webpagina in de native app is de pagina nu klaar; de app sluit het venster (native.js).
   if (isNative()) { finish('logout'); return; }
   location.href = '/login';
@@ -1068,6 +1111,7 @@ async function clearBrowser() {
   try { await clearAll(); } catch { /* geen lokale opslag */ }
   storeSet(CACHE_KEY, null);
   await forgetCachedConfig();
+  tellAccountChange(); // andere tabbladen
 }
 
 /**
@@ -1317,7 +1361,8 @@ async function restoreBackup() {
 /** Oude Tick: een verhuiscode maken en tonen, met de stappen voor de nieuwe Tick. */
 async function moveOut() {
   let r;
-  try { r = await request('POST', '/api/move/code'); } catch (e) { toast(t('move.failed', { reason: offlineText(e) })); return; }
+  try { r = await withPassword((extra) => request('POST', '/api/move/code', extra)); } catch (e) { toast(t('move.failed', { reason: offlineText(e) })); return; }
+  if (!r) return;
   const until = new Date(r.expires_at).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: getTimeZone() });
   const stop = await modal({
     title: t('move.out_title'),
@@ -1395,12 +1440,17 @@ async function moveIn() {
   });
   if (go !== 'go') return;
 
-  const box = progressBox(t('move.busy_title'));
   let r = null;
+  // Q-95: alleen in de native app, en alleen als er een webhook meekomt: dan hoort je wachtwoord bij deze stap.
+  if (p.needs_password) {
+    r = await withPassword((extra) => request('POST', '/api/move/import', { code, ...extra }));
+    if (!r) return;
+  }
+  const box = progressBox(t('move.busy_title'));
   let failed = 0;
   try {
     box.set(t('move.busy_tasks'));
-    r = await request('POST', '/api/move/import', { code });
+    r ??= await request('POST', '/api/move/import', { code });
     const files = r.files ?? [];
     for (let i = 0; i < files.length; i++) {
       box.set(t('move.busy_files', { done: fmtNum(i + 1), total: fmtNum(files.length) }), i / files.length);
@@ -1499,6 +1549,14 @@ function paintWebhook() {
     const v = input.value.trim();
     // Leeg laten terwijl hij uit de installatie komt: niets veranderen, tenzij je hem expliciet uitzet.
     if (!v && s.fallbackFromEnv) return;
+    if (v && CONFIG.nativeSession) { // Q-95: een adres zetten vraagt daar je wachtwoord; uitzetten niet
+      const saved = await withPassword((extra) => request('PATCH', '/api/settings', { fallbackWebhook: v, ...extra }));
+      if (!saved) return;
+      setSettings(saved);
+      toast(t('set.saved'), 'ok');
+      paintWebhook();
+      return;
+    }
     if (await save({ fallbackWebhook: v })) paintWebhook();
   };
   const test = btn(t('set.test'), async () => {
@@ -1521,6 +1579,17 @@ function paintWebhook() {
 const kindLabel = (kind) => (kind === 'inbox' ? t('set.kind_inbox') : t('set.kind_full'));
 const lastUsed = (iso) => (iso ? t('set.last_used', { when: ago(iso) }) : t('set.never_used'));
 
+/**
+ * Q-95: na het intrekken van een telefoon of sleutel: delen stopt daar niet mee. Alleen als je iets deelt. Eerst één keer
+ * verversen, want er kan net nog iets gedeeld zijn; bij het openen van Instellingen vraagt dit niets.
+ */
+async function sharingHint() {
+  await load().catch(() => {});
+  const people = sharedPeople(CONFIG.userId);
+  if (!people.length) return;
+  await ask({ title: t('set.sharing_title'), text: t('set.sharing_text', { names: people.join(', ') }), buttons: [{ label: t('set.done'), value: null }] });
+}
+
 async function revokeKey(k) {
   const text = recent(k.last_used_at) ? `${t('set.revoke_text')} ${t('set.recent_warning')}` : t('set.revoke_text');
   const yes = await ask({ title: t('set.revoke_title', { name: k.name }), text, buttons: [
@@ -1530,6 +1599,7 @@ async function revokeKey(k) {
     await request('DELETE', `/api/keys/${encodeURIComponent(k.id)}`);
     paintKeys();
     paintDevices();
+    if (k.kind === 'full') await sharingHint();
   } catch (e) { toast(offlineText(e)); }
 }
 

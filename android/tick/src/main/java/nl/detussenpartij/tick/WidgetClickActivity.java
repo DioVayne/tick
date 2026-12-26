@@ -54,7 +54,8 @@ public class WidgetClickActivity extends Activity {
                 // Het bolletje: afvinken. Een tweede tik op een net afgevinkte taak negeert de ontvanger.
                 sendBroadcast(new Intent(this, ActionReceiver.class)
                         .setAction(ActionReceiver.ACTION_DONE)
-                        .putExtra(ActionReceiver.EXTRA_ID, id));
+                        .putExtra(ActionReceiver.EXTRA_ID, id)
+                        .putExtra(ActionReceiver.EXTRA_OCCURRENCE, in.getStringExtra(ActionReceiver.EXTRA_OCCURRENCE)));
             }
         }
         finishAndRemoveTask();

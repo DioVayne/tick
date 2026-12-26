@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import nl.detussenpartij.tick.core.R
+import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -162,16 +163,16 @@ class AndroidNoticesTest {
         val alarm = AndroidReminderAlarm(context)
         assertTrue(alarm.exact())
         alarm.set(1_900_000_000_000L)
-        val set = alarms.scheduledAlarms.single()
+        val set = alarms.scheduledAlarms.minBy { it.triggerAtMs }
         assertEquals(1_900_000_000_000L, set.triggerAtMs)
         assertEquals(AlarmManager.RTC_WAKEUP, set.type)
         assertTrue(set.isAllowWhileIdle)
         assertEquals("exact: no window", 0L, set.windowLengthMs)
         assertEquals(ReminderReceiver.ACTION_ALARM, shadowOf(set.operation).savedIntent.action)
 
-        // A new time replaces the alarm: there is only ever one.
+        // A new time replaces the alarm (and the one behind it, see below).
         alarm.set(1_900_000_600_000L)
-        assertEquals(listOf(1_900_000_600_000L), alarms.scheduledAlarms.map { it.triggerAtMs })
+        assertEquals(listOf(1_900_000_600_000L, 1_900_000_900_000L), alarms.scheduledAlarms.map { it.triggerAtMs }.sorted())
         alarm.set(null)
         assertEquals(0, alarms.scheduledAlarms.size)
     }
@@ -190,15 +191,41 @@ class AndroidNoticesTest {
         // The user allows exact alarms: the same time is set anew, exact this time.
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         alarm.set(1_900_000_000_000L)
-        assertEquals(0L, alarms.scheduledAlarms.single().windowLengthMs)
+        assertEquals(0L, alarms.scheduledAlarms.minBy { it.triggerAtMs }.windowLengthMs)
 
         // The same time again tells the system nothing; after the alarm went off it is set again.
-        context.getSystemService(AlarmManager::class.java).cancel(alarms.scheduledAlarms.single().operation!!)
-        alarm.set(1_900_000_000_000L)
-        assertEquals(0, alarms.scheduledAlarms.size)
-        alarm.forget()
+        context.getSystemService(AlarmManager::class.java).cancel(alarms.scheduledAlarms.minBy { it.triggerAtMs }.operation!!)
         alarm.set(1_900_000_000_000L)
         assertEquals(1, alarms.scheduledAlarms.size)
+        alarm.forget()
+        alarm.set(1_900_000_000_000L)
+        assertEquals(2, alarms.scheduledAlarms.size)
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        alarm.set(1_900_000_000_000L)
+        assertEquals("an inexact alarm needs none behind it", 1, alarms.scheduledAlarms.size)
+    }
+
+    @Suppress("DEPRECATION") // Robolectric's own fields of a scheduled alarm
+    @Test fun `behind an exact alarm stands an inexact one, for when the permission is withdrawn`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val alarm = AndroidReminderAlarm(context)
+        alarm.set(1_900_000_000_000L)
+        assertEquals(listOf(true, false), alarms.scheduledAlarms.sortedBy { it.triggerAtMs }.map { it.windowLengthMs == 0L })
+        val backup = alarms.scheduledAlarms.maxBy { it.triggerAtMs }
+        assertTrue("a few minutes later", backup.triggerAtMs - 1_900_000_000_000L in 60_000L..600_000L)
+        assertTrue(backup.isAllowWhileIdle)
+        assertEquals("it does the same", ReminderReceiver.ACTION_ALARM, shadowOf(backup.operation).savedIntent.action)
+
+        // What the withdrawal does: Android drops the exact alarm. The other still rings.
+        context.getSystemService(AlarmManager::class.java).cancel(alarms.scheduledAlarms.minBy { it.triggerAtMs }.operation!!)
+        assertEquals(1, alarms.scheduledAlarms.size)
+
+        // The next reminder takes both along, and without a reminder both go.
+        alarm.set(1_900_000_600_000L)
+        assertEquals(2, alarms.scheduledAlarms.size)
+        assertTrue(alarms.scheduledAlarms.all { it.triggerAtMs >= 1_900_000_600_000L })
+        alarm.set(null)
+        assertEquals(0, alarms.scheduledAlarms.size)
     }
 
     @Test fun `no alarm when there never was one`() {
@@ -219,6 +246,16 @@ class AndroidNoticesTest {
         val again = PrefsReminderLedger(context)
         assertEquals(mapOf("b|2" to 2L, "c|3" to 3L), again.all())
         assertFalse(again.enabled)
+    }
+
+    /** Such a phone kept "on" while the switch said off; an alarm or a push starts the app without any screen. */
+    @Test fun `reminders are off when the user's switch says so, also when the feature never heard it`() {
+        PrefsReminderLedger(context).enabled = true
+        val switches = PrefsUserSwitches(context)
+        switches.set(Reminders.FEATURE, false)
+        assertFalse(PrefsReminderLedger(context).enabled)
+        switches.set(Reminders.FEATURE, true)
+        assertTrue(PrefsReminderLedger(context).enabled)
     }
 
     // ---------- the manifest ----------

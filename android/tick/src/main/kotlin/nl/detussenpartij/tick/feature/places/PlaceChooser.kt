@@ -3,8 +3,10 @@ package nl.detussenpartij.tick.feature.places
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -27,6 +30,7 @@ import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickField
+import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.places.Found
 import nl.detussenpartij.tick.core.places.GeoSearch
 import nl.detussenpartij.tick.core.places.PlaceMap
@@ -39,6 +43,7 @@ import nl.detussenpartij.tick.core.places.TaskPlace
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 
 /** What the search of the chooser shows under its field. */
 internal sealed interface SearchView {
@@ -85,13 +90,20 @@ internal fun PlaceChooser(current: TaskPlace?, taskId: String?, onUse: (TaskPlac
     val repo = LocalRepository.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pick by rememberSaveable(stateSaver = PickSaver) { mutableStateOf(PlacePick.open(current)) }
+    val picked = rememberSaveable(stateSaver = PickSaver) { mutableStateOf(PlacePick.open(current)) }
+    var pick by picked
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     var search by remember { mutableStateOf<SearchView>(SearchView.Idle) }
     var locating by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    var naming by rememberSaveable(stateSaver = NullableText) { mutableStateOf<TextFieldValue?>(null) }
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val noticed = remember { mutableStateOf<String?>(null) }
+    var notice by noticed
+    val named = rememberSaveable(stateSaver = NullableText) { mutableStateOf<TextFieldValue?>(null) }
+    var naming by named
+    val edited = rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by edited
+    // Why renaming or deleting the favourite that is being edited did not work.
+    val editFailed = remember { mutableStateOf<String?>(null) }
+    val errand = rememberErrand("favourite") { ChooserStates(picked, noticed, named, edited, editFailed) }
     var mapOpen by rememberSaveable { mutableStateOf(false) }
 
     val saved by repo.places.saved.collectAsState(emptyList())
@@ -146,7 +158,7 @@ internal fun PlaceChooser(current: TaskPlace?, taskId: String?, onUse: (TaskPlac
         }
     }
     // "My location" without the permission: the app's explanation, the phone's question, and then the location.
-    var wantsHere by remember { mutableStateOf(false) }
+    var wantsHere by rememberSaveable { mutableStateOf(false) }
     val ask = rememberPlacesAsk(settings = false) {
         if (wantsHere && context.mayLocate()) {
             wantsHere = false
@@ -165,6 +177,7 @@ internal fun PlaceChooser(current: TaskPlace?, taskId: String?, onUse: (TaskPlac
         naming = naming,
         watched = watched,
         hasMap = PlaceMap.screen != null,
+        modifier = Modifier.covered(mapOpen || saved.any { it.id == editing }),
         on = object : PlaceChooserEvents {
             override fun query(value: TextFieldValue) {
                 query = value
@@ -193,6 +206,7 @@ internal fun PlaceChooser(current: TaskPlace?, taskId: String?, onUse: (TaskPlac
             }
 
             override fun editFavourite(place: SavedPlace) {
+                editFailed.value = null
                 editing = place.id
             }
 
@@ -228,14 +242,18 @@ internal fun PlaceChooser(current: TaskPlace?, taskId: String?, onUse: (TaskPlac
                     notice = words(R.string.map_name_needed)
                     return
                 }
-                scope.launch {
+                errand.run({
                     val res = repo.places.save(spot.copy(name = name))
-                    notice = said(res)
-                    if (res is Online.Ok) {
-                        naming = null
+                    res to if (res is Online.Ok) repo.places.saved.first().firstOrNull { it.name == name } else null
+                }) { (res, made), here, shown ->
+                    val why = said(res)
+                    here.notice.value = why
+                    if (why != null) {
+                        if (!shown) context.toast(why)
+                    } else {
+                        here.naming.value = null
                         // The new favourite is the place in hand now (`refreshPlaces(n)`).
-                        val made = repo.places.saved.first().firstOrNull { it.name == name }
-                        pick = pick.copy(spot = spot.copy(name = name), favourite = made?.id)
+                        here.pick.value = here.pick.value.copy(spot = spot.copy(name = name), favourite = made?.id)
                     }
                 }
             }
@@ -259,11 +277,24 @@ internal fun PlaceChooser(current: TaskPlace?, taskId: String?, onUse: (TaskPlac
         },
     )
 
+    fun edit(work: suspend () -> Online, then: (ChooserStates) -> Unit = {}) = errand.run(work) { res, here, shown ->
+        val why = said(res)
+        here.editFailed.value = why
+        if (why == null) {
+            then(here)
+            here.editing.value = null
+        } else if (!shown) {
+            context.toast(why)
+        }
+    }
+
     saved.firstOrNull { it.id == editing }?.let { place ->
         EditFavourite(
             place = place,
-            onRename = { name -> repo.places.rename(place.id, name).let(::said) },
-            onDelete = { repo.places.delete(place.id).let(::said).also { failed -> if (failed == null && pick.favourite == place.id) pick = pick.copy(favourite = null) } },
+            failure = editFailed,
+            busy = errand.busy,
+            onRename = { name -> edit({ repo.places.rename(place.id, name) }) },
+            onDelete = { edit({ repo.places.delete(place.id) }) { here -> if (here.pick.value.favourite == place.id) here.pick.value = here.pick.value.copy(favourite = null) } },
             onClose = { editing = null },
         )
     }
@@ -275,6 +306,17 @@ internal fun PlaceChooser(current: TaskPlace?, taskId: String?, onUse: (TaskPlac
         }
     }
 }
+
+/** What an answer of the server changes in the chooser: see [PlaceChooser]. */
+private class ChooserStates(
+    val pick: MutableState<PlacePick>,
+    val notice: MutableState<String?>,
+    val naming: MutableState<TextFieldValue?>,
+    val editing: MutableState<String?>,
+    val editFailed: MutableState<String?>,
+)
+
+private fun Context.toast(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
 
 /** A text of the app, by its id. */
 private class Words(private val context: Context) {
@@ -292,23 +334,11 @@ private fun Context.mayLocate(): Boolean = checkSelfPermission(Manifest.permissi
  * says no.
  */
 @Composable
-private fun EditFavourite(place: SavedPlace, onRename: suspend (String) -> String?, onDelete: suspend () -> String?, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
+private fun EditFavourite(place: SavedPlace, failure: MutableState<String?>, busy: Boolean, onRename: (String) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
     var name by rememberSaveable(place.id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(place.name, TextRange(place.name.length))) }
     var deleting by rememberSaveable(place.id) { mutableStateOf(false) }
-    var failed by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    var failed by failure
     val nameNeeded = stringResource(R.string.map_name_needed)
-
-    fun run(work: suspend () -> String?) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            failed = work()
-            busy = false
-            if (failed == null) onClose()
-        }
-    }
 
     if (deleting) {
         TickDialogInScreen(
@@ -316,7 +346,7 @@ private fun EditFavourite(place: SavedPlace, onRename: suspend (String) -> Strin
             title = stringResource(R.string.map_confirm_delete, place.name),
             text = failed ?: stringResource(R.string.map_delete_note),
         ) {
-            DialogButton(stringResource(R.string.map_delete), kind = ButtonKind.Danger, enabled = !busy) { run(onDelete) }
+            DialogButton(stringResource(R.string.map_delete), kind = ButtonKind.Danger, enabled = !busy, onClick = onDelete)
             DialogButton(stringResource(R.string.map_cancel), kind = ButtonKind.Ghost, onClick = onClose)
         }
         return
@@ -327,7 +357,7 @@ private fun EditFavourite(place: SavedPlace, onRename: suspend (String) -> Strin
             when {
                 typed.isEmpty() -> failed = nameNeeded
                 typed == place.name -> onClose()
-                else -> run { onRename(typed) }
+                else -> onRename(typed)
             }
         }
         TickField(name, { name = it }, label = stringResource(R.string.map_favorite_name), maxLength = 100, onDone = save)

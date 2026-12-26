@@ -532,7 +532,7 @@ class ServerSmokeTest {
             val link = (repo.webLink(WebAddress.landing("/?settings=account", dark = false)) as WebLink.Ok).url
             val cookie = plain.send(HttpRequest("GET", link, mapOf(WebAddress.APP_HEADER to WebAddress.APP_HEADER_VALUE))).headers("set-cookie").single()
             val session = Auth.Session(Login.sessionCookie(cookie)!!)
-            val made = (api.call(origin, "POST", "/api/keys", buildJsonObject { put("name", "$device ordinary"); put("kind", "full") }, session) as ApiResult.Ok).obj!!
+            val made = (api.call(origin, "POST", "/api/keys", buildJsonObject { put("name", "$device ordinary"); put("kind", "full"); put("password", password) }, session) as ApiResult.Ok).obj!!
             val ordinary = Auth.Key(made.text("key")!!)
             assertTrue("an ordinary key does what it always did", api.call(origin, "GET", "/api/tasks", auth = ordinary) is ApiResult.Ok)
             assertEquals("403 err.forbidden", refusal(api.call(origin, "GET", "/api/settings", auth = ordinary)))

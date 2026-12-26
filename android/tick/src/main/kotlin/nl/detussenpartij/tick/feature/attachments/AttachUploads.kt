@@ -2,17 +2,14 @@ package nl.detussenpartij.tick.feature.attachments
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.SessionLock
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.attachments.Attachments
 import nl.detussenpartij.tick.core.net.flag
@@ -69,6 +66,9 @@ internal sealed interface Read {
 
     /** Gone, or not to be read (the app was stopped since it was picked). */
     data object Unreadable : Read
+
+    /** A picture that cannot be saved again here, so the place it was taken could still be in it: not sent. */
+    data object NotCleaned : Read
 }
 
 /** Turns what was picked into a file to send; the Android part is [UriReader]. */
@@ -106,11 +106,12 @@ internal class AttachUploads(
     private val say: (Say) -> Unit,
     private val newKey: () -> String = { UUID.randomUUID().toString() },
 ) {
-    private val running = MutableStateFlow<Map<String, List<Upload>>>(emptyMap())
-    private val oneAtATime = Mutex()
+    // Of one login: a shared task can be on the phone for the next person too, who does not see what this one sends.
+    private val running = data.perLogin<Map<String, List<Upload>>>(emptyMap())
+    private val oneAtATime = SessionLock()
 
     /** Per task id: what is being uploaded to it now, in the order it was picked. */
-    val state: StateFlow<Map<String, List<Upload>>> = running
+    val state: StateFlow<Map<String, List<Upload>>> = running.flow
 
     /**
      * Sends [picks] to the task, one after the other (`addFiles`). A failure is a message with the name of the file
@@ -133,14 +134,14 @@ internal class AttachUploads(
         }
         val maxMb = data.maxUploadMb()
         val items = picks.map { it to Upload(newKey(), reader.name(it)) }
-        change(taskId) { it + items.map { (_, upload) -> upload } }
+        change(mine, taskId) { it + items.map { (_, upload) -> upload } }
         try {
             for ((pick, item) in items) {
                 try {
-                    val reason = oneAtATime.withLock { one(taskId, pick, item, maxMb) }
+                    val reason = oneAtATime.withLock(mine) { one(mine, taskId, pick, item, maxMb) }
                     if (reason != null) say(AttachText.failed(item.name, reason))
                 } finally {
-                    change(taskId) { list -> list.filter { it.key != item.key } }
+                    change(mine, taskId) { list -> list.filter { it.key != item.key } }
                 }
             }
         } finally {
@@ -149,18 +150,19 @@ internal class AttachUploads(
     }
 
     // One file: made ready, checked against the largest size, sent. Null when it is on the task; else the reason.
-    private suspend fun one(taskId: String, pick: Pick, item: Upload, maxMb: Int): Any? {
+    private suspend fun one(mine: SessionMark, taskId: String, pick: Pick, item: Upload, maxMb: Int): Any? {
         var out: Outgoing? = null
         try {
             return when (val read = reader.read(pick, item.key, maxMb * 1024L * 1024L)) {
                 Read.TooBig -> AttachText.tooBig(maxMb)
                 Read.Unreadable -> Say(R.string.nat_att_unreadable)
+                Read.NotCleaned -> Say(R.string.nat_att_not_cleaned)
                 is Read.Ready -> {
                     out = read.out
                     // After making it ready, as the web app: a large photo that was made smaller may fit.
                     if (read.out.file.length() > maxMb * 1024L * 1024L) return AttachText.tooBig(maxMb)
                     val result = data.upload(taskId, read.out.file, read.out.name, read.out.mime, read.out.width, read.out.height) { p ->
-                        change(taskId) { list -> list.map { if (it.key == item.key) it.copy(progress = p) else it } }
+                        change(mine, taskId) { list -> list.map { if (it.key == item.key) it.copy(progress = p) else it } }
                     }
                     AttachText.reason(result)
                 }
@@ -170,8 +172,8 @@ internal class AttachUploads(
         }
     }
 
-    private fun change(taskId: String, how: (List<Upload>) -> List<Upload>) {
-        running.update { all ->
+    private fun change(mine: SessionMark, taskId: String, how: (List<Upload>) -> List<Upload>) {
+        running.update(mine) { all ->
             val next = how(all[taskId].orEmpty())
             if (next.isEmpty()) all - taskId else all + (taskId to next)
         }

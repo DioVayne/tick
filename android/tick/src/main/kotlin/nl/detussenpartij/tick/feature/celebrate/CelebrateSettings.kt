@@ -17,7 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
-import nl.detussenpartij.tick.GateNote
+import nl.detussenpartij.tick.OnlyInBrowser
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.afterSave
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -30,11 +30,10 @@ import nl.detussenpartij.tick.core.settings.Celebration
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
-import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.gateNote
 
 /*
- * "When you tick off" in Settings → Display (`celebrationRow` in public/settingsview.js): the choice between
+ * "When you tick off" in Settings (`celebrationRow` in public/settingsview.js): the choice between
  * confetti, critters, the pixel party and nothing, saved on the account, with "Try it".
  */
 
@@ -76,13 +75,12 @@ internal fun CelebrateSettings() {
             }
         },
         onTry = { Party.tries.tryEmit(shown) },
-        onLogin = rememberRelogin(),
     )
 }
 
 /** The block without its wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
 @Composable
-internal fun CelebrateContent(view: CelebrateView, onChoose: (Celebration) -> Unit, onTry: () -> Unit, onLogin: () -> Unit) {
+internal fun CelebrateContent(view: CelebrateView, onChoose: (Celebration) -> Unit, onTry: () -> Unit) {
     val setting = stringResource(R.string.set_celebrate)
     val options = listOf(
         Celebration.CONFETTI to stringResource(R.string.set_celebrate_confetti),
@@ -92,9 +90,8 @@ internal fun CelebrateContent(view: CelebrateView, onChoose: (Celebration) -> Un
     )
     val says = options.associate { (_, name) -> name to stringResource(R.string.nat_choice, setting, name) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
-        GateNote(view.gate, onLogin, offline = false)
-        // A Tick that keeps its settings for the browser: the line above says so, and there is nothing to choose.
-        if (view.gate != SettingsGate.WEB_ONLY) {
+        // A Tick that keeps its settings for the browser: that is said, and there is nothing to choose.
+        if (view.gate == SettingsGate.WEB_ONLY) OnlyInBrowser() else {
             Segments(
                 options = options,
                 selected = view.kind,
@@ -102,7 +99,7 @@ internal fun CelebrateContent(view: CelebrateView, onChoose: (Celebration) -> Un
                 enabled = view.gate == SettingsGate.OPEN && !view.saving,
             ) { kind -> if (kind != view.kind) onChoose(kind) }
             BlockButton(stringResource(R.string.set_celebrate_try), onTry)
-            gateNote(view.gate, stringResource(R.string.set_celebrate_note))?.let { BlockText(it, quiet = true, live = view.gate == SettingsGate.OFFLINE) }
+            gateNote(view.gate, stringResource(R.string.nat_celebrate_note))?.let { BlockText(it, quiet = true, live = view.gate == SettingsGate.OFFLINE) }
         }
     }
 }

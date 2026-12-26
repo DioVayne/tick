@@ -3,8 +3,10 @@ package nl.detussenpartij.tick.core.tasklist
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -79,6 +81,36 @@ class TaskActionsTest {
         assertTrue(actions.ticks.value.isEmpty())
     }
 
+    @Test fun `who asked the phone for more time to act has Undo that long, also for a repeating task`() = runBlocking {
+        val rig = rig(task("a"), task("r", "remind_at" to str("2026-01-05T08:00:00.000Z"), "repeat" to buildJsonObject { put("rule", "FREQ=DAILY"); put("start", "2026-01-05T08:00:00.000Z"); put("at", "2026-01-05T08:00:00.000Z") }))
+        val actions = TaskActions(rig.repo, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), clock = { rig.now }, autoExpire = false, undoMs = { 30_000 })
+        rig.open().forEach { actions.tick(it) }
+        val moved = rig.repo.task("r")!!.repeat!!.at
+        rig.now += 29_000
+        actions.expire()
+        assertEquals(setOf("a", "r"), actions.ticks.value.keys)
+        actions.undo("a")
+        actions.undo("r")
+        assertFalse(rig.repo.task("a")!!.done)
+        assertTrue("its time is back", rig.repo.task("r")!!.repeat!!.at != moved)
+        actions.tick(rig.repo.task("a")!!)
+        rig.now += 30_000
+        actions.expire()
+        assertTrue(actions.ticks.value.isEmpty())
+    }
+
+    @Test fun `a task that came back is not drawn from memory longer because another one still has Undo`() = runBlocking {
+        val rig = rig(task("a"), task("b"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val start = System.nanoTime()
+        val actions = TaskActions(rig.repo, scope, clock = { (System.nanoTime() - start) / 1_000_000 }, undoMs = { 60_000 })
+        rig.open().forEach { actions.tick(it)!!.join() }
+        actions.undo("a")!!.join()
+        withTimeout(Ticks.RESTORE_MS + 2_000) { actions.ticks.first { "a" !in it } }
+        assertEquals(setOf("b"), actions.ticks.value.keys)
+        scope.cancel()
+    }
+
     @Test fun `Undo after its time does nothing`() = runBlocking {
         val rig = rig(task("a"))
         val actions = actions(rig)
@@ -123,6 +155,25 @@ class TaskActionsTest {
         row = rows(rig, actions).rows.single()
         assertFalse(row.pending)
         assertEquals(Instant.parse("2030-01-07T09:00:00Z"), row.task.remindAt)
+    }
+
+    @Test fun `a tick on a time that has passed meanwhile does not tick the next one`() = runBlocking {
+        val weekly = buildJsonObject {
+            put("rule", "FREQ=WEEKLY")
+            put("start", "2030-01-07T09:00:00.000Z")
+            put("at", "2030-01-07T09:00:00.000Z")
+        }
+        val rig = rig(task("r", "remind_at" to str("2030-01-07T09:00:00.000Z"), "repeat" to weekly))
+        val actions = actions(rig)
+        val onScreen = rig.open().single()
+        rig.repo.setDone("r") // ticked in the widget; this screen has not drawn it yet
+        val next = rig.open().single()
+        assertEquals("2030-01-14T09:00:00.000Z", next.repeat!!.at)
+        actions.tick(onScreen)
+        assertEquals("2030-01-14T09:00:00.000Z", rig.open().single().repeat!!.at)
+        assertTrue("no Undo for what did not happen", actions.ticks.value.isEmpty())
+        actions.tick(next)
+        assertEquals("2030-01-21T09:00:00.000Z", rig.open().single().repeat!!.at)
     }
 
     @Test fun `a tick that the data layer does not take is taken back on the screen`() = runBlocking {

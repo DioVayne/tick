@@ -286,6 +286,7 @@ public class SettingsActivity extends Activity {
                 LegacyTasks data = LegacyTasks.of(this);
                 Set<String> names = WidgetFilter.listNames(new JSONArray(data.cache()));
                 for (String name : data.lists()) names.add(WidgetFilter.normName(name));
+                if (LegacyWidget.follow(this)) TaskWidgetProvider.updateAll(this); // de gekozen lijst heet intussen anders
                 runOnUiThread(() -> {
                     if (!isFinishing()) fillViews(names);
                 });

@@ -460,9 +460,8 @@ function occurrenceCases() {
   });
   inZone('America/New_York', () => ask('America/New_York', 'FREQ=DAILY', '2026-01-15T14:00:00.000Z', Date.parse('2026-03-08T15:00:00Z'), '09:00 stays 09:00 over the change to summer time'));
 
-  // A week is counted as a fraction (days / 7). JavaScript numbers lose the last bits of it when the week number passes
-  // 2048 (April 2009) or 4096 (July 2048): a weekly rule that started before such a point finds no next time after it.
-  // The Kotlin port calculates with the same numbers.
+  // The week number was a fraction once (days / 7), which rounded differently past week 2048 (April 2009) and 4096 (July
+  // 2048) since 1970: a weekly rule that started before such a point found no next time after it (Q-96).
   inZone('UTC', () => {
     for (const day of ['1971-03-10', '1985-07-01', '1999-12-27', '2008-01-06', '2009-03-25', '2009-04-08', '2012-08-01', '2014-11-03', '2020-02-29', '2026-10-18',
       '2040-01-01', '2048-06-24', '2048-07-06', '2055-05-05', '2059-09-10', '2070-01-01', '2099-10-18']) {
@@ -505,7 +504,7 @@ function occurrenceCases() {
     window(AMS, 'FREQ=MONTHLY;BYMONTHDAY=31', start, t, t + 200 * DAY, { name: 'the 31st through the short months' });
   });
   inZone('UTC', () => window('UTC', 'FREQ=WEEKLY', '2008-01-06T09:00:00.000Z', Date.parse('2009-03-01T00:00:00Z'), Date.parse('2009-06-01T00:00:00Z'),
-    { name: 'a weekly rule from before April 2009 stops there (see the note on weeks): nothing, no error' }));
+    { name: 'a weekly rule from before April 2009 goes on after it' }));
 
   return { series, nexts, between };
 }

@@ -27,6 +27,8 @@ import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
 
 /** [say] in the language of the app. */
 internal fun Context.text(say: Say): String = getString(say.id, *say.args.map { if (it is Say) text(it) else it }.toTypedArray())
@@ -72,7 +74,7 @@ internal class AttachImages(private val data: Attachments, private val root: Fil
     /**
      * [a] as a picture whose sides are at least [side] pixels where the file has them (a thumbnail that fills its
      * square), read coarsely: a large photo is never whole in memory. With [fit] the longest side is about [side]
-     * instead (the large view).
+     * instead (the large view). Never larger than a screen can draw ([Prepare.drawable]).
      */
     suspend fun picture(a: Attachment, side: Int, fit: Boolean = false): Picture {
         ready(a, side)?.let { return Picture.Ready(it) }
@@ -89,10 +91,9 @@ internal class AttachImages(private val data: Attachments, private val root: Fil
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
         else {
             val long = max(bounds.outWidth, bounds.outHeight)
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = if (fit) Prepare.sample(long, long, side, side) else Prepare.sample(bounds.outWidth, bounds.outHeight, side, side)
-            }
-            BitmapFactory.decodeFile(file.path, options)?.let { raw -> Turn.upright(raw, file.inputStream().use { Turn.of(it) }) }
+            val n = if (fit) Prepare.sample(long, long, side, side) else Prepare.sample(bounds.outWidth, bounds.outHeight, side, side)
+            val options = BitmapFactory.Options().apply { inSampleSize = Prepare.drawable(bounds.outWidth, bounds.outHeight, n) }
+            BitmapFactory.decodeFile(file.path, options)?.let(::drawable)?.let { raw -> Turn.upright(raw, file.inputStream().use { Turn.of(it) }) }
         }
     } catch (_: Exception) {
         null
@@ -100,9 +101,19 @@ internal class AttachImages(private val data: Attachments, private val root: Fil
         null
     }
 
+    /** [raw], made smaller when the decoder read it larger than it was asked to (not every format can be read coarsely). */
+    private fun drawable(raw: Bitmap): Bitmap {
+        if (max(raw.width, raw.height) <= Prepare.DRAW_SIDE && raw.byteCount <= Prepare.DRAW_BYTES) return raw
+        val by = min(Prepare.DRAW_SIDE.toDouble() / max(raw.width, raw.height), sqrt(Prepare.DRAW_BYTES.toDouble() / raw.byteCount))
+        val small = Bitmap.createScaledBitmap(raw, max(1, (raw.width * by).toInt()), max(1, (raw.height * by).toInt()), true)
+        if (small !== raw) raw.recycle()
+        return small
+    }
+
     /** The attachment is gone: its file and pictures too. */
     suspend fun forget(a: Attachment) = withContext(AttachWork.io) {
-        clear()
+        // Only this one: the other pictures are still on the screen or about to be.
+        memory.snapshot().keys.filter { it.startsWith(a.id + "@") }.forEach { memory.remove(it) }
         val owner = data.owner() ?: return@withContext
         try {
             AttachPaths.fetched(root, owner, a.id, a.name).parentFile?.deleteRecursively()

@@ -224,9 +224,9 @@ describe('cron-schema', () => {
     expect(names('2030-01-01T10:00:30Z')).toEqual(['reminders', 'verlopen', 'dagwissel', 'prullenbak', 'onbevestigd', 'bijlagen', 'ai-verbruik', 'demo', 'agenda']);
     // Demo's zonder account (src/demo.ts) elke 10 minuten.
     expect(names('2030-01-01T10:10:00Z')).toEqual(['reminders', 'verlopen', 'dagwissel', 'demo', 'agenda']);
-    // Gekoppelde agenda's en de dagwissel (Q-50, src/lapse.ts) elke 5 minuten.
+    // De dagwissel (Q-50, src/lapse.ts) elke 5 minuten, gekoppelde agenda's elke minuut.
     expect(names('2030-01-01T10:05:00Z')).toEqual(['reminders', 'verlopen', 'dagwissel', 'agenda']);
-    expect(names('2030-01-01T10:03:00Z')).toEqual(['reminders', 'verlopen']);
+    expect(names('2030-01-01T10:03:00Z')).toEqual(['reminders', 'verlopen', 'agenda']);
   });
 });
 

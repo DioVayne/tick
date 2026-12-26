@@ -12,9 +12,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withCompositionLocals
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -23,6 +27,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.design.RowCard
 import nl.detussenpartij.tick.core.design.RowDivider
+import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.Feature
 
@@ -41,7 +46,31 @@ internal fun FeaturesBlock() {
     RowCard {
         switchable.forEachIndexed { at, feature ->
             if (at > 0) RowDivider()
-            FeatureSwitch(feature, on = feature in enabled, onChange = { features.context.user.set(feature.id, it) })
+            SettingSpot(SettingsBlocks.featureArg(feature.id)) {
+                FeatureSwitch(feature, on = feature in enabled, onChange = { features.context.user.set(feature.id, it) })
+            }
+        }
+    }
+}
+
+/**
+ * The features the user switched off here, for the search: each with its own name and the words of the settings it
+ * would bring, so a new feature is found without being named anywhere. What the build left out or the server does not
+ * offer is not among them.
+ */
+@Composable
+internal fun switchedOff(): List<SwitchedOff> {
+    val features = LocalFeatures.current ?: return emptyList()
+    val enabled by features.enabledFlow.collectAsState()
+    val server by features.serverFlow.collectAsState()
+    val off = remember(enabled, server) { FeatureOrder.sort(features.switchable() - enabled.toSet()) }
+    val context = LocalContext.current
+    val languages = remember(context, LocalConfiguration.current) { SettingsSearch.languages(context) }
+    return off.map { feature ->
+        key(feature.id) {
+            val names = languages.map { inIt -> withCompositionLocals(LocalContext provides inIt, LocalConfiguration provides inIt.resources.configuration) { featureName(feature) } }
+            val words = remember(feature, server) { feature.settings(server).flatMap { s -> listOf(s.title, s.words) + s.finds.flatMap { listOf(it.name, it.words) } }.distinct() }
+            SwitchedOff(feature.id, featureName(feature), names, words)
         }
     }
 }
@@ -68,7 +97,6 @@ internal object FeatureOrder {
 @Composable
 internal fun featureName(feature: Feature): String = feature.name?.invoke()
     ?: remember(feature) { feature.destinations().firstOrNull() }?.label?.invoke()
-    ?: feature.settingsSection?.title?.invoke()
     ?: feature.id
 
 @Composable

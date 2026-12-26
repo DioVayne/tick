@@ -131,4 +131,31 @@ public class VoicePlanTest {
         assertEquals("0:07 / 1:00", VoicePlan.clock(7_400));
         assertEquals("1:00 / 1:00", VoicePlan.clock(75_000));
     }
+
+    @Test
+    public void thePreviewIsKeptWithWhatWasChangedInIt() throws Exception {
+        VoicePlan.Answer a = VoicePlan.parse("{\"transcript\":\"party, call Sam\",\"tasks\":[{\"title\":\"Party\",\"subtasks\":[\"Cake\",\"Drinks\"]},"
+                + "{\"title\":\"Call Sam\",\"remind_at\":\"2026-12-19T08:00:00Z\",\"list\":\"Work\"}]}");
+        VoicePlan.Preview p = VoicePlan.Preview.of(a, "Home");
+        p.items.get(0).line.title = "Birthday";
+        p.items.get(0).subs.get(1).on = false;
+        VoicePlan.Preview back = VoicePlan.Preview.fromJson(new JSONObject(p.toJson().toString()));
+        assertEquals(p.toJson().toString(), back.toJson().toString());
+        assertEquals("Birthday", back.items.get(0).line.title);
+        assertFalse(back.items.get(0).subs.get(1).on);
+
+        VoicePlan.Item party = back.items.get(0);
+        List<VoicePlan.Create> creates = VoicePlan.creates(Collections.singletonList(party.choice()), back.fallback, ids());
+        assertEquals(2, creates.size()); // the task and one subtask
+        assertEquals("Birthday", creates.get(0).title);
+        assertEquals("Home", creates.get(0).body.getString("list"));
+        VoicePlan.Item sam = back.items.get(1);
+        assertEquals("2026-12-19T08:00:00Z", sam.task.remindAt);
+        assertEquals("Work", sam.task.list);
+
+        sam.line.on = false;
+        assertEquals(Collections.singletonList(party), back.chosen().items);
+        party.line.title = "  ";
+        assertTrue(back.chosen().items.isEmpty());
+    }
 }

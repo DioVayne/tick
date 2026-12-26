@@ -37,6 +37,8 @@ public class ActionReceiver extends BroadcastReceiver {
     static final String EXTRA_KEY = "key";
     /** "Afvinken" in een locatiemelding. */
     static final String EXTRA_FROM_NOTIFICATION = "fromNotification";
+    /** Bij afvinken: de keer (repeat.at) van een herhalende taak die de melding of de widget toonde. */
+    static final String EXTRA_OCCURRENCE = "occurrence";
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -52,7 +54,8 @@ public class ActionReceiver extends BroadcastReceiver {
             // Afgevinkt (of het wacht in de wachtrij tot er verbinding is): de locatiemelding mag weg. Wijst de server
             // het later af, dan staat het bij de niet-opgeslagen wijzigingen in de instellingen.
             Notify.cancel(app, id);
-            background(app, () -> done(app, id));
+            final String occurrence = intent.getStringExtra(EXTRA_OCCURRENCE);
+            background(app, () -> done(app, id, occurrence));
         } else if (ACTION_UNDO.equals(action)) {
             final long rowAt = intent.getLongExtra(EXTRA_TICKED_AT, 0);
             background(app, () -> undo(app, id, rowAt));
@@ -62,11 +65,12 @@ public class ActionReceiver extends BroadcastReceiver {
     /**
      * Afvinken, vanuit de widget of een melding. De gegevenslaag haalt de taak meteen uit de open taken; de widget
      * houdt hem nog UNDO_WINDOW_MS vast zoals hij stond (tick) en tekent hem daarna opnieuw zonder. Blokkeert tot het
-     * venster om is (gegevenslaag, en het wachten).
+     * venster om is (gegevenslaag, en het wachten). occurrence: de keer waar de tik over ging (EXTRA_OCCURRENCE); is
+     * die voorbij, dan gebeurt er niets en staat de volgende keer gewoon open.
      */
-    static void done(Context app, String id) {
+    static void done(Context app, String id, String occurrence) {
         final long now = System.currentTimeMillis();
-        if (!tick(app, id, now)) return;
+        if (!tick(app, id, now, occurrence)) return;
         if (!LegacyWidget.on(app)) return; // geen widget die iets vasthoudt
         TaskWidgetProvider.updateAll(app); // direct zichtbaar, zonder netwerk
         try {
@@ -87,14 +91,11 @@ public class ActionReceiver extends BroadcastReceiver {
      * De tik zelf, op moment now (ms): de taak is afgevinkt in de gegevenslaag en de widget weet dat hij de rij nog even
      * vasthoudt (Prefs.pending: wanneer; Prefs.pendingShown: de lijst zoals hij stond, zie TaskListService.shown).
      * Met de functie widget uit alleen afvinken (de knop van een melding). False: er gebeurde niets, omdat deze taak net
-     * al is afgevinkt en zijn venster nog loopt. Blokkeert (gegevenslaag).
+     * al is afgevinkt en zijn venster nog loopt, of omdat occurrence voorbij is. Blokkeert (gegevenslaag).
      */
-    static boolean tick(Context app, String id, long now) {
+    static boolean tick(Context app, String id, long now, String occurrence) {
         LegacyTasks data = LegacyTasks.of(app);
-        if (!LegacyWidget.on(app)) {
-            data.done(id);
-            return true;
-        }
+        if (!LegacyWidget.on(app)) return data.done(id, occurrence);
         synchronized (ActionReceiver.class) {
             Prefs.dropPending(app, null, now); // wat het venster uit is, telt niet meer
             JSONObject pending = Prefs.pending(app);
@@ -109,9 +110,10 @@ public class ActionReceiver extends BroadcastReceiver {
                 Log.w("Tick", "Afgevinkte rij vasthouden mislukt", e);
             }
             Prefs.setPending(app, pending, shown);
-            data.done(id);
+            if (data.done(id, occurrence)) return true;
+            Prefs.dropPending(app, id, now); // niets afgevinkt, dus ook niets om doorgestreept te tonen
+            return false;
         }
-        return true;
     }
 
     /**

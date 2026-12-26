@@ -3,6 +3,8 @@ package nl.detussenpartij.tick
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.os.Looper
 import android.provider.CalendarContract
@@ -27,6 +29,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import kotlin.concurrent.thread
 
 /**
@@ -56,7 +60,8 @@ class LegacySessionTest {
         "following trips (LegacyLocation.loggedIn)" to { Road.subscribe(app) },
         "the state of the phone (DeviceStatus)" to { DeviceStatus.report(app) },
         "the calendars of the phone (PhoneCal)" to { PhoneCal.sync(app) },
-        "Complete in a notification (ActionReceiver)" to { ActionReceiver.done(app, "a") },
+        "Complete in a notification (ActionReceiver)" to { ActionReceiver.done(app, "a", null) },
+        "Complete for the time that was shown (ActionReceiver)" to { ActionReceiver.done(app, "a", "x") },
         "taking that back (ActionReceiver)" to { ActionReceiver.undo(app, "a", 0) },
         "a notification that was swiped away (ActionReceiver)" to { ActionReceiver.dismissed(app, "a", "x") },
         "a task from Quick add" to { rig.tasks.add("Call Sam", "Home", null, "{}") },
@@ -65,6 +70,10 @@ class LegacySessionTest {
             rig.tasks.call("POST", "/api/calendar/refresh", "{}").let { if (it.ok) Prefs.setAgenda(app, it.body) }
         },
         "the refresh button of the widget" to { rig.tasks.refresh() },
+        "back on the screen (SyncHooks.appFront)" to { LegacyLocation.resumed(app) },
+        "alerts that no longer hold (Notify.sweep)" to { Notify.sweep(app) },
+        "a list that got another name (the widget)" to { LegacyWidget.follow(app) },
+        "what was spoken (VoiceAdd)" to { Prefs.setVoiceKept(app, LegacyTasks.mark(app), """{"file":"of Sam"}""") },
         "a recording (VoiceAdd)" to { rig.tasks.upload("/api/voice", "audio/mp4", ByteArray(3), 100, 100) },
     )
 
@@ -74,6 +83,10 @@ class LegacySessionTest {
     private lateinit var rid: String
 
     @Before fun setUp() {
+        ReflectionHelpers.callInstanceMethod<Any>(
+            AppWidgetManager.getInstance(app), "bindAppWidgetId",
+            ClassParameter.from(Int::class.javaPrimitiveType, 7), ClassParameter.from(ComponentName::class.java, ComponentName(app, TaskWidgetProvider::class.java)),
+        )
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION, Manifest.permission.READ_CALENDAR, Manifest.permission.ACTIVITY_RECOGNITION)
     }
 
@@ -95,12 +108,14 @@ class LegacySessionTest {
         LegacyFakes.install(app, rig, geofences, activities)
         LegacyFakes.installPhone(app, rig)
         ShadowContentResolver.registerProviderInternal(CalendarContract.AUTHORITY, FakeCalendars().calendar(1, "Work", "sam@example.com").calendar(2, "Home", "sam@example.com"))
-        prefs.edit().putString("token", "tick_test").putBoolean("roadOn", true).putString("phoneCals", "1").putBoolean("phoneCalsDirty", true).commit()
+        prefs.edit().putString("token", "tick_test").putBoolean("roadOn", true).putString("phoneCals", "1").putBoolean("phoneCalsDirty", true)
+            .putString("widget_7_view", "Home").putString("widget_7_list", "l1").commit()
         rig.server.calendars = true
         rig.server.answers["PUT /api/calendar/phone"] = HttpResponse(200, """{"feeds":[{"id":"f1","cal":"1"}]}""")
         rig.server.answers["POST /api/calendar/refresh"] = HttpResponse(200, """{"feeds":[],"events":[]}""")
         rig.server.answers["POST /api/voice"] = HttpResponse(200, """{"tasks":[]}""")
         rig.server.answers["POST /api/device"] = HttpResponse(200, """{"ok":true}""")
+        rig.server.answers["GET /api/lists"] = HttpResponse(200, """[{"id":"l1","name":"House"}]""")
         rig.server.put(serverTask("a", lat = 52.0), serverTask("b", lat = 51.0, trigger = "exit"))
         runBlocking { rig.repo.refresh() }
         rid = GeoPlan.requestId(GeoPlan.select(JSONArray(rig.tasks.cache()), JSONObject(), GeoPlan.MAX).first { it.id == "a" })
@@ -122,11 +137,12 @@ class LegacySessionTest {
             rig.server.tasks.clear()
             rig.server.put(serverTask("a", lat = 48.0, more = arrayOf("title" to JsonPrimitive("Of Alex"))))
             rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u2\",\"userName\":\"Alex\",\"calendarFeeds\":true};\n")
+            rig.server.answers["GET /api/lists"] = HttpResponse(200, """[{"id":"l9","name":"Home"}]""")
             // A change of Sam that is still on its way: asked about, and Alex goes on.
             val login = runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex").let { if (it is LoginResult.WouldLose) rig.repo.loginAnyway(it.unsent) else it } }
             check(login is LoginResult.Ok) { "$name: $login" }
             SyncHooks.runAccountWiped(app, false)
-            prefs.edit().putString("token", "tick_alex").putString("quickDraft", "of Alex").putString("agenda", "of Alex").putString("phoneCals", "2").putBoolean("phoneCalsDirty", true)
+            prefs.edit().putString("token", "tick_alex").putString("quickDraft", "of Alex").putString("voiceKept", "of Alex").putString("widget_7_view", "Home").putString("widget_7_list", "of Alex").putString("agenda", "of Alex").putString("phoneCals", "2").putBoolean("phoneCalsDirty", true)
                 .putString("geoSig", "of Alex").putString("geoIds", """["a#alex"]""").putString("locFired", """{"z":"of Alex"}""").putString("deviceStatus", "of Alex").commit()
             app.getSystemService(NotificationManager::class.java).cancelAll()
         }.apply { join(20_000); check(!isAlive) { "$name: the login waits for the work of the login before it" } }

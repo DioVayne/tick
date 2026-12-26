@@ -1,10 +1,9 @@
 package nl.detussenpartij.tick;
 
 import nl.detussenpartij.tick.core.account.TickAddress;
+import nl.detussenpartij.tick.logic.UrlText;
 
 import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Leest tick://pair?code=…&base=… (de PWA geeft hem zo door): de eenmalige code en het adres van de Tick die hem gaf.
@@ -42,13 +41,8 @@ final class PairLink {
         if (query == null) return null;
         for (String part : query.split("&")) {
             if (!part.startsWith(name + "=")) continue;
-            String value;
-            try {
-                value = URLDecoder.decode(part.substring(name.length() + 1), StandardCharsets.UTF_8);
-            } catch (IllegalArgumentException e) {
-                return null;
-            }
-            return value.isEmpty() ? null : value;
+            String value = UrlText.decode(part.substring(name.length() + 1));
+            return value == null || value.isEmpty() ? null : value;
         }
         return null;
     }

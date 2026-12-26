@@ -20,13 +20,13 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Something that was just done to a task and can be taken back for [Ticks.UNDO_MS]: the line "Deleted." or
+ * Something that was just done to a task and can be taken back for a moment ([stays], in ms): the line "Deleted." or
  * "Moved to Home." with Undo, as the toast of public/swipe.js.
  *
  * @property list for [Kind.MOVED] the list it went to; [from] the list it came from.
  */
 @Immutable
-data class Notice(val id: Long, val kind: Kind, val taskId: String, val title: String, val at: Long, val list: String? = null, val from: String? = null) {
+data class Notice(val id: Long, val kind: Kind, val taskId: String, val title: String, val at: Long, val list: String? = null, val from: String? = null, val stays: Long = Ticks.UNDO_MS) {
     enum class Kind { DELETED, MOVED }
 }
 
@@ -40,12 +40,14 @@ data class Notice(val id: Long, val kind: Kind, val taskId: String, val title: S
  * at once and Undo queues a restore after it (the phone keeps a deleted task for that).
  *
  * @param autoExpire false in tests that move the clock themselves and call [expire].
+ * @param undoMs how long Undo is offered, asked at every change: `undoTime`.
  */
 class ListActions(
     private val repo: TickRepository,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val autoExpire: Boolean = true,
+    private val undoMs: () -> Long = { Ticks.UNDO_MS },
 ) {
     private val state = MutableStateFlow<List<Notice>>(emptyList())
     private var ids = 0L
@@ -59,7 +61,7 @@ class ListActions(
      * saves that are on their way), so Undo brings that back too.
      */
     fun delete(task: Task, after: List<Job> = emptyList()): Job {
-        note(Notice(next(), Notice.Kind.DELETED, task.id, task.title, clock()))
+        note(Notice(next(), Notice.Kind.DELETED, task.id, task.title, clock(), stays = undoMs()))
         return scope.launch {
             after.joinAll()
             repo.deleteTask(task.id)
@@ -69,7 +71,7 @@ class ListActions(
     /** To another list (its open subtasks go along). Nothing happens when it is in that list already. */
     fun move(task: Task, list: String): Job? {
         if (task.list == list) return null
-        note(Notice(next(), Notice.Kind.MOVED, task.id, task.title, clock(), list = list, from = task.list))
+        note(Notice(next(), Notice.Kind.MOVED, task.id, task.title, clock(), list = list, from = task.list, stays = undoMs()))
         return scope.launch { repo.moveToList(task.id, list) }
     }
 
@@ -96,7 +98,7 @@ class ListActions(
     /** Drops the notices whose time is up. Runs by itself unless `autoExpire` is false. */
     fun expire() {
         val now = clock()
-        state.update { all -> all.filter { now - it.at < Ticks.UNDO_MS } }
+        state.update { all -> all.filter { now < it.at + it.stays } }
     }
 
     @Synchronized private fun next(): Long = ++ids
@@ -106,11 +108,12 @@ class ListActions(
         state.update { all -> (all.filter { it.taskId != notice.taskId } + notice).takeLast(Ticks.TRAY_MAX) }
         if (!autoExpire) return
         synchronized(this) {
-            if (waker?.isActive == true) return
+            // Anew for every change: what comes last may be the first to go.
+            waker?.cancel()
             waker = scope.launch {
                 while (true) {
-                    val first = state.value.minOfOrNull { it.at } ?: break
-                    delay((first + Ticks.UNDO_MS - clock()).coerceAtLeast(0) + 20)
+                    val first = state.value.minOfOrNull { it.at + it.stays } ?: break
+                    delay((first - clock()).coerceAtLeast(0) + 20)
                     expire()
                 }
             }

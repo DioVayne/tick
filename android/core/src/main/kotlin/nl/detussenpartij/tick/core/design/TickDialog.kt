@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.core.design
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -51,12 +52,14 @@ fun TickDialog(onDismiss: () -> Unit, title: String, text: String? = null, conte
 }
 
 /**
- * The same question drawn in the screen itself, for a screen that is an overlay on the back stack (going back closes
- * it there): in the middle, above the keyboard, with the veil of a sheet behind it.
+ * The same question drawn in the screen itself, for a screen that is an overlay on the back stack or a question over
+ * one: in the middle, above the keyboard, with the veil of a sheet behind it. Going back is [onDismiss] too, so it
+ * closes the question and not the screen under it.
  */
 @Composable
 fun TickDialogInScreen(onDismiss: () -> Unit, title: String, text: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = TickTheme.colors
+    BackHandler(onBack = onDismiss)
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier

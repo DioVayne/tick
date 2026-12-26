@@ -1,5 +1,5 @@
 // Kalenderberekeningen: puur, zonder DOM. Dagen volgen de ingestelde tijdzone (zonedParts), nooit die van de browser.
-import { nextOccurrence, occurrencesBetween, parseRule, weekdayOrder, zonedParts, zonedToUtc } from './repeat.js';
+import { nextOccurrence, occurrencesBetween, parseRule, weekdayOrder, wallToUtc, withZone, zonedParts } from './repeat.js';
 import { waits } from './condwait.js'; // condall
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -43,10 +43,14 @@ export function pickerDefault(now, def) {
   return { day: addDays(now.y, now.m, now.d, 1), time: `${pad(def.h)}:${pad(def.mi)}` };
 }
 
-/** Begin (00:00) van de dag met deze wandklok-datum, als UTC-moment. `m` is 1-12; d mag buiten de maand lopen. */
+/**
+ * Begin van de dag met deze wandklok-datum, als UTC-moment. `m` is 1-12; d mag buiten de maand lopen. Springt de klok om
+ * middernacht (Azoren, Chili, Cuba), dan begint de dag om 01:00: wallToUtc schuift over het gat heen. zonedToUtc gaf daar
+ * 23:00 de avond ervoor, en wie van dag naar dag stapte kwam dan nooit verder (Q-100).
+ */
 export function startOfDay(y, m, d) {
   const n = new Date(Date.UTC(y, m - 1, d));
-  return zonedToUtc(n.getUTCFullYear(), n.getUTCMonth() + 1, n.getUTCDate(), 0, 0);
+  return wallToUtc(n.getUTCFullYear(), n.getUTCMonth() + 1, n.getUTCDate(), 0, 0);
 }
 
 /**
@@ -100,7 +104,7 @@ export function taskMoments(task, fromMs, toMs) {
     const after = Math.max(at, isNaN(rhythm) ? at : rhythm);
     const from = Math.max(fromMs, after + 1);
     if (freq === 'HOURLY' || freq === 'MINUTELY') return current.concat(firstPerDay(task.repeat.rule, task.repeat.start, from, toMs, current));
-    return current.concat(occurrencesBetween(task.repeat.rule, task.repeat.start, from, toMs));
+    return current.concat(withZone(task.repeat.zone, () => occurrencesBetween(task.repeat.rule, task.repeat.start, from, toMs)));
   } catch { return at >= fromMs && at < toMs ? [at] : []; }
 }
 
@@ -126,7 +130,7 @@ function firstPerDay(rule, start, fromMs, toMs, taken) {
     if (ms >= toMs) break;
     const p = zonedParts(ms);
     if (!seen.has(dayOf(ms))) { seen.add(dayOf(ms)); out.push(ms); }
-    after = zonedToUtc(p.y, p.m, p.d + 1, 0, 0) - 1; // door naar de volgende dag
+    after = startOfDay(p.y, p.m, p.d + 1) - 1; // door naar de volgende dag
   }
   return out;
 }
@@ -181,7 +185,8 @@ export function agenda(tasks, nowMs, days) {
  * "1915" en "19:15" zijn 19:15.
  */
 export function parseTime(text) {
-  const s = String(text).trim().replace(/[:.\s]/, '');
+  const parts = /^(\d{1,2})[:.\s](\d{1,2})$/.exec(String(text).trim());
+  const s = parts ? parts[1] + parts[2].padStart(2, '0') : String(text).trim(); // "1:5" is 01:05, niet 15:00
   if (!/^\d{1,4}$/.test(s)) return null;
   const h = Number(s.length <= 2 ? s : s.slice(0, -2));
   const m = Number(s.length <= 2 ? 0 : s.slice(-2));

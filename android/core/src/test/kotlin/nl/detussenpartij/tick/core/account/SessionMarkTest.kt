@@ -182,4 +182,20 @@ class SessionMarkTest {
             assertEquals(who.userId, if (who.userId == "u1") "Half a task" else null, found?.title)
         }
     }
+
+    @Test fun `what was typed after the server ended a login may still be kept, until somebody logs in`() {
+        for (mayReturn in listOf(true, false)) {
+            val sessions = Sessions(MemoryAccountStore(sam))
+            val mark = sessions.current()!!
+            var kept = 0
+            assertTrue(mark.ifWaiting { kept++ })
+            sessions.end(mayReturn)
+            assertFalse("ifLive is only for a login that is there", mark.ifLive { throw AssertionError("over") })
+            assertEquals(mayReturn, mark.ifWaiting { kept++ })
+            SessionMark.runOn(mark) { assertEquals(mayReturn, SessionMark.guardedWaiting { kept++ }) }
+            assertEquals(if (mayReturn) 3 else 1, kept)
+            sessions.begin(alex)
+            assertFalse(mark.ifWaiting { throw AssertionError("somebody else has the phone") })
+        }
+    }
 }

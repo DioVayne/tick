@@ -82,11 +82,13 @@ public class PairActivity extends Activity {
                 } else if (CacheWipe.shouldWipe(before, r.userId, CacheWipe.Reason.REDEEM)) {
                     // Een andere persoon: zijn cache en geofences mogen niet blijven staan.
                     Prefs.wipeAccountData(app);
+                    Notify.cancelPlaces(app);
                     Geo.apply(app, new JSONArray(), true);
                 }
                 Prefs.setToken(app, r.key);
                 Prefs.setUserId(app, r.userId);
                 Prefs.clearPairNonce(app);
+                Road.subscribe(app); // uitloggen zegde het op; doet alleen iets als het aanstaat
                 TaskWidgetProvider.updateAll(app);
                 // Nieuwe sleutel: de apparaatstatus opnieuw melden, net als na "Opslaan en testen".
                 Prefs.setDeviceStatus(app, "", 0);

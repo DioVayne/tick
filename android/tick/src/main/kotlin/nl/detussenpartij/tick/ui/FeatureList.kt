@@ -68,7 +68,7 @@ object FeatureList {
         // The Calendar and Tidy up (milestone 5)
         CalendarFeature,
         ManagerFeature,
-        // Calendars on this phone, voice add, the update check and "Tick on this phone" (milestone 4C)
+        // Calendars on this phone, voice add, the update check and what the phone must allow (milestone 4C)
         PhoneFeature,
         PhoneCalFeature,
         VoiceFeature,

@@ -16,7 +16,7 @@ package nl.detussenpartij.tick;
  * <li>{@code .PlaceCheck$Receiver}: de proefmelding, request-code en meldings-id 0x71C4.
  * <li>{@code .BootReceiver} (exported): BOOT_COMPLETED en MY_PACKAGE_REPLACED. Na de update naar deze app zet hij de
  *     geofences opnieuw en bouwt hij de widgets opnieuw op, zonder dat de app geopend hoeft te worden.
- * <li>{@code .TaskWidgetProvider} (exported): de widget. Een widget op het startscherm hoort bij deze klassenaam; met
+ * <li>{@code .TaskWidgetProvider}: de widget (niet exported; in de oude app wel, maar het systeem bereikt hem ook zo). Een widget op het startscherm hoort bij deze klassenaam; met
  *     een andere naam is hij na de overstap weg. Zijn verversalarm: actie {@code <applicationId>.REFRESH},
  *     request-code 3 (immutable); de knop Verversen: dezelfde actie met extra {@code manual}, request-code 4.
  * <li>{@code .TaskListService}: de lijst van de widget (BIND_REMOTEVIEWS); de intent draagt het widget-id en zichzelf
@@ -60,11 +60,15 @@ package nl.detussenpartij.tick;
  *     staan als het account vergeten wordt; al het andere hierboven gaat dan weg (Prefs.wipeAccountData).
  * <li>{@code base}, {@code token}, {@code userId}: de login, van :core (PrefsAccountStore); Prefs leest alleen token.
  * <li>De widget, per widget-id: {@code widget_<id>_view} (wat hij toont: leeg voor alles, {@code @today} of een
- *     lijstnaam), {@code widget_<id>_font}, {@code widget_<id>_spacing}, {@code widget_<id>_mode}; daarvoor, één keer
+ *     lijstnaam), {@code widget_<id>_list} (nieuw in deze app: de vaste id van die lijst, zodat de widget meegaat als de
+ *     lijst anders gaat heten; een widget van de oude app krijgt hem bij de eerste keer tekenen),
+ *     {@code widget_<id>_font}, {@code widget_<id>_spacing}, {@code widget_<id>_mode}; daarvoor, één keer
  *     over te zetten (Prefs.migrateLook): {@code fontSp} en {@code spacingDp}. En {@code quickKeepOpen} ("Hierna nog een
  *     toevoegen"). Ze horen bij het toestel en blijven staan als het account vergeten wordt.
  * <li>{@code pending} (net afgevinkt in de widget: taak-id naar het tijdstip van de tik), {@code quickDraft} (het
- *     concept van snel toevoegen), {@code agenda} (de afspraken van "Kies in je agenda"), {@code lastSync}: horen bij
+ *     concept van snel toevoegen), {@code voiceKept} (nieuw in deze app: een opname of ingesproken taken die nog niet
+ *     zijn toegevoegd; de opnames zelf staan in {@code files/voice}),
+ *     {@code agenda} (de afspraken van "Kies in je agenda"), {@code lastSync}: horen bij
  *     het account en gaan dan weg.
  * <li>Agenda's van deze telefoon (PhoneCal): {@code phoneCals} (de aangevinkte agenda's, de nummers op de telefoon
  *     met komma's), {@code phoneCalsDirty}, {@code phoneCalsSent}, {@code phoneCalsError}; horen bij het account en gaan
@@ -81,7 +85,7 @@ package nl.detussenpartij.tick;
  *     oude app er nog (Android bewaart ze per pakket) en na die sync zet LocationSync ze opnieuw.
  * <li>Het bestand {@code tick_features} (testfeatures van de server) wordt niet meer gelezen: dat doet het register
  *     van functies. De schakelaar van de gebruiker staat in {@code tick_features_user} (sleutel {@code places}).
- * <li>De jobs van de oude app hadden id 1 tot en met 4; :core gebruikt 101 en 102. Bij de overstap de oude opzeggen.
+ * <li>De jobs van de oude app hadden id 1 tot en met 4; :core gebruikt 101 en 102, de verversknop van de widget 103 (WidgetRefreshJob). Bij de overstap de oude opzeggen.
  * <li>De widget las {@code cache}, {@code syncError}, {@code syncOffline} en {@code outboxNote*}; hier komt dat uit de
  *     gegevenslaag (LegacyTasks.widget). {@code pendingRemind} (herinneringen van net afgevinkte taken) wordt niet meer
  *     geschreven, wel opgeruimd; nieuw is {@code pendingShown}: de lijst zoals de widget hem toonde bij de laatste
@@ -110,9 +114,9 @@ final class LegacyInvariants {
      */
     static final int WIDGET_REFRESH = 3, WIDGET_MANUAL = 4, WIDGET_ADD = 1000, WIDGET_HEADER = 2000;
     /** Sleutels van de widget en snel toevoegen die bij het toestel horen; {@code %d} is het widget-id. */
-    static final String[] WIDGET_KEPT = {"widget_%d_view", "widget_%d_font", "widget_%d_spacing", "widget_%d_mode", "quickKeepOpen"};
+    static final String[] WIDGET_KEPT = {"widget_%d_view", "widget_%d_list", "widget_%d_font", "widget_%d_spacing", "widget_%d_mode", "quickKeepOpen"};
     /** Sleutels van de widget en snel toevoegen die bij het account horen en weggaan als dat vergeten wordt. */
-    static final String[] WIDGET_WIPED = {"pending", "pendingShown", "quickDraft", "agenda", "lastSync"};
+    static final String[] WIDGET_WIPED = {"pending", "pendingShown", "quickDraft", "voiceKept", "agenda", "lastSync"};
     /** De ids van de snelkoppelingen onder het app-icoon. */
     static final String[] SHORTCUTS = {"quick_add", "phone_settings"};
 

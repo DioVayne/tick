@@ -102,7 +102,7 @@ class TickRepositoryTest {
             // This phone has a push address, so that logging out has something to ask the server too.
             rig.store.write { it.setMeta(Meta.PUSH, "x") }
             val screen = Job()
-            rig.server.intercept = { screen.cancel(); HttpResponse(401, "") }
+            rig.server.intercept = { screen.cancel(); refusal(401, "err.unauthorized") }
             CoroutineScope(screen + Dispatchers.Unconfined).launch { leave(rig) }.join()
             assertTrue(screen.isCancelled)
             assertEquals(AccountState.LoggedOut("https://tick.test"), rig.repo.account.value)
@@ -287,6 +287,21 @@ class TickRepositoryTest {
     }
 
     /** Mirrors store.test.ts 'een subtaak van een herhalende taak stuurt de keer van de parent mee, ook bij ongedaan maken'. */
+    @Test fun `Complete and In 1 hour for a time that has passed do nothing, also on a subtask`() = runBlocking {
+        val rig = offline(repeating(), task("k", "parent_id" to str("r"), "position" to num(2)), task("plain", "position" to num(3)))
+        val first = "2030-01-07T09:00:00.000Z"
+        assertTrue("written differently is the same time", rig.repo.setDone("r", "2030-01-07T09:00:00Z"))
+        val now = rig.repo.task("r")!!
+        assertFalse(rig.repo.setDone("r", first))
+        assertFalse("the parent moved on", rig.repo.setDone("k", first))
+        rig.repo.snooze("r", 60, first)
+        assertEquals(now.raw, rig.repo.task("r")!!.raw)
+        assertFalse(rig.repo.task("k")!!.done)
+        rig.repo.snooze("r", 60, now.repeat!!.at)
+        assertEquals(IsoTime.format(rig.now + 3_600_000L), rig.repo.task("r")!!.json.text("remind_at"))
+        assertTrue("a task that does not repeat has no times to miss", rig.repo.setDone("plain", first))
+    }
+
     @Test fun `a subtask of a repeating task sends the parent's occurrence, also on undo`() = runBlocking {
         val rig = offline(repeating(), task("k", "parent_id" to str("r")))
         rig.repo.setDone("k")

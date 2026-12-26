@@ -2,11 +2,14 @@ package nl.detussenpartij.tick.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.attachments.Attachment
@@ -26,6 +29,7 @@ import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -39,6 +43,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Attachments in the whole app on a (Robolectric) screen, tapped by what the elements say (as a screen reader finds
@@ -232,6 +237,151 @@ class AttachFlowTest {
         }
     }
 
+    /** "Pick up the parcel" with four photos of one colour each. */
+    private class Colours {
+        lateinit var server: AttachServer
+        val tick = SampleTick("en", wrap = { inner ->
+            AttachServer(inner).also {
+                for ((name, colour) in COLOURS) it.put("parcel", "$name.png", "image/png", SamplePictures.plain(colour), 300, 300)
+                server = it
+            }
+        })
+
+        init {
+            runBlocking { tick.features.setServerConfig(tick.repo.serverConfig.first()) }
+        }
+
+        fun fetch() = runBlocking { tick.repo.refresh() }
+
+        companion object {
+            val COLOURS = mapOf("red" to Color.RED, "blue" to Color.BLUE, "green" to Color.GREEN, "yellow" to Color.YELLOW)
+        }
+    }
+
+    private fun colours(rig: Colours, pickers: FakePickers = FakePickers(context), act: AppStage.() -> Unit) = appStage(
+        rig.tick,
+        "en",
+        content = { CompositionLocalProvider(LocalActivityResultRegistryOwner provides pickers) { Shell(rig.tick.features, stack(task("parcel"))) } },
+        act = act,
+    )
+
+    /** The app's slow work waits until the test lets it [run]; on the test's own thread, as everything else here. */
+    private class Held : CoroutineDispatcher() {
+        private val waiting = ArrayDeque<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            waiting += block
+        }
+
+        fun run() {
+            while (true) (waiting.removeFirstOrNull() ?: return).run()
+        }
+    }
+
+    /** The large view is on the photo [name]: its name, its size and the picture itself. */
+    private fun AppStage.shows(name: String) {
+        assertTrue("the name: ${all()}", all().any { it.startsWith("$name.png · ") })
+        assertEquals("the picture of $name", Integer.toHexString(Colours.COLOURS.getValue(name)), Integer.toHexString(colour("$name.png")))
+    }
+
+    private fun AppStage.thumbs(vararg names: String) {
+        for (name in names) assertEquals("the thumbnail of $name", Integer.toHexString(Colours.COLOURS.getValue(name)), Integer.toHexString(colour("Open $name.png")))
+        assertEquals(names.size, all().count { it.startsWith("Open ") && it.endsWith(".png") })
+    }
+
+    @Test fun `the large view shows the photo it names, and Download and Delete are about that one`() {
+        val rig = Colours()
+        val pickers = FakePickers(context)
+        colours(rig, pickers) {
+            thumbs("red", "blue", "green", "yellow")
+            click("Open red.png")
+            shows("red")
+            click("Next photo")
+            shows("blue")
+            val saved = ByteArrayOutputStream()
+            val target = Uri.parse("content://downloads.example/blue.png")
+            shadowOf(context.contentResolver).registerOutputStream(target, saved)
+            pickers.saveTo = target
+            click("Download")
+            assertEquals("blue.png was saved.", toast())
+            assertTrue(rig.server.files.getValue("att-2").bytes.contentEquals(saved.toByteArray()))
+
+            click("Delete", last = true)
+            assertTrue(all().toString(), has("Delete \"blue.png\"? This cannot be undone."))
+            click("Delete", last = true)
+            assertEquals(listOf("red.png", "green.png", "yellow.png"), rig.server.of("parcel").map { it.text("name") })
+            // The one that took its place, and further from there.
+            shows("green")
+            click("Next photo")
+            shows("yellow")
+            click("Next photo")
+            shows("red")
+            click("Close")
+            thumbs("red", "green", "yellow")
+        }
+    }
+
+    @Test fun `after the first photo was deleted every thumbnail still is the photo it opens`() {
+        val rig = Colours()
+        colours(rig) {
+            click("Delete red.png")
+            click("Delete", last = true)
+            thumbs("blue", "green", "yellow")
+            click("Open green.png")
+            shows("green")
+        }
+    }
+
+    @Test fun `a photo that someone else deletes or adds meanwhile never puts another one under the same name`() {
+        val rig = Colours()
+        colours(rig) {
+            click("Open blue.png")
+            shows("blue")
+            rig.server.files.remove("att-1")
+            rig.fetch()
+            settle()
+            shows("blue")
+            // The question is open for a photo that goes: the question goes, nothing is deleted.
+            click("Previous photo")
+            shows("yellow")
+            click("Delete", last = true)
+            assertTrue(has("Delete \"yellow.png\"? This cannot be undone."))
+            rig.server.files.remove("att-4")
+            rig.fetch()
+            settle()
+            assertFalse(all().toString(), has("Delete attachment"))
+            shows("green")
+            assertEquals(listOf("blue.png", "green.png"), rig.server.of("parcel").map { it.text("name") })
+            // One more at the end: the view stays on the photo it was showing.
+            rig.server.put("parcel", "yellow.png", "image/png", SamplePictures.plain(Color.YELLOW), 300, 300)
+            rig.fetch()
+            settle()
+            shows("green")
+            click("Close")
+            thumbs("blue", "green", "yellow")
+        }
+    }
+
+    @Test fun `while the next photo is on its way the old one is not on the screen`() {
+        val rig = Colours()
+        val held = Held()
+        fun AppStage.work() = repeat(4) {
+            held.run()
+            settle()
+        }
+        colours(rig) {
+            AttachWork.io = held
+            click("Open red.png")
+            work()
+            shows("red")
+            click("Next photo")
+            assertTrue(all().toString(), all().any { it.startsWith("blue.png · ") } && has("Loading blue.png…"))
+            assertNotEquals("the old photo is gone", Color.RED, colour("Loading blue.png…"))
+            work()
+            assertFalse(all().toString(), has("Loading blue.png…"))
+            shows("blue")
+        }
+    }
+
     @Test fun `another file opens in an app that can show it, through the app's own provider`() {
         val rig = Rig("nl")
         app(rig, "nl", FakePickers(context), stack(task("parcel"))) {
@@ -319,6 +469,34 @@ class AttachFlowTest {
             assertEquals(listOf("bon.txt", "garantie.pdf"), rig.onServer(made.id))
             assertEquals(listOf("bon.txt", "garantie.pdf"), rig.attached(made.id))
             assertNull(toast())
+        }
+    }
+
+    @Test fun `a file goes with the task that is saved right after it was picked, not with the next one`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        val held = Held()
+        app(rig, "en", pickers) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Keep the receipt")
+            click(s(R.string.add_more))
+            pickers.next = listOf(Picked.file(context, "receipt.txt", "x".toByteArray()))
+            AttachWork.io = held
+            click("Photo or file")
+            click("Choose files")
+            click(s(R.string.ui_add))
+            repeat(4) {
+                held.run()
+                settle()
+            }
+            fun made(title: String) = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == title }.id
+            assertEquals(listOf("receipt.txt"), rig.onServer(made("Keep the receipt")))
+            assertFalse("the next task starts without: ${all()}", all().any { "receipt.txt" in it })
+            type(s(R.string.ui_new_task), "Fold the laundry")
+            click(s(R.string.ui_add))
+            held.run()
+            settle()
+            assertEquals(emptyList<String>(), rig.onServer(made("Fold the laundry")))
         }
     }
 

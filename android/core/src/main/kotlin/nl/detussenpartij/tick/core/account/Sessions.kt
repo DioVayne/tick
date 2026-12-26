@@ -53,6 +53,20 @@ class SessionMark internal constructor(account: Account?, private val lock: Any)
         here
     }
 
+    /** Somebody logged in after this login: what waited for its person is gone, or theirs again under the new one. */
+    private var followed = false
+
+    /**
+     * As [ifLive], and also after the server ended this login as long as nobody logged in since: for what the person
+     * typed or spoke here, which waits for them on this phone (a draft). Whoever logs in next gets a phone without it,
+     * unless it is the same person.
+     */
+    fun ifWaiting(block: Runnable): Boolean = synchronized(lock) {
+        val here = live || (mayReturn && !followed)
+        if (here) block.run()
+        here
+    }
+
     /** May something of this login be kept in memory for later: it is still there, or the same person may come back. */
     val keeps: Boolean get() = live || mayReturn
 
@@ -62,6 +76,10 @@ class SessionMark internal constructor(account: Account?, private val lock: Any)
     internal fun end(mayReturn: Boolean) {
         this.mayReturn = mayReturn
         live = false
+    }
+
+    internal fun follow() {
+        followed = true
     }
 
     internal fun become(account: Account) {
@@ -111,6 +129,15 @@ class SessionMark internal constructor(account: Account?, private val lock: Any)
             write.run()
             return true
         }
+
+        /** As [guarded], for what may wait for the same person: see [ifWaiting]. */
+        @JvmStatic
+        fun guardedWaiting(write: Runnable): Boolean {
+            val mark = here.get()
+            if (mark != null) return mark.ifWaiting(write)
+            write.run()
+            return true
+        }
     }
 }
 
@@ -125,6 +152,9 @@ class Sessions(private val accounts: AccountStore) {
     private val lock = Any()
 
     @Volatile private var mark: SessionMark? = null
+
+    // The login that ended last, until somebody logs in.
+    private var last: SessionMark? = null
 
     @Volatile private var loaded = false
 
@@ -170,6 +200,8 @@ class Sessions(private val accounts: AccountStore) {
     /** Somebody logged in, on a phone that holds nothing of anybody else any more. */
     internal fun begin(account: Account): SessionMark = synchronized(lock) {
         check(known() == null) { "a login ends before the next one begins" }
+        last?.follow()
+        last = null
         accounts.save(account)
         SessionMark(account, lock).also { mark = it }
     }
@@ -182,7 +214,10 @@ class Sessions(private val accounts: AccountStore) {
 
     /** The login is over; what was stored of it stays until [forget]. */
     internal fun end(mayReturn: Boolean) = synchronized(lock) {
-        known()?.end(mayReturn)
+        known()?.let {
+            it.end(mayReturn)
+            last = it
+        }
         mark = null
         clears.forEach { it() }
     }
@@ -198,7 +233,7 @@ class Sessions(private val accounts: AccountStore) {
 }
 
 /** One at a time per login: who logs in does not wait for the last request of the login before. */
-internal class SessionLock {
+class SessionLock {
     private var held: Pair<SessionMark, Mutex>? = null
 
     suspend fun <T> withLock(mark: SessionMark, block: suspend () -> T): T {

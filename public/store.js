@@ -1,9 +1,9 @@
 import { Offline, request } from './api.js';
 import * as db from './db.js';
 import { t as tr } from './i18n.js'; // tr: t is hier meestal een taak
-import { zonedParts, zonedToUtc, getDefaultTime, nextOccurrence, normalizeRule } from './repeat.js';
+import { zonedParts, zonedToUtc, getDefaultTime, nextOccurrence, normalizeRule, withZone } from './repeat.js';
 import { applyListOp, findList, mergeLists, normName } from './lists.js';
-import { PUSH_OFF_KEY, closeStaleNotes } from './push.js';
+import { PUSH_OFF_KEY, PUSH_ON_KEY, closeStaleNotes } from './push.js';
 import { staleTasks } from './review.js';
 
 const STEP = 1_000_000;
@@ -89,6 +89,28 @@ export const listNames = () => lists().map((l) => l.name);
 /** De `shared` van lijst `name` (eigenaar, leden, meldingen), of null voor een gewone lijst. */
 export const sharedOf = (name) => lists().find((l) => l.name === name)?.shared ?? null;
 
+// Ids van lijsten die hier gemaakt zijn en die de server nog niet teruggaf: naam -> id (zie createList).
+const ownIds = new Map();
+/** De vaste id van lijst `name`, of undefined (Inbox heeft hem niet nodig; een oude server geeft er geen). */
+const listIdOf = (name) => (name === 'Inbox' ? undefined : state.serverLists.find((l) => l.name === name)?.id ?? ownIds.get(name));
+/** Een eigen id voor een nieuwe lijst, in de vorm die de server gebruikt. */
+const newListId = () => crypto.randomUUID().replaceAll('-', '').slice(-12);
+
+/**
+ * De namen van iedereen met wie `userId` iets deelt (gedeelde lijsten en taken, ook openstaande uitnodigingen), uit wat
+ * hier al staat. Een kopie telt niet: die geeft geen toegang.
+ */
+export function sharedPeople(userId) {
+  const people = new Map();
+  const add = (id, name) => { if (id !== userId) people.set(id, name); };
+  for (const s of [...state.serverLists.map((l) => l.shared), ...state.open.concat(state.done, state.sharedDone).map((x) => x.share)]) {
+    if (!s) continue;
+    if (s.owner) add(s.owner.id, s.owner.name);
+    for (const m of s.members ?? []) add(m.user_id, m.name);
+  }
+  return [...people.values()].sort((a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' }));
+}
+
 /**
  * Afgevinkte hoofdtaken in lijst `name`: van de server (state.sharedDone, ook die van anderen), uit Afgerond en lokaal
  * afgevinkt (behalve wat nog even in justDone staat). Een lokaal bekende taak wint van de serverkopie (die loopt achter),
@@ -110,7 +132,8 @@ export function createList(name) {
   const known = findList(listNames(), name);
   if (known) return known;
   const fresh = normName(name);
-  mutate({ type: 'list-create', name: fresh });
+  // Met een eigen id: ook wat hierna offline in deze lijst komt, zegt zo welke lijst het bedoelt.
+  mutate({ type: 'list-create', name: fresh, listId: newListId() });
   return fresh;
 }
 
@@ -118,15 +141,30 @@ export function createList(name) {
 // Elke wijziging is een op: { type: 'create' | 'update' | 'delete', ... }. Die passen we meteen lokaal toe
 // (optimistisch), zetten we in de outbox en spelen we op volgorde af zodra de server bereikbaar is.
 
+/** De start van een ritme zonder reminder: vandaag op de standaardtijd (zoals todayDefaultIso op de server). */
+function defaultStart() {
+  const p = zonedParts(Date.now());
+  return new Date(zonedToUtc(p.y, p.m, p.d, getDefaultTime().h, getDefaultTime().mi)).toISOString();
+}
+
+/**
+ * Een ritme zonder reminder krijgt zijn start hier en stuurt hem mee: komt de wijziging pas later aan (offline), dan zou
+ * de server anders bij de dag van aankomst beginnen, en wordt "elke week" een andere weekdag dan hier te zien was.
+ * Niet bij de taak van een ander: daar neemt de server diens standaardtijd en zone, en die zijn hier niet bekend.
+ */
+const withStart = (body, t) => (typeof body.repeat === 'string' && body.repeat.trim() && !t?.remind_at && body.remind_at === undefined
+  && (!t?.user_id || t.user_id === me.id) ? { ...body, remind_at: defaultStart() } : body);
+
 /** Zet een ritme lokaal zoals de server het doet: de eerste keer vanaf `remindAt` (of vandaag op de standaardtijd). */
 function applyRepeat(t, repeat, remindAt) {
   try {
     const rule = normalizeRule(repeat);
-    const p = zonedParts(Date.now());
-    const start = remindAt ?? new Date(zonedToUtc(p.y, p.m, p.d, getDefaultTime().h, getDefaultTime().mi)).toISOString();
-    const at = nextOccurrence(rule, start, Date.now() - 1);
+    const start = remindAt ?? defaultStart();
+    // De taak van een ander herhaalt in diens zone (repeat.zone); een eigen taak heeft dat veld niet.
+    const zone = t.repeat?.zone;
+    const at = withZone(zone, () => nextOccurrence(rule, start, Date.now() - 1));
     if (at === null) throw new Error('einddatum voorbij');
-    t.repeat = { rule, start, at };
+    t.repeat = { rule, start, at, ...(zone ? { zone } : {}) };
     t.remind_at = at;
     t.notified = false;
   } catch { /* ongeldig ritme: de server weigert het en load() zet de stand recht */ }
@@ -155,6 +193,7 @@ function applyLocal(op) {
   if (op.type === 'list-create') {
     // Tot de server hem in /api/lists teruggeeft (of na herladen offline, uit de outbox); dubbel bekend is geen probleem.
     if (!state.extraLists.includes(op.name)) state.extraLists.push(op.name);
+    if (op.listId) ownIds.set(op.name, op.listId);
     return;
   }
   if (op.type === 'list-rename' || op.type === 'list-delete') {
@@ -169,6 +208,8 @@ function applyLocal(op) {
     const wasExtra = state.extraLists.includes(from) || state.serverLists.some((l) => l.name === from);
     state.extraLists = state.extraLists.filter((n) => n !== from);
     if (wasExtra && op.type === 'list-rename' && !state.extraLists.includes(to)) state.extraLists.push(to);
+    if (op.type === 'list-rename' && ownIds.has(from) && !listIdOf(to)) ownIds.set(to, ownIds.get(from));
+    ownIds.delete(from);
     // Hernoemen houdt de id (zoals de server doet), behalve bij samenvoegen: dan houdt de bestaande lijst de zijne.
     const kept = state.serverLists.find((l) => l.name === from);
     state.serverLists = state.serverLists.filter((l) => l.name !== from);
@@ -200,7 +241,7 @@ function applyLocal(op) {
   const rolling = done === true && !t.done && t.repeat && !t.parent_id;
   if (rolling && occurrence !== undefined && occurrence !== t.repeat.at) return;
   const now = Date.parse(op.at);
-  const next = rolling ? nextOccurrence(t.repeat.rule, t.repeat.start, Math.max(now, Date.parse(t.repeat.at))) : null;
+  const next = rolling ? withZone(t.repeat.zone, () => nextOccurrence(t.repeat.rule, t.repeat.start, Math.max(now, Date.parse(t.repeat.at)))) : null;
   if (rolling && next !== null) {
     const kids = [...state.open, ...state.done].filter((x) => x.parent_id === t.id && x.done);
     // Elke stap overschrijft de stand: ongedaan maken draait de laatste stap terug (zoals op de server).
@@ -258,20 +299,35 @@ function applyLocal(op) {
   }
 }
 
+/**
+ * De lijst waar een wijziging over gaat, voor de vaste id erbij (`op.listId`, zie enqueue): een naam kan op de server van
+ * een andere, gedeelde lijst zijn geworden voordat de wijziging daar aankomt. Null als er geen lijst in zit.
+ */
+function listNamed(op) {
+  if (op.type === 'create') return op.body.parent_id ? null : op.body.list ?? null;
+  if (op.type === 'update') return op.body.list ?? null;
+  if (op.type === 'list-rename') return op.from;
+  return op.type === 'list-delete' ? op.name : null;
+}
+
 export function toHttp(op) {
-  if (op.type === 'create') return ['POST', '/api/tasks', op.body];
+  // `listId` ontbreekt bij een wijziging van vóór deze versie en bij een lijst zonder bekende id: dan telt de naam.
+  const id = op.listId ? { id: op.listId } : {};
+  const listId = op.listId ? { list_id: op.listId } : {};
+  if (op.type === 'create') return ['POST', '/api/tasks', { ...op.body, ...listId }];
   if (op.type === 'delete') return ['DELETE', `/api/tasks/${op.id}`];
   if (op.type === 'reviewed') return ['POST', `/api/tasks/${op.id}/reviewed`, {}];
-  if (op.type === 'list-create') return ['POST', '/api/lists', { name: op.name }];
-  if (op.type === 'list-rename') return ['POST', '/api/lists/rename', { from: op.from, to: op.to }];
-  if (op.type === 'list-delete') return ['POST', '/api/lists/delete', { name: op.name, tasks: op.tasks }];
+  if (op.type === 'list-create') return ['POST', '/api/lists', { name: op.name, ...id }];
+  if (op.type === 'list-rename') return ['POST', '/api/lists/rename', { from: op.from, to: op.to, ...id }];
+  if (op.type === 'list-delete') return ['POST', '/api/lists/delete', { name: op.name, tasks: op.tasks, ...id }];
   // `at`: wanneer de wijziging hier gemaakt werd. Komt hij pas later aan (offline), dan slaat de server de velden over
   // die elders na dat moment veranderden: de nieuwste wint (src/fieldtime.ts). Een afvinktik heeft zijn eigen `at`.
-  return ['PATCH', `/api/tasks/${op.id}`, op.at ? { ...op.body, at: op.body.at ?? op.at } : op.body];
+  const body = { ...op.body, ...listId };
+  return ['PATCH', `/api/tasks/${op.id}`, op.at ? { ...body, at: op.body.at ?? op.at } : body];
 }
 
 async function mutate(op) {
-  await enqueue(op);
+  await track(enqueue(op));
   // Een eigen wijziging die een herinnering op tijd of plek zet: de balk "Zet meldingen aan" (pushnudge.js) kijkt mee.
   if ((op.type === 'create' || op.type === 'update') && (op.body.remind_at || op.body.location)) {
     const place = !!op.body.location;
@@ -344,6 +400,10 @@ function applyAnswer(op, res) {
 /** Lokaal toepassen en in de outbox zetten. Resolvet zodra de wijziging veilig in IndexedDB staat (nog niet verstuurd). */
 async function enqueue(op) {
   op.at = new Date().toISOString();
+  // Vóór applyLocal: hernoemen en verwijderen halen de naam hieronder weg.
+  const named = listNamed(op);
+  const listId = named === null ? undefined : listIdOf(named);
+  if (listId) op.listId = listId;
   applyLocal(op);
   state.pending++;
   changed();
@@ -352,7 +412,9 @@ async function enqueue(op) {
     // kan de outbox van een ander zijn: dan niet erin schrijven (sync speelt hem dan toch niet af).
     // Niet stil: de wijziging staat alleen in beeld en is na de volgende load weg.
     if (!(await ownerReady)) throw ownerError ?? new Error(tr('api.offline'));
-    await db.outboxAdd(op);
+    if (!(await stillOwner())) return; // de outbox is nu van een ander
+    const seq = await db.outboxAdd(op);
+    if (seq !== undefined) mine.add(seq);
   } catch (e) {
     report(tr('store.save_failed', { reason: e.message }));
   }
@@ -380,6 +442,43 @@ function forget(op) {
 function setAsideText(op) {
   const title = op.type === 'create' ? op.body?.title : op.id ? find(op.id)?.title : op.name ?? op.from;
   return title ? tr('store.set_aside', { title }) : tr('store.set_aside_plain');
+}
+
+/** Wijzigingen die nog op weg zijn naar de outbox. */
+const adding = new Set();
+const track = (p) => {
+  adding.add(p);
+  return p.finally(() => adding.delete(p));
+};
+
+const SEND_ALL_MS = 8000;
+
+/**
+ * Vlak voor uitloggen: verstuurt wat nog wacht (hoogstens `ms`) en geeft terug hoeveel wijzigingen er dan nog staan.
+ * @param {number} [ms]
+ */
+export async function sendAll(ms = SEND_ALL_MS) {
+  await Promise.allSettled(adding);
+  if (!(await ownerReady)) return 0; // de outbox kan van een ander zijn
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  await Promise.race([sync().catch(() => {}), new Promise((done) => { timer = setTimeout(done, ms); })]);
+  clearTimeout(timer);
+  return (await db.outboxAll().catch(() => [])).length;
+}
+
+/** Volgnummers van wijzigingen uit dit tabblad die nog wachten. */
+const mine = new Set();
+/**
+ * Of een ander tabblad een wijziging van hier verstuurde: dan kreeg dat tabblad het antwoord (of de weigering), en is
+ * hier alleen een volledige takenlijst betrouwbaar.
+ */
+async function sentElsewhere() {
+  if (!mine.size) return false;
+  const left = new Set((await db.outboxAll().catch(() => [])).map((op) => op.seq));
+  const gone = [...mine].filter((seq) => !left.has(seq));
+  gone.forEach((seq) => mine.delete(seq));
+  return gone.length > 0;
 }
 
 let syncing = null;
@@ -411,9 +510,29 @@ async function deviceId() {
 function sendOp(op, device) {
   const [method, path, raw] = toHttp(op);
   const body = method === 'PATCH' && raw?.at ? { ...raw, sent: new Date().toISOString() } : raw;
-  return method === 'PATCH' && op.seq !== undefined
+  return method === 'PATCH' && op.seq > 0 // negatief: alleen in het geheugen (db.js), dus zonder volgnummer van deze browser
     ? request(method, path, body, { 'x-tick-op': `${device}:${op.seq}` })
     : request(method, path, body);
+}
+
+/**
+ * Verstuurt een wijziging. Een nieuwe taak voor een lijst die er niet meer is, terwijl haar naam nu van een gedeelde lijst
+ * is, weigert de server: die taak gaat dan naar Inbox (met een melding), zodat hij niet bij anderen en niet weg is.
+ */
+async function sendOrInbox(op, device) {
+  try {
+    return await sendOp(op, device);
+  } catch (e) {
+    if (e.key !== 'err.list_changed' || op.type !== 'create') throw e;
+  }
+  report(tr('store.list_changed', { title: op.body.title, list: op.body.list }));
+  answerTrouble = true; // de lijsten hier kloppen niet meer: straks alles ophalen
+  delete op.listId;
+  op.body = { ...op.body, list: 'Inbox' };
+  op.task = { ...op.task, list: 'Inbox' };
+  for (const t of state.open) if (t.id === op.task.id || t.parent_id === op.task.id) t.list = 'Inbox';
+  await db.outboxPut(op).catch(() => {}); // valt de verbinding nu weg, dan wacht hij voor Inbox
+  return sendOp(op, device);
 }
 
 /**
@@ -442,11 +561,12 @@ export function sync() {
 
 /** Het afspelen zelf (zie sync); zet `flags.setAside` als er een wijziging opzij ging. */
 async function drainOutbox(flags) {
+  if (!(await stillOwner())) return false;
   const device = await deviceId();
   for (let ops = await db.outboxAll(); ops.length; ops = await db.outboxAll()) {
     for (const op of ops) {
       try {
-        answered.push({ op, res: await sendOp(op, device) });
+        answered.push({ op, res: await sendOrInbox(op, device) });
         serverOkAt = Date.now();
       } catch (e) {
         answerTrouble = true;
@@ -454,7 +574,11 @@ async function drainOutbox(flags) {
           state.offline = true;
           return false;
         }
-        if (e.status >= 500) {
+        // Te druk of te traag: niets mis met deze wijziging, dus nooit laten vallen.
+        if (e.status === 408 || e.status === 425 || e.status === 429) return false;
+        // Een 403 of 404 zonder `key` komt niet van Tick zelf maar van iets ervoor (een controlepagina, een storing): als
+        // een serverfout behandelen, anders verdwijnt in één ronde de hele wachtrij.
+        if (e.status >= 500 || (!e.key && (e.status === 403 || e.status === 404))) {
           const now = Date.now();
           op.attempts = (op.attempts ?? 0) + 1;
           op.firstFailAt ??= now;
@@ -475,6 +599,7 @@ async function drainOutbox(flags) {
         }
       }
       await db.outboxDelete(op.seq);
+      mine.delete(op.seq);
     }
   }
   state.offline = false;
@@ -512,7 +637,7 @@ function startLoad() {
  * loopt er al een ronde, dan haalt die ze toch. Mislukt het (offline), dan blijft de oude stand staan.
  */
 export async function refreshInvites() {
-  if (loading) return;
+  if (loading || !(await stillOwner())) return;
   const [invites, listInvites] = await Promise.all([
     request('GET', '/api/shares/incoming'),
     request('GET', '/api/shared-lists/incoming'),
@@ -552,12 +677,19 @@ async function lightRound(parts, drained) {
   return true;
 }
 
+let unsavedTold = false;
 /** @param {Parts} parts */
 async function loadOnce(parts) {
   answered = [];
   answerTrouble = false;
+  if (!(await stillOwner())) return;
   // Een fout in de outbox (IndexedDB) houdt het ophalen van de server niet tegen; de wijzigingen blijven erin staan.
   const drained = await sync().catch((e) => { report(tr('store.save_failed', { reason: e.message })); return false; });
+  // Opslag vol en nog niet verstuurd: één keer zeggen dat het nog niet bewaard is, niet bij elke ronde.
+  const unsaved = db.unsavedCount();
+  if (unsaved && !unsavedTold) report(tr('store.unsaved'));
+  unsavedTold = unsaved > 0;
+  if (await sentElsewhere()) answerTrouble = true;
   if (await lightRound(parts, drained === true)) return;
   // Ging er iets mis met een wijziging, dan ook alles wat die geraakt kan hebben (zoals een zware wijziging).
   if (!parts.tasks) parts = joinParts(parts, { tasks: true, lists: true, sharedDone: true, invites: false });
@@ -573,6 +705,7 @@ async function loadOnce(parts) {
       parts.sharedDone ? soft(request('GET', '/api/tasks?shared_done=1')) : null,
       parts.invites ? soft(request('GET', '/api/shared-lists/incoming')) : null,
     ]);
+    if (!(await stillOwner())) return; // gewisseld tijdens het ophalen: dit antwoord is van de ander
     serverOkAt = Date.now(); // de server antwoordde (GET /api/tasks gaf 2xx)
     const owned = await ownerReady; // false: de lokale gegevens kunnen van een ander zijn, dan niet lezen of schrijven
     // Verbinding met IndexedDB kwijt: dan toch de verse serverdata tonen; de outbox komt bij de volgende ronde terug.
@@ -583,7 +716,11 @@ async function loadOnce(parts) {
     // Wat de server laat zien, bestaat: dat is niet (meer) vervallen.
     if (abandoned.size) for (const x of [...open, ...(done ?? [])]) abandoned.delete(x.id);
     if (done) { state.done = done; state.doneLoading = false; } // een eerdere ronde zonder Afgerond laat "Laden…" staan
-    if (serverLists) state.serverLists = serverLists;
+    if (serverLists) {
+      state.serverLists = serverLists;
+      // Wat hier gemaakt is, staat nu in serverLists, of zo weer hieronder uit de outbox; anders is het elders verwijderd.
+      if (owned) state.extraLists = [];
+    }
     if (invites) state.invites = invites;
     if (sharedDone) state.sharedDone = sharedDone;
     if (listInvites) state.listInvites = listInvites;
@@ -704,6 +841,23 @@ let ownerReady = Promise.resolve(true);
 /** Waarom de eigenaarscontrole mislukte (voor de foutmelding bij een wijziging), of null. */
 let ownerError = /** @type {Error | null} */ (null);
 
+/**
+ * Of dit tabblad nog van de ingelogde gebruiker is. Alle tabbladen delen de cookie en de lokale opslag: wisselde een
+ * ander tabblad van account, dan zou dit tabblad de taken van de nieuwe gebruiker onder de oude naam tonen en getypte
+ * tekst in diens account zetten. Dan niets meer versturen, tonen of bewaren, en de pagina opnieuw laden.
+ */
+async function stillOwner() {
+  if (!me.id || !(await ownerReady)) return true; // zonder geslaagde controle leest en schrijft Tick de opslag al niet
+  if ((await db.kvGet('owner').catch(() => me.id)) === me.id) return true;
+  location.reload();
+  return false;
+}
+
+/** Tussen tabbladen: het account is hier gewisseld of uitgelogd (zie stillOwner). */
+const accountChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tick-account') : null;
+if (accountChannel) accountChannel.onmessage = () => { stillOwner(); };
+export const tellAccountChange = () => accountChannel?.postMessage('changed');
+
 const PUSH_TIMEOUT_MS = 2000;
 
 /**
@@ -738,8 +892,9 @@ export async function ensureOwner(userId) {
   // Zonder vorige eigenaar (cache van vóór de accounts) niet, anders verliest elke browser na de update zijn meldingen.
   if (previous) await unsubscribePush();
   await db.clearAll();
-  try { localStorage.removeItem(SETTINGS_CACHE); localStorage.removeItem(PUSH_OFF_KEY); } catch { /* geen opslag */ }
+  try { localStorage.removeItem(SETTINGS_CACHE); localStorage.removeItem(PUSH_OFF_KEY); localStorage.removeItem(PUSH_ON_KEY); } catch { /* geen opslag */ }
   await db.kvSet('owner', userId);
+  tellAccountChange();
   return true;
 }
 
@@ -817,6 +972,7 @@ function createTop(title, remind_at, list, extra) {
   const position = tops.length ? Math.min(...tops.map((t) => t.position)) - STEP : 0;
   const more = Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== null && v !== ''));
   const { repeat, ...fields } = more;
+  if (repeat && !remind_at) remind_at = defaultStart(); // zie withStart
   const task = newTask({ title, remind_at, list, parent_id: null, position, ...fields });
   const queued = mutate({ type: 'create', task, body: { id: task.id, title, remind_at, list, ...more } });
   return { id: task.id, queued };
@@ -853,11 +1009,11 @@ export async function duplicateTask(task) {
   return id;
 }
 
-export const update = (id, body) => mutate({ type: 'update', id, body });
+export const update = (id, body) => mutate({ type: 'update', id, body: withStart(body, find(id)) });
 
 /** Als update, maar wacht alleen tot de wijziging in de outbox staat. Voor vlak voor een navigatie (Android-app wekken). */
 export async function updateQueued(id, body) {
-  await enqueue({ type: 'update', id, body });
+  await track(enqueue({ type: 'update', id, body }));
   load();
 }
 
@@ -909,10 +1065,12 @@ export function toggleDone(t) {
 
 // ---------- prullenbak (alleen online) ----------
 
+const TRASH_LIMIT = 200;
+
 /** Haalt de prullenbak op; offline blijft state.trash null en toont de weergave dat. */
 export async function loadTrash() {
   try {
-    state.trash = await request('GET', '/api/tasks?deleted=1&limit=200');
+    state.trash = await request('GET', `/api/tasks?deleted=1&limit=${TRASH_LIMIT}`);
   } catch (e) {
     state.trash = null;
     if (!(e instanceof Offline)) report(tr('store.load_failed', { reason: e.message }));
@@ -921,9 +1079,9 @@ export async function loadTrash() {
 }
 
 /** Een prullenbakactie op de server, daarna prullenbak en takenlijst opnieuw ophalen. */
-async function trashAction(method, path) {
+async function trashAction(method, path, body = {}) {
   try {
-    await request(method, path, method === 'POST' ? {} : undefined);
+    await request(method, path, method === 'POST' ? body : undefined);
   } catch (e) {
     report(e instanceof Offline ? tr('trash.offline') : tr('store.change_refused', { reason: e.message }));
     return;
@@ -933,7 +1091,11 @@ async function trashAction(method, path) {
 
 export const restoreTask = (id) => trashAction('POST', `/api/tasks/${id}/restore`);
 export const purgeTask = (id) => trashAction('DELETE', `/api/tasks/${id}?purge=1`);
-export const emptyTrash = () => trashAction('POST', '/api/trash/empty');
+/**
+ * Wist wat er bij de bevestiging in beeld stond (`seen`): een taak die intussen op een ander apparaat teruggezet of pas
+ * verwijderd is, blijft. Was de prullenbak groter dan wat hier opgehaald is, dan alles.
+ */
+export const emptyTrash = (seen) => trashAction('POST', '/api/trash/empty', seen.length < TRASH_LIMIT ? { ids: seen.map((t) => t.id) } : {});
 
 // ---------- gedeelde lijsten (alleen online) ----------
 
@@ -951,14 +1113,14 @@ async function listAction(method, path, body) {
 }
 
 /** Deelt lijst `name` met `{ to }` (e-mailadres) of `{ to_user }` (een gebruiker op deze installatie). */
-export const shareList = (name, who) => listAction('POST', '/api/shared-lists', { name, ...who });
+export const shareList = (name, who) => listAction('POST', '/api/shared-lists', { name, id: listIdOf(name), ...who });
 /** Accepteren geeft `{ ok, name }` (de naam die de lijst bij jou krijgt); weigeren `{ ok }`. */
 export const answerListInvite = (id, accept) => listAction('POST', `/api/shared-lists/${id}/${accept ? 'accept' : 'decline'}`, {});
 export const leaveList = (id) => listAction('DELETE', `/api/shared-lists/${id}/members/${me.id}`);
 export const removeListMember = (id, userId) => listAction('DELETE', `/api/shared-lists/${id}/members/${userId}`);
 export const setListNotify = (id, on) => listAction('PATCH', `/api/shared-lists/${id}/me`, { notify_done: on });
-/** Alle afgevinkte taken in lijst `name` naar de prullenbak (in een gedeelde lijst voor iedereen). Geeft `{ deleted }`. */
-export const clearDone = (name) => listAction('POST', '/api/lists/clear-done', { name });
+/** De afgevinkte taken `seen` in lijst `name` naar de prullenbak (in een gedeelde lijst voor iedereen). Geeft `{ deleted }`. */
+export const clearDone = (name, seen) => listAction('POST', '/api/lists/clear-done', { name, id: listIdOf(name), ids: seen.map((t) => t.id) });
 
 // ---------- Tickmanager ----------
 

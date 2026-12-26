@@ -81,13 +81,16 @@ export function demoMayDo(method: string, path: string, body?: unknown): boolean
   return false;
 }
 
+/** Een demo-account (of het meespeel-account "Sam") waar niemand meer mee ingelogd is; de cron ruimt het zo op. */
+export const demoEnded = (user: User, now = Date.now()): boolean => !!user.demo_of || (!!user.demo_until && Date.parse(user.demo_until) <= now);
+
 /**
  * Na de inlogcontrole, voor een demo-account: verlopen = uitgelogd, Sam logt nooit in, alleen wat `demoMayDo` toelaat,
  * en elk toegestaan verzoek schuift de demo op.
  */
 export async function demoGate(c: Context<AppEnv>, user: User): Promise<void> {
   const now = Date.now();
-  if (user.demo_of || !user.demo_until || Date.parse(user.demo_until) <= now) throw new HttpError(401, 'err.unauthorized');
+  if (!user.demo_until || demoEnded(user, now)) throw new HttpError(401, 'err.unauthorized');
   const kind = c.get('auth').kind;
   if (kind !== 'session') throw new HttpError(403, 'err.demo_blocked');
   const method = c.req.method;
@@ -236,14 +239,17 @@ export async function createDemo(env: Env, lang: Locale, timeZone: string | null
  * verwijderen" (taken, lijsten, deelrijen). Sam eerst, dan gaat zijn lijst over naar de demo en daarna met hem weg.
  */
 export async function purgeDemos(env: Env, now: number): Promise<number> {
-  const { results } = await env.DB.prepare(
-    'SELECT id FROM users WHERE demo_until IS NOT NULL AND (demo_until < ?1 ' +
-    'OR demo_of IN (SELECT id FROM users WHERE demo_until < ?1) ' +
-    'OR (demo_of IS NOT NULL AND demo_of NOT IN (SELECT id FROM users WHERE demo_until IS NOT NULL))) ' +
-    'ORDER BY demo_of IS NULL LIMIT 50',
-  ).bind(iso(now)).all<{ id: string }>();
-  for (const { id } of results) await deleteAccount(env, id);
-  return results.length;
+  const due = {
+    where: 'demo_until IS NOT NULL AND (demo_until < ?1 ' +
+      'OR demo_of IN (SELECT id FROM users WHERE demo_until < ?1) ' +
+      'OR (demo_of IS NOT NULL AND demo_of NOT IN (SELECT id FROM users WHERE demo_until IS NOT NULL)))',
+    binds: [iso(now)],
+  };
+  const { results } = await env.DB.prepare(`SELECT id FROM users WHERE ${due.where} ORDER BY demo_of IS NULL LIMIT 50`).bind(...due.binds).all<{ id: string }>();
+  // Bij het wissen telt de voorwaarde opnieuw: een demo die intussen een echt account werd, blijft.
+  let gone = 0;
+  for (const { id } of results) if (await deleteAccount(env, id, due)) gone++;
+  return gone;
 }
 
 const ip = (c: Context<AppEnv>) => c.req.header('cf-connecting-ip') ?? 'onbekend';
@@ -266,7 +272,8 @@ demoPages.use('/demo', async (c, next) => {
  * geen account. Wie al ingelogd is, gaat gewoon naar de app.
  */
 demoPages.get('/demo', async (c) => {
-  if (await authorize(c.req.raw, c.env, await loadInstallPrefs(c.env))) return c.redirect('/', 302);
+  const auth = await authorize(c.req.raw, c.env, await loadInstallPrefs(c.env));
+  if (auth && !(auth.user && demoEnded(auth.user))) return c.redirect('/', 302); // een verlopen demo mag opnieuw beginnen
   return c.html(demoPage(c.get('lang')));
 });
 

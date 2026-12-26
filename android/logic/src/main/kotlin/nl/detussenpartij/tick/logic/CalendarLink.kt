@@ -54,6 +54,6 @@ object CalendarLink {
             }
             i++
         }
-        return URLEncoder.encode(whole.toString(), Charsets.UTF_8)
+        return URLEncoder.encode(whole.toString(), "UTF-8")
     }
 }

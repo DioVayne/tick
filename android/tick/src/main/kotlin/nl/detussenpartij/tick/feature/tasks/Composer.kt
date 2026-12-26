@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
@@ -66,12 +67,14 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.taskedit.id
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
@@ -127,6 +130,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val nav = LocalNavigator.current
+    val closing = rememberClose()
     val clock = LocalClock.current
     val features = LocalFeatures.current
     val edits = rememberTaskEdits()
@@ -145,8 +149,10 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     var dayTaken by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(day) {
         if (day != null && !dayTaken) {
+            // As they are stored: [prefs] and [zone] start with a guess until the phone has read them.
+            val at = day.atTime(repo.dayPrefs.first().defaultTime).atZone(repo.timeZone.first()).toInstant()
+            if (state.draft.remind == null) state.remind(at)
             dayTaken = true
-            if (state.draft.remind == null) state.remind(day.atTime(prefs.defaultTime).atZone(zone).toInstant())
         }
     }
     val draft = state.draft
@@ -177,7 +183,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     fun now() = Instant.ofEpochMilli(clock())
     fun close() {
         ComposerDrafts.keep(mark, state.draft)
-        nav.back()
+        closing()
     }
     fun save(open: Boolean = false) {
         val task = state.save(now(), zone, prefs)
@@ -194,10 +200,8 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                     AfterCreates.run(context, repo, id, task.later, hooks) { Toast.makeText(context, laterOffline, Toast.LENGTH_LONG).show() }
                 }
             }
-            if (open) {
-                nav.back()
-                nav.open(Dest.TASK, id)
-            }
+            // Closed meanwhile: whoever left does not get the task after all.
+            if (open && closing()) nav.open(Dest.TASK, id)
         }
     }
 
@@ -218,7 +222,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
 
     CompositionLocalProvider(LocalTimelineOverlay provides overlays) {
     Box(Modifier.fillMaxSize()) {
-        PickerFrame(title = fieldName, onDismiss = { close() }, hideKeyboard = false) {
+        PickerFrame(title = fieldName, onDismiss = { close() }, modifier = Modifier.covered(pick != null || overlays.open), hideKeyboard = false) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
                     Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(16.dp))
@@ -254,7 +258,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                 IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
                     state.reset()
                     ComposerDrafts.clear()
-                    nav.back()
+                    closing()
                 }
                 Button(
                     onClick = { save() },

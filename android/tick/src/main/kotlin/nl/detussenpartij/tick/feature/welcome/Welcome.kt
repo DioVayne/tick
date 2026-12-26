@@ -11,7 +11,7 @@ import java.security.MessageDigest
  * without a phone.
  */
 internal object Welcome {
-    /** What the walk asks about, of everything "Tick on this phone" lists: what most features lean on. */
+    /** What the walk asks about, of everything "What the phone must allow" lists: what most features lean on. */
     private val ASKED = setOf(PhoneCheck.NOTIFICATIONS, PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS, PhoneCheck.BATTERY)
 
     /**

@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick.core.nav
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
@@ -15,6 +17,12 @@ interface Navigator {
     fun back(): Boolean
 
     /**
+     * Closes the screen [id] with [arg], wherever it is in the stack, and no other: what lies on top of it stays. False,
+     * and nothing happens, when it is not open (any more). A screen closes itself with [rememberClose].
+     */
+    fun close(id: String, arg: String?): Boolean = back()
+
+    /**
      * What a screen shows got another name or is gone (a list was renamed, merged or deleted): every screen [id] with
      * [arg] in the stack shows [to] from now on, or closes when [to] is null. Without this a way back would lead to a
      * screen about something that no longer exists.
@@ -28,4 +36,22 @@ val LocalNavigator = staticCompositionLocalOf<Navigator> {
         override fun open(id: String, arg: String?) {}
         override fun back(): Boolean = false
     }
+}
+
+/** The screen a composition belongs to, as it stands in the back stack: the id of its destination and what it was opened with. */
+class Place(val id: String, val arg: String?)
+
+/** The [Place] of the screen that is drawn; the shell provides it around every screen. Null outside a shell. */
+val LocalPlace = staticCompositionLocalOf<Place?> { null }
+
+/**
+ * How a screen closes itself: only itself, also when another screen was opened over it meanwhile, and not at all when it
+ * is gone already. For everything that may come late (an answer of the server, a drive that ends) this, and never
+ * [Navigator.back], which closes whatever is on top at that moment. It tells whether the screen was still there.
+ */
+@Composable
+fun rememberClose(): () -> Boolean {
+    val nav = LocalNavigator.current
+    val place = LocalPlace.current
+    return remember(nav, place) { { if (place == null) nav.back() else nav.close(place.id, place.arg) } }
 }

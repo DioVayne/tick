@@ -5,10 +5,12 @@ import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.calendarLine
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.phoneNeeds
 
@@ -40,14 +42,17 @@ object PhoneCalFeature : Feature {
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(SERVER_FLAG)
 
-    override val settingsSection = SettingsSection(
-        id = "phonecal",
-        title = { stringResource(R.string.nat_phonecal_title) },
-        order = 30,
-        group = SettingsGroup.Use,
-        icon = TickIcons.Calendar,
-        subtitle = { stringResource(R.string.nat_line_phonecal) },
-        content = { PhoneCalSettings() },
+    override fun settings(server: ServerConfig) = listOf(
+        SettingsSection(
+            id = "phonecal",
+            title = R.string.nat_phonecal_title,
+            group = SettingsGroup.Time,
+            order = 10,
+            words = R.string.nat_find_phonecal,
+            heading = SettingsHeading.Calendars,
+            line = { calendarLine() },
+            content = { PhoneCalSettings() },
+        ),
     )
 
     override fun start(ctx: FeatureContext) = LegacyPhone.phoneCalSwitched()

@@ -75,7 +75,9 @@ class SessionSweepTest {
         "deleting and restoring" to together { repo.deleteTask("a"); repo.restoreTask("a") },
         "order, pin and list" to together { repo.moveToList("a", "Home"); repo.setPosition("a", 7.0); repo.setPinned("a", true) },
         "lists" to together { repo.createList("Garden"); repo.renameList("Garden", "Yard"); repo.deleteList("Yard", withTasks = true) },
+        "ticking for the time that was shown" to { repo.setDone("a", "2030-01-07T09:00:00.000Z") },
         "snooze" to { repo.snooze("a") },
+        "snooze for the time that was shown" to { repo.snooze("a", 60, "2030-01-07T09:00:00.000Z") },
         "clearing done tasks" to { repo.clearDone("Inbox") },
         "the trash" to { repo.loadTrash() },
         "restoring from the trash" to { repo.restoreFromTrash("gone") },
@@ -268,7 +270,7 @@ class SessionSweepTest {
 
     private companion object {
         val META = listOf(
-            Meta.OWNER, Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.PUSH,
+            Meta.OWNER, Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.PUSH, Meta.FIRST_SYNC,
             "calendar", "places", "condall", "hatrigger", "sharing", "sharing.done", "settings",
         )
     }

@@ -53,12 +53,15 @@ import java.util.UUID
  *   asked meanwhile.
  * - **A plain round only reads.** The server is written to only when the outbox holds a change.
  * - **No answer** (offline): everything waits; nothing is counted against a change.
- * - **5xx, 408, 429**: the change stays first in line and is tried again later. Only after [SET_ASIDE_ATTEMPTS] tries,
+ * - **408, 425, 429** (too slow, too early, too busy; from whoever it comes): nothing is wrong with the change. It
+ *   waits, first in line, and nothing is counted against it.
+ * - **5xx, and every other answer that is not Tick's own** (no JSON, or a 4xx without a Tick error key: a wifi's
+ *   login page, a proxy, a firewall; see [ApiResult.Failed]): the change stays first in line and is tried again later. Only after [SET_ASIDE_ATTEMPTS] tries,
  *   [SET_ASIDE_AFTER_MS] since its first failure, and when the server did answer something else properly since, it is
  *   set aside so the rest can go on.
- * - **Another 4xx**: the server will never take it: set aside at once (kept, see [SyncState.aside]). Except a 404 on a
+ * - **Another 4xx of Tick**: the server will never take it: set aside at once (kept, see [SyncState.aside]). Except a 404 on a
  *   change to a task: that task was deleted elsewhere and the change is dropped without a word.
- * - **401**: the key is gone: everything stops and [onUnauthorized] forgets the account.
+ * - **401 of Tick**: the key is gone: everything stops and [onUnauthorized] forgets the account.
  * - After a failed round the rounds nobody asked for (app start, timer, network) wait: 30 s, doubling, to at most
  *   5 minutes without a connection and an hour with a failing server. A refresh by the user always goes through.
  *
@@ -114,6 +117,8 @@ class SyncEngine(
 
     private var line = Line(null)
 
+    // Automatic rounds hold back from [failedAt] until [retryAt].
+    @Volatile private var failedAt = 0L
     @Volatile private var retryAt = 0L
     @Volatile private var failures = 0
 
@@ -303,7 +308,8 @@ class SyncEngine(
 
     private suspend fun round(mark: SessionMark, parts: Parts, byUser: Boolean): SyncResult {
         val account = mark.account ?: return SyncResult.NoAccount
-        if (!byUser && clock() < retryAt) {
+        // Not simply "before retryAt": a clock that was ahead and is set back would hold up the rounds for that long.
+        if (!byUser && clock() in failedAt until retryAt) {
             // Held back, but not forgotten: a change that waits is sent by the flush job, also when nothing else happens.
             if (store.read { tx -> tx.ops().any { it.waiting } }) mark.ifLive(onWaiting)
             return SyncResult.Skipped
@@ -343,7 +349,7 @@ class SyncEngine(
                 tx.allTasks().forEach { tx.removeTask(it.id) }
                 tx.ops().forEach { tx.removeOp(it.seq) }
                 tx.replaceLists(emptyList())
-                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC)) tx.setMeta(key, null)
+                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC)) tx.setMeta(key, null)
             }
             // A login that does not know yet whose it is does not take away what the database does know.
             val owner = if (was != null && Owner.whose(was, account) == Owner.Whose.UNKNOWN && account.userId.isEmpty()) Owner.normal(was) else owner(account)
@@ -366,7 +372,8 @@ class SyncEngine(
             if (!mark.live) return Flush(answers, true, null)
             val op = ops.firstOrNull { it.waiting } ?: break
             val id = device ?: deviceId(mark)?.also { device = it } ?: return Flush(answers, true, null)
-            val res = send(mark, id, op)
+            // Tick answers every change with a JSON object; anything else that says "yes" did not come from Tick.
+            val res = send(mark, id, op).let { if (it is ApiResult.Ok && it.obj == null) ApiResult.Failed(it.status, ServerError.NONE) else it }
             when {
                 res is ApiResult.Ok -> {
                     mark.ifLive { serverOkAt = clock() }
@@ -374,7 +381,8 @@ class SyncEngine(
                     store.write(mark) { it.removeOp(op.seq) }
                 }
                 res is ApiResult.Offline || res is ApiResult.Unauthorized -> return Flush(answers, true, res)
-                res is ApiResult.Failed || (res is ApiResult.Refused && (res.status == 408 || res.status == 429)) -> {
+                (res is ApiResult.Failed && res.status in NOT_NOW) || (res is ApiResult.Refused && res.status in NOT_NOW) -> return Flush(answers, true, res)
+                res is ApiResult.Failed -> {
                     trouble = true
                     val now = clock()
                     val firstFailAt = op.firstFailAt ?: now
@@ -444,7 +452,8 @@ class SyncEngine(
     /** Fetches [want] and writes it, with [answers] (the server's answers to light changes), in one transaction. */
     private suspend fun fetch(mark: SessionMark, account: Account, want: Parts, byUser: Boolean, answers: List<Pair<OutboxOp, JsonObject?>>): SyncResult {
         val now = clock()
-        val configDue = want.config && (byUser || now - (store.read { it.meta(Meta.CONFIG_AT) }?.toLongOrNull() ?: 0L) >= CONFIG_EVERY_MS)
+        val configAge = now - (store.read { it.meta(Meta.CONFIG_AT) }?.toLongOrNull() ?: 0L)
+        val configDue = want.config && (byUser || configAge !in 0 until CONFIG_EVERY_MS)
         fun get(path: String) = api.call(mark, "GET", path)
         // All at once: every request is a trip over the network.
         val results = coroutineScope {
@@ -485,7 +494,10 @@ class SyncEngine(
             }
             if (config != null) tx.setMeta(Meta.CONFIG_AT, now.toString())
             if (userId != account.userId) tx.setMeta(Meta.OWNER, owner(account.copy(userId = userId)))
-            if (open != null) tx.setMeta(Meta.LAST_SYNC, clock().toString())
+            if (open != null) clock().toString().let { at ->
+                if (tx.meta(Meta.FIRST_SYNC) == null) tx.setMeta(Meta.FIRST_SYNC, at)
+                tx.setMeta(Meta.LAST_SYNC, at)
+            }
             true
         }
         if (written == null) return SyncResult.NoAccount
@@ -569,14 +581,19 @@ class SyncEngine(
         }
         val key = if (offline) null else error.key ?: SyncState.LOAD_FAILED
         val here = mark.ifLive {
-            failures++
-            val wait = (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(if (offline) MAX_OFFLINE_BACKOFF_MS else MAX_SERVER_BACKOFF_MS)
-            retryAt = clock() + wait
+            holdBack(if (offline) MAX_OFFLINE_BACKOFF_MS else MAX_SERVER_BACKOFF_MS)
             status.update { it.copy(offline = offline, errorKey = key, errorMessage = if (offline) null else error.message) }
         }
         if (!here) return SyncResult.NoAccount
         if (store.read { tx -> tx.ops().any { it.waiting } }) mark.ifLive(onWaiting)
         return if (offline) SyncResult.Offline else SyncResult.Failed(key ?: SyncState.LOAD_FAILED)
+    }
+
+    /** One more failure in a row: automatic rounds wait [BACKOFF_MS], doubling, up to [max]. Only while the login is there ([SessionMark.ifLive]). */
+    private fun holdBack(max: Long) {
+        failures++
+        failedAt = clock()
+        retryAt = failedAt + (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(max)
     }
 
     /**
@@ -585,14 +602,16 @@ class SyncEngine(
      */
     private fun broken(mark: SessionMark?, e: Exception): SyncResult {
         mark?.ifLive {
-            failures++
-            retryAt = clock() + (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(MAX_SERVER_BACKOFF_MS)
+            holdBack(MAX_SERVER_BACKOFF_MS)
             status.update { it.copy(errorKey = SyncState.LOAD_FAILED, errorMessage = e.javaClass.simpleName) }
         }
         return SyncResult.Failed(SyncState.LOAD_FAILED)
     }
 
     companion object {
+        /** "Not now": the change is fine and nothing counts against it (`drainOutbox` in store.js has the same three). */
+        private val NOT_NOW = setOf(408, 425, 429)
+
         /** A change that got this many errors from the server … */
         const val SET_ASIDE_ATTEMPTS = 5
 

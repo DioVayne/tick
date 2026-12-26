@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.account.SessionValue
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
@@ -87,6 +88,9 @@ sealed interface AttachResult {
     /** No connection, or the task is not on the server yet: nothing happened. */
     data object Offline : AttachResult
 
+    /** The file came, but this phone could not keep it (no room). Only after a download. */
+    data object NotSaved : AttachResult
+
     /** The server said no, or failed: [error] has its i18n key (`err.file_too_big`, …), its numbers and its own text. */
     data class Refused(val status: Int, val error: ServerError) : AttachResult
 }
@@ -120,6 +124,9 @@ class Attachments internal constructor(
      * was there at the start. Once that is over the rest does nothing.
      */
     suspend fun <T> batch(work: suspend (SessionMark) -> T): T = sessions.work(work)
+
+    /** Something the app keeps in memory about the uploads of one login: [empty] again when that login ends. */
+    fun <T> perLogin(empty: T): SessionValue<T> = SessionValue(sessions, empty)
 
     /**
      * Is the task on the server, so that it can take an attachment? A task made on this phone a moment ago (or
@@ -156,6 +163,9 @@ class Attachments internal constructor(
         val res = engine.api.uploadFile(
             mark, "/api/tasks/" + enc(taskId) + "/attachments" + query, mime.ifBlank { "application/octet-stream" }, file,
         ) { sent, total -> onProgress(if (total > 0) (sent.toFloat() / total).coerceIn(0f, 1f) else 1f) }
+        // The platform keeps the answer to a 401 for itself when a file was sent (HttpTransport), so here it comes without
+        // a key. Say what it nearly always is; nothing is forgotten on it, that is for a sync to find out.
+        if (res is ApiResult.Failed && res.status == 401 && res.error.key == null) return@withContext AttachResult.Refused(401, ServerError("err.unauthorized"))
         when (val result = result(res)) {
             is AttachResult.Ok -> {
                 val made = (res as? ApiResult.Ok)?.obj
@@ -207,7 +217,7 @@ class Attachments internal constructor(
         is ApiResult.Ok -> AttachResult.Ok()
         ApiResult.Offline -> AttachResult.Offline
         is ApiResult.Refused -> AttachResult.Refused(res.status, res.error)
-        is ApiResult.Failed -> AttachResult.Refused(res.status, res.error)
+        is ApiResult.Failed -> if (res.error.key == Api.NOT_SAVED) AttachResult.NotSaved else AttachResult.Refused(res.status, res.error)
         is ApiResult.Unauthorized -> AttachResult.Refused(401, res.error.takeIf { it.key != null } ?: ServerError("err.unauthorized"))
     }
 

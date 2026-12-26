@@ -22,9 +22,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
@@ -51,13 +52,14 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.sharing.ConfirmBox
 import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.ShareButton
 import nl.detussenpartij.tick.core.sharing.Sharing
 import nl.detussenpartij.tick.core.sharing.trouble
-import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.TaskView
 
 /**
@@ -101,55 +103,54 @@ internal object Reporting {
 internal fun ReportThing(target: ReportTarget, title: String, name: String?, onDismiss: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val repo = LocalRepository.current
-    // Not the scope of this sheet: what is reported goes, and the panel or the row this was opened from with it.
-    val work = LocalEditScope.current
     val who = name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.report_this_person)
     val offline = stringResource(R.string.share_online_only)
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val finish by rememberUpdatedState(onDone)
+    val trouble = remember { mutableStateOf<String?>(null) }
+    // Goes on without this sheet: what is reported goes, and the panel or the row this was opened from with it.
+    val errand = rememberErrand("report:${target.field}:${target.id}") { ReportHere(trouble) { finish() } }
 
     fun send(@StringRes done: Int, call: suspend () -> Online) {
-        if (busy) return
-        busy = true
-        error = null
-        work.launch {
-            val trouble = call().trouble(offline)
-            busy = false
-            error = trouble
-            if (trouble == null) {
-                Toast.makeText(context.applicationContext, context.getString(done, who), Toast.LENGTH_LONG).show()
-                onDone()
-            }
+        if (!errand.busy) trouble.value = null
+        errand.run(call) { res, here, shown ->
+            val why = res.trouble(offline)
+            here.error.value = why
+            if (why == null || !shown) Toast.makeText(context.applicationContext, why ?: context.getString(done, who), Toast.LENGTH_LONG).show()
+            if (why == null) here.onDone()
         }
     }
 
     ReportSheet(
         title = title,
         name = who,
-        busy = busy,
-        error = error,
+        busy = errand.busy,
+        error = trouble.value,
         onReport = { reason, note, block -> send(R.string.report_thanks) { repo.sharing.report(target, reason, note, block) } },
         onBlock = { send(R.string.report_blocked) { repo.sharing.block(target) } },
         onDismiss = onDismiss,
     )
 }
 
+/** What the server's answer changes in the sheet, and what follows when it took the report. */
+private class ReportHere(val error: MutableState<String?>, val onDone: () -> Unit)
+
 /** The screen [Dest.REPORT]: the report sheet over the screen below. A list that was reported is gone, and so is a screen of it. */
 @Composable
 internal fun ReportScreen(arg: String?) {
     val nav = LocalNavigator.current
+    val close = rememberClose()
     val about = remember(arg) { Reporting.parse(arg) }
     if (about == null) {
-        LaunchedEffect(Unit) { nav.back() }
+        LaunchedEffect(Unit) { close() }
         return
     }
     ReportThing(
         target = about.target,
         title = about.title,
         name = about.name,
-        onDismiss = { nav.back() },
+        onDismiss = { close() },
         onDone = {
-            nav.back()
+            close()
             if (about.target == ReportTarget.list(about.target.id)) nav.replace(Dest.TASKS, TaskView.OneList(about.title).arg, null)
         },
     )

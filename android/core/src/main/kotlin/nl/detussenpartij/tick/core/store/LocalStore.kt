@@ -99,6 +99,9 @@ object Meta {
     /** When the last successful fetch of the open tasks finished (ms). */
     const val LAST_SYNC = "lastSync"
 
+    /** When the first of those since the login (since the database was emptied) finished (ms). */
+    const val FIRST_SYNC = "firstSync"
+
     /** The server's answer to `GET /api/config`, and when it was fetched (ms). */
     const val CONFIG = "config"
     const val CONFIG_AT = "configAt"

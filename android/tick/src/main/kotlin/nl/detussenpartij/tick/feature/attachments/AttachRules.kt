@@ -34,9 +34,11 @@ internal object Sizes {
 }
 
 /**
- * What happens to a file before it is sent (`prepare` in public/attachments.js): a JPEG is always decoded and saved
- * again (which drops its EXIF data, the place it was taken included), a PNG or WebP only when it is large, and
- * everything else goes as it is.
+ * What happens to a file before it is sent (`prepare` in public/attachments.js). A picture is decoded and saved again
+ * as a JPEG, which drops its EXIF data, the place it was taken included: a JPEG, a HEIC and every other kind a camera
+ * makes always, a PNG or WebP only when it is large, and a WebP when it carries notes; from a PNG they are left out. A GIF, an icon and an SVG go as they are, and so
+ * does what is no picture, except that the notes of a video are blanked ([Notes]). A picture this phone cannot read
+ * does not go at all. (The web app still sends a HEIC as it is.)
  */
 internal object Prepare {
     /** The longest side of a photo that is saved again, and the JPEG quality (0.85 in the web app). */
@@ -46,11 +48,14 @@ internal object Prepare {
     /** Smaller PNGs and WebPs stay as they are. */
     const val KEEP_BELOW = 300L * 1024
 
-    /** The types that are saved again as JPEG (`RECODE`). */
-    val RECODE: Set<String> = setOf("image/jpeg", "image/png", "image/webp")
+    /** These may go as they are, however large: no camera makes them, and a GIF would stop moving. */
+    private val STAY: Set<String> = setOf("image/gif", "image/x-ico", "image/vnd.wap.wbmp")
 
-    /** Is this a picture whose size in pixels is worth measuring? An SVG is a text file: it goes as it is. */
-    fun measured(mime: String): Boolean = mime.startsWith("image/") && mime != "image/svg+xml"
+    /** These may go as they are when they are small and carry no notes. */
+    private val STAY_SMALL: Set<String> = setOf("image/png", "image/webp")
+
+    /** An SVG is a text file: it goes as it is. */
+    fun drawing(mime: String): Boolean = mime == "image/svg+xml"
 
     /**
      * @property recode decode and save again as JPEG, [width] × [height] pixels.
@@ -58,19 +63,23 @@ internal object Prepare {
      */
     data class Plan(val recode: Boolean, val width: Int, val height: Int, val scale: Double)
 
-    /** What to do with a picture of [mime] that is [size] bytes and [width] × [height] pixels (as it is shown: turned upright). */
-    fun plan(mime: String, size: Long, width: Int, height: Int): Plan {
+    /**
+     * What to do with a picture that is [size] bytes and [width] × [height] pixels (as it is shown: turned upright).
+     * [mime] is what the phone found in the file, not what the file is called; [notes]: it carries notes that cannot be left out.
+     */
+    fun plan(mime: String, size: Long, width: Int, height: Int, notes: Boolean = false): Plan {
         val scale = min(1.0, MAX_SIDE.toDouble() / max(width, height))
-        val recode = mime in RECODE && (mime == "image/jpeg" || size > KEEP_BELOW || scale < 1)
-        if (!recode) return Plan(false, width, height, 1.0)
+        val stays = mime in STAY || (mime in STAY_SMALL && size <= KEEP_BELOW && scale == 1.0)
+        if (stays && !notes) return Plan(false, width, height, 1.0)
         return Plan(true, max(1, Math.round(width * scale).toInt()), max(1, Math.round(height * scale).toInt()), scale)
     }
 
     /**
-     * After saving again: is the original the better one to send? A small PNG that grew as a JPEG, and cannot carry
-     * EXIF data anyway. A JPEG is never sent as it was.
+     * After saving again: is the original the better one to send? A PNG or WebP that grew as a JPEG, without [notes] that cannot be left out.
+     * Any other kind is never sent as it was.
      */
-    fun keepOriginal(mime: String, scale: Double, savedSize: Long, originalSize: Long): Boolean = mime != "image/jpeg" && scale == 1.0 && savedSize >= originalSize
+    fun keepOriginal(mime: String, scale: Double, savedSize: Long, originalSize: Long, notes: Boolean = false): Boolean =
+        mime in STAY_SMALL && !notes && scale == 1.0 && savedSize >= originalSize
 
     /** The name of a photo that was saved again: its extension becomes `.jpg` (`name.replace(/\.[^.]*$/, '') + '.jpg'`). */
     fun jpgName(name: String): String = name.replace(Regex("\\.[^.]*$"), "") + ".jpg"
@@ -83,6 +92,21 @@ internal object Prepare {
         var n = 1
         while (width / (n * 2) >= wantWidth && height / (n * 2) >= wantHeight) n *= 2
         return n
+    }
+
+    /** The longest side and the most bytes a picture may have to be drawn on a screen. */
+    const val DRAW_SIDE = 4096
+    const val DRAW_BYTES = 32L * 1024 * 1024
+
+    /**
+     * [n], or coarser when a picture of [width] × [height] read at [n] would be more than a screen can draw: Android
+     * stops the app at a bitmap over 100 MB, and the graphics chip shows nothing of one that is too long. So a very
+     * long strip loses sharpness rather than its place.
+     */
+    fun drawable(width: Int, height: Int, n: Int): Int {
+        var m = n
+        while (max(width, height) / m > DRAW_SIDE || (width / m).toLong() * (height / m) * 4 > DRAW_BYTES) m *= 2
+        return m
     }
 }
 
@@ -142,10 +166,11 @@ internal object AttachText {
         return error.message?.trim()?.takeIf { it.isNotEmpty() } ?: error.key ?: status.toString()
     }
 
-    /** Why [result] is not a success: no connection in the words of this feature, or the server's reason. */
+    /** Why [result] is not a success: no connection or no room in the words of this feature, or the server's reason. */
     fun reason(result: AttachResult): Any? = when (result) {
         is AttachResult.Ok -> null
         AttachResult.Offline -> Say(R.string.att_offline)
+        AttachResult.NotSaved -> Say(R.string.nat_att_not_saved)
         is AttachResult.Refused -> refused(result.status, result.error)
     }
 
@@ -176,6 +201,12 @@ internal object AttachPaths {
 
     private const val MAX_NAME = 120
 
+    /**
+     * A disk counts the name of a file in bytes and takes at most 255; a letter outside the Latin alphabet is two to
+     * four of them. Some room is left for what others put behind it.
+     */
+    const val MAX_NAME_BYTES = 200
+
     fun root(cacheDir: File): File = File(cacheDir, FOLDER)
 
     /** The fetched file of an attachment. */
@@ -195,10 +226,16 @@ internal object AttachPaths {
         val base = name.substringAfterLast('/').substringAfterLast('\\')
         val clean = base.filter { it.code >= 0x20 && it.code != 0x7f && it !in "/\\:*?\"<>|" }.trim().trimStart('.').trim()
         if (clean.isEmpty()) return "file"
-        if (clean.length <= MAX_NAME) return clean
+        if (clean.length <= MAX_NAME && bytes(clean) <= MAX_NAME_BYTES) return clean
         val ext = clean.substringAfterLast('.', "").takeIf { it.length in 1..10 && '.' in clean }?.let { ".$it" }.orEmpty()
-        return TextCut.to(clean, MAX_NAME - ext.length) + ext
+        val stem = clean.removeSuffix(ext)
+        var end = min(stem.length, MAX_NAME - ext.length)
+        while (end > 0 && bytes(stem.substring(0, end)) > MAX_NAME_BYTES - bytes(ext)) end--
+        // Whole characters only: TextCut goes back to where the last one ends.
+        return TextCut.to(stem, end).trim().ifEmpty { "file" } + ext
     }
+
+    private fun bytes(text: String): Int = text.toByteArray(Charsets.UTF_8).size
 
     /** Letters, digits, `-` and `_` only: an id or a key as a folder name. */
     fun plain(text: String): String = text.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }.take(80).ifEmpty { "x" }

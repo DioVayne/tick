@@ -15,10 +15,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,15 +33,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.TickSheet
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.sharing.ConfirmBox
 import nl.detussenpartij.tick.core.sharing.ListShare
 import nl.detussenpartij.tick.core.sharing.MemberRow
@@ -51,6 +50,7 @@ import nl.detussenpartij.tick.core.sharing.ShareIcons
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.SharingState
 import nl.detussenpartij.tick.core.sharing.trouble
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.TaskView
 
 /** What the members sheet was opened with: the list, and whether it starts on the question to leave. */
@@ -61,6 +61,9 @@ internal object MembersArg {
 
     fun leaving(arg: String?): Boolean = arg.orEmpty().endsWith(LEAVE)
 }
+
+/** What an answer of the server changes in the sheet: see [MembersSheet]. */
+private class MembersHere(val asking: MutableState<String?>, val error: MutableState<String?>, val close: () -> Unit)
 
 /**
  * Who a list is shared with, over the screen below (the dialog of `openListShareDialog` in public/sharedlist.js, and
@@ -74,7 +77,6 @@ internal fun MembersSheet(arg: String?) {
     val nav = LocalNavigator.current
     val repo = LocalRepository.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
     val state by repo.sharing.state.collectAsStateWithLifecycle(SharingState.NONE)
     val account by repo.account.collectAsStateWithLifecycle()
@@ -82,35 +84,31 @@ internal fun MembersSheet(arg: String?) {
     val shared = remember(lists, name) { ListShare.of(lists.firstOrNull { it.name == name }) }
     val owner = shared?.mine ?: true
     // The member whose removal is being asked about (a user id), or LEAVE for leaving yourself.
-    var asking by rememberSaveable { mutableStateOf(if (MembersArg.leaving(arg)) MembersArg.LEAVE else null) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val question = rememberSaveable { mutableStateOf(if (MembersArg.leaving(arg)) MembersArg.LEAVE else null) }
+    var asking by question
+    val trouble = rememberSaveable { mutableStateOf<String?>(null) }
+    val error by trouble
     val offline = stringResource(R.string.share_online_only)
     val cancel = stringResource(R.string.dialog_cancel)
-    val close = { nav.back(); Unit }
+    val closing = rememberClose()
+    val close = { closing(); Unit }
     // Who can be invited: asked again when it is a while ago.
     LaunchedEffect(Unit) { repo.sharing.refresh(force = false) }
 
-    fun run(work: suspend () -> Online, done: (Online) -> Unit) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val res = work()
-            busy = false
-            done(res)
-        }
-    }
+    val errand = rememberErrand("members:$name") { MembersHere(question, trouble, close) }
+    val busy = errand.busy
 
-    fun invite(who: Pair<String, String>, to: String) = run({ repo.sharing.shareList(name, who) }) { res ->
-        error = res.trouble(offline)
-        if (error == null) context.toast(context.getString(R.string.share_sent, to))
+    fun invite(who: Pair<String, String>, to: String) = errand.run({ repo.sharing.shareList(name, who) }) { res, here, shown ->
+        val why = res.trouble(offline)
+        here.error.value = why
+        if (why == null || !shown) context.toast(why ?: context.getString(R.string.share_sent, to))
     }
 
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val tall = LocalConfiguration.current.screenHeightDp
-    TickSheet(onDismiss = close) {
+    TickSheet(onDismiss = close, title = if (owner) stringResource(R.string.slist_share_title, name) else name) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = sp.page + sp.tight, end = sp.page, top = sp.page, bottom = sp.pad).semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically,
@@ -149,8 +147,8 @@ internal fun MembersSheet(arg: String?) {
                             cancel = cancel,
                             busy = busy,
                             onConfirm = {
-                                run({ repo.sharing.removeMember(shared.id, member.userId) }) { res ->
-                                    asking = null
+                                errand.run({ repo.sharing.removeMember(shared.id, member.userId) }) { res, here, _ ->
+                                    here.asking.value = null
                                     res.trouble(offline)?.let(context::toast)
                                 }
                             },
@@ -181,7 +179,7 @@ internal fun MembersSheet(arg: String?) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .toggleable(value = shared.notifyDone, enabled = !busy, role = Role.Switch) { on ->
-                            run({ repo.sharing.setNotify(shared.id, on) }) { res ->
+                            errand.run({ repo.sharing.setNotify(shared.id, on) }) { res, _, _ ->
                                 context.toast(res.trouble(offline) ?: context.getString(if (on) R.string.slist_notify_on else R.string.slist_notify_off))
                             }
                         }
@@ -201,14 +199,14 @@ internal fun MembersSheet(arg: String?) {
                         cancel = cancel,
                         busy = busy,
                         onConfirm = {
-                            run({ repo.sharing.leaveList(shared.id) }) { res ->
-                                val trouble = res.trouble(offline)
-                                if (trouble != null) {
-                                    asking = null
-                                    context.toast(trouble)
+                            errand.run({ repo.sharing.leaveList(shared.id) }) { res, here, _ ->
+                                val why = res.trouble(offline)
+                                if (why != null) {
+                                    here.asking.value = null
+                                    context.toast(why)
                                 } else {
                                     // The list is gone here: the sheet closes, and so does a screen of the list under it.
-                                    nav.back()
+                                    here.close()
                                     nav.replace(Dest.TASKS, TaskView.OneList(name).arg, null)
                                 }
                             }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import nl.detussenpartij.tick.logic.Markdown
 import nl.detussenpartij.tick.logic.TextCut
 
@@ -30,6 +31,12 @@ class NotesState(text: String = "", editing: Boolean = false, draft: String = te
     /** The raw text in the field while [editing]. */
     var draft: String by mutableStateOf(draft)
         private set
+
+    /** Ticks of this screen that are on their way to the phone's own copy of the task, the oldest first. */
+    private val sent = ArrayList<String>()
+
+    /** Was something ticked here that has not come back yet? Then the saved text is behind what this shows. */
+    val saving: Boolean get() = sent.isNotEmpty()
 
     /** A tap on the notes: the field, with the text as it is. */
     fun edit() {
@@ -57,13 +64,29 @@ class NotesState(text: String = "", editing: Boolean = false, draft: String = te
         if (!editing) return null
         editing = false
         text = draft
+        if (saving) sent += text
         return text
     }
 
-    /** The notes as the server has them now. Ignored while writing: a refresh never overwrites what is being typed. */
+    /**
+     * The notes as the server has them now. Ignored while writing: a refresh never overwrites what is being typed.
+     * And of boxes that are ticked quickly one after the other, the first coming back does not take the last away.
+     */
     fun setValue(value: String) {
         if (editing) return
-        text = value
+        val at = sent.indexOf(value)
+        if (at in 0 until sent.lastIndex) {
+            sent.subList(0, at + 1).clear()
+        } else {
+            sent.clear()
+            text = value
+        }
+    }
+
+    /** What was ticked should have come back by now: [value] is what is saved. */
+    fun settle(value: String) {
+        sent.clear()
+        setValue(value)
     }
 
     /**
@@ -72,10 +95,14 @@ class NotesState(text: String = "", editing: Boolean = false, draft: String = te
      */
     fun toggle(line: Int): String {
         text = Markdown.toggleTask(text, line)
+        sent += text
         return text
     }
 
     companion object {
+        /** How long after the last tick what is saved counts again, whatever it is (ms). */
+        internal const val SETTLE_MS = 5_000L
+
         /** The longest notes the server takes (`MAX_DESCRIPTION`). */
         const val MAX = 10_000
 
@@ -98,5 +125,10 @@ class NotesState(text: String = "", editing: Boolean = false, draft: String = te
 fun rememberNotesState(text: String, key: Any? = null): NotesState {
     val state = rememberSaveable(key, saver = NotesState.Saver) { NotesState(text) }
     LaunchedEffect(state, text) { state.setValue(text) }
+    LaunchedEffect(state, text, state.text) {
+        if (!state.saving) return@LaunchedEffect
+        delay(NotesState.SETTLE_MS)
+        state.settle(text)
+    }
     return state
 }

@@ -41,6 +41,12 @@ class NoticeButtonsTest {
         assertEquals(listOf("done t1 2030-01-07T09:00:00.000Z"), backend.log)
     }
 
+    @Test fun `In 1 hour of a repeating task says which time it moves`() {
+        backend.tasks["t1"] = ReminderTask("t1", at)
+        press(reminder().copy(occurrence = "2030-01-07T09:00:00.000Z"), Notice.SNOOZE)
+        assertEquals(listOf("snooze t1 60 2030-01-07T09:00:00.000Z"), backend.log)
+    }
+
     @Test fun `In 1 hour moves the reminder an hour on`() {
         backend.tasks["t1"] = ReminderTask("t1", at)
         press(reminder(), Notice.SNOOZE)

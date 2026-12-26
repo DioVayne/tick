@@ -46,6 +46,19 @@ export function setTimeZone(tz) {
 /** @returns {string} */
 export const getTimeZone = () => TZ;
 
+/**
+ * Rekent `fn` uit in `tz` (de zone van de eigenaar van een gedeelde taak, `repeat.zone`) en zet daarna de eigen zone terug.
+ * Zonder `tz` gewoon in de eigen zone.
+ * @template T
+ * @param {string | undefined} tz @param {() => T} fn @returns {T}
+ */
+export function withZone(tz, fn) {
+  if (!tz || tz === TZ) return fn();
+  const own = TZ;
+  setTimeZone(tz);
+  try { return fn(); } finally { setTimeZone(own); }
+}
+
 // Net als TZ: globale staat voor de hele installatie, per request gezet uit de instellingen.
 let DEFAULT_TIME = { h: 9, mi: 0 };
 
@@ -320,7 +333,7 @@ const wdOf = (n) => (new Date(n * DAG_MS).getUTCDay() + 6) % 7;
 /** Index van de periode (dag, week vanaf maandag, maand, jaar) waarin een datum (wandklok) valt. */
 function periodIndex(freq, p) {
   if (freq === 'DAILY') return dayNum(p.y, p.m, p.d);
-  if (freq === 'WEEKLY') return (dayNum(p.y, p.m, p.d) - p.wd) / 7;
+  if (freq === 'WEEKLY') return (dayNum(p.y, p.m, p.d) - p.wd + 3) / 7; // + 3: dag 0 is een donderdag; zonder is het een breuk, die afrondt
   if (freq === 'MONTHLY') return p.y * 12 + p.m - 1;
   return p.y;
 }
@@ -329,7 +342,7 @@ function periodIndex(freq, p) {
 function candidates(rule, idx, s) {
   switch (rule.freq) {
     case 'DAILY': return [idx];
-    case 'WEEKLY': return (rule.byday.length ? rule.byday.map((b) => b.wd) : [s.wd]).map((wd) => idx * 7 + wd);
+    case 'WEEKLY': return (rule.byday.length ? rule.byday.map((b) => b.wd) : [s.wd]).map((wd) => idx * 7 - 3 + wd);
     case 'MONTHLY': {
       const y = Math.floor(idx / 12), m = (idx % 12) + 1, dim = daysIn(y, m);
       if (rule.byday.length) {

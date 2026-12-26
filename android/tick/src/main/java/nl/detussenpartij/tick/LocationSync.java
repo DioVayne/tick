@@ -27,6 +27,11 @@ final class LocationSync {
     static void afterSync(Context c, long startedAt) {
         final Context app = c.getApplicationContext();
         synchronized (LOCK) {
+            try {
+                Notify.sweep(app);
+            } catch (Exception e) {
+                Log.w("Tick", "Oude locatiemeldingen opruimen mislukt", e);
+            }
             // Staat de functie plekmeldingen uit, dan gebeurt er met de plekken niets (de geofences zijn bij het
             // uitzetten weggehaald); de apparaatstatus zegt dan "locatie uit".
             if (Features.on(app, Features.PLACES)) {
@@ -57,7 +62,7 @@ final class LocationSync {
             if (!Geo.intentAlive(app)) why = GeoLog.Why.LOST;
             else if (GeoPlan.fullDue(Prefs.geoFullAt(app), System.currentTimeMillis())) why = GeoLog.Why.DAILY;
         }
-        Geo.apply(app, arr, !why.isEmpty(), why);
+        Geo.applyAndWait(app, arr, !why.isEmpty(), why);
     }
 
     /**

@@ -40,12 +40,14 @@ import java.time.Instant
  * @property events the appointments, read-only; null when no calendar is linked (or nothing is known yet).
  * @property sources a name and a colour per calendar when there are two or more; else empty.
  * @property at when the answer came (ms).
+ * @property calendars how many calendars are linked, those of the phones among them.
  */
 data class CalendarState(
     val loaded: Boolean = false,
     val events: List<Appointment>? = null,
     val sources: Map<String, CalendarSource> = emptyMap(),
     val at: Long? = null,
+    val calendars: Int = 0,
 ) {
     /** A calendar is linked. */
     val linked: Boolean get() = events != null
@@ -181,7 +183,7 @@ class Calendars internal constructor(
                 Appointment(e.text("feed").orEmpty(), e.text("title").orEmpty(), start, end, e.flag("allDay") == true, e.flag("free") == true, info = e.flag("info") == true)
             }
             val marked = (answer["freeTitles"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
-            return CalendarState(true, Appointments.take(feeds, events, marked), Appointments.sources(feeds), at)
+            return CalendarState(true, Appointments.take(feeds, events, marked), Appointments.sources(feeds), at, feeds.size)
         }
 
         private fun parse(json: String?): JsonObject? = try {

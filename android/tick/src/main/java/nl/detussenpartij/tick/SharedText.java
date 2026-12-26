@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
  */
 final class SharedText {
     static final int MAX_TITLE = 200;
+    /** Wat de server hoogstens aanneemt (MAX_TITLE en MAX_DESCRIPTION in src/index.ts); een andere app kan meer sturen. */
+    static final int SERVER_TITLE = 500, SERVER_DESCRIPTION = 10_000;
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"]+");
     private static final Pattern WORDISH = Pattern.compile("[\\p{L}\\p{N}]");
 
@@ -28,8 +30,8 @@ final class SharedText {
 
     /** Null als er niets bruikbaars gedeeld is. */
     static SharedText of(String subject, String text) {
-        String rawTitle = subject == null ? "" : subject.trim();
-        String body = text == null ? "" : text.trim();
+        String rawTitle = subject == null ? "" : cut(subject.trim(), SERVER_DESCRIPTION);
+        String body = text == null ? "" : cut(text.trim(), SERVER_DESCRIPTION);
         List<String> urls = new ArrayList<>();
         Matcher m = URL.matcher(body);
         while (m.find()) {
@@ -60,14 +62,19 @@ final class SharedText {
             restLeft = restLeft.isEmpty() ? title : title + "\n" + restLeft;
             title = TextCut.to(title, MAX_TITLE - 1).trim() + "…";
         }
-        if (title.isEmpty() && !urls.isEmpty()) title = urls.get(0);
+        if (title.isEmpty() && !urls.isEmpty()) title = cut(urls.get(0), SERVER_TITLE);
         StringBuilder d = new StringBuilder(restLeft);
         for (String u : urls) {
             if (d.length() > 0) d.append('\n');
             d.append(u);
         }
         if (title.isEmpty() && d.length() == 0) return null;
-        return new SharedText(title, d.toString());
+        return new SharedText(title, cut(d.toString(), SERVER_DESCRIPTION));
+    }
+
+    /** Hoogstens max tekens; was het meer, dan staat er "…" achter. */
+    private static String cut(String s, int max) {
+        return s.length() <= max ? s : TextCut.to(s, max - 1).trim() + "…";
     }
 
     private static String oneLine(String s) {

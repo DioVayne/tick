@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // De Workers-runtime heeft geen IndexedDB: db.js valt dan terug op geheugen, en dat lezen we hier uit.
 import { nextOccurrence } from '../public/repeat.js';
 import * as db from '../public/db.js';
-import { claim, createList, deleteList, doneInList, ensureOwner, init, load, markReviewed, on, refreshInvites, renameList, sharedOf, skippedLists, staleNow, state, toHttp, sync, toggleDone, update } from '../public/store.js';
+import { addTask, claim, createList, deleteList, doneInList, ensureOwner, init, load, markReviewed, on, refreshInvites, renameList, sharedOf, skippedLists, staleNow, state, toHttp, sync, toggleDone, update } from '../public/store.js';
 
 describe('store: lijst-ops', () => {
   it('een nieuwe lege lijst gaat via de outbox naar de server, en hernoemen en verwijderen gaan mee', async () => {
@@ -129,6 +129,32 @@ describe('store: herhalende taken', () => {
     expect(t.remind_at).toBe(t.repeat.at);
     expect(t.notified).toBe(false);
   });
+
+  it('een ritme zonder tijd: de start die hier gekozen is (vandaag op de standaardtijd) gaat mee naar de server', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    await db.clearAll();
+    state.open = [];
+    const id = addTask('planten', null, 'Inbox', { repeat: 'FREQ=WEEKLY' });
+    const made = state.open[0] as any;
+    expect(made.repeat.start).toEqual(expect.any(String));
+    await vi.waitFor(async () => expect(await db.outboxAll()).toHaveLength(1));
+    expect(((await db.outboxAll()) as any[])[0].body).toMatchObject({ id, repeat: 'FREQ=WEEKLY', remind_at: made.repeat.start });
+    state.open = [{ id: 'r5', title: 'X', list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null, remind_at: null, notified: false, location: null, location_notified: false, repeat: null }] as any;
+    await update('r5', { repeat: 'FREQ=DAILY' });
+    expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: 'FREQ=DAILY', remind_at: (state.open[0] as any).repeat.start });
+    // De taak van een ander: de server neemt diens standaardtijd en zone, die hier niet bekend zijn. Dus geen start mee.
+    state.open.push({ id: 'r6', title: 'Y', user_id: 'iemand-anders', list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null, remind_at: null, repeat: null } as never);
+    await update('r6', { repeat: 'FREQ=DAILY' });
+    expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: 'FREQ=DAILY' });
+    // Met een tijd, of bij uitzetten, blijft de wijziging zoals hij was.
+    await update('r5', { repeat: 'FREQ=WEEKLY' });
+    expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: 'FREQ=WEEKLY' });
+    await update('r5', { repeat: null });
+    expect(((await db.outboxAll()) as any[]).at(-1).body).toEqual({ repeat: null });
+    spy.mockRestore();
+    await db.clearAll();
+    state.open = [];
+  });
 });
 
 describe('store: lokale gegevens per gebruiker', () => {
@@ -214,9 +240,14 @@ describe('store: verversen', () => {
     return { calls, spy };
   };
   afterEach(() => vi.restoreAllMocks());
+  // Echt ingelogd zijn: een store waarvan de lokale opslag van een ander is, doet niets (Q-100, stillOwner).
+  beforeAll(async () => {
+    const { spy } = fakeServer();
+    await db.clearAll();
+    try { await init('user-load'); } finally { spy.mockRestore(); }
+  });
 
   it('een wijziging uit de outbox draagt at (gemaakt) en sent (verstuurd): de nieuwste wint op de server', async () => {
-    await db.clearAll(); await ensureOwner('user-load');
     state.open = [{ id: 'n1', title: 'n1', list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null }] as any;
     const bodies: any[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input: any, opts: any) => {

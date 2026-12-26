@@ -274,7 +274,7 @@ fun PeoplePick(
 fun InvitesSheet(title: String, none: String?, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     val sp = TickTheme.spacing
     val tall = LocalConfiguration.current.screenHeightDp
-    TickSheet(onDismiss = onDismiss) {
+    TickSheet(onDismiss = onDismiss, title = title) {
         Text(
             title,
             style = TickTheme.type.heading,

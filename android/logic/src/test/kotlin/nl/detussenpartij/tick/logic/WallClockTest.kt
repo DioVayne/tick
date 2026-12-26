@@ -55,4 +55,61 @@ class WallClockTest {
         assertEquals(Instant.parse("2026-10-20T22:00:00Z"), WallClock.startOfDay(LocalDate.of(2026, 10, 21), ams))
         assertEquals(Instant.parse("2026-10-21T00:00:00Z"), WallClock.startOfDay(LocalDate.of(2026, 10, 21), ZoneId.of("UTC")))
     }
+
+    // ---------- zones where the clock jumps at midnight (test/calendar.test.ts, Q-100) ----------
+
+    private fun start(zone: String, y: Int, m: Int, d: Int) = WallClock.startOfDay(LocalDate.of(y, m, d), ZoneId.of(zone))
+
+    @Test fun `a day without midnight starts at 01 00, not at 23 00 the evening before`() {
+        assertEquals(Instant.parse("2027-03-28T01:00:00Z"), start("Atlantic/Azores", 2027, 3, 28))
+        for ((zone, day) in listOf(
+            "Atlantic/Azores" to LocalDate.of(2027, 3, 28), "America/Santiago" to LocalDate.of(2026, 9, 6),
+            "America/Havana" to LocalDate.of(2025, 3, 9), "Africa/Cairo" to LocalDate.of(2025, 4, 25),
+        )) {
+            val at = WallClock.startOfDay(day, ZoneId.of(zone))
+            assertEquals(zone, day.atTime(1, 0), WallClock.parts(at, ZoneId.of(zone)))
+            assertEquals(zone, day.minusDays(1), WallClock.parts(at.minusMillis(1), ZoneId.of(zone)).toLocalDate())
+        }
+    }
+
+    @Test fun `with midnight twice the day starts at the first`() {
+        // 31 October 2027: 01:00 becomes 00:00.
+        assertEquals(Instant.parse("2027-10-31T00:00:00Z"), start("Atlantic/Azores", 2027, 10, 31))
+        assertEquals(LocalDate.of(2027, 10, 30), WallClock.parts(Instant.parse("2027-10-30T23:59:59Z"), ZoneId.of("Atlantic/Azores")).toLocalDate())
+    }
+
+    /** java.time's own start of a day is the same rule (the widget and driving mode use it). */
+    @Test fun `in every zone the start of a day is the one java-time gives, around every change of the clock`() {
+        for (id in ZoneId.getAvailableZoneIds()) {
+            val zone = ZoneId.of(id)
+            for (change in zone.rules.getTransitions(from = 2015, to = 2032)) for (n in -1L..1L) {
+                val day = change.dateTimeBefore.toLocalDate().plusDays(n)
+                assertEquals("$id $day", day.atStartOfDay(zone).toInstant(), WallClock.startOfDay(day, zone))
+            }
+        }
+    }
+
+    private fun java.time.zone.ZoneRules.getTransitions(from: Int, to: Int): List<java.time.zone.ZoneOffsetTransition> {
+        val end = Instant.parse("$to-01-01T00:00:00Z")
+        return generateSequence(nextTransition(Instant.parse("$from-01-01T00:00:00Z"))) { nextTransition(it.instant) }.takeWhile { it.instant < end }.toList()
+    }
+
+    /** The case of the same name in golden/today.json, with the new answer. */
+    @Test fun `Today in Havana, on the day without midnight`() {
+        class Task(override val id: String, at: String) : TodayTask {
+            override val remindAt: Instant = Instant.parse(at)
+            override val done = false
+            override val isSubtask = false
+            override val deleted = false
+            override val condWait = false
+        }
+        val tasks = listOf(
+            Task("22:59 yesterday", "2025-03-09T03:59:59Z"), Task("23:00 yesterday", "2025-03-09T04:00:00Z"), Task("01:00 summer time", "2025-03-09T05:00:00Z"),
+            Task("23:59 today", "2025-03-10T03:59:59Z"), Task("00:00 tomorrow", "2025-03-10T04:00:00Z"),
+        )
+        val got = Today.sections(tasks, emptySet(), Instant.parse("2025-03-09T15:00:00Z"), ZoneId.of("America/Havana"))
+        assertEquals(listOf("22:59 yesterday", "23:00 yesterday"), got.late.map { it.id })
+        assertEquals(listOf("01:00 summer time", "23:59 today"), got.today.map { it.id })
+        assertEquals(Instant.parse("2025-03-09T05:00:00Z"), got.dayStart)
+    }
 }

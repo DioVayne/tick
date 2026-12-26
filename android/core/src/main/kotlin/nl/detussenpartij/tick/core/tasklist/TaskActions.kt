@@ -20,15 +20,17 @@ import nl.detussenpartij.tick.core.model.Task
  * be taken back on the list, and a rotation loses nothing); screens get it from [LocalTaskActions].
  *
  * A tick shows at once: it is in [ticks] before the database is asked, and the screens draw the open tasks with the
- * ticks on top ([Ticks.apply]). After [Ticks.UNDO_MS] the tick leaves [ticks] by itself.
+ * ticks on top ([Ticks.apply]). After [undoMs] the tick leaves [ticks] by itself.
  *
  * @param autoExpire false in tests that move the clock themselves and call [expire].
+ * @param undoMs how long Undo is offered, asked at every tick: `undoTime`.
  */
 class TaskActions(
     private val repo: TickRepository,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val autoExpire: Boolean = true,
+    private val undoMs: () -> Long = { Ticks.UNDO_MS },
 ) {
     private val state = MutableStateFlow<Map<String, Tick>>(emptyMap())
     private var waker: Job? = null
@@ -47,15 +49,16 @@ class TaskActions(
      */
     fun tick(task: Task, kids: List<Task> = emptyList()): Job? {
         if (task.done || task.deleted) return null
-        val tick = Tick(task, kids, clock(), Ticks.kindOf(task))
+        val tick = Tick(task, kids, clock(), Ticks.kindOf(task), stays = undoMs())
         state.update { (it - task.id) + (task.id to tick) }
         justTicked.tryEmit(task)
         wake()
         return scope.launch {
-            repo.setDone(task.id)
+            // The time on the screen goes along: a repeating task that a sync just moved on is not ticked again.
+            val ticked = repo.setDone(task.id, task.repeat?.at)
             // Nothing happened (on someone else's name, logged out meanwhile): the task is not ticked after all.
             val after = repo.task(task.id)
-            if (after == null || after.deleted || (!after.done && after.raw == task.raw)) state.update { if (it[task.id] === tick) it - task.id else it }
+            if (!ticked || after == null || after.deleted || (!after.done && after.raw == task.raw)) state.update { if (it[task.id] === tick) it - task.id else it }
         }
     }
 
@@ -91,7 +94,8 @@ class TaskActions(
     private fun wake() {
         if (!autoExpire) return
         synchronized(this) {
-            if (waker?.isActive == true) return
+            // Anew for every change: what comes last may be the first to go.
+            waker?.cancel()
             waker = scope.launch {
                 while (true) {
                     val next = Ticks.nextExpiry(state.value) ?: break
