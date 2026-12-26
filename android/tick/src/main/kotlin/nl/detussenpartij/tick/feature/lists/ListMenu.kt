@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.lists
 
+import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.offered
 import nl.detussenpartij.tick.core.sharing.ListShare
@@ -99,6 +100,7 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
         busy = true
         scope.launch {
             val now = repo.renameList(name, to)
+            if (now != null) LegacyWidget.listRenamed(context, name, now)
             nav.back()
             if (now != null) nav.replace(Dest.TASKS, listArg, TaskView.OneList(now).arg)
         }

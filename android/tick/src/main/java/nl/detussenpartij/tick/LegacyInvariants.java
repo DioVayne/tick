@@ -60,7 +60,9 @@ package nl.detussenpartij.tick;
  *     staan als het account vergeten wordt; al het andere hierboven gaat dan weg (Prefs.wipeAccountData).
  * <li>{@code base}, {@code token}, {@code userId}: de login, van :core (PrefsAccountStore); Prefs leest alleen token.
  * <li>De widget, per widget-id: {@code widget_<id>_view} (wat hij toont: leeg voor alles, {@code @today} of een
- *     lijstnaam), {@code widget_<id>_font}, {@code widget_<id>_spacing}, {@code widget_<id>_mode}; daarvoor, één keer
+ *     lijstnaam), {@code widget_<id>_list} (nieuw in deze app: de vaste id van die lijst, zodat de widget meegaat als de
+ *     lijst anders gaat heten; een widget van de oude app krijgt hem bij de eerste keer tekenen),
+ *     {@code widget_<id>_font}, {@code widget_<id>_spacing}, {@code widget_<id>_mode}; daarvoor, één keer
  *     over te zetten (Prefs.migrateLook): {@code fontSp} en {@code spacingDp}. En {@code quickKeepOpen} ("Hierna nog een
  *     toevoegen"). Ze horen bij het toestel en blijven staan als het account vergeten wordt.
  * <li>{@code pending} (net afgevinkt in de widget: taak-id naar het tijdstip van de tik), {@code quickDraft} (het
@@ -112,7 +114,7 @@ final class LegacyInvariants {
      */
     static final int WIDGET_REFRESH = 3, WIDGET_MANUAL = 4, WIDGET_ADD = 1000, WIDGET_HEADER = 2000;
     /** Sleutels van de widget en snel toevoegen die bij het toestel horen; {@code %d} is het widget-id. */
-    static final String[] WIDGET_KEPT = {"widget_%d_view", "widget_%d_font", "widget_%d_spacing", "widget_%d_mode", "quickKeepOpen"};
+    static final String[] WIDGET_KEPT = {"widget_%d_view", "widget_%d_list", "widget_%d_font", "widget_%d_spacing", "widget_%d_mode", "quickKeepOpen"};
     /** Sleutels van de widget en snel toevoegen die bij het account horen en weggaan als dat vergeten wordt. */
     static final String[] WIDGET_WIPED = {"pending", "pendingShown", "quickDraft", "voiceKept", "agenda", "lastSync"};
     /** De ids van de snelkoppelingen onder het app-icoon. */

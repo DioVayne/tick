@@ -108,13 +108,30 @@ final class Prefs {
         return sp(c).getString("widget_" + widgetId + "_view", "");
     }
 
-    static void setWidgetView(Context c, int widgetId, String view) {
-        sp(c).edit().putString("widget_" + widgetId + "_view", view == null ? "" : view).apply();
+    /** Een nieuwe keuze: van welke lijst de naam is, zoekt LegacyWidget.follow daarna opnieuw uit. */
+    static synchronized void setWidgetView(Context c, int widgetId, String view) {
+        sp(c).edit().putString("widget_" + widgetId + "_view", view == null ? "" : view)
+                .remove("widget_" + widgetId + "_list").apply();
+    }
+
+    /**
+     * De vaste id van de lijst die een widget toont, of leeg als die (nog) niet bekend is: een widget van de oude app kent
+     * alleen de naam. De naam erbij (widgetView) is hoe de lijst nu heet; zie LegacyWidget.follow.
+     */
+    static String widgetList(Context c, int widgetId) {
+        return sp(c).getString("widget_" + widgetId + "_list", "");
+    }
+
+    /** De lijst van een widget heet nu view en heeft deze id; niet als er sinds het lezen (seen) iets anders is gekozen. */
+    static synchronized boolean followWidgetList(Context c, int widgetId, String seen, String view, String listId) {
+        if (!seen.equals(widgetView(c, widgetId))) return false;
+        sp(c).edit().putString("widget_" + widgetId + "_view", view).putString("widget_" + widgetId + "_list", listId).commit();
+        return true;
     }
 
     /** Een widget is weg: zijn keuze en zijn uiterlijk ook. */
     static void forgetWidget(Context c, int widgetId) {
-        sp(c).edit().remove("widget_" + widgetId + "_view").remove(WidgetLook.fontKey(widgetId))
+        sp(c).edit().remove("widget_" + widgetId + "_view").remove("widget_" + widgetId + "_list").remove(WidgetLook.fontKey(widgetId))
                 .remove(WidgetLook.spacingKey(widgetId)).remove(WidgetLook.modeKey(widgetId)).apply();
     }
 

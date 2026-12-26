@@ -17,10 +17,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncResult
@@ -54,11 +56,17 @@ object LegacyWidget {
     const val DEBOUNCE_MS = 400L
 
     /** What [watch] follows. */
-    class Source(val tasks: Flow<List<Task>>, val state: Flow<SyncState>, val account: Flow<AccountState>, val scope: CoroutineScope)
+    class Source(
+        val tasks: Flow<List<Task>>,
+        val state: Flow<SyncState>,
+        val account: Flow<AccountState>,
+        val scope: CoroutineScope,
+        val lists: Flow<List<TaskList>> = flowOf(emptyList()),
+    )
 
     /** Where [watch] gets the data layer; a test puts its own in. */
     @Volatile var source: (Context) -> Source = { context ->
-        TickCore.get(context).let { Source(it.repository.openTasks, it.repository.syncState, it.repository.account, it.scope) }
+        TickCore.get(context).let { Source(it.repository.openTasks, it.repository.syncState, it.repository.account, it.scope, it.repository.lists) }
     }
 
     /** How long [watch] waits after the last change; a test makes it short. */
@@ -111,6 +119,8 @@ object LegacyWidget {
             if (on(context)) {
                 // For the refresh button's description (TaskWidgetProvider draws on the main thread and reads no database).
                 if (round.result == SyncResult.Ok && round.parts.tasks) Prefs.setLastSync(context, System.currentTimeMillis())
+                follow(context)
+                if (round.result == SyncResult.Ok && round.parts.tasks && !round.parts.lists && missesLists(context)) LegacyTasks.of(context).fetchLists()
                 redraw(context)
                 watch(context)
             }
@@ -120,7 +130,7 @@ object LegacyWidget {
     }
 
     /** What the widget shows besides the tasks: a change of this draws it again. Not the moment of the last sync (that round's own hook draws). */
-    private data class Shown(val tasks: List<Task>, val paired: Boolean, val offline: Boolean, val error: String?, val waiting: Int, val refused: Int)
+    private data class Shown(val tasks: List<Task>, val lists: Map<String, String?>, val paired: Boolean, val offline: Boolean, val error: String?, val waiting: Int, val refused: Int)
 
     /**
      * Follows the data layer from now on, as long as the process lives: the widgets are drawn again [DEBOUNCE_MS]
@@ -144,13 +154,15 @@ object LegacyWidget {
                 return
             }
             watching = from.scope.launch {
-                combine(from.tasks, from.state, from.account) { tasks, state, account ->
-                    Shown(tasks, account is AccountState.LoggedIn, state.offline, state.errorKey, state.waiting, state.aside.size)
+                combine(from.tasks, from.state, from.account, from.lists) { tasks, state, account, lists ->
+                    Shown(tasks, lists.associate { it.name to it.id }, account is AccountState.LoggedIn, state.offline, state.errorKey, state.waiting, state.aside.size)
                 }
                     .distinctUntilChanged()
                     .collectLatest {
                         delay(debounceMs)
-                        if (on(app)) redraw(app)
+                        if (!on(app)) return@collectLatest
+                        follow(app)
+                        redraw(app)
                     }
             }
         }
@@ -163,6 +175,66 @@ object LegacyWidget {
             watching = null
         }
     }
+
+    // ---------- the list of a widget ----------
+
+    /**
+     * Keeps every widget on its own list. What a widget shows is kept as the name of the list (`widget_<id>_view`), but
+     * a list can get another name, on this phone or elsewhere; its id stays. So the id is kept beside the name: is there
+     * a list with that id, then the widget takes over its present name. A widget that has no id yet (placed by the old
+     * app, or just chosen), or whose list is gone, gets the id of the list that has its name. When no list has it (the
+     * lists are not here yet, another account), nothing changes. True when a widget got another name. Reads the
+     * database: never on the main thread.
+     */
+    @JvmStatic
+    fun follow(context: Context): Boolean {
+        val widgets = widgetIds(context).filter { onList(Prefs.widgetView(context, it)) }
+        if (widgets.isEmpty()) return false
+        val lists = LegacyTasks.of(context).taskLists().filter { it.id != null }
+        var renamed = false
+        for (widget in widgets) {
+            val name = Prefs.widgetView(context, widget)
+            val id = Prefs.widgetList(context, widget)
+            val list = lists.firstOrNull { it.id == id }
+                ?: lists.firstOrNull { it.name == name }
+                ?: lists.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: continue
+            if (list.id == id && list.name == name) continue
+            if (Prefs.followWidgetList(context, widget, name, list.name, list.id.orEmpty()) && list.name != name) renamed = true
+        }
+        return renamed
+    }
+
+    /**
+     * The list [from] was renamed to [to] on this phone. [follow] sees that by the id, except when [from] went up in a
+     * list that existed already (its own id is gone then) or never had an id: a widget on it goes along here.
+     */
+    fun listRenamed(context: Context, from: String, to: String) {
+        val app = context.applicationContext ?: context
+        worker.execute {
+            try {
+                val widgets = widgetIds(app).filter { Prefs.widgetView(app, it).equals(from, ignoreCase = true) }
+                for (widget in widgets) Prefs.followWidgetList(app, widget, Prefs.widgetView(app, widget), to, "")
+                if (widgets.isEmpty()) return@execute
+                follow(app)
+                if (on(app)) redraw(app)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Widget kan de lijst niet volgen", e)
+            }
+        }
+    }
+
+    /**
+     * Whether tasks came in of a list the phone does not know, while a widget follows a list by its id: that list may
+     * have been renamed elsewhere. The 15-minute job fetches only tasks, so without this the widget stays empty until
+     * the app is opened.
+     */
+    private fun missesLists(context: Context): Boolean =
+        widgetIds(context).any { onList(Prefs.widgetView(context, it)) && Prefs.widgetList(context, it).isNotEmpty() } &&
+            LegacyTasks.of(context).taskLists().any { it.id == null && !it.isInbox }
+
+    /** Does a widget with this view show one list of the user's own (not everything, Today or Inbox)? */
+    private fun onList(view: String): Boolean = view.isNotEmpty() && view != WidgetFilter.TODAY && WidgetFilter.normName(view) != WidgetFilter.INBOX
 
     // ---------- the feature `widget` ----------
 
