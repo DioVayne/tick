@@ -49,10 +49,13 @@ class AiDurationFlowTest {
     @Test fun `a task that was just ticked does not say it any more, and a completed one never does`() {
         val ai = AiTick()
         app(ai.tick) {
-            val before = lengths().size
+            // By its own length, the only one of 5 minutes: a ticked row is lower, so another row may come into view.
+            val own = "Takes ±5 min · estimated"
+            assertEquals(1, lengths().count { it == own })
             ai.tick.tick("room")
             settle()
-            assertEquals(before - 1, lengths().size)
+            assertTrue("still in the list, with Undo: ${all()}", all().any { "Book a room" in it })
+            assertEquals(lengths().toString(), 0, lengths().count { it == own })
         }
         val done = AiTick { lengths["dentist"] = 20 to "ai" }
         app(done.tick, Screen.Destination(Dest.TASKS, TaskView.Done.arg)) { assertEquals(emptyList<String>(), lengths()) }
