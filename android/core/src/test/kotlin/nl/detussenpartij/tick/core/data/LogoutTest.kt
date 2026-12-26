@@ -19,6 +19,7 @@ import nl.detussenpartij.tick.core.testing.json
 import nl.detussenpartij.tick.core.testing.line
 import nl.detussenpartij.tick.core.testing.refusal
 import nl.detussenpartij.tick.core.testing.task
+import nl.detussenpartij.tick.core.testing.write
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -36,6 +36,7 @@ import android.widget.Toast;
 import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 
+import nl.detussenpartij.tick.core.account.SessionMark;
 import nl.detussenpartij.tick.logic.TextCut;
 
 import org.json.JSONArray;
@@ -184,7 +185,12 @@ public class QuickAddActivity extends Activity {
 
     /** Wat een popup die opnieuw gemaakt wordt meekrijgt: alles wat erin staat, dus ook keuzes zonder titel. */
     private static final String STATE_DRAFT = "quick.draft", STATE_DRAFTS_ON = "quick.draftsOn", STATE_MORE = "quick.more",
-            STATE_ADDING = "quick.adding";
+            STATE_ADDING = "quick.adding", STATE_OWNER = "quick.owner";
+    /**
+     * De login waarvoor deze popup openging (SessionMark). Alles wat hij ophaalt, bewaart of toevoegt is daarvoor: logt
+     * intussen een ander in, dan komt wat hier getypt is niet bij dat account terecht.
+     */
+    private SessionMark mark = SessionMark.NOBODY;
     /**
      * De open taken van de gegevenslaag (een JSON-array als tekst), voor de lijstnamen, de taken in het agendarooster
      * en de recente plekken. De oude app las daarvoor de cache uit Prefs; hier leest loadLists hem op de achtergrond
@@ -248,8 +254,11 @@ public class QuickAddActivity extends Activity {
     }
 
     @Override
-    protected void onCreate(Bundle state) {
-        super.onCreate(state);
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        mark = LegacyTasks.mark(this);
+        // Wat bewaard werd voor iemand die hier niet meer is, telt niet.
+        final Bundle state = mine(saved) ? saved : null;
         setContentView(R.layout.quick_add);
 
         View scrim = findViewById(R.id.scrim);
@@ -396,7 +405,7 @@ public class QuickAddActivity extends Activity {
         } else {
             QuickAddPlan.Draft draft = draftsOn ? QuickAddPlan.Draft.fromJson(Prefs.quickDraft(this)) : null;
             if (draft != null && (draft.expired(System.currentTimeMillis()) || !draft.worthKeeping())) {
-                Prefs.setQuickDraft(this, null);
+                keepDraft(null);
                 draft = null;
             }
             if (draft != null) applyDraft(draft, state == null);
@@ -500,6 +509,7 @@ public class QuickAddActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putString(STATE_OWNER, mark.getOwner());
         try {
             state.putString(STATE_DRAFT, currentDraft().toJson().toString());
         } catch (Exception ignored) {
@@ -512,7 +522,7 @@ public class QuickAddActivity extends Activity {
 
     /** Weggooien: het concept wissen en opnieuw beginnen zoals de popup opende. */
     private void discardDraft() {
-        Prefs.setQuickDraft(this, null);
+        keepDraft(null);
         title.setText("");
         notes.setText("");
         stepNotes.open(false);
@@ -545,6 +555,34 @@ public class QuickAddActivity extends Activity {
         return d;
     }
 
+    /** Bewaart het concept (null: weg ermee) voor de login van deze popup; is die voorbij, dan gebeurt er niets. */
+    private void keepDraft(String json) {
+        SessionMark.runOn(mark, () -> Prefs.setQuickDraft(this, json));
+    }
+
+    /**
+     * Weer in beeld. Logde dezelfde persoon intussen opnieuw in, dan gaat de popup daarvoor verder; is er een ander
+     * ingelogd (of is er uitgelogd), dan sluit hij: wat er staat is van het vorige account.
+     */
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (mark == SessionMark.NOBODY) return;
+        SessionMark now = LegacyTasks.again(this, mark);
+        if (now.getLive() || (now.getKeeps() && LegacyTasks.mark(this) == SessionMark.NOBODY)) mark = now;
+        else finishAndRemoveTask();
+    }
+
+    /** Na draaien of een opgeruimd proces zet Android de velden terug: alleen voor wie ze invulde. */
+    @Override
+    protected void onRestoreInstanceState(Bundle state) {
+        if (mine(state)) super.onRestoreInstanceState(state);
+    }
+
+    private boolean mine(Bundle state) {
+        return state != null && mark.getOwner().equals(state.getString(STATE_OWNER));
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -559,12 +597,14 @@ public class QuickAddActivity extends Activity {
         Voice v = voice;
         if (v != null) v.pause(this); // voicetasks
         if (finished || !draftsOn) return;
-        keepDraft(this, currentDraft());
+        keepDraft(this, mark, currentDraft());
     }
 
-    private static void keepDraft(android.content.Context c, QuickAddPlan.Draft d) {
+    /** Als hierboven, ook als de popup al weg is: mark is de login waarvoor hij openging. */
+    private static void keepDraft(android.content.Context c, SessionMark mark, QuickAddPlan.Draft d) {
         try {
-            Prefs.setQuickDraft(c, d.worthKeeping() ? d.toJson().toString() : null);
+            final String json = d.worthKeeping() ? d.toJson().toString() : null;
+            SessionMark.runOn(mark, () -> Prefs.setQuickDraft(c, json));
         } catch (Exception ignored) {
             // Een concept is een gemak; lukt het niet, dan gewoon niet.
         }
@@ -687,7 +727,7 @@ public class QuickAddActivity extends Activity {
      * Prefs en vroeg de lijsten aan de server; de gegevenslaag haalt ze met haar eigen sync.)
      */
     private void loadLists() {
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(mark, () -> {
             try {
                 LegacyTasks data = LegacyTasks.of(this);
                 String tasks = data.cache();
@@ -701,7 +741,7 @@ public class QuickAddActivity extends Activity {
             } catch (Exception ignored) {
                 // Dan heeft de kiezer alleen Inbox en de lijst van de widget.
             }
-        }).start();
+        })).start();
     }
 
     /**
@@ -716,8 +756,7 @@ public class QuickAddActivity extends Activity {
         agendaPick = Features.on(this, Features.AGENDAPICK);
         if (!agendaPick) return;
         setAgenda(Prefs.agenda(this));
-        final String token = Prefs.token(this);
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(mark, () -> {
             LegacyTasks data = LegacyTasks.of(this);
             if (!data.serverFlag(Features.CALENDARS)) {
                 runOnUiThread(() -> {
@@ -735,10 +774,10 @@ public class QuickAddActivity extends Activity {
                 body = "";
             }
             // Intussen uitgelogd of een ander ingelogd: dan zijn dit de afspraken van een ander.
-            if (!Prefs.setAgendaOf(this, token, body)) return;
+            if (!Prefs.setAgenda(this, body)) return;
             final String json = body;
             runOnUiThread(() -> setAgenda(json));
-        }).start();
+        })).start();
     }
 
     private void setAgenda(String json) {
@@ -780,7 +819,7 @@ public class QuickAddActivity extends Activity {
 
     /** Favoriete plekken ophalen voor de plekkiezer. Mislukt het, dan biedt hij de rest nog aan. */
     private void loadFavorites() {
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(mark, () -> {
             try {
                 JSONArray arr = new JSONArray(LegacyTasks.of(this).call("GET", "/api/places", null).body);
                 List<JSONObject> found = new ArrayList<>();
@@ -789,7 +828,7 @@ public class QuickAddActivity extends Activity {
             } catch (Exception ignored) {
                 // Offline: dan alleen recente plekken, je locatie en zoeken.
             }
-        }).start();
+        })).start();
     }
 
     /** Favorieten, recent gebruikte plekken, je huidige locatie of een adres zoeken; met een plek ook "weghalen". */
@@ -920,7 +959,7 @@ public class QuickAddActivity extends Activity {
     private void geocode(String q) {
         if (q.length() < 2) return;
         showStatus(getString(R.string.nat_quick_place_searching), R.color.widget_muted);
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(mark, () -> {
             List<JSONObject> found = new ArrayList<>();
             String failed = null;
             LegacyTasks.Answer answer = LegacyTasks.of(this).call("GET", "/api/geocode?q=" + Uri.encode(q), null);
@@ -952,7 +991,7 @@ public class QuickAddActivity extends Activity {
                                 found.get(i).optDouble("lat"), found.get(i).optDouble("lng"), null), placeOnExit))
                         .show();
             });
-        }).start();
+        })).start();
     }
 
     /**
@@ -1006,6 +1045,7 @@ public class QuickAddActivity extends Activity {
     private void submit() {
         String text = title.getText().toString().trim();
         if (text.isEmpty() || adding != null) return;
+        if (mark == SessionMark.NOBODY) mark = LegacyTasks.mark(this); // intussen ingelogd: de tik op Toevoegen is van nu
         if (Prefs.token(this).isEmpty()) {
             // Zonder login kan het nooit aankomen: zeggen, en de tekst laten staan.
             showStatus(getString(R.string.nat_quick_failed, getString(R.string.nat_error_no_key)), R.color.overdue);
@@ -1027,10 +1067,11 @@ public class QuickAddActivity extends Activity {
             return;
         }
         final android.content.Context app = getApplicationContext();
+        final SessionMark who = mark;
         final Adding job = new Adding(text, currentDraft(), draftsOn, this);
         adding = job;
         lastAdding = job;
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(who, () -> {
             String id = null;
             try {
                 id = LegacyTasks.of(app).add(text, inList, remind, more.toString());
@@ -1045,17 +1086,19 @@ public class QuickAddActivity extends Activity {
                     job.popup.finishAdding();
                     return;
                 }
+                SessionMark now = LegacyTasks.mark(app);
+                if (now != SessionMark.NOBODY && !now.continues(who)) return; // intussen een ander: die hoort hier niets van
                 // De popup is weg. Bij het sluiten bewaarde hij de tekst nog als concept: dat is nu niet meer nodig.
                 if (kept && job.draftsOn && job.sent.sameAs(QuickAddPlan.Draft.fromJson(Prefs.quickDraft(app)))) {
-                    Prefs.setQuickDraft(app, null);
+                    SessionMark.runOn(who, () -> Prefs.setQuickDraft(app, null));
                 }
                 if (!kept) {
                     // Na "Delen" bewaarde hij niets: dan nu, als er geen ander concept ligt.
-                    if (Prefs.quickDraft(app).isEmpty()) keepDraft(app, job.sent);
+                    if (Prefs.quickDraft(app).isEmpty()) keepDraft(app, who, job.sent);
                     Toast.makeText(app, notKept(), Toast.LENGTH_LONG).show();
                 }
             });
-        }).start();
+        })).start();
     }
 
     /** De toevoeging van deze popup is klaar. */
@@ -1074,7 +1117,7 @@ public class QuickAddActivity extends Activity {
     /** De taak is bewaard: het concept is er niet meer, en de popup sluit of begint opnieuw. */
     private void added(String text) {
         // Toegevoegd: een concept is er dan niet meer. Via "Delen" gaat het concept over een andere taak: dat blijft.
-        if (draftsOn) Prefs.setQuickDraft(this, null);
+        if (draftsOn) keepDraft(null);
         // Blijft de popup na delen open, dan is wat je nu typt van jezelf: bewaren, als er geen ander concept ligt.
         else draftsOn = Prefs.quickDraft(this).isEmpty();
         draftRow.setVisibility(View.GONE);

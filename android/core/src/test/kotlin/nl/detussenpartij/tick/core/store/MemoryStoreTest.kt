@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.core.store
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.testing.asTask
 import nl.detussenpartij.tick.core.testing.task
+import nl.detussenpartij.tick.core.testing.write
 import org.junit.Test
 
 /** The same checks as `RoomStoreTest` runs on the real database: both stores must behave alike. */

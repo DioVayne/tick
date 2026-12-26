@@ -281,7 +281,7 @@ public class SettingsActivity extends Activity {
      * niet op de hoofdthread. Tot ze er zijn, staan alleen Alles, Vandaag, Inbox en de gekozen lijst in de keuzes.
      */
     private void loadLists() {
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(this, () -> {
             try {
                 LegacyTasks data = LegacyTasks.of(this);
                 Set<String> names = WidgetFilter.listNames(new JSONArray(data.cache()));
@@ -293,7 +293,7 @@ public class SettingsActivity extends Activity {
             } catch (Exception ignored) {
                 // Dan blijven alleen de vaste keuzes staan.
             }
-        }).start();
+        })).start();
     }
 
     /** Keuzes: Alles, Vandaag & te laat, Inbox en de eigen lijsten op naam; de huidige keuze staat aangevinkt. */

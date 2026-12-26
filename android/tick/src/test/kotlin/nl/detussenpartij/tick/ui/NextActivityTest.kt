@@ -31,6 +31,7 @@ import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.notify.PrefsReminderLedger
 import nl.detussenpartij.tick.core.notify.Reminders
 import nl.detussenpartij.tick.core.perf.StartTimer
+import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.feature.celebrate.Party
 import nl.detussenpartij.tick.feature.reminders.RemindersFeature
 import org.junit.After
@@ -192,6 +193,15 @@ class NextActivityTest {
         val again = leaveWith(2_000_000)
         newProcess()
         assertEquals("Android stopped the app meanwhile", 2_000_000, found(again)?.length)
+    }
+
+    @Test fun `what the screens keep goes with the account, and stays when the same person may log in again`() {
+        val state = leaveWith(1_000_000)
+        SyncHooks.runAccountWiped(app, mayReturn = true)
+        assertEquals("the server ended the login", 1_000_000, found(state)?.length)
+        val again = leaveWith(1_000_000)
+        SyncHooks.runAccountWiped(app)
+        assertNull("logged out, or somebody else logged in", found(again))
     }
 
     @Test fun `what was switched off before the work started is stopped, and a phone where that went wrong is repaired`() {

@@ -9,9 +9,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.PrefsAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.news.NewsSeenSync
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
@@ -54,18 +54,18 @@ class TickCore private constructor(context: Context, setup: Setup) {
     /** Work that outlives a screen (sending a change, a sync round). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val accounts = PrefsAccountStore(app, setup.defaultBase)
+    private val sessions = Sessions(PrefsAccountStore(app, setup.defaultBase))
     private val store = RoomStore { TickDatabase.open(app) }
     private val api = Api(UrlConnectionTransport())
 
     /** The sync itself; screens use [repository], background jobs use this. */
-    val engine = SyncEngine(api, accounts, store).also { engine ->
+    val engine = SyncEngine(api, sessions, store).also { engine ->
         engine.repeatEngine = setup.repeatEngine
         engine.onWaiting = { SyncJobs.scheduleFlush(app) }
     }
 
     val repository: TickRepository = TickRepository(
-        accounts = accounts,
+        sessions = sessions,
         store = store,
         engine = engine,
         login = Login(api, Login.deviceName(Build.MODEL, setup.deviceSuffix)),
@@ -86,7 +86,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
     )
 
     /** "What's new" seen, on the account too: the dot is gone on every device once the news was read on one. */
-    private val news = AccountNews(repository.settings, scope)
+    private val news = AccountNews(repository.settings, sessions, scope)
 
     init {
         NewsSeenSync.account = news
@@ -120,13 +120,12 @@ class TickCore private constructor(context: Context, setup: Setup) {
     val reminders: Reminders = Reminders(
         openTasks = repository.openTasks,
         lastSync = lastSync,
-        ready = {
+        session = {
             repository.load()
-            repository.account.value is AccountState.LoggedIn
+            sessions.current()
         },
         lookup = repository::task,
         sync = ::fetchTasks,
-        me = { (repository.account.value as? AccountState.LoggedIn)?.userId },
         firstSync = { store.read { it.meta(Meta.FIRST_SYNC) }?.toLongOrNull() },
         board = AndroidNoticeBoard(app),
         ledger = PrefsReminderLedger(app),
@@ -148,7 +147,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
      * Push from the server (Firebase Cloud Messaging): keeps the server informed of this phone's address. Dormant
      * until the push feature gives it a Firebase (`attach`/`start`) and the server offers push; see [PushRegistrar].
      */
-    val push = PushRegistrar(
+    val push: PushRegistrar = PushRegistrar(
         account = repository.account,
         config = repository.pushConfig,
         tick = lastSync,
@@ -158,6 +157,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         // The app has English and Dutch texts; pushes come in the one the phone shows.
         locale = { if (Locale.getDefault().language == "nl") "nl" else "en" },
         scope = scope,
+        session = repository::forLogin,
     )
 
     private val started = AtomicBoolean()

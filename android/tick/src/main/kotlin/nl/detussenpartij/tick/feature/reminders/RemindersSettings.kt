@@ -16,7 +16,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +29,7 @@ import nl.detussenpartij.tick.StatusLine
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.notify.PushState
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 
 /** What the Notifications block shows; the screen itself only draws this. */
 data class RemindersStatus(
@@ -75,7 +75,8 @@ internal fun remindersLine(): String {
 fun RemindersSettings() {
     val context = LocalContext.current
     val core = remember(context) { TickCore.get(context) }
-    val scope = rememberCoroutineScope()
+    // Not the scope of this screen: the plan is finished, also when the screen goes at once.
+    val scope = LocalEditScope.current
     val push by core.push.state.collectAsState()
     var allowed by remember { mutableStateOf(core.reminders.board.allowed()) }
     var exact by remember { mutableStateOf(core.reminders.exact) }

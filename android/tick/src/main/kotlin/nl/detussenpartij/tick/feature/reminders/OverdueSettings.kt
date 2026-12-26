@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.SettingRow
 import nl.detussenpartij.tick.SettingSwitch
@@ -29,7 +28,7 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
-import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.gateNote
 import java.time.LocalTime
 
@@ -55,13 +54,12 @@ internal data class OverdueView(val time: LocalTime?, val gate: SettingsGate, va
 internal fun OverdueSettings() {
     val context = LocalContext.current
     val settings = LocalRepository.current.settings
-    val scope = LocalEditScope.current
+    // What is being saved is shown at once, and the row rests until the server answered: a time, or off.
+    val saving = rememberErrand("overdue")
     val stored by settings.prefs.collectAsStateWithLifecycle(null)
     val gate by settings.gate.collectAsStateWithLifecycle(null)
     val access by settings.access.collectAsStateWithLifecycle(null)
     val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(ServerConfig.NONE)
-    // What is being saved, shown at once: a time, or off.
-    var pending by remember { mutableStateOf<Pending?>(null) }
 
     // The block "Time" asks too when it is on the screen; the two cost one request.
     LaunchedEffect(access, config) { if (access == SettingsAccess.OK && config.flag(AccountSettings.SERVER_FLAG)) settings.load() }
@@ -70,17 +68,12 @@ internal fun OverdueSettings() {
     if (!config.flag(AccountSettings.SERVER_FLAG)) return
     val prefs = stored ?: return
     val now = gate ?: return
-    val saving = pending
+    val next = saving.about as? Pending
     OverdueContent(
-        view = OverdueView(if (saving != null) saving.time else prefs.overdueTime, now, saving = saving != null),
+        view = OverdueView(if (next != null) next.time else prefs.overdueTime, now, saving = saving.busy),
         onChange = { time ->
-            if (pending == null) {
-                pending = Pending(time)
-                scope.launch {
-                    val res = settings.setOverdueTime(time)
-                    pending = null
-                    Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
-                }
+            saving.run({ settings.setOverdueTime(time) }, about = Pending(time)) { res, _, _ ->
+                Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
             }
         },
     )

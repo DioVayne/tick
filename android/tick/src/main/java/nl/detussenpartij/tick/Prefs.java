@@ -3,6 +3,7 @@ package nl.detussenpartij.tick;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import nl.detussenpartij.tick.core.account.SessionMark;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -23,6 +24,28 @@ import java.util.Set;
 final class Prefs {
     private static SharedPreferences sp(Context c) {
         return c.getSharedPreferences("tick", Context.MODE_PRIVATE);
+    }
+
+    /*
+     * Alles wat bij het account hoort, wordt alleen via mine en mineNow bewaard: hoort de thread bij een login die er
+     * niet meer is (SessionMark), dan gebeurt er niets en blijft staan wat het volgende account heeft. Wat bij het
+     * toestel hoort (het uiterlijk van de widgets, roadOn, arrivals, de updatecontrole) gaat zonder.
+     */
+    private static boolean mine(SharedPreferences.Editor change) {
+        return SessionMark.guarded(change::apply);
+    }
+
+    /** Als mine, maar het staat op schijf als dit terugkomt. */
+    private static boolean mineNow(SharedPreferences.Editor change) {
+        return SessionMark.guarded(change::commit);
+    }
+
+    /**
+     * Als mineNow, voor wat iemand hier typte of insprak: heeft de server de login beëindigd, dan blijft het ook dan
+     * bewaard voor als dezelfde persoon terugkomt, zolang er niemand anders inlogde (wipeAccountData met mayReturn).
+     */
+    private static boolean mineWaiting(SharedPreferences.Editor change) {
+        return SessionMark.guardedWaiting(change::commit);
     }
 
     /** De sleutel van het account, of leeg zonder login. Alleen lezen: de login is van :core (PrefsAccountStore, zelfde bestand en sleutel). */
@@ -125,8 +148,8 @@ final class Prefs {
     /** De lijst van een widget heet nu view en heeft deze id; niet als er sinds het lezen (seen) iets anders is gekozen. */
     static synchronized boolean followWidgetList(Context c, int widgetId, String seen, String view, String listId) {
         if (!seen.equals(widgetView(c, widgetId))) return false;
-        sp(c).edit().putString("widget_" + widgetId + "_view", view).putString("widget_" + widgetId + "_list", listId).commit();
-        return true;
+        // De keuze is van het toestel, maar deze naam en id komen uit de lijsten van een account: alleen zolang dat er is.
+        return mineNow(sp(c).edit().putString("widget_" + widgetId + "_view", view).putString("widget_" + widgetId + "_list", listId));
     }
 
     /** Een widget is weg: zijn keuze en zijn uiterlijk ook. */
@@ -145,7 +168,7 @@ final class Prefs {
     }
 
     static void setLastSync(Context c, long ms) {
-        sp(c).edit().putLong("lastSync", ms).apply();
+        mine(sp(c).edit().putLong("lastSync", ms));
     }
 
     /** Taken die net zijn afgevinkt in de widget: id -> tijdstip van de tik (ms). */
@@ -172,7 +195,7 @@ final class Prefs {
         if (shown != null) e.putString("pendingShown", shown);
         // pendingRemind hield in de oude app bij of de server een herhalende taak had doorgeschoven; dat weet de
         // gegevenslaag nu zelf.
-        e.remove("pendingRemind").commit();
+        mineNow(e.remove("pendingRemind"));
     }
 
     /**
@@ -193,7 +216,7 @@ final class Prefs {
         SharedPreferences.Editor e = sp(c).edit().remove("pendingRemind");
         if (pending.length() == 0) e.remove("pending").remove("pendingShown");
         else e.putString("pending", pending.toString());
-        e.commit();
+        mineNow(e);
         return !drop.isEmpty();
     }
 
@@ -212,8 +235,8 @@ final class Prefs {
     }
 
     static void setQuickDraft(Context c, String json) {
-        if (json == null || json.isEmpty()) sp(c).edit().remove("quickDraft").apply();
-        else sp(c).edit().putString("quickDraft", json).apply();
+        if (json == null || json.isEmpty()) mineWaiting(sp(c).edit().remove("quickDraft"));
+        else mineWaiting(sp(c).edit().putString("quickDraft", json));
     }
 
     /**
@@ -225,14 +248,14 @@ final class Prefs {
     }
 
     /**
-     * token is de sleutel waarmee ingesproken is. Is er intussen uitgelogd of een ander ingelogd, dan verandert er niets
+     * mark is de login waarvoor ingesproken is. Is er intussen uitgelogd of een ander ingelogd, dan verandert er niets
      * (false): een antwoord dat laat komt, mag niet bij een ander account belanden.
      */
-    static synchronized boolean setVoiceKept(Context c, String token, String json) {
-        if (!token.equals(token(c))) return false;
-        if (json.isEmpty()) sp(c).edit().remove("voiceKept").commit();
-        else sp(c).edit().putString("voiceKept", json).commit();
-        return true;
+    static boolean setVoiceKept(Context c, SessionMark mark, String json) {
+        final boolean[] kept = {false};
+        SessionMark.runOn(mark, () -> kept[0] = mineWaiting(json.isEmpty()
+                ? sp(c).edit().remove("voiceKept") : sp(c).edit().putString("voiceKept", json)));
+        return kept[0];
     }
 
     /** De map van de opnames. Niet de cache: die mag Android legen terwijl er nog een opname ligt. */
@@ -248,16 +271,9 @@ final class Prefs {
         return sp(c).getString("agenda", "");
     }
 
-    /** Zoals setAgenda, maar alleen als de login nog die van de vraag is (token); anders verandert er niets. */
-    static synchronized boolean setAgendaOf(Context c, String token, String json) {
-        if (!token.equals(token(c))) return false;
-        setAgenda(c, json);
-        return true;
-    }
-
-    static void setAgenda(Context c, String json) {
-        if (json == null || json.isEmpty()) sp(c).edit().remove("agenda").apply();
-        else sp(c).edit().putString("agenda", json).apply();
+    /** False: de login van de vraag is er niet meer, en er is niets veranderd. */
+    static boolean setAgenda(Context c, String json) {
+        return json == null || json.isEmpty() ? mine(sp(c).edit().remove("agenda")) : mine(sp(c).edit().putString("agenda", json));
     }
 
     /**
@@ -273,7 +289,7 @@ final class Prefs {
     }
 
     static synchronized void setLocFired(Context c, JSONObject fired) {
-        sp(c).edit().putString("locFired", fired.toString()).commit();
+        mineNow(sp(c).edit().putString("locFired", fired.toString()));
     }
 
     /**
@@ -289,7 +305,7 @@ final class Prefs {
     }
 
     static synchronized void setCondInitial(Context c, JSONObject used) {
-        sp(c).edit().putString("condInitial", used.toString()).commit();
+        mineNow(sp(c).edit().putString("condInitial", used.toString()));
     }
 
     /**
@@ -306,7 +322,7 @@ final class Prefs {
     }
 
     static synchronized void setLocSynced(Context c, JSONObject synced) {
-        sp(c).edit().putString("locSynced", synced.toString()).commit();
+        mineNow(sp(c).edit().putString("locSynced", synced.toString()));
     }
 
     /** Nieuwe meldingen (id -> key): onthouden als afgegaan; de server kent ze pas na de PATCH. */
@@ -377,7 +393,7 @@ final class Prefs {
             r.put(id, key);
         } catch (Exception ignored) {
         }
-        sp(c).edit().putString("locRearm", r.toString()).commit();
+        mineNow(sp(c).edit().putString("locRearm", r.toString()));
     }
 
     /** Vergeet een weggeveegde melding, maar alleen als er intussen geen nieuwere (andere key) voor is. */
@@ -385,7 +401,7 @@ final class Prefs {
         JSONObject r = locRearm(c);
         if (!key.equals(r.optString(id, null))) return;
         r.remove(id);
-        sp(c).edit().putString("locRearm", r.toString()).commit();
+        mineNow(sp(c).edit().putString("locRearm", r.toString()));
     }
 
     /** "Op tijd melden onderweg" staat aan (de schakelaar in de instellingen). */
@@ -413,11 +429,11 @@ final class Prefs {
     }
 
     static synchronized void setRoad(Context c, String mode, long at, String radiiJson) {
-        sp(c).edit().putString("roadMode", mode).putLong("roadModeAt", at).putString("roadRadii", radiiJson).commit();
+        mineNow(sp(c).edit().putString("roadMode", mode).putLong("roadModeAt", at).putString("roadRadii", radiiJson));
     }
 
     static synchronized void clearRoad(Context c) {
-        sp(c).edit().remove("roadMode").remove("roadModeAt").remove("roadRadii").commit();
+        mineNow(sp(c).edit().remove("roadMode").remove("roadModeAt").remove("roadRadii"));
     }
 
     /** GeoPlan.signature van de geofences die nu geregistreerd zijn, of leeg als er niets (bekend) staat. */
@@ -430,7 +446,7 @@ final class Prefs {
         SharedPreferences.Editor e = sp(c).edit();
         if (sig == null || sig.isEmpty()) e.remove("geoSig").remove("geoIds");
         else e.putString("geoSig", sig);
-        e.apply();
+        mine(e);
     }
 
     /** Request-ids van de geofences die nu geregistreerd zijn, of null als dat niet bekend is. */
@@ -448,14 +464,14 @@ final class Prefs {
     }
 
     static synchronized void setGeo(Context c, String sig, List<String> ids) {
-        sp(c).edit().putString("geoSig", sig).putString("geoIds", new JSONArray(ids).toString()).apply();
+        mine(sp(c).edit().putString("geoSig", sig).putString("geoIds", new JSONArray(ids).toString()));
     }
 
     static synchronized void removeGeoIds(Context c, List<String> ids) {
         Set<String> now = geoIds(c);
         if (now == null) return;
         now.removeAll(ids);
-        sp(c).edit().putString("geoIds", new JSONArray(now).toString()).apply();
+        mine(sp(c).edit().putString("geoIds", new JSONArray(now).toString()));
     }
 
     /**
@@ -469,7 +485,7 @@ final class Prefs {
     /** Voegt een regel toe aan het logboek. Een fout daarin mag een melding of aanmelding nooit tegenhouden. */
     static synchronized void log(Context c, JSONObject entry) {
         try {
-            sp(c).edit().putString("geoLog", GeoLog.add(geoLog(c), entry)).apply();
+            mine(sp(c).edit().putString("geoLog", GeoLog.add(geoLog(c), entry)));
         } catch (Exception e) {
             android.util.Log.w("Tick", "Logboek bijwerken mislukt", e);
         }
@@ -485,7 +501,7 @@ final class Prefs {
     }
 
     static synchronized void setNetOutside(Context c, JSONObject outside) {
-        sp(c).edit().putString("netOutside", outside.toString()).apply();
+        mine(sp(c).edit().putString("netOutside", outside.toString()));
     }
 
     /** Van deze taken is net een melding getoond: niet meer "buiten" (zie NetPlan.without). */
@@ -499,7 +515,7 @@ final class Prefs {
     }
 
     static void setGeoFullAt(Context c, long ms) {
-        sp(c).edit().putLong("geoFullAt", ms).apply();
+        mine(sp(c).edit().putLong("geoFullAt", ms));
     }
 
     /** De laatst aan Tick gemelde apparaatstatus (JSON) en het tijdstip (ms) van die melding. */
@@ -512,7 +528,7 @@ final class Prefs {
     }
 
     static void setDeviceStatus(Context c, String json, long atMs) {
-        sp(c).edit().putString("deviceStatus", json).putLong("deviceStatusAt", atMs).apply();
+        mine(sp(c).edit().putString("deviceStatus", json).putLong("deviceStatusAt", atMs));
     }
 
     /*
@@ -529,7 +545,7 @@ final class Prefs {
     }
 
     static synchronized void setPhoneCals(Context c, String ids, boolean dirty) {
-        sp(c).edit().putString("phoneCals", ids).putBoolean("phoneCalsDirty", dirty).commit();
+        mineNow(sp(c).edit().putString("phoneCals", ids).putBoolean("phoneCalsDirty", dirty));
     }
 
     static long phoneCalsSent(Context c) {
@@ -538,7 +554,7 @@ final class Prefs {
 
     /** Gelukt: de tijd bewaren en de fout wissen. */
     static void setPhoneCalsSent(Context c, long ms) {
-        sp(c).edit().putLong("phoneCalsSent", ms).remove("phoneCalsError").apply();
+        mine(sp(c).edit().putLong("phoneCalsSent", ms).remove("phoneCalsError"));
     }
 
     static String phoneCalsError(Context c) {
@@ -546,7 +562,7 @@ final class Prefs {
     }
 
     static void setPhoneCalsError(Context c, String text) {
-        sp(c).edit().putString("phoneCalsError", text).apply();
+        mine(sp(c).edit().putString("phoneCalsError", text));
     }
 
     /**
@@ -559,8 +575,8 @@ final class Prefs {
     }
 
     static void setPhoneCalsOffSent(Context c, boolean sent) {
-        if (sent) sp(c).edit().putBoolean("phoneCalsOffSent", true).apply();
-        else sp(c).edit().remove("phoneCalsOffSent").apply();
+        if (sent) mine(sp(c).edit().putBoolean("phoneCalsOffSent", true));
+        else mine(sp(c).edit().remove("phoneCalsOffSent"));
     }
 
     /** Wanneer (ms) de app voor het laatst keek of er een nieuwe versie is (Updates). Hoort bij het toestel. */

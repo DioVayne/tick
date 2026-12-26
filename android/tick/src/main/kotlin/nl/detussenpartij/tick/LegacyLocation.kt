@@ -60,14 +60,17 @@ object LegacyLocation {
 
     private val installed = AtomicBoolean()
 
-    private fun background(what: String, work: () -> Unit) {
-        worker.execute {
-            try {
-                work()
-            } catch (t: Throwable) {
-                Log.w(TAG, "$what mislukt", t)
-            }
-        }
+    // For the login of the moment it is asked: work that waits here does nothing any more once that login is over.
+    private fun background(app: Context, what: String, work: () -> Unit) {
+        worker.execute(
+            LegacyTasks.pinSoon(app) {
+                try {
+                    work()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "$what mislukt", t)
+                }
+            },
+        )
     }
 
     // ---------- the hooks on the data layer ----------
@@ -115,7 +118,7 @@ object LegacyLocation {
         // Driving and cycling are followed for somebody who is logged in; [loggedIn] starts it again.
         if (Road.available()) Road.end(app)
         Prefs.wipeAccountData(app, mayReturn)
-        Geo.apply(app, JSONArray(), true)
+        Geo.forget(app)
     }
 
     /**
@@ -132,7 +135,7 @@ object LegacyLocation {
     /** Somebody logged in: "on time on the road" starts again when it is switched on (the places follow the first sync). */
     fun loggedIn(context: Context) {
         val app = context.applicationContext
-        background("Onderweg na inloggen") { Road.subscribe(app) }
+        background(app, "Onderweg na inloggen") { Road.subscribe(app) }
     }
 
     // ---------- place alerts (feature/places) ----------
@@ -149,12 +152,12 @@ object LegacyLocation {
     /** The language of the app changed: the notification channel gets its name in the new one. */
     fun nameChannel() {
         val app = application() ?: return
-        background("Kanaal hernoemen") { Notify.ensureChannel(app) }
+        background(app, "Kanaal hernoemen") { Notify.ensureChannel(app) }
     }
 
     fun startPlaces(context: Context) {
         val app = context.applicationContext
-        background("Plekmeldingen starten") {
+        background(app, "Plekmeldingen starten") {
             Notify.ensureChannel(app)
             refreshGeofences(app)
             Road.subscribe(app)
@@ -172,7 +175,7 @@ object LegacyLocation {
 
     fun stopPlaces(context: Context) {
         val app = context.applicationContext
-        background("Plekmeldingen stoppen") {
+        background(app, "Plekmeldingen stoppen") {
             // The switch is off, so this takes every geofence away (Geo.active) and cancels the alarm.
             Geo.apply(app, JSONArray(), true)
             Road.unsubscribe(app)
@@ -219,8 +222,8 @@ object LegacyLocation {
                     .drop(1)
                     .collectLatest {
                         delay(watchDelayMs)
-                        background("Oude plekmeldingen opruimen") { Notify.sweep(app) }
-                        background("Plekken na een wijziging") { applyPlaces(app) }
+                        background(app, "Oude plekmeldingen opruimen") { Notify.sweep(app) }
+                        background(app, "Plekken na een wijziging") { applyPlaces(app) }
                     }
             }
         }
@@ -232,13 +235,13 @@ object LegacyLocation {
      */
     fun resumed(context: Context) {
         val app = context.applicationContext
-        background("Plekken bijwerken") { refreshGeofences(app) }
+        background(app, "Plekken bijwerken") { refreshGeofences(app) }
     }
 
     /** A permission was just given: register every place with Android now. */
     fun permissionsChanged(context: Context) {
         val app = context.applicationContext
-        background("Plekken aanmelden") {
+        background(app, "Plekken aanmelden") {
             if (Geo.active(app)) Geo.applyFromCache(app, true)
             Road.subscribe(app)
         }
@@ -363,13 +366,13 @@ object LegacyLocation {
     fun setRoad(context: Context, on: Boolean) {
         val app = context.applicationContext
         Prefs.setRoadOn(app, on)
-        background("Onderweg ${if (on) "aan" else "uit"}") { if (on) Road.subscribe(app) else Road.unsubscribe(app) }
+        background(app, "Onderweg ${if (on) "aan" else "uit"}") { if (on) Road.subscribe(app) else Road.unsubscribe(app) }
     }
 
     /** The feature is gone from the app: the subscription ends; the user's choice is kept. */
     fun stopRoad() {
         val app = application()?.applicationContext ?: return
-        background("Onderweg stoppen") { Road.unsubscribe(app) }
+        background(app, "Onderweg stoppen") { Road.unsubscribe(app) }
     }
 
     // ---------- battery (feature/battery) ----------

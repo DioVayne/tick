@@ -8,6 +8,8 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Looper
+import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.HttpResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -140,6 +142,27 @@ class WidgetRefreshTest {
         until("over") { !WidgetRefresh.busy }
         assertEquals(1, rig.server.lines().count { it == "GET /api/lists" })
         assertEquals("three times busy, one outcome", 4, ShadowToast.shownToastCount())
+    }
+
+    @Test fun `a refresh of the login before says nothing, and the next person's button starts one of its own`() {
+        rig.server.hold = slow
+        tap()
+        until("the first is on its way") { rig.server.requests.isNotEmpty() }
+        WidgetRefresh.byUser(app) {}
+        val first = checkNotNull(WidgetRefresh.going)
+        rig.server.hold = null
+        rig.server.key = "tick_alex"
+        rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"u2\",\"userName\":\"Alex\"};\n")
+        assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
+        ShadowToast.reset()
+        rig.server.requests.clear()
+        tap()
+        until("Alex hears how it went") { ShadowToast.showedToast(app.getString(R.string.nat_widget_refreshed)) }
+        slow.countDown()
+        until("the first is over too") { first.over.count == 0L }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("busy, and one outcome: that of Alex", 2, ShadowToast.shownToastCount())
+        assertTrue(rig.server.requests.all { it.headers["Authorization"] == "Bearer tick_alex" })
     }
 
     @Test fun `the alarm refreshes without a word, and lets go of the system in time`() {

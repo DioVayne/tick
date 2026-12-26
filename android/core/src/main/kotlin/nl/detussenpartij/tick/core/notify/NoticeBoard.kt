@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import nl.detussenpartij.tick.core.R
+import nl.detussenpartij.tick.core.account.SessionMark
 
 /**
  * The texts of notifications, as string resources of the app (every text comes from `public/i18n.js`, and those
@@ -74,6 +75,18 @@ interface NoticeBoard {
 
     /** The notifications that are on the screen now. */
     fun active(): List<ActiveNotice>
+}
+
+/**
+ * [board] for the login the work is pinned to: what was worked out for somebody who has gone meanwhile is not shown
+ * any more. Work that is pinned to no login (a test notification) shows as always.
+ */
+internal class SessionBoard(private val board: NoticeBoard) : NoticeBoard by board {
+    override fun show(notice: Notice): Boolean {
+        var shown = false
+        SessionMark.guarded { shown = board.show(notice) }
+        return shown
+    }
 }
 
 /**

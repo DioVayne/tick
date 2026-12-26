@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
+import nl.detussenpartij.tick.core.account.SessionMark;
 import org.json.JSONArray;
 import org.json.JSONException;
 
@@ -44,14 +45,15 @@ final class Notify {
      * Melding voor een taak bij aankomst of vertrek. Tik opent de app (met het id van de taak erbij), "Afvinken" rondt hem af,
      * wegvegen zet de herinnering weer klaar voor de volgende keer. key: GeoPlan.key van de plek.
      * occurrence: NotifyDecision.occurrence, zodat "Afvinken" in een oude melding niet de volgende keer afvinkt.
-     * Geeft false als meldingen (of het kanaal "locatie") uit staan en er dus niets te zien is.
+     * Geeft false als meldingen (of het kanaal "locatie") uit staan en er dus niets te zien is, en ook als het account
+     * van deze taak intussen van de telefoon is (SessionMark): dan komt er geen melding meer van.
      */
     static boolean location(Context c, String id, String key, String occurrence, String title, String text) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (channelBlocked(c) || !nm.areNotificationsEnabled()) return false;
         try {
-            nm.notify(id.hashCode(), build(c, id, key, occurrence, title, text));
-            return true;
+            Notification notification = build(c, id, key, occurrence, title, text);
+            return SessionMark.guarded(() -> nm.notify(id.hashCode(), notification));
         } catch (SecurityException e) {
             return false; // geen toestemming voor meldingen (meer)
         }
@@ -130,7 +132,8 @@ final class Notify {
             for (StatusBarNotification sbn : alerts) {
                 Bundle extras = sbn.getNotification().extras;
                 if (NotifyDecision.oldAlert(tasks, sbn.getId(), extras.getString(EXTRA_KEY), extras.getString(EXTRA_OCCURRENCE))) {
-                    nm.cancel(sbn.getTag(), sbn.getId());
+                    // Intussen iemand anders: dan kan er onder dit id een melding van die persoon staan.
+                    SessionMark.guarded(() -> nm.cancel(sbn.getTag(), sbn.getId()));
                 }
             }
         } catch (JSONException e) {

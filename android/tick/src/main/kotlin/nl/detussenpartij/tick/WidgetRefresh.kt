@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
+import nl.detussenpartij.tick.core.account.SessionMark
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -38,8 +39,8 @@ internal object WidgetRefresh {
 
     private val pool: ExecutorService = Executors.newCachedThreadPool { r -> Thread(r, "tick-widget-refresh").apply { isDaemon = true } }
 
-    /** One refresh asked by the user. [over] opens when its outcome was shown. */
-    class Round {
+    /** One refresh asked by the user, for the login of [mark]. [over] opens when its outcome was shown. */
+    class Round(val mark: SessionMark) {
         val over = CountDownLatch(1)
         val handedOver = AtomicBoolean()
         @Volatile var toast: Toast? = null
@@ -50,7 +51,10 @@ internal object WidgetRefresh {
     private var forJob: Round? = null
 
     /** Is a refresh of the user going on? */
-    val busy: Boolean get() = synchronized(lock) { running != null }
+    val busy: Boolean get() = going != null
+
+    /** That refresh. */
+    val going: Round? get() = synchronized(lock) { running }
 
     /** The refresh button. On the main thread; returns at once. [end] is called once, when the broadcast may end. */
     @JvmStatic
@@ -73,7 +77,8 @@ internal object WidgetRefresh {
     fun quietly(app: Context, end: Runnable) {
         val over = CountDownLatch(1)
         // After the round LegacyWidget draws the widgets again (SyncHooks.afterSync), also when it failed.
-        work(over::countDown) { LegacyTasks.of(app).sync() }
+        val round = LegacyTasks.pin(app) { LegacyTasks.of(app).sync() }
+        work(over::countDown, round::run)
         work(end) { over.await(waitMs, TimeUnit.MILLISECONDS) }
     }
 
@@ -86,32 +91,37 @@ internal object WidgetRefresh {
         return waiting ?: if (LegacyWidget.on(app)) start(app).also { it.handedOver.set(true) } else null
     }
 
-    /** The round that is going on, or a new one: a second tap does not start a second. */
+    /**
+     * The round that is going on, or a new one: a second tap does not start a second. A round of a login that is over is
+     * not that of who is there now, and says nothing about how it went.
+     */
     private fun start(app: Context): Round {
+        val mark = LegacyTasks.mark(app)
         val round = synchronized(lock) {
-            running?.let { return it }
-            Round().also { running = it }
+            running?.takeIf { it.mark === mark }?.let { return it }
+            Round(mark).also { running = it }
         }
         work({
             synchronized(lock) { if (running === round) running = null }
             round.over.countDown()
-        }) {
+        }, LegacyTasks.pin(mark) {
             val data = LegacyTasks.of(app)
             data.refresh()
             val text = TaskWidgetProvider.refreshOutcome(app, data)
             TaskWidgetProvider.updateAll(app)
-            tell(app, round, text)
-        }
+            // Over because the server ended the login: "Refreshing…" is answered by the widget, which says to log in.
+            tell(app, round, text.takeIf { mark.live || mark === SessionMark.NOBODY })
+        }::run)
         return round
     }
 
-    /** Shows the outcome in place of "Refreshing…", and waits until it is on its way: after that Android may freeze the app. */
-    private fun tell(app: Context, round: Round, text: String) {
+    /** Shows the outcome (null: nothing) in place of "Refreshing…", and waits until it is on its way: after that Android may freeze the app. */
+    private fun tell(app: Context, round: Round, text: String?) {
         val shown = CountDownLatch(1)
         Handler(Looper.getMainLooper()).post {
             try {
                 round.toast?.cancel()
-                Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
+                if (text != null) Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
             } finally {
                 shown.countDown()
             }

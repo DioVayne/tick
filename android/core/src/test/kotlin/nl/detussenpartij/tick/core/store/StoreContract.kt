@@ -15,6 +15,7 @@ import nl.detussenpartij.tick.core.testing.bool
 import nl.detussenpartij.tick.core.testing.num
 import nl.detussenpartij.tick.core.testing.str
 import nl.detussenpartij.tick.core.testing.task
+import nl.detussenpartij.tick.core.testing.write
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

@@ -7,14 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.OnlyInBrowser
@@ -29,7 +25,7 @@ import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.core.settings.Celebration
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
-import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.gateNote
 
 /*
@@ -51,27 +47,22 @@ internal data class CelebrateView(val kind: Celebration, val gate: SettingsGate,
 internal fun CelebrateSettings() {
     val context = LocalContext.current
     val settings = LocalRepository.current.settings
-    val scope = LocalEditScope.current
+    // The choice that is being saved is shown at once, and the rows rest until the server answered.
+    val saving = rememberErrand("celebration")
     val stored by settings.prefs.collectAsStateWithLifecycle(null)
     val gate by settings.gate.collectAsStateWithLifecycle(null)
     val access by settings.access.collectAsStateWithLifecycle(null)
     val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(ServerConfig.NONE)
-    var pending by remember { mutableStateOf<Celebration?>(null) }
     LaunchedEffect(access, config) { if (access == SettingsAccess.OK && config.flag(AccountSettings.SERVER_FLAG)) settings.load() }
     val prefs = stored ?: return
     val now = gate ?: return
-    val shown = pending ?: prefs.celebration
+    val shown = saving.about as? Celebration ?: prefs.celebration
     CelebrateContent(
-        view = CelebrateView(shown, now, saving = pending != null),
+        view = CelebrateView(shown, now, saving = saving.busy),
         onChoose = { kind ->
-            if (pending == null) {
-                pending = kind
-                scope.launch {
-                    val res = settings.setCelebration(kind)
-                    pending = null
-                    Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
-                    if (res is Online.Ok) Party.tries.tryEmit(kind)
-                }
+            saving.run({ settings.setCelebration(kind) }, about = kind) { res, _, _ ->
+                Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
+                if (res is Online.Ok) Party.tries.tryEmit(kind)
             }
         },
         onTry = { Party.tries.tryEmit(shown) },

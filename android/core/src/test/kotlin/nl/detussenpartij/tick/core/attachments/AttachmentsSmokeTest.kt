@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
@@ -38,10 +39,11 @@ class AttachmentsSmokeTest {
 
     private val api = Api(JvmTransport())
     private val accounts = MemoryAccountStore()
+    private val sessions = Sessions(accounts)
     private val store = MemoryStore()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val engine = SyncEngine(api, accounts, store)
-    private val repo = TickRepository(accounts, store, engine, Login(api, Login.deviceName("Attachments smoke test")), scope)
+    private val engine = SyncEngine(api, sessions, store)
+    private val repo = TickRepository(sessions, store, engine, Login(api, Login.deviceName("Attachments smoke test")), scope)
 
     @Test fun `upload, download, too big, delete - with the key of the app`() = runBlocking {
         assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())

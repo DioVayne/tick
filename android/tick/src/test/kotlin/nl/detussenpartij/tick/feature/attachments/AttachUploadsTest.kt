@@ -232,6 +232,24 @@ class AttachUploadsTest {
         assertEquals(listOf("a.txt"), rig.attached(id).map { it.name })
     }
 
+    @Test fun `whoever logs in meanwhile does not see what is being sent, and the rest is not sent`() = runBlocking {
+        val rig = Rig()
+        val reader = Reader()
+        val uploads = rig.uploads(reader)
+        var seen: Map<String, List<Upload>>? = null
+        rig.server.onUpload = {
+            assertEquals(2, uploads.state.value["parcel"]?.size)
+            runBlocking { rig.tick.repo.logout(agreed = 100) }
+            seen = uploads.state.value
+        }
+        uploads.add("parcel", listOf(pick("a.txt"), pick("b.txt")))
+        assertEquals("gone in the step in which the login ended", emptyMap<String, List<Upload>>(), seen)
+        assertEquals("nothing comes back after it", emptyMap<String, List<Upload>>(), uploads.state.value)
+        assertEquals(listOf("POST /api/tasks/parcel/attachments?name=a.txt"), rig.server.asked)
+        assertEquals(emptyList<Say>(), rig.said)
+        assertTrue("what was made for it is cleaned up", reader.made.none { it.exists() })
+    }
+
     @Test fun `nothing picked is nothing done`() = runBlocking {
         val rig = Rig(online = false)
         rig.uploads(Reader()).add("parcel", emptyList())

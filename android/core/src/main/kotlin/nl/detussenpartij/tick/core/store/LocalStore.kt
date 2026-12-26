@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.core.store
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonObject
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.net.TickJson
@@ -144,13 +145,25 @@ interface LocalStore {
 
     suspend fun <T> read(block: (StoreTx) -> T): T
 
-    suspend fun <T> write(block: (StoreTx) -> T): T
+    /**
+     * Changes something for the login of [mark], and only while that login is there: this is looked at inside the
+     * transaction, and a login that ends empties the store only after every write that was under way. Null: it was
+     * over, and nothing happened.
+     */
+    suspend fun <T> write(mark: SessionMark, block: (StoreTx) -> T): T?
+
+    /**
+     * Runs [then] when the phone holds at most [unsent] changes that were not sent (waiting or set aside); false and
+     * nothing happens when it holds more. Counted after every write that was under way, and no write comes in between.
+     */
+    suspend fun ifUnsentAtMost(unsent: Int, then: () -> Unit): Boolean
 
     /**
      * Removes everything: another account logs in, or this one logged out. When the outbox holds more than [atMost]
-     * changes (waiting or set aside) nothing happens and this is false: nobody agreed to losing that many.
+     * changes (waiting or set aside) nothing happens and this is false: nobody agreed to losing that many. [owner] is
+     * whose store it is from now on ([Meta.OWNER]), in the same step.
      */
-    suspend fun wipe(atMost: Int = Int.MAX_VALUE): Boolean
+    suspend fun wipe(atMost: Int = Int.MAX_VALUE, owner: String? = null): Boolean
 
     /**
      * The server ended the login (nobody chose to log out): the tasks, the lists and every stored answer go, but the

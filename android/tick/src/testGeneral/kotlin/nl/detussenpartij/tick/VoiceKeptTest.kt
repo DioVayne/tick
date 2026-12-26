@@ -15,6 +15,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.HttpResponse
 import org.json.JSONArray
 import org.junit.After
@@ -33,6 +34,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 
 /**
@@ -224,11 +226,11 @@ class VoiceKeptTest {
     @Test fun `tasks that could not be kept stay in the preview`() {
         val window = open()
         preview(window)
-        LegacyTasks.override = LegacyRig(null).tasks
+        rig.store.beforeWrite = { throw IOException("the disk is full") }
         tap(DialogInterface.BUTTON_POSITIVE)
         await("the list again") { shows(R.string.voice_preview) }
         assertFalse(window.get().isFinishing)
-        LegacyTasks.override = rig.tasks
+        rig.store.beforeWrite = {}
         tap(DialogInterface.BUTTON_POSITIVE)
         await("the tasks") { window.get().isFinishing }
         assertEquals(setOf("Buy bread", "Brown", "White", "Call Sam"), added().toSet())
@@ -347,5 +349,52 @@ class VoiceKeptTest {
         window.stop().destroy()
         open()
         assertEquals(null, dialog())
+    }
+
+    private fun logIn(key: String, userId: String) {
+        rig.server.key = key
+        rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"$userId\",\"userName\":\"Somebody\"};\n")
+        assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", key) } is LoginResult.Ok)
+    }
+
+    @Test fun `an answer that comes when somebody else logged in is for nobody`() {
+        val window = open()
+        val hold = CountDownLatch(1)
+        rig.server.hold = hold
+        speak(window)
+        tap(DialogInterface.BUTTON_POSITIVE)
+        await("the upload") { uploads() == 1 }
+        window.pause().stop()
+        rig.server.hold = null
+        logIn("tick_alex", "u2")
+        Prefs.wipeAccountData(app, false)
+        ShadowDialog.reset()
+        val alex = open()
+        assertEquals("Alex does not see that something of Sam is being sent", null, dialog())
+        hold.countDown()
+        Thread.sleep(300)
+        idle()
+        assertEquals(null, dialog())
+        assertEquals("", Prefs.voiceKept(app))
+        window.start()
+        assertTrue("the window of Sam closes", window.get().isFinishing)
+        preview(alex)
+        assertEquals("Alex speaks for themselves", 2, uploads())
+        assertEquals("Bearer tick_alex", rig.server.requests.last { it.url.endsWith("/api/voice/tasks") }.headers["Authorization"])
+    }
+
+    @Test fun `the same person logging in again goes on with the list in view`() {
+        val window = open()
+        preview(window)
+        window.pause().stop()
+        rig.server.key = "tick_new"
+        runBlocking { rig.repo.refresh() } // the server ended the login
+        logIn("tick_new", "u1")
+        window.start().resume()
+        idle()
+        assertTrue(shows(R.string.voice_preview))
+        tap(DialogInterface.BUTTON_POSITIVE)
+        await("the tasks") { window.get().isFinishing }
+        assertEquals(setOf("Buy bread", "Brown", "White", "Call Sam"), added().toSet())
     }
 }

@@ -19,9 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
@@ -47,7 +43,7 @@ import nl.detussenpartij.tick.core.settings.AccountPrefs
 import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
-import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.web.rememberRelogin
 import java.time.LocalTime
 
@@ -134,30 +130,25 @@ internal fun AccountSwitch(
 ) {
     val context = LocalContext.current
     val settings = LocalRepository.current.settings
-    val scope = LocalEditScope.current
+    // What is being saved is shown at once, and the switch rests until the server answered.
+    val saving = rememberErrand("switch:$name")
     val stored by settings.prefs.collectAsStateWithLifecycle(null)
     val gate by settings.gate.collectAsStateWithLifecycle(null)
     val access by settings.access.collectAsStateWithLifecycle(null)
     val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(ServerConfig.NONE)
-    var pending by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(access, config) { if (access == SettingsAccess.OK && config.flag(AccountSettings.SERVER_FLAG)) settings.load() }
     val prefs = stored ?: return
     val now = gate ?: return
     AccountSwitchContent(
         name = name,
         note = note,
-        on = pending ?: read(prefs),
+        on = saving.about as? Boolean ?: read(prefs),
         gate = now,
-        saving = pending != null,
+        saving = saving.busy,
         onChange = { want ->
-            if (pending == null) {
-                pending = want
-                scope.launch {
-                    val res = save(settings, want)
-                    pending = null
-                    Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
-                    after(want, res)
-                }
+            saving.run({ save(settings, want) }, about = want) { res, _, _ ->
+                Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
+                after(want, res)
             }
         },
     )

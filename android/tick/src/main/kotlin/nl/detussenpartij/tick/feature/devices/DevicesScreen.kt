@@ -48,6 +48,7 @@ import nl.detussenpartij.tick.core.settings.DevicesAnswer
 import nl.detussenpartij.tick.core.settings.PhoneDevice
 import nl.detussenpartij.tick.core.settings.PhoneStatus
 import nl.detussenpartij.tick.core.settings.SettingsAccess
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.web.rememberRelogin
@@ -152,8 +153,10 @@ internal fun DevicesScreen() {
     val zone by repo.timeZone.collectAsStateWithLifecycle(ZoneId.systemDefault())
     val language = LocalConfiguration.current.locales[0].language
     val times = remember(zone, language) { TaskTimes(zone, language) }
-    var answer by remember { mutableStateOf<DevicesAnswer?>(null) }
-    var removing by remember { mutableStateOf<String?>(null) }
+    val listed = remember { mutableStateOf<DevicesAnswer?>(null) }
+    var answer by listed
+    // Removing a browser finishes and says what went wrong, also when the phone is turned or the screen is left.
+    val removing = rememberErrand("browser") { listed }
 
     suspend fun load() {
         answer = repo.devices.load()
@@ -168,7 +171,7 @@ internal fun DevicesScreen() {
     val view: DevicesView = when {
         access == SettingsAccess.NEEDS_LOGIN -> DevicesView.NeedsLogin
         access == SettingsAccess.WEB_ONLY -> DevicesView.WebOnly
-        a is DevicesAnswer.Ok -> DevicesText.listed(context, a, Instant.ofEpochMilli(clock()), times).copy(removing = removing)
+        a is DevicesAnswer.Ok -> DevicesText.listed(context, a, Instant.ofEpochMilli(clock()), times).copy(removing = removing.about as? String)
         a is DevicesAnswer.Failed -> DevicesView.Failed(a.message?.takeIf { it.isNotBlank() } ?: a.key.orEmpty())
         a == DevicesAnswer.Offline -> DevicesView.Offline
         else -> DevicesView.Loading
@@ -180,16 +183,15 @@ internal fun DevicesScreen() {
             scope.launch { load() }
         },
         onRemove = { endpoint ->
-            if (removing == null) {
-                removing = endpoint
-                scope.launch {
-                    val res = repo.devices.removeBrowser(endpoint)
-                    when (res) {
-                        is Online.Ok -> load()
-                        Online.Offline -> Toast.makeText(context.applicationContext, R.string.set_online_only, Toast.LENGTH_LONG).show()
-                        is Online.Refused -> Toast.makeText(context.applicationContext, DevicesText.failed(res), Toast.LENGTH_LONG).show()
-                    }
-                    removing = null
+            removing.run({
+                val res = repo.devices.removeBrowser(endpoint)
+                res to if (res is Online.Ok) repo.devices.load() else null
+            }, about = endpoint) { (res, fresh), list, _ ->
+                if (fresh != null) list.value = fresh
+                when (res) {
+                    is Online.Ok -> Unit
+                    Online.Offline -> Toast.makeText(context.applicationContext, R.string.set_online_only, Toast.LENGTH_LONG).show()
+                    is Online.Refused -> Toast.makeText(context.applicationContext, DevicesText.failed(res), Toast.LENGTH_LONG).show()
                 }
             }
         },

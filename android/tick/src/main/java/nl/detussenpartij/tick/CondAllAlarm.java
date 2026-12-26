@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
 
+import nl.detussenpartij.tick.core.account.SessionMark;
 import org.json.JSONArray;
 
 /**
@@ -29,11 +30,11 @@ public class CondAllAlarm extends BroadcastReceiver {
             Context app = c.getApplicationContext();
             AlarmManager am = app.getSystemService(AlarmManager.class);
             long at = CondAll.next(tasks, System.currentTimeMillis());
-            if (at < 0) {
-                am.cancel(intent(app));
-                return;
-            }
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent(app));
+            // Laat werk van een vorig account laat de wekker met rust (SessionMark).
+            SessionMark.guarded(() -> {
+                if (at < 0) am.cancel(intent(app));
+                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent(app));
+            });
         } catch (Exception e) {
             // Een fout hier mag het zetten van de geofences nooit tegenhouden.
             Log.w("Tick", "condall-wekker zetten mislukt", e);
@@ -45,12 +46,12 @@ public class CondAllAlarm extends BroadcastReceiver {
         final Context app = context.getApplicationContext();
         // De taken komen uit de database: niet op de hoofdthread.
         final PendingResult result = goAsync();
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(app, () -> {
             try {
                 Geo.applyFromCache(app, false, GeoLog.Why.CHANGED);
             } finally {
                 result.finish();
             }
-        }).start();
+        })).start();
     }
 }

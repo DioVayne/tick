@@ -39,6 +39,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import nl.detussenpartij.tick.core.account.SessionMark;
 
 /**
  * Testfeature "voicetasks" (Q-83): taken inspreken vanuit de snelle-taak-popup (QuickAddActivity, de + van de widget).
@@ -79,6 +80,12 @@ final class VoiceAdd {
         private VoiceAdd front;
         /** De opname die nu bij de server ligt, of null. */
         private Sending sending;
+
+        /** De popup die de uitkomst van werk voor who mag tonen: niet die van iemand die intussen inlogde. */
+        private VoiceAdd frontFor(SessionMark who) {
+            return front != null && front.mark.continues(who) ? front : null;
+        }
+
         /** De taken uit de voorbeeldlijst worden nu bewaard. */
         private boolean adding;
         /** Opnames die een thread nog leest: alleen die thread wist ze. */
@@ -94,12 +101,12 @@ final class VoiceAdd {
             // De knop staat verborgen tot zeker is dat inspreken hier kan (de instelling van de server staat in de
             // database: niet op de hoofdthread lezen).
             Context app = popup.getApplicationContext();
-            new Thread(() -> {
+            new Thread(LegacyTasks.pin(app, () -> {
                 boolean can = available(app);
                 popup.runOnUiThread(() -> {
                     if (!popup.isDestroyed()) button.setVisibility(can ? View.VISIBLE : View.GONE);
                 });
-            }).start();
+            })).start();
         }
 
         @Override
@@ -141,14 +148,14 @@ final class VoiceAdd {
     /** Eén opname op weg naar de server. Annuleren kan terwijl de thread nog wacht; daarom gaat alles onder zijn slot. */
     private static final class Sending {
         final File file;
-        /** De sleutel waarmee ingesproken is (Prefs.setVoiceKept). */
-        final String token;
+        /** De login waarvoor ingesproken is (Prefs.setVoiceKept). */
+        final SessionMark mark;
         final String fallback;
         boolean cancelled;
 
-        Sending(File file, String token, String fallback) {
+        Sending(File file, SessionMark mark, String fallback) {
             this.file = file;
-            this.token = token;
+            this.mark = mark;
             this.fallback = fallback;
         }
     }
@@ -163,15 +170,17 @@ final class VoiceAdd {
     private File file;
     private AlertDialog dialog;
     private long began;
+    /** De login waarvoor de popup nu openstaat: wat er ingesproken wordt, gaat nooit naar wie daarna inlogt (SessionMark). */
+    private SessionMark mark = SessionMark.NOBODY;
     private boolean resumed;
     /** Waar de dialoog over gaat: de tekst uit Prefs.voiceKept, of SENDING. */
     private String shown = "";
     private static final String SENDING = "sending";
     /** "Later" gekozen: niet opnieuw vragen, tot een tik op de microfoon of de volgende popup. */
     private boolean later;
-    /** De voorbeeldlijst in beeld met zijn rijen, en de sleutel waarbij hij hoort; null zonder. */
+    /** De voorbeeldlijst in beeld met zijn rijen, en de login waarbij hij hoort; null zonder. */
     private VoicePlan.Preview preview;
-    private String owner = "";
+    private SessionMark owner = SessionMark.NOBODY;
     private final List<Row> rows = new ArrayList<>();
 
     private VoiceAdd(Hook hook, Activity a, QuickAddActivity.VoiceHost host, View button) {
@@ -192,6 +201,7 @@ final class VoiceAdd {
     /** Tik op de microfoon: eerst wat er nog ligt, dan verbinding, toestemming en opnemen. */
     void start() {
         if (hook.adding) return; // de vorige taken worden nog bewaard; zo klaar
+        mark = LegacyTasks.mark(a); // intussen ingelogd: de tik is van nu
         later = false;
         showKept(null);
         if (dialog != null) return;
@@ -215,6 +225,8 @@ final class VoiceAdd {
     /** De popup staat vooraan: de uitkomst komt hier, en wat er nog ligt wordt aangeboden. */
     void resume() {
         resumed = true;
+        mark = LegacyTasks.mark(a);
+        if (mark.continues(owner)) owner = mark; // dezelfde persoon logde opnieuw in, met de voorbeeldlijst nog in beeld
         hook.front = this;
         showKept(null);
     }
@@ -340,7 +352,7 @@ final class VoiceAdd {
     private void cancelSending(Sending s) {
         synchronized (s) {
             s.cancelled = true;
-            Prefs.setVoiceKept(a, s.token, "");
+            Prefs.setVoiceKept(a, mark, ""); // mark, niet s.mark: dezelfde persoon kan intussen opnieuw ingelogd zijn
         }
         if (hook.sending == s) hook.sending = null;
         dismiss();
@@ -358,7 +370,7 @@ final class VoiceAdd {
         if (ok && file.length() > 0) {
             try {
                 String kept = new JSONObject().put("file", file.getName()).put("fallback", host.fallbackList()).toString();
-                if (Prefs.setVoiceKept(a, Prefs.token(a), kept)) return true;
+                if (Prefs.setVoiceKept(a, mark, kept)) return true;
             } catch (JSONException e) {
                 Log.w("Tick", "voicetasks: opname niet te bewaren", e);
             }
@@ -374,12 +386,13 @@ final class VoiceAdd {
      */
     private void showKept(String why) {
         if (rec != null || !resumed) return;
-        String now = hook.adding ? "" : hook.sending != null ? SENDING : Prefs.voiceKept(a);
+        final Sending sending = hook.sending != null && mark.continues(hook.sending.mark) ? hook.sending : null;
+        String now = hook.adding ? "" : sending != null ? SENDING : Prefs.voiceKept(a);
         if (dialog != null && dialog.isShowing() && now.equals(shown)) return;
         dismiss();
         if (now.isEmpty()) return;
-        if (hook.sending != null) {
-            showSending(hook.sending);
+        if (sending != null) {
+            showSending(sending);
         } else {
             try {
                 JSONObject o = new JSONObject(now);
@@ -387,7 +400,7 @@ final class VoiceAdd {
                 else if (!later) showRecording(new File(Prefs.voiceDir(a), o.getString("file")), o.getString("fallback"), why);
             } catch (JSONException e) {
                 Log.w("Tick", "voicetasks: wat er lag is niet te lezen", e);
-                Prefs.setVoiceKept(a, Prefs.token(a), "");
+                Prefs.setVoiceKept(a, mark, "");
             }
         }
         shown = now;
@@ -396,7 +409,7 @@ final class VoiceAdd {
     /** Een opname die nog geen taken is: er alsnog taken van maken, weggooien, of later. */
     private void showRecording(File f, String fallback, String why) {
         if (f.length() == 0) {
-            Prefs.setVoiceKept(a, Prefs.token(a), "");
+            Prefs.setVoiceKept(a, mark, "");
             host.status(a.getString(R.string.err_voice_ai_failed), true);
             return;
         }
@@ -419,7 +432,7 @@ final class VoiceAdd {
     }
 
     private void discard(File f) {
-        Prefs.setVoiceKept(a, Prefs.token(a), "");
+        Prefs.setVoiceKept(a, mark, "");
         delete(f);
         dismiss();
     }
@@ -468,14 +481,14 @@ final class VoiceAdd {
     private void send(File f, String fallback) {
         dismiss();
         later = false;
-        Sending s = new Sending(f, Prefs.token(a), fallback);
+        Sending s = new Sending(f, mark, fallback);
         hook.sending = s;
         hook.busy.add(f);
         showKept(null);
         Hook hook = this.hook;
         Handler ui = this.ui;
         Context app = a.getApplicationContext();
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(mark, () -> {
             LegacyTasks.Reply res = null;
             try {
                 byte[] data = Files.readAllBytes(f.toPath());
@@ -485,7 +498,7 @@ final class VoiceAdd {
             }
             synchronized (s) {
                 try {
-                    if (s.cancelled || (res != null && res.getOk() && Prefs.setVoiceKept(app, s.token,
+                    if (s.cancelled || (res != null && res.getOk() && Prefs.setVoiceKept(app, s.mark,
                             json(VoicePlan.Preview.of(VoicePlan.parse(res.body), fallback))))) delete(f);
                 } catch (JSONException e) {
                     Log.w("Tick", "voicetasks: antwoord niet te bewaren", e);
@@ -495,9 +508,10 @@ final class VoiceAdd {
             final LegacyTasks.Reply answer = res;
             ui.post(() -> {
                 if (hook.sending == s) hook.sending = null;
-                if (!s.cancelled && hook.front != null) hook.front.answered(s, answer);
+                VoiceAdd v = hook.frontFor(s.mark);
+                if (!s.cancelled && v != null) v.answered(s, answer);
             });
-        }).start();
+        })).start();
     }
 
     private static String json(VoicePlan.Preview p) throws JSONException {
@@ -514,7 +528,7 @@ final class VoiceAdd {
         } else if (!answer.getOk()) {
             why = failed(answer);
             // Hier komt ook een volgende keer niets uit.
-            if (HOPELESS.contains(answer.key) && Prefs.setVoiceKept(a, s.token, "")) delete(s.file);
+            if (HOPELESS.contains(answer.key) && Prefs.setVoiceKept(a, mark, "")) delete(s.file);
         }
         if (why != null) host.status(why, true);
         showKept(why);
@@ -602,7 +616,7 @@ final class VoiceAdd {
         dialog = b.create();
         dialog.show();
         preview = answer;
-        owner = Prefs.token(a);
+        owner = mark;
         if (answer.items.isEmpty()) return;
         Button add = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Runnable update = () -> {
@@ -677,22 +691,22 @@ final class VoiceAdd {
     private void create() {
         read();
         final VoicePlan.Preview left = preview.chosen();
-        final String token = owner;
+        final SessionMark who = owner;
         dismiss();
         final Context app = a.getApplicationContext();
         final Hook hook = this.hook;
         hook.adding = true;
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(who, () -> {
             int n = 0;
             try {
                 LegacyTasks tick = LegacyTasks.of(app);
                 // false: er is uitgelogd of een ander ingelogd. Dan hoort er niets bij te komen.
-                if (Prefs.setVoiceKept(app, token, json(left))) {
+                if (Prefs.setVoiceKept(app, who, json(left))) {
                     for (VoicePlan.Item item : new ArrayList<>(left.items)) {
                         if (store(tick, VoicePlan.creates(List.of(item.choice()), left.fallback, () -> UUID.randomUUID().toString())) == 0) continue;
                         n++;
                         left.items.remove(item);
-                        Prefs.setVoiceKept(app, token, left.items.isEmpty() ? "" : json(left));
+                        Prefs.setVoiceKept(app, who, left.items.isEmpty() ? "" : json(left));
                     }
                 }
                 if (n > 0) TaskWidgetProvider.updateAll(app);
@@ -702,7 +716,7 @@ final class VoiceAdd {
             final int added = n;
             ui.post(() -> {
                 hook.adding = false;
-                VoiceAdd v = hook.front;
+                VoiceAdd v = hook.frontFor(who);
                 if (v == null) return;
                 if (left.items.isEmpty()) {
                     v.host.added(v.a.getString(R.string.voice_added, String.valueOf(added)));
@@ -711,7 +725,7 @@ final class VoiceAdd {
                     v.showKept(null);
                 }
             });
-        }).start();
+        })).start();
     }
 
     /**

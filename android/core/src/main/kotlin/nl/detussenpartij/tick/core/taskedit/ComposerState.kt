@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.DayPrefs
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.net.TickJson
@@ -283,25 +284,37 @@ class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDra
  * Keeps the task that was being made when the composer was closed without Save or the cross, as the card of the web
  * app keeps its text when you tap next to it: the next time the composer opens, it is there again. In memory, so
  * until the app is stopped; one draft, whichever screen it was typed on.
+ *
+ * It is kept with the login it was typed under. A composer that closes because somebody logged out keeps nothing, and
+ * nobody else ever gets it; after the server ended a login the same person finds it again.
  */
 object ComposerDrafts {
-    @Volatile private var kept: ComposerDraft? = null
+    private var kept: Pair<SessionMark, ComposerDraft>? = null
 
-    /** The draft that was kept, once. */
-    fun take(): ComposerDraft? = kept.also { kept = null }
-
-    fun keep(draft: ComposerDraft) {
-        kept = draft.takeIf { !it.empty }?.copy(editing = null)
+    /** The draft that was kept, once, for whoever is logged in now ([mark]); somebody else's is thrown away. */
+    @Synchronized
+    fun take(mark: SessionMark?): ComposerDraft? {
+        val (whose, draft) = kept ?: return null
+        kept = null
+        return draft.takeIf { mark != null && mark.continues(whose) }
     }
 
+    /** [mark]: the login the composer was opened under, not who is there now. */
+    @Synchronized
+    fun keep(mark: SessionMark?, draft: ComposerDraft) {
+        if (mark == null || !mark.keeps) return
+        kept = if (draft.empty) null else mark to draft.copy(editing = null)
+    }
+
+    @Synchronized
     fun clear() {
         kept = null
     }
 }
 
-/** The [ComposerState] of the composer opened on [view]: the draft that was kept, or an empty one. */
+/** The [ComposerState] of the composer opened on [view] under the login [mark]: the draft that was kept, or an empty one. */
 @Composable
-fun rememberComposerState(view: TaskView): ComposerState {
+fun rememberComposerState(view: TaskView, mark: SessionMark?): ComposerState {
     val rules = ComposerRules(view)
-    return rememberSaveable(view.arg, saver = ComposerState.saver(rules)) { ComposerState(rules, ComposerDrafts.take() ?: ComposerDraft()) }
+    return rememberSaveable(view.arg, saver = ComposerState.saver(rules)) { ComposerState(rules, ComposerDrafts.take(mark) ?: ComposerDraft()) }
 }

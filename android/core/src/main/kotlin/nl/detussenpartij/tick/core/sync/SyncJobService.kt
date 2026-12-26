@@ -36,7 +36,7 @@ class SyncJobService : JobService() {
             val flush = params.jobId == SyncJobs.FLUSH
             val result = core.engine.sync(if (flush) Parts.NONE else Parts.TASKS)
             // What features do every 15 minutes in the background (SyncHooks), while the job keeps the process awake.
-            if (!flush) SyncHooks.runAfterPeriodic(applicationContext)
+            if (!flush) core.repository.sessions.work { SyncHooks.runAfterPeriodic(applicationContext) }
             running.remove(params.jobId)
             // The periodic job comes back by itself; the flush is asked again while changes could not be sent.
             jobFinished(params, flush && again(result))

@@ -16,6 +16,8 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 
+import java.util.function.Supplier;
+import nl.detussenpartij.tick.core.account.SessionMark;
 import org.json.JSONArray;
 
 import java.util.ArrayList;
@@ -44,6 +46,31 @@ final class Geo {
     private static GeofencingClient client(Context app) {
         GeofencingClient test = testClient;
         return test != null ? test : LocationServices.getGeofencingClient(app);
+    }
+
+    /**
+     * Een vraag aan Play-diensten, alleen als de login waar dit werk voor is er nog is (mark; null: werk dat aan geen
+     * login vastzit, zoals het opruimen na uitloggen): laat werk van het vorige account mag de plekken van het volgende
+     * niet weghalen of vervangen. Kort: de vraag gaat uit, op het antwoord wordt hier niet gewacht.
+     */
+    private static Task<Void> ours(SessionMark mark, Supplier<Task<Void>> ask) {
+        if (mark == null) return ask.get();
+        final List<Task<Void>> asked = new ArrayList<>();
+        mark.ifLive(() -> asked.add(ask.get()));
+        return asked.isEmpty() ? Tasks.forException(new IllegalStateException("login voorbij")) : asked.get(0);
+    }
+
+    /** Wat er na het antwoord gebeurt (op een thread van Android), hoort bij dezelfde login als de vraag. */
+    private static void back(SessionMark mark, Runnable then) {
+        if (mark == null) then.run();
+        else SessionMark.runOn(mark, then);
+    }
+
+    /** Als back, voor een volgende vraag in dezelfde reeks. */
+    private static Task<Void> next(SessionMark mark, Supplier<Task<Void>> then) {
+        final List<Task<Void>> asked = new ArrayList<>();
+        back(mark, () -> asked.add(then.get()));
+        return asked.get(0);
     }
 
     /** Eén PendingIntent voor alle geofences; mutable, want Play-diensten vullen er de gebeurtenis in. */
@@ -79,8 +106,9 @@ final class Geo {
         final Context app = c.getApplicationContext();
         final GeofencingClient client = client(app);
         final PendingIntent pi = intent(app);
+        final SessionMark mark = SessionMark.pinned();
         if (!active(app)) {
-            client.removeGeofences(pi);
+            ours(mark, () -> client.removeGeofences(pi));
             Prefs.setGeoSig(app, null);
             CondAllAlarm.schedule(app, new JSONArray()); // geen taken: de wekker gaat weg
             return Tasks.forResult(null);
@@ -105,8 +133,8 @@ final class Geo {
                 left.removeAll(d.remove);
                 Prefs.setGeo(app, HALF, left);
             }
-            Task<Void> removed = d.remove.isEmpty() ? Tasks.forResult(null) : client.removeGeofences(d.remove);
-            return removed.continueWithTask(r -> add(app, client, pi, d.add, d.addArrived, sig, ids, null, tasks));
+            Task<Void> removed = d.remove.isEmpty() ? Tasks.forResult(null) : ours(mark, () -> client.removeGeofences(d.remove));
+            return removed.continueWithTask(r -> next(mark, () -> add(app, client, pi, d.add, d.addArrived, sig, ids, null, tasks)));
         }
         final String reason = force ? why : GeoLog.Why.START;
         // condall: een aankomst net na de poort van "Pas als alles klopt" ook hier met initial trigger.
@@ -114,7 +142,8 @@ final class Geo {
         final List<GeoPlan.Fence> initial = new ArrayList<>();
         for (GeoPlan.Fence f : fences) (f.initial ? initial : plain).add(f);
         Prefs.setGeoSig(app, null);
-        return client.removeGeofences(pi).continueWithTask(r -> add(app, client, pi, plain, initial, sig, ids, reason, tasks));
+        return ours(mark, () -> client.removeGeofences(pi))
+                .continueWithTask(r -> next(mark, () -> add(app, client, pi, plain, initial, sig, ids, reason, tasks)));
     }
 
     /** Signature zolang een wijziging loopt: gelijk aan geen enkele echte. Wat er dan nog staat, zeggen de geoIds. */
@@ -145,6 +174,7 @@ final class Geo {
      */
     private static Task<Void> add(Context app, GeofencingClient client, PendingIntent pi, List<GeoPlan.Fence> wantFresh,
                             List<GeoPlan.Fence> wantArrived, String sig, List<String> wantIds, String fullWhy, JSONArray tasks) {
+        final SessionMark mark = SessionMark.pinned();
         final List<GeoPlan.Fence> fresh = accepted(wantFresh), arrived = accepted(wantArrived);
         final List<String> ids = new ArrayList<>(wantIds);
         for (List<GeoPlan.Fence> want : Arrays.asList(wantFresh, wantArrived)) {
@@ -155,27 +185,29 @@ final class Geo {
             }
         }
         try {
-            Task<Void> first = fresh.isEmpty() ? Tasks.forResult(null) : client.addGeofences(request(fresh, 0), pi);
+            Task<Void> first = fresh.isEmpty() ? Tasks.forResult(null) : ours(mark, () -> client.addGeofences(request(fresh, 0), pi));
             return first.onSuccessTask(v -> arrived.isEmpty() ? Tasks.forResult(null)
-                            : client.addGeofences(request(arrived, GeofencingRequest.INITIAL_TRIGGER_ENTER), pi))
+                            : ours(mark, () -> client.addGeofences(request(arrived, GeofencingRequest.INITIAL_TRIGGER_ENTER), pi)))
                     .continueWith(r -> {
-                        if (!r.isSuccessful()) {
-                            Exception e = r.getException();
-                            Log.w("Tick", "Geofences zetten mislukt", e);
-                            Prefs.setGeoSig(app, null);
-                            Prefs.log(app, GeoLog.regFailed(System.currentTimeMillis(), e == null ? "" : failure(e)));
-                            return null;
-                        }
-                        int added = fresh.size() + arrived.size();
-                        Log.i("Tick", "Geofences: " + ids.size() + " (nieuw " + added + ")");
-                        Prefs.setGeo(app, sig, ids);
-                        // condall: deze initial triggers zijn gebruikt; opnieuw zetten gaat zonder.
-                        Prefs.setCondInitial(app, GeoPlan.markInitial(Prefs.condInitial(app), arrived, tasks));
-                        long now = System.currentTimeMillis();
-                        if (fullWhy != null) Prefs.setGeoFullAt(app, now);
-                        // Per aangemelde plek de straal die Android kreeg (en of die onderweg vergroot was).
-                        Prefs.log(app, GeoLog.reg(now, ids.size(), added, fullWhy != null,
-                                fullWhy == null ? GeoLog.Why.CHANGED : fullWhy, fresh, arrived));
+                        back(mark, () -> {
+                            if (!r.isSuccessful()) {
+                                Exception e = r.getException();
+                                Log.w("Tick", "Geofences zetten mislukt", e);
+                                Prefs.setGeoSig(app, null);
+                                Prefs.log(app, GeoLog.regFailed(System.currentTimeMillis(), e == null ? "" : failure(e)));
+                                return;
+                            }
+                            int added = fresh.size() + arrived.size();
+                            Log.i("Tick", "Geofences: " + ids.size() + " (nieuw " + added + ")");
+                            Prefs.setGeo(app, sig, ids);
+                            // condall: deze initial triggers zijn gebruikt; opnieuw zetten gaat zonder.
+                            Prefs.setCondInitial(app, GeoPlan.markInitial(Prefs.condInitial(app), arrived, tasks));
+                            long now = System.currentTimeMillis();
+                            if (fullWhy != null) Prefs.setGeoFullAt(app, now);
+                            // Per aangemelde plek de straal die Android kreeg (en of die onderweg vergroot was).
+                            Prefs.log(app, GeoLog.reg(now, ids.size(), added, fullWhy != null,
+                                    fullWhy == null ? GeoLog.Why.CHANGED : fullWhy, fresh, arrived));
+                        });
                         return null;
                     });
         } catch (SecurityException e) {
@@ -216,6 +248,16 @@ final class Geo {
     }
 
     /**
+     * Uitgelogd, of iemand anders logt in: alle geofences en de wekker van condall weg. Zonder iets te bewaren als het
+     * antwoord komt: wat Prefs van de plekken weet is al gewist, en kan dan al van het volgende account zijn.
+     */
+    static void forget(Context c) {
+        final Context app = c.getApplicationContext();
+        client(app).removeGeofences(intent(app));
+        CondAllAlarm.schedule(app, new JSONArray());
+    }
+
+    /**
      * Haalt alleen de geofences weg die net afgingen (request-ids), zonder de rest opnieuw te registreren:
      * opnieuw registreren kan een aankomst wissen die Play-diensten nog niet afgeleverd hebben.
      */
@@ -224,12 +266,13 @@ final class Geo {
         final Context app = c.getApplicationContext();
         final Set<String> taskIds = new HashSet<>();
         for (String rid : requestIds) taskIds.add(GeoPlan.taskId(rid));
-        client(app).removeGeofences(requestIds)
-                .addOnSuccessListener(v -> {
+        final SessionMark mark = SessionMark.pinned();
+        ours(mark, () -> client(app).removeGeofences(requestIds))
+                .addOnSuccessListener(v -> back(mark, () -> {
                     Log.i("Tick", "Geofences weggehaald: " + requestIds.size());
                     Prefs.setGeoSig(app, GeoPlan.signatureWithout(Prefs.geoSig(app), taskIds));
                     Prefs.removeGeoIds(app, requestIds);
-                })
+                }))
                 // Blijft de signature staan, dan registreert de volgende refresh alles opnieuw; locFired
                 // voorkomt intussen een tweede melding.
                 .addOnFailureListener(e -> Log.w("Tick", "Geofences weghalen mislukt", e));

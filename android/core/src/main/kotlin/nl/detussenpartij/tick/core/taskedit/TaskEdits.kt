@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.core.taskedit
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +14,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.IsoTime
@@ -20,6 +23,7 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.logic.TextCut
 import java.time.Instant
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The changes the composer and the detail panel make to tasks, each with exactly the fields the web app sends for it
@@ -125,6 +129,27 @@ private val AppEditScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.imm
 
 /** The scope of [TaskEdits]; a test puts its own here. */
 val LocalEditScope = staticCompositionLocalOf<CoroutineScope> { AppEditScope }
+
+/**
+ * The screens in [content] work for the login that is there now: what they start in [LocalEditScope] is pinned to it
+ * ([SessionMark]), so it does nothing for whoever logs in later, however long it goes on after its screen closed. Where
+ * the screens for somebody who is logged in begin.
+ */
+@Composable
+fun ForLogin(content: @Composable () -> Unit) {
+    val sessions = LocalRepository.current.sessions
+    val mark = sessions.peek()
+    val scope = LocalEditScope.current
+    CompositionLocalProvider(LocalEditScope provides remember(scope, mark) { if (mark == null) scope else LoginScope(scope, sessions, mark) }, content = content)
+}
+
+/**
+ * [app] for the login of [mark]. Looked at when something starts, not when the screen was drawn: the same person can
+ * have logged in again under a screen that stayed (from a pairing link, with the app behind it), and it goes on for them.
+ */
+internal class LoginScope(val app: CoroutineScope, private val sessions: Sessions, private val mark: SessionMark) : CoroutineScope {
+    override val coroutineContext: CoroutineContext get() = app.coroutineContext + if (mark.live) mark else sessions.again(mark)
+}
 
 /** The [TaskEdits] of the app's repository. */
 @Composable

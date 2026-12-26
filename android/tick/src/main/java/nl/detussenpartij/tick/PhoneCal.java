@@ -97,7 +97,8 @@ final class PhoneCal {
     /** Blokkeert (netwerk): niet op de hoofdthread. Slikt alle fouten, zodat de gewone sync niet breekt. */
     static void sync(Context c) {
         synchronized (LOCK) {
-            if (Prefs.token(c).isEmpty()) return;
+            final String key = Prefs.token(c);
+            if (key.isEmpty()) return;
             LegacyTasks tick = LegacyTasks.of(c);
             // Geen agenda's op deze Tick (of het antwoord van de server is er nog niet): het adres bestaat dan niet.
             if (!tick.serverFlag(Features.CALENDARS)) return;
@@ -135,8 +136,9 @@ final class PhoneCal {
                     return;
                 }
                 Set<String> keep = PhoneCalPlan.keep(selected, PhoneCalPlan.known(res.body));
-                // Tegelijk een nieuw vinkje gezet? Dan niet overschrijven; de volgende ronde stuurt dat.
-                if (Prefs.phoneCals(c).equals(PhoneCalPlan.join(selected))) Prefs.setPhoneCals(c, PhoneCalPlan.join(keep), false);
+                // Tegelijk een nieuw vinkje gezet, of opnieuw ingelogd (de server kent ze onder de oude sleutel)? Dan niet
+                // overschrijven; de volgende ronde stuurt dat.
+                if (key.equals(Prefs.token(c)) && Prefs.phoneCals(c).equals(PhoneCalPlan.join(selected))) Prefs.setPhoneCals(c, PhoneCalPlan.join(keep), false);
                 Prefs.setPhoneCalsOffSent(c, false);
                 Prefs.setPhoneCalsSent(c, System.currentTimeMillis());
             } catch (ReadException e) {

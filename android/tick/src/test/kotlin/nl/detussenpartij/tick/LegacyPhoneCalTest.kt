@@ -13,7 +13,12 @@ import android.provider.CalendarContract
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.sync.SyncHooks
+import nl.detussenpartij.tick.feature.phonecal.PhoneCalSettings
+import nl.detussenpartij.tick.feature.phonecal.Sending
+import nl.detussenpartij.tick.screenshots.SampleTick
+import nl.detussenpartij.tick.ui.appStage
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +33,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 
 /** The calendar of the phone, as Android's calendar provider answers: the calendars, and the events in a window. */
 class FakeCalendars : ContentProvider() {
@@ -436,5 +442,39 @@ class LegacyPhoneCalTest {
         assertTrue(prefs.all.keys.containsAll(listOf("phoneCals", "phoneCalsSent", "phoneCalsOffSent")))
         Prefs.wipeAccountData(app, false)
         assertEquals(emptySet<String>(), prefs.all.keys intersect LegacyInvariants.PHONE_WIPED.toSet())
+    }
+
+    // ---------- the block in Settings ----------
+
+    @Test fun `a calendar ticked right before the phone is turned is sent, and the turned screen says so`() {
+        sync()
+        var read = 0
+        val sample = SampleTick("en", wrap = { inner -> HttpTransport { r -> if ("/api/calendar" in r.url) read++; inner.send(r) } })
+        appStage(sample, "en", content = { PhoneCalSettings() }) {
+            until("the calendars") { has("Work (sam@example.com)") }
+            val before = read
+            val hold = CountDownLatch(1)
+            rig.server.hold = hold
+            click("Work (sam@example.com)")
+            until("it is on its way") { rig.server.lines().any { it.startsWith("PUT") } }
+            turn(891)
+            until("still on its way") { has(app.getString(R.string.nat_phonecal_sending)) }
+            hold.countDown()
+            val done = app.getString(R.string.nat_phonecal_status_on_one, "1", "").trim()
+            until("sent") { all().any { it.startsWith(done) } }
+            until("the rest of the app hears of it") { read > before }
+            assertEquals(1, sent().size)
+        }
+    }
+
+    @Test fun `what is on its way for one login is not said to who logs in next`() {
+        val (sam, alex) = rig.sessions.current()!! to LegacyRig().sessions.current()!!
+        Sending.start(sam)
+        Sending.start(sam)
+        Sending.end(sam)
+        assertTrue("the second tick is still on its way", Sending.busy(sam))
+        assertFalse(Sending.busy(alex) || Sending.busy(null))
+        Sending.end(sam)
+        assertFalse(Sending.busy(sam))
     }
 }

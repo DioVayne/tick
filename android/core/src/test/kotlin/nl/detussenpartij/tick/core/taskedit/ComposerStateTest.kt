@@ -9,6 +9,7 @@ import nl.detussenpartij.tick.core.data.DayPrefs
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.testing.ANYBODY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -251,14 +252,14 @@ class ComposerStateTest {
 
     @Test fun `a closed composer keeps its draft once, and an empty one is not kept`() {
         ComposerDrafts.clear()
-        assertNull(ComposerDrafts.take())
-        ComposerDrafts.keep(full)
-        assertEquals("the box that was open is closed", full.copy(editing = null), ComposerDrafts.take())
-        assertNull("taken once", ComposerDrafts.take())
-        ComposerDrafts.keep(ComposerDraft(title = "  ", more = true))
-        assertNull(ComposerDrafts.take())
-        ComposerDrafts.keep(full)
+        assertNull(ComposerDrafts.take(ANYBODY))
+        ComposerDrafts.keep(ANYBODY, full)
+        assertEquals("the box that was open is closed", full.copy(editing = null), ComposerDrafts.take(ANYBODY))
+        assertNull("taken once", ComposerDrafts.take(ANYBODY))
+        ComposerDrafts.keep(ANYBODY, ComposerDraft(title = "  ", more = true))
+        assertNull(ComposerDrafts.take(ANYBODY))
+        ComposerDrafts.keep(ANYBODY, full)
         ComposerDrafts.clear()
-        assertNull(ComposerDrafts.take())
+        assertNull(ComposerDrafts.take(ANYBODY))
     }
 }

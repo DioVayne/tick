@@ -2,6 +2,7 @@ package nl.detussenpartij.tick
 
 import android.content.Context
 import android.util.Log
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.Job
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.LoginResult
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.IsoTime
@@ -36,6 +38,9 @@ import org.json.JSONObject
  *
  * Every function blocks (the database, sometimes the network) and is meant for the background threads those classes
  * already run on: a receiver's `goAsync` thread, a job, the work after a sync. Never call them on the main thread.
+ *
+ * Such a thread works for one login: it is started with [pin], which takes the [SessionMark] of that moment. What it
+ * asks here once that login is over gives nothing and changes nothing, whoever is logged in by then.
  */
 class LegacyTasks(
     private val repo: TickRepository,
@@ -51,9 +56,12 @@ class LegacyTasks(
      */
     fun cache(): String = cacheOrNull() ?: "[]"
 
-    /** [cache], or null when the tasks could not be read: for a class that would take an empty list for "all gone". */
+    /**
+     * [cache], or null when the tasks could not be read, or are not of the login this thread works for: for a class
+     * that would take an empty list for "all gone".
+     */
     fun cacheOrNull(): String? = try {
-        runBlocking { json(repo.openTasks.first()) }
+        ours(null) { json(repo.openTasks.first()) }
     } catch (e: Exception) {
         Log.w(TAG, "Open taken lezen mislukt", e)
         null
@@ -67,8 +75,8 @@ class LegacyTasks(
      */
     fun fresh(timeoutMs: Long): String {
         try {
-            runBlocking {
-                val round = scope.async { engine.sync(Parts.TASKS, byUser = true) }
+            mine {
+                val round = scope.async(coroutineContext[SessionMark] ?: EmptyCoroutineContext) { engine.sync(Parts.TASKS, byUser = true) }
                 withTimeoutOrNull(timeoutMs) { round.await() }
             }
         } catch (e: Exception) {
@@ -82,7 +90,7 @@ class LegacyTasks(
      * has what the server has.
      */
     fun sync(): Boolean = try {
-        runBlocking { engine.sync(Parts.TASKS, byUser = true) } == SyncResult.Ok
+        mine { engine.sync(Parts.TASKS, byUser = true) } == SyncResult.Ok
     } catch (e: Exception) {
         false
     }
@@ -99,7 +107,7 @@ class LegacyTasks(
      * there is a connection again). False when it could not be stored (no login, the task is gone, the database).
      */
     fun locationNotified(id: String, value: Boolean): Boolean = try {
-        runBlocking {
+        mine {
             repo.editTask(id) { put("location_notified", value) }
             handOver()
             repo.task(id)?.json?.flag("location_notified") == value
@@ -112,7 +120,7 @@ class LegacyTasks(
     /**
      * A change was stored by a receiver, and the sending goes on by itself; but once the receiver is done, Android may
      * freeze or stop the process. So the flush job is asked for while the change still waits: it finds nothing to do
-     * when the change went out after all.
+     * when the change went out after all. The job is of the phone, not of a login: it sends what is there when it runs.
      */
     private suspend fun handOver() {
         if (repo.syncState.first().waiting > 0) flushLater()
@@ -124,7 +132,7 @@ class LegacyTasks(
      */
     @JvmOverloads
     fun done(id: String, occurrence: String? = null): Boolean = try {
-        runBlocking { repo.setDone(id, occurrence).also { handOver() } }
+        mine { repo.setDone(id, occurrence).also { handOver() } }
     } catch (e: Exception) {
         Log.w(TAG, "Afvinken mislukt", e)
         false
@@ -133,7 +141,7 @@ class LegacyTasks(
     /** Takes that tick back. */
     fun undo(id: String) {
         try {
-            runBlocking {
+            mine {
                 repo.undoDone(id)
                 handOver()
             }
@@ -144,7 +152,7 @@ class LegacyTasks(
 
     /** `POST` [path] with the JSON text [body] as the logged-in account. True when the server took it. Not queued. */
     fun post(path: String, body: String): Boolean = try {
-        runBlocking { engine.call("POST", path, TickJson.parseToJsonElement(body)) } is ApiResult.Ok
+        mine { engine.call("POST", path, TickJson.parseToJsonElement(body)) } is ApiResult.Ok
     } catch (e: Exception) {
         false
     }
@@ -184,7 +192,7 @@ class LegacyTasks(
 
     /** See [Widget]. [now] is the moment the widget is drawn (ms). Blocks; never throws. */
     fun widget(now: Long): Widget = try {
-        runBlocking {
+        ours(NO_WIDGET) {
             repo.load()
             val account = repo.account.value as? AccountState.LoggedIn
             val state = repo.syncState.first()
@@ -208,7 +216,7 @@ class LegacyTasks(
         }
     } catch (e: Exception) {
         Log.w(TAG, "Stand voor de widget lezen mislukt", e)
-        Widget("[]", paired = true, userId = "", waiting = 0, error = false, offline = false, errorText = "", lastSync = 0, noteTitle = null, noteStatus = 0, noteAt = 0)
+        NO_WIDGET
     }
 
     /**
@@ -219,7 +227,7 @@ class LegacyTasks(
 
     /** The same lists with the fixed id the server gave them (null for a list it has not said yet). */
     internal fun taskLists(): List<TaskList> = try {
-        runBlocking { repo.lists.first() }
+        ours(emptyList()) { repo.lists.first() }
     } catch (e: Exception) {
         Log.w(TAG, "Lijsten lezen mislukt", e)
         emptyList()
@@ -232,7 +240,7 @@ class LegacyTasks(
      * or null when it could not be kept (no title, nobody logged in, the database).
      */
     fun add(title: String, list: String?, remindAt: String?, more: String): String? = try {
-        runBlocking {
+        mine {
             val extra = TickJson.parseToJsonElement(more.ifBlank { "{}" }) as? JsonObject ?: JsonObject(emptyMap())
             repo.addTask(title, list?.takeIf { it.isNotBlank() } ?: Task.INBOX, IsoTime.parse(remindAt), more = extra)
         }
@@ -246,7 +254,7 @@ class LegacyTasks(
      * spoken in Quick add (VoiceAdd). Returns the id, or null when it could not be kept (no title, the parent is gone).
      */
     fun addSub(title: String, parentId: String): String? = try {
-        runBlocking { repo.addTask(title, parentId = parentId) }
+        mine { repo.addTask(title, parentId = parentId) }
     } catch (e: Exception) {
         Log.w(TAG, "Subtaak toevoegen mislukt", e)
         null
@@ -268,7 +276,7 @@ class LegacyTasks(
      * queued. Blocks (up to [readMs] for the answer); never throws.
      */
     fun upload(path: String, contentType: String, data: ByteArray, connectMs: Int, readMs: Int): Reply = try {
-        when (val r = runBlocking { engine.upload(path, contentType, data, connectMs, readMs) }) {
+        when (val r = mine { engine.upload(path, contentType, data, connectMs, readMs) }) {
             null -> Reply(Answer.NO_ACCOUNT, "", "", emptyMap())
             is ApiResult.Ok -> Reply(r.status, r.body, "", emptyMap())
             is ApiResult.Unauthorized -> Reply(401, "", r.error.key.orEmpty(), r.error.vars)
@@ -283,7 +291,7 @@ class LegacyTasks(
 
     /** The Tick this phone is on (`https://host`), or empty when none was ever entered. */
     fun base(): String = try {
-        runBlocking {
+        mine {
             repo.load()
             when (val a = repo.account.value) {
                 is AccountState.LoggedIn -> a.base
@@ -308,14 +316,14 @@ class LegacyTasks(
     /** The person went back (`TickRepository.loginCancel`). Blocks; never throws. */
     fun pairCancel() {
         try {
-            runBlocking { repo.loginCancel() }
+            mine { repo.loginCancel() }
         } catch (e: Exception) {
             Log.w(TAG, "Koppelen afbreken mislukt", e)
         }
     }
 
     private fun paired(how: suspend () -> LoginResult): Paired = try {
-        when (val result = runBlocking { how() }) {
+        when (val result = mine { how() }) {
             is LoginResult.Ok -> Paired(true)
             is LoginResult.WouldLose -> Paired(false, result.unsent, result.sure)
             else -> Paired(false)
@@ -327,7 +335,7 @@ class LegacyTasks(
 
     /** Does the server's settings say [name] (`calendarFeeds`, …)? False until the first answer of the server is in. */
     fun serverFlag(name: String): Boolean = try {
-        runBlocking { repo.serverConfig.first().flag(name) }
+        mine { repo.serverConfig.first().flag(name) }
     } catch (e: Exception) {
         false
     }
@@ -338,7 +346,7 @@ class LegacyTasks(
      * [widget].
      */
     fun refresh(): Boolean = try {
-        runBlocking { engine.sync(REFRESH, byUser = true) } == SyncResult.Ok
+        mine { engine.sync(REFRESH, byUser = true) } == SyncResult.Ok
     } catch (e: Exception) {
         false
     }
@@ -364,7 +372,7 @@ class LegacyTasks(
 
     /** [method] [path] as the logged-in account, with the JSON text [body] or null. Not queued. Blocks; never throws. */
     fun call(method: String, path: String, body: String?): Answer = try {
-        when (val r = runBlocking { engine.call(method, path, body?.let(TickJson::parseToJsonElement)) }) {
+        when (val r = mine { engine.call(method, path, body?.let(TickJson::parseToJsonElement)) }) {
             null -> Answer(Answer.NO_ACCOUNT, "")
             is ApiResult.Ok -> Answer(r.status, r.body)
             is ApiResult.Unauthorized -> Answer(401, "")
@@ -383,8 +391,48 @@ class LegacyTasks(
      */
     internal fun follow(block: suspend (Flow<List<Task>>) -> Unit): Job = scope.launch { block(repo.openTasks) }
 
+    // Blocks for [work], for the login this thread is pinned to (nobody else's); not pinned: for who is logged in.
+    private fun <T> mine(work: suspend CoroutineScope.() -> T): T = runBlocking(SessionMark.pinned() ?: EmptyCoroutineContext, work)
+
+    // As [mine], for what is read on the phone: [nothing] when the login of this thread is over. Looked at after the
+    // reading: as long as that login is there, what the phone holds is of that login.
+    private fun <T> ours(nothing: T, read: suspend CoroutineScope.() -> T): T {
+        val found = mine(read)
+        return if (SessionMark.pinned()?.live != false) found else nothing
+    }
+
     companion object {
         private const val TAG = "Tick"
+
+        private val NO_WIDGET = Widget("[]", paired = true, userId = "", waiting = 0, error = false, offline = false, errorText = "", lastSync = 0, noteTitle = null, noteStatus = 0, noteAt = 0)
+
+        /** The login that work starting now is for: the one this thread works for, or who is logged in ([SessionMark.NOBODY] when nobody is). */
+        @JvmStatic
+        fun mark(context: Context): SessionMark = SessionMark.pinned() ?: of(context).repo.sessions.current() ?: SessionMark.NOBODY
+
+        /**
+         * [pin] for the main thread while the app starts: when who is logged in was not read yet, the thread the work
+         * runs on reads it, and not this one.
+         */
+        internal fun pinSoon(context: Context, work: Runnable): Runnable {
+            val mark = SessionMark.pinned() ?: of(context).repo.sessions.peek()
+            return if (mark != null) pin(mark, work) else Runnable { pin(context, work).run() }
+        }
+
+        /** [mark], or the login of the same person after they had to log in again. */
+        @JvmStatic
+        fun again(context: Context, mark: SessionMark): SessionMark = of(context).repo.sessions.again(mark)
+
+        /**
+         * [work] for a thread, bound to the login of this moment: everything it asks here, sends, or keeps in `Prefs`
+         * stops working when that login ends. Every thread of the copied classes starts with this.
+         */
+        @JvmStatic
+        fun pin(context: Context, work: Runnable): Runnable = pin(mark(context), work)
+
+        /** As [pin], for a login that was taken earlier (a popup keeps the one it opened with). */
+        @JvmStatic
+        fun pin(mark: SessionMark, work: Runnable): Runnable = Runnable { SessionMark.runOn(mark, work) }
 
         /** What the refresh button fetches: the tasks, and the lists for the pickers of the widget and Quick add. */
         private val REFRESH = Parts(tasks = true, lists = true)

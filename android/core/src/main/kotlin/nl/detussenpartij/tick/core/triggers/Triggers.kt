@@ -90,7 +90,7 @@ class Triggers internal constructor(private val store: LocalStore, private val o
 
     /** Fetches triggers and choices again (`refreshHa`: `GET /api/hatrigger`). Any failure leaves what the phone had. */
     suspend fun refresh(): Online = online("GET", "/api/hatrigger", null) { res ->
-        res.obj?.let { kept.keep(it) }
+        res.obj?.let { kept.keep(this, it) }
         1
     }
 
@@ -104,7 +104,7 @@ class Triggers internal constructor(private val store: LocalStore, private val o
     }) { res ->
         val link = res.obj?.child("link")
         var known = emptyList<String>()
-        kept.change { before ->
+        kept.change(this) { before ->
             val o = before as? JsonObject ?: JsonObject(emptyMap())
             known = (o["triggers"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.text("id") }
             val tasks = (o["tasks"] as? JsonObject).orEmpty().toMutableMap()
@@ -113,7 +113,7 @@ class Triggers internal constructor(private val store: LocalStore, private val o
         }
         // The bolt on the row: a new choice has not notified yet (the server sets ha_wait the same way).
         val wait = (link?.get("ids") as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.content in known }
-        store.write { tx ->
+        store.write(this) { tx ->
             val task = tx.task(taskId) ?: return@write
             if ((task.json["ha_wait"] == JsonPrimitive(true)) != wait) tx.putTask(task.edit { put("ha_wait", JsonPrimitive(wait)) })
         }

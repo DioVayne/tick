@@ -49,16 +49,16 @@ public class ActionReceiver extends BroadcastReceiver {
         if (ACTION_DISMISSED.equals(action)) {
             final String key = intent.getStringExtra(EXTRA_KEY);
             if (key == null) return;
-            background(() -> dismissed(app, id, key));
+            background(app, () -> dismissed(app, id, key));
         } else if (ACTION_DONE.equals(action)) {
             // Afgevinkt (of het wacht in de wachtrij tot er verbinding is): de locatiemelding mag weg. Wijst de server
             // het later af, dan staat het bij de niet-opgeslagen wijzigingen in de instellingen.
             Notify.cancel(app, id);
             final String occurrence = intent.getStringExtra(EXTRA_OCCURRENCE);
-            background(() -> done(app, id, occurrence));
+            background(app, () -> done(app, id, occurrence));
         } else if (ACTION_UNDO.equals(action)) {
             final long rowAt = intent.getLongExtra(EXTRA_TICKED_AT, 0);
-            background(() -> undo(app, id, rowAt));
+            background(app, () -> undo(app, id, rowAt));
         }
     }
 
@@ -146,15 +146,15 @@ public class ActionReceiver extends BroadcastReceiver {
     }
 
     /** De gegevenslaag leest en schrijft de database: op de achtergrond, terwijl de broadcast open blijft. */
-    private void background(Runnable work) {
+    private void background(Context app, Runnable work) {
         final PendingResult result = goAsync();
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(app, () -> {
             try {
                 work.run();
             } finally {
                 result.finish();
             }
-        }).start();
+        })).start();
     }
 
     /**

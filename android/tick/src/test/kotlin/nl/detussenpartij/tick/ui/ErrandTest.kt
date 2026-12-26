@@ -1,10 +1,20 @@
 package nl.detussenpartij.tick.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.LegacyRig
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.LoginResult
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.net.HttpRequest
+import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.taskedit.Errand
+import nl.detussenpartij.tick.core.taskedit.ForLogin
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
+import nl.detussenpartij.tick.core.taskedit.rememberLoginErrand
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.SampleTick
@@ -161,6 +171,86 @@ class ErrandTest {
             assertEquals(listOf<Screen>(tasks), stack.screens)
             gate.release()
             until("the message") { toast() == s(R.string.map_online_only) }
+        }
+    }
+
+    /** The scope of the screens ([ForLogin]): one name, three logins. */
+    @Test fun `an errand is of the login it was started under`() {
+        val rig = LegacyRig()
+        val heard = ArrayList<String>()
+        lateinit var errand: Errand<String>
+        runBlocking { rig.repo.load() }
+        appStage(SampleTick("en"), content = {
+            CompositionLocalProvider(LocalRepository provides rig.repo) { ForLogin { errand = rememberErrand("the same name") { "the screen" } } }
+        }) {
+            val first = CompletableDeferred<String>()
+            var late = "not asked"
+            errand.run({ first.await().also { late = rig.sessions.mark()?.userId ?: "nobody" } }) { answer, _, _ -> heard += answer }
+            settle()
+            assertTrue(errand.busy)
+
+            // The server ends the login, and the same person logs in again under a screen that stayed.
+            rig.server.key = "tick_new"
+            runBlocking { rig.repo.refresh() }
+            assertNull(rig.sessions.current())
+            assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_new") } is LoginResult.Ok)
+            assertFalse("that of before does not hold this one back", errand.busy)
+            val second = CompletableDeferred<String>()
+            errand.run({ second.await() + " for " + rig.sessions.mark()?.userId }) { answer, _, _ -> heard += answer }
+            first.complete("too late")
+            until("the first is over") { late != "not asked" }
+            assertEquals("it does nothing any more", "nobody", late)
+            assertTrue(errand.busy)
+            second.complete("in time")
+            until("the answer") { heard.isNotEmpty() }
+            assertEquals(listOf("in time for u1"), heard)
+
+            // Somebody else: a screen of the old login does nothing for them.
+            rig.server.key = "tick_alex"
+            rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"u2\",\"userName\":\"Alex\"};\n")
+            assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
+            errand.run({ (rig.sessions.mark()?.userId ?: "nobody").also { late = it } }) { answer, _, _ -> heard += answer }
+            settle()
+            assertEquals("nobody", late)
+            assertEquals(listOf("in time for u1"), heard)
+        }
+    }
+
+    /** Logging in under a login that is over by it, or that the server ended meanwhile. */
+    @Test fun `an errand that changes the login always gives its answer, and does not hold back the next login`() {
+        val rig = LegacyRig()
+        val heard = ArrayList<String>()
+        lateinit var errand: Errand<String>
+        runBlocking { rig.repo.load() }
+        appStage(SampleTick("en"), content = {
+            CompositionLocalProvider(LocalRepository provides rig.repo) { ForLogin { errand = rememberLoginErrand("login") { "the screen" } } }
+        }) {
+            // Somebody else logs in from a screen of the login that is there.
+            val answered = CompletableDeferred<Unit>()
+            rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"u2\",\"userName\":\"Alex\"};\n")
+            errand.run({
+                rig.server.key = "tick_alex"
+                rig.repo.loginWithKey("https://tick.test", "tick_alex").also { answered.await() }
+            }) { answer, _, _ -> heard += "${answer is LoginResult.Ok} for ${rig.sessions.current()?.userId}" }
+            until("Alex is there") { rig.sessions.current()?.userId == "u2" }
+            answered.complete(Unit)
+            until("the answer") { heard.isNotEmpty() }
+            assertEquals(listOf("true for u2"), heard)
+            assertFalse(errand.busy)
+        }
+        // The server ends the login while another one is tried: why that did not work is said.
+        val other = LegacyRig()
+        runBlocking { other.repo.load() }
+        appStage(SampleTick("en"), content = {
+            CompositionLocalProvider(LocalRepository provides other.repo) { ForLogin { errand = rememberLoginErrand("login") { "the screen" } } }
+        }) {
+            errand.run({
+                other.server.key = "tick_new"
+                other.repo.refresh()
+                other.repo.loginWithKey("https://tick.test", "tick_wrong")
+            }) { answer, _, _ -> heard += "${answer is LoginResult.Ok} for ${other.sessions.current()?.userId}" }
+            until("the answer") { heard.size == 2 }
+            assertEquals("false for null", heard.last())
         }
     }
 }

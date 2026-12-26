@@ -87,13 +87,16 @@ object LegacyWidget {
 
     private fun background(what: String, work: (Context) -> Unit) {
         val app = application() ?: return
-        worker.execute {
-            try {
-                work(app)
-            } catch (t: Throwable) {
-                Log.w(TAG, "$what mislukt", t)
-            }
-        }
+        // For the login of the moment it is asked: work that waits here does nothing any more once that login is over.
+        worker.execute(
+            LegacyTasks.pin(app) {
+                try {
+                    work(app)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "$what mislukt", t)
+                }
+            },
+        )
     }
 
     /** Is the feature `widget` on (the user's switch)? */
@@ -190,6 +193,13 @@ object LegacyWidget {
     fun follow(context: Context): Boolean {
         val widgets = widgetIds(context).filter { onList(Prefs.widgetView(context, it)) }
         if (widgets.isEmpty()) return false
+        var renamed = false
+        // One login for the reading and the keeping: a widget never takes a name from the lists of somebody who has gone.
+        LegacyTasks.pin(context) { renamed = follow(context, widgets) }.run()
+        return renamed
+    }
+
+    private fun follow(context: Context, widgets: List<Int>): Boolean {
         val lists = LegacyTasks.of(context).taskLists().filter { it.id != null }
         var renamed = false
         for (widget in widgets) {
@@ -211,17 +221,20 @@ object LegacyWidget {
      */
     fun listRenamed(context: Context, from: String, to: String) {
         val app = context.applicationContext ?: context
-        worker.execute {
-            try {
-                val widgets = widgetIds(app).filter { Prefs.widgetView(app, it).equals(from, ignoreCase = true) }
-                for (widget in widgets) Prefs.followWidgetList(app, widget, Prefs.widgetView(app, widget), to, "")
-                if (widgets.isEmpty()) return@execute
-                follow(app)
-                if (on(app)) redraw(app)
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "Widget kan de lijst niet volgen", e)
-            }
-        }
+        worker.execute(
+            LegacyTasks.pin(app) {
+                try {
+                    val widgets = widgetIds(app).filter { Prefs.widgetView(app, it).equals(from, ignoreCase = true) }
+                    for (widget in widgets) Prefs.followWidgetList(app, widget, Prefs.widgetView(app, widget), to, "")
+                    if (widgets.isNotEmpty()) {
+                        follow(app)
+                        if (on(app)) redraw(app)
+                    }
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "Widget kan de lijst niet volgen", e)
+                }
+            },
+        )
     }
 
     /**

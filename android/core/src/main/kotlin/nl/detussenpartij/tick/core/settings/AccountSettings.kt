@@ -2,21 +2,22 @@ package nl.detussenpartij.tick.core.settings
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.Sessions
+import nl.detussenpartij.tick.core.account.SessionValue
+import nl.detussenpartij.tick.core.account.SessionLock
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.net.TickJson
@@ -131,13 +132,14 @@ class AccountSettings internal constructor(
     private val store: LocalStore,
     io: CoroutineDispatcher,
     private val clock: () -> Long,
-    private val call: OnlineCall,
+    private val online: OnlineCall,
     /** Is the login the key of the app itself (`Account.opensWebPages`)? */
     appLogin: Flow<Boolean>,
     /** What the phone keeps of the server's settings was changed here: who holds a copy in memory reads it again. */
     private val adopted: suspend () -> Unit,
     /** Fetches the settings again after a change, and with `tasks` the tasks too (another time zone moved them). */
     private val renew: suspend (tasks: Boolean) -> Unit,
+    sessions: Sessions,
 ) {
     /** The settings as the phone has them; the defaults until the server said. */
     val prefs: Flow<AccountPrefs> =
@@ -152,32 +154,33 @@ class AccountSettings internal constructor(
      */
     val newsSeen: Flow<String?> = store.meta(Meta.WEB_CONFIG).map { web -> day(parse(web)?.text("newsSeen")) }.distinctUntilChanged().flowOn(io)
 
-    private val reached = MutableStateFlow(true)
+    private val reached = SessionValue(sessions, true)
 
     /**
      * False after the server could not be asked for the settings (no connection, or it failed), as `S.online` in
      * settingsview.js: the rows then show what the phone has and cannot be changed. True again when [load] works.
      */
-    val reachable: StateFlow<Boolean> = reached
+    val reachable: StateFlow<Boolean> = reached.flow
 
     /** [access] and [reachable] together: what a row needs to know. */
-    val gate: Flow<SettingsGate> = combine(access, reached) { access, reachable -> SettingsGate.of(access, reachable) }.distinctUntilChanged()
+    val gate: Flow<SettingsGate> = combine(access, reached.flow) { access, reachable -> SettingsGate.of(access, reachable) }.distinctUntilChanged()
 
-    private val loading = Mutex()
-    @Volatile private var loadedAt: Long? = null
+    private val loading = SessionLock()
+    private val loadedAt = SessionValue<Long?>(sessions, null)
 
     /**
      * Fetches the settings (`GET /api/settings`); every block that shows them calls this when it appears. Two blocks
      * that ask in the same moment cost one request. Any failure leaves what the phone had.
      */
-    suspend fun load(): Online = loading.withLock {
-        val last = loadedAt
-        if (reached.value && last != null && clock() - last in 0 until FRESH_MS) return@withLock Online.Ok()
-        val owner = store.read { it.meta(Meta.OWNER) }
-        val res = call("GET", "/api/settings", null) { answer -> if (answer.obj?.let { adopt(owner, it) } == true) 1 else 0 }
-        reached.value = res is Online.Ok
-        if (res is Online.Ok) loadedAt = clock()
-        res
+    suspend fun load(): Online = online.work { mark -> loading.withLock(mark) { fetch(mark) } }
+
+    private suspend fun fetch(mark: SessionMark): Online {
+        val last = loadedAt.value
+        if (reached.value && last != null && clock() - last in 0 until FRESH_MS) return Online.Ok()
+        val res = online("GET", "/api/settings", null) { answer -> if (answer.obj?.let { adopt(this, it) } == true) 1 else 0 }
+        reached.set(mark, res is Online.Ok)
+        if (res is Online.Ok) loadedAt.set(mark, clock())
+        return res
     }
 
     /** Another time zone; the server moves the open tasks along so they keep their time on the clock. */
@@ -212,35 +215,27 @@ class AccountSettings internal constructor(
         val wanted = day(day) ?: return Online.Refused(null, null)
         val has = newsSeen.first()
         if (has != null && has >= wanted) return Online.Ok(0)
-        val owner = store.read { it.meta(Meta.OWNER) }
-        return call("PATCH", "/api/settings", buildJsonObject { put("newsSeen", wanted) }) { answer ->
-            answer.obj?.let { adopt(owner, it) }
+        return online("PATCH", "/api/settings", buildJsonObject { put("newsSeen", wanted) }) { answer ->
+            answer.obj?.let { adopt(this, it) }
             1
         }
     }
 
-    private suspend fun save(tasks: Boolean = false, body: JsonObjectBuilder.() -> Unit): Online {
-        val owner = store.read { it.meta(Meta.OWNER) }
-        val res = call("PATCH", "/api/settings", buildJsonObject(body)) { answer ->
+    private suspend fun save(tasks: Boolean = false, body: JsonObjectBuilder.() -> Unit): Online = online.work { mark ->
+        val res = online("PATCH", "/api/settings", buildJsonObject(body)) { answer ->
             // First what the phone shows, at once; then the server's own copy again, and what it moved.
-            answer.obj?.let { adopt(owner, it) }
+            answer.obj?.let { adopt(this, it) }
             renew(tasks)
             1
         }
-        if (res == Online.Offline) reached.value = false
-        return res
-    }
-
-    /** The account changed: nothing is known about the new one yet. */
-    internal fun reset() {
-        reached.value = true
-        loadedAt = null
+        if (res == Online.Offline) reached.set(mark, false)
+        res
     }
 
     /** Takes over the server's answer; false when it is of an account that is not logged in here any more. */
-    private suspend fun adopt(owner: String?, answer: JsonObject): Boolean {
-        val took = store.write { tx ->
-            if (owner == null || tx.meta(Meta.OWNER) != owner) return@write false
+    private suspend fun adopt(mark: SessionMark, answer: JsonObject): Boolean {
+        val took = store.write(mark) { tx ->
+            val owner = tx.meta(Meta.OWNER) ?: return@write false
             // Only on top of a `/config.js` the phone has: the sync brings the rest of it (who is logged in, what is on).
             val web = parse(tx.meta(Meta.WEB_CONFIG))
             if (web != null) {
@@ -259,7 +254,7 @@ class AccountSettings internal constructor(
             }.toString()
             if (tx.meta(KEY) != kept) tx.setMeta(KEY, kept)
             true
-        }
+        } == true
         if (took) adopted()
         return took
     }

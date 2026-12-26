@@ -4,13 +4,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import nl.detussenpartij.tick.core.account.Sessions
+import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.account.SessionValue
 import nl.detussenpartij.tick.core.account.Account
-import nl.detussenpartij.tick.core.account.AccountStore
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
-import nl.detussenpartij.tick.core.net.Auth
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.number
@@ -105,7 +106,7 @@ sealed interface AttachResult {
  */
 class Attachments internal constructor(
     private val store: LocalStore,
-    private val accounts: AccountStore,
+    private val sessions: Sessions,
     private val engine: SyncEngine,
     private val io: CoroutineDispatcher,
 ) {
@@ -116,7 +117,16 @@ class Attachments internal constructor(
      * Whose data the phone holds, as a short name for a folder (letters and digits): what the app keeps of
      * attachments is kept under it, so another account never sees it. Null when nobody is logged in.
      */
-    suspend fun owner(): String? = withContext(io) { accounts.load()?.let { ownerKey(it) } }
+    suspend fun owner(): String? = withContext(io) { sessions.mark()?.let { ownerKey(it) } }
+
+    /**
+     * Several steps that belong together (a batch of files, a file and what follows): all of them for the login that
+     * was there at the start. Once that is over the rest does nothing.
+     */
+    suspend fun <T> batch(work: suspend (SessionMark) -> T): T = sessions.work(work)
+
+    /** Something the app keeps in memory about the uploads of one login: [empty] again when that login ends. */
+    fun <T> perLogin(empty: T): SessionValue<T> = SessionValue(sessions, empty)
 
     /**
      * Is the task on the server, so that it can take an attachment? A task made on this phone a moment ago (or
@@ -144,14 +154,14 @@ class Attachments internal constructor(
         height: Int? = null,
         onProgress: (Float) -> Unit = {},
     ): AttachResult = withContext(io) {
-        val account = accounts.load() ?: return@withContext AttachResult.Offline
+        val mark = sessions.mark() ?: return@withContext AttachResult.Offline
         val query = buildString {
             append("?name=").append(enc(name))
             if (width != null && width > 0) append("&w=").append(width)
             if (height != null && height > 0) append("&h=").append(height)
         }
         val res = engine.api.uploadFile(
-            account.base, "/api/tasks/" + enc(taskId) + "/attachments" + query, mime.ifBlank { "application/octet-stream" }, file, Auth.Key(account.token),
+            mark, "/api/tasks/" + enc(taskId) + "/attachments" + query, mime.ifBlank { "application/octet-stream" }, file,
         ) { sent, total -> onProgress(if (total > 0) (sent.toFloat() / total).coerceIn(0f, 1f) else 1f) }
         // The platform keeps the answer to a 401 for itself when a file was sent (HttpTransport), so here it comes without
         // a key. Say what it nearly always is; nothing is forgotten on it, that is for a sync to find out.
@@ -160,10 +170,7 @@ class Attachments internal constructor(
             is AttachResult.Ok -> {
                 val made = (res as? ApiResult.Ok)?.obj
                 val attachment = made?.let(Attachment::fromJson)
-                // Only for the account that asked: a login that changed meanwhile has its own tasks.
-                if (made != null && attachment != null && accounts.load() == account) {
-                    edit(taskId) { list -> list.filter { it.text("id") != attachment.id } + made }
-                }
+                if (made != null && attachment != null) edit(mark, taskId) { list -> list.filter { it.text("id") != attachment.id } + made }
                 AttachResult.Ok(attachment)
             }
             else -> result
@@ -175,11 +182,11 @@ class Attachments internal constructor(
      * already gone on the server (404) counts as deleted, as in the web app.
      */
     suspend fun delete(taskId: String, attachmentId: String): AttachResult = withContext(io) {
-        val account = accounts.load() ?: return@withContext AttachResult.Offline
-        val res = engine.api.call(account.base, "DELETE", "/api/attachments/" + enc(attachmentId), auth = Auth.Key(account.token))
+        val mark = sessions.mark() ?: return@withContext AttachResult.Offline
+        val res = engine.api.call(mark, "DELETE", "/api/attachments/" + enc(attachmentId))
         val gone = res is ApiResult.Ok || (res is ApiResult.Refused && res.status == 404)
         if (!gone) return@withContext result(res)
-        if (accounts.load() == account) edit(taskId) { list -> list.filter { it.text("id") != attachmentId } }
+        edit(mark, taskId) { list -> list.filter { it.text("id") != attachmentId } }
         AttachResult.Ok()
     }
 
@@ -188,8 +195,8 @@ class Attachments internal constructor(
      * [into] exists and is complete after [AttachResult.Ok], and does not exist after anything else.
      */
     suspend fun download(attachmentId: String, into: File): AttachResult = withContext(io) {
-        val account = accounts.load() ?: return@withContext AttachResult.Offline
-        result(engine.api.download(account.base, "/api/attachments/" + enc(attachmentId), into, Auth.Key(account.token)))
+        val mark = sessions.mark() ?: return@withContext AttachResult.Offline
+        result(engine.api.download(mark, "/api/attachments/" + enc(attachmentId), into))
     }
 
     /** Fetches the tasks again, as `load()` after an upload or a delete in the web app: the server has the last word. */
@@ -198,8 +205,8 @@ class Attachments internal constructor(
     }
 
     // The task's own `attachments` on the phone, changed in place. No outbox entry: see the class comment.
-    private suspend fun edit(taskId: String, change: (List<JsonObject>) -> List<JsonObject>) {
-        store.write { tx ->
+    private suspend fun edit(mark: SessionMark, taskId: String, change: (List<JsonObject>) -> List<JsonObject>) {
+        store.write(mark) { tx ->
             val task = tx.task(taskId) ?: return@write
             val now = (task.json["attachments"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
             tx.putTask(task.edit { put("attachments", JsonArray(change(now))) })
@@ -228,9 +235,12 @@ class Attachments internal constructor(
             return o?.number("maxUploadMb")?.toInt()?.takeIf { it > 0 } ?: DEFAULT_MAX_MB
         }
 
-        /** A folder name for [account]: the same for the same Tick and person, and nothing in it that a path minds. */
-        fun ownerKey(account: Account): String {
-            val text = SyncEngine.owner(account)
+        /** A folder name for whose login [mark] is: the same for the same Tick and person, and nothing in it that a path minds. */
+        fun ownerKey(mark: SessionMark): String = ownerKey(mark.owner)
+
+        fun ownerKey(account: Account): String = ownerKey(SyncEngine.owner(account))
+
+        private fun ownerKey(text: String): String {
             // FNV-1a over the text, 64 bits: a name, not a secret.
             var h = -0x340d631b7bdddcdbL
             for (b in text.toByteArray(Charsets.UTF_8)) {

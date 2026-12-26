@@ -65,7 +65,9 @@ final class DeviceStatus {
             String json = json(deviceName(Build.MANUFACTURER, Build.MODEL), notificationsOk(c), location(c), BuildConfig.VERSION_NAME);
             long now = System.currentTimeMillis();
             if (!shouldSend(Prefs.deviceStatus(c), Prefs.deviceStatusAt(c), json, now)) return;
+            String key = Prefs.token(c);
             if (!LegacyTasks.of(c).post("/api/device", json)) return; // geen login of geen antwoord: later opnieuw
+            if (!key.equals(Prefs.token(c))) return; // opnieuw ingelogd: onder de nieuwe sleutel weet de server het niet
             Prefs.setDeviceStatus(c, json, now);
         } catch (Exception e) {
             Log.w("Tick", "Apparaatstatus melden mislukt", e);

@@ -33,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,10 +76,12 @@ import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.sync.AsideChange
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.web.rememberRelogin
 
 /**
@@ -94,6 +95,7 @@ import nl.detussenpartij.tick.core.web.rememberRelogin
 @Composable
 internal fun SettingsScreen(arg: String? = null) {
     val nav = LocalNavigator.current
+    val close = rememberClose()
     val sections = SettingsBlocks.all()
 
     if (isWideWindow()) {
@@ -113,7 +115,7 @@ internal fun SettingsScreen(arg: String? = null) {
     } else {
         val spot = SettingsBlocks.find(arg, sections)
         // What its feature took along when it was switched off: back to where it was opened from.
-        if (spot == null) LaunchedEffect(arg) { nav.back() } else SpotPage(spot, sections, title = false, modifier = Modifier.fillMaxSize(), onOpen = nav::open)
+        if (spot == null) LaunchedEffect(arg) { close() } else SpotPage(spot, sections, title = false, modifier = Modifier.fillMaxSize(), onOpen = nav::open)
     }
 }
 
@@ -141,7 +143,8 @@ private val PAGE_WIDTH = 640.dp
 private fun StartPage(sections: List<SettingsSection>, selected: SettingsGroup?, modifier: Modifier = Modifier, onOpen: (String, String?) -> Unit) {
     val sp = TickTheme.spacing
     val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
+    // Not the scope of this screen: what is tried again or discarded is, also when the screen goes at once.
+    val scope = LocalEditScope.current
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     val searching = query.text.isNotBlank()

@@ -16,7 +16,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
@@ -35,6 +38,7 @@ import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.LegacyPhone.PhoneCalRow
 import nl.detussenpartij.tick.LegacyPhone.PhoneCalState
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
@@ -52,7 +56,7 @@ internal fun PhoneCalSettings() {
     val lasting = LocalEditScope.current
     val calendars = LocalRepository.current.calendars
     var state by remember { mutableStateOf<PhoneCalState?>(null) }
-    var sending by remember { mutableStateOf(false) }
+    val sending = Sending.busy(lasting.coroutineContext[SessionMark])
 
     fun reload() {
         scope.launch { state = LegacyPhone.phoneCalState(context) }
@@ -63,6 +67,9 @@ internal fun PhoneCalSettings() {
         reload()
         onPauseOrDispose {}
     }
+
+    // Sent, by this screen or by the one from before the phone was turned: how it went.
+    if (sending) DisposableEffect(Unit) { onDispose { reload() } }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // Refused before: Android does not ask again, so the app's page in the phone's settings.
@@ -79,22 +86,47 @@ internal fun PhoneCalSettings() {
         sending = sending,
         onAllow = { ask.launch(Manifest.permission.READ_CALENDAR) },
         onToggle = { id, checked ->
-            scope.launch {
+            // Not the scope of this screen: a tick is sent, also when the phone is turned or the screen is left at once.
+            lasting.launch {
                 if (!LegacyPhone.togglePhoneCal(context, id, checked)) {
-                    Toast.makeText(context, context.getString(R.string.nat_phonecal_too_many, LegacyPhone.MAX_PHONE_CALS.toString()), Toast.LENGTH_LONG).show()
+                    Toast.makeText(context.applicationContext, context.getString(R.string.nat_phonecal_too_many, LegacyPhone.MAX_PHONE_CALS.toString()), Toast.LENGTH_LONG).show()
                     return@launch
                 }
                 // The tick shows at once; the line under the list says it is on its way.
-                sending = true
-                state = LegacyPhone.phoneCalState(context)
-                LegacyPhone.sendPhoneCals(context)
-                sending = false
-                state = LegacyPhone.phoneCalState(context)
+                val mark = currentCoroutineContext()[SessionMark]
+                Sending.start(mark)
+                try {
+                    state = LegacyPhone.phoneCalState(context)
+                    LegacyPhone.sendPhoneCals(context)
+                } finally {
+                    Sending.end(mark)
+                }
                 // What the rest of the app says about the linked calendars follows.
                 lasting.launch { calendars.refresh(renew = false) }
             }
         },
     )
+}
+
+/**
+ * How many ticks are on their way to the server, per login: also for a screen that is drawn again meanwhile, and not
+ * for who logs in next. Main thread only.
+ */
+internal object Sending {
+    private val counts = mutableStateMapOf<SessionMark, Int>()
+
+    fun busy(mark: SessionMark?): Boolean = (mark ?: SessionMark.NOBODY) in counts
+
+    fun start(mark: SessionMark?) {
+        val of = mark ?: SessionMark.NOBODY
+        counts[of] = (counts[of] ?: 0) + 1
+    }
+
+    fun end(mark: SessionMark?) {
+        val of = mark ?: SessionMark.NOBODY
+        val left = (counts[of] ?: 0) - 1
+        if (left > 0) counts[of] = left else counts.remove(of)
+    }
 }
 
 /** The block without its wiring: drawn from [state] alone, so a test or a screenshot can show every state. */

@@ -11,14 +11,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.R
@@ -38,6 +37,8 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.perf.StartTimer
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.taskedit.rememberLoginErrand
+import android.widget.Toast
 
 /** What Settings brings itself: the look, the account on this phone, the switches of the features and about the app. */
 internal object OwnSettings {
@@ -190,9 +191,11 @@ private fun LogoutBlock() {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
-    var confirm by rememberSaveable { mutableStateOf(false) }
+    val question = rememberSaveable { mutableStateOf(false) }
+    var confirm by question
+    val errand = rememberLoginErrand("logout") { question }
 
     BlockText(stringResource(R.string.nat_logout_note), quiet = true)
     OutlinedButton(onClick = { confirm = true }, shape = TickTheme.shapes.control, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -212,8 +215,13 @@ private fun LogoutBlock() {
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
-                    // More that was not sent than the question said: ask again, with the right number.
-                    scope.launch { if (!repo.logout(agreed = sync.unsent)) confirm = true }
+                    val agreed = sync.unsent
+                    errand.run({ repo.logout(agreed) }) { out, asking, shown ->
+                        // More that was not sent than the question said: ask again, with the right number. Who left
+                        // Settings hears that nothing happened.
+                        if (!out && shown) asking.value = true
+                        else if (!out) Toast.makeText(context.applicationContext, R.string.nat_logout_stopped, Toast.LENGTH_LONG).show()
+                    }
                 }) { Text(stringResource(R.string.ui_logout), color = colors.danger) }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.dialog_cancel)) } },

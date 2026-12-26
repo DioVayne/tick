@@ -43,6 +43,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.conditions.CondRules
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -126,7 +127,8 @@ private fun TriggerLine() {
     if (!TriggerRules.offered(task)) return
     val link = state.links[task.id]
     // What was tapped and is on its way to the server counts already, so the next tap builds on it.
-    val wish = TriggerWishes.of(task.id)
+    val login = repo.sessions.peek()
+    val wish = TriggerWishes.of(login, task.id)
     val ids = wish?.ids ?: link?.ids.orEmpty()
     val chosen = state.chosen(ids)
     val errand = rememberErrand("hatrigger:" + task.id) { failure }
@@ -135,11 +137,11 @@ private fun TriggerLine() {
     // Every choice goes to the server at once, as in the web app (not through the outbox), one after another: each
     // request replaces the whole choice, so the last one to arrive has to be the last one tapped.
     fun send() {
-        val sent = TriggerWishes.of(task.id) ?: return
+        val sent = TriggerWishes.of(login, task.id) ?: return
         errand.run({ repo.triggers.link(task.id, sent.ids) }) { res, screen, shown ->
-            if (TriggerWishes.of(task.id) !== sent) return@run send()
+            if (TriggerWishes.of(login, task.id) !== sent) return@run send()
             val why = HaTriggerFeature.failure(context, res)
-            if (why == null && shown) sent.saved = true else TriggerWishes.done(task.id)
+            if (why == null && shown) sent.saved = true else TriggerWishes.done(login, task.id)
             screen.value = why
             if (why != null && !shown) Toast.makeText(context.applicationContext, why, Toast.LENGTH_LONG).show()
         }
@@ -148,11 +150,11 @@ private fun TriggerLine() {
     // Saved: the wish goes once the line has the server's answer to show in its place.
     if (wish != null && wish.saved) LaunchedEffect(wish, link) {
         if (link?.ids.orEmpty() != wish.ids || link?.fired != null) delay(1000)
-        if (TriggerWishes.of(task.id) === wish) TriggerWishes.done(task.id)
+        if (TriggerWishes.of(login, task.id) === wish) TriggerWishes.done(login, task.id)
     }
 
     fun save(next: List<String>) {
-        TriggerWishes.wish(task.id, next)
+        TriggerWishes.wish(login, task.id, next)
         send()
     }
 
@@ -191,7 +193,8 @@ private fun TriggerLine() {
 
 /**
  * The choice of triggers per task that was tapped and that the server has not answered for yet. It is kept for the
- * process, so it is still there when the screen is drawn again; when saving fails, the old choice shows again.
+ * process, so it is still there when the screen is drawn again; when saving fails, the old choice shows again. It is
+ * kept with the login it was made under: a shared task can be on the phone for the next person too.
  */
 internal object TriggerWishes {
     class Wish(val ids: List<String>) {
@@ -199,16 +202,17 @@ internal object TriggerWishes {
         var saved by mutableStateOf(false)
     }
 
-    private val wishes = mutableStateMapOf<String, Wish>()
+    private val wishes = mutableStateMapOf<Pair<SessionMark?, String>, Wish>()
 
-    fun of(taskId: String): Wish? = wishes[taskId]
+    fun of(login: SessionMark?, taskId: String): Wish? = wishes[login to taskId]
 
-    fun wish(taskId: String, ids: List<String>) {
-        wishes[taskId] = Wish(ids)
+    fun wish(login: SessionMark?, taskId: String, ids: List<String>) {
+        wishes.keys.filter { it.first?.live == false }.forEach(wishes::remove)
+        wishes[login to taskId] = Wish(ids)
     }
 
-    fun done(taskId: String) {
-        wishes.remove(taskId)
+    fun done(login: SessionMark?, taskId: String) {
+        wishes.remove(login to taskId)
     }
 }
 

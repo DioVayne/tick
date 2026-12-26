@@ -54,13 +54,13 @@ public class GeofenceReceiver extends BroadcastReceiver {
 
         // De beslissing pas op de achtergrond: eerst kort bij de server navragen of de taak nog open is.
         final PendingResult result = goAsync();
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(app, () -> {
             try {
                 handle(app, requestIds, exit, fix, false);
             } finally {
                 result.finish();
             }
-        }).start();
+        })).start();
     }
 
     /** Een geofence en het vangnet tegelijk: één van beide beslist, zodat er geen dubbele melding komt. */

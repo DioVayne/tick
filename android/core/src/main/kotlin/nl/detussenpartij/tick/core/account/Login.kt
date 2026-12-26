@@ -255,6 +255,14 @@ class Login(private val api: Api, private val deviceName: String) {
         }
     }
 
+    /** Takes the push address [push] off the server with the key of [account]: for a Tick that cannot [end] the key. */
+    fun dropPush(account: Account, push: String) {
+        api.call(
+            account.base, "DELETE", "/api/push/fcm", buildJsonObject { put("token", push) }, Auth.Key(account.token),
+            connectTimeoutMs = END_TIMEOUT_MS, readTimeoutMs = END_TIMEOUT_MS,
+        )
+    }
+
     private fun failure(res: ApiResult): LoginResult = when (res) {
         is ApiResult.Ok -> LoginResult.Failed(res.status, ServerError.NONE) // a 2xx without what was asked for
         is ApiResult.Unauthorized -> LoginResult.Refused(401, res.error)

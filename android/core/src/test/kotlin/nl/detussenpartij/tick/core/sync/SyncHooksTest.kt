@@ -114,7 +114,7 @@ class SyncHooksTest {
         val rig = Rig()
         var wiped = 0
         val repo = TickRepository(
-            rig.accounts, rig.store, rig.engine, Login(rig.api, "Test phone"),
+            rig.sessions, rig.store, rig.engine, Login(rig.api, "Test phone"),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), io = Dispatchers.Unconfined, clock = { rig.now },
             onWiped = { wiped++ },
         )
@@ -131,7 +131,7 @@ class SyncHooksTest {
         val rig = Rig()
         var wiped = 0
         val repo = TickRepository(
-            rig.accounts, rig.store, rig.engine, Login(rig.api, "Test phone"),
+            rig.sessions, rig.store, rig.engine, Login(rig.api, "Test phone"),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), io = Dispatchers.Unconfined, clock = { rig.now },
             onWiped = { wiped++ },
         )

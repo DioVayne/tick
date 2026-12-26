@@ -143,7 +143,7 @@ class LegacyWidgetInvariantsTest {
         assertTrue(Prefs.followWidgetList(app, widget, "Home", "Home", "aaaaaaaaaaaa"))
         Prefs.setWidgetLook(app, widget, 17, 4, WidgetLook.ROOMY)
         Prefs.setQuickKeepOpen(app, true)
-        assertTrue(Prefs.setVoiceKept(app, "", """{"file":"voice1.m4a","fallback":"Inbox"}"""))
+        assertTrue(Prefs.setVoiceKept(app, LegacyRig().sessions.current()!!, """{"file":"voice1.m4a","fallback":"Inbox"}"""))
         Prefs.setPending(app, JSONObject().put("a", 5L), "[]")
         Prefs.setQuickDraft(app, """{"title":"Buy bread"}""")
         Prefs.setAgenda(app, """{"events":[]}""")

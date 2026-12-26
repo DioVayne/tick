@@ -17,6 +17,7 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.MemoryLookStore
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
@@ -31,6 +32,7 @@ import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.news.NewsSeenStore
+import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
@@ -73,20 +75,21 @@ internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
  * @param wrap a server in front of the sample one, that answers more than it does (see `PlanServer`).
  * @param kind the kind of the key that is logged in: `Account.KIND_APP` for the key of the app itself, empty for a
  *   login from before that existed (or a pasted key).
+ * @param store where the phone keeps it; a test can give one that takes its time.
  */
-internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "") {
+internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "", private val store: LocalStore = MemoryStore()) {
     val server = SampleServer(if (empty) emptyList() else SampleData.tasks(lang))
     private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1", kind) else null, base = "")
-    private val store = MemoryStore()
+    private val sessions = Sessions(accounts)
     private val gate = Gate(wrap(server))
     private val api = Api(gate)
     private val io = SwitchDispatcher()
     private var ids = 0
     private val newId = { "00000000-0000-4000-8000-%012d".format(++ids) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private val engine = SyncEngine(api, accounts, store, clock = { NOW }, io = io, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
+    private val engine = SyncEngine(api, sessions, store, clock = { NOW }, io = io, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
 
-    val repo = TickRepository(accounts, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = io, clock = { NOW }, newId = newId)
+    val repo = TickRepository(sessions, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = io, clock = { NOW }, newId = newId)
     val actions = TaskActions(repo, scope, clock = { NOW }, autoExpire = false)
     val listActions = ListActions(repo, scope, clock = { NOW }, autoExpire = false)
     val features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())

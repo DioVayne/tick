@@ -5,8 +5,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.Owner
+import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.account.Sessions
+import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.WebConfig
@@ -18,6 +24,7 @@ import nl.detussenpartij.tick.core.testing.Rig
 import nl.detussenpartij.tick.core.testing.json
 import nl.detussenpartij.tick.core.testing.line
 import nl.detussenpartij.tick.core.testing.refusal
+import nl.detussenpartij.tick.core.testing.write
 import nl.detussenpartij.tick.logic.WeekStart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -317,20 +324,34 @@ class AccountSettingsTest {
         assertEquals(0, rig.state().waiting)
     }
 
+    /** Every request is answered with [answer] for the login that asks, after [meanwhile]. */
+    private class Answers(private val sessions: Sessions, private val answer: () -> String, private val meanwhile: suspend () -> Unit = {}) : OnlineCall {
+        override suspend fun invoke(method: String, path: String, body: JsonObject?, done: suspend SessionMark.(ApiResult.Ok) -> Int): Online = work { mark ->
+            meanwhile()
+            Online.Ok(done(mark, ApiResult.Ok(200, answer())))
+        }
+
+        override suspend fun <T> work(block: suspend (SessionMark) -> T): T = sessions.work(block)
+    }
+
     @Test fun `an answer that arrives after another account logged in is not kept`() = runBlocking {
         val store = MemoryStore()
         val web = """{"weekStart":"mon","userId":"u1"}"""
         store.write { it.setMeta(Meta.OWNER, "one"); it.setMeta(Meta.WEB_CONFIG, web) }
         var adopted = 0
         var switch = true
+        val sessions = Sessions(MemoryAccountStore(app))
         val settings = AccountSettings(
             store, Dispatchers.Unconfined, clock = { 0L },
-            call = { _, _, _, done ->
+            online = Answers(sessions, { Server().apply { weekStart = "sun" }.settings() }) {
                 // While the request is on its way, the phone becomes somebody else's.
-                if (switch) store.write { it.setMeta(Meta.OWNER, "two") }
-                Online.Ok(done(ApiResult.Ok(200, Server().apply { weekStart = "sun" }.settings())))
+                if (switch) {
+                    sessions.end(mayReturn = false)
+                    store.write { it.setMeta(Meta.OWNER, "two") }
+                    sessions.begin(app.copy(token = "tick_two", userId = "u2"))
+                }
             },
-            appLogin = flowOf(true), adopted = { adopted++ }, renew = { },
+            appLogin = flowOf(true), adopted = { adopted++ }, renew = { }, sessions = sessions,
         )
         settings.setWeekStart(WeekStart.SUN)
         assertEquals("not written into the other account's config", web, store.read { it.meta(Meta.WEB_CONFIG) })
@@ -339,7 +360,6 @@ class AccountSettingsTest {
 
         // The same answer for the account that asked is taken over, and who keeps a copy in memory hears of it.
         switch = false
-        store.write { it.setMeta(Meta.OWNER, "one") }
         settings.setWeekStart(WeekStart.SUN)
         assertEquals("sun", WebConfig.parse(store.read { it.meta(Meta.WEB_CONFIG) }.orEmpty())?.text("weekStart"))
         assertEquals("what the config knows of who is logged in stays", "u1", WebConfig.parse(store.read { it.meta(Meta.WEB_CONFIG) }.orEmpty())?.text("userId"))
@@ -349,11 +369,12 @@ class AccountSettingsTest {
 
     @Test fun `without a stored config an answer is kept, but no config is made up from it`() = runBlocking {
         val store = MemoryStore()
-        store.write { it.setMeta(Meta.OWNER, "one") }
+        val sessions = Sessions(MemoryAccountStore(app))
+        store.write { it.setMeta(Meta.OWNER, Owner.of(app)) }
         val settings = AccountSettings(
             store, Dispatchers.Unconfined, clock = { 0L },
-            call = { _, _, _, done -> Online.Ok(done(ApiResult.Ok(200, Server().apply { overdueTime = null }.settings()))) },
-            appLogin = flowOf(true), adopted = { }, renew = { },
+            online = Answers(sessions, { Server().apply { overdueTime = null }.settings() }),
+            appLogin = flowOf(true), adopted = { }, renew = { }, sessions = sessions,
         )
         assertEquals(Online.Ok(1), settings.load())
         assertNull("the sync brings the config, with who is logged in", store.read { it.meta(Meta.WEB_CONFIG) })
@@ -367,9 +388,9 @@ class AccountSettingsTest {
         rig.repo.settings.load()
         assertNull(rig.repo.settings.prefs.first().overdueTime)
         val kept = rig.store.read { it.meta(AccountSettings.KEY) }!!
-        assertTrue(kept, SyncEngine.owner(app) in kept)
+        assertTrue(kept, Owner.of(app) in kept)
         // Another account on this phone starts from the default again.
-        rig.store.write { it.setMeta(Meta.OWNER, SyncEngine.owner(app.copy(userId = "u2"))) }
+        rig.store.write { it.setMeta(Meta.OWNER, Owner.of(app.copy(userId = "u2"))) }
         assertEquals(LocalTime.of(9, 0), rig.repo.settings.prefs.first().overdueTime)
     }
 }

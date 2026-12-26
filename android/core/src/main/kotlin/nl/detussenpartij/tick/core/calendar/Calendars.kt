@@ -2,7 +2,6 @@ package nl.detussenpartij.tick.core.calendar
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -12,6 +11,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.Sessions
+import nl.detussenpartij.tick.core.account.SessionValue
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
@@ -76,8 +78,14 @@ enum class CalendarLoad {
     FAILED,
 }
 
-/** One request the server has to answer now; see `TickRepository.online`. */
-internal typealias OnlineCall = suspend (method: String, path: String, body: JsonObject?, done: suspend (ApiResult.Ok) -> Int) -> Online
+/** Requests the server has to answer now, each piece of work for one login; see `TickRepository.online`. */
+internal interface OnlineCall {
+    /** One request. [done] gets the answer, with the login it is of: what is kept of it is written for that login only. */
+    suspend operator fun invoke(method: String, path: String, body: JsonObject?, done: suspend SessionMark.(ApiResult.Ok) -> Int): Online
+
+    /** Several steps that belong together: all of them for the login that was there at the start (`Sessions.work`). */
+    suspend fun <T> work(block: suspend (SessionMark) -> T): T
+}
 
 /**
  * The linked calendars of the feature `calendar`: the server's last answer is kept on the phone, so the Calendar opens
@@ -91,31 +99,32 @@ class Calendars internal constructor(
     private val io: CoroutineDispatcher,
     private val clock: () -> Long,
     private val online: OnlineCall,
+    sessions: Sessions,
 ) {
     /** What the phone has; a new value only when it really changed, so a refresh that brings nothing new redraws nothing. */
     val state: Flow<CalendarState> =
         combine(store.meta(KEY), store.meta(Meta.OWNER)) { kept, owner -> read(kept, owner) }.distinctUntilChanged().flowOn(io)
 
-    private val last = MutableStateFlow<CalendarLoad?>(null)
+    private val last = SessionValue<CalendarLoad?>(sessions, null)
 
     /**
      * How the last fetch since the app started ended; null before the first. After [CalendarLoad.OFFLINE] or
      * [CalendarLoad.FAILED] what [state] gives may be old, and a screen says so.
      */
-    val lastLoad: StateFlow<CalendarLoad?> = last
+    val lastLoad: StateFlow<CalendarLoad?> = last.flow
 
     /**
      * Fetches the appointments (`loadBusy` in agenda.js). With [renew] the server first fetches the calendars that are
      * out of date itself (`POST /api/calendar/refresh`: opening the screen, pulling down); without, it gives what it
      * has (`GET /api/calendar/events`). Any failure leaves what the phone had.
      */
-    suspend fun refresh(renew: Boolean = true): CalendarLoad {
-        val res = if (renew) online("POST", "/api/calendar/refresh", JsonObject(emptyMap())) { keep(it) } else online("GET", "/api/calendar/events", null) { keep(it) }
-        return when (res) {
+    suspend fun refresh(renew: Boolean = true): CalendarLoad = online.work { mark ->
+        val res = if (renew) online("POST", "/api/calendar/refresh", JsonObject(emptyMap())) { keep(this, it) } else online("GET", "/api/calendar/events", null) { keep(this, it) }
+        when (res) {
             is Online.Ok -> CalendarLoad.OK
             Online.Offline -> CalendarLoad.OFFLINE
             is Online.Refused -> if (res.key == "err.not_found") CalendarLoad.OFF else CalendarLoad.FAILED
-        }.also { last.value = it }
+        }.also { last.set(mark, it) }
     }
 
     /**
@@ -125,13 +134,13 @@ class Calendars internal constructor(
     suspend fun setFree(title: String, free: Boolean): Online = online("PUT", "/api/calendar/free", buildJsonObject {
         put("title", title)
         put("free", free)
-    }) { keep(it) }
+    }) { keep(this, it) }
 
-    private suspend fun keep(res: ApiResult.Ok): Int {
+    private suspend fun keep(mark: SessionMark, res: ApiResult.Ok): Int {
         val answer = res.obj ?: return 0
         if (answer["feeds"] !is JsonArray) return 0
         val now = clock()
-        store.write { tx ->
+        store.write(mark) { tx ->
             val owner = tx.meta(Meta.OWNER) ?: return@write
             val before = parse(tx.meta(KEY))
             // The same answer again: only the moment moves on, and that at most once a while (a write wakes every reader).

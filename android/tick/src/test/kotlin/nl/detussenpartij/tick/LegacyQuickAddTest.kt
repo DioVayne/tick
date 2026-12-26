@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.TextView
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
+import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.text
@@ -187,6 +188,31 @@ class LegacyQuickAddTest {
         rig.server.offline = false
         assertTrue(rig.tasks.sync())
         assertEquals("Water the plants", posted().text("title"))
+    }
+
+    /** The window that stood open is of the login it was opened under, whoever logs in meanwhile. */
+    @Test fun `somebody else logs in while the window is open - the task is not theirs, nor the draft`() {
+        val controller = Robolectric.buildActivity(QuickAddActivity::class.java, Intent()).setup()
+        val window = controller.get()
+        window.type("Secret of Sam")
+        controller.pause().stop()
+        rig.server.key = "tick_alex"
+        rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u2\",\"userName\":\"Alex\"};\n")
+        assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
+        Prefs.wipeAccountData(app, false)
+        assertEquals("the draft went with the login", "", Prefs.quickDraft(app))
+
+        // Even a tap that was still on its way adds nothing for the new person.
+        window.send()
+        Thread.sleep(100)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, creations())
+        assertEquals(emptyList<String>(), titles())
+        controller.restart().start()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("back on the screen it closes", window.isFinishing)
+        controller.stop().destroy()
+        assertEquals("closing it does not bring the draft back", "", Prefs.quickDraft(app))
     }
 
     @Test fun `with Add another one the window stays open, empty, and says what was added`() {
@@ -443,8 +469,11 @@ class LegacyQuickAddTest {
         rig.server.hold = hold
         open()
         await("the question") { agendaAsked() == 1 }
+        rig.server.hold = null
+        rig.server.key = "tick_alex"
+        rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"u2\",\"userName\":\"Alex\",\"calendarFeeds\":true};\n")
+        assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
         Prefs.wipeAccountData(app, false)
-        app.getSharedPreferences("tick", Context.MODE_PRIVATE).edit().putString("token", "of-somebody-else").commit()
         hold.countDown()
         Thread.sleep(200)
         shadowOf(Looper.getMainLooper()).idle()

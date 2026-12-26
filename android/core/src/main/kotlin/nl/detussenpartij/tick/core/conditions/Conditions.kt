@@ -191,7 +191,7 @@ class Conditions internal constructor(store: LocalStore, private val online: Onl
 
     /** Fetches the choices again (`refreshCond`: `GET /api/condall`). Any failure leaves what the phone had. */
     suspend fun refresh(): Online = online("GET", "/api/condall", null) { res ->
-        res.obj?.let { kept.keep(it) }
+        res.obj?.let { kept.keep(this, it) }
         1
     }
 
@@ -199,9 +199,9 @@ class Conditions internal constructor(store: LocalStore, private val online: Onl
      * Sets a task to "all at once" ([all]) or back to "each separately" (`setAll`:
      * `PUT /api/condall/tasks/<id>` with `{ all }`).
      */
-    suspend fun setAll(taskId: String, all: Boolean): Online {
+    suspend fun setAll(taskId: String, all: Boolean): Online = online.work {
         val res = online("PUT", "/api/condall/tasks/" + URLEncoder.encode(taskId, "UTF-8").replace("+", "%20"), buildJsonObject { put("all", all) }) {
-            kept.change { before ->
+            kept.change(this) { before ->
                 val o = before as? JsonObject ?: JsonObject(emptyMap())
                 val ids = (o["tasks"] as? JsonArray).orEmpty().filter { (it as? JsonPrimitive)?.content != taskId }
                 val held = (o["held"] as? JsonObject).orEmpty() - taskId
@@ -211,7 +211,7 @@ class Conditions internal constructor(store: LocalStore, private val online: Onl
         }
         // The phone must know at once: watch the place only after the time (and the trigger), or at once again.
         if (res is Online.Ok) renew()
-        return res
+        res
     }
 
     companion object {

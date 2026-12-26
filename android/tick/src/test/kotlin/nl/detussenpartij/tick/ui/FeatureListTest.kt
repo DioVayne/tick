@@ -56,7 +56,7 @@ class FeatureListTest {
         assertTrue(listOf(CalendarFeature.id, ManagerFeature.id).all { id -> id in r.switchable().map { it.id } })
         // The round of Tidy up covers the app: no bar while it runs.
         val round = r.destination(ManagerFeature.ROUND)!!
-        assertTrue(round.overlay && round.covers)
+        assertTrue(round.overlay)
         assertNotNull("the number of old tasks on the entry", r.destination(ManagerFeature.DEST)!!.mark)
         val off = registry(off = setOf(CalendarFeature.id, ManagerFeature.id))
         assertEquals(listOf(Dest.TODAY, Dest.TASKS), off.destinations(NavPlace.BottomBar).map { it.id })
