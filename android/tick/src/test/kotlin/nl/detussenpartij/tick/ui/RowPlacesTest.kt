@@ -49,7 +49,7 @@ class RowPlacesTest {
         app(tasks(TaskView.All)) { assertTrue(isButton("Home")) }
         app(tasks(TaskView.OneList("Home"))) {
             assertTrue(inView("Prepare the trip"))
-            assertFalse("${all()}", canTap("Home"))
+            assertEquals("only the title of the list: ${all()}", 1, tappable("Home"))
         }
     }
 

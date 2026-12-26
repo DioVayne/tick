@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
  * that stands still at [NOW], nothing moving and every change on the calling thread. [act] taps and looks at the
  * screen by what its elements say, as a screen reader finds them.
  *
- * @param width the width of the window in dp: from 600 the app has its wide layout.
+ * @param width the width of the window in dp, and [height] its height: from 600, or lying on its side, the app has its wide layout.
  * @param features the features of the app; a test can add one of its own.
  * @param dialogs also look and tap in the windows over the screen (a dialog); without it only the screen itself.
  *
@@ -80,10 +80,11 @@ internal fun appStage(
     width: Int = 411,
     features: FeatureRegistry = tick.features,
     dialogs: Boolean = false,
+    height: Int = 891,
     content: @Composable () -> Unit,
     act: AppStage.() -> Unit,
 ) {
-    RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
+    RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h${height}dp-${if (night) "night" else "notnight"}-420dpi")
     // The screenshots once more with the largest text (`-PlargeText`, see LargeText).
     RuntimeEnvironment.setFontScale(LargeText.fontScale(fontScale))
     if (LargeText.on) tick.look.change { it.copy(textSize = LargeText.size) }
@@ -274,6 +275,9 @@ internal class AppStage(
     /** As [canClick], but only what is in view: not a row of the closed menu that says the same. */
     fun canTap(name: String): Boolean = named(name).any { it.clickable() && it.boundsInWindow.width > 0f }
 
+    /** How many elements on the screen can be tapped and say [name]. */
+    fun tappable(name: String): Int = named(name).count { it.clickable() && it.boundsInWindow.width > 0f }
+
     /** Is something that says [name] in view: not scrolled away, and not in the closed menu? */
     fun inView(name: String): Boolean = named(name).any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
 
@@ -423,9 +427,9 @@ internal class AppStage(
         settle()
     }
 
-    /** Where what says [name] stands by itself, in dp: also a word in a row that is one button (see [place]). */
-    fun spot(name: String): Rect {
-        val node = roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.firstOrNull { name in it.says() } ?: error("nothing says \"$name\"; on the screen: ${all()}")
+    /** Where what says [name] stands by itself, in dp: also a word in a row that is one button (see [place]). With [last] what was drawn last, over the rest. */
+    fun spot(name: String, last: Boolean = false): Rect {
+        val node = roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.filter { name in it.says() }.let { if (last) it.lastOrNull() else it.firstOrNull() } ?: error("nothing says \"$name\"; on the screen: ${all()}")
         val density = activity.resources.displayMetrics.density
         return node.boundsInWindow.let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) }
     }

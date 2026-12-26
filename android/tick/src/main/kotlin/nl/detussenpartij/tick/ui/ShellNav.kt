@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.core.design.ThemeMode
+import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
@@ -10,12 +11,31 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.logic.Slot
 import nl.detussenpartij.tick.logic.Today
 
+/** How the shell stands around a screen. */
+enum class Frame {
+    /** A phone held upright: the bar at the bottom, the menu behind "More". */
+    Bar,
+
+    /** A phone on its side or a small tablet: ☰ and the switch Today | Tasks on top, and round buttons over the tasks. */
+    Floating,
+
+    /** A large tablet or a wide window: the menu always beside the screen. */
+    Beside,
+}
+
 /** What the quiet mark in the top bar says about the sync. */
 enum class SyncMark {
     None,
 
     /** A change was refused or set aside: the user has to look at it. */
     Refused,
+
+    /** Fetching, and that takes longer than a moment. */
+    Syncing,
+}
+
+/** What the line under the top bar says about the connection (`renderNet` in public/render.js). */
+enum class NetLine {
     Offline,
 
     /** Offline, and changes made on this phone wait to be sent. */
@@ -23,9 +43,6 @@ enum class SyncMark {
 
     /** Changes are being sent, and that takes longer than a moment. */
     Saving,
-
-    /** Fetching, and that takes longer than a moment. */
-    Syncing,
 }
 
 /**
@@ -153,35 +170,46 @@ object ShellNav {
         else -> null
     }
 
-    /**
-     * What the mark in the top bar shows. Sending and fetching only show when they take long ([slowSave], [slowSync]):
-     * a mark that flashes at every change says nothing.
-     */
-    fun syncMark(s: SyncState, slowSync: Boolean, slowSave: Boolean): SyncMark = when {
+    /** What the mark in the top bar shows. Fetching only shows when it takes long ([slowSync]): a mark that flashes at every change says nothing. */
+    fun syncMark(s: SyncState, slowSync: Boolean): SyncMark = when {
         s.aside.isNotEmpty() -> SyncMark.Refused
-        s.offline -> if (s.waiting > 0) SyncMark.OfflineWaiting else SyncMark.Offline
-        s.waiting > 0 && slowSave -> SyncMark.Saving
         s.syncing && slowSync -> SyncMark.Syncing
         else -> SyncMark.None
     }
 
-    /**
-     * Does the title of the top bar keep enough room beside the words of the mark? It does when it fits whole, or when
-     * what is [left] still shows a good part of it (about a dozen letters). With large text on a small screen it does
-     * not ("Bo…"); then the mark is its dot alone. All in pixels; [em] is the size of the title's letters.
-     */
-    fun titleFits(title: Int, left: Int, em: Float): Boolean = title <= left || left >= TITLE_EMS * em
-
-    private const val TITLE_EMS = 6.5f
+    /** What the line under the top bar says, or null: nothing. Sending only when it takes long ([slowSave]). */
+    fun netLine(s: SyncState, slowSave: Boolean): NetLine? = when {
+        s.offline -> if (s.waiting > 0) NetLine.OfflineWaiting else NetLine.Offline
+        s.waiting > 0 && slowSave -> NetLine.Saving
+        else -> null
+    }
 
     /**
-     * Does the menu of the list move from its dots into the title (tap the name, as in the web app)? When the title
-     * neither fits whole nor keeps room for a few letters with all buttons beside it ([left]): with large text on a
-     * small screen. The mark of the sync does not count, so the bar does not change when the connection drops.
+     * Has the top bar of [shown] the arrow back? The web app has none on the screens the bottom bar and the drawer lead
+     * to: these stand next to each other, and the phone's own back does what it always did. A screen inside another (a
+     * group of Settings, a web page, the permissions) keeps it. The search lies in its list and closes with its own button. [place]: where its entry is, if it has one.
      */
-    fun menuInTitle(title: Int, left: Int, em: Float): Boolean = title > left && left < MENU_EMS * em
+    fun hasBack(shown: Screen.Destination, place: NavPlace): Boolean = when {
+        view(shown) != null || shown.id == Dest.TRASH || shown.id == Dest.SEARCH -> false
+        shown.id == Dest.SETTINGS -> shown.arg != null
+        else -> place == NavPlace.None
+    }
 
-    private const val MENU_EMS = 5f
+    /**
+     * How the shell is laid out in a window of [width] by [height] dp: the two borders of public/style.css and
+     * public/bottombar.css.
+     */
+    fun frame(width: Float, height: Float): Frame = when {
+        width >= 1024 -> Frame.Beside
+        width < 600 && height >= width -> Frame.Bar
+        else -> Frame.Floating
+    }
+
+    /** Do the round buttons float over [shown]? On the screens where a task can be added, as `#fab` in public/sidebar.js. */
+    fun floats(shown: Screen.Destination): Boolean = view(shown).let { it != null && it != TaskView.Done }
+
+    /** The block of Settings with whoever is logged in (the id the feature `settings` gives it; ShellNavTest holds the two together). */
+    const val ACCOUNT = "account"
 
     /** Has the top bar of [shown] the gear? Everywhere but in driving mode (`html[data-drive] #btn-gear` in style.css). */
     fun hasGear(shown: Screen.Destination): Boolean = shown.id != DRIVE

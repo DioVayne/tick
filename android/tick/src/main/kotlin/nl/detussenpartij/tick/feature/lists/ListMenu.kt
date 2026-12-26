@@ -1,29 +1,37 @@
 package nl.detussenpartij.tick.feature.lists
 
-import nl.detussenpartij.tick.LegacyWidget
-import nl.detussenpartij.tick.Reporting
-import nl.detussenpartij.tick.core.data.offered
-import nl.detussenpartij.tick.core.nav.Navigator
-import nl.detussenpartij.tick.core.sharing.ListShare
-import nl.detussenpartij.tick.core.sharing.ReportTarget
-import nl.detussenpartij.tick.core.sharing.ShareIcons
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -33,37 +41,56 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.max
+import kotlin.math.roundToInt
+import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.DoneSearch
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.data.offered
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
-import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickIcons
-import nl.detussenpartij.tick.core.design.TickSheet
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.LocalMenuPlace
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.Navigator
 import nl.detussenpartij.tick.core.nav.rememberClose
+import nl.detussenpartij.tick.core.sharing.ListShare
+import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sync.ListRules
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
-import nl.detussenpartij.tick.core.tasklist.ListColors
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.reportsOn
 
@@ -127,53 +154,44 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     val open = list?.open ?: 0
     val cancel = stringResource(R.string.dialog_cancel)
     when (step) {
-        MenuStep.MAIN -> MenuSheet(name, lists.map { it.name }, close) {
+        MenuStep.MAIN -> MenuCard(name, close) {
             // Sharing is another feature's: its rows lead to that feature's screen, and are only there when it is.
             val share = { leave: Boolean -> close(); nav.open(Dest.LIST_SHARE, if (leave) name + "\nleave" else name) }
             for (item in ListMenuRules.items(list, sharing = offered(Dest.LIST_SHARE), reports = reportsOn() && offered(Dest.REPORT))) when (item) {
-                ListMenuRules.Item.SHARE -> MenuRow(stringResource(R.string.slist_share_menu), ShareIcons.Users) { share(false) }
-                ListMenuRules.Item.MEMBERS -> MenuRow(stringResource(R.string.slist_shared_list), ShareIcons.Users) { share(false) }
-                ListMenuRules.Item.LEAVE -> MenuRow(stringResource(R.string.slist_leave), TickIcons.Close, danger = true) { share(true) }
-                ListMenuRules.Item.NOTIFY -> ListShare.of(list)?.let { MenuRow(stringResource(R.string.slist_notify), TickIcons.Bell, checked = it.notifyDone) { if (!busy) notify(it) } }
-                ListMenuRules.Item.RENAME -> MenuRow(stringResource(R.string.lists_rename), TickIcons.Edit) { step = MenuStep.RENAME }
-                ListMenuRules.Item.MOVE -> MenuRow(stringResource(R.string.lists_move_tasks) + "…", TickIcons.Folder) { step = MenuStep.TARGETS }
-                ListMenuRules.Item.CLEAR -> MenuRow(stringResource(R.string.nat_clear_done), TickIcons.Done) { step = MenuStep.CLEAR }
-                ListMenuRules.Item.REPORT -> MenuRow(stringResource(R.string.report_list_menu), TickIcons.Flag) {
+                ListMenuRules.Item.SHARE -> MenuRow(stringResource(R.string.slist_share_menu)) { share(false) }
+                ListMenuRules.Item.MEMBERS -> MenuRow(stringResource(R.string.slist_shared_list)) { share(false) }
+                ListMenuRules.Item.LEAVE -> MenuRow(stringResource(R.string.slist_leave), danger = true) { share(true) }
+                ListMenuRules.Item.NOTIFY -> ListShare.of(list)?.let { MenuRow(stringResource(R.string.slist_notify), checked = it.notifyDone) { if (!busy) notify(it) } }
+                ListMenuRules.Item.RENAME -> MenuRow(stringResource(R.string.lists_rename)) { step = MenuStep.RENAME }
+                ListMenuRules.Item.MOVE -> MenuRow(stringResource(R.string.lists_move_tasks)) { step = MenuStep.TARGETS }
+                ListMenuRules.Item.CLEAR -> MenuRow(stringResource(R.string.nat_clear_done)) { step = MenuStep.CLEAR }
+                ListMenuRules.Item.REPORT -> MenuRow(stringResource(R.string.report_list_menu)) {
                     val shared = ListShare.of(list)
                     close()
                     if (shared != null) nav.open(Dest.REPORT, Reporting.arg(ReportTarget.list(shared.id), name, shared.owner.name))
                 }
-                ListMenuRules.Item.DELETE -> MenuRow(stringResource(if (list?.shared == true) R.string.slist_delete else R.string.lists_delete), TickIcons.Trash, danger = true) { step = MenuStep.DELETE }
+                ListMenuRules.Item.DELETE -> MenuRow(stringResource(if (list?.shared == true) R.string.slist_delete else R.string.lists_delete), danger = true) { step = MenuStep.DELETE }
             }
         }
-        MenuStep.TARGETS -> {
-            val names = lists.map { it.name }
-            val colors = remember(names) { ListColors.map(names) }
-            MenuSheet(name, names, close, sub = stringResource(R.string.lists_move_tasks)) {
-                MenuRow(stringResource(R.string.lists_back), icon = null, muted = true) { step = MenuStep.MAIN }
-                for (other in ListMenuRules.targets(lists, name)) {
-                    MenuRow(other, icon = null, dot = colors[other]?.let { Color(it) } ?: TickTheme.colors.muted) {
-                        target = other
-                        step = MenuStep.MOVE
-                    }
+        MenuStep.TARGETS -> MenuCard(name, close) {
+            MenuRow(stringResource(R.string.lists_back), muted = true) { step = MenuStep.MAIN }
+            for (other in ListMenuRules.targets(lists, name)) {
+                MenuRow(other) {
+                    target = other
+                    step = MenuStep.MOVE
                 }
             }
         }
-        MenuStep.RENAME -> TickDialogInScreen(onDismiss = close, title = stringResource(R.string.lists_rename)) {
-            val save = {
-                when (val to = ListMenuRules.rename(lists, name, typed.text)) {
-                    ListMenuRules.Rename.Nothing -> close()
-                    is ListMenuRules.Rename.Plain -> rename(to.to)
-                    is ListMenuRules.Rename.Merge -> {
-                        target = to.target
-                        step = MenuStep.MERGE
-                    }
-                    ListMenuRules.Rename.Shared -> context.say(Say(R.string.err_list_shared_merge))
+        MenuStep.RENAME -> RenameField(typed, { typed = it }, onDismiss = close) {
+            if (!busy) when (val to = ListMenuRules.rename(lists, name, typed.text)) {
+                ListMenuRules.Rename.Nothing -> close()
+                is ListMenuRules.Rename.Plain -> rename(to.to)
+                is ListMenuRules.Rename.Merge -> {
+                    target = to.target
+                    step = MenuStep.MERGE
                 }
+                ListMenuRules.Rename.Shared -> context.say(Say(R.string.err_list_shared_merge))
             }
-            TickField(typed, { typed = it }, label = stringResource(R.string.lists_new_name), maxLength = ListRules.MAX_NAME, focus = true, onDone = save)
-            DialogButton(stringResource(R.string.ui_add), enabled = typed.text.isNotBlank() && !busy, onClick = save)
-            DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
         }
         MenuStep.MERGE -> TickDialogInScreen(
             onDismiss = close,
@@ -219,52 +237,122 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
 /** Where the menu is when what it does is done: see [ListMenu]. */
 private class MenuHere(val nav: Navigator, val close: () -> Unit)
 
-/** The sheet of the menu: the list's name with its colour on top (and [sub], what is being chosen), then the rows. */
+/**
+ * The card of the menu (`.menu` in public/style.css), right under what was tapped or held for it ([LocalMenuPlace]),
+ * or above it where there is no room under it. There is no veil: a tap next to it closes it and does nothing else.
+ */
 @Composable
-private fun MenuSheet(name: String, names: List<String>, onDismiss: () -> Unit, sub: String? = null, rows: @Composable () -> Unit) {
+private fun MenuCard(name: String, onDismiss: () -> Unit, rows: @Composable () -> Unit) {
     val colors = TickTheme.colors
-    val type = TickTheme.type
     val sp = TickTheme.spacing
-    val dot = remember(names, name) { ListColors.map(names)[name] }
-    val tall = LocalConfiguration.current.screenHeightDp
-    TickSheet(onDismiss = onDismiss, title = name) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = sp.page + sp.tight, end = sp.page, top = sp.page, bottom = sp.pad).semantics(mergeDescendants = true) { heading() },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(sp.block),
+    val shape = TickTheme.shapes.control
+    val says = stringResource(R.string.lists_menu_named, name)
+    AtMenuPlace(onDismiss, place = { at, size, room, dp ->
+        val left = (at.left.roundToInt() + dp(8)).coerceIn(dp(8), max(dp(8), room.width - size.width - dp(8)))
+        val under = at.bottom.roundToInt() + dp(2)
+        IntOffset(left, if (under + size.height > room.height - dp(8)) max(dp(8), at.top.roundToInt() - size.height - dp(2)) else under)
+    }) {
+        Column(
+            Modifier
+                // As wide as its longest word, between the two widths of the web app; with large text it may take more.
+                .widthIn(min = 170.dp, max = 280.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
+                .width(IntrinsicSize.Max)
+                .shadow(6.dp, shape)
+                .clip(shape)
+                .background(colors.card)
+                .border(1.dp, colors.line, shape)
+                // A tap on the card itself is not a tap next to it.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .semantics { paneTitle = says }
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp)
+                .verticalScroll(rememberScrollState())
+                .padding(sp.tight),
+        ) { rows() }
+    }
+}
+
+/** A row of the menu. With [checked] it is a choice that is on or off, with a ✓ behind it while it is on. */
+@Composable
+private fun MenuRow(label: String, danger: Boolean = false, muted: Boolean = false, checked: Boolean? = null, onClick: () -> Unit) {
+    val colors = TickTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.small)
+            .then(if (checked != null) Modifier.toggleable(value = checked, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick))
+            .heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = TickTheme.spacing.gap),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad),
+    ) {
+        Text(label, style = TickTheme.type.label, color = if (danger) colors.danger else if (muted) colors.muted else colors.text, modifier = Modifier.weight(1f))
+        if (checked == true) Icon(TickIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+    }
+}
+
+/**
+ * The name of the list as a field in its own place (`startRename` in public/listmenu.js), in the title or in the row of
+ * the drawer. The keyboard's own button saves it; going back or a tap next to it leaves the name as it was.
+ */
+@Composable
+private fun RenameField(value: TextFieldValue, onValueChange: (TextFieldValue) -> Unit, onDismiss: () -> Unit, onDone: () -> Unit) {
+    val colors = TickTheme.colors
+    val shape = TickTheme.shapes.control
+    val label = stringResource(R.string.lists_new_name)
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requester.requestFocus() }
+    val at = LocalMenuPlace.current.now
+    val width = with(LocalDensity.current) { at.width.toDp() }
+    AtMenuPlace(onDismiss, place = { spot, size, room, dp ->
+        val top = (spot.center.y - size.height / 2f).roundToInt()
+        IntOffset(spot.left.roundToInt().coerceAtLeast(0), top.coerceIn(0, max(0, room.height - size.height - dp(8))))
+    }) {
+        Box(
+            Modifier
+                // A name in a narrow place still gets room to type.
+                .width(width.coerceAtLeast(200.dp))
+                .clip(shape)
+                .background(colors.card)
+                .border(1.dp, colors.accent, shape)
+                .semantics { paneTitle = label }
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(dot?.let { Color(it) } ?: colors.muted))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (sub != null) Text(sub, style = type.meta, color = colors.muted)
-            }
-        }
-        Column(Modifier.fillMaxWidth().heightIn(max = (tall * 0.6f).dp).verticalScroll(rememberScrollState()).padding(start = sp.pad, end = sp.pad, bottom = sp.block)) {
-            rows()
+            BasicTextField(
+                value = value,
+                onValueChange = { next -> if (next.text.length <= ListRules.MAX_NAME) onValueChange(next.copy(text = next.text.replace("\n", " "))) },
+                modifier = Modifier.fillMaxWidth().focusRequester(requester).semantics { contentDescription = label },
+                textStyle = TickTheme.type.heading.copy(color = colors.text),
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onDone() }),
+                singleLine = true,
+            )
         }
     }
 }
 
-/** A row of the menu: at least 48 dp high, the whole width. With [checked] it is a choice that is on or off. */
+/**
+ * Draws [content] over the screen at the place of the menu, above the keyboard. [place] gives its top left corner from
+ * the place that was tapped, its own size and the room there is, all in px of this layer. Going back and a tap next to
+ * it are [onDismiss].
+ */
 @Composable
-private fun MenuRow(label: String, icon: ImageVector?, danger: Boolean = false, muted: Boolean = false, dot: Color? = null, checked: Boolean? = null, onClick: () -> Unit) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    val ink = if (danger) colors.danger else if (muted) colors.muted else colors.text
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.control)
-            .then(if (checked != null) Modifier.toggleable(value = checked, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick))
-            .heightIn(min = 48.dp).padding(horizontal = sp.block, vertical = sp.gap),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(sp.block),
+private fun AtMenuPlace(onDismiss: () -> Unit, place: (at: Rect, size: IntSize, room: IntSize, dp: (Int) -> Int) -> IntOffset, content: @Composable () -> Unit) {
+    val spot = LocalMenuPlace.current
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    BackHandler(onBack = onDismiss)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
     ) {
-        if (icon != null || dot != null) {
-            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                if (icon != null) Icon(icon, contentDescription = null, tint = if (danger) colors.danger else colors.muted, modifier = Modifier.size(20.dp))
-                else if (dot != null) Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
+        Layout(content) { measurables, constraints ->
+            val room = IntSize(constraints.maxWidth, constraints.maxHeight)
+            val it = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+            layout(room.width, room.height) {
+                it.place(place(spot.now.translate(-origin), IntSize(it.width, it.height), room) { dp -> dp.dp.roundToPx() })
             }
         }
-        Text(label, style = TickTheme.type.row, color = ink, modifier = Modifier.weight(1f))
-        if (checked == true) Icon(TickIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
     }
 }

@@ -145,6 +145,8 @@ interface Feature {
  * @property offered is its entry in the bar and the drawer there right now? Asked while the shell draws them; without
  *   it the entry is always there. For a feature that stays on while the account has it switched off, so its block in
  *   Settings (with the switch to turn it on again) stays: Tidy up.
+ * @property menuLabel its name in the drawer, when that is another one than in the bar (the bar says "Tidy up" where the
+ *   drawer says "Tickmanager"); without it [title], or else [label].
  * @property undoBar does the screen draw the bar with Undo itself (every screen with task rows does)? On another
  *   screen the shell draws it, for a task that was deleted while it lay over that screen.
  * @property fresh once it is closed (gone from the back stack) it starts anew the next time: no scroll position, no
@@ -163,6 +165,7 @@ class Destination(
     val content: @Composable (arg: String?) -> Unit,
     val mark: (@Composable () -> BarMark?)? = null,
     val offered: (@Composable () -> Boolean)? = null,
+    val menuLabel: (@Composable () -> String)? = null,
     val undoBar: Boolean = false,
     val fresh: Boolean = false,
     val inList: Boolean = false,
@@ -176,9 +179,11 @@ class Destination(
  * @property count the number on the icon, drawn quietly (grey), and behind the name in the drawer; 0 for none.
  * @property description what a screen reader says for the entry instead of its name ("Tidy up: 7 old tasks").
  * @property tint the colour of the icon while the entry is not the current one; null for the bar's own grey.
+ * @property menuTint the colour of the icon in the drawer, whether or not the entry is the current one; null for the
+ *   drawer's own.
  * @property dot a small dot at the entry: something new waits there (the dot of "What's new" at Settings).
  */
-class BarMark(val count: Int = 0, val description: String? = null, val tint: Color? = null, val dot: Boolean = false)
+class BarMark(val count: Int = 0, val description: String? = null, val tint: Color? = null, val dot: Boolean = false, val menuTint: Color? = null)
 
 /** Where the shell shows the entry of a [Destination]. */
 enum class NavPlace { BottomBar, Sidebar, None }
@@ -220,8 +225,14 @@ class TaskRowSlot(
  * @property above over the first row (invitations that wait for an answer); false: under the last row.
  * @property content draws it, and draws nothing when it has nothing to show; `view` is the screen it is on, as
  *   `TaskView.arg` names it (all tasks, one list, Today).
+ * @property order where it stands among the parts on the same side, the lowest on top; with the same number in the order
+ *   of the features. What says that something does not work stands over everything else ([FIRST]).
  */
-class ListPart(val id: String, val above: Boolean, val content: @Composable (view: String) -> Unit)
+class ListPart(val id: String, val above: Boolean, val order: Int = 50, val content: @Composable (view: String) -> Unit) {
+    companion object {
+        const val FIRST = 0
+    }
+}
 
 /**
  * A line in the timeline of the composer and the detail panel: the place of a task, who it is shared with, a Home

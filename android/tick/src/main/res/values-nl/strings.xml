@@ -10,11 +10,14 @@
     <string name="ui_all">Alle</string>
     <string name="ui_lists">Lijsten</string>
     <string name="ui_completed">Afgerond</string>
+    <string name="ui_new_list_button">+ Nieuwe lijst</string>
+    <string name="side_account">Je account</string>
     <string name="ui_new_task">Nieuwe taak</string>
     <!-- {n} -->
     <string name="today_open_count">Vandaag: %1$s, het getal op het Tick-icoon</string>
     <!-- {n}, {late} -->
     <string name="today_open_count_late">Vandaag: %1$s, waarvan %2$s te laat</string>
+    <string name="today_switch">Vandaag of taken</string>
     <string name="render_offline">offline</string>
     <string name="render_pending">Wordt opgeslagen…</string>
     <string name="render_pending_offline">Nog niet opgeslagen – geen verbinding</string>
@@ -1734,6 +1737,13 @@
     <string name="ai_budget_note">Een token is een klein stukje tekst. De duur van een taak inschatten kost zo\'n 300, een taak opsplitsen zo\'n 600, en een minuut inspreken 5.000.</string>
     <string name="ai_usage_unknown">Je verbruik kon nu niet geladen worden.</string>
     <string name="ai_usage_offline">Je verbruik zie je zodra je online bent.</string>
+    <!-- {phone} -->
+    <string name="locbar_title">Locatiemeldingen werken niet op %1$s.</string>
+    <string name="locbar_why_location">Tick mag je locatie niet altijd gebruiken.</string>
+    <string name="locbar_why_notifications">Meldingen van Tick staan uit.</string>
+    <string name="locbar_why_both">Tick mag je locatie niet altijd gebruiken en meldingen staan uit.</string>
+    <string name="locbar_fix">Oplossen</string>
+    <string name="locbar_hide">Verbergen</string>
     <string name="set_background">Achtergrondfoto</string>
     <string name="nat_line_background">Je foto achter de lijsten op deze telefoon.</string>
     <string name="nat_web_background_note">Achter je lijsten, op al je apparaten</string>

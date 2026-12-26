@@ -9,6 +9,7 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ListPart
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsHeading
@@ -38,9 +39,15 @@ object PlacesFeature : Feature {
         LegacyLocation.install()
     }
 
+    /** The block in Settings that says what is missing and asks for it. */
+    const val SETTINGS = "places"
+
+    /** "Location reminders are not working on this phone", above everything else in a list ([PlaceBar]). */
+    override fun listParts() = listOf(ListPart(id = "places.bar", above = true, order = ListPart.FIRST) { PlaceBar() })
+
     override fun settings(server: ServerConfig) = listOf(
         SettingsSection(
-            id = "places",
+            id = SETTINGS,
             title = R.string.nat_loc_channel,
             group = SettingsGroup.Notify,
             order = 40,

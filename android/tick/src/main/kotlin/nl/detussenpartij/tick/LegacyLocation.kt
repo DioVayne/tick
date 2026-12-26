@@ -316,6 +316,9 @@ object LegacyLocation {
         systemLocation = context.getSystemService(LocationManager::class.java)?.isLocationEnabled == true,
     )
 
+    /** How this phone is called where people see it ("Pixel 10"), as the list of devices has it. */
+    fun deviceName(manufacturer: String?, model: String?): String = DeviceStatus.deviceName(manufacturer, model)
+
     private fun summary(arrivals: String, mode: String?): Arrivals? {
         val s = ArrivalStats.summary(arrivals, mode)
         return if (s.count == 0) null else Arrivals(s.count, s.avgLate)

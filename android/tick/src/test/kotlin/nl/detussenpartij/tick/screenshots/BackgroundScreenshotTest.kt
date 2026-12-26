@@ -72,4 +72,15 @@ class BackgroundScreenshotTest {
         shots.shell("bg-large", "nl", false, tasks(), fontScale = 1.5f, sample = { l -> sample(false)(l).also { t -> t.look.change { it.copy(textSize = TextSize.XL) } } })
         shots.shell("bg-side", "nl", true, tasks(), width = 891, height = 411, sample = sample(false))
     }
+
+    @Test fun `a tablet and a wide window, with the menu over and beside the list`() {
+        val home = tasks(TaskView.OneList("Thuis"))
+        for (retro in listOf(false, true)) for (night in listOf(false, true)) {
+            val look = if (retro) "-retro" else ""
+            shots.shell("bg-tablet$look", "nl", night, today, home, width = 800, height = 1100, sample = sample(retro))
+            shots.shell("bg-wide$look", "nl", night, today, home, width = 1280, height = 800, sample = sample(retro))
+        }
+        shots.shell("bg-tablet-drawer", "nl", false, today, home, drawer = DrawerValue.Open, width = 800, height = 1100, sample = sample(false))
+        shots.shell("bg-wide-done", "nl", false, today, tasks(TaskView.Done), width = 1280, height = 800, sample = sample(false))
+    }
 }

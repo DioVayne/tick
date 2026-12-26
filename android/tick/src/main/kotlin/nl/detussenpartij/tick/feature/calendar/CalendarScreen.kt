@@ -70,8 +70,7 @@ import nl.detussenpartij.tick.logic.WallClock
 import java.time.Instant
 import java.time.LocalDate
 
-/** The middle column of the web app (`#main`) is at most this wide, and its text starts so far from the edge. */
-private const val PAGE_WIDTH = 720
+/** So far from the edge the content of the web app starts (`#main`). */
 private const val PAGE_EDGE = 8
 
 /** The argument of [Dest.SETTINGS] that opens the settings of the calendars (`SettingsBlocks.arg` in the feature `settings`). */
@@ -191,7 +190,8 @@ internal fun CalendarScreen(open: LocalDate? = null) {
         )
     }
     val width = config.screenWidthDp.let { if (it > 600) CalendarWidth.Wide else if (it < 360) CalendarWidth.Narrow else CalendarWidth.Phone }
-    val side = (((config.screenWidthDp - PAGE_WIDTH) / 2).coerceAtLeast(0) + PAGE_EDGE).dp
+    // The shell keeps a screen at most 720 dp wide.
+    val side = PAGE_EDGE.dp
     // Another view or another first day starts at its top; more days, a tick and midnight leave the list where it is.
     val list = rememberSaveable(m.mode, place.view.from.takeIf { m.mode == CalendarMode.Agenda }, saver = LazyListState.Saver) { LazyListState() }
 

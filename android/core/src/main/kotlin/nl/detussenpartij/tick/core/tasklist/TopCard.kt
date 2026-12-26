@@ -41,6 +41,9 @@ class TopCard {
     /** The list still has to go to its top, to show the card. */
     internal var wanted: Boolean by mutableStateOf(false)
 
+    /** The cursor is in the card: the round buttons over the tasks make room (`#add:focus-within`). */
+    var typing: Boolean by mutableStateOf(false)
+
     /** Where the card is, in the window. */
     var bounds: Rect = Rect.Zero
 
@@ -57,7 +60,11 @@ class TopCard {
         DisposableEffect(this) {
             val mine: @Composable () -> Unit = { current() }
             this@TopCard.content = mine
-            onDispose { if (this@TopCard.content === mine) this@TopCard.content = null }
+            onDispose {
+                if (this@TopCard.content !== mine) return@onDispose
+                this@TopCard.content = null
+                typing = false
+            }
         }
         DisposableEffect(this, covered) {
             this@TopCard.covered = covered

@@ -10,11 +10,14 @@
     <string name="ui_all">All</string>
     <string name="ui_lists">Lists</string>
     <string name="ui_completed">Completed</string>
+    <string name="ui_new_list_button">+ New list</string>
+    <string name="side_account">Your account</string>
     <string name="ui_new_task">New task</string>
     <!-- {n} -->
     <string name="today_open_count">Today: %1$s, the number on the Tick icon</string>
     <!-- {n}, {late} -->
     <string name="today_open_count_late">Today: %1$s, of which %2$s overdue</string>
+    <string name="today_switch">Today or tasks</string>
     <string name="render_offline">offline</string>
     <string name="render_pending">Saving…</string>
     <string name="render_pending_offline">Not saved yet – no connection</string>
@@ -1734,6 +1737,13 @@
     <string name="ai_budget_note">A token is a small piece of text. Estimating how long a task takes costs about 300, splitting a task about 600, and a minute of speech 5,000.</string>
     <string name="ai_usage_unknown">Could not load your usage right now.</string>
     <string name="ai_usage_offline">You can see your usage when you are online.</string>
+    <!-- {phone} -->
+    <string name="locbar_title">Location reminders are not working on %1$s.</string>
+    <string name="locbar_why_location">Tick is not allowed to use your location all the time.</string>
+    <string name="locbar_why_notifications">Notifications for Tick are turned off.</string>
+    <string name="locbar_why_both">Tick is not allowed to use your location all the time, and notifications are turned off.</string>
+    <string name="locbar_fix">Fix</string>
+    <string name="locbar_hide">Hide</string>
     <string name="set_background">Background photo</string>
     <string name="nat_line_background">Your photo behind the lists on this phone.</string>
     <string name="nat_web_background_note">Behind your lists, on all your devices</string>

@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +32,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +44,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.BarButton
+import nl.detussenpartij.tick.core.design.BarButtonSize
+import nl.detussenpartij.tick.core.design.BarRow
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
@@ -100,9 +100,10 @@ fun ShareButton(label: String, modifier: Modifier = Modifier, primary: Boolean =
 }
 
 /**
- * An invitation that waits for an answer, as the bar on top of the list in the web app (`renderInvites`): what is
- * offered and by whom, then Decline and Accept. While [busy] (the answer is on its way) the buttons rest. With
- * [report] (a public Tick) there is a third button in front of them, that opens the report sheet.
+ * An invitation that waits for an answer, as the bar on top of the list in the web app (`.invite` in public/style.css):
+ * what is offered and by whom in plain letters, and Decline and Accept: under it on the left, or on a wide screen next to it. While [busy] (the answer is
+ * on its way) the buttons rest. With [report] (a public Tick) there is a third button in front of them, that opens the
+ * report sheet.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -110,25 +111,23 @@ fun InviteBar(text: String, accept: String, decline: String, busy: Boolean, modi
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
     val shape = TickTheme.shapes.card
-    Column(
+    BarRow(
+        minText = 200.dp,
+        gap = 10.dp,
+        air = BarButtonSize.Normal.air,
         modifier = modifier
-            .fillMaxWidth()
             .padding(horizontal = sp.pad, vertical = sp.tight)
             .clip(shape)
             .background(colors.sel)
-            .border(1.dp, colors.accent.copy(alpha = 0.35f), shape)
-            .padding(start = sp.block, end = sp.block, top = sp.block, bottom = sp.pad),
-        verticalArrangement = Arrangement.spacedBy(sp.pad),
+            .border(1.dp, colors.accent, shape)
+            .padding(horizontal = sp.block, vertical = 10.dp),
+        text = { Text(text, style = TickTheme.type.body, color = colors.text) },
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(sp.pad)) {
-            Icon(ShareIcons.Users, contentDescription = null, tint = colors.link, modifier = Modifier.padding(top = 1.dp).size(18.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)))
-            Text(text, style = TickTheme.type.row, color = colors.text, modifier = Modifier.weight(1f))
-        }
         // Wraps with large text: three buttons do not fit next to each other then.
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(sp.pad, Alignment.End), verticalArrangement = Arrangement.spacedBy(sp.pad)) {
-            if (report != null) ShareButton(report, enabled = !busy, says = "$report: $text", onClick = onReport)
-            ShareButton(decline, enabled = !busy, says = "$decline: $text", onClick = onDecline)
-            ShareButton(accept, primary = true, enabled = !busy, says = "$accept: $text", onClick = onAccept)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(sp.pad)) {
+            if (report != null) BarButton(report, BarButtonSize.Normal, enabled = !busy, says = "$report: $text", onClick = onReport)
+            BarButton(decline, BarButtonSize.Normal, enabled = !busy, says = "$decline: $text", onClick = onDecline)
+            BarButton(accept, BarButtonSize.Normal, primary = true, enabled = !busy, says = "$accept: $text", onClick = onAccept)
         }
     }
 }

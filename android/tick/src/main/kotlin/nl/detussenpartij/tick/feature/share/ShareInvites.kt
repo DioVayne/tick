@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.isOffline
 import nl.detussenpartij.tick.core.data.offered
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
@@ -57,10 +58,12 @@ internal fun ShareMarkView(task: Task) {
 
 /** The invitations to tasks that wait for an answer, each with Decline and Accept (`renderInvites` in public/share.js). */
 @Composable
-internal fun TaskInvites(modifier: Modifier = Modifier) {
+internal fun TaskInvites(modifier: Modifier = Modifier, offlineToo: Boolean = false) {
     val repo = LocalRepository.current
     val state by repo.sharing.state.collectAsStateWithLifecycle(SharingState.NONE)
     if (state.invites.isEmpty()) return
+    // Answering needs a connection, so without one the list has no bar that only says no (`renderInvites`).
+    if (!offlineToo && isOffline()) return
     val context = LocalContext.current
     val offline = stringResource(R.string.share_online_only)
     val nav = LocalNavigator.current
@@ -106,5 +109,5 @@ internal fun TaskInvitesSheet() {
         title = stringResource(R.string.nat_invites_title),
         none = stringResource(R.string.nat_invites_none).takeIf { state.invites.isEmpty() && (asked || state.loaded) },
         onDismiss = { nav.back() },
-    ) { TaskInvites() }
+    ) { TaskInvites(offlineToo = true) }
 }

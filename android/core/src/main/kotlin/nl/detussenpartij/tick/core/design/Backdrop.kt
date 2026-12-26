@@ -46,7 +46,7 @@ private const val BAR = 0.96f
 private val VEIL = Color.Black.copy(alpha = 0.45f)
 
 /** The photo beside the card with the screen: `max-width: calc(100% - 24px)`. */
-private val EDGE = 12.dp
+val PHOTO_EDGE = 12.dp
 private val ROUND = 18.dp
 
 /** [color] as the bar at the top; without a photo [color] itself. */
@@ -65,12 +65,16 @@ fun Modifier.backdrop(): Modifier {
     return if (photo?.image == null) background(colors.bg) else drawBehind { photo(photo.image, colors) }
 }
 
-/** The card a screen lies in, with the photo beside it (`#main`). Its foot goes under the bar at the bottom, so only the top is round. */
+/**
+ * The card a screen lies in, with the photo beside it (`#main`). Its foot goes under the bar at the bottom, so only the
+ * top is round; where there is no such bar (a wide screen) it is [loose], with the photo under it as well.
+ */
 @Composable
-fun Modifier.photoCard(): Modifier {
+fun Modifier.photoCard(loose: Boolean = false): Modifier {
     if (LocalBackdrop.current == null) return this
+    if (loose) return padding(start = PHOTO_EDGE, end = PHOTO_EDGE, bottom = PHOTO_EDGE).clip(RoundedCornerShape(ROUND)).background(TickTheme.colors.bg.copy(alpha = SURFACE))
     val shape = RoundedCornerShape(topStart = CornerSize(ROUND), topEnd = CornerSize(ROUND), bottomEnd = CornerSize(0), bottomStart = CornerSize(0))
-    return padding(horizontal = EDGE).clip(shape).background(TickTheme.colors.bg.copy(alpha = SURFACE))
+    return padding(horizontal = PHOTO_EDGE).clip(shape).background(TickTheme.colors.bg.copy(alpha = SURFACE))
 }
 
 /** A screen that covers the whole app (a round of the Tickmanager): with a photo the photo and the card's colour on it, never what it covers. */
@@ -86,6 +90,15 @@ fun panelOnPhoto(color: Color): Color = if (LocalBackdrop.current == null) color
 @Composable @ReadOnlyComposable
 fun Modifier.titleOnPhoto(): Modifier =
     if (LocalBackdrop.current == null) this else wrapContentWidth(Alignment.Start).clip(RoundedCornerShape(ROUND)).background(TickTheme.colors.bg.copy(alpha = SURFACE)).padding(horizontal = 14.dp, vertical = 3.dp)
+
+/** The menu that stands beside the screen (`#side` from 1024 px): [color], a little see-through. The drawer lies over a list and is not. */
+@Composable @ReadOnlyComposable
+fun sideOnPhoto(color: Color): Color = if (LocalBackdrop.current == null) color else color.copy(alpha = SURFACE)
+
+/** A button in the top bar without a square of its own (☰, the way back; `#btn-menu`): a round surface on the photo. */
+@Composable @ReadOnlyComposable
+fun Modifier.buttonOnPhoto(): Modifier =
+    if (LocalBackdrop.current == null) this else clip(RoundedCornerShape(ROUND)).background(TickTheme.colors.bg.copy(alpha = SURFACE))
 
 /** A heading that stands on the page by itself (`.set-group-h`): a round label on the photo. */
 @Composable @ReadOnlyComposable

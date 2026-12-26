@@ -7,7 +7,6 @@ import nl.detussenpartij.tick.core.tasklist.RowPeek
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.lists.ListMenu
 import nl.detussenpartij.tick.feature.lists.MenuStep
-import nl.detussenpartij.tick.feature.lists.NewList
 import nl.detussenpartij.tick.feature.lists.PickList
 import nl.detussenpartij.tick.ui.Screen
 import org.junit.Test
@@ -18,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The screens around the lists (feature `lists` and the gestures of a row), drawn as [ScreenshotTest] draws the
- * others: the menu of a list and its questions, a new list, the list picker, a row half-way a swipe and one that is
+ * others: the menu of a list and its questions, the list picker, a row half-way a swipe and one that is
  * being dragged, searching, and the trash. Run with `./gradlew :tick:testDebugUnitTest -Pscreenshots`.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -38,7 +37,7 @@ class ListsScreenshotTest {
 
     // ---------- the drawer and the top bar ----------
 
-    @Test fun `the drawer with New list and the trash, and a list with its menu behind the dots`() {
+    @Test fun `the drawer with New list and the trash, and a list with its menu in the title`() {
         shots.shell("lists-drawer", "nl", false, today, drawer = DrawerValue.Open)
         shots.shell("lists-drawer", "en", true, today, drawer = DrawerValue.Open)
         shots.shell("lists-drawer", "en", false, today, drawer = DrawerValue.Open, fontScale = 1.5f)
@@ -78,11 +77,6 @@ class ListsScreenshotTest {
 
     @Test fun `clearing what is done in a list`() {
         for ((lang, night) in looks) shots.shell("list-clear", lang, night, list(lang), over = { ListMenu(home(lang), MenuStep.CLEAR) })
-    }
-
-    @Test fun `a new list`() {
-        for ((lang, night) in looks) shots.shell("list-new", lang, night, today, Screen.Destination(Dest.NEW_LIST))
-        shots.shell("list-new-typed", "en", false, today, over = { NewList(typed = "Garden") })
     }
 
     // ---------- the list picker ----------

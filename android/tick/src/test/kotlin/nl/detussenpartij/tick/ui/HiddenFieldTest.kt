@@ -100,16 +100,12 @@ class HiddenFieldTest {
         assertEquals("Cheese", text(field))
     }
 
-    @Test fun `a field that opens with the keyboard still gets it - the search, a new list, a new task`() {
+    @Test fun `a field that opens with the keyboard still gets it - the search, a new task`() {
         app(tasks) { stack, _ ->
             stack.push(search)
             settle()
             key(KeyEvent.KEYCODE_X)
             assertEquals("x", text(s(R.string.ui_search)).lowercase())
-            stack.push(dest(Dest.NEW_LIST))
-            settle()
-            key(KeyEvent.KEYCODE_Y)
-            assertEquals("y", text(s(R.string.ui_list_name)).lowercase())
         }
         app(tasks, search) { stack, _ ->
             type(s(R.string.ui_search), "parcel")

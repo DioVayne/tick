@@ -11,7 +11,7 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 
 /**
  * Everything around the lists that is not a task itself: the menu of a list (rename, move its tasks, clear what is
- * done, delete), a new list, the list picker a row opens to move a task, searching, and the trash. Part of every
+ * done, delete), the list picker a row opens to move a task, searching, and the trash. Part of every
  * Tick: no switch. The swipe, the drag and the menu of a row are drawn by `core/tasklist`; this feature gives them
  * the list picker.
  */
@@ -48,12 +48,6 @@ object ListsFeature : Feature {
             label = { stringResource(R.string.lists_menu) },
             overlay = true,
             content = { arg -> ListMenu(arg.orEmpty()) },
-        ),
-        Destination(
-            id = Dest.NEW_LIST,
-            label = { stringResource(R.string.lists_new_list) },
-            overlay = true,
-            content = { NewList() },
         ),
         Destination(
             id = Dest.PICK_LIST,

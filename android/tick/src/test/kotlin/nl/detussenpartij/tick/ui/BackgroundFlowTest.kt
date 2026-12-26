@@ -88,6 +88,39 @@ class BackgroundFlowTest {
         appStage(dark, night = true, content = { App(dark, all) }) { near("dimmed in the dark", Color.rgb(140, 0, 0), shot().at(4f, 500f)) }
     }
 
+    @Test fun `on a wide screen the card is as wide as in the web app, with the photo around it`() {
+        val (tablet) = BackgroundSample.tick("en", red)
+        appStage(tablet, width = 800, content = { App(tablet, all) }) {
+            val on = shot()
+            // `max-width: min(720px, calc(100% - 24px))`: from 40 to 760, with 12 of photo under it.
+            for (x in listOf(37f, -37f)) near("beside the card at $x", Color.RED, on.at(x, 500f))
+            for (x in listOf(43f, -43f)) assertTrue("the card at $x", Color.green(on.at(x, 500f)) > 200)
+            near("under the card", Color.RED, on.at(400f, -6f))
+        }
+        val (wide) = BackgroundSample.tick("en", red)
+        appStage(wide, width = 1280, content = { App(wide, all) }) {
+            val on = shot()
+            assertTrue("the menu beside it is nearly its own colour: ${Integer.toHexString(on.at(4f, 700f))}", Color.green(on.at(4f, 700f)) in 190..245)
+            for (x in listOf(230f, 387f, -167f)) near("around the card at $x", Color.RED, on.at(x, 500f))
+            for (x in listOf(394f, -174f)) assertTrue("the card at $x", Color.green(on.at(x, 500f)) > 200)
+            near("the top bar has no surface of its own", Color.RED, on.at(800f, 25f))
+        }
+    }
+
+    @Test fun `nothing shines through the open drawer`() {
+        val colours = listOf<BackgroundServer.() -> Unit>(red, { version = null }).map { setup ->
+            clean()
+            val (tick) = BackgroundSample.tick("en", setup)
+            var seen = emptyList<Int>()
+            appStage(tick, content = { Shell(tick.features, remember { BackStack(all) }, remember { DrawerState(DrawerValue.Open) }) }) {
+                val on = shot()
+                seen = (0..160).map { on.at(2f + it % 8 * 34f, 20f + it * 5f) }
+            }
+            seen
+        }
+        assertEquals("the menu is the same with a photo and without", colours[1], colours[0])
+    }
+
     @Test fun `without a photo nothing is different, whatever the reason`() {
         val plain = SampleTick("en")
         var without = 0

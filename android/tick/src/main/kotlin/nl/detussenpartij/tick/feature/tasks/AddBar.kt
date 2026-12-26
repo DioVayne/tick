@@ -140,6 +140,7 @@ internal fun TopCardLook(top: TopCard, open: Boolean, onCursor: (inside: Boolean
             .onFocusChanged {
                 if (it.hasFocus == inside) return@onFocusChanged
                 inside = it.hasFocus
+                top.typing = inside
                 // The window that is taken down (the phone is turned) takes the cursor along: nobody left the card.
                 if (life.currentState.isAtLeast(Lifecycle.State.STARTED)) onCursor(inside)
             }

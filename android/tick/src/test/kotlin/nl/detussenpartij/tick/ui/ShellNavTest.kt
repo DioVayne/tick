@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.model.TaskList
+import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.sync.AsideChange
@@ -9,6 +10,7 @@ import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.drive.DriveFeature
 import nl.detussenpartij.tick.logic.Slot
+import nl.detussenpartij.tick.feature.settings.OwnSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -71,18 +73,20 @@ class ShellNavTest {
         assertNull(ShellNav.view(settings))
     }
 
-    @Test fun `the words of the sync mark give way to a title that would get too narrow`() {
-        assertTrue("it fits whole", ShellNav.titleFits(title = 100, left = 100, em = 20f))
-        assertTrue("a long title still shows a good part", ShellNav.titleFits(title = 400, left = 130, em = 20f))
-        assertFalse("Bo…", ShellNav.titleFits(title = 400, left = 129, em = 20f))
-        assertFalse("no room at all", ShellNav.titleFits(title = 100, left = -10, em = 20f))
+    @Test fun `only a screen inside another has the arrow back`() {
+        fun has(id: String, arg: String? = null, place: NavPlace = NavPlace.None) = ShellNav.hasBack(Screen.Destination(id, arg), place)
+        assertFalse(has(Dest.TODAY, place = NavPlace.BottomBar))
+        for (view in listOf(TaskView.All, TaskView.Inbox, TaskView.OneList("Home"), TaskView.Done)) assertFalse("$view", has(Dest.TASKS, view.arg, NavPlace.BottomBar))
+        assertFalse("the Calendar, Tidy up", has("calendar", "2030-01-09", NavPlace.BottomBar))
+        assertFalse("Help", has("help", place = NavPlace.Sidebar))
+        assertFalse(has(Dest.TRASH))
+        assertFalse("the search lies in its list", has(Dest.SEARCH, "all"))
+        assertFalse(has(Dest.SETTINGS, place = NavPlace.Sidebar))
+        assertTrue("a group of Settings", has(Dest.SETTINGS, "display", NavPlace.Sidebar))
+        assertTrue("the permissions, a web page", has("phone"))
     }
 
-    @Test fun `the menu of a list moves into its title when only a few letters of it would be left`() {
-        assertFalse("it fits whole", ShellNav.menuInTitle(title = 60, left = 60, em = 20f))
-        assertFalse("a good part shows", ShellNav.menuInTitle(title = 400, left = 100, em = 20f))
-        assertTrue("Gro…", ShellNav.menuInTitle(title = 400, left = 99, em = 20f))
-    }
+    @Test fun `the round in the drawer opens the block of Settings that is really there`() = assertEquals(OwnSettings.ACCOUNT, ShellNav.ACCOUNT)
 
     @Test fun `the gear is everywhere but in driving mode`() {
         for (screen in listOf(today, tasks(), done, settings, Screen.Destination("calendar"), Screen.Destination("help"))) assertTrue("$screen", ShellNav.hasGear(screen))
@@ -91,15 +95,20 @@ class ShellNavTest {
 
     @Test fun `the sync mark is quiet until there is something to say`() {
         val aside = AsideChange(seq = 1, type = OpType.UPDATE, taskId = "a", title = "Call Sam", status = 403, errorKey = "err.forbidden", message = null, at = 0)
-        fun mark(s: SyncState, slowSync: Boolean = false, slowSave: Boolean = false) = ShellNav.syncMark(s, slowSync, slowSave)
-        assertEquals(SyncMark.None, mark(SyncState()))
-        assertEquals("a quick round shows nothing", SyncMark.None, mark(SyncState(syncing = true)))
-        assertEquals(SyncMark.Syncing, mark(SyncState(syncing = true), slowSync = true))
-        assertEquals("a change that is sent at once shows nothing", SyncMark.None, mark(SyncState(waiting = 1)))
-        assertEquals(SyncMark.Saving, mark(SyncState(waiting = 1, syncing = true), slowSync = true, slowSave = true))
-        assertEquals(SyncMark.Offline, mark(SyncState(offline = true)))
-        assertEquals(SyncMark.OfflineWaiting, mark(SyncState(offline = true, waiting = 2)))
-        assertEquals("a refused change comes before everything", SyncMark.Refused, mark(SyncState(offline = true, waiting = 2, aside = listOf(aside))))
+        assertEquals(SyncMark.None, ShellNav.syncMark(SyncState(), false))
+        assertEquals("a quick round shows nothing", SyncMark.None, ShellNav.syncMark(SyncState(syncing = true), false))
+        assertEquals(SyncMark.Syncing, ShellNav.syncMark(SyncState(syncing = true), true))
+        assertEquals("the line says that", SyncMark.None, ShellNav.syncMark(SyncState(offline = true, waiting = 2), false))
+        assertEquals("a refused change comes before everything", SyncMark.Refused, ShellNav.syncMark(SyncState(syncing = true, offline = true, waiting = 2, aside = listOf(aside)), true))
+    }
+
+    /** `renderNet` in public/render.js. */
+    @Test fun `the line about the connection`() {
+        assertNull(ShellNav.netLine(SyncState(), true))
+        assertNull("a change that is sent at once shows nothing", ShellNav.netLine(SyncState(waiting = 1), false))
+        assertEquals(NetLine.Saving, ShellNav.netLine(SyncState(waiting = 1, syncing = true), true))
+        assertEquals(NetLine.Offline, ShellNav.netLine(SyncState(offline = true), false))
+        assertEquals(NetLine.OfflineWaiting, ShellNav.netLine(SyncState(offline = true, waiting = 2), true))
     }
 
     @Test fun `a badge shows at most two digits and nothing for zero`() {
