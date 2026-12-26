@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from './index';
 import { HttpError } from './errors';
-import { sessionOnly } from './guards';
+import { sessionOnly, sessionOrApp } from './guards';
 import { maxUpload } from './attachments';
 import { userSettingStmt } from './prefs';
 
@@ -11,7 +11,8 @@ import { userSettingStmt } from './prefs';
  * Zonder `FILES`-binding geven alle routes een 404.
  */
 export const backgroundApi = new Hono<AppEnv>();
-backgroundApi.use('*', sessionOnly);
+// Q-105: de foto lezen mag ook met de sleutel van de native app (die toont hem); vervangen en weghalen niet.
+backgroundApi.use('*', (c, next) => (c.req.method === 'GET' && c.req.path === '/api/background' ? sessionOrApp : sessionOnly)(c, next));
 backgroundApi.use('*', async (c, next) => {
   if (!c.env.FILES) throw new HttpError(404, 'err.not_found');
   await next();

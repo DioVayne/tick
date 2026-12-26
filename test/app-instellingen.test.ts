@@ -37,6 +37,7 @@ const OPENED: [string, string, Body | undefined][] = [
   ['GET', '/api/devices', undefined],
   ['PUT', '/api/calendar/free', { title: 'Overleg', free: true }],
 ];
+// Ook open: `GET /api/background` (alleen lezen, Q-105). Die geeft een foto en geen JSON, zie test/background.test.ts.
 
 const send = (auth: string, [method, path, body]: [string, string, Body | undefined]) =>
   call(path, { method, auth, ...(body === undefined ? {} : { json: body }) });
@@ -206,7 +207,6 @@ describe('wat dicht blijft voor de app-sleutel', () => {
       ['POST', '/api/import', {}],
       ['POST', '/api/pair', {}],
       ['POST', '/api/move', {}],
-      ['GET', '/api/background', undefined],
       ['DELETE', '/api/background', undefined],
       ['GET', '/api/calendar/feeds', undefined],
       ['POST', '/api/calendar/feeds', { url: 'https://calendar.example.test/a.ics' }],
