@@ -32,6 +32,10 @@
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowSoftInputMode">stateVisible|adjustResize</item>
     </style>
+    <!-- The dialogs of speaking tasks in the app itself (VoiceInApp): there no haze lies over the screen yet. -->
+    <style name="VoiceInAppTheme" parent="QuickAddTheme">
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
     <!-- A quick button in the popup (chip_bg): chosen, it turns blue with white text. -->
     <style name="QuickChip">
         <item name="android:layout_width">wrap_content</item>

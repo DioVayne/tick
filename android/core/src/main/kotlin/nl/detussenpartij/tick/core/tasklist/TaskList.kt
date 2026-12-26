@@ -160,6 +160,16 @@ fun TaskList(
             }
         }
     }
+    // The card for a new task opens at the top: "+" shows it, wherever the list was.
+    val card = LocalTopCard.current
+    if (card != null && parts.above.isNotEmpty()) {
+        LaunchedEffect(card, card.wanted) {
+            if (card.wanted) {
+                state.scrollToItem(0)
+                card.wanted = false
+            }
+        }
+    }
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {

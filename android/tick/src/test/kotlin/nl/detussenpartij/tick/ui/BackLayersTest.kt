@@ -200,8 +200,8 @@ class BackLayersTest {
 
     @Test fun `what can be taken back is said by a screen reader`() {
         app(SampleTick("en")) {
-            click(s(R.string.render_check_named, "Renew the passport"))
-            assertTrue(all().toString(), isSaid("Renew the passport") && canClick(s(R.string.render_undo_named, "Renew the passport")))
+            click(s(R.string.render_check_named, "Pay the energy bill"))
+            assertTrue(all().toString(), isSaid("Pay the energy bill") && canClick(s(R.string.render_undo_named, "Pay the energy bill")))
         }
         app(SampleTick("en"), task("passport")) {
             click(s(R.string.detail_delete))

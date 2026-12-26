@@ -45,7 +45,7 @@ import org.json.JSONObject
  * asks here once that login is over gives nothing and changes nothing, whoever is logged in by then.
  */
 class LegacyTasks(
-    private val repo: TickRepository,
+    internal val repo: TickRepository,
     private val engine: SyncEngine,
     private val scope: CoroutineScope,
     /** Asks for the job that sends what waits ([SyncJobs.scheduleFlush]). */

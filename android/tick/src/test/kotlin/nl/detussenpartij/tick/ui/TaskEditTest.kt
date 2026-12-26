@@ -73,7 +73,9 @@ class TaskEditTest {
             assertEquals(Instant.parse("2030-01-10T11:00:00Z"), made.remindAt)
             assertEquals("FREQ=DAILY", made.repeat?.rule)
             assertEquals(Task.INBOX, made.list)
-            // Open and empty for the next one.
+            // Closed, and empty the next time.
+            assertFalse(all().toString(), has("Every day") || has("Save"))
+            click("New task")
             assertEquals("", text("New task"))
             assertFalse(has("Every day"))
         }
@@ -98,36 +100,38 @@ class TaskEditTest {
         }
     }
 
-    /** The composer opens over the screen its "+" is tapped on, and closing it shows that screen again, on every screen. */
-    @Test fun `the plus leads back to the screen it was opened from, after Cancel and after Save`() {
+    /** The card stands in the list, so "+" goes there first, as in the web app; closing the card shows that list. */
+    @Test fun `the plus leads to the tasks from every screen, and there the card opens and closes`() {
+        val home = Screen.Destination(Dest.TASKS, TaskView.OneList("Home").arg)
         val screens = listOf(
-            Screen.Destination(Dest.TODAY),
-            Screen.Destination(Dest.TASKS, TaskView.OneList("Home").arg),
-            Screen.Destination(Dest.TASKS, TaskView.Done.arg),
-            Screen.Destination(CalendarFeature.DEST),
-            Screen.Destination(ManagerFeature.DEST),
-            Screen.Destination(Dest.SETTINGS),
-            Screen.Destination(Dest.TRASH),
+            Screen.Destination(Dest.TODAY) to null,
+            home to null,
+            Screen.Destination(Dest.TASKS, TaskView.Done.arg) to home,
+            Screen.Destination(CalendarFeature.DEST) to home,
+            Screen.Destination(ManagerFeature.DEST) to home,
+            Screen.Destination(Dest.SETTINGS) to home,
+            Screen.Destination(Dest.TRASH) to home,
+            Screen.Destination(Dest.SEARCH, home.arg) to home,
         )
-        for (screen in screens) {
+        for ((screen, under) in screens) {
             val tick = tick("en")
-            val stack = stack(screen)
-            val before = stack.screens
+            val stack = if (under == null) stack(screen) else stack(under, screen)
+            val list = if (under == null) stack.screens else stack.screens.dropLast(1)
             app(tick, "en", stack) {
                 click("New task")
-                assertEquals("over $screen", before + stack.current, stack.screens)
+                assertEquals("from $screen", list, stack.screens.dropLast(1))
                 assertEquals(Dest.ADD, (stack.current as Screen.Destination).id)
+                type("New task", "Water the garden")
                 click("Cancel")
-                assertEquals("after Cancel", before, stack.screens)
+                assertEquals("after Cancel", list, stack.screens)
                 click("New task")
                 type("New task", "Water the garden")
                 click("Save")
-                // The composer stays open for the next one, as in the web app; closing it leads back.
-                assertEquals("after Save", before, stack.screens.dropLast(1))
-                click("Cancel")
-                assertEquals("after Save and closing", before, stack.screens)
+                assertEquals("after Save", list, stack.screens)
+                assertTrue("the new task is in the list: ${all()}", has("Water the garden"))
             }
-            assertTrue(tick.open().any { it.title == "Water the garden" })
+            val made = tick.open().single { it.title == "Water the garden" }
+            assertEquals("$screen", if (screen.id == Dest.TODAY) Task.INBOX else "Home", made.list)
         }
     }
 
@@ -162,6 +166,7 @@ class TaskEditTest {
             val made = tick.open().single { it.title == "Call the dentist" }
             assertEquals(Instant.parse("2030-01-10T14:00:00Z"), made.remindAt)
 
+            click("New task")
             type("New task", "Read about tomorrow 15:00")
             click("Ignore")
             assertTrue(has("Remind me…"))

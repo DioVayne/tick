@@ -3,13 +3,17 @@ package nl.detussenpartij.tick;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.MediaRecorder;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
@@ -44,10 +48,13 @@ import nl.detussenpartij.tick.core.account.SessionMark;
 /**
  * Testfeature "voicetasks" (Q-83): taken inspreken vanuit de snelle-taak-popup (QuickAddActivity, de + van de widget).
  * De microfoonknop neemt hooguit een minuut op (AAC mono, 32 kbit/s), stuurt het naar POST /api/voice/tasks en toont
- * wat terugkomt als voorbeeldlijst: titels aanpassen, vinkje weg. Niets wordt aangemaakt tot je op Toevoegen tikt; dan
+ * wat terugkomt als voorbeeldlijst: titels aanpassen, vinkje weg. Niets wordt aangemaakt tot je op Opslaan tikt; dan
  * gaan de taken via de gewone weg (de gegevenslaag en haar wachtrij), subtaken onder hun hoofdtaak. Alleen met
  * verbinding; geen opname in de wachtrij. Alles wat de server gaf komt als platte tekst in beeld (VoicePlan schoont
  * het op).
+ *
+ * Dezelfde klasse neemt ook op voor de app zelf: de microfoon in de balk "Nieuwe taak" en in de invoerkaart (VoiceInApp).
+ * "De popup" hieronder is dan het venster van de app.
  *
  * Gekopieerd uit de oude app. Deze klasse staat in src/general: de Google Play-build compileert hem niet mee (daar
  * staat src/play/java, met een lege GeneralParts), heeft geen RECORD_AUDIO en toont de knop niet. Wat anders is dan in
@@ -69,11 +76,11 @@ final class VoiceAdd {
     static final int REQ_MIC = 2;
 
     /**
-     * De haak van de popup (QuickAddActivity.voice): één object voor alle popups; per popup een VoiceAdd. Wordt
-     * neergezet door GeneralParts.installVoice.
+     * De haak (QuickAddActivity.voice): één object voor alle vensters (popups, en de app zelf); per venster een VoiceAdd.
+     * Wordt neergezet door GeneralParts.installVoice.
      */
     static final class Hook implements QuickAddActivity.Voice {
-        private final Map<QuickAddActivity, VoiceAdd> open = new WeakHashMap<>();
+        private final Map<Activity, VoiceAdd> open = new WeakHashMap<>();
         // Wat hieronder staat is van het proces, niet van een popup: die kan dichtgaan of opnieuw gemaakt worden terwijl
         // er iets loopt. Alleen op de hoofdthread, behalve busy.
         /** De popup die de uitkomst toont: die het laatst vooraan stond, of null. */
@@ -92,55 +99,68 @@ final class VoiceAdd {
         private final Set<File> busy = ConcurrentHashMap.newKeySet();
 
         @Override
-        public void attach(QuickAddActivity popup, View button, QuickAddActivity.VoiceHost host) {
-            VoiceAdd voice = new VoiceAdd(this, popup, host, button);
+        public void attach(Activity window, View button, QuickAddActivity.VoiceHost host) {
+            VoiceAdd voice = new VoiceAdd(this, window, host, button);
             synchronized (open) {
-                open.put(popup, voice);
+                open.put(window, voice);
             }
+            if (button == null) return; // het venster heeft zijn eigen knoppen, en weet zelf of inspreken er is
             button.setOnClickListener(v -> voice.start());
             // De knop staat verborgen tot zeker is dat inspreken hier kan (de instelling van de server staat in de
             // database: niet op de hoofdthread lezen).
-            Context app = popup.getApplicationContext();
+            Context app = window.getApplicationContext();
             new Thread(LegacyTasks.pin(app, () -> {
                 boolean can = available(app);
-                popup.runOnUiThread(() -> {
-                    if (!popup.isDestroyed()) button.setVisibility(can ? View.VISIBLE : View.GONE);
+                window.runOnUiThread(() -> {
+                    if (!window.isDestroyed()) button.setVisibility(can ? View.VISIBLE : View.GONE);
                 });
             })).start();
         }
 
         @Override
-        public void resume(QuickAddActivity popup) {
-            VoiceAdd voice = of(popup);
+        public void start(Activity window) {
+            VoiceAdd voice = of(window);
+            if (voice != null) voice.start();
+        }
+
+        @Override
+        public void onMicrophone(Activity window, boolean granted) {
+            VoiceAdd voice = of(window);
+            if (voice != null) voice.onMicrophone(granted);
+        }
+
+        @Override
+        public void resume(Activity window) {
+            VoiceAdd voice = of(window);
             if (voice != null) voice.resume();
         }
 
         @Override
-        public void pause(QuickAddActivity popup) {
-            VoiceAdd voice = of(popup);
+        public void pause(Activity window) {
+            VoiceAdd voice = of(window);
             if (voice != null) voice.pause();
         }
 
         @Override
-        public boolean onPermission(QuickAddActivity popup, int code, int[] results) {
+        public boolean onPermission(Activity window, int code, int[] results) {
             if (code != REQ_MIC) return false;
-            VoiceAdd voice = of(popup);
-            if (voice != null) voice.onPermission(results);
+            VoiceAdd voice = of(window);
+            if (voice != null) voice.onMicrophone(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
             return true;
         }
 
         @Override
-        public void release(QuickAddActivity popup) {
+        public void release(Activity window) {
             VoiceAdd voice;
             synchronized (open) {
-                voice = open.remove(popup);
+                voice = open.remove(window);
             }
             if (voice != null) voice.release();
         }
 
-        private VoiceAdd of(QuickAddActivity popup) {
+        private VoiceAdd of(Activity window) {
             synchronized (open) {
-                return open.get(popup);
+                return open.get(window);
             }
         }
     }
@@ -162,8 +182,10 @@ final class VoiceAdd {
 
     private final Hook hook;
     private final Activity a;
+    /** Het venster met de kleuren van de dialogen (VoiceHost.look), van de laatste keer dat er een openging. */
+    private Context w;
     private final QuickAddActivity.VoiceHost host;
-    /** De microfoonknop van de popup: weg als de server zegt dat inspreken uit staat. */
+    /** De microfoonknop van de popup: weg als de server zegt dat inspreken uit staat. Null in de app zelf. */
     private final View button;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private MediaRecorder rec;
@@ -186,6 +208,7 @@ final class VoiceAdd {
     private VoiceAdd(Hook hook, Activity a, QuickAddActivity.VoiceHost host, View button) {
         this.hook = hook;
         this.a = a;
+        this.w = a;
         this.host = host;
         this.button = button;
     }
@@ -210,16 +233,38 @@ final class VoiceAdd {
             return;
         }
         if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            a.requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+            if (!host.askMicrophone()) a.requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, REQ_MIC);
             return;
         }
         record();
     }
 
     /** Antwoord op de vraag om de microfoon. */
-    void onPermission(int[] results) {
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) record();
-        else host.status(a.getString(R.string.nat_voice_no_mic), true);
+    void onMicrophone(boolean granted) {
+        if (rec != null || dialog != null) return;
+        mark = LegacyTasks.mark(a); // na de vraag kan het venster opnieuw gemaakt zijn
+        if (granted) record();
+        else showNoMicrophone();
+    }
+
+    /** Geweigerd: Android vraagt het na twee keer niet meer, dus met de weg naar de instellingen van de telefoon. */
+    private void showNoMicrophone() {
+        dress();
+        dialog = new AlertDialog.Builder(w)
+                .setTitle(R.string.voice_button)
+                .setMessage(R.string.nat_voice_no_mic)
+                .setPositiveButton(R.string.nat_battery_open_settings, (d, b) -> {
+                    dismiss();
+                    try {
+                        a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", a.getPackageName(), null)));
+                    } catch (ActivityNotFoundException e) {
+                        host.status(a.getString(R.string.nat_voice_no_mic), true);
+                    }
+                })
+                .setNegativeButton(R.string.dialog_cancel, (d, b) -> dismiss())
+                .setOnCancelListener(d -> dismiss())
+                .create();
+        dialog.show();
     }
 
     /** De popup staat vooraan: de uitkomst komt hier, en wat er nog ligt wordt aangeboden. */
@@ -248,6 +293,12 @@ final class VoiceAdd {
         if (hook.front == this) hook.front = null;
     }
 
+    /** Voor een dialoog: in de kleuren die het venster nu heeft. */
+    private void dress() {
+        Context look = host.look();
+        w = look == null ? a : look;
+    }
+
     private boolean online() {
         try {
             ConnectivityManager cm = a.getSystemService(ConnectivityManager.class);
@@ -261,6 +312,7 @@ final class VoiceAdd {
     private void record() {
         // Elke opname haar eigen bestand: een verzoek dat nog loopt, wist het zijne.
         file = null;
+        dress();
         rec = new MediaRecorder(a);
         try {
             File dir = Prefs.voiceDir(a);
@@ -294,10 +346,10 @@ final class VoiceAdd {
         clock.setGravity(Gravity.CENTER);
         LinearLayout box = column();
         box.addView(clock);
-        TextView hint = text(a.getString(R.string.nat_voice_hint), 15, false);
+        TextView hint = text(a.getString(R.string.voice_hint), 15, false);
         hint.setPadding(0, dp(12), 0, 0);
         box.addView(hint);
-        dialog = new AlertDialog.Builder(a)
+        dialog = new AlertDialog.Builder(w)
                 .setTitle(R.string.voice_recording)
                 .setView(box)
                 .setPositiveButton(R.string.voice_stop, null)
@@ -308,7 +360,7 @@ final class VoiceAdd {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> finishRecording());
         // Klaar groen, Annuleren rood (Dio, 2026-12-18), net als in de PWA.
         Button done = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        done.setBackgroundTintList(android.content.res.ColorStateList.valueOf(a.getColor(R.color.voice_done)));
+        done.setBackgroundTintList(android.content.res.ColorStateList.valueOf(w.getColor(R.color.voice_done)));
         done.setBackgroundResource(R.drawable.voice_done_bg);
         done.setTextColor(0xFFFFFFFF);
         done.setPadding(dp(20), 0, dp(20), 0);
@@ -323,7 +375,7 @@ final class VoiceAdd {
             lp.setMarginEnd(dp(8));
             done.setLayoutParams(lp);
         }
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(a.getColor(R.color.overdue));
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(w.getColor(R.color.overdue));
         Runnable tick = new Runnable() {
             @Override
             public void run() {
@@ -391,6 +443,7 @@ final class VoiceAdd {
         if (dialog != null && dialog.isShowing() && now.equals(shown)) return;
         dismiss();
         if (now.isEmpty()) return;
+        dress();
         if (sending != null) {
             showSending(sending);
         } else {
@@ -414,7 +467,7 @@ final class VoiceAdd {
             return;
         }
         String text = a.getString(R.string.nat_voice_kept_text);
-        dialog = new AlertDialog.Builder(a)
+        dialog = new AlertDialog.Builder(w)
                 .setTitle(R.string.nat_voice_kept)
                 .setMessage(why == null ? text : why + "\n\n" + text)
                 .setPositiveButton(R.string.nat_voice_kept_go, (d, w) -> send(f, fallback))
@@ -465,7 +518,7 @@ final class VoiceAdd {
     }
 
     private void showSending(Sending s) {
-        dialog = new AlertDialog.Builder(a)
+        dialog = new AlertDialog.Builder(w)
                 .setTitle(R.string.voice_working)
                 .setMessage(R.string.voice_working_text)
                 .setNegativeButton(R.string.dialog_cancel, (d, w) -> cancelSending(s))
@@ -530,8 +583,10 @@ final class VoiceAdd {
             // Hier komt ook een volgende keer niets uit.
             if (HOPELESS.contains(answer.key) && Prefs.setVoiceKept(a, mark, "")) delete(s.file);
         }
-        if (why != null) host.status(why, true);
+        // Blijft de opname liggen, dan zegt de dialoog erover waarom; in de app is er geen regel om het nog eens te zeggen.
+        if (why != null && button != null) host.status(why, true);
         showKept(why);
+        if (why != null && button == null && dialog == null) host.status(why, true);
     }
 
     /** Antwoorden die over de opname zelf gaan: opnieuw proberen heeft geen zin. */
@@ -552,7 +607,8 @@ final class VoiceAdd {
                 else if (res.status == 404 || res.status == 403) {
                     // De server zegt dat inspreken uit staat: knop weg.
                     msg = a.getString(R.string.nat_voice_off);
-                    button.setVisibility(View.GONE);
+                    if (button != null) button.setVisibility(View.GONE);
+                    host.off();
                 } else msg = a.getString(R.string.err_voice_ai_failed);
         }
         return msg;
@@ -575,13 +631,13 @@ final class VoiceAdd {
         }
     }
 
-    /** De voorbeeldlijst. Niets wordt aangemaakt tot je op Toevoegen tikt. */
+    /** De voorbeeldlijst. Niets wordt aangemaakt tot je op Opslaan tikt. */
     private void showPreview(VoicePlan.Preview answer) {
         rows.clear();
         LinearLayout box = column();
         if (!answer.transcript.isEmpty()) {
             TextView heard = text(a.getString(R.string.nat_voice_heard, answer.transcript), 14, false);
-            heard.setTextColor(a.getColor(R.color.widget_muted));
+            heard.setTextColor(w.getColor(R.color.widget_muted));
             heard.setPadding(0, 0, 0, dp(8));
             box.addView(heard);
         }
@@ -597,22 +653,28 @@ final class VoiceAdd {
             if (t.list != null) meta.add(a.getString(R.string.voice_in_list, t.list));
             if (!meta.isEmpty()) {
                 TextView m = text(String.join(" · ", meta), 13, false);
-                m.setTextColor(a.getColor(R.color.widget_muted));
+                m.setTextColor(w.getColor(R.color.widget_muted));
                 m.setPadding(dp(40), 0, 0, dp(4));
                 box.addView(m);
             }
             for (VoicePlan.Line s : item.subs) box.addView(rowView(row(s, true), dp(32)));
         }
-        ScrollView scroll = new ScrollView(a);
+        if (answer.leftPct >= 0) { // het AI-dagbudget, als er weinig van over is (aiLeftText in public/aifeatures.js)
+            TextView left = text(a.getString(R.string.ai_left_pct, String.valueOf(answer.leftPct)), 14, false);
+            left.setTextColor(w.getColor(R.color.widget_muted));
+            left.setPadding(0, dp(8), 0, 0);
+            box.addView(left);
+        }
+        ScrollView scroll = new ScrollView(w);
         scroll.addView(box);
-        AlertDialog.Builder b = new AlertDialog.Builder(a)
+        AlertDialog.Builder b = new AlertDialog.Builder(w)
                 .setTitle(answer.items.isEmpty() ? R.string.voice_none : R.string.voice_preview)
                 .setView(scroll)
                 .setNegativeButton(R.string.dialog_cancel, (d, w) -> discard(null))
                 // Ernaast tikken of terugvegen gooit geen ingesproken taken weg: daar is Annuleren voor.
                 .setCancelable(answer.items.isEmpty())
                 .setOnCancelListener(d -> discard(null));
-        if (!answer.items.isEmpty()) b.setPositiveButton(R.string.nat_voice_add, (d, w) -> create());
+        if (!answer.items.isEmpty()) b.setPositiveButton(R.string.voice_add, (d, w) -> create());
         dialog = b.create();
         dialog.show();
         preview = answer;
@@ -638,11 +700,11 @@ final class VoiceAdd {
     }
 
     private Row row(VoicePlan.Line line, boolean sub) {
-        CheckBox on = new CheckBox(a);
+        CheckBox on = new CheckBox(w);
         on.setChecked(line.on);
-        on.setButtonTintList(a.getColorStateList(R.color.accent));
+        on.setButtonTintList(w.getColorStateList(R.color.accent));
         on.setContentDescription(a.getString(R.string.voice_keep));
-        EditText t = new EditText(a);
+        EditText t = new EditText(w);
         t.setText(line.title);
         t.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         t.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(VoicePlan.MAX_TITLE)});
@@ -655,7 +717,7 @@ final class VoiceAdd {
     }
 
     private LinearLayout rowView(Row r, int indent) {
-        LinearLayout line = new LinearLayout(a);
+        LinearLayout line = new LinearLayout(w);
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(indent, 0, 0, 0);
@@ -684,11 +746,12 @@ final class VoiceAdd {
     }
 
     /**
-     * Toevoegen: de aangevinkte taken (met hun aangevinkte subtaken) naar de gegevenslaag, zoals een getypte taak. Op
+     * Opslaan: de aangevinkte taken (met hun aangevinkte subtaken) naar de gegevenslaag, zoals een getypte taak. Op
      * een eigen thread (de database); daarna hoort de popup hoeveel hoofdtaken er bij zijn gekomen. Een taak gaat pas uit
      * wat bewaard is als hij in de gegevenslaag staat; wat niet lukte komt terug in de voorbeeldlijst.
      */
     private void create() {
+        if (preview == null) return; // een tweede tik terwijl de lijst al dichtgaat
         read();
         final VoicePlan.Preview left = preview.chosen();
         final SessionMark who = owner;
@@ -753,17 +816,17 @@ final class VoiceAdd {
     }
 
     private LinearLayout column() {
-        LinearLayout box = new LinearLayout(a);
+        LinearLayout box = new LinearLayout(w);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(8), dp(20), 0);
         return box;
     }
 
     private TextView text(String s, int sp, boolean bold) {
-        TextView t = new TextView(a);
+        TextView t = new TextView(w);
         t.setText(s);
         t.setTextSize(sp);
-        t.setTextColor(a.getColor(R.color.widget_text));
+        t.setTextColor(w.getColor(R.color.widget_text));
         if (bold) t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
         return t;
     }

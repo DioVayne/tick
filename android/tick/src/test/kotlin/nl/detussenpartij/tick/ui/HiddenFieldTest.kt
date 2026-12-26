@@ -10,6 +10,7 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -115,5 +116,29 @@ class HiddenFieldTest {
             back()
             assertEquals("parcel", text(s(R.string.ui_search)))
         }
+    }
+
+    @Test fun `the card for a new task and the search never get each other's letters`() = app(tasks) { stack, _ ->
+        val field = s(R.string.ui_search)
+        val card = s(R.string.ui_new_task)
+        click(s(R.string.ui_new_task_placeholder))
+        type(card, "Shed")
+        // Searching with the card open: the letters are for the search.
+        click(field)
+        key(KeyEvent.KEYCODE_X)
+        assertEquals("x", text(field).lowercase())
+        back()
+        assertEquals("Shed", text(card))
+        // The card has the typing back, and the search is gone.
+        key(KeyEvent.KEYCODE_Y)
+        assertEquals("shedy", text(card).lowercase())
+        assertFalse(all().toString(), all().contains("x"))
+        // "+" during a search: the search closes, and the letters are for the card.
+        click(field)
+        type(field, "parcel")
+        click(s(R.string.ui_new_task))
+        key(KeyEvent.KEYCODE_Z)
+        assertEquals("shedyz", text(card).lowercase())
+        assertFalse(stack.screens.contains(search))
     }
 }

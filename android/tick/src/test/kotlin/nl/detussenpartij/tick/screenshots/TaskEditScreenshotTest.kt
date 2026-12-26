@@ -125,14 +125,14 @@ class TaskEditScreenshotTest {
         }
     }
 
-    @Test fun `the composer stays open after Save, for the next task`() {
+    @Test fun `the composer stays after Enter, for the next task`() {
         composer("composer-keep-open", "en", night = false) {
             type(s(R.string.ui_new_task), "Water the garden")
-            click(s(R.string.ui_add))
+            enter(s(R.string.ui_new_task))
         }
         composer("composer-keep-open", "nl", night = true) {
             type(s(R.string.ui_new_task), "Tuin sproeien")
-            click(s(R.string.ui_add))
+            enter(s(R.string.ui_new_task))
         }
     }
 

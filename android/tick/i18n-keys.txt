@@ -700,7 +700,7 @@ nat.web_only
 # Milestone 4C: calendars on this phone, voice add, the update check, a pairing link and "Tick on this phone".
 # Texts the web app has too (voice add says the same there):
 voice.recording
-nat.voice_hint
+voice.hint
 voice.stop
 voice.working
 voice.working_text
@@ -710,7 +710,9 @@ voice.keep
 voice.title
 voice.subtask
 voice.in_list
+voice.add
 voice.added
+ai.left_pct
 voice.offline
 err.voice_limit
 err.voice_ai_quota
@@ -736,7 +738,6 @@ nat.phonecal_error_send
 nat.phonecal_error_read
 nat.phonecal_settings_hint
 nat.voice_heard
-nat.voice_add
 nat.voice_no_mic
 nat.voice_record_failed
 nat.voice_off
@@ -1421,7 +1422,6 @@ dur.user_note
 # Split with AI (feature/makesmaller) and why the AI did not help (AiParts.kt)
 ai.f_smaller
 ai.f_smaller_note
-ai.left_pct
 smaller.button
 smaller.button_hint
 smaller.working

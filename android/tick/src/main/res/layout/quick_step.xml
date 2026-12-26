@@ -3,10 +3,13 @@
   Eén stap van de tijdlijn onder "Meer opties" (QuickAddActivity), zoals de invoerkaart van de webapp (steps.js):
   links een lijn met een rondje en icoon (blauw als er iets gekozen is), rechts een zin met de gekozen waarde vet en
   blauw, een kruisje om te wissen, en eronder (soms) de keuzes van deze stap.
+  baselineAligned uit: anders vraagt Android de rechterkant elke keer eerst hoe groot die zonder breedte zou zijn, en
+  dan blijven foto's in de lijst met bijlagen grijs.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:baselineAligned="false"
     android:orientation="horizontal">
 
     <LinearLayout

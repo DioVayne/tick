@@ -102,6 +102,13 @@ object ShellNav {
     }
 
     /**
+     * Does "+" leave the screen [shown] for the task list underneath? The card for a new task stands at the top of a
+     * list, so from the Calendar, Tidy up, Settings, Completed, the trash or a search it goes back to the tasks first
+     * (`newTask` in public/bottombar.js). Driving mode stays: there the card comes over it.
+     */
+    fun addLeaves(shown: Screen.Destination): Boolean = !isTaskScreen(shown) && shown.id != DRIVE
+
+    /**
      * The view a search from [view] looks in: the view itself; from Completed all tasks, where the done ones the
      * server finds stand under the open ones.
      */

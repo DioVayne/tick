@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import kotlinx.serialization.json.JsonElement
+import nl.detussenpartij.tick.QuickAddActivity
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.TickRepository
@@ -43,6 +44,8 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
     const val SERVER_FLAG = "attachments"
 
     init {
+        // The window of Quick add runs without this list of features: it asks for the files itself.
+        QuickAddActivity.files = QuickAttach
         // The files the app fetched belong to the account that fetched them: gone with it.
         SyncHooks.accountWiped += { context -> AttachHub.wipe(context, mayReturn) }
     }
@@ -83,6 +86,11 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
     /** A photo that was taken for it belongs to the task from here on, also when the server is out of reach for days. */
     override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
         repo.attachments.batch { mine -> AttachHub.of(context, repo).kept.keep(mine, Pick.list(value), taskId) }
+    }
+
+    /** Files that are elsewhere on the phone are added again later, from the task: the app need not read these any more. */
+    override suspend fun missed(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
+        AttachHub.of(context, repo).uris.let { uris -> Pick.list(value).forEach(uris::giveBack) }
     }
 
     /** The photos that wait on the phone ([KeptPhotos]). */

@@ -269,11 +269,13 @@ class ThemeButtonTest {
 
     /** As the web app on a phone: a sheet or the open task lies over the bar. */
     @Test fun `under a sheet or an open task the bar is not there, so neither is the button`() {
-        app(sample("en"), "en", today, Screen.Destination(Dest.ADD, TaskView.Today.arg)) {
+        app(sample("en"), "en", tasks(TaskView.OneList("Work")), Screen.Destination(Dest.LIST_MENU, "Work")) {
             assertFalse(all().toString(), has(toDark) || has(toLight))
             back()
             assertTrue(has(toDark))
         }
+        // The card for a new task covers nothing: it stands in the list.
+        app(sample("en"), "en", today, Screen.Destination(Dest.ADD, TaskView.Today.arg)) { assertTrue(all().toString(), has(toDark)) }
         app(sample("en"), "en", tasks(), Screen.Destination(Dest.TASK, "bill")) {
             assertFalse(all().toString(), has(toDark) || has(toLight))
         }
@@ -301,7 +303,7 @@ class ThemeButtonTest {
     }
 
     /** With a sheet or a task open the button is out of reach, but the theme can still change (the phone turns dark). */
-    @Test fun `a change of theme keeps the text typed in the sheet for a new task, and the open task`() = both { lang ->
+    @Test fun `a change of theme keeps the text typed in the card for a new task, and the open task`() = both { lang ->
         val tick = sample(lang)
         val add = Screen.Destination(Dest.ADD, TaskView.Today.arg)
         app(tick, lang, today, add) { stack ->
@@ -309,7 +311,7 @@ class ThemeButtonTest {
             type(field, "Half a thought")
             tick.look.setMode(ThemeMode.Dark)
             settle()
-            assertEquals("the sheet is still open", listOf(today, add), stack.screens)
+            assertEquals("the card is still open", listOf(today, add), stack.screens)
             assertEquals("Half a thought", text(field))
         }
         val bill = Screen.Destination(Dest.TASK, "bill")

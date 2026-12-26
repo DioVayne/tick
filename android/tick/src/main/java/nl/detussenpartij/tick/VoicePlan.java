@@ -34,8 +34,8 @@ final class VoicePlan {
     static final long MAX_BYTES = 2_500_000;
     /** Content-type van de opname (MPEG-4 met AAC, .m4a); de server neemt audio/… aan. */
     static final String CONTENT_TYPE = "audio/mp4";
-    /** `left` noemen als er nog zo weinig opnames over zijn (zoals de web-app). */
-    static final int LEFT_WARN = 5;
+    /** Onder dit deel van het dagbudget zegt de voorbeeldlijst wat er over is (public/aifeatures.js). */
+    static final double SAY_LEFT_BELOW = 0.25;
 
     /** Eén voorgestelde taak. remindAt is een ISO-tijdstip (UTC) of null, list een lijstnaam of null. */
     static final class Task {
@@ -57,15 +57,19 @@ final class VoicePlan {
         final String transcript;
         final List<Task> tasks;
         final int left;
+        /** Het hele AI-dagbudget waar left van over is; -1 als het ontbrak. */
+        final int budget;
 
-        Answer(String transcript, List<Task> tasks, int left) {
+        Answer(String transcript, List<Task> tasks, int left, int budget) {
             this.transcript = transcript;
             this.tasks = tasks;
             this.left = left;
+            this.budget = budget;
         }
 
-        boolean warnLeft() {
-            return left >= 0 && left <= LEFT_WARN;
+        /** Wat er van het dagbudget over is in procenten, als dat minder dan een kwart is; anders -1 (aiLeftText op het web). */
+        int leftPct() {
+            return left < 0 || budget <= 0 || left >= budget * SAY_LEFT_BELOW ? -1 : (int) Math.floor(left * 100.0 / budget);
         }
     }
 
@@ -95,7 +99,7 @@ final class VoicePlan {
         try {
             o = new JSONObject(body);
         } catch (Exception e) {
-            return new Answer("", new ArrayList<>(), -1);
+            return new Answer("", new ArrayList<>(), -1, -1);
         }
         String transcript = clean(o.opt("transcript"), MAX_TRANSCRIPT);
         List<Task> tasks = new ArrayList<>();
@@ -114,8 +118,11 @@ final class VoicePlan {
             }
             tasks.add(new Task(title, instant(t.opt("remind_at")), list.isEmpty() ? null : list, subs));
         }
-        Object left = o.opt("left");
-        return new Answer(transcript, tasks, left instanceof Number ? Math.max(0, ((Number) left).intValue()) : -1);
+        return new Answer(transcript, tasks, number(o.opt("left")), number(o.opt("budget")));
+    }
+
+    private static int number(Object v) {
+        return v instanceof Number ? Math.max(0, ((Number) v).intValue()) : -1;
     }
 
     /** De foutsleutel uit een foutantwoord van de server (`key`, zie src/errors.ts), of "" als die er niet is. */
@@ -192,6 +199,8 @@ final class VoicePlan {
         /** De lijst waarvoor ingesproken is: daar komen taken zonder eigen lijst. */
         final String fallback;
         final List<Item> items = new ArrayList<>();
+        /** Zie Answer.leftPct. */
+        int leftPct = -1;
 
         Preview(String transcript, String fallback) {
             this.transcript = transcript;
@@ -200,6 +209,7 @@ final class VoicePlan {
 
         static Preview of(Answer answer, String fallback) {
             Preview p = new Preview(answer.transcript, fallback);
+            p.leftPct = answer.leftPct();
             for (Task t : answer.tasks) {
                 Item item = new Item(t, new Line(t.title, true));
                 for (String s : t.subtasks) item.subs.add(new Line(s, true));
@@ -225,7 +235,7 @@ final class VoicePlan {
                 for (Line s : i.subs) subs.put(line(s));
                 arr.put(o.put("subs", subs));
             }
-            return new JSONObject().put("transcript", transcript).put("fallback", fallback).put("items", arr);
+            return new JSONObject().put("transcript", transcript).put("fallback", fallback).put("items", arr).put("left_pct", leftPct);
         }
 
         private static JSONObject line(Line l) throws JSONException {
@@ -234,6 +244,7 @@ final class VoicePlan {
 
         static Preview fromJson(JSONObject o) throws JSONException {
             Preview p = new Preview(o.getString("transcript"), o.getString("fallback"));
+            p.leftPct = o.optInt("left_pct", -1);
             JSONArray arr = o.getJSONArray("items");
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject t = arr.getJSONObject(i);

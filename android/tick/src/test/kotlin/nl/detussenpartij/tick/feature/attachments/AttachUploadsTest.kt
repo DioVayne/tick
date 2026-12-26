@@ -126,7 +126,8 @@ class AttachUploadsTest {
         assertEquals(listOf(Say(R.string.att_offline)), rig.said)
         assertEquals(emptyList<String>(), rig.server.asked)
         assertEquals(emptyMap<String, List<Upload>>(), uploads.state.value)
-        assertEquals("nothing was read, so nothing was made", emptyList<String>(), reader.done)
+        assertEquals("nothing was read, so nothing was made", emptyList<File>(), reader.made)
+        assertEquals("the app no longer asks to read them", listOf("content://picked/a.txt", "content://picked/b.txt"), reader.done)
         // Back online nothing goes by itself: attachments are not queued.
         rig.tick.server.offline = false
         rig.tick.repo.refresh()

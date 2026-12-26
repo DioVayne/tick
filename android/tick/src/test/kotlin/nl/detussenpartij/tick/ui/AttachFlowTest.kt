@@ -23,8 +23,10 @@ import nl.detussenpartij.tick.feature.attachments.AttachChooser
 import nl.detussenpartij.tick.feature.attachments.AttachHub
 import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.attachments.AttachWork
+import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
 import nl.detussenpartij.tick.feature.attachments.photoName
 import nl.detussenpartij.tick.feature.attachments.rememberPickers
+import nl.detussenpartij.tick.feature.tasks.TasksFeature
 import nl.detussenpartij.tick.screenshots.AttachServer
 import nl.detussenpartij.tick.screenshots.FakePickers
 import nl.detussenpartij.tick.screenshots.NOW
@@ -580,18 +582,124 @@ class AttachFlowTest {
             pickers.next = listOf(Picked.file(context, "bon.txt", "12,50".toByteArray()), Picked.file(context, "garantie.pdf", ByteArray(700)))
             click("Foto of bestand")
             click("Bestanden kiezen")
-            assertTrue(all().toString(), all().any { "bon.txt, garantie.pdf" in it })
+            assertTrue(all().toString(), has("bon.txt, 5 B") && has("garantie.pdf, 700 B"))
             assertEquals("nothing goes before the task is saved", emptyList<String>(), rig.server.asked)
-            // Clear empties the line; picking again fills it.
-            click(s(R.string.detail_clear))
-            assertFalse(all().toString(), all().any { "bon.txt" in it })
-            click("Foto of bestand")
-            click("Bestanden kiezen")
             click(s(R.string.ui_add))
             val made = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == "Bon bewaren" }
             assertEquals(listOf("bon.txt", "garantie.pdf"), rig.onServer(made.id))
             assertEquals(listOf("bon.txt", "garantie.pdf"), rig.attached(made.id))
             assertNull(toast())
+        }
+    }
+
+    @Test fun `for a new task more can be added after two photos, and each is taken away on its own`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        val access = context.contentResolver
+        app(rig, "en", pickers) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Keep the receipt")
+            click(s(R.string.add_more))
+            pickers.next = listOf(Picked.file(context, "front.jpg", SamplePictures.jpeg(640, 480)), Picked.file(context, "back.jpg", SamplePictures.jpeg(480, 640, 1)))
+            click("Photo or file")
+            click("Choose photos")
+            assertTrue(all().toString(), has("front.jpg") && has("back.jpg") && has("Delete front.jpg") && has("Delete back.jpg"))
+            assertTrue("large enough for a finger", touchSize("Delete front.jpg") >= 48f)
+            assertNotEquals("the photo itself is there", 0, pixels("front.jpg").toSet().size.minus(1))
+            assertEquals("still to be read when the app was stopped meanwhile", 2, access.persistedUriPermissions.size)
+
+            // More of the same kind, a file, and a photo of the camera, as often as wanted.
+            pickers.next = listOf(Picked.file(context, "warranty.pdf", ByteArray(700)))
+            click("Add photo or file")
+            click("Choose files")
+            pickers.photo = SamplePictures.jpeg(320, 240)
+            click("Add photo or file")
+            click("Take a photo")
+            val shot = photoName(NOW)
+            assertTrue(all().toString(), has("front.jpg") && has("back.jpg") && has("warranty.pdf, 700 B") && has(shot))
+
+            // What is still on the phone goes at once; the only copy of a new photo not without a question.
+            click("Delete back.jpg")
+            assertFalse(all().toString(), has("back.jpg") || has("Delete attachment"))
+            assertEquals(2, access.persistedUriPermissions.size)
+            click("Delete $shot")
+            assertTrue(all().toString(), has("Delete attachment"))
+            click("Cancel")
+            assertTrue(has(shot))
+            click("Delete $shot")
+            click("Delete", last = true)
+            assertFalse(all().toString(), has(shot))
+            assertEquals(emptyList<String>(), File(context.filesDir, "photos").walk().filter { it.isFile }.map { it.name }.toList())
+
+            click(s(R.string.ui_add))
+            val made = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == "Keep the receipt" }
+            assertEquals(listOf("front.jpg", "warranty.pdf"), rig.onServer(made.id))
+            assertNull(toast())
+            assertEquals("given back", 0, access.persistedUriPermissions.size)
+        }
+    }
+
+    @Test fun `a new task takes at most twenty files and none that is too big, and says so at once`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        app(rig, "en", pickers) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Tax papers")
+            click(s(R.string.add_more))
+            pickers.next = listOf(Picked.file(context, "film.bin", ByteArray(10 * 1024 * 1024 + 1)), Picked.file(context, "p0.txt", ByteArray(3)))
+            click("Photo or file")
+            click("Choose files")
+            assertEquals("film.bin was not added: This file is too big (at most 10 MB).", toast())
+            assertTrue(all().toString(), has("p0.txt, 3 B") && !has("Delete film.bin"))
+            pickers.next = (1..21).map { Picked.file(context, "p$it.txt", ByteArray(3)) }
+            click("Add photo or file")
+            click("Choose files")
+            assertEquals("A task can have at most 20 attachments.", toast())
+            assertTrue(all().toString(), has("Delete p19.txt") && !has("Delete p20.txt"))
+            // Full: the button says why, and asks nothing.
+            ShadowToast.reset()
+            click("Add photo or file")
+            assertEquals("A task can have at most 20 attachments.", toast())
+            assertFalse(has("Choose files"))
+        }
+    }
+
+    @Test fun `what was picked in the card counts as something that would be lost, also while the card is open`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        fun typed() = runBlocking { TasksFeature.unsent(context, rig.tick.repo)?.count ?: 0 }
+        fun photos() = runBlocking { AttachmentsFeature.unsent(context, rig.tick.repo)?.count ?: 0 }
+        app(rig, "en", pickers, stack(Screen.Destination(Dest.ADD))) {
+            assertEquals(0, typed())
+            click(s(R.string.add_more))
+            click(s(R.string.add_attach))
+            pickers.next = listOf(Picked.file(context, "front.jpg", SamplePictures.jpeg(400, 300)))
+            click("Choose photos")
+            assertTrue(all().toString(), has("front.jpg"))
+            // Somebody else's pairing link opens over the app.
+            covered { assertEquals("a picked photo alone is enough", 1, typed()) }
+            assertTrue("and it is still in the card", has("front.jpg"))
+            assertEquals(0, photos())
+            click("Add photo or file")
+            pickers.photo = SamplePictures.jpeg(400, 300, 1)
+            click("Take a photo")
+            assertEquals("a photo of the camera at once: it is nowhere else", 1, photos())
+        }
+    }
+
+    @Test fun `the same photo picked twice is there once`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        app(rig, "en", pickers) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Keep the receipt")
+            click(s(R.string.add_more))
+            pickers.next = listOf(Picked.file(context, "front.jpg", SamplePictures.jpeg(64, 48)))
+            click("Photo or file")
+            click("Choose photos")
+            click("Add photo or file")
+            click("Choose photos")
+            assertEquals(1, all().count { it == "Delete front.jpg" })
         }
     }
 
@@ -615,6 +723,7 @@ class AttachFlowTest {
             fun made(title: String) = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == title }.id
             assertEquals(listOf("receipt.txt"), rig.onServer(made("Keep the receipt")))
             assertFalse("the next task starts without: ${all()}", all().any { "receipt.txt" in it })
+            click(s(R.string.ui_new_task))
             type(s(R.string.ui_new_task), "Fold the laundry")
             click(s(R.string.ui_add))
             held.run()
@@ -634,7 +743,7 @@ class AttachFlowTest {
             pickers.next = listOf(gone, Picked.file(context, "warranty.pdf", ByteArray(700)))
             click("Photo or file")
             click("Choose files")
-            assertTrue(all().toString(), all().any { "receipt.txt, warranty.pdf" in it })
+            assertTrue(all().toString(), has("receipt.txt, 1 B") && has("warranty.pdf, 700 B"))
             // The composer closes with its draft kept; meanwhile the system takes back what it lent (as after the app
             // was stopped), and the composer opens again.
             back()

@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.LegacyLocation
+import nl.detussenpartij.tick.LegacyTasks
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
@@ -98,6 +99,9 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
     val listActions = ListActions(repo, scope, clock = { NOW }, autoExpire = false)
     val features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
     val look = MemoryLookStore()
+
+    /** The same Tick for the classes that were copied from the old app (`LegacyTasks.override`). */
+    val legacy = LegacyTasks(repo, engine, scope)
 
     /**
      * The day this phone has seen "What's new" up to (kept on the phone, not on the Tick): everything, so no screen
