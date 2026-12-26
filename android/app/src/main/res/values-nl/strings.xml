@@ -195,6 +195,7 @@
         <item quantity="other">%d wijzigingen wachten op verbinding</item>
     </plurals>
     <string name="outbox_dropped">Niet opgeslagen: ‘%1$s’ (%2$s)</string>
+    <string name="outbox_channel">Niet opgeslagen wijzigingen</string>
     <string name="outbox_gone">taak niet meer beschikbaar voor jou</string>
     <!-- Melding bovenaan de widget (WidgetStatus) en de metaregel van een taak (RowMeta) -->
     <string name="status_offline">Geen verbinding</string>

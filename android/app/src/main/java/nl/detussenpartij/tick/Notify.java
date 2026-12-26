@@ -16,6 +16,7 @@ import org.json.JSONArray;
 /** Meldingen op het toestel; nu alleen voor locatiereminders. */
 final class Notify {
     static final String CHANNEL = "locatie";
+    private static final String CHANNEL_LOST = "nietopgeslagen";
 
     /** Maakt het kanaal "locatie" aan (mag vaker), zodat het al in te stellen is voordat er een melding is. */
     static NotificationChannel ensureChannel(Context c) {
@@ -72,6 +73,21 @@ final class Notify {
             }
             return;
         }
+    }
+
+    /** Een wijziging die na een dag proberen niet op te slaan was (Sync.flush): text noemt de taak en de reden. */
+    static void notSaved(Context c, String id, String text) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL_LOST, c.getString(R.string.outbox_channel), NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, TickLauncherActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        nm.notify(CHANNEL_LOST, id.hashCode(), new Notification.Builder(c, CHANNEL_LOST)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle(c.getString(R.string.outbox_channel))
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build());
     }
 
     private static Notification build(Context c, String id, String key, String occurrence, String title, String text) {
