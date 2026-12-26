@@ -104,21 +104,34 @@ object SyncJobs {
 }
 
 /**
- * The moments the app syncs by itself while it is open: when it starts, when it comes back to the front and when the
- * network comes back. [start] does the first and registers the others; call it once, off the main thread.
+ * The moments the app syncs by itself while it is open: when its first screen starts, when it comes back to the front
+ * and when the network comes back. Android also starts the app without a screen (the 15-minute job, a reminder, a
+ * geofence, the widget): that asks nothing here, each of those fetches what it needs itself.
+ *
+ * Call [start] once, on the main thread and before the first screen (`Application.onCreate`): a screen that started
+ * earlier is not seen.
+ *
+ * @param ready is waited for before the first round (the login is read).
  */
-class SyncTriggers(private val app: Application, private val engine: SyncEngine, private val scope: CoroutineScope, private val clock: () -> Long = System::currentTimeMillis) {
-    // Only touched on the main thread (the callbacks), apart from the first round in start().
+class SyncTriggers(
+    private val app: Application,
+    private val engine: SyncEngine,
+    private val scope: CoroutineScope,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val ready: suspend () -> Unit = {},
+) {
+    // Only touched on the main thread (the callbacks).
     private var started = 0
-    @Volatile private var lastFront = 0L
+    private var lastFront: Long? = null
 
     fun start() {
-        // The app just started: the first round. An activity that starts right after does not ask for a second one.
-        front()
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 // Back in front (not: turning the screen, or a second screen of the app on top).
-                if (started++ == 0) front()
+                if (started++ == 0) {
+                    front()
+                    SyncHooks.runAppFront(app)
+                }
             }
 
             override fun onActivityStopped(activity: Activity) {
@@ -131,6 +144,11 @@ class SyncTriggers(private val app: Application, private val engine: SyncEngine,
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
+        // Talks to the system: not on the main thread.
+        scope.launch { watchNetwork() }
+    }
+
+    private fun watchNetwork() {
         try {
             app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
@@ -147,9 +165,13 @@ class SyncTriggers(private val app: Application, private val engine: SyncEngine,
     /** The app came to the front: a full round, but not twice within [FRONT_EVERY_MS] (flipping between apps). */
     private fun front() {
         val now = clock()
-        if (now - lastFront < FRONT_EVERY_MS) return
+        // A clock that was set back does not count as "a moment ago".
+        if (lastFront?.let { now - it in 0 until FRONT_EVERY_MS } == true) return
         lastFront = now
-        scope.launch { engine.sync(Parts.ALL) }
+        scope.launch {
+            ready()
+            engine.sync(Parts.ALL)
+        }
     }
 
     companion object {

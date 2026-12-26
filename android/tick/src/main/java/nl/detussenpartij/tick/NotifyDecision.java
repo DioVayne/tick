@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick;
 
+import nl.detussenpartij.tick.core.model.IsoTime;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -43,10 +45,40 @@ final class NotifyDecision {
         JSONObject loc = task.optJSONObject("location");
         if (loc == null) return Result.ANDERE_PLEK;
         String key = GeoPlan.key(loc);
-        if (fenceKey != null && !fenceKey.equals(key)) return Result.ANDERE_PLEK;
+        if (fenceKey != null && !GeoPlan.sameKey(fenceKey, key)) return Result.ANDERE_PLEK;
         if (key.equals(fired.optString(id, null))) return Result.AL_AFGEGAAN;
         if (exitEvent != GeoPlan.isExit(loc)) return Result.ANDERE_RICHTING;
         return Result.MELDEN;
+    }
+
+    /** De keer (repeat.at) waar een herhalende taak nu op staat; bij een subtaak die van de hoofdtaak. Null: herhaalt niet. */
+    static String occurrence(JSONArray tasks, JSONObject task) {
+        if (task != null && !task.isNull("parent_id")) task = find(tasks, task.optString("parent_id"));
+        JSONObject repeat = task == null ? null : task.optJSONObject("repeat");
+        String at = repeat == null ? "" : repeat.optString("at");
+        return at.isEmpty() ? null : at;
+    }
+
+    /** Is de herhalende taak sinds occurrence doorgeschoven? occurrence null (of een taak die niet herhaalt): nee. */
+    static boolean turnPassed(JSONArray tasks, JSONObject task, String occurrence) {
+        String now = occurrence(tasks, task);
+        return occurrence != null && now != null && !now.equals(occurrence)
+                && !java.util.Objects.equals(IsoTime.INSTANCE.ms(now), IsoTime.INSTANCE.ms(occurrence));
+    }
+
+    /**
+     * Mag een getoonde locatiemelding weg? Ja als de taak af of weg is, op een andere plek staat (of geen plek meer
+     * heeft), of als de keer waar de melding over ging voorbij is. alertId: hashCode van het taak-id. key: GeoPlan.key
+     * van de plek toen, of null als onbekend.
+     */
+    static boolean oldAlert(JSONArray tasks, int alertId, String key, String occurrence) {
+        for (int i = 0; i < tasks.length(); i++) {
+            JSONObject t = tasks.optJSONObject(i);
+            if (t == null || t.optString("id").hashCode() != alertId) continue;
+            JSONObject loc = t.optJSONObject("location");
+            return t.optBoolean("done") || loc == null || (key != null && !key.equals(GeoPlan.key(loc))) || turnPassed(tasks, t, occurrence);
+        }
+        return true;
     }
 
     static JSONObject find(JSONArray tasks, String id) {

@@ -79,12 +79,21 @@ object LegacyLocation {
     fun install() {
         if (!installed.compareAndSet(false, true)) return
         SyncHooks.afterSync += { context, round ->
-            if (round.result == SyncResult.Ok) withContext(Dispatchers.IO) { LocationSync.afterSync(context, round.startedAt) }
+            withContext(Dispatchers.IO) { if (round.result == SyncResult.Ok) LocationSync.afterSync(context, round.startedAt) else restoreLost(context.applicationContext) }
         }
         SyncHooks.afterPeriodic += { context -> withContext(Dispatchers.IO) { periodic(context) } }
+        SyncHooks.appFront += { context -> resumed(context) }
         SyncHooks.accountWiped += { context -> accountWiped(context, mayReturn) }
         SyncHooks.keyReplaced += { context -> keyReplaced(context) }
         SyncHooks.loggedIn += { context -> loggedIn(context) }
+    }
+
+    /**
+     * A round that did not reach the server. What the server has is not known then, but places Android dropped (location
+     * was switched off, [GeofenceReceiver] wiped the signature) are set again from what the phone has.
+     */
+    private fun restoreLost(app: Context) {
+        if (Prefs.geoSig(app).isEmpty() && Geo.active(app)) Geo.applyFromCache(app, false)
     }
 
     /** The 15-minute job ran: the safety net for arrivals Android did not report. Blocks (a location, the network). */
@@ -185,8 +194,8 @@ object LegacyLocation {
     /** Registers the places with Android from what the phone has; a test counts the calls. */
     @Volatile var applyPlaces: (Context) -> Unit = { app -> if (Geo.active(app)) Geo.applyFromCache(app, false, GeoLog.Why.CHANGED) }
 
-    /** What of a task decides where and when the phone watches: a change in any of it sets the places again. */
-    private data class Watched(val id: String, val place: String, val notified: Boolean, val remindAt: Long?, val wait: Boolean, val conditions: String?)
+    /** What of a task decides where and when the phone watches: a change in any of it sets the places again, and takes away alerts that no longer hold. */
+    private data class Watched(val id: String, val place: String, val notified: Boolean, val remindAt: Long?, val wait: Boolean, val conditions: String?, val turn: String?)
 
     /**
      * A task got a place on this phone (the composer, the detail panel), another radius, or lost its place: the
@@ -202,7 +211,7 @@ object LegacyLocation {
                 open
                     .map { tasks ->
                         tasks.filter { it.location != null }.map {
-                            Watched(it.id, it.json["location"].toString(), it.locationNotified, it.remindAt?.toEpochMilli(), it.condWait, it.json["conditions"]?.toString() + "|" + it.json["trigger_at"]?.toString())
+                            Watched(it.id, it.json["location"].toString(), it.locationNotified, it.remindAt?.toEpochMilli(), it.condWait, it.json["conditions"]?.toString() + "|" + it.json["trigger_at"]?.toString(), it.repeat?.at)
                         }
                     }
                     .distinctUntilChanged()
@@ -210,13 +219,17 @@ object LegacyLocation {
                     .drop(1)
                     .collectLatest {
                         delay(watchDelayMs)
+                        background("Oude plekmeldingen opruimen") { Notify.sweep(app) }
                         background("Plekken na een wijziging") { applyPlaces(app) }
                     }
             }
         }
     }
 
-    /** Back on the screen (from the phone's settings, perhaps with a permission more or less): as `onResume()` did. */
+    /**
+     * Back on the screen (from the phone's settings, perhaps with a permission more or less, or with location switched
+     * on again): as `onResume()` did. Runs every time the app comes to the front (`SyncHooks.appFront`).
+     */
     fun resumed(context: Context) {
         val app = context.applicationContext
         background("Plekken bijwerken") { refreshGeofences(app) }

@@ -160,4 +160,18 @@ public class NetPlanTest {
         assertEquals(null, leeg.nearest);
         assertTrue(Double.isNaN(leeg.nearestDist));
     }
+
+    @Test
+    public void naEenGetoondeMeldingTeltDePlekNietMeerAlsBuiten() throws Exception {
+        // Q-99: de geofence meldde al; na wegvegen of Klaar (herhalende taak) mag het vangnet niet nog eens melden.
+        List<GeoPlan.Fence> f = fences(taak("a", plek(LAT, LNG, 500, "enter")), taak("b", plek(LAT, LNG, 500, "enter")));
+        JSONObject outside = kijk(f, new JSONObject(), 50_000, 30).outside;
+        assertEquals(2, outside.length());
+        JSONObject after = NetPlan.without(outside, java.util.Collections.singleton("a"));
+        NetPlan.Result thuis = kijk(f, after, 100, 30);
+        assertEquals(1, thuis.arrived.size());
+        assertEquals("b", GeoPlan.taskId(thuis.arrived.get(0)));
+        // Ga je weg en kom je terug, dan meldt hij weer.
+        assertEquals(2, kijk(f, kijk(f, thuis.outside, 50_000, 30).outside, 100, 30).arrived.size());
+    }
 }

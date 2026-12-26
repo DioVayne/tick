@@ -427,8 +427,9 @@ final class Prefs {
 
     /** Een lege signature betekent: onbekend wat er staat; dan ook de request-ids vergeten (volgende keer alles). */
     static synchronized void setGeoSig(Context c, String sig) {
-        SharedPreferences.Editor e = sp(c).edit().putString("geoSig", sig == null ? "" : sig);
-        if (sig == null || sig.isEmpty()) e.remove("geoIds");
+        SharedPreferences.Editor e = sp(c).edit();
+        if (sig == null || sig.isEmpty()) e.remove("geoSig").remove("geoIds");
+        else e.putString("geoSig", sig);
         e.apply();
     }
 
@@ -485,6 +486,11 @@ final class Prefs {
 
     static synchronized void setNetOutside(Context c, JSONObject outside) {
         sp(c).edit().putString("netOutside", outside.toString()).apply();
+    }
+
+    /** Van deze taken is net een melding getoond: niet meer "buiten" (zie NetPlan.without). */
+    static synchronized void dropNetOutside(Context c, java.util.Collection<String> taskIds) {
+        setNetOutside(c, NetPlan.without(netOutside(c), taskIds));
     }
 
     /** Moment (ms) waarop alle plekken voor het laatst volledig opnieuw bij Android aangemeld zijn, of 0. */

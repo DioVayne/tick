@@ -24,6 +24,7 @@ import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.core.sync.SyncResult
 import org.json.JSONObject
 
@@ -40,17 +41,22 @@ class LegacyTasks(
     private val repo: TickRepository,
     private val engine: SyncEngine,
     private val scope: CoroutineScope,
+    /** Asks for the job that sends what waits ([SyncJobs.scheduleFlush]). */
+    private val flushLater: () -> Unit = {},
 ) {
     /**
      * The open tasks as the old cache had them: the JSON array of `GET /api/tasks` as text, in the server's order
      * (pinned first, then by position; subtasks included). A task ticked or deleted on this phone is already gone, a
      * task added or changed here is already as it will be.
      */
-    fun cache(): String = try {
+    fun cache(): String = cacheOrNull() ?: "[]"
+
+    /** [cache], or null when the tasks could not be read: for a class that would take an empty list for "all gone". */
+    fun cacheOrNull(): String? = try {
         runBlocking { json(repo.openTasks.first()) }
     } catch (e: Exception) {
         Log.w(TAG, "Open taken lezen mislukt", e)
-        "[]"
+        null
     }
 
     /**
@@ -95,6 +101,7 @@ class LegacyTasks(
     fun locationNotified(id: String, value: Boolean): Boolean = try {
         runBlocking {
             repo.editTask(id) { put("location_notified", value) }
+            handOver()
             repo.task(id)?.json?.flag("location_notified") == value
         }
     } catch (e: Exception) {
@@ -102,19 +109,34 @@ class LegacyTasks(
         false
     }
 
-    /** "Complete" in a place notification: ticks the task as the task list does (a repeating task moves on). */
-    fun done(id: String) {
-        try {
-            runBlocking { repo.setDone(id) }
-        } catch (e: Exception) {
-            Log.w(TAG, "Afvinken mislukt", e)
-        }
+    /**
+     * A change was stored by a receiver, and the sending goes on by itself; but once the receiver is done, Android may
+     * freeze or stop the process. So the flush job is asked for while the change still waits: it finds nothing to do
+     * when the change went out after all.
+     */
+    private suspend fun handOver() {
+        if (repo.syncState.first().waiting > 0) flushLater()
+    }
+
+    /**
+     * "Complete" in a place notification or the widget: ticks the task as the task list does (a repeating task moves
+     * on). [occurrence]: the time of a repeating task it was shown for; false when that has passed (`setDone`).
+     */
+    @JvmOverloads
+    fun done(id: String, occurrence: String? = null): Boolean = try {
+        runBlocking { repo.setDone(id, occurrence).also { handOver() } }
+    } catch (e: Exception) {
+        Log.w(TAG, "Afvinken mislukt", e)
+        false
     }
 
     /** Takes that tick back. */
     fun undo(id: String) {
         try {
-            runBlocking { repo.undoDone(id) }
+            runBlocking {
+                repo.undoDone(id)
+                handOver()
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Ongedaan maken mislukt", e)
         }
@@ -377,7 +399,7 @@ class LegacyTasks(
         /** The adapter on the app's data layer. */
         @JvmStatic
         fun of(context: Context): LegacyTasks = override ?: own ?: synchronized(this) {
-            own ?: TickCore.get(context).let { LegacyTasks(it.repository, it.engine, it.scope) }.also { own = it }
+            own ?: TickCore.get(context).let { LegacyTasks(it.repository, it.engine, it.scope) { SyncJobs.scheduleFlush(it.context) } }.also { own = it }
         }
 
         /** [tasks] as the text of a JSON array: every task exactly as the data layer keeps it (the server's JSON). */

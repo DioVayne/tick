@@ -32,13 +32,20 @@ data class ReminderTask(
  *   the notification was swiped away. A new time (snooze, the next round of a repeating task, a changed date) is a
  *   new key.
  * - **Late, but not ancient.** The phone may be off or the alarm late. A reminder the server has not sent yet
- *   (`notified` false) is always shown, as the server would. One the server did send is still shown on this phone up
- *   to [LATE] after its time (the phone may have missed the push, or there is no push at all), and not after that:
- *   opening the app after a week does not ring for everything that passed.
+ *   (`notified` false) is always shown, as the server would. `notified` does not mean that anyone heard it: the server
+ *   also sets it when it gave up after a quarter of an hour. So one with `notified` is still shown on this phone up to
+ *   [MISSED] after its time: rather twice than never. Not after that, and only [LATE] for what passed before this
+ *   phone began to remind (a new login): that does not ring for everything of the past day.
  */
 object ReminderPlan {
-    /** How long after its time a reminder the server already sent is still shown here (the server's own push keeps an hour, `DEFAULT_TTL`). */
+    /**
+     * How long after its time a reminder with `notified` is still shown when it passed before this phone began to
+     * remind (the server's own push keeps an hour, `DEFAULT_TTL`).
+     */
     val LATE: Duration = Duration.ofHours(1)
+
+    /** The same for a reminder whose time came while this phone was reminding: it was out of reach and missed it. */
+    val MISSED: Duration = Duration.ofHours(24)
 
     /** How long a shown reminder is remembered after its time, when its task no longer has that time. */
     val KEEP: Duration = Duration.ofDays(7)
@@ -58,15 +65,19 @@ object ReminderPlan {
     /** A reminder of this task can exist at all: open, not in the trash, has a time and that time is not a gate. */
     fun reminds(t: ReminderTask): Boolean = !t.done && !t.deleted && t.remindAt != null && !t.gated
 
-    /** [t] is to be shown at [now]; [shown] holds the keys shown before. */
-    fun isDue(t: ReminderTask, now: Instant, shown: Set<String>): Boolean {
+    /**
+     * [t] is to be shown at [now]; [shown] holds the keys shown before. [since] is when this phone began to remind (the
+     * first sync of this login, or later when reminders were off), or null when that is not known.
+     */
+    fun isDue(t: ReminderTask, now: Instant, shown: Set<String>, since: Instant? = null): Boolean {
         val at = t.remindAt ?: return false
         if (!reminds(t) || at > now || key(t.id, at) in shown) return false
-        return !t.notified || Duration.between(at, now) <= LATE
+        val limit = if (since != null && at >= since) MISSED else LATE
+        return !t.notified || Duration.between(at, now) <= limit
     }
 
-    fun plan(tasks: Collection<ReminderTask>, now: Instant, shown: Set<String>): Plan {
-        val due = tasks.filter { isDue(it, now, shown) }.sortedWith(compareBy<ReminderTask> { it.remindAt }.thenBy { it.id })
+    fun plan(tasks: Collection<ReminderTask>, now: Instant, shown: Set<String>, since: Instant? = null): Plan {
+        val due = tasks.filter { isDue(it, now, shown, since) }.sortedWith(compareBy<ReminderTask> { it.remindAt }.thenBy { it.id })
         val next = tasks.asSequence()
             .filter { reminds(it) }
             .mapNotNull { t -> t.remindAt?.takeIf { it > now && key(t.id, it) !in shown } }

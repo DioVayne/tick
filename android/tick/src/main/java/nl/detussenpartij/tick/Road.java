@@ -60,6 +60,9 @@ final class Road {
     /** In tests: een eigen client, zodat abonneren en opzeggen zonder Play-diensten na te gaan is. */
     static volatile ActivityRecognitionClient testClient;
 
+    /** In tests: een eigen locatieclient, om te tellen hoe vaak er om een locatie gevraagd wordt. */
+    static volatile FusedLocationProviderClient testLocation;
+
     private static ActivityRecognitionClient client(Context app) {
         ActivityRecognitionClient test = testClient;
         return test != null ? test : ActivityRecognition.getClient(app);
@@ -135,21 +138,23 @@ final class Road {
 
     /**
      * Begin van rijden of fietsen (startedAt: volgens Android). Blokkeert tot de locatie er is: niet op de hoofdthread.
-     * Zonder locatie blijven de cirkels normaal voor dit ritje. Een plek die tijdens de rit bijkomt, krijgt ook de
-     * gewone straal (de locatie van het begin wordt niet bewaard).
+     * Een locatie wordt alleen gevraagd als er een aankomstplek openstaat. Zonder locatie blijven de cirkels normaal
+     * voor dit ritje. Een plek die tijdens de rit bijkomt, krijgt ook de gewone straal (de locatie van het begin wordt
+     * niet bewaard).
      */
     static void enter(Context c, String mode, long startedAt) {
-        Location here = currentLocation(c);
         JSONArray tasks;
         try {
             tasks = new JSONArray(LegacyTasks.of(c).cache());
         } catch (Exception e) {
             tasks = new JSONArray();
         }
+        // Eerst kijken of er een aankomstplek is: zonder hoeft de gps bij het wegrijden niet aan.
+        List<GeoPlan.Fence> arrivals = RoadPlan.arrivals(GeoPlan.select(tasks, Prefs.locFired(c), GeoPlan.MAX));
+        Location here = arrivals.isEmpty() ? null : currentLocation(c);
         double margin = RoadPlan.margin(Prefs.arrivals(c), mode);
         JSONObject radii = new JSONObject();
-        for (GeoPlan.Fence f : GeoPlan.select(tasks, Prefs.locFired(c), GeoPlan.MAX)) {
-            if (f.exit) continue;
+        for (GeoPlan.Fence f : arrivals) {
             Double d = here == null ? null : ArrivalStats.distanceM(f.lat, f.lng, here.getLatitude(), here.getLongitude());
             float r = RoadPlan.roadRadius(f.radius, margin, d);
             try {
@@ -179,7 +184,8 @@ final class Road {
 
     /** Eén verse locatie, of anders de laatst bekende als die jong genoeg is; null als geen van beide lukt. */
     private static Location currentLocation(Context c) {
-        FusedLocationProviderClient client = LocationServices.getFusedLocationProviderClient(c);
+        FusedLocationProviderClient test = testLocation;
+        FusedLocationProviderClient client = test != null ? test : LocationServices.getFusedLocationProviderClient(c);
         try {
             CurrentLocationRequest req = new CurrentLocationRequest.Builder()
                     .setPriority(Priority.PRIORITY_HIGH_ACCURACY)

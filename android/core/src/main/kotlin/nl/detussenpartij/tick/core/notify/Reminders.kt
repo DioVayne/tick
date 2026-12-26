@@ -38,6 +38,9 @@ interface ReminderLedger {
 
     /** Reminders are on: the feature is enabled. Kept, because an alarm starts the app without its screens. */
     var enabled: Boolean
+
+    /** The last moment (ms) on which reminders were off or notifications were not allowed; 0: never. */
+    var quietAt: Long
 }
 
 /** [ReminderLedger] in the SharedPreferences file `tick_reminders`: a few hundred short entries at most. */
@@ -72,14 +75,21 @@ class PrefsReminderLedger(context: Context) : ReminderLedger {
             prefs.edit().putBoolean(ENABLED, value).apply()
         }
 
+    override var quietAt: Long
+        get() = prefs.getLong(QUIET_AT, 0)
+        set(value) {
+            prefs.edit().putLong(QUIET_AT, value).apply()
+        }
+
     private companion object {
         const val FILE = "tick_reminders"
         const val SHOWN = "shown:"
         const val ENABLED = "enabled"
+        const val QUIET_AT = "quietAt"
     }
 }
 
-/** The one alarm that wakes the app for the next reminder. */
+/** The alarm that wakes the app for the next reminder. */
 interface ReminderAlarm {
     /** Wake up at [atMs], replacing the alarm that was set; null: no alarm at all. */
     fun set(atMs: Long?)
@@ -95,6 +105,9 @@ interface ReminderAlarm {
  * [ReminderAlarm] with the platform's `AlarmManager`. Exact when the user allows exact alarms (the default on most
  * phones, a switch under "Alarms & reminders"), otherwise an alarm Android may deliver a few minutes late, also while
  * the phone sleeps. Never throws: a phone that refuses an alarm still shows the reminder at the next sync or start.
+ *
+ * When the user withdraws the permission, Android stops the app and drops its exact alarms without telling it. So
+ * behind an exact alarm stands an inexact one, [BACKUP_MS] later. Normally it never rings: the exact one plans anew.
  */
 class AndroidReminderAlarm(context: Context) : ReminderAlarm {
     private val app = context.applicationContext
@@ -102,8 +115,8 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
 
     @Volatile private var current: Pair<Long?, Boolean>? = null
 
-    private fun intent(flags: Int): PendingIntent? =
-        PendingIntent.getBroadcast(app, 0, Intent(ReminderReceiver.ACTION_ALARM, null, app, ReminderReceiver::class.java), flags or PendingIntent.FLAG_IMMUTABLE)
+    private fun intent(request: Int, flags: Int): PendingIntent? =
+        PendingIntent.getBroadcast(app, request, Intent(ReminderReceiver.ACTION_ALARM, null, app, ReminderReceiver::class.java), flags or PendingIntent.FLAG_IMMUTABLE)
 
     override fun exact(): Boolean = try {
         manager?.canScheduleExactAlarms() == true
@@ -122,9 +135,10 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
         if (current == atMs to exact) return
         try {
             if (atMs == null) {
-                intent(PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
+                drop(am, REQUEST)
+                drop(am, BACKUP)
             } else {
-                val pending = intent(PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+                val pending = intent(REQUEST, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
                 if (exact) {
                     try {
                         am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
@@ -132,12 +146,26 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
                         // The permission went away between asking and setting.
                         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
                     }
-                } else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+                    intent(BACKUP, PendingIntent.FLAG_UPDATE_CURRENT)?.let { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs + BACKUP_MS, it) }
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pending)
+                    drop(am, BACKUP)
+                }
             }
             current = atMs to exact
         } catch (_: RuntimeException) {
             current = null
         }
+    }
+
+    private fun drop(am: AlarmManager, request: Int) {
+        intent(request, PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
+    }
+
+    private companion object {
+        const val REQUEST = 0
+        const val BACKUP = 1
+        const val BACKUP_MS = 5 * 60_000L
     }
 }
 
@@ -158,6 +186,7 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
  * @param lookup the task with this id as the phone has it, also when it is done or in the trash.
  * @param sync fetches the tasks from the server; false when that did not work.
  * @param me the id of the account that is logged in, or null.
+ * @param firstSync when the first sync of this login finished (ms), or null: what passed before it does not ring late.
  * @param strings a text of the app by its resource id, with the value of its one variable when it has one.
  */
 class Reminders(
@@ -167,6 +196,7 @@ class Reminders(
     private val lookup: suspend (String) -> Task?,
     private val sync: suspend () -> Boolean,
     private val me: () -> String?,
+    private val firstSync: suspend () -> Long?,
     val board: NoticeBoard,
     private val ledger: ReminderLedger,
     private val alarm: ReminderAlarm,
@@ -206,7 +236,10 @@ class Reminders(
     /** The reminders feature was switched on or off. Off: no alarm, and reminders that are due are not shown. */
     fun setEnabled(on: Boolean) {
         scope.launch {
-            if (ledger.enabled != on) ledger.enabled = on
+            if (ledger.enabled != on) {
+                ledger.enabled = on
+                ledger.quietAt = clock()
+            }
             replan()
         }
     }
@@ -242,7 +275,9 @@ class Reminders(
         val now = Instant.ofEpochMilli(clock())
         val items = open.map { it.asReminderTask() }
         val shown = ledger.all()
-        val plan = ReminderPlan.plan(items, now, shown.keys)
+        if (!board.allowed()) ledger.quietAt = clock()
+        val since = firstSync()?.let { Instant.ofEpochMilli(maxOf(it, ledger.quietAt)) }
+        val plan = ReminderPlan.plan(items, now, shown.keys, since)
         val byId = open.associateBy { it.id }
         val added = HashMap<String, Long>()
         for (due in plan.due) {

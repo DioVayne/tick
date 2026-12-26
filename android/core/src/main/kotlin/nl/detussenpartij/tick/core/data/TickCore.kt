@@ -12,7 +12,6 @@ import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.PrefsAccountStore
-import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.news.NewsSeenSync
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
@@ -128,6 +127,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         lookup = repository::task,
         sync = ::fetchTasks,
         me = { (repository.account.value as? AccountState.LoggedIn)?.userId },
+        firstSync = { store.read { it.meta(Meta.FIRST_SYNC) }?.toLongOrNull() },
         board = AndroidNoticeBoard(app),
         ledger = PrefsReminderLedger(app),
         alarm = AndroidReminderAlarm(app),
@@ -135,11 +135,9 @@ class TickCore private constructor(context: Context, setup: Setup) {
             override suspend fun task(taskId: String): ReminderTask? = repository.task(taskId)?.asReminderTask()
             override suspend fun refresh(): Boolean = fetchTasks()
             override suspend fun done(taskId: String, occurrence: String?) {
-                val on = repository.task(taskId)?.repeat?.at
-                if (occurrence != null && on != null && IsoTime.ms(occurrence) != IsoTime.ms(on)) return
-                repository.setDone(taskId)
+                repository.setDone(taskId, occurrence)
             }
-            override suspend fun snooze(taskId: String, minutes: Int) = repository.snooze(taskId, minutes)
+            override suspend fun snooze(taskId: String, minutes: Int, occurrence: String?) = repository.snooze(taskId, minutes, occurrence)
             override suspend fun post(path: String): ApiResult = repository.post(path)
         },
         strings = { id, arg -> if (arg == null) app.getString(id) else app.getString(id, arg) },
@@ -165,17 +163,15 @@ class TickCore private constructor(context: Context, setup: Setup) {
     private val started = AtomicBoolean()
 
     /**
-     * Starts the data layer when the app starts: reads the login, syncs once, and from then on syncs when the app
-     * comes to the front, when the network comes back and every 15 minutes in the background. Returns at once; safe to
-     * call from `Application.onCreate` and more than once.
+     * Starts the data layer when the app starts: reads the login, and from then on syncs when the app comes to the
+     * front (the first screen included), when the network comes back and every 15 minutes in the background. Returns at
+     * once. Call it from `Application.onCreate`, before the first screen; more than once is safe.
      */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         reminders.start()
-        scope.launch {
-            repository.load()
-            (app as? Application)?.let { SyncTriggers(it, engine, scope).start() }
-        }
+        scope.launch { repository.load() }
+        (app as? Application)?.let { SyncTriggers(it, engine, scope, ready = repository::load).start() }
     }
 
     /**
