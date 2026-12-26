@@ -716,7 +716,15 @@
     <string name="bb_manager_count">Tidy up: %1$s old tasks</string>
     <string name="bb_manager_count_one">Tidy up: 1 old task</string>
     <string name="cal_title">Calendar</string>
+    <string name="cal_month">Month</string>
+    <string name="cal_agenda">Agenda</string>
     <string name="cal_today">Today</string>
+    <string name="cal_prev">Previous</string>
+    <string name="cal_next">Next</string>
+    <!-- {n} -->
+    <string name="cal_more">+%1$s more</string>
+    <string name="cal_empty">Nothing planned. Tasks with a date show up here.</string>
+    <string name="cal_more_days">Show 30 more days</string>
     <string name="cal_overdue">Overdue</string>
     <string name="cal_link_tip">Link your calendar (Google, Outlook, iCloud)</string>
     <string name="cal_link_tip_hide">Hide this tip</string>
@@ -743,13 +751,11 @@
     <!-- {n} -->
     <string name="nat_cal_events">%1$s appointments</string>
     <string name="nat_cal_events_one">1 appointment</string>
-    <string name="nat_cal_day_empty">Nothing on this day.</string>
     <!-- {when} -->
     <string name="nat_cal_until">until %1$s</string>
     <string name="nat_cal_add">New task on this day</string>
     <!-- {when} -->
     <string name="nat_cal_as_of">No connection. These are the appointments of %1$s.</string>
-    <string name="nat_cal_link_where">You do that in Tick in your browser, under Settings › Calendars.</string>
     <string name="mgr_title">Tickmanager</string>
     <!-- {n} -->
     <string name="mgr_count">%1$s tasks have not been looked at in a while</string>

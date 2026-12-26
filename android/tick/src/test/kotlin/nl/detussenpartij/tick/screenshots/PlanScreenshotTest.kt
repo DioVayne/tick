@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.screenshots
 import android.content.Context
 import androidx.compose.material3.DrawerValue
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
@@ -48,36 +49,56 @@ class PlanScreenshotTest {
 
     // ---------- the Calendar ----------
 
-    @Test fun `the Calendar - the month with tasks and appointments, and a busy day under it`() = shots.everyLook { lang, night ->
-        shots.shell("calendar", lang, night, today, calendar(), sample = plan())
-    }
+    // The same tasks, appointments and sizes as the web app's own page was held next to.
 
-    @Test fun `the Calendar - another day, with a coming time of a repeating task and an appointment`() {
-        for ((lang, night) in looks) shots.shell("calendar-day", lang, night, today, calendar("2030-01-10"), sample = plan())
-        // A whole-day appointment of several days, and a day in another month.
-        shots.shell("calendar-conference", "en", false, today, calendar("2030-01-16"), sample = plan())
-        shots.shell("calendar-next-month", "nl", false, today, calendar("2030-02-04"), sample = plan())
-    }
+    private fun month(name: String, lang: String, night: Boolean, fontScale: Float = 1f, width: Int = 411, height: Int = 891, sample: (String) -> SampleTick = plan(setup = { busy = true }), then: (SampleTick) -> Unit = {}) =
+        shots.shell(name, lang, night, today, calendar(), fontScale = fontScale, width = width, height = height, sample = sample, then = then)
 
-    /** From two in the afternoon on the 22nd until eleven on the 24th: what is true on each day. */
-    @Test fun `the Calendar - an appointment of several days, on its first, a middle and its last day`() {
-        for (day in 22..24) {
-            shots.everyLook { lang, night -> shots.shell("calendar-days-$day", lang, night, today, calendar("2030-01-$day"), sample = plan()) }
-            shots.shell("calendar-days-$day", "nl", false, today, calendar("2030-01-$day"), fontScale = 1.5f, sample = plan())
+    /** The Calendar on the agenda, as somebody left it. */
+    private fun agenda(name: String, lang: String, night: Boolean, fontScale: Float = 1f, width: Int = 411, height: Int = 891, sample: (String) -> SampleTick = plan(setup = { busy = true }), then: (SampleTick) -> Unit = {}) =
+        month(name, lang, night, fontScale, width, height, { l ->
+            sample(l).also { RuntimeEnvironment.getApplication().getSharedPreferences("tick.calendar", Context.MODE_PRIVATE).edit().putString("mode", "agenda").commit() }
+        }, then)
+
+    private val retro: (SampleTick) -> Unit = { it.look.change { look -> look.copy(palette = TickPalettes.Retro.id) } }
+
+    @Test fun `the Calendar - the month with its bars and the legend`() = shots.everyLook { lang, night -> month("calendar-month", lang, night) }
+
+    @Test fun `the Calendar - the agenda`() = shots.everyLook { lang, night -> agenda("calendar-agenda", lang, night) }
+
+    @Test fun `the Calendar - in Retro`() {
+        for (night in listOf(false, true)) {
+            month("calendar-month-retro", "nl", night, then = retro)
+            agenda("calendar-agenda-retro", "nl", night, then = retro)
         }
     }
 
-    @Test fun `the Calendar - a day with nothing on it`() {
-        shots.shell("calendar-empty-day", "en", false, today, calendar("2030-01-03"), sample = plan())
-        shots.shell("calendar-empty-day", "nl", true, today, calendar("2030-01-03"), sample = plan())
+    @Test fun `the Calendar - on a tablet and with the phone on its side`() {
+        for (night in listOf(false, true)) {
+            month("calendar-month-tablet", "nl", night, width = 800, height = 1280)
+            agenda("calendar-agenda-tablet", "nl", night, width = 800, height = 1280)
+        }
+        month("calendar-month-land", "nl", false, width = 891, height = 411)
+        agenda("calendar-agenda-land", "nl", false, width = 891, height = 411)
+        month("calendar-month-narrow", "nl", false, width = 320, height = 640)
+        agenda("calendar-agenda-narrow", "nl", false, width = 320, height = 640)
+    }
+
+    @Test fun `the Calendar - an appointment of several days, on its first, a middle and its last day`() {
+        shots.everyLook { lang, night -> shots.shell("calendar-days", lang, night, today, calendar("2030-01-22"), sample = plan()) }
+        shots.shell("calendar-days", "nl", false, today, calendar("2030-01-22"), fontScale = 1.5f, sample = plan())
     }
 
     @Test fun `the Calendar - a Tick without linked calendars shows the tasks alone`() {
-        for ((lang, night) in looks) shots.shell("calendar-no-calendars", lang, night, today, calendar(), sample = plan(setup = { calendars = false }))
+        for ((lang, night) in looks) {
+            month("calendar-month-none", lang, night, sample = plan(setup = { calendars = false }))
+            agenda("calendar-agenda-none", lang, night, sample = plan(setup = { calendars = false }))
+        }
     }
 
     @Test fun `the Calendar - nobody linked a calendar yet - the tip`() {
-        for ((lang, night) in listOf("en" to false, "nl" to true)) shots.shell("calendar-link-tip", lang, night, today, calendar("2030-01-03"), sample = plan(setup = { linked = false }))
+        for ((lang, night) in listOf("en" to false, "nl" to true, "nl" to false)) month("calendar-tip", lang, night, sample = plan(setup = { linked = false }))
+        month("calendar-tip", "nl", false, fontScale = 1.5f, sample = plan(setup = { linked = false }))
     }
 
     @Test fun `the Calendar - without a connection the appointments of last time, and a line that says so`() {
@@ -88,19 +109,29 @@ class PlanScreenshotTest {
                 p.tick.repo.calendars.refresh()
             }
         }
-        shots.shell("calendar-offline", "en", false, today, calendar(), sample = offline)
-        shots.shell("calendar-offline", "nl", true, today, calendar("2030-01-10"), sample = offline)
+        month("calendar-month-offline", "nl", false, sample = offline)
+        agenda("calendar-agenda-offline", "en", true, sample = offline)
+    }
+
+    @Test fun `the Calendar - nothing planned, and a week from Sunday`() {
+        val app = { RuntimeEnvironment.getApplication().getSharedPreferences("tick.calendar", Context.MODE_PRIVATE).edit() }
+        shots.shell("calendar-empty", "nl", false, today, calendar(), sample = { lang ->
+            app().clear().putString("mode", "agenda").commit()
+            PlanTick(lang, empty = true, setup = { calendars = false }).tick
+        })
+        month("calendar-sunday", "en", false, sample = plan(setup = { weekStart = "sun" }))
     }
 
     @Test fun `the Calendar - just ticked, with Undo`() {
-        // A plain task goes to the tray; a repeating task stays on its day as ticked.
-        shots.shell("calendar-undo", "en", false, today, calendar(), sample = plan()) { tick -> listOf("meeting", "vitamins").forEach { tick.tick(it) } }
-        shots.shell("calendar-undo", "nl", true, today, calendar(), sample = plan()) { tick -> listOf("call", "plants").forEach { tick.tick(it) } }
+        agenda("calendar-undo", "en", false, sample = plan()) { tick -> listOf("meeting", "vitamins").forEach { tick.tick(it) } }
     }
 
     @Test fun `the Calendar - large text`() {
-        shots.shell("calendar", "en", false, today, calendar(), fontScale = 1.5f, sample = plan())
-        shots.shell("calendar-day", "nl", true, today, calendar("2030-01-10"), fontScale = 1.5f, sample = plan())
+        for (scale in listOf(1.5f, 2f)) {
+            month("calendar-month", "nl", false, fontScale = scale)
+            agenda("calendar-agenda", "nl", false, fontScale = scale)
+        }
+        agenda("calendar-agenda", "en", true, fontScale = 1.5f)
     }
 
     // ---------- the bar and the drawer ----------

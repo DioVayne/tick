@@ -620,7 +620,14 @@ bb.manager
 bb.manager_count
 bb.manager_count_one
 cal.title
+cal.month
+cal.agenda
 cal.today
+cal.prev
+cal.next
+cal.more
+cal.empty
+cal.more_days
 cal.overdue
 cal.link_tip
 cal.link_tip_hide
@@ -641,11 +648,9 @@ nat.cal_tasks
 nat.cal_tasks_one
 nat.cal_events
 nat.cal_events_one
-nat.cal_day_empty
 nat.cal_until
 nat.cal_add
 nat.cal_as_of
-nat.cal_link_where
 mgr.title
 mgr.count
 mgr.count_one
