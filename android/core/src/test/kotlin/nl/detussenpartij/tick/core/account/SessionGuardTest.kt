@@ -97,6 +97,7 @@ class SessionGuardTest {
             known("pinned to its login, and only taken over by a popup that kept its key for the same person", "QuickAddActivity.lastAdding")
             known("the refresh button: a round carries its mark, and only that login's next tap joins it", "WidgetRefresh.running", "WidgetRefresh.forJob")
             known("the id of a task or a screen to open: a task the phone does not have opens nothing", "OpenRequests.pending", "OpenRequests.waiting")
+            known("only a moment to look again: it fetches the tasks of who is there by then, and keeps nothing", "AiDurationFeature.watch")
             known("where this phone is and whether it is driving, nothing of an account", "DriveState.detector", "DriveState.snoozed", "DriveState.shown", "DriveState.where",
                 "DriveState.gotFix", "DriveState.watchedSince", "DriveState.silent", "DriveState.opened")
             known("goes when the login may not return (SyncHooks.accountWiped); what is in it is only given back to the screens of the same person (Shell, whose)", "BigState.waiting")

@@ -99,7 +99,9 @@ internal fun SplitButton(task: Task) {
                     help.keepSplit(task.id, null)
                     open = Asking.NO
                 },
-                onAdd = {
+                onAdd = add@{
+                    // Two quick taps are one.
+                    if (open != Asking.STEPS) return@add
                     edits.addSubtasks(task, split.chosen) { added ->
                         if (added.isNotEmpty()) Toast.makeText(context.applicationContext, context.getString(R.string.smaller_added, added.size), Toast.LENGTH_SHORT).show()
                     }

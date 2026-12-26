@@ -276,6 +276,13 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
                 for (x in listOf(t) + kids(id).filter { it["deleted_at"] == t["deleted_at"] }) set(x, "deleted_at" to JsonNull)
                 json("""{"ok":true}""")
             }
+            // The help of the AI, with answers made up here (src/makesmaller.ts, src/aimanager.ts, src/ai.ts).
+            r.method == "POST" && path.startsWith("/api/makesmaller/tasks/") -> json("""{"steps":["First","Second"],"left":90000,"budget":100000}""")
+            r.method == "POST" && path.endsWith("/titles") -> json("""{"titles":["Clearer","Clearest"],"left":90000,"budget":100000}""")
+            r.method == "GET" && path == "/api/aimanager" -> json("""{"unclear":["a"],"durations":{},"progress":{"total":1,"done":0,"left":1},"rest":false}""")
+            r.method == "POST" && path == "/api/aimanager/sort" -> json("""{"unclear":["a"],"durations":{"a":{"min":10,"source":"ai"}},"progress":{"total":1,"done":1,"left":0},"rest":false}""")
+            r.method == "DELETE" && path.startsWith("/api/aimanager/unclear/") -> json("""{"ok":true}""")
+            r.method == "GET" && path == "/api/ai/usage" -> json("""{"used":10000,"budget":100000,"reset_at":"2030-01-07T23:00:00.000Z"}""")
             else -> refusal(404, "err.not_found")
         }
     }

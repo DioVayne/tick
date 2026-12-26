@@ -5,7 +5,9 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.feature.account.AccountFeature
+import nl.detussenpartij.tick.feature.ai.AiFeature
 import nl.detussenpartij.tick.feature.aiduration.AiDurationFeature
+import nl.detussenpartij.tick.feature.aimanager.AiManagerFeature
 import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
 import nl.detussenpartij.tick.feature.lists.ListsFeature
 import nl.detussenpartij.tick.feature.detail.DetailFeature
@@ -94,6 +96,8 @@ object FeatureList {
         // What Tick does with AI, on a Tick that offers it: how long a task takes
         AiDurationFeature,
         MakeSmallerFeature,
+        AiFeature,
+        AiManagerFeature,
         // Driving mode (milestone 5C)
         DriveFeature,
         // Photos and files with a task (milestone 5C)

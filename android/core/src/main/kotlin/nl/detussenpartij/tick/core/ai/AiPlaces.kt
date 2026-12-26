@@ -18,6 +18,10 @@ interface SubtasksButton {
  * place of its own.
  */
 interface TidyFront {
+    /** What the screen is called while this is its front page. */
+    @Composable
+    fun title(): String
+
     /**
      * @param startAll starts the ordinary round, over all old tasks.
      * @param settings after how many days a task is old, and which lists Tidy up looks at.

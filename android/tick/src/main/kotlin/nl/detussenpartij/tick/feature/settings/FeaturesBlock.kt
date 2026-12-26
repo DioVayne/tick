@@ -87,7 +87,7 @@ internal object FeatureOrder {
         "reminders", "places", "drive",
         "share", "sharedlists", "attachments", "celebrate",
         "widget", "quickadd", "agendapick", "phonecal", "voice",
-        "makesmaller", "aiduration",
+        "makesmaller", "aiduration", "aimanager",
         "updates",
     )
 

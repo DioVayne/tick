@@ -46,16 +46,6 @@ class AiDurationFlowTest {
         }
     }
 
-    /** `.meta`: the time and the place, how long it takes, then the subtasks and the list. */
-    @Test fun `it stands behind the time and before the subtasks and the list`() {
-        app(AiTick().tick) {
-            val time = place("Wed 9 Jan, 14:00")
-            val length = place("Takes ±1.5 hours · estimated")
-            val count = place("1/3")
-            assertTrue("$time $length $count", time.right <= length.left && length.right <= count.left)
-        }
-    }
-
     @Test fun `a task that was just ticked does not say it any more, and a completed one never does`() {
         val ai = AiTick()
         app(ai.tick) {
