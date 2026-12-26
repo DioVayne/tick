@@ -1744,4 +1744,8 @@
     <string name="locbar_why_both">Tick mag je locatie niet altijd gebruiken en meldingen staan uit.</string>
     <string name="locbar_fix">Oplossen</string>
     <string name="locbar_hide">Verbergen</string>
+    <string name="set_background">Achtergrondfoto</string>
+    <string name="nat_line_background">Je foto achter de lijsten op deze telefoon.</string>
+    <string name="nat_web_background_note">Achter je lijsten, op al je apparaten</string>
+    <string name="nat_find_background">behang wallpaper afbeelding plaatje foto achter eigen</string>
 </resources>

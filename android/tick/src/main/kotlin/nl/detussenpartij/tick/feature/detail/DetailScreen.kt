@@ -55,6 +55,7 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
+import nl.detussenpartij.tick.core.design.panelOnPhoto
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.ai.SubtasksButton
@@ -148,7 +149,7 @@ internal fun DetailScreen(arg: TaskArg?) {
                 .align(Alignment.CenterEnd)
                 .then(if (wide) Modifier.width(PANEL_WIDTH) else Modifier.fillMaxWidth())
                 .fillMaxHeight()
-                .background(colors.side)
+                .background(panelOnPhoto(colors.side))
                 // A tap on the panel is not a tap on what lies under it.
                 .pointerInput(Unit) { detectTapGestures { } }
                 .semantics { paneTitle = title },

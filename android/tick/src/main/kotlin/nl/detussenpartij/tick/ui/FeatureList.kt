@@ -9,6 +9,7 @@ import nl.detussenpartij.tick.feature.ai.AiFeature
 import nl.detussenpartij.tick.feature.aiduration.AiDurationFeature
 import nl.detussenpartij.tick.feature.aimanager.AiManagerFeature
 import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
+import nl.detussenpartij.tick.feature.background.BackgroundFeature
 import nl.detussenpartij.tick.feature.lists.ListsFeature
 import nl.detussenpartij.tick.feature.detail.DetailFeature
 import nl.detussenpartij.tick.feature.settings.SettingsFeature
@@ -102,6 +103,8 @@ object FeatureList {
         DriveFeature,
         // Photos and files with a task (milestone 5C)
         AttachmentsFeature,
+        // The photo of the account behind the lists
+        BackgroundFeature,
         // What's new on top of Settings, and Help in the menu (milestone 6)
         NewsFeature,
         HelpFeature,

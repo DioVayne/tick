@@ -21,6 +21,7 @@ import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.places.PlaceMap
 import nl.detussenpartij.tick.core.places.PlaceMapControl
+import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.core.web.WebMap
 
 /**
@@ -34,6 +35,7 @@ import nl.detussenpartij.tick.core.web.WebMap
  * @property group and [order], [heading]: its place in Settings.
  * @property shows does this block exist for this person on this Tick? The same condition as the web app's own
  *   Settings (public/settingsview.js), from the same answers of the server.
+ * @property ready how to see that the page shows what it was opened for (`WebPage`).
  */
 internal class WebPageEntry(
     val id: String,
@@ -45,6 +47,7 @@ internal class WebPageEntry(
     val order: Int,
     val icon: ImageVector,
     val heading: SettingsHeading? = null,
+    val ready: String = WebHost.SETTINGS_READY,
     val shows: (ServerConfig) -> Boolean = { true },
 )
 
@@ -81,7 +84,12 @@ object WebPagesFeature : Feature {
     /** This person is the administrator of the Tick (`isAdmin` in `/config.js`, fetched with the app's key). */
     internal const val ADMIN_FLAG = "isAdmin"
 
+    /** The server keeps files, so it can keep a photo (`backgroundRow` in public/settingsview.js). */
+    internal const val FILES_FLAG = "attachments"
+
     internal val PAGES = listOf(
+        // The photo behind the lists, for the whole account. The row stands in a block that is no page by itself: see BACKGROUND_READY.
+        WebPageEntry(BACKGROUND, "/?settings=account", R.string.set_background, R.string.nat_web_background_note, R.string.nat_find_background, SettingsGroup.Display, 20, TickIcons.Palette, ready = WebHost.BACKGROUND_READY) { it.flag(FILES_FLAG) },
         WebPageEntry("account", "/?settings=account", R.string.nat_web_account, R.string.nat_web_account_note, R.string.nat_find_web_account, SettingsGroup.Account, 20, TickIcons.User),
         WebPageEntry("data", "/?settings=data", R.string.nat_web_data, R.string.nat_web_data_note, R.string.nat_find_data, SettingsGroup.Account, 40, TickIcons.Data),
         // Two ways to the same page: what most people look for there (the colours, and Blocking or Info) has a row under its own name.
@@ -90,6 +98,9 @@ object WebPagesFeature : Feature {
         WebPageEntry("hatrigger", "/?settings=hatrigger", R.string.nat_web_hatrigger, R.string.nat_web_hatrigger_note, R.string.nat_find_hatrigger, SettingsGroup.Advanced, 60, TickIcons.Bolt, SettingsHeading.Links),
         WebPageEntry("advanced", "/?settings=advanced", R.string.nat_web_advanced, R.string.nat_web_advanced_note, R.string.nat_find_keys, SettingsGroup.Advanced, 70, TickIcons.Data, SettingsHeading.Links),
     )
+
+    /** The page the background photo is chosen and removed on. */
+    internal const val BACKGROUND = "background"
 
     internal fun page(id: String?): WebPageEntry? = PAGES.firstOrNull { it.id == id }
 

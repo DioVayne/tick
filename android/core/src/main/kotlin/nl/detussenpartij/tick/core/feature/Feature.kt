@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import nl.detussenpartij.tick.core.design.Backdrop
 import nl.detussenpartij.tick.core.model.Task
 
 /**
@@ -80,6 +81,13 @@ interface Feature {
      * must not take touches: draw only. `lastTap` gives where the screen was touched last (px in the window), or null.
      */
     val appLayer: (@Composable (lastTap: () -> Offset?) -> Unit)? get() = null
+
+    /**
+     * What this feature lays behind the whole app (the background photo), or null. The shell draws it under every
+     * screen and makes the surfaces on it see-through (`core/design/Backdrop.kt`). Called while the screens are open;
+     * the function itself gives null while there is nothing. The first feature that has something wins.
+     */
+    val backdrop: (@Composable () -> Backdrop?)? get() = null
 
     /** Lines this feature adds to the timeline in the composer and the detail panel (when, repeat, place, …). */
     fun timelineLines(): List<TimelineLine> = emptyList()

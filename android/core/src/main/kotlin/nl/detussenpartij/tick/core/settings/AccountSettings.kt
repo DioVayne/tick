@@ -154,6 +154,12 @@ class AccountSettings internal constructor(
      */
     val newsSeen: Flow<String?> = store.meta(Meta.WEB_CONFIG).map { web -> day(parse(web)?.text("newsSeen")) }.distinctUntilChanged().flowOn(io)
 
+    /**
+     * The version of the photo behind the lists (`background` in the settings), or null: no photo, or the server was
+     * never asked. `/config.js` does not have it. Only a version the web app would take (`applyBackground` in theme.js).
+     */
+    val background: Flow<String?> = combine(store.meta(KEY), store.meta(Meta.OWNER)) { kept, owner -> backgroundOf(kept, owner) }.distinctUntilChanged().flowOn(io)
+
     private val reached = SessionValue(sessions, true)
 
     /**
@@ -171,12 +177,14 @@ class AccountSettings internal constructor(
     /**
      * Fetches the settings (`GET /api/settings`); every block that shows them calls this when it appears. Two blocks
      * that ask in the same moment cost one request. Any failure leaves what the phone had.
+     *
+     * @param changed they were just changed somewhere else (on a page of the Tick): an answer of a moment ago does not do.
      */
-    suspend fun load(): Online = online.work { mark -> loading.withLock(mark) { fetch(mark) } }
+    suspend fun load(changed: Boolean = false): Online = online.work { mark -> loading.withLock(mark) { fetch(mark, changed) } }
 
-    private suspend fun fetch(mark: SessionMark): Online {
+    private suspend fun fetch(mark: SessionMark, changed: Boolean): Online {
         val last = loadedAt.value
-        if (reached.value && last != null && clock() - last in 0 until FRESH_MS) return Online.Ok()
+        if (!changed && reached.value && last != null && clock() - last in 0 until FRESH_MS) return Online.Ok()
         val res = online("GET", "/api/settings", null) { answer -> if (answer.obj?.let { adopt(this, it) } == true) 1 else 0 }
         reached.set(mark, res is Online.Ok)
         if (res is Online.Ok) loadedAt.set(mark, clock())
@@ -312,6 +320,13 @@ class AccountSettings internal constructor(
                 overdueKnown = answer != null && "overdueTime" in answer,
             )
         }
+
+        /** What a version of the background photo looks like: digits, as in `applyBackground` of public/theme.js. */
+        internal val BACKGROUND = Regex("""\d{1,16}""")
+
+        /** The version of the photo in the kept answer of the server, which only counts when it is of the account [owner]. */
+        internal fun backgroundOf(kept: String?, owner: String?): String? =
+            parse(kept)?.takeIf { owner != null && it.text("owner") == owner }?.child("answer")?.text("background")?.takeIf(BACKGROUND::matches)
 
         private val DAY = Regex("""\d{4}-\d{2}-\d{2}""")
 

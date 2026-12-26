@@ -305,6 +305,25 @@ object WebHost {
     const val SETTINGS_READY = "!!document.querySelector('.set-single .set-only[open]')"
 
     /**
+     * The row "Background photo" of the web app's Settings (`backgroundRow` in public/settingsview.js) is there, and
+     * it is all the page shows. That row is in the block "Display", which the web app does not open as a page of its
+     * own (it is not in `NATIVE_SECTIONS` of public/native.js): the page is opened for another block, and this puts
+     * the one with the photo in its place, with the web app's own classes for "only this block" (`single`). The rest
+     * of "Display" is the look of a browser, which the app has itself: hidden, also after the row was drawn again.
+     * Asked again after the page was made again (the phone was turned): it does no harm twice. Fixed text, and only
+     * yes or no comes back.
+     */
+    const val BACKGROUND_READY =
+        "(function(){var p=document.querySelector('.set-single');" +
+            "var i=p&&p.querySelector('.set-block input[type=file][accept^=\"image\"]');if(!i)return false;" +
+            "var b=i.closest('.set-block');if(b.classList.contains('set-only'))return b.open;" +
+            "p.querySelectorAll('.set-only').forEach(function(e){e.classList.remove('set-only')});" +
+            "p.querySelectorAll('.set-only-group').forEach(function(e){e.classList.remove('set-only-group')});" +
+            "b.classList.add('set-only');b.closest('.set-group').classList.add('set-only-group');b.open=true;" +
+            "try{var s=new CSSStyleSheet();s.replaceSync('.set-only .set-body>:not(:has(input[type=file])){display:none!important}.set-only .set-body>*{border-top:0!important}');" +
+            "document.adoptedStyleSheets=document.adoptedStyleSheets.concat(s)}catch(e){}return true})()"
+
+    /**
      * Opens [url] in the phone's browser. Only a plain web address ([WebTarget.EXTERNAL]); the intent names no app and
      * carries nothing of the page.
      */

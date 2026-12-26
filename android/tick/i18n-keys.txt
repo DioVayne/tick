@@ -1519,3 +1519,9 @@ locbar.why_notifications
 locbar.why_both
 locbar.fix
 locbar.hide
+
+# The background photo (feature/background; its row and page in feature/webpages)
+set.background
+nat.line_background
+nat.web_background_note
+nat.find_background

@@ -13,9 +13,11 @@ import android.net.NetworkCapabilities
 import android.view.View
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
+import nl.detussenpartij.tick.screenshots.BackgroundServer
 import nl.detussenpartij.tick.screenshots.SampleServer
 import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.ui.AppStage
@@ -67,8 +69,9 @@ internal class VoiceStage {
         connected(true)
     }
 
-    fun tick(lang: String = "en", empty: Boolean = false): SampleTick {
-        val tick = SampleTick(lang, empty = empty, wrap = { inner -> VoicedServer(inner).also { server = it } })
+    /** [photo]: the account has a background photo. */
+    fun tick(lang: String = "en", empty: Boolean = false, photo: Boolean = false): SampleTick {
+        val tick = SampleTick(lang, empty = empty, kind = if (photo) Account.KIND_APP else "", wrap = { inner -> VoicedServer(inner).also { server = it }.let { if (photo) BackgroundServer(it) else it } })
         LegacyTasks.override = tick.legacy
         if (lang == "nl") server.body = """{"transcript":"verjaardag Sam, taart en slingers, en Sanne bellen","tasks":[{"title":"Verjaardag Sam","subtasks":["Taart","Slingers"]},{"title":"Sanne bellen","list":"Thuis","remind_at":"2030-01-10T14:00:00.000Z"}],"left":90000,"budget":100000}"""
         hear(tick)

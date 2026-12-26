@@ -29,6 +29,7 @@ import nl.detussenpartij.tick.core.design.RowCard
 import nl.detussenpartij.tick.core.design.RowDivider
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.headingOnPhoto
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.sharing.ShareIcons
@@ -131,7 +132,7 @@ internal fun HelpScreen() {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.tight, bottom = 32.dp),
     ) {
         Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(sp.page)) {
-            Text(stringResource(R.string.help_intro), style = TickTheme.type.body, color = TickTheme.colors.muted, modifier = Modifier.padding(horizontal = sp.tight))
+            Text(stringResource(R.string.help_intro), style = TickTheme.type.body, color = TickTheme.colors.muted, modifier = Modifier.headingOnPhoto().padding(horizontal = sp.tight))
             for (group in groups) {
                 Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
                     GroupHeading(stringResource(group.title))

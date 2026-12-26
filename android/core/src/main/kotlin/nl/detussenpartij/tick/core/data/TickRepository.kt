@@ -42,6 +42,7 @@ import nl.detussenpartij.tick.core.account.SessionValue
 import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.account.TickAddress
 import nl.detussenpartij.tick.core.attachments.Attachments
+import nl.detussenpartij.tick.core.background.BackgroundPhoto
 import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.conditions.Conditions
@@ -1100,6 +1101,9 @@ class TickRepository(
         renew = { tasks -> engine.sync(if (tasks) Parts.ALL else Parts(config = true), byUser = true) },
         sessions,
     )
+
+    /** The photo behind the lists (feature `background`): fetched, kept and read, never changed. */
+    val background = BackgroundPhoto(store, sessions, engine.api, settings, io, clock)
 
     /** The browsers and phones of the account, for the screen "Devices". */
     val devices = Devices(online)

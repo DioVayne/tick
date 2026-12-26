@@ -109,15 +109,23 @@ import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.LocalBackdrop
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.LookStore
+import nl.detussenpartij.tick.core.design.PHOTO_EDGE
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.aboveKeyboard
+import nl.detussenpartij.tick.core.design.backdrop
+import nl.detussenpartij.tick.core.design.barOnPhoto
+import nl.detussenpartij.tick.core.design.buttonOnPhoto
 import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.design.mix
+import nl.detussenpartij.tick.core.design.photoCard
+import nl.detussenpartij.tick.core.design.sideOnPhoto
+import nl.detussenpartij.tick.core.design.titleOnPhoto
 import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
@@ -476,7 +484,9 @@ fun Shell(
         )
     }
 
-    CompositionLocalProvider(LocalNavigator provides backStack, LocalMenuPlace provides menuPlace) {
+    // The photo behind the app (core/design/Backdrop.kt): it lies still, whatever happens on it.
+    val backdrop = enabled.firstNotNullOfOrNull { feature -> feature.backdrop?.let { photo -> key(feature.id) { photo() } } }
+    CompositionLocalProvider(LocalNavigator provides backStack, LocalMenuPlace provides menuPlace, LocalBackdrop provides backdrop) {
         // Features that watch while the app is shown and open a screen of their own (driving mode).
         for (watcher in remember(enabled) { enabled.filterIsInstance<WatchesShell>() }) watcher.Watch()
         ModalNavigationDrawer(
@@ -502,7 +512,7 @@ fun Shell(
             val tap = remember { TapPlace() }
             val focus = LocalFocusManager.current
             Box(
-                Modifier.fillMaxSize().background(TickTheme.colors.bg).pointerInput(tap) { tap.follow(this) }
+                Modifier.fillMaxSize().backdrop().pointerInput(tap) { tap.follow(this) }
                     // A tap next to the card for a new task (in the list, the bars or the menu beside them) ends the typing, as in a web page.
                     .then(if (inList != null && overlay == null) Modifier.pointerInput(card) { card.besides(this) { focus.clearFocus() } } else Modifier),
             ) {
@@ -513,7 +523,8 @@ fun Shell(
                     Box(Modifier.weight(1f).fillMaxHeight().then(if (beside) Modifier.consumeWindowInsets(edges.only(WindowInsetsSides.Start)) else Modifier), contentAlignment = Alignment.TopCenter) {
                         // Not beside the menu: the bar "New task…" is there (`#fab` is for windows under 1024 px), and not while a new task is typed.
                         val floating = frame == Frame.Floating && !screen.alone && ShellNav.floats(shown) && !card.typing
-                        Column(Modifier.fillMaxHeight().then(if (frame == Frame.Bar) Modifier else Modifier.widthIn(max = WIDE_CONTENT)).fillMaxWidth()) {
+                        // The card on a photo is as wide as the page without one, with the photo beside it.
+                        Column(Modifier.fillMaxHeight().then(if (frame == Frame.Bar) Modifier else Modifier.widthIn(max = if (backdrop == null) WIDE_CONTENT else WIDE_CONTENT + PHOTO_EDGE * 2)).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             // The search lies in the list it looks in: its field is in the place of the title, and the bars stay as they were.
                             val places = below.filter { it.id != Dest.SEARCH }.ifEmpty { below }
                             // The screen a search lies over: what it shows before anything is typed.
@@ -524,6 +535,9 @@ fun Shell(
                             val own = LocalDensity.current
                             CompositionLocalProvider(LocalDensity provides if (screen.alone) Density(own.density, own.fontScale * ALONE_TEXT) else own) {
                                 TopBar(
+                                    modifier = if (frame == Frame.Bar) Modifier else Modifier.widthIn(max = WIDE_CONTENT),
+                                    // Beside the menu nothing goes under the bar, so there it has no surface of its own.
+                                    bare = beside,
                                     title = byId.getValue(named.id).let { it.title?.invoke(named.arg) ?: it.label() },
                                     onBack = if (at > 0 && !screen.alone && ShellNav.hasBack(shown, screen.place)) ({ backStack.popTo(below[at - 1]) }) else null,
                                     onMenu = if (!beside && (screen.alone || frame == Frame.Floating)) ({ scope.launch { drawer.open() }; Unit }) else null,
@@ -567,19 +581,21 @@ fun Shell(
                                     },
                                 )
                             }
-                            NetLine(sync)
-                            Box(
+                            Column(
                                 Modifier.weight(1f).fillMaxWidth()
                                     .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(if (screen.alone || frame != Frame.Bar) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))
-                                    // The whole card can be scrolled into view while the keyboard is there.
-                                    .then(if (inList != null) Modifier.aboveKeyboard() else Modifier),
+                                    .photoCard(loose = frame != Frame.Bar),
                             ) {
-                                holder.SaveableStateProvider(shown.key()) { CompositionLocalProvider(LocalTitleBar provides titleBar, LocalTopCard provides card, LocalTrayRoom provides if (floating) 66.dp else 0.dp) { InPlace(shown, searched) { screen.content(shown.arg) } } }
-                                // A task that was opened over a screen without task rows (from a notification) and deleted there.
-                                val listActions = LocalListActions.current
-                                if (!screen.undoBar && listActions != null) {
-                                    val notices by listActions.notices.collectAsState()
-                                    UndoTray(emptyList(), onUndo = {}, Modifier.align(Alignment.BottomCenter), notices) { listActions.undo(it) }
+                                NetLine(sync)
+                                // The whole card for a new task can be scrolled into view while the keyboard is there.
+                                Box(Modifier.weight(1f).fillMaxWidth().then(if (inList != null) Modifier.aboveKeyboard() else Modifier)) {
+                                    holder.SaveableStateProvider(shown.key()) { CompositionLocalProvider(LocalTitleBar provides titleBar, LocalTopCard provides card, LocalTrayRoom provides if (floating) 66.dp else 0.dp) { InPlace(shown, searched) { screen.content(shown.arg) } } }
+                                    // A task that was opened over a screen without task rows (from a notification) and deleted there.
+                                    val listActions = LocalListActions.current
+                                    if (!screen.undoBar && listActions != null) {
+                                        val notices by listActions.notices.collectAsState()
+                                        UndoTray(emptyList(), onUndo = {}, Modifier.align(Alignment.BottomCenter), notices) { listActions.undo(it) }
+                                    }
                                 }
                             }
                             val slot = ShellNav.slot(places)
@@ -632,7 +648,7 @@ fun Shell(
 private fun SideMenu(modifier: Modifier, content: @Composable () -> Unit) {
     val colors = TickTheme.colors
     val says = stringResource(R.string.ui_menu)
-    Row(Modifier.fillMaxHeight().background(colors.side)) {
+    Row(Modifier.fillMaxHeight().background(sideOnPhoto(colors.side))) {
         Box(modifier.width(SIDE_WIDTH * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)).fillMaxHeight().semantics { contentDescription = says }) { content() }
         VerticalDivider(thickness = 1.dp, color = colors.line)
     }
@@ -721,12 +737,13 @@ private class BarButton(
  * [menuPlace], for the menu that opens under it. [field] takes the place of the title (the search).
  */
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, field: (@Composable () -> Unit)?, onTitle: (() -> Unit)?, menuPlace: MenuPlace, mark: @Composable () -> Unit, menuMark: BarMark?, buttons: List<BarButton>) {
+private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, field: (@Composable () -> Unit)?, onTitle: (() -> Unit)?, menuPlace: MenuPlace, mark: @Composable () -> Unit, menuMark: BarMark?, buttons: List<BarButton>, modifier: Modifier = Modifier, bare: Boolean = false) {
     val sp = TickTheme.spacing
+    val photo = LocalBackdrop.current != null
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .background(TickTheme.colors.bg)
+            .then(if (photo && bare) Modifier else Modifier.background(barOnPhoto(TickTheme.colors.bg)))
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -740,12 +757,14 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
                 Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = start).semantics { contentDescription = says },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(if (onBack != null) TickIcons.Back else TickIcons.Menu, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+                Box(Modifier.size(BAR_SQUARE).buttonOnPhoto(), contentAlignment = Alignment.Center) {
+                    Icon(if (onBack != null) TickIcons.Back else TickIcons.Menu, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+                }
                 if (news != null) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(TickTheme.colors.accent))
             }
         } else {
             // The title itself starts at the edge of the page; the empty edge of its button lies before that.
-            Spacer(Modifier.width(if (field != null) sp.pad else sp.page - TITLE_EDGE))
+            Spacer(Modifier.width(if (field != null || photo) sp.pad else sp.page - TITLE_EDGE))
         }
         if (field != null) Box(Modifier.weight(1f)) { field() } else Box(Modifier.weight(1f).onGloballyPositioned { menuPlace.title = Rect(it.positionInRoot(), it.size.toSize()) }) {
             Row(
@@ -755,7 +774,8 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
                             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.lists_menu), onClick = onTitle),
                     )
                     .semantics(mergeDescendants = true) { }
-                    .padding(horizontal = TITLE_EDGE),
+                    .padding(horizontal = if (photo) 0.dp else TITLE_EDGE)
+                    .titleOnPhoto(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -836,7 +856,7 @@ internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = nu
         contentAlignment = Alignment.Center,
     ) {
         val on = selected == true
-        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else colors.fill), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else if (LocalBackdrop.current != null) colors.bg else colors.fill), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = if (on) colors.accent else colors.muted, modifier = Modifier.size(BAR_ICON))
         }
         if (dot) Box(Modifier.align(Alignment.TopEnd).padding((BAR_BUTTON - BAR_SQUARE) / 2 + 3.dp).size(8.dp).clip(CircleShape).background(colors.accent))

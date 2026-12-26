@@ -1744,4 +1744,8 @@
     <string name="locbar_why_both">Tick is not allowed to use your location all the time, and notifications are turned off.</string>
     <string name="locbar_fix">Fix</string>
     <string name="locbar_hide">Hide</string>
+    <string name="set_background">Background photo</string>
+    <string name="nat_line_background">Your photo behind the lists on this phone.</string>
+    <string name="nat_web_background_note">Behind your lists, on all your devices</string>
+    <string name="nat_find_background">wallpaper picture photo image behind back own</string>
 </resources>
