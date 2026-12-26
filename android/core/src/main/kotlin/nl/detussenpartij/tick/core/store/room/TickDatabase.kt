@@ -11,7 +11,6 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
-import kotlinx.coroutines.flow.Flow
 
 /**
  * A task: its complete JSON ([raw], see `Task`) plus the few columns the database itself filters and sorts on. The
@@ -67,23 +66,15 @@ data class MetaRow(
     @ColumnInfo(name = "value") val value: String,
 )
 
-// The functions below block: they are only called inside RoomStore.read/write, on a background thread. The flows are
-// Room's own: they look again after every write to their table.
+// The functions below block: they are only called by RoomStore, on a background thread. It has the flows too: see SharedRead.
 
 @Dao
 interface TaskDao {
     @Query("SELECT raw FROM tasks WHERE done = 0 AND deleted = 0")
-    fun open(): Flow<List<String>>
+    fun open(): List<String>
 
     @Query("SELECT raw FROM tasks WHERE done = 1 AND deleted = 0")
-    fun done(): Flow<List<String>>
-
-    /** [open] and [done], once. */
-    @Query("SELECT raw FROM tasks WHERE done = 0 AND deleted = 0")
-    fun openNow(): List<String>
-
-    @Query("SELECT raw FROM tasks WHERE done = 1 AND deleted = 0")
-    fun doneNow(): List<String>
+    fun done(): List<String>
 
     @Query("SELECT raw FROM tasks WHERE id = :id")
     fun raw(id: String): String?
@@ -107,9 +98,6 @@ interface TaskDao {
 @Dao
 interface ListDao {
     @Query("SELECT raw FROM lists ORDER BY ord")
-    fun flow(): Flow<List<String>>
-
-    @Query("SELECT raw FROM lists ORDER BY ord")
     fun all(): List<String>
 
     @Upsert
@@ -121,9 +109,6 @@ interface ListDao {
 
 @Dao
 interface OutboxDao {
-    @Query("SELECT * FROM outbox ORDER BY seq")
-    fun flow(): Flow<List<OpRow>>
-
     @Query("SELECT * FROM outbox ORDER BY seq")
     fun all(): List<OpRow>
 
@@ -156,9 +141,6 @@ interface OutboxDao {
 
 @Dao
 interface MetaDao {
-    @Query("SELECT value FROM meta WHERE name = :name")
-    fun flow(name: String): Flow<String?>
-
     @Query("SELECT value FROM meta WHERE name = :name")
     fun get(name: String): String?
 
