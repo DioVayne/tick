@@ -317,6 +317,9 @@ fun Shell(
     var lastList by rememberSaveable { mutableStateOf(TaskView.All.arg) }
     val view = ShellNav.view(shown)
     SideEffect { if (shown.id == Dest.TASKS && view != null && view != TaskView.Done) lastList = view.arg }
+    // A list that is renamed elsewhere while it is on the screen: the screen goes along.
+    var knownLists by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(lists, stack) { knownLists = ShellNav.followLists(backStack, lists, knownLists) }
     // A sheet that was closed starts empty the next time; one that lies under another (a task under its subtask) is
     // still there when you come back. Screens keep their state anyway.
     val overlays = stack.filter { byId[it.id]?.overlay == true }.map { it.key() }.toSet()

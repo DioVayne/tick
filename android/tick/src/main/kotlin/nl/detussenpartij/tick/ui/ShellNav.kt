@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.TaskView
@@ -99,6 +100,28 @@ object ShellNav {
         val list = (TaskView.parse(arg) as? TaskView.OneList)?.name ?: return arg
         return if (names.isEmpty() || list in names) arg else TaskView.All.arg
     }
+
+    /**
+     * Follows the lists on the screen by their id: a list that got another name elsewhere (the web app, another phone)
+     * keeps its screens in [stack], under its present name. Otherwise the old name stays on the screen, empty, and a
+     * task added there makes a new list of that name. The rename on this phone does this itself (`ListMenu`).
+     * [known] is what this gave the last time (id to name, of the lists on the screen); pass what it gives now the next time.
+     */
+    fun followLists(stack: BackStack, lists: List<TaskList>, known: Map<String, String>): Map<String, String> {
+        // Not read yet.
+        if (lists.isEmpty()) return known
+        val names = lists.mapNotNull { list -> list.id?.let { it to list.name } }.toMap()
+        for ((id, was) in known) {
+            val now = names[id] ?: continue
+            if (now == was) continue
+            for (screen in LIST_SCREENS) stack.replace(screen, TaskView.OneList(was).arg, TaskView.OneList(now).arg)
+        }
+        val shown = stack.screens.filterIsInstance<Screen.Destination>().filter { it.id in LIST_SCREENS }.mapNotNull { (TaskView.parse(it.arg) as? TaskView.OneList)?.name }.toSet()
+        return names.filterValues { it in shown }
+    }
+
+    /** The screens whose argument is a view, so possibly a list by its name. */
+    private val LIST_SCREENS = listOf(Dest.TASKS, Dest.SEARCH)
 
     /** The screen of a view, for the stack. */
     fun screen(view: TaskView): Screen.Destination =

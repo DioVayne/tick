@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.core.design.ThemeMode
+import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.sync.AsideChange
@@ -120,6 +121,21 @@ class ShellNavTest {
         assertEquals(TaskView.All.arg, ShellNav.listOrAll(TaskView.OneList("Garden").arg, names))
         assertEquals(TaskView.All.arg, ShellNav.listOrAll(TaskView.All.arg, names))
         assertEquals("the lists are not known yet: keep it", home, ShellNav.listOrAll(home, emptyList()))
+    }
+
+    @Test fun `the screens of a list follow its id to another name`() {
+        fun list(name: String, id: String? = "id-$name") = TaskList(name, id)
+        val home = tasks(TaskView.OneList("Home"))
+        val stack = BackStack(listOf<Screen>(today, home, settings, Screen.Destination(Dest.SEARCH, home.arg)))
+        val before = stack.screens
+        val known = ShellNav.followLists(stack, listOf(list("Inbox"), list("Home"), list("Work")), emptyMap())
+        assertEquals("only what is on the screen", mapOf("id-Home" to "Home"), known)
+        assertEquals("the lists are not read: nothing changes", known, ShellNav.followLists(stack, emptyList(), known))
+        assertEquals("the list is gone, or its id is not known: nothing changes", emptyMap<String, String>(), ShellNav.followLists(stack, listOf(list("Work"), list("Home", null)), known))
+        assertEquals(before, stack.screens)
+        val house = tasks(TaskView.OneList("House"))
+        assertEquals(mapOf("id-Home" to "House"), ShellNav.followLists(stack, listOf(list("House", "id-Home"), list("Work")), known))
+        assertEquals(listOf(today, house, settings, Screen.Destination(Dest.SEARCH, house.arg)), stack.screens)
     }
 
     @Test fun `searching and the trash are pages behind More`() {

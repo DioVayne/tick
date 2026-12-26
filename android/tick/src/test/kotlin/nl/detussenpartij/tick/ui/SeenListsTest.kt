@@ -102,6 +102,20 @@ class SeenListsTest {
         assertNull(runBlocking { tick.repo.task("gift") })
     }
 
+    @Test fun `a list on the screen that gets another name elsewhere stays on the screen, under that name`() {
+        val tick = tick()
+        val home = Screen.Destination(Dest.TASKS, TaskView.OneList("Home").arg)
+        val stack = BackStack(listOf<Screen>(home, Screen.Destination(Dest.SEARCH, home.arg)))
+        appStage(tick, content = { Shell(tick.features, stack) }) {
+            tick.server.renameList("Home", "House")
+            runBlocking { tick.repo.refresh() }
+            settle()
+            back()
+            assertEquals(listOf<Screen>(Screen.Destination(Dest.TASKS, TaskView.OneList("House").arg)), stack.screens)
+            assertTrue(all().toString(), has("House") && has("Water the plants") && !has("Home"))
+        }
+    }
+
     @Test fun `a new task whose list was taken is in Inbox, one that was moved stayed, and that is said until it was read`() {
         for (lang in listOf("en", "nl")) {
             val tick = tick(lang = lang)
