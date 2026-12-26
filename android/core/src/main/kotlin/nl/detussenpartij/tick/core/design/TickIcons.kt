@@ -57,6 +57,11 @@ object TickIcons {
     val Book by lazy { line("book", "M4 19V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14v-4M8 7h8") }
     val Car by lazy { line("car", "M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11M3 16v-3a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3H3zM5 16v2h3v-2M16 16v2h3v-2M7 13.5h.01M17 13.5h.01") }
 
+    // The features the AI helps with: the paths of public/makesmaller.js and public/aimanager.js.
+    val Blocks by lazy { line("blocks", "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z") }
+    val Shrink by lazy { line("shrink", "M4 7h16M4 12h10M4 17h6") }
+    val Question by lazy { line("question", "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 18h.01") }
+
     /** The star of a task for today: filled, as `.row .star` in style.css. */
     val Star by lazy { filled("star", "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z") }
 

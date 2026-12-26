@@ -1377,7 +1377,7 @@
     <string name="nat_web_advanced">Keys and webhook</string>
     <string name="nat_web_advanced_note">For links with other apps</string>
     <string name="nat_web_ai">AI features</string>
-    <string name="nat_web_ai_note">The AI features that are on for you, and your credit for today</string>
+    <string name="nat_web_ai_note">Turn AI features on or off, and see your budget for today</string>
     <string name="nat_web_admin">Manage this Tick</string>
     <string name="nat_web_admin_note">Opens this Tick in your browser. Log in there to manage accounts and reports.</string>
     <string name="nat_opens_in_browser">Opens in your browser</string>
@@ -1581,4 +1581,119 @@
     <string name="nat_find_features">functions parts switch off hide today calendar tidy up sharing attachments widget party reminders</string>
     <string name="nat_find_updates">new version download install</string>
     <string name="nat_find_admin">administrator users reports accounts</string>
+    <string name="ai_f_duration">How long it takes</string>
+    <string name="ai_f_duration_note">AI estimates how long a new task takes, from its title only.</string>
+    <!-- {n} -->
+    <string name="dur_min">%1$s min</string>
+    <!-- {n} -->
+    <string name="dur_hour">%1$s hour</string>
+    <!-- {n} -->
+    <string name="dur_hours">%1$s hours</string>
+    <!-- {time} -->
+    <string name="dur_estimated">%1$s · estimated</string>
+    <!-- {time} -->
+    <string name="dur_label">Takes %1$s</string>
+    <string name="dur_title">How long</string>
+    <string name="dur_pick">Choose how long it takes</string>
+    <string name="dur_auto">Let AI estimate again</string>
+    <string name="dur_estimated_note">Estimated by AI from the title. Tap a time to choose it yourself.</string>
+    <string name="dur_default_note">The standard time. Tap a time to choose it yourself.</string>
+    <string name="dur_user_note">You chose this.</string>
+    <string name="ai_f_smaller">Split with AI</string>
+    <string name="ai_f_smaller_note">AI splits a big task into small steps, starting with a tiny one.</string>
+    <!-- {pct} -->
+    <string name="ai_left_pct">You have %1$s%% of today\'s AI budget left.</string>
+    <string name="smaller_button">Split with AI</string>
+    <string name="smaller_button_hint">Let AI split this task into small steps</string>
+    <string name="smaller_working">Splitting…</string>
+    <string name="smaller_working_text">One moment, Tick is thinking of small steps.</string>
+    <string name="smaller_preview">Add these steps as subtasks?</string>
+    <string name="smaller_intro">The first step is the smallest: you can do it right now.</string>
+    <string name="smaller_none">No steps found</string>
+    <string name="smaller_keep">Add this step</string>
+    <!-- {n} -->
+    <string name="smaller_step">Step %1$s</string>
+    <string name="smaller_add">Add</string>
+    <!-- {n} -->
+    <string name="smaller_added">%1$s subtasks added</string>
+    <string name="smaller_offline">Splitting with AI needs a connection.</string>
+    <string name="err_ai_limit">Your AI budget for today is used up. At midnight it is full again.</string>
+    <string name="err_ai_quota">The AI has reached its limit for today. Please try again tomorrow.</string>
+    <string name="err_ai_failed">That did not work. Please try again.</string>
+    <string name="err_smaller_done">This task is already done.</string>
+    <string name="aim_add_do">Add and do the first step</string>
+    <string name="aim_add_only">Just add</string>
+    <string name="aim_after">Then you choose what happens to it, as always.</string>
+    <string name="aim_again">Think again</string>
+    <string name="aim_all">Just everything, one by one</string>
+    <string name="aim_ask_sub">Choose how you want to tackle them. You can always switch.</string>
+    <string name="aim_ask_title">What do you have room for right now?</string>
+    <string name="aim_big_rest">Schedule it or move it to the top.</string>
+    <string name="aim_busy">You are working on</string>
+    <string name="aim_calm">Take your time. Tick will wait.</string>
+    <string name="aim_c_big">One big task</string>
+    <string name="aim_c_big_sub">Tick helps make it smaller</string>
+    <string name="aim_choose_other">Choose something else</string>
+    <string name="aim_c_small">A few small jobs</string>
+    <string name="aim_c_small_sub">Each fifteen minutes or less</string>
+    <string name="aim_c_unclear">Clear up unclear tasks</string>
+    <string name="aim_c_unclear_sub">Work out together what needs to happen</string>
+    <string name="aim_done">Done</string>
+    <string name="aim_drop">Get rid of it</string>
+    <string name="aim_empty">All caught up. No old tasks are waiting.</string>
+    <string name="aim_enough">Done for now</string>
+    <string name="aim_first_step">Start here: you can do this one right now</string>
+    <string name="aim_half_hint">Half-hour tasks are only in here.</string>
+    <string name="aim_ideas">What needs to happen? Tick is thinking of:</string>
+    <string name="aim_ideas_none">Tick could not come up with anything. Write it yourself or leave it as is.</string>
+    <string name="aim_intro">Tasks you haven\'t looked at in a while come back here. You choose what happens to them.</string>
+    <string name="aim_keep_title">Leave as is</string>
+    <string name="aim_label_big">Big task</string>
+    <string name="aim_label_small">Small job</string>
+    <string name="aim_label_unclear">Still unclear</string>
+    <string name="aim_later">Later after all</string>
+    <string name="aim_more">A few more</string>
+    <string name="aim_now">Do it now</string>
+    <string name="aim_offline">Tick needs a connection for this.</string>
+    <string name="aim_other">Other choice</string>
+    <string name="aim_out_big">There are no more big tasks right now.</string>
+    <string name="aim_out_small">There are no more small jobs right now.</string>
+    <string name="aim_out_unclear">There are no more unclear tasks right now.</string>
+    <string name="aim_own">Or write it yourself</string>
+    <string name="aim_own_ph">For example: call grandpa about Christmas</string>
+    <string name="aim_pause_big">You took on big tasks. Keep going, or is this good?</string>
+    <string name="aim_pause_small">You tidied up a few small jobs. Keep going, or is this good?</string>
+    <string name="aim_pause_title">Nicely done.</string>
+    <string name="aim_pause_unclear">You cleared up unclear tasks. Keep going, or is this good?</string>
+    <string name="aim_rest">Smart help is used up for today. Tidying works as usual; steps and titles are back tomorrow.</string>
+    <string name="aim_settings">Which tasks come here?</string>
+    <string name="aim_settings_intro">A task comes here when you haven\'t looked at it in a long time.</string>
+    <string name="aim_sorted_note">Tick sorted these. A task in the wrong place? Choose Just everything.</string>
+    <string name="aim_sorting">Tick is still sorting your old tasks. You can start in the meantime.</string>
+    <string name="aim_split">Split with AI</string>
+    <string name="aim_split_ask">Add these steps as subtasks?</string>
+    <string name="aim_split_edit">You can change or untick each step before adding.</string>
+    <string name="aim_split_hint">Tick comes up with small steps. You can do the first one right away.</string>
+    <string name="aim_split_none">Tick could not come up with steps. Choose below what happens to it.</string>
+    <string name="aim_start">Start tidying up</string>
+    <string name="aim_start_sub">One task at a time</string>
+    <string name="aim_take">Use this</string>
+    <string name="aim_thinking">Tick is thinking…</string>
+    <string name="aim_title">Tidy up</string>
+    <string name="ai_f_manager">Tickmanager with AI help</string>
+    <string name="ai_f_manager_note">Sorts old tasks into small, big and unclear, and helps you with each kind.</string>
+    <string name="nat_ai_intro">These features use AI. They share one budget per day.</string>
+    <string name="nat_ai_phone">The switches are for this phone. What is off here keeps working in Tick in your browser.</string>
+    <string name="ai_today">Your AI allowance today</string>
+    <string name="ai_bar_label">AI budget used today</string>
+    <!-- {used}, {budget} -->
+    <string name="ai_used_of">%1$s of %2$s tokens today</string>
+    <string name="ai_used_up">All used for today.</string>
+    <!-- {time}, {n} -->
+    <string name="ai_reset_in">Full again at %1$s (in %2$s h).</string>
+    <!-- {time} -->
+    <string name="ai_reset_soon">Full again at %1$s.</string>
+    <string name="ai_budget_note">A token is a small piece of text. Estimating how long a task takes costs about 300, splitting a task about 600, and a minute of speech 5,000.</string>
+    <string name="ai_usage_unknown">Could not load your usage right now.</string>
+    <string name="ai_usage_offline">You can see your usage when you are online.</string>
 </resources>

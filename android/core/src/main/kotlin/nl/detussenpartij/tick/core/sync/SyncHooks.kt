@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.core.sync
 
 import android.content.Context
 import kotlinx.coroutines.CancellationException
+import nl.detussenpartij.tick.core.store.OutboxOp
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -10,8 +11,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * @property result how it ended; only [SyncResult.Ok] means the phone has what the server has.
  * @property parts what the round was asked to fetch (a round that only sent changes has [Parts.NONE]).
  * @property startedAt when the round began (ms).
+ * @property sent the changes of this phone the server took in this round.
  */
-data class SyncRound(val result: SyncResult, val parts: Parts, val startedAt: Long)
+data class SyncRound(val result: SyncResult, val parts: Parts, val startedAt: Long, val sent: List<OutboxOp> = emptyList())
 
 /**
  * Work that features hang on the data layer. The lists are static on purpose: a feature adds its work when the app's

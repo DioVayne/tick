@@ -31,7 +31,7 @@ class WebPagesFeatureTest {
     }
 
     @Test fun `every page is a path on the Tick itself`() {
-        assertEquals(listOf("account", "data", "calendar", "hatrigger", "advanced", "ai"), WebPagesFeature.PAGES.map { it.id })
+        assertEquals(listOf("account", "data", "calendar", "hatrigger", "advanced"), WebPagesFeature.PAGES.map { it.id })
         // Each is one block of the web app's Settings, by the name NATIVE_SECTIONS in public/native.js knows it.
         assertEquals(WebPagesFeature.PAGES.map { "/?settings=${it.id}" }, WebPagesFeature.PAGES.map { it.path })
         for (page in WebPagesFeature.PAGES) {
@@ -42,7 +42,7 @@ class WebPagesFeatureTest {
     }
 
     @Test fun `the destination takes the id of a page, never an address`() {
-        for (id in listOf("account", "data", "calendar", "hatrigger", "advanced", "ai")) assertNotNull(id, WebPagesFeature.page(id))
+        for (id in listOf("account", "data", "calendar", "hatrigger", "advanced")) assertNotNull(id, WebPagesFeature.page(id))
         // What an intent, a notification or a link could carry: none of it is a page.
         val outside = listOf(
             null, "", "Account", "account ", "admin", "map", "places", "devices", "users", "accounts", "/?settings=account", "/?map=1", "/admin", "//evil.example", "https://evil.example", "https://evil.example/?settings=account",
@@ -69,8 +69,8 @@ class WebPagesFeatureTest {
         assertEquals(listOf("account", "data", "hatrigger", "advanced"), ids())
         assertEquals(listOf("account", "data", "calendar", "hatrigger", "advanced"), ids("calendarFeeds" to true))
         assertEquals(listOf("account", "data", "hatrigger", "advanced"), ids("calendarFeeds" to false))
-        // "AI features" as soon as one of them is on for this person (aiFeatures in public/aifeatures.js).
-        for (flag in listOf("voiceTasks", "makeSmaller", "aiDuration", "aiManager")) assertEquals(flag, listOf("account", "data", "hatrigger", "advanced", "ai"), ids(flag to true))
+        // "AI features" is a page of the app itself (feature `ai`).
+        for (flag in listOf("voiceTasks", "makeSmaller", "aiDuration", "aiManager")) assertEquals(flag, listOf("account", "data", "hatrigger", "advanced"), ids(flag to true))
         assertEquals(listOf("account", "data", "hatrigger", "advanced"), ids("voiceTasks" to false, "makeSmaller" to false, "aiSort" to true))
         assertEquals(WebPagesFeature.PAGES.map { it.id }, ids("calendarFeeds" to true, "aiManager" to true))
     }

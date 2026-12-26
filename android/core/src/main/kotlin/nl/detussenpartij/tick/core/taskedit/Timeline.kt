@@ -89,10 +89,10 @@ class TimelineText(private val texts: TaskEditTexts, private val string: (id: In
 class TimelineFormats(
     /** A moment in full ("Fri 11 Jan, 15:00"). */
     val time: (Instant) -> String,
-    /** A repeat rule that started at [Instant] in words ("Every week on Fri"), or null for a rule Tick does not know. */
-    val rhythm: (rule: String, start: Instant) -> String?,
     /** "during Dentist" for a moment that falls in an appointment of a linked calendar, else null (`duringNote` in steps.js). */
     val during: (Instant) -> String? = { null },
+    /** A repeat rule that started at [Instant] in words ("Every week on Fri"), or null for a rule Tick does not know. */
+    val rhythm: (rule: String, start: Instant) -> String?,
 )
 
 /** A line of the timeline that is drawn: a built-in [Step], or the [TimelineLine] of a feature. */

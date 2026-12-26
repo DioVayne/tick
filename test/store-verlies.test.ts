@@ -201,4 +201,110 @@ describe('kleine punten', () => {
     await store.load();
     expect(store.listNames()).not.toContain('Vakantie');
   });
+
+  describe('een lijst op het scherm die elders verandert (Q-104)', () => {
+    const inbox = { name: 'Inbox', id: '000000000000' };
+    const werk = { name: 'Werk', id: 'aaaaaaaaaaaa' };
+    let lists: unknown[];
+    let open: unknown[];
+    async function opened() {
+      lists = [inbox, werk];
+      open = [task('a'), task('w', { list: 'Werk' })];
+      answer = (m, p, b) => {
+        if (m === 'POST' && p === '/api/tasks') return reply({ ...task(b.id), ...b }, 201);
+        if (m !== 'GET') return reply({});
+        return reply(p === '/api/lists' ? lists : p === '/api/tasks' ? open : []);
+      };
+      const t = await tab();
+      await t.store.init('u1');
+      t.store.state.list = 'Werk' as never;
+      const heard: unknown[] = [];
+      t.store.on('lists', (nameNow: (n: string | null) => string | null) => { heard.push([nameNow('Werk'), nameNow('Inbox'), nameNow(null)]); });
+      return { ...t, heard };
+    }
+
+    it('een nieuwe naam: het scherm gaat mee, ook na nog een ronde', async () => {
+      const { store, heard } = await opened();
+      store.state.done = [task('d', { list: 'Werk', done: true })] as never;
+      lists = [inbox, { ...werk, name: 'Kantoor' }];
+      open = [task('w', { list: 'Kantoor' })];
+      await store.load();
+      expect(store.state.list).toBe('Kantoor');
+      expect(store.listNames()).toEqual(['Inbox', 'Kantoor']); // ook niet via een oude afgeronde taak
+      expect(heard).toEqual([['Kantoor', 'Inbox', null]]);
+      await store.load();
+      expect(store.state.list).toBe('Kantoor');
+      expect(heard).toHaveLength(1);
+    });
+
+    it('verwijderd: het scherm wordt Alle, en de lijst komt niet terug', async () => {
+      const { store, heard } = await opened();
+      store.state.done = [task('d', { list: 'Werk', done: true })] as never;
+      lists = [inbox];
+      open = [task('w')];
+      await store.load();
+      expect(store.state.list).toBeNull();
+      expect(store.listNames()).toEqual(['Inbox']);
+      expect(heard).toEqual([[null, 'Inbox', null]]);
+    });
+
+    it('kwamen de taken van vlak vóór het verwijderen, dan beslist de volgende ronde', async () => {
+      const { store } = await opened();
+      lists = [inbox];
+      await store.load();
+      expect(store.state.list).toBe('Werk');
+      open = [task('w')];
+      await store.load();
+      expect(store.state.list).toBeNull();
+    });
+
+    it('ook in een lichte ronde: de taken gaan mee naar de nieuwe naam', async () => {
+      const { store } = await opened();
+      lists = [inbox, { ...werk, name: 'Kantoor' }];
+      store.addTask('nieuw', null, 'Onbekend'); // vraagt alleen de lijsten op
+      await vi.waitFor(() => expect(store.state.list).toBe('Kantoor'));
+      expect(store.taskById('w').list).toBe('Kantoor');
+    });
+
+    it('een taak die offline wachtte, gaat met de id naar de server; de lijst die hij zo maakt, blijft op het scherm', async () => {
+      const { store, db } = await opened();
+      const online = answer;
+      answer = () => { throw new TypeError('offline'); };
+      store.addTask('onderweg', null, 'Werk');
+      await vi.waitFor(async () => expect(await db.outboxAll()).toHaveLength(1));
+      await store.load();
+      expect(store.state.list).toBe('Werk');
+      lists = [inbox, { name: 'Werk', id: 'bbbbbbbbbbbb' }]; // de server maakte hem op naam opnieuw
+      open = [task('o', { title: 'onderweg', list: 'Werk' })];
+      answer = online;
+      await store.load();
+      expect(sent('POST').at(-1)!.body).toMatchObject({ title: 'onderweg', list: 'Werk', list_id: 'aaaaaaaaaaaa' });
+      expect(store.state.list).toBe('Werk');
+    });
+
+    it('een net gemaakte lijst en een eigen hernoeming die nog wacht, blijven staan', async () => {
+      const { store } = await opened();
+      const online = answer;
+      answer = (m, p, b) => (m === 'POST' ? reply({ error: 'stuk' }, 500) : online(m, p, b));
+      await store.renameList('Werk', 'Klus');
+      await store.load();
+      expect(store.state.list).toBe('Klus');
+      store.state.list = store.createList('Vers') as never;
+      await store.load();
+      expect(store.state.list).toBe('Vers');
+    });
+
+    it('lijsten niet opgehaald, of een server zonder ids: niets verandert', async () => {
+      const { store } = await opened();
+      const online = answer;
+      open = [];
+      answer = (m, p, b) => (p === '/api/lists' ? reply({ error: 'stuk' }, 500) : online(m, p, b));
+      await store.load();
+      expect(store.state.list).toBe('Werk');
+      lists = [{ name: 'Inbox' }];
+      answer = online;
+      await store.load();
+      expect(store.state.list).toBe('Werk');
+    });
+  });
 });

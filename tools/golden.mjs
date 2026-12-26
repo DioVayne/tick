@@ -32,6 +32,7 @@ import {
   normalizeRule, occurrencesBetween, parseRule, quickRules, setDefaultTime, setTimeZone, setWeekStart, toWallInput, untilOf, wallToUtc,
   weekdayOrder, withUntil, zonedParts, zonedToUtc,
 } from '../public/repeat.js';
+import { BIG_MIN, KINDS, SMALL_MAX, countKinds, kindOf, kindsPresent } from '../public/aisort.js';
 import { slotTarget, todayDefault, todaySections } from '../public/today.js';
 
 /** Where the fixtures live, from the repo root. */
@@ -2058,6 +2059,26 @@ function weekgrid() {
   return { days, opens, grids, spring, none };
 }
 
+// ── public/aisort.js → nl.detussenpartij.tick.logic.AiSort ─────────────────────────────────────────────────────────
+// kindOf, kindsPresent and countKinds, for every length around the limits, every source, and with and without "unclear".
+function aisort() {
+  const minutes = [undefined, null, 0, -5, 1, 5, 14, 15, 16, 30, 59, 60, 61, 120, 1440];
+  const kinds = minutes.flatMap((m) => [undefined, null, 'ai', 'user'].flatMap((source) => [false, true].map((vague) => {
+    const task = { id: 'a', ...(m === undefined ? {} : { duration_min: m }), ...(source === undefined ? {} : { duration_source: source }) };
+    const unclear = vague ? ['x', 'a'] : ['x'];
+    return { task, unclear, expect: kindOf(task, new Set(unclear)) };
+  })));
+  const dice = chance(87);
+  const counts = Array.from({ length: 40 }, (_, k) => {
+    const tasks = Array.from({ length: k % 8 }, (_, i) => ({ id: `t${i}`, duration_min: dice.pick(minutes) ?? null, duration_source: dice.pick([null, 'ai', 'ai', 'user']) }));
+    const unclear = tasks.filter(() => dice.below(3) === 0).map((x) => x.id);
+    const set = new Set(unclear);
+    const present = kindsPresent(tasks, set);
+    return { tasks, unclear, expect: { ...countKinds(tasks, set), present: KINDS.filter((x) => present.has(x)) } };
+  });
+  return { smallMax: SMALL_MAX, bigMin: BIG_MIN, order: KINDS, kinds, counts };
+}
+
 const MODULES = {
   today: { source: 'public/today.js', build: today },
   repeat: { source: 'public/repeat.js', build: repeat, compact: true },
@@ -2072,6 +2093,7 @@ const MODULES = {
   agenda: { source: 'public/calendar.js', build: agendas, compact: true },
   weekgrid: { source: 'public/agendagrid.js and public/planner.js', build: weekgrid, compact: true },
   ics: { source: 'public/ics.js', build: ics, compact: true },
+  aisort: { source: 'public/aisort.js', build: aisort, compact: true },
   collation: { source: 'Intl.Collator and localeCompare, as public/lists.js and public/calendar.js use them', build: collation, compact: true },
 };
 

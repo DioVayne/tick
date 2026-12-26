@@ -23,12 +23,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,10 +53,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.LoginNote
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.Words
+import nl.detussenpartij.tick.core.ai.TidyFront
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
@@ -63,6 +67,7 @@ import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.logic.ReviewRound
+import nl.detussenpartij.tick.text
 
 /** The name Tidy up keeps its own small things under on this phone (the first-time sentence was shown). */
 private const val PREFS = "tick.manager"
@@ -105,17 +110,49 @@ internal fun ManagerScreen() {
     val say: (Words) -> Unit = remember(context) { { words -> Toast.makeText(context.applicationContext, context.text(words), Toast.LENGTH_LONG).show() } }
     val access by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
     val relogin = rememberRelogin()
+    val front = tidyFront()
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.pad, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(sp.block),
     ) {
+        // After how many days a task is old, and at which lists Tidy up looks.
+        val settings: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(sp.tight)) {
+                // The days are a setting of the account. A login from before the app's own key (or a
+                // pasted key) cannot change them: the fields only show, with the app's "log in again" under them.
+                val locked = access == SettingsAccess.NEEDS_LOGIN
+                DaysField(stringResource(R.string.mgr_new_days), p.newDays, say, enabled = !locked) { repo.review.saveDays(newDays = it) }
+                DaysField(stringResource(R.string.mgr_seen_days), p.seenDays, say, enabled = !locked) { repo.review.saveDays(seenDays = it) }
+                if (locked) LoginNote(relogin)
+            }
+
+            Column {
+                Text(stringResource(R.string.mgr_lists), style = type.label, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.padding(bottom = sp.tight).semantics { heading() })
+                for (line in p.lists) {
+                    val id = line.id
+                    ListRow(line.copy(included = MovedLists[line.name] ?: line.included), count = front == null) { include ->
+                        if (id == null || line.name in MovedLists) return@ListRow
+                        MovedLists[line.name] = include
+                        scope.launch {
+                            try {
+                                val res = repo.review.setListIncluded(id, include)
+                                ManagerText.failed(res)?.let(say)
+                            } finally {
+                                MovedLists.remove(line.name)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // With the AI (feature `aimanager`): first the question what there is room for.
+        if (front != null) {
+            front.Front(startAll = { nav.open(ManagerFeature.ROUND) }, settings = settings)
+            return@Column
+        }
         if (intro) Text(stringResource(R.string.mgr_first_intro), style = type.body, color = colors.muted)
 
-        // HOOK (test feature `aimanager`, public/aimanager.js): the AI variant of Tidy up is not built in the app. It
-        // would start here: when the server lists `aimanager` (ServerConfig.testFeature("aimanager")) this block shows
-        // the question "What do you have room for now?" instead of the number, and the round goes per kind of task.
-        // Until then every Tick gets the plain round below.
         val n = p.stale.size
         if (n > 0) {
             Text(context.text(ManagerText.count(n)), style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.text)
@@ -123,35 +160,15 @@ internal fun ManagerScreen() {
         } else {
             Text(stringResource(R.string.mgr_all_clear), style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.muted)
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(sp.tight)) {
-            // The days are a setting of the account. A login from before the app's own key (or a
-            // pasted key) cannot change them: the fields only show, with the app's "log in again" under them.
-            val locked = access == SettingsAccess.NEEDS_LOGIN
-            DaysField(stringResource(R.string.mgr_new_days), p.newDays, say, enabled = !locked) { repo.review.saveDays(newDays = it) }
-            DaysField(stringResource(R.string.mgr_seen_days), p.seenDays, say, enabled = !locked) { repo.review.saveDays(seenDays = it) }
-            if (locked) LoginNote(relogin)
-        }
-
-        Column {
-            Text(stringResource(R.string.mgr_lists), style = type.label, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.padding(bottom = sp.tight).semantics { heading() })
-            for (line in p.lists) {
-                val id = line.id
-                ListRow(line.copy(included = MovedLists[line.name] ?: line.included)) { include ->
-                    if (id == null || line.name in MovedLists) return@ListRow
-                    MovedLists[line.name] = include
-                    scope.launch {
-                        try {
-                            val res = repo.review.setListIncluded(id, include)
-                            ManagerText.failed(res)?.let(say)
-                        } finally {
-                            MovedLists.remove(line.name)
-                        }
-                    }
-                }
-            }
-        }
+        settings()
     }
+}
+
+/** The feature with a front page of its own for this screen, while it is on. */
+@Composable
+internal fun tidyFront(): TidyFront? {
+    val enabled = LocalFeatures.current?.enabledFlow?.collectAsState()?.value.orEmpty()
+    return remember(enabled) { enabled.firstNotNullOfOrNull { it as? TidyFront } }
 }
 
 /**
@@ -219,9 +236,9 @@ private fun DaysField(label: String, days: Int, say: (Words) -> Unit, enabled: B
     }
 }
 
-/** A list (`listRow`): its name, how many of its tasks are old, and the switch "Include". The whole row is the switch. */
+/** A list (`listRow`): its name, how many of its tasks are old ([count]), and the switch "Include". The whole row is the switch. */
 @Composable
-private fun ListRow(line: ListLine, onChange: (Boolean) -> Unit) {
+private fun ListRow(line: ListLine, count: Boolean = true, onChange: (Boolean) -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
@@ -238,7 +255,7 @@ private fun ListRow(line: ListLine, onChange: (Boolean) -> Unit) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(sp.hair)) {
             Text(line.name, style = type.body, color = colors.text)
-            Text(
+            if (count || !enabled) Text(
                 text = if (enabled) stringResource(R.string.mgr_list_count, line.old) else stringResource(R.string.mgr_list_new),
                 style = type.meta,
                 color = colors.muted,
