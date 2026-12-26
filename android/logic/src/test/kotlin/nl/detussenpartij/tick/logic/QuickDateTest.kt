@@ -46,4 +46,14 @@ class QuickDateTest {
         assertEquals("99-01-01T09:00", odd.value)
         assertNull(odd.instant(ams))
     }
+
+    /** test/quickdate.test.ts, Q-100. */
+    @Test fun `half 1 is 12 30, not half past midnight`() {
+        assertEquals(QuickDate.Found("2026-11-19T12:30", "lunch", "morgen half 1"), QuickDate.find("lunch morgen half 1", now, ams))
+        assertEquals("2026-11-18T12:30", QuickDate.find("lunch om half 1", now, ams)?.value)
+        assertEquals("2026-11-19T13:30", QuickDate.find("lunch morgen half 2", now, ams)?.value)
+        assertEquals("2026-11-19T12:30", QuickDate.find("lunch morgen half 13", now, ams)?.value)
+        assertEquals("half 0 is no time", "2026-11-19T09:00", QuickDate.find("lunch morgen half 0", now, ams)?.value)
+        assertNull(QuickDate.find("lunch om half 0", now, ams))
+    }
 }

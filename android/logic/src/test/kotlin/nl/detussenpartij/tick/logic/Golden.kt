@@ -55,7 +55,7 @@ class Golden private constructor(private val module: String, private val root: J
         val label: String get() = (json["name"] ?: json["text"] ?: json["src"] ?: json["url"])?.let { "$where ${Json.encodeToString(JsonElement.serializer(), it)}" } ?: where
 
         /** May differ for now, see [AHEAD]. */
-        val ahead: Boolean get() = where in AHEAD
+        val ahead: Boolean get() = where in AHEAD || (where.startsWith("quickdate.find[") && string("text") in AHEAD_TEXTS)
 
         operator fun get(key: String): JsonElement = json[key] ?: throw AssertionError("$label has no \"$key\"")
         fun string(key: String): String = (get(key) as JsonPrimitive).content
@@ -85,6 +85,9 @@ class Golden private constructor(private val module: String, private val root: J
             "today.sections[18]", "agenda.agendas[13]", "calendar.starts[165]", "calendar.starts[190]",
             "calendar.moments[35]", "calendar.moments[37]", "calendar.moments[985]", "calendar.moments[992]", "calendar.moments[1015]",
         )
+
+        /** The same for "half 1", which is 12:30 now; the new answers are in QuickDateTest. */
+        private val AHEAD_TEXTS: Set<String> = setOf("om half 1", "morgen half 1")
 
         fun load(module: String): Golden {
             val stream = Golden::class.java.getResourceAsStream("/golden/$module.json")
