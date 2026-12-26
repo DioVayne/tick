@@ -85,6 +85,15 @@ class BackStack(screens: List<Screen>) : Navigator {
     override fun open(id: String, arg: String?) = push(Screen.Destination(id, arg))
     override fun back(): Boolean = pop()
 
+    /** The screen that was opened last of those; never the only one left. No screen stands twice in a row afterwards. */
+    override fun close(id: String, arg: String?): Boolean {
+        val at = stack.lastIndexOf(Screen.Destination(id, arg))
+        if (at < 0 || !canGoBack) return false
+        stack.removeAt(at)
+        if (at in 1..stack.lastIndex && stack[at - 1] == stack[at]) stack.removeAt(at)
+        return true
+    }
+
     /** No screen stands twice in a row afterwards, and when nothing is left the stack starts at [id] without an argument. */
     override fun replace(id: String, arg: String?, to: String?) {
         val old = Screen.Destination(id, arg)

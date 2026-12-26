@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +31,7 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.sharing.Claim
 import nl.detussenpartij.tick.core.sharing.ShareRules
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 
@@ -59,7 +59,7 @@ internal fun ClaimMark(task: Task) {
     val me = me()
     val claim = remember(task.raw, me) { ShareRules.claim(task, me) } ?: return
     val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
+    val scope = LocalEditScope.current
     val colors = TickTheme.colors
     val type = TickTheme.type
     when (claim) {
@@ -102,7 +102,7 @@ internal fun ClaimLine() {
     val me = me()
     val claim = remember(task.raw, me) { ShareRules.claim(task, me) } ?: return
     val repo = LocalRepository.current
-    val work = rememberCoroutineScope()
+    val work = LocalEditScope.current
     val tint = TickTheme.colors.link
     when (claim) {
         Claim.Free -> TimelineRow(
@@ -124,7 +124,7 @@ internal fun WatchLine() {
     val scope = LocalTimelineScope.current
     val task = scope.task ?: return
     val repo = LocalRepository.current
-    val work = rememberCoroutineScope()
+    val work = LocalEditScope.current
     val on = ShareRules.watched(task)
     TimelineRow(
         icon = if (on) TickIcons.Eye else TickIcons.EyeOff,

@@ -472,6 +472,34 @@ class AttachFlowTest {
         }
     }
 
+    @Test fun `a file goes with the task that is saved right after it was picked, not with the next one`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        val held = Held()
+        app(rig, "en", pickers) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Keep the receipt")
+            click(s(R.string.add_more))
+            pickers.next = listOf(Picked.file(context, "receipt.txt", "x".toByteArray()))
+            AttachWork.io = held
+            click("Photo or file")
+            click("Choose files")
+            click(s(R.string.ui_add))
+            repeat(4) {
+                held.run()
+                settle()
+            }
+            fun made(title: String) = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == title }.id
+            assertEquals(listOf("receipt.txt"), rig.onServer(made("Keep the receipt")))
+            assertFalse("the next task starts without: ${all()}", all().any { "receipt.txt" in it })
+            type(s(R.string.ui_new_task), "Fold the laundry")
+            click(s(R.string.ui_add))
+            held.run()
+            settle()
+            assertEquals(emptyList<String>(), rig.onServer(made("Fold the laundry")))
+        }
+    }
+
     @Test fun `a draft whose picked file can no longer be read loses it quietly`() {
         val rig = Rig("en")
         val pickers = FakePickers(context)

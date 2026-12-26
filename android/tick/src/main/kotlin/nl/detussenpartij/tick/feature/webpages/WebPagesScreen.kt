@@ -5,7 +5,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -13,7 +12,7 @@ import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.places.PlaceMapRequest
 import nl.detussenpartij.tick.core.places.PlaceRules
 import nl.detussenpartij.tick.core.places.Spot
@@ -42,12 +41,12 @@ internal val WebPageTexts = WebTexts(
 /** The screen of the destination: the page [entry], or nothing (and closed at once) for an id that is not a page. */
 @Composable
 internal fun WebPageScreen(entry: WebPageEntry?) {
-    val nav = LocalNavigator.current
+    val close = rememberClose()
     val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
-    val lasting = LocalEditScope.current
+    // Not the scope of this screen: it closes first.
+    val scope = LocalEditScope.current
     if (entry == null) {
-        LaunchedEffect(Unit) { nav.back() }
+        LaunchedEffect(Unit) { close() }
         return
     }
     WebPage(
@@ -55,13 +54,13 @@ internal fun WebPageScreen(entry: WebPageEntry?) {
         title = stringResource(entry.title),
         texts = WebPageTexts,
         onDone = { reason ->
-            nav.back()
+            close()
             // The page logged out or removed the account, or (the block "Advanced") took away the key the app itself
             // uses: the app does not take the page's word for it, it asks the server. A key that is gone gives a 401,
             // and that logs the app out the usual way.
             if (WebAddress.accountMayHaveChanged(reason) || entry.id == KEYS_PAGE) scope.launch { repo.refresh() }
             // A calendar may have been linked or taken away there.
-            if (entry.id == CALENDAR_PAGE) lasting.launch { repo.calendars.refresh(renew = false) }
+            if (entry.id == CALENDAR_PAGE) scope.launch { repo.calendars.refresh(renew = false) }
         },
         // The app's own login, for the same Tick (the one action for "log in again", shared with the settings of the account).
         onLogin = rememberRelogin(),

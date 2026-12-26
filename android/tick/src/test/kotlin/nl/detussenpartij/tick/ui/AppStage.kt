@@ -1,7 +1,10 @@
 package nl.detussenpartij.tick.ui
 
 import android.graphics.BitmapFactory
+import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -50,6 +53,7 @@ import nl.detussenpartij.tick.screenshots.seeNews
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import java.io.File
 import java.time.Duration
 import kotlin.math.roundToInt
@@ -86,29 +90,30 @@ internal fun appStage(
     OpenRequests.request.value?.let { OpenRequests.done(it) }
     val frames = BroadcastFrameClock()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
-    val edits = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    // As in the app: an answer that comes from another thread goes on on the main thread.
+    val edits = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val recomposer = Recomposer(scope.coroutineContext)
     scope.launch { recomposer.runRecomposeAndApplyChanges() }
-    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-    try {
-        val activity = controller.get()
-        activity.setContent(recomposer) {
-            // The look of the sample Tick, as the app's own root applies it.
-            val look by tick.look.look.collectAsState()
-            TickTheme(look.mode, TickPalettes.byId(look.palette), look.textSize, look.density) {
-                CompositionLocalProvider(
-                    LocalMotion provides false,
-                    LocalClock provides { NOW },
-                    LocalWorkDispatcher provides Dispatchers.Unconfined,
-                    LocalEditScope provides edits,
-                ) {
-                    TickLocals(features, tick.repo, tick.actions, tick.look) {
-                        Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) { content() }
-                    }
+    StageHost.recomposer = recomposer
+    StageHost.content = {
+        // The look of the sample Tick, as the app's own root applies it.
+        val look by tick.look.look.collectAsState()
+        TickTheme(look.mode, TickPalettes.byId(look.palette), look.textSize, look.density) {
+            CompositionLocalProvider(
+                LocalMotion provides false,
+                LocalClock provides { NOW },
+                LocalWorkDispatcher provides Dispatchers.Unconfined,
+                LocalEditScope provides edits,
+            ) {
+                TickLocals(features, tick.repo, tick.actions, tick.look) {
+                    Box(Modifier.fillMaxSize().background(TickTheme.colors.bg)) { content() }
                 }
             }
         }
-        AppStage(activity, frames, dialogs).apply {
+    }
+    val controller = Robolectric.buildActivity(StageHost::class.java).setup()
+    try {
+        AppStage(controller, frames, dialogs, lang).apply {
             settle()
             act()
         }
@@ -117,13 +122,33 @@ internal fun appStage(
         recomposer.cancel()
         scope.cancel()
         edits.cancel()
+        StageHost.content = {}
         RuntimeEnvironment.setFontScale(1f)
         ComposerDrafts.clear()
     }
 }
 
+/** The activity of a test. It draws the screen again when it is made again: the phone was turned ([AppStage.turn]). */
+internal class StageHost : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent(recomposer) { content() }
+    }
+
+    companion object {
+        lateinit var recomposer: Recomposer
+        var content: @Composable () -> Unit = {}
+    }
+}
+
 /** The screen of one test. */
-internal class AppStage(private val activity: ComponentActivity, private val frames: BroadcastFrameClock, private val dialogs: Boolean = false) {
+internal class AppStage(
+    private val controller: ActivityController<out ComponentActivity>,
+    private val frames: BroadcastFrameClock,
+    private val dialogs: Boolean = false,
+    private val lang: String = "en",
+) {
+    private val activity: ComponentActivity get() = controller.get()
     private var frame = 0L
 
     /**
@@ -143,6 +168,25 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
     fun rest(ms: Long) {
         Thread.sleep(ms)
         settle()
+    }
+
+    /**
+     * The phone is turned: the window is [width] dp wide from now on, and the activity is made again with what it saved
+     * of the old one, as Android does.
+     */
+    fun turn(width: Int) {
+        RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h${if (width > 600) 411 else 891}dp-${if (width > 600) "land" else "port"}-420dpi")
+        controller.recreate()
+        settle()
+    }
+
+    /** Lets the screen go on until [ok]: for an answer that comes from another thread (`SampleTick.slow`). */
+    fun until(what: String, ok: () -> Boolean) {
+        repeat(200) {
+            settle()
+            if (ok()) return
+        }
+        error("$what did not happen; on the screen: ${all()}")
     }
 
     private fun roots(view: View): List<RootForTest> =
@@ -193,6 +237,12 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
         val density = activity.resources.displayMetrics.density
         return minOf(node.size.width, node.size.height) / density
     }
+
+    /** What a screen reader says of the sheets, questions and panels that are open, the one on top last (not the menu, which waits beside the screen). */
+    fun panes(): List<String> = nodes().filter { it.boundsInWindow.width > 0f }.mapNotNull { it.config.getOrNull(SemanticsProperties.PaneTitle) }
+
+    /** Does a screen reader say [name] by itself when it comes on the screen? */
+    fun isSaid(name: String): Boolean = named(name).any { it.config.getOrNull(SemanticsProperties.LiveRegion) != null }
 
     /** Can the element that says [name] be tapped? */
     fun canClick(name: String): Boolean = named(name).any { it.clickable() }
@@ -285,6 +335,21 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
         return walk(activity.window.decorView)
     }
 
+    /** A finger goes sideways over the screen at the height [y], from [from] to [to] (all in dp). */
+    fun drag(y: Float, from: Float, to: Float) {
+        val dp = activity.resources.displayMetrics.density
+        val start = SystemClock.uptimeMillis()
+        fun touch(action: Int, step: Int) {
+            val event = MotionEvent.obtain(start, start + step * 16L, action, (from + (to - from) * step / DRAG_STEPS) * dp, y * dp, 0)
+            activity.window.decorView.dispatchTouchEvent(event)
+            event.recycle()
+            settle()
+        }
+        touch(MotionEvent.ACTION_DOWN, 0)
+        for (step in 1..DRAG_STEPS) touch(MotionEvent.ACTION_MOVE, step)
+        touch(MotionEvent.ACTION_UP, DRAG_STEPS)
+    }
+
     /** The back button or gesture of the phone. */
     fun back() {
         activity.onBackPressedDispatcher.onBackPressed()
@@ -328,5 +393,9 @@ internal class AppStage(private val activity: ComponentActivity, private val fra
         val dir = LargeText.dir(file.parentFile ?: File("."))
         activity.window.decorView.captureRoboImage(File(dir, file.name))
         if (LargeText.on) LargeText.report(File(dir, LargeText.REPORT), file.name, activity.window.decorView)
+    }
+
+    private companion object {
+        const val DRAG_STEPS = 12
     }
 }

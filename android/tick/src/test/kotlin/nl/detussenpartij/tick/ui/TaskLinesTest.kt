@@ -33,6 +33,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 
 /**
  * The lines a feature adds to a task (a place, a Home Assistant trigger, "and" between them) and driving mode, in
@@ -214,6 +215,48 @@ class TaskLinesTest {
                 assertEquals("""PUT /api/hatrigger/tasks/passport {"ids":[]}""", lines.server.asked.last())
                 assertTrue(all().toString(), has(s(R.string.hatrigger_add)))
             }
+        }
+    }
+
+    @Test fun `two triggers tapped before the server answered are both chosen`() {
+        val lines = LinesTick("en")
+        app(lines.tick, "en", stack(Screen.Destination(Dest.TASK, "passport"))) {
+            fun asked() = lines.server.asked.filter { it.startsWith("PUT /api/hatrigger/") }
+            click(s(R.string.hatrigger_add))
+            val gate = lines.tick.slow { it.method == "PUT" && "/api/hatrigger/" in it.url }
+            click("Sam comes home")
+            gate.arrived()
+            click("Front door opens")
+            gate.release()
+            until("the second request") { gate.another() }
+            assertEquals("""PUT /api/hatrigger/tasks/passport {"ids":["t1","t3"]}""", asked().last())
+            gate.release()
+            rest(100)
+            click(s(R.string.hatrigger_done))
+            val both = s(R.string.hatrigger_lead) + " Sam comes home " + s(R.string.hatrigger_or).trim() + " Front door opens"
+            assertTrue(all().toString(), has(both))
+            rest(1100)
+            assertTrue("and it stays so: ${all()}", has(both))
+        }
+    }
+
+    @Test fun `a trigger that could not be taken away is said, also when the task is closed`() {
+        val lines = LinesTick("en")
+        app(lines.tick, "en", stack(Screen.Destination(Dest.TASK, "passport"))) {
+            click(s(R.string.hatrigger_add))
+            click("Sam comes home")
+            click(s(R.string.hatrigger_done))
+            ShadowToast.reset()
+            lines.tick.server.offline = true
+            val gate = lines.tick.slow { it.method == "PUT" }
+            click(s(R.string.detail_clear) + ": " + s(R.string.hatrigger_menu))
+            gate.arrived()
+            back()
+            gate.release()
+            until("the message") { ShadowToast.getTextOfLatestToast() != null }
+            assertEquals(s(R.string.map_online_only), ShadowToast.getTextOfLatestToast())
+            click("Renew the passport")
+            assertTrue("still chosen: ${all()}", has(s(R.string.hatrigger_lead) + " Sam comes home"))
         }
     }
 

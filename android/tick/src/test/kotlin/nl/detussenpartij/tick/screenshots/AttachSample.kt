@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.screenshots
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -236,6 +237,13 @@ internal class FakePickers(private val context: Context) : ActivityResultRegistr
     /** The photo the camera app takes; null when the user goes back without one. */
     var photo: ByteArray? = null
 
+    /** The person takes their time in the camera app or over a permission: what they do comes with [answer]. */
+    var waits = false
+    private var waiting: (() -> Unit)? = null
+
+    /** The camera app or the question closes, and the system tells the app what came of it. */
+    fun answer() = checkNotNull(waiting) { "no camera is open" }.invoke()
+
     /** Where "save as" puts a download; null when the user goes back. */
     var saveTo: Uri? = null
 
@@ -250,9 +258,16 @@ internal class FakePickers(private val context: Context) : ActivityResultRegistr
                     val bytes = photo
                     // The camera app writes to the address it was given.
                     if (bytes != null) Picked.fileOf(context, input as Uri).also { it.parentFile?.mkdirs() }.writeBytes(bytes)
-                    dispatchResult(requestCode, bytes != null)
+                    val done = { dispatchResult(requestCode, bytes != null); Unit }
+                    if (waits) waiting = done else done()
                 }
                 is ActivityResultContracts.CreateDocument -> dispatchResult(requestCode, saveTo)
+                is ActivityResultContracts.RequestMultiplePermissions -> {
+                    // What the person answered is read from the phone itself.
+                    @Suppress("UNCHECKED_CAST")
+                    val done = { dispatchResult(requestCode, (input as Array<String>).associateWith { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }); Unit }
+                    if (waits) waiting = done else done()
+                }
                 else -> dispatchResult(requestCode, next)
             }
         }

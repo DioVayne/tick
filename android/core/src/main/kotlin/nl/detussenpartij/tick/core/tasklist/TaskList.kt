@@ -43,9 +43,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
@@ -294,7 +296,7 @@ private class RowLabels(val delete: String, val moveTo: String, val pin: String,
 
 /**
  * The tray (`trayList` in public/render.js): what was ticked a moment ago, in reversed colours, each with Undo and a
- * line that runs out in [Ticks.UNDO_MS]. At most [Ticks.TRAY_MAX] in full; older ones are one line "+2 done" that
+ * line that runs out with the time there is for it. A screen reader says what comes in. At most [Ticks.TRAY_MAX] in full; older ones are one line "+2 done" that
  * opens the tray. The newest is at the bottom, nearest the thumb.
  */
 @Composable
@@ -324,7 +326,7 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
             )
         }
         for (item in items.drop(hidden)) key(item.id) {
-            TrayRow(item.at, TickIcons.Done, item.title, stringResource(texts.undoNamed, item.title)) { onUndo(item.id) }
+            TrayRow(item.at, item.stays, TickIcons.Done, item.title, stringResource(texts.undoNamed, item.title)) { onUndo(item.id) }
         }
         // What a swipe or the menu of a row did a moment ago ("Deleted.", "Moved to Home."), as the toast of the web app.
         if (notices.isNotEmpty()) {
@@ -333,6 +335,7 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
                 val deleted = notice.kind == Notice.Kind.DELETED
                 TrayRow(
                     at = notice.at,
+                    stays = notice.stays,
                     icon = if (deleted) TickIcons.Trash else TickIcons.Folder,
                     text = if (deleted) stringResource(more.deleted) else stringResource(more.moved, notice.list.orEmpty()),
                     undoLabel = stringResource(texts.undoNamed, notice.title),
@@ -344,15 +347,15 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
 }
 
 @Composable
-private fun TrayRow(at: Long, icon: ImageVector, text: String, undoLabel: String, undoWord: String? = null, onUndo: () -> Unit) {
+private fun TrayRow(at: Long, stays: Long, icon: ImageVector, text: String, undoLabel: String, undoWord: String? = null, onUndo: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val texts = LocalTaskTexts.current
     val clock = LocalClock.current
     val motion = LocalMotion.current
-    val left = remember(at) { (at + Ticks.UNDO_MS - clock()).coerceIn(0, Ticks.UNDO_MS) }
-    val bar = remember(at) { Animatable(left / Ticks.UNDO_MS.toFloat()) }
+    val left = remember(at) { (at + stays - clock()).coerceIn(0, stays) }
+    val bar = remember(at) { Animatable(left / stays.toFloat()) }
     if (motion) LaunchedEffect(at) { bar.animateTo(0f, tween(left.toInt(), easing = LinearEasing)) }
     val drain = colors.bg.copy(alpha = 0.45f)
     Row(
@@ -375,7 +378,7 @@ private fun TrayRow(at: Long, icon: ImageVector, text: String, undoLabel: String
             color = lerp(colors.text, colors.bg, 0.72f),
             maxLines = if (largeText()) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = sp.pad, vertical = sp.gap),
+            modifier = Modifier.weight(1f).padding(horizontal = sp.pad, vertical = sp.gap).semantics { liveRegion = LiveRegionMode.Polite },
         )
         Box(
             modifier = Modifier

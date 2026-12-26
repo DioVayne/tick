@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.hatrigger
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,9 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,7 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
@@ -55,6 +56,7 @@ import nl.detussenpartij.tick.core.taskedit.RowAction
 import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
 import nl.detussenpartij.tick.core.triggers.Trigger
 import nl.detussenpartij.tick.core.triggers.TriggerLink
@@ -77,14 +79,14 @@ private fun TriggerLine() {
     val scope = LocalTimelineScope.current
     val repo = LocalRepository.current
     val context = LocalContext.current
-    val work = rememberCoroutineScope()
     val task = scope.task
     val state by repo.triggers.state.collectAsState(TriggerState.NONE)
     // `refreshHa`: asked again whenever a task or the composer opens; what the phone had shows meanwhile.
     LaunchedEffect(task?.id) { repo.triggers.refresh() }
 
     var choosing by rememberSaveable { mutableStateOf(false) }
-    var failed by remember { mutableStateOf<String?>(null) }
+    val failure = remember { mutableStateOf<String?>(null) }
+    val failed by failure
     val formats = rememberTimelineFormats()
     // " or ": the spaces are put back here, a text of the app does not keep them at its ends.
     val or = " " + stringResource(R.string.hatrigger_or).trim() + " "
@@ -123,16 +125,38 @@ private fun TriggerLine() {
     // The detail panel: only your own top-level task; nothing to show without triggers.
     if (!TriggerRules.offered(task)) return
     val link = state.links[task.id]
-    val chosen = state.chosen(task.id)
+    // What was tapped and is on its way to the server counts already, so the next tap builds on it.
+    val wish = TriggerWishes.of(task.id)
+    val ids = wish?.ids ?: link?.ids.orEmpty()
+    val chosen = state.chosen(ids)
+    val errand = rememberErrand("hatrigger:" + task.id) { failure }
     if (chosen.isEmpty() && (scope.readOnly || state.triggers.isEmpty())) return
 
-    // Every choice goes to the server at once, as in the web app (not through the outbox).
-    fun save(ids: List<String>) {
-        work.launch { failed = HaTriggerFeature.failure(context, repo.triggers.link(task.id, ids)) }
+    // Every choice goes to the server at once, as in the web app (not through the outbox), one after another: each
+    // request replaces the whole choice, so the last one to arrive has to be the last one tapped.
+    fun send() {
+        val sent = TriggerWishes.of(task.id) ?: return
+        errand.run({ repo.triggers.link(task.id, sent.ids) }) { res, screen, shown ->
+            if (TriggerWishes.of(task.id) !== sent) return@run send()
+            val why = HaTriggerFeature.failure(context, res)
+            if (why == null && shown) sent.saved = true else TriggerWishes.done(task.id)
+            screen.value = why
+            if (why != null && !shown) Toast.makeText(context.applicationContext, why, Toast.LENGTH_LONG).show()
+        }
     }
 
-    val fired = link != null && chosen.isNotEmpty() && !TriggerRules.armed(link, task)
-    val ids = link?.ids.orEmpty()
+    // Saved: the wish goes once the line has the server's answer to show in its place.
+    if (wish != null && wish.saved) LaunchedEffect(wish, link) {
+        if (link?.ids.orEmpty() != wish.ids || link?.fired != null) delay(1000)
+        if (TriggerWishes.of(task.id) === wish) TriggerWishes.done(task.id)
+    }
+
+    fun save(next: List<String>) {
+        TriggerWishes.wish(task.id, next)
+        send()
+    }
+
+    val fired = wish == null && link != null && chosen.isNotEmpty() && !TriggerRules.armed(link, task)
     TimelineRow(
         icon = EditIcons.Bolt,
         tint = StepColors.homeAssistant,
@@ -155,13 +179,36 @@ private fun TriggerLine() {
         TimelineOverlay {
             TriggerChooser(
                 triggers = state.triggers,
-                chosen = link?.ids.orEmpty(),
+                chosen = ids,
                 failed = failed,
                 time = formats.time,
                 onToggle = ::save,
                 onDismiss = { choosing = false },
             )
         }
+    }
+}
+
+/**
+ * The choice of triggers per task that was tapped and that the server has not answered for yet. It is kept for the
+ * process, so it is still there when the screen is drawn again; when saving fails, the old choice shows again.
+ */
+internal object TriggerWishes {
+    class Wish(val ids: List<String>) {
+        /** The server has it. */
+        var saved by mutableStateOf(false)
+    }
+
+    private val wishes = mutableStateMapOf<String, Wish>()
+
+    fun of(taskId: String): Wish? = wishes[taskId]
+
+    fun wish(taskId: String, ids: List<String>) {
+        wishes[taskId] = Wish(ids)
+    }
+
+    fun done(taskId: String) {
+        wishes.remove(taskId)
     }
 }
 

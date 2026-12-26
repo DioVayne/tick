@@ -59,7 +59,10 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -81,6 +84,7 @@ import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.pickers.DatePickerState
 import nl.detussenpartij.tick.core.pickers.PickerFormats
 import nl.detussenpartij.tick.core.settings.SettingsAccess
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
@@ -149,6 +153,7 @@ internal fun CalendarScreen(open: LocalDate? = null) {
     val motion = LocalMotion.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val edits = LocalEditScope.current
     val settingsAccess by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
     val relogin = rememberRelogin()
     val formats = remember(language) { PickerFormats(language) }
@@ -168,13 +173,17 @@ internal fun CalendarScreen(open: LocalDate? = null) {
     val lastLoad by repo.calendars.lastLoad.collectAsStateWithLifecycle()
     val old = lastLoad?.let(CalendarText::old) == true
     var refreshing by remember { mutableStateOf(false) }
-    LaunchedEffect(calendarOn) {
+    val shown = LocalLifecycleOwner.current
+    LaunchedEffect(calendarOn, shown) {
         if (!calendarOn) return@LaunchedEffect
-        val at = repo.calendars.state.first().at
-        if (at == null || clock() - at >= Calendars.STALE_MS) repo.calendars.refresh()
-        while (true) {
-            delay(Calendars.STALE_MS)
-            repo.calendars.refresh(renew = false)
+        // Only while the app is on the screen; when it comes back, what the phone has may be old.
+        shown.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val at = repo.calendars.state.first().at
+            if (at == null || clock() - at >= Calendars.STALE_MS) repo.calendars.refresh()
+            while (true) {
+                delay(Calendars.STALE_MS)
+                repo.calendars.refresh(renew = false)
+            }
         }
     }
     val prefs = remember(context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -287,7 +296,7 @@ internal fun CalendarScreen(open: LocalDate? = null) {
                 val free = choice == BusyChoice.MARK
                 DialogButton(stringResource(change)) {
                     asked = null
-                    scope.launch {
+                    edits.launch {
                         val res = repo.calendars.setFree(title, free)
                         Toast.makeText(context.applicationContext, context.text(CalendarText.marked(res, title, free)), Toast.LENGTH_LONG).show()
                     }

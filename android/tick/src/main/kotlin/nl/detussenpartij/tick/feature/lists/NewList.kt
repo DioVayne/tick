@@ -4,15 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
@@ -22,7 +19,9 @@ import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.lists.ListPickerSheet
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.sync.ListRules
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
 
@@ -36,21 +35,15 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 internal fun NewList(typed: String = "") {
     val nav = LocalNavigator.current
     val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
     var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(typed, TextRange(typed.length))) }
-    var busy by remember { mutableStateOf(false) }
-    val close = { nav.back(); Unit }
+    val closing = rememberClose()
+    val close = { closing(); Unit }
+    // Where to go when the list is there: only from this dialog, not when it was closed meanwhile.
+    val errand = rememberErrand("new-list") { { made: String? -> if (closing() && made != null) nav.open(Dest.TASKS, TaskView.OneList(made).arg) } }
+    val busy = errand.busy
     val save = {
         val value = name.text.trim()
-        if (value.isEmpty()) close()
-        else if (!busy) {
-            busy = true
-            scope.launch {
-                val made = repo.createList(value)
-                nav.back()
-                if (made != null) nav.open(Dest.TASKS, TaskView.OneList(made).arg)
-            }
-        }
+        if (value.isEmpty()) close() else errand.run({ repo.createList(value) }) { made, here, _ -> here(made) }
     }
     TickDialogInScreen(onDismiss = close, title = stringResource(R.string.ui_new_list_name)) {
         TickField(name, { name = it }, label = stringResource(R.string.ui_list_name), maxLength = ListRules.MAX_NAME, focus = true, onDone = save)
@@ -68,34 +61,30 @@ internal fun NewList(typed: String = "") {
  */
 @Composable
 internal fun PickList(taskId: String, naming: Boolean = false) {
-    val nav = LocalNavigator.current
+    val close = rememberClose()
     val repo = LocalRepository.current
     val actions = LocalListActions.current
-    val scope = rememberCoroutineScope()
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
     val open by repo.openTasks.collectAsStateWithLifecycle(null)
     val task = open?.firstOrNull { it.id == taskId }
     // Nothing to choose for yet; a task that is gone (ticked or deleted elsewhere meanwhile) closes the picker.
     if (open == null) return
     if (task == null || actions == null) {
-        LaunchedEffect(Unit) { nav.back() }
+        LaunchedEffect(Unit) { close() }
         return
     }
+    val errand = rememberErrand("pick-list:$taskId") { close }
     ListPickerSheet(
         names = lists.map { it.name },
         current = task.list,
         onPick = { list ->
             actions.move(task, list)
-            nav.back()
+            close()
         },
         onNew = { name ->
-            scope.launch {
-                val made = repo.createList(name)
-                if (made != null) actions.move(task, made)
-                nav.back()
-            }
+            errand.run({ repo.createList(name)?.also { made -> actions.move(task, made) } }) { _, here, _ -> here() }
         },
-        onDismiss = { nav.back() },
+        onDismiss = { close() },
         naming = naming,
     )
 }

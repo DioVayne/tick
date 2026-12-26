@@ -112,6 +112,8 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.LocalPlace
+import nl.detussenpartij.tick.core.nav.Place
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.LocalRepeatTexts
 import nl.detussenpartij.tick.core.sharing.ShareIcons
@@ -268,13 +270,14 @@ fun Shell(
     var lastList by rememberSaveable { mutableStateOf(TaskView.All.arg) }
     val view = ShellNav.view(shown)
     SideEffect { if (shown.id == Dest.TASKS && view != null && view != TaskView.Done) lastList = view.arg }
-    // A sheet that was closed starts empty the next time; screens keep their state for when you come back.
-    val overlayKey = overlay?.key()
-    var lastOverlay by remember { mutableStateOf(overlayKey) }
+    // A sheet that was closed starts empty the next time; one that lies under another (a task under its subtask) is
+    // still there when you come back. Screens keep their state anyway.
+    val overlays = stack.filter { byId[it.id]?.overlay == true }.map { it.key() }.toSet()
+    val lastOverlays = remember { mutableSetOf<String>() }
     SideEffect {
-        val old = lastOverlay
-        if (old != null && old != overlayKey) holder.removeState(old)
-        lastOverlay = overlayKey
+        (lastOverlays - overlays).forEach(holder::removeState)
+        lastOverlays.clear()
+        lastOverlays += overlays
     }
     // So does a screen that says so (Settings with its search), once it is not in the stack any more.
     val fresh = stack.filter { byId.getValue(it.id).fresh }.map { it.key() }
@@ -328,11 +331,10 @@ fun Shell(
     CompositionLocalProvider(LocalNavigator provides backStack) {
         // Features that watch while the app is shown and open a screen of their own (driving mode).
         for (watcher in remember(enabled) { enabled.filterIsInstance<WatchesShell>() }) watcher.Watch()
-        // An overlay that covers the whole app (Destination.covers): the screen under it is silent and the drawer stays shut.
-        val covered = overlay?.let { byId[it.id]?.covers } == true
         ModalNavigationDrawer(
             drawerState = drawer,
-            gesturesEnabled = !covered || drawer.isOpen,
+            // Over a task or another sheet a sideways swipe is not for the menu, which lies under it.
+            gesturesEnabled = overlay == null || drawer.isOpen,
             drawerContent = {
                 Drawer(
                     drawer = drawer,
@@ -390,7 +392,7 @@ fun Shell(
                         Modifier.weight(1f).fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
                     ) {
-                        holder.SaveableStateProvider(shown.key()) { screen.content(shown.arg) }
+                        holder.SaveableStateProvider(shown.key()) { InPlace(shown) { screen.content(shown.arg) } }
                         // A task that was opened over a screen without task rows (from a notification) and deleted there.
                         val listActions = LocalListActions.current
                         if (!screen.undoBar && listActions != null) {
@@ -428,7 +430,7 @@ fun Shell(
                         onMore = { scope.launch { drawer.open() } },
                     )
                 }
-                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { byId.getValue(overlay.id).content(overlay.arg) }
+                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { InPlace(overlay) { byId.getValue(overlay.id).content(overlay.arg) } }
                 for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
             }
         }
@@ -460,6 +462,11 @@ private class TapPlace {
 private fun Screen.destination(): Screen.Destination = when (this) {
     is Screen.Destination -> this
 }
+
+/** Tells [content] which screen it is, so it can close itself and nothing else (`rememberClose`). */
+@Composable
+private fun InPlace(screen: Screen.Destination, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalPlace provides remember(screen) { Place(screen.id, screen.arg) }, content = content)
 
 /** The name a screen's own state is kept under. */
 private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()

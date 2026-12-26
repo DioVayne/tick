@@ -74,6 +74,22 @@ class ListActionsTest {
         assertEquals(listOf("b"), rig.open().map { it.id })
     }
 
+    @Test fun `who asked the phone for more time to act has that long for a swipe and Delete too`() = runBlocking {
+        val rig = rig(task("a"), task("b", "list" to str("Home")))
+        val actions = ListActions(rig.repo, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), clock = { rig.now }, autoExpire = false, undoMs = { 30_000 })
+        actions.delete(rig.open().first { it.id == "a" })
+        actions.move(rig.open().first { it.id == "b" }, "Inbox")
+        rig.now += 29_000
+        actions.expire()
+        assertEquals(2, actions.notices.value.size)
+        actions.notices.value.forEach { actions.undo(it.id) }
+        assertEquals(mapOf("a" to "Inbox", "b" to "Home"), rig.open().associate { it.id to it.list })
+        actions.delete(rig.open().first { it.id == "a" })
+        rig.now += 30_000
+        actions.expire()
+        assertEquals(emptyList<Notice>(), actions.notices.value)
+    }
+
     /** `swipeMove` in swipe.js: "Moved to {list}." with Undo, which moves it back. */
     @Test fun `a task moves to the picked list, and Undo moves it back`() = runBlocking {
         val rig = rig(task("a", "list" to str("Home")), task("k", "parent_id" to str("a"), "list" to str("Home")), offline = true)

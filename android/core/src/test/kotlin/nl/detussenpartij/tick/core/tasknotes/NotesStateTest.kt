@@ -66,6 +66,35 @@ class NotesStateTest {
         assertEquals(10_000, state.finish()?.length)
     }
 
+    @Test fun `boxes that are ticked quickly stay ticked while the first is still being saved`() {
+        val none = "- [ ] milk\n- [ ] bread"
+        val state = NotesState(none)
+        val milk = state.toggle(0)
+        val both = state.toggle(1)
+        assertTrue(state.saving)
+        state.setValue(milk)
+        assertEquals("the first comes back, the second is not taken away", both, state.text)
+        assertEquals("and a third tap builds on it", "- [ ] milk\n- [x] bread", state.toggle(0))
+        state.setValue(both)
+        state.setValue("- [ ] milk\n- [x] bread")
+        assertEquals("- [ ] milk\n- [x] bread", state.text)
+        assertFalse(state.saving)
+        // Someone else changes the notes: that shows.
+        state.toggle(0)
+        state.setValue("Sam wrote this")
+        assertEquals("Sam wrote this", state.text)
+        // What never came back does not count for ever.
+        state.edit()
+        state.finish()
+        state.setValue(none)
+        state.toggle(0)
+        state.toggle(0)
+        state.settle(none)
+        assertFalse(state.saving)
+        state.setValue(milk)
+        assertEquals(milk, state.text)
+    }
+
     @Test fun `a box ticks its own line and nothing else`() {
         val text = "Shopping\n\n- [ ] milk\n- [x] bread\n  - [ ] wholemeal\n\n1. [ ] call Sam"
         val state = NotesState(text)

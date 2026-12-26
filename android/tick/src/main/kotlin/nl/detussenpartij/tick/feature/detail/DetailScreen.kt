@@ -54,11 +54,14 @@ import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.LocalPlace
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.nav.TaskArg
 import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.sharing.ShareRules
@@ -116,18 +119,12 @@ private enum class Pick { REMIND, REPEAT, LIST, DELETE_SHARED }
  */
 @Composable
 internal fun DetailScreen(arg: TaskArg?) {
-    val nav = LocalNavigator.current
     val repo = LocalRepository.current
     val work = LocalWorkDispatcher.current
     val colors = TickTheme.colors
-    // Closing happens once: after Delete the task also disappears from the data, which would close again.
-    var closed by remember { mutableStateOf(false) }
-    val close = {
-        if (!closed) {
-            closed = true
-            nav.back()
-        }
-    }
+    // Only this panel, and only once: after Delete the task also disappears from the data, which closes it again.
+    val closing = rememberClose()
+    val close = { closing(); Unit }
     if (arg == null) {
         LaunchedEffect(Unit) { close() }
         return
@@ -167,6 +164,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
     val task = model.task
     val colors = TickTheme.colors
     val nav = LocalNavigator.current
+    val place = LocalPlace.current
     val repo = LocalRepository.current
     val actions = LocalTaskActions.current
     val features = LocalFeatures.current
@@ -221,7 +219,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
     val chain = remember(enabled) { enabled.firstNotNullOfOrNull { it as? ChainsTimeline } }?.chain(task, readOnly)
     val steps = Timelines.detail(task, now, words, formats, closed = readOnly).let { chain?.steps(it) ?: it }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.fillMaxSize().covered(pick != null || overlays.open).windowInsetsPadding(WindowInsets.safeDrawing)) {
             DetailTop(model.parent?.title ?: task.parentId?.let { stringResource(R.string.detail_parent_task) }, onBack = close, onParent = {
                 val parent = task.parentId ?: return@DetailTop
                 close()
@@ -316,7 +314,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                                     onCommit = {
                                         typed = null
                                         notesTyping = false
-                                        saved(edits.description(task, it))
+                                        saved(edits.description(task, it, always = notes.saving))
                                     },
                                     readOnly = readOnly,
                                 )
@@ -371,9 +369,8 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                         val text = context.getString(R.string.detail_duplicated)
                         edits.duplicate(task, model.kids) { id ->
                             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-                            // The copy opens in the place of the task it was made of.
-                            close()
-                            nav.open(Dest.TASK, id)
+                            // The copy opens in the place of the task it was made of; not when that was closed meanwhile.
+                            if (place != null) nav.replace(place.id, place.arg, id)
                         }
                         Unit
                     }) else null,

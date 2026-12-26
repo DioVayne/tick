@@ -140,7 +140,7 @@ class IntentDoorTest {
 
     @Test fun `another app cannot open the login screen at its own address, not with a start and not while the app is open`() {
         val start = start(intent(Dest.LOGIN, other.base))
-        val stage = AppStage(start.get(), frames)
+        val stage = AppStage(start, frames)
         assertNoLogin(screen(stage) { s(R.string.set_title) in it })
 
         start.newIntent(intent(Dest.LOGIN, other.base))

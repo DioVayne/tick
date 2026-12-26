@@ -47,9 +47,9 @@ class TaskEdits(
         return send(task, buildJsonObject { put("title", title) })
     }
 
-    /** The notes; nothing is sent when they did not change. */
-    fun description(task: Task, text: String): Job? {
-        if (text == task.description) return null
+    /** The notes; nothing is sent when they did not change, unless [task] is known to be behind ([always]). */
+    fun description(task: Task, text: String, always: Boolean = false): Job? {
+        if (!always && text == task.description) return null
         return send(task, buildJsonObject { put("description", text) })
     }
 

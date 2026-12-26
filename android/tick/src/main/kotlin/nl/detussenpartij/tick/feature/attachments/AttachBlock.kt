@@ -30,9 +30,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,29 +106,29 @@ internal fun AttachLine() {
 private fun ComposerLine(scope: TimelineScope) {
     val context = LocalContext.current
     val repo = LocalRepository.current
-    val edit = LocalEditScope.current
     val hub = remember(repo) { AttachHub.of(context, repo) }
     val field = scope.fields[Pick.FIELD]
     val picks = remember(field) { Pick.list(field) }
     var choosing by rememberSaveable { mutableStateOf(false) }
-    val pickers = rememberPickers { added ->
-        // The names are asked of the system once, off the main thread, and kept with the picks.
-        edit.launch {
-            val named = added.map { it.copy(name = hub.reader.name(it)) }
-            scope.put(Pick.FIELD, Pick.json(picks + named))
-        }
+    // What is picked is in the draft at once, so it goes with this task however soon that is saved. Its name is only
+    // for this line: the system is asked for it off the main thread, and the upload asks it again.
+    val pickers = rememberPickers { added -> scope.put(Pick.FIELD, Pick.json(picks + added)) }
+    val names = remember { mutableStateMapOf<String, String>() }
+    LaunchedEffect(picks) {
+        for (pick in picks) if (pick.name == null && pick.uri !in names) names[pick.uri] = hub.reader.name(pick)
     }
     // After the app was stopped the system has taken back what it lent: what can no longer be read goes, quietly.
+    val now by rememberUpdatedState(picks)
     LaunchedEffect(Unit) {
-        val still = picks.filter { hub.reader.readable(it) }
-        if (still.size != picks.size) scope.put(Pick.FIELD, Pick.json(still))
+        val gone = picks.filterNot { hub.reader.readable(it) }
+        if (gone.isNotEmpty()) scope.put(Pick.FIELD, Pick.json(now - gone.toSet()))
     }
     val clear = stringResource(R.string.detail_clear)
     TimelineRow(
         icon = EditIcons.Clip,
         tint = StepColors.attachment,
         lead = if (picks.isEmpty()) stringResource(R.string.add_attach) else "",
-        value = picks.joinToString(", ") { it.name ?: "file" }.takeIf { picks.isNotEmpty() },
+        value = picks.joinToString(", ") { it.name ?: names[it.uri] ?: "…" }.takeIf { picks.isNotEmpty() },
         onClick = { choosing = true },
         actions = if (picks.isEmpty()) emptyList() else listOf(
             RowAction(clear) {

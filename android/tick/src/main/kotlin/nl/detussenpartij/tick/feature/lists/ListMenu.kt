@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.feature.lists
 
 import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.offered
+import nl.detussenpartij.tick.core.nav.Navigator
 import nl.detussenpartij.tick.core.sharing.ListShare
 import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.ShareIcons
@@ -24,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,7 +44,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
@@ -57,7 +56,9 @@ import nl.detussenpartij.tick.core.design.TickSheet
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.sync.ListRules
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.ListColors
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.reportsOn
@@ -80,7 +81,6 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     val nav = LocalNavigator.current
     val repo = LocalRepository.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
     val list = lists.firstOrNull { it.name == name }
     var step by rememberSaveable { mutableStateOf(start) }
@@ -89,39 +89,26 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     // The field starts with the name, selected; a screenshot of the merge question starts with the name that was typed.
     val first = if (start == MenuStep.MERGE && startTarget.isNotEmpty()) startTarget else name
     var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(first, TextRange(0, first.length))) }
-    var busy by remember { mutableStateOf(false) }
-    val close = { nav.back(); Unit }
+    val closing = rememberClose()
+    val close = { closing(); Unit }
     val listArg = TaskView.OneList(name).arg
+    val errand = rememberErrand("list-menu:$name") { MenuHere(nav, close) }
+    val busy = errand.busy
 
     // The tasks of this list go to [to]: a new name, or the list they join.
-    fun rename(to: String) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val now = repo.renameList(name, to)
-            nav.back()
-            if (now != null) nav.replace(Dest.TASKS, listArg, TaskView.OneList(now).arg)
-        }
+    fun rename(to: String) = errand.run({ repo.renameList(name, to) }) { now, here, _ ->
+        here.close()
+        if (now != null) here.nav.replace(Dest.TASKS, listArg, TaskView.OneList(now).arg)
     }
 
-    fun delete(withTasks: Boolean) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val gone = repo.deleteList(name, withTasks)
-            nav.back()
-            if (gone) nav.replace(Dest.TASKS, listArg, null)
-        }
+    fun delete(withTasks: Boolean) = errand.run({ repo.deleteList(name, withTasks) }) { gone, here, _ ->
+        here.close()
+        if (gone) here.nav.replace(Dest.TASKS, listArg, null)
     }
 
-    fun clear() {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val res = repo.clearDone(name)
-            context.say(OnlineText.failure(res) ?: OnlineText.cleared((res as? Online.Ok)?.count ?: 0))
-            nav.back()
-        }
+    fun clear() = errand.run({ repo.clearDone(name) }) { res, here, _ ->
+        context.say(OnlineText.failure(res) ?: OnlineText.cleared((res as? Online.Ok)?.count ?: 0))
+        here.close()
     }
 
     val open = list?.open ?: 0
@@ -129,7 +116,7 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     when (step) {
         MenuStep.MAIN -> MenuSheet(name, lists.map { it.name }, close) {
             // Sharing is another feature's: its rows lead to that feature's screen, and are only there when it is.
-            val share = { leave: Boolean -> nav.back(); nav.open(Dest.LIST_SHARE, if (leave) name + "\nleave" else name) }
+            val share = { leave: Boolean -> close(); nav.open(Dest.LIST_SHARE, if (leave) name + "\nleave" else name) }
             for (item in ListMenuRules.items(list, sharing = offered(Dest.LIST_SHARE), reports = reportsOn() && offered(Dest.REPORT))) when (item) {
                 ListMenuRules.Item.SHARE -> MenuRow(stringResource(R.string.slist_share_menu), ShareIcons.Users) { share(false) }
                 ListMenuRules.Item.MEMBERS -> MenuRow(stringResource(R.string.slist_shared_list), ShareIcons.Users) { share(false) }
@@ -139,7 +126,7 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
                 ListMenuRules.Item.CLEAR -> MenuRow(stringResource(R.string.nat_clear_done), TickIcons.Done) { step = MenuStep.CLEAR }
                 ListMenuRules.Item.REPORT -> MenuRow(stringResource(R.string.report_list_menu), TickIcons.Flag) {
                     val shared = ListShare.of(list)
-                    nav.back()
+                    close()
                     if (shared != null) nav.open(Dest.REPORT, Reporting.arg(ReportTarget.list(shared.id), name, shared.owner.name))
                 }
                 ListMenuRules.Item.DELETE -> MenuRow(stringResource(if (list?.shared == true) R.string.slist_delete else R.string.lists_delete), TickIcons.Trash, danger = true) { step = MenuStep.DELETE }
@@ -213,6 +200,9 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     }
 }
 
+/** Where the menu is when what it does is done: see [ListMenu]. */
+private class MenuHere(val nav: Navigator, val close: () -> Unit)
+
 /** The sheet of the menu: the list's name with its colour on top (and [sub], what is being chosen), then the rows. */
 @Composable
 private fun MenuSheet(name: String, names: List<String>, onDismiss: () -> Unit, sub: String? = null, rows: @Composable () -> Unit) {
@@ -221,7 +211,7 @@ private fun MenuSheet(name: String, names: List<String>, onDismiss: () -> Unit, 
     val sp = TickTheme.spacing
     val dot = remember(names, name) { ListColors.map(names)[name] }
     val tall = LocalConfiguration.current.screenHeightDp
-    TickSheet(onDismiss = onDismiss) {
+    TickSheet(onDismiss = onDismiss, title = name) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = sp.page + sp.tight, end = sp.page, top = sp.page, bottom = sp.pad).semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically,

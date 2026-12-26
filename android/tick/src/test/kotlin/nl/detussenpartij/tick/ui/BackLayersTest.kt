@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick.ui
 
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,6 +159,53 @@ class BackLayersTest {
             oneLayer(stack, layer = s(R.string.map_use_place), under = { s(R.string.add_place) }) {
                 if (!has(s(R.string.map_use_place))) click(s(R.string.add_place))
             }
+        }
+    }
+
+    @Test fun `what lies under a picker or a question is not there for a screen reader, and what opens is said`() {
+        app(SampleTick("en"), Screen.Destination(Dest.ADD, TaskView.All.arg)) {
+            type(s(R.string.ui_new_task), "Water the garden")
+            for ((line, title) in listOf("Remind me…" to s(R.string.when_title), "Repeat" to s(R.string.rep_repeat), "In Inbox" to s(R.string.lists_pick))) {
+                assertTrue(canClick(s(R.string.ui_add)))
+                click(line)
+                assertEquals("only the picker: ${all()}", listOf(title), panes())
+                assertFalse("under $title: ${all()}", has(s(R.string.ui_add)) || has("Water the garden"))
+                back()
+            }
+        }
+        app(LinesTick("en").tick, task("passport")) {
+            click(s(R.string.add_place))
+            assertFalse(all().toString(), has("Renew the passport"))
+            click(s(R.string.map_edit_favorite_label, "Home"))
+            assertEquals(s(R.string.map_edit_favorite_label, "Home"), panes().last())
+            assertFalse(all().toString(), has(s(R.string.map_use_place)))
+            back()
+            assertTrue(has(s(R.string.map_use_place)))
+            back()
+            assertTrue(has("Renew the passport"))
+        }
+    }
+
+    @Test fun `a sideways swipe opens the menu from a list, and not over an open task`() {
+        for ((over, opens) in listOf(emptyList<Screen>() to true, listOf(task("passport")) to false)) {
+            val tick = SampleTick("en")
+            val drawer = DrawerState(DrawerValue.Closed)
+            val stack = BackStack(listOf<Screen>(tasks) + over)
+            appStage(tick, "en", content = { Shell(tick.features, stack, drawer) }) {
+                drag(y = 40f, from = 30f, to = 380f)
+                assertEquals("over ${stack.screens.last()}", if (opens) DrawerValue.Open else DrawerValue.Closed, drawer.currentValue)
+            }
+        }
+    }
+
+    @Test fun `what can be taken back is said by a screen reader`() {
+        app(SampleTick("en")) {
+            click(s(R.string.render_check_named, "Renew the passport"))
+            assertTrue(all().toString(), isSaid("Renew the passport") && canClick(s(R.string.render_undo_named, "Renew the passport")))
+        }
+        app(SampleTick("en"), task("passport")) {
+            click(s(R.string.detail_delete))
+            assertTrue(all().toString(), isSaid(s(R.string.swipe_deleted)))
         }
     }
 

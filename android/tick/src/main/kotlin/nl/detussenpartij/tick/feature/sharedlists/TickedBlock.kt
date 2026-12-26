@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,7 +33,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
@@ -46,6 +44,7 @@ import nl.detussenpartij.tick.core.sharing.ShareButton
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.SharingState
 import nl.detussenpartij.tick.core.sharing.trouble
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.TaskView
@@ -69,13 +68,13 @@ internal fun TickedBlock(view: String) {
     if (done.isEmpty()) return
 
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val actions = LocalTaskActions.current
     val zone by repo.timeZone.collectAsStateWithLifecycle(ZoneId.systemDefault())
     val language = LocalConfiguration.current.locales[0].language
     val times = remember(zone, language) { TaskTimes(zone, language) }
     var asking by rememberSaveable(name) { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    val errand = rememberErrand("ticked:$name")
+    val busy = errand.busy
     val offline = stringResource(R.string.share_online_only)
     val colors = TickTheme.colors
     val type = TickTheme.type
@@ -99,11 +98,8 @@ internal fun TickedBlock(view: String) {
                 busy = busy,
                 modifier = Modifier.padding(vertical = sp.tight),
                 onConfirm = {
-                    busy = true
-                    scope.launch {
-                        val res = repo.clearDone(name)
-                        busy = false
-                        asking = false
+                    asking = false
+                    errand.run({ repo.clearDone(name) }) { res, _, _ ->
                         val n = (res as? Online.Ok)?.count ?: 0
                         context.toast(res.trouble(offline) ?: if (n == 1) context.getString(R.string.slist_cleared_one) else context.getString(R.string.slist_cleared, n))
                     }

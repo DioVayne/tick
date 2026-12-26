@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -36,9 +38,11 @@ import androidx.compose.ui.unit.dp
  * ([onDismiss]), and so does going back, whether it is a screen of its own on the back stack or drawn inside one (then
  * the screen under it stays). Drawn in the screen itself (no window of its own), so it follows the keyboard without a
  * jump.
+ *
+ * @param title what a screen reader says when the sheet appears.
  */
 @Composable
-fun TickSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun TickSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = TickTheme.colors
     val motion = LocalMotion.current
     val shown = remember { MutableTransitionState(!motion).apply { targetState = true } }
@@ -61,15 +65,18 @@ fun TickSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Co
             exit = slideOutVertically { it },
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                    .background(colors.card)
-                    // A tap on the sheet itself is not a tap on the veil.
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                modifier = Modifier.fillMaxWidth().sheetSurface().semantics { if (title != null) paneTitle = title },
                 content = content,
             )
         }
     }
 }
+
+/** The surface of a sheet at the bottom of the screen: the card with its round top, clear of the keyboard and the bars. */
+@Composable
+internal fun Modifier.sheetSurface(): Modifier = this
+    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+    .background(TickTheme.colors.card)
+    // A tap on the sheet itself is not a tap on the veil.
+    .pointerInput(Unit) { detectTapGestures { } }
+    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))

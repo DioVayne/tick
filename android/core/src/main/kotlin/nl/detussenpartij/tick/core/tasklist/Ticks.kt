@@ -19,7 +19,7 @@ enum class TickKind {
  *
  * @property task the task as it was before the tick, and [kids] its open subtasks then: what the screen draws while
  *   the database is not there yet (the tray, and the row that comes back after Undo).
- * @property at when it was ticked (ms).
+ * @property at when it was ticked (ms), and [stays] how long Undo is offered from then on.
  * @property restoringSince Undo was tapped at this moment: the task is on its way back into the list.
  */
 data class Tick(
@@ -28,6 +28,7 @@ data class Tick(
     val at: Long,
     val kind: TickKind,
     val restoringSince: Long? = null,
+    val stays: Long = Ticks.UNDO_MS,
 ) {
     val restoring: Boolean get() = restoringSince != null
 }
@@ -43,11 +44,14 @@ data class Shown(
 
 /**
  * The rules of "just ticked", as in public/render.js and store.js: a ticked task shows as done at once and can be
- * taken back for [UNDO_MS]. Pure: the screen state is the database's open tasks plus these.
+ * taken back for [UNDO_MS] (or longer, see `undoTime`). Pure: the screen state is the database's open tasks plus these.
  */
 object Ticks {
-    /** How long Undo is offered. */
+    /** How long Undo is offered, unless the person set the phone to give them more time (`undoTime`). */
     const val UNDO_MS = 5_000L
+
+    /** The longest Undo is offered, whatever the phone asks. */
+    const val UNDO_MOST_MS = 2 * 60_000L
 
     /** How long a task that is on its way back may be drawn from memory, until the database has it open again. */
     const val RESTORE_MS = 3_000L
@@ -70,7 +74,7 @@ object Ticks {
     /** The first moment at which [expire] has something to do, or null when there are no ticks. */
     fun nextExpiry(ticks: Map<String, Tick>): Long? = ticks.values.minOfOrNull(::deadline)
 
-    private fun deadline(t: Tick): Long = t.restoringSince?.plus(RESTORE_MS) ?: (t.at + UNDO_MS)
+    private fun deadline(t: Tick): Long = t.restoringSince?.plus(RESTORE_MS) ?: (t.at + t.stays)
 
     /**
      * What the screen shows: [open] (the database's open tasks) with the [ticks] on top.
