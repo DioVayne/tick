@@ -17,7 +17,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.core.design.AppLocale
-import nl.detussenpartij.tick.core.design.LookStore
 import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.perf.StartTimer
 
@@ -39,7 +38,7 @@ class NextActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(big.restore(savedInstanceState))
         measureStart()
-        holdFirstFrame((application as TickApp).look)
+        holdFirstFrame(application as TickApp)
         // A tap on the widget, an app shortcut or a notification names a screen or a task (OpenRequests); a rotation
         // does not ask again.
         if (savedInstanceState == null) OpenRequests.accept(intent)
@@ -84,16 +83,17 @@ class NextActivity : ComponentActivity() {
 
     /**
      * No frame is drawn before the look the user chose is known: the app never shows itself in the standard colours
-     * or the phone's language first. The look is read on a background thread from the moment the process starts, so
-     * as a rule it is there before this screen is; this waits at most [HOLD_MS].
+     * or the phone's language first. The same goes for the features that are on (AppRoot draws nothing before that).
+     * Both are read on a background thread from the moment the process starts, so as a rule they are there before this
+     * screen is; this waits at most [HOLD_MS].
      */
-    private fun holdFirstFrame(look: LookStore) {
+    private fun holdFirstFrame(app: TickApp) {
         val content = findViewById<View>(android.R.id.content)
         val since = SystemClock.elapsedRealtime()
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             private var again = false
             override fun onPreDraw(): Boolean {
-                if (!look.loaded.value && SystemClock.elapsedRealtime() - since < HOLD_MS) return false
+                if (!(app.look.loaded.value && app.features.loaded.value) && SystemClock.elapsedRealtime() - since < HOLD_MS) return false
                 // Before Android 13: this screen was made before the language was known, and it is another one.
                 if (!AppLocale.fits(this@NextActivity)) {
                     if (!again) recreate()

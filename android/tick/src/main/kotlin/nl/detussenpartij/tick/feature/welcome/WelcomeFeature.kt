@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.PhoneChecks
 import nl.detussenpartij.tick.R
@@ -21,6 +22,7 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.WatchesShell
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.sync.SyncHooks
+import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 
 /**
  * The walk past the permissions after logging in: one short screen per thing the phone must still allow
@@ -65,10 +67,11 @@ object WelcomeFeature : Feature, WatchesShell {
         val account by repo.account.collectAsStateWithLifecycle()
         val enabled by rememberUpdatedState(LocalFeatures.current?.enabledFlow?.collectAsState()?.value.orEmpty().map { it.id }.toSet())
         val store = remember(context) { WelcomeStore(context) }
+        val work = LocalWorkDispatcher.current
         val who = account as? AccountState.LoggedIn ?: return
         LaunchedEffect(who) {
             val mark = Welcome.mark(who.base, who.userId)
-            if (!store.due(mark)) return@LaunchedEffect
+            if (!withContext(work) { store.due(mark) }) return@LaunchedEffect
             // Which features this Tick has is known after the first refresh; until then the walk would miss steps.
             repo.syncState.first { it.lastSync != null }
             if (Welcome.steps(enabled, BuildConfig.PLAY_STORE, PhoneChecks.read(context)).isEmpty()) store.done(mark) else nav.open(DEST)

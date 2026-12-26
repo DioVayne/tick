@@ -33,15 +33,29 @@ class FeatureRegistry(
     private var ctx = FeatureContext(build, server, user)
     private var background = false
     private var running = emptyList<Feature>()
-    private val state: MutableStateFlow<List<Feature>>
+
+    // Worked out on first use, not when the registry is made: it reads the user's switches ([load]).
+    private val state by lazy { MutableStateFlow(compute()) }
+    private val loadedState = MutableStateFlow(user.ready)
     private val serverState = MutableStateFlow(server)
 
     init {
         for (f in all) require(ID.matches(f.id)) { "feature id '${f.id}' must be lowercase letters and digits, starting with a letter" }
         val twice = all.groupBy { it.id }.filterValues { it.size > 1 }.keys
         require(twice.isEmpty()) { "feature ids listed twice: $twice" }
-        state = MutableStateFlow(compute())
         user.onChange { refresh() }
+    }
+
+    /**
+     * Is it known which features are on? Until then the app draws no screen: [enabled] and [enabledFlow] do answer,
+     * but the first to ask waits for the disk. For code that runs without a screen that is right.
+     */
+    val loaded: StateFlow<Boolean> = loadedState.asStateFlow()
+
+    /** Reads the user's switches. Call it at the start of the app, on a background thread. */
+    fun load() {
+        enabled()
+        loadedState.value = true
     }
 
     /** The three layers as they are now. */
@@ -51,7 +65,7 @@ class FeatureRegistry(
     fun enabled(): List<Feature> = state.value
 
     /** [enabled], as a flow that gives a new list when a switch on any layer changes. */
-    val enabledFlow: StateFlow<List<Feature>> = state.asStateFlow()
+    val enabledFlow: StateFlow<List<Feature>> get() = state
 
     /** What the server said last ([FeatureContext.server]), as a flow: some of its answers change no feature, but do change what a feature shows. */
     val serverFlow: StateFlow<ServerConfig> = serverState.asStateFlow()

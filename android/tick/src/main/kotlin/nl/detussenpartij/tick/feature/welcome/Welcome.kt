@@ -55,13 +55,14 @@ internal object Welcome {
  * after "Done", "Skip all" or going back it never comes again for that account ([done]).
  */
 internal class WelcomeStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("tick-welcome", Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val prefs by lazy { app.getSharedPreferences("tick-welcome", Context.MODE_PRIVATE) }
 
     fun arm() {
         prefs.edit().putBoolean(ARMED, true).apply()
     }
 
-    /** Is the walk due for the account with this [mark]? */
+    /** Is the walk due for the account with this [mark]? Reads the disk: not on the main thread. */
     fun due(mark: String): Boolean = prefs.getBoolean(ARMED, false) && mark !in walked()
 
     /** The account with this [mark] had its walk (or needed none). */

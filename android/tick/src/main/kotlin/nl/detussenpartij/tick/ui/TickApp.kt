@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.BatteryChoice
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.core.crash.CrashAbout
 import nl.detussenpartij.tick.core.crash.CrashLog
@@ -85,6 +86,12 @@ class TickApp : Application() {
             build = FeatureList.buildFlags(playStore = BuildConfig.PLAY_STORE),
             user = PrefsUserSwitches(this),
         )
+        // What the first screen needs of the phone besides the look: which features the user has on, and what was said
+        // about the battery. No screen is drawn before it is there (AppRoot), and nothing waits for it here.
+        core.scope.launch {
+            BatteryChoice.load(this@TickApp)
+            features.load()
+        }
         SyncHooks.accountWiped += { context -> if (!mayReturn) BigState.wipe(context) }
         core.start()
         core.scope.launch { core.repository.serverConfig.collect(features::setServerConfig) }
