@@ -41,12 +41,12 @@ class WebPagesScreenshotTest {
 
     @Test fun `it did not work`() = shots("web-failed") { Frame(WebPhase.FAILED) }
 
-    /** The rows in Settings, for an administrator on a Tick with calendars and AI features: every page there is. */
+    /** The rows in Settings, for an administrator on a Tick with calendars: every page there is. */
     @Test fun `the rows of the pages in Settings`() {
         val app = ScreenshotTest()
         val everything = { lang: String ->
             SampleTick(lang, kind = Account.KIND_APP).also { tick ->
-                tick.features.setServerConfig(ServerConfig(flags = mapOf("webLogin" to true, "calendarFeeds" to true, "aiManager" to true, "isAdmin" to true)))
+                tick.features.setServerConfig(ServerConfig(flags = mapOf("webLogin" to true, "calendarFeeds" to true, "isAdmin" to true)))
             }
         }
         for (group in listOf(SettingsGroup.Account, SettingsGroup.Time)) app.everyLook { lang, night ->

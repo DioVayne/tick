@@ -89,6 +89,7 @@ class SettingsBlocksTest {
                 R.string.set_celebrate to listOf("celebrate"),
                 R.string.bb_manager to listOf("manager"),
                 R.string.nat_name_widget to listOf("widget"),
+                (null to listOf("ai")).takeIf { !play },
             ),
             here[SettingsGroup.Tasks],
         )
@@ -98,7 +99,7 @@ class SettingsBlocksTest {
         assertEquals(
             listOf(
                 R.string.nat_head_phone to listOf("phone", "battery", "placecheck", "geolog", "sync"),
-                R.string.nat_head_links to listOf("web.hatrigger", "web.advanced", "web.ai"),
+                R.string.nat_head_links to listOf("web.hatrigger", "web.advanced"),
                 R.string.nat_head_app to listOf("features", "updates", "web.admin"),
             ),
             here[SettingsGroup.Advanced],
@@ -124,7 +125,8 @@ class SettingsBlocksTest {
 
     @Test fun `a feature that is off leaves nothing, no heading and no group either`() {
         val off = sections(everything, off = setOf("places", "reminders", "widget", "quickadd", "voice", "celebrate", "manager", "drive", "phonecal"))
-        assertFalse("nothing under Tasks and widget", SettingsGroup.Tasks in SettingsBlocks.groups(off))
+        // The page about AI shows what the Tick has, also when this phone does nothing with it.
+        assertEquals("nothing else under Tasks and widget", if (BuildConfig.PLAY_STORE) emptyList() else listOf(null to listOf("ai")), ids(SettingsGroup.Tasks, off))
         // The time a reminder gets stays: a task keeps its time, whether this phone rings or not.
         val headings = SettingsBlocks.blocks(SettingsGroup.Notify, off).map { it.title }
         assertFalse(headings.toString(), R.string.nat_head_places in headings)
@@ -134,16 +136,16 @@ class SettingsBlocksTest {
 
     @Test fun `a Tick that offers less has less - an older server, nobody the administrator, no calendars`() {
         val old = sections(ServerConfig(flags = mapOf("driveMode" to true))).map { it.id }
-        for (id in listOf("web.account", "web.calendars", "web.calendar", "web.admin", "web.ai", "phonecal", "timeprefs", "remindertime", "overdue", "devices", "placecheck", "voice", "updates")) assertFalse(id, id in old)
+        for (id in listOf("web.account", "web.calendars", "web.calendar", "web.admin", "ai", "phonecal", "timeprefs", "remindertime", "overdue", "devices", "placecheck", "voice", "updates")) assertFalse(id, id in old)
         for (id in listOf("display", "reminders", "places", "drive", "celebrate", "manager", "widget", "account", "logout", "phone", "battery", "geolog", "sync", "features", "news", "help", "about")) assertTrue(id, id in old)
         val user = sections(ServerConfig(flags = everything.flags - "isAdmin" - "voiceTasks")).map { it.id }
-        assertFalse("web.admin" in user || "web.ai" in user)
+        assertFalse("web.admin" in user || "ai" in user)
         assertTrue("web.calendar" in user && "web.calendars" in user)
     }
 
     @Test fun `the Google Play build has no road, no speaking tasks and no update check`() {
         val play = sections(everything, build = FeatureList.buildFlags(playStore = true)).map { it.id }
-        for (id in listOf("road", "voice", "updates")) assertFalse(id, id in play)
+        for (id in listOf("road", "voice", "ai", "updates")) assertFalse(id, id in play)
         assertTrue("drive" in play && "phone" in play)
     }
 

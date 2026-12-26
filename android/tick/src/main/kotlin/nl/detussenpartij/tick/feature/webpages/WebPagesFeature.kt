@@ -78,9 +78,6 @@ object WebPagesFeature : Feature {
     /** The server's yes for linking calendars by their address (`calendarOn` in src/index.ts). */
     internal const val CALENDAR_FLAG = "calendarFeeds"
 
-    /** One of these on means the web app has a block "AI features" for this person (`aiFeatures` in public/aifeatures.js). */
-    internal val AI_FLAGS = listOf("voiceTasks", "makeSmaller", "aiDuration", "aiManager")
-
     /** This person is the administrator of the Tick (`isAdmin` in `/config.js`, fetched with the app's key). */
     internal const val ADMIN_FLAG = "isAdmin"
 
@@ -92,7 +89,6 @@ object WebPagesFeature : Feature {
         WebPageEntry("calendar", "/?settings=calendar", R.string.nat_web_calendar, R.string.nat_web_calendar_note, R.string.nat_find_web_calendar, SettingsGroup.Time, 20, TickIcons.Globe, SettingsHeading.Calendars) { it.flag(CALENDAR_FLAG) },
         WebPageEntry("hatrigger", "/?settings=hatrigger", R.string.nat_web_hatrigger, R.string.nat_web_hatrigger_note, R.string.nat_find_hatrigger, SettingsGroup.Advanced, 60, TickIcons.Bolt, SettingsHeading.Links),
         WebPageEntry("advanced", "/?settings=advanced", R.string.nat_web_advanced, R.string.nat_web_advanced_note, R.string.nat_find_keys, SettingsGroup.Advanced, 70, TickIcons.Data, SettingsHeading.Links),
-        WebPageEntry("ai", "/?settings=ai", R.string.nat_web_ai, R.string.nat_web_ai_note, R.string.nat_find_ai, SettingsGroup.Advanced, 80, TickIcons.Sparkle, SettingsHeading.Links) { server -> AI_FLAGS.any(server::flag) },
     )
 
     internal fun page(id: String?): WebPageEntry? = PAGES.firstOrNull { it.id == id }

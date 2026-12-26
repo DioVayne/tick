@@ -288,6 +288,10 @@ function goTo(route, { push = false } = {}) {
 // Vandaag, Afgerond en de prullenbak als eigen stap in de geschiedenis (zie de klik op #side hieronder).
 let viewStep = false; // er staat een stap { view: true } voor Vandaag, Afgerond of de prullenbak
 let viewFrom = /** @type {string | null} */ (null); // de lijst waar terug naartoe gaat
+on('lists', (nameNow) => { // elders hernoemd of verwijderd: terug gaat naar de naam van nu
+  viewFrom = nameNow(viewFrom);
+  for (const j of jumps) j.list = nameNow(j.list);
+});
 let leavingView = false; // de volgende popstate komt van onze eigen history.go bij het kiezen van een lijst
 let afterPop = /** @type {(() => void) | null} */ (null); // wacht op de popstate van een pagina die net dichtging
 

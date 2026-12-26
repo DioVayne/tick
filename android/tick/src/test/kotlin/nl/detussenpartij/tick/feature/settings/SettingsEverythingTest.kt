@@ -97,7 +97,7 @@ class SettingsEverythingTest {
         Setting("webpages", SettingsGroup.Time, "web.calendar", R.string.nat_web_calendar, screen = WebPagesFeature.WEB) { emptyList() },
         Setting("webpages", SettingsGroup.Advanced, "web.hatrigger", R.string.nat_web_hatrigger, screen = WebPagesFeature.WEB) { emptyList() },
         Setting("webpages", SettingsGroup.Advanced, "web.advanced", R.string.nat_web_advanced, screen = WebPagesFeature.WEB) { emptyList() },
-        Setting("webpages", SettingsGroup.Advanced, "web.ai", R.string.nat_web_ai, screen = WebPagesFeature.WEB) { emptyList() },
+        Setting("ai", SettingsGroup.Tasks, "ai", R.string.nat_web_ai, page = true) { listOf(s(R.string.nat_ai_phone), s(R.string.voice_button)) },
         // The administrator's row leaves the app; WebPagesFlowTest taps it.
         Setting("webpages", SettingsGroup.Advanced, "web.admin", R.string.nat_web_admin) { listOf(s(R.string.nat_web_admin)) },
         // Tick on this phone
@@ -116,7 +116,7 @@ class SettingsEverythingTest {
     )
 
     /** Not in this build of the app. */
-    private val absent = if (BuildConfig.PLAY_STORE) setOf("road", "voice") else emptySet()
+    private val absent = if (BuildConfig.PLAY_STORE) setOf("road", "voice", "ai") else emptySet()
 
     private fun app(lang: String, vararg screens: Screen, act: AppStage.(BackStack) -> Unit) {
         // A phone that allows nothing yet, so every button that asks for something is there.

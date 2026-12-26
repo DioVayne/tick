@@ -65,6 +65,7 @@ val LocalTimelinePlace = compositionLocalOf { TimelinePlace() }
  * @property list the list the task is in, or will be in (the composer).
  * @property put sets a field of the task by the name the server knows (`location`, …); null takes it away. In the
  *   composer the task gets it when it is made, in the detail panel the change is sent at once.
+ * @property putAll as [put], for fields that belong together: in the detail panel one change.
  */
 class TimelineScope(
     val task: Task? = null,
@@ -72,6 +73,7 @@ class TimelineScope(
     val readOnly: Boolean = false,
     val put: (field: String, value: JsonElement?) -> Unit = { _, _ -> },
     val list: String = task?.list ?: Task.INBOX,
+    val putAll: (fields: Map<String, JsonElement?>) -> Unit = { all -> all.forEach { (field, value) -> put(field, value) } },
 )
 
 val LocalTimelineScope = compositionLocalOf { TimelineScope() }

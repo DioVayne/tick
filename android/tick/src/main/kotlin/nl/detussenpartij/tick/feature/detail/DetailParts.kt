@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,7 +40,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -229,29 +227,6 @@ internal fun DetailCheck(checked: Boolean, label: String, onClick: () -> Unit, b
 @Composable
 internal fun Hairline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(TickTheme.colors.line))
-}
-
-/** A card of the panel (`.rgroup`, `.detail-card`). */
-@Composable
-internal fun DetailCard(content: @Composable ColumnScope.() -> Unit) {
-    val colors = TickTheme.colors
-    val shape = TickTheme.shapes.sheet
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp).clip(shape).background(colors.card).border(1.dp, colors.line, shape),
-        content = content,
-    )
-}
-
-/** "DESCRIPTION", "SUBTASKS": small capitals above a card. */
-@Composable
-internal fun SectionHeading(text: String) {
-    Text(
-        text.uppercase(),
-        style = TickTheme.type.small.copy(letterSpacing = 0.9.sp),
-        color = TickTheme.colors.muted,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 18.dp).semantics { heading() },
-    )
 }
 
 /** "You can use Markdown. How it works", under the notes. */

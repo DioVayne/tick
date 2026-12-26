@@ -12,7 +12,7 @@ import { addFiles, attachmentsOn } from './attachments.js';
 import { inviteToTask, people } from './share.js';
 import { closeTask, selectTask } from './detail.js';
 import { narrow } from './popover.js';
-import { addSubtask, addTask, load, sharedOf, state } from './store.js';
+import { addSubtask, addTask, load, on, sharedOf, state } from './store.js';
 import { findDate } from './quickdate.js';
 import { todayDefault } from './today.js';
 import { haChoices, haNames, linkTriggers, pickTriggers, refreshHa } from './hatrigger.js';
@@ -127,6 +127,13 @@ export function refreshComposer() {
   if (!rail || rail.contains(document.activeElement)) return;
   draw();
 }
+
+// Een gekozen lijst die elders een andere naam kreeg, gaat mee; is hij verwijderd, dan wordt het Inbox.
+on('lists', (nameNow) => {
+  if (v.list === null || nameNow(v.list) === v.list) return;
+  const to = nameNow(v.list) ?? 'Inbox';
+  v.list = to === defaultList() ? null : to;
+});
 
 /**
  * Delen naar Tick (sharein.js): de kaart open met titel en omschrijving ingevuld; opslaan doe je zelf.

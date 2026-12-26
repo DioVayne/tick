@@ -37,7 +37,7 @@ export const state = {
   serverLists: [], extraLists: /** @type {string[]} */ ([]), offline: false, pending: 0,
 };
 
-const listeners = { change: [], error: [], reminder: [] };
+const listeners = { change: [], error: [], reminder: [], lists: [] };
 export const on = (event, fn) => listeners[event].push(fn);
 const changed = () => listeners.change.forEach((fn) => fn());
 const report = (msg) => listeners.error.forEach((fn) => fn(msg));
@@ -93,6 +93,43 @@ export const sharedOf = (name) => lists().find((l) => l.name === name)?.shared ?
 const ownIds = new Map();
 /** De vaste id van lijst `name`, of undefined (Inbox heeft hem niet nodig; een oude server geeft er geen). */
 const listIdOf = (name) => (name === 'Inbox' ? undefined : state.serverLists.find((l) => l.name === name)?.id ?? ownIds.get(name));
+
+const listsById = () => new Map(state.serverLists.filter((l) => l.id).map((l) => [l.id, l.name]));
+/** Lijsten (id -> naam) die de server niet meer noemt, maar waar hier nog open taken in staan: de volgende ronde beslist. */
+let unsure = new Map();
+
+/**
+ * Na nieuwe lijsten van de server: wat elders een andere naam kreeg, heet hier overal zo; is de lijst op het scherm elders
+ * verwijderd, dan wordt het Alle. Anders blijft de oude naam staan, en maakt een taak die je daar typt de lijst opnieuw.
+ * De id beslist (die houdt een lijst bij hernoemen). Wie zelf een lijstnaam bewaart, luistert naar 'lists' en krijgt een
+ * functie: oude naam -> naam van nu, of null als de lijst weg is.
+ * @param {Map<string, string>} before de lijsten van vlak ervoor (listsById)
+ */
+function followLists(before) {
+  const now = listsById();
+  if (!now.size) return; // een server zonder ids: een ontbrekende naam zegt dan niets
+  const server = new Set(state.serverLists.map((l) => l.name));
+  // Niet state.done: Afgerond wordt niet elke ronde opgehaald en kan oude namen hebben.
+  const names = new Set([...server, ...state.extraLists, ...state.open.map((t) => t.list)]);
+  const moves = new Map();
+  const later = new Map();
+  for (const [id, was] of new Map([...unsure, ...before])) {
+    const name = now.get(id);
+    if (name === was) continue;
+    if (name) moves.set(was, name);
+    else if (!names.has(was)) moves.set(was, null);
+    else if (!server.has(was)) later.set(id, was);
+  }
+  unsure = later;
+  if (!moves.size) return;
+  // Taken van vóór deze ronde. Heet er nu een andere lijst zo, dan kan de taak daarvan zijn: die blijft.
+  for (const t of [...state.open, ...state.done, ...state.sharedDone]) {
+    if (moves.has(t.list) && !server.has(t.list)) t.list = moves.get(t.list) ?? 'Inbox';
+  }
+  const nameNow = (name) => (moves.has(name) ? moves.get(name) : name);
+  state.list = nameNow(state.list);
+  listeners.lists.forEach((fn) => fn(nameNow));
+}
 /** Een eigen id voor een nieuwe lijst, in de vorm die de server gebruikt. */
 const newListId = () => crypto.randomUUID().replaceAll('-', '').slice(-12);
 
@@ -664,7 +701,10 @@ async function lightRound(parts, drained) {
   const owned = await ownerReady;
   if (parts.lists) {
     try {
-      state.serverLists = await request('GET', '/api/lists');
+      const serverLists = await request('GET', '/api/lists');
+      const before = listsById();
+      state.serverLists = serverLists;
+      followLists(before);
       if (owned) db.kvSet('lists', state.serverLists).catch(() => {});
     } catch (e) {
       if (e instanceof Offline) state.offline = true; // de wijzigingen zelf staan al op de server
@@ -710,6 +750,7 @@ async function loadOnce(parts) {
     const owned = await ownerReady; // false: de lokale gegevens kunnen van een ander zijn, dan niet lezen of schrijven
     // Verbinding met IndexedDB kwijt: dan toch de verse serverdata tonen; de outbox komt bij de volgende ronde terug.
     const queued = owned ? await db.outboxAll().catch(() => []) : [];
+    const before = listsById();
     state.open = open;
     // Herinneringen op dit apparaat van taken die elders afgevinkt, verwijderd of verzet zijn, weghalen.
     closeStaleNotes(open, me.id ?? undefined);
@@ -734,6 +775,7 @@ async function loadOnce(parts) {
       if (sharedDone) db.kvSet('sharedDone', sharedDone).catch(() => {});
     }
     queued.forEach(applyLocal); // wat de server nog niet heeft, bijvoorbeeld na een serverfout
+    if (serverLists) followLists(before); // na applyLocal: een eigen hernoeming die nog wacht, telt mee
     checkFirstUse();
   } catch (e) {
     if (e instanceof Offline) {

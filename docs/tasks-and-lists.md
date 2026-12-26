@@ -86,6 +86,7 @@ A task can have one level of subtasks. A subtask follows its parent: same list, 
 - **Inbox** is always there and cannot be renamed or deleted.
 - **+ New list** in the sidebar makes a list; it stays even while empty.
 - Rename, merge or delete a list with right-click, a long press, **⋯**, or (on a phone) by tapping the list name at the top. Renaming to a name that already exists merges the two lists. Deleting asks whether the tasks go to the Inbox or to the trash.
+- Renamed or deleted on another device while you have the list open? The next time Tick refreshes, the screen follows the new name, or goes to **All** when the list is gone.
 - Every list has its own colour, shown in the sidebar and on the list pill of a task.
 - **All** shows the open tasks of every list together. Each task there carries its list as a small pill; tap the pill to open that list. The same works in **Completed** and on **Today**.
 - A list can be shared with others, so you all work in the same list: see [Sharing a list](sharing.md#sharing-a-list).
