@@ -24,6 +24,7 @@ import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
 import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
@@ -33,6 +34,8 @@ import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.ui.FeatureList
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.io.IOException
 import java.lang.reflect.Proxy
@@ -178,6 +181,7 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
         sessions, store, engine, Login(api, "Test phone (Tick Next)"),
         scope = scope, io = dispatcher, clock = { now }, newId = newId,
         onWiped = { wiped++ },
+        besides = { KeepsUnsent.all(FeatureList.keeps, RuntimeEnvironment.getApplication(), it) },
     )
 
     /** How often the job that sends what waits was asked for. */

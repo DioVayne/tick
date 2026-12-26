@@ -131,11 +131,39 @@ class ShellNavTest {
         val known = ShellNav.followLists(stack, listOf(list("Inbox"), list("Home"), list("Work")), emptyMap())
         assertEquals("only what is on the screen", mapOf("id-Home" to "Home"), known)
         assertEquals("the lists are not read: nothing changes", known, ShellNav.followLists(stack, emptyList(), known))
-        assertEquals("the list is gone, or its id is not known: nothing changes", emptyMap<String, String>(), ShellNav.followLists(stack, listOf(list("Work"), list("Home", null)), known))
+        assertEquals("nor when the phone has only Inbox of its own", known, ShellNav.followLists(stack, listOf(list("Inbox", null)), known))
+        assertEquals("a task here is still in it", emptyMap<String, String>(), ShellNav.followLists(stack, listOf(list("Work"), list("Home", null)), known))
         assertEquals(before, stack.screens)
         val house = tasks(TaskView.OneList("House"))
         assertEquals(mapOf("id-Home" to "House"), ShellNav.followLists(stack, listOf(list("House", "id-Home"), list("Work")), known))
         assertEquals(listOf(today, house, settings, Screen.Destination(Dest.SEARCH, house.arg)), stack.screens)
+    }
+
+    @Test fun `the screen of a list that is deleted elsewhere becomes all tasks`() {
+        fun list(name: String, id: String? = "id-$name") = TaskList(name, id)
+        val home = tasks(TaskView.OneList("Home"))
+        val search = Screen.Destination(Dest.SEARCH, home.arg)
+        val known = mapOf("id-Home" to "Home")
+        val left = listOf(list("Inbox"), list("Work"))
+        val stack = BackStack(listOf<Screen>(today, home, settings, search))
+        assertEquals(emptyMap<String, String>(), ShellNav.followLists(stack, left, known))
+        assertEquals("what is typed in a search stays", listOf(today, tasks(), settings, search), stack.screens)
+
+        // The menu of the list is open: what it did, it tells the stack itself.
+        for (sheet in listOf(Dest.LIST_MENU, Dest.LIST_SHARE, Dest.REPORT)) {
+            val busy = BackStack(listOf<Screen>(home, Screen.Destination(sheet, "Home")))
+            assertEquals(known, ShellNav.followLists(busy, left, known))
+            assertEquals(home, busy.screens.first())
+            busy.pop()
+            ShellNav.followLists(busy, left, known)
+            assertEquals("closed, and the list is still gone", listOf<Screen>(tasks()), busy.screens)
+        }
+
+        // A list that never had an id: made on this phone, or of a server from before that.
+        val fresh = BackStack(tasks(TaskView.OneList("New")))
+        assertEquals(emptyMap<String, String>(), ShellNav.followLists(fresh, left + list("New", null), emptyMap()))
+        ShellNav.followLists(fresh, left, emptyMap())
+        assertEquals(listOf<Screen>(tasks(TaskView.OneList("New"))), fresh.screens)
     }
 
     @Test fun `searching and the trash are pages behind More`() {

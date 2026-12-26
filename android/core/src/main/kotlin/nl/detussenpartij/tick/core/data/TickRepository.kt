@@ -48,6 +48,7 @@ import nl.detussenpartij.tick.core.conditions.Conditions
 import nl.detussenpartij.tick.core.places.SavedPlaces
 import nl.detussenpartij.tick.core.triggers.Triggers
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
@@ -122,6 +123,8 @@ class TickRepository(
     private val onRenewed: () -> Unit = {},
     /** Called after every login that went through, whoever it was. */
     private val onEntered: () -> Unit = {},
+    /** What features keep of a person on this phone that the server does not have (`KeepsUnsent`), also with nobody logged in. */
+    private val besides: suspend (TickRepository) -> List<Unsent> = { emptyList() },
 ) {
     private val accountState = MutableStateFlow<AccountState>(AccountState.Loading)
     private val appKey = MutableStateFlow(false)
@@ -223,7 +226,8 @@ class TickRepository(
      *
      * For this and every other way of logging in: the same person on the same Tick keeps everything the phone has
      * (tasks, what was not sent, what was set aside, drafts, settings); only the key is new. Anybody else starts
-     * clean, and when changes would be lost by that the answer is [LoginResult.WouldLose] first.
+     * clean, and when something would be lost by that (changes, or what features keep, see [unsentBesides]) the answer
+     * is [LoginResult.WouldLose] first.
      */
     suspend fun loginWithPassword(base: String, email: String, password: String): LoginResult =
         logIn(base) { origin, oldKey -> enter(login.openWithPassword(origin, email, password), oldKey) }
@@ -253,17 +257,22 @@ class TickRepository(
     suspend fun loginWithPairCode(base: String, code: String): LoginResult =
         logIn(base) { origin, oldKey -> accept(login.withPairCode(origin, code, oldKey), replaced = oldKey, made = true) }
 
-    /** After [LoginResult.WouldLose]: the person agreed to losing [agreed] changes. When there are more by now: asked again. */
-    suspend fun loginAnyway(agreed: Int): LoginResult = finish {
+    /**
+     * After [LoginResult.WouldLose]: the person agreed to losing [agreed] changes and [others] of what features keep
+     * ([LoginResult.WouldLose.others]). When there is more by now: asked again.
+     */
+    suspend fun loginAnyway(agreed: Int, others: Int = 0): LoginResult = finish {
         switching.withLock {
             val held = pending
             pending = null
+            loginQuestion = null
             when (held) {
                 null -> LoginResult.Failed(0, ServerError.NONE)
-                is Pending.Key -> accept(LoginResult.Ok(held.account), agreed, held.replaced, held.made)
+                is Pending.Key -> accept(LoginResult.Ok(held.account), agreed, others, held.replaced, held.made)
                 is Pending.Session -> {
                     val holder = holder()
-                    if (holder.unsent > agreed) wouldLose(held, holder, holder.whose(held.account)) else accept(login.enter(held.door, held.oldKey), agreed, held.oldKey, made = true)
+                    if (holder.exceeds(agreed, others)) wouldLose(held, holder, holder.whose(held.account))
+                    else accept(login.enter(held.door, held.oldKey), agreed, others, held.oldKey, made = true)
                 }
             }
         }
@@ -296,6 +305,13 @@ class TickRepository(
     /** A login waits for the answer to [LoginResult.WouldLose]. Not any more when the app was stopped meanwhile: everything is as it was then. */
     val loginWaits: Boolean get() = pending != null
 
+    /** What is asked about the login that waits ([loginWaits]); null when none does. */
+    @Volatile var loginQuestion: LoginResult.WouldLose? = null
+        private set
+
+    /** What features keep of a person on this phone that the server does not have, of whoever was here last when nobody is logged in. */
+    suspend fun unsentBesides(): List<Unsent> = withContext(io) { besides(this@TickRepository) }
+
     private fun drop() {
         when (val held = pending) {
             null -> Unit
@@ -304,6 +320,7 @@ class TickRepository(
             is Pending.Key -> if (held.made) login.end(held.account)
         }
         pending = null
+        loginQuestion = null
     }
 
     /**
@@ -313,9 +330,15 @@ class TickRepository(
      */
     private suspend fun <T> finish(work: suspend () -> T): T = scope.async(io) { work() }.await()
 
-    /** Whose data the phone holds ([Meta.OWNER], or the stored login while the database says less), and how much of it was not sent. */
-    private class Holder(val owner: String?, val unsent: Int) {
+    /**
+     * Whose data the phone holds ([Meta.OWNER], or the stored login while the database says less), and how much of it was
+     * not sent: changes ([unsent]), and what features keep ([besides]).
+     */
+    private class Holder(val owner: String?, val unsent: Int, val besides: List<Unsent>) {
         fun whose(account: Account): Owner.Whose = Owner.whose(owner, account)
+
+        /** Is there more than somebody agreed to lose? */
+        fun exceeds(changes: Int, others: Int): Boolean = unsent > changes || besides.sumOf { it.count } > others
     }
 
     private suspend fun holder(): Holder {
@@ -326,7 +349,7 @@ class TickRepository(
             kept == null || Owner.whose(kept, stored.copy(userId = "")) != Owner.Whose.OTHER && kept.endsWith("|") -> Owner.of(stored)
             else -> kept
         }
-        return Holder(known, unsent)
+        return Holder(known, unsent, besides(this))
     }
 
     private suspend fun logIn(base: String, how: suspend (origin: String, oldKey: String?) -> LoginResult): LoginResult {
@@ -355,7 +378,7 @@ class TickRepository(
     private suspend fun enter(door: Login.Door, oldKey: String?): LoginResult {
         if (door !is Login.Door.Open) return (door as Login.Door.Closed).why
         val holder = holder()
-        if (holder.unsent > 0) {
+        if (holder.exceeds(0, 0)) {
             val who = login.whose(door)
             if (who !is LoginResult.Ok) {
                 login.leave(door)
@@ -369,17 +392,18 @@ class TickRepository(
 
     private fun wouldLose(login: Pending, holder: Holder, whose: Owner.Whose): LoginResult {
         pending = login
-        return LoginResult.WouldLose(holder.unsent, sure = whose == Owner.Whose.OTHER)
+        return LoginResult.WouldLose(holder.unsent, sure = whose == Owner.Whose.OTHER, holder.besides).also { loginQuestion = it }
     }
 
     /**
      * The one place a login ends in, whatever way it came: the same person goes on, anybody else starts clean.
      *
+     * @param agreed how many changes, and [others] how much of what features keep, the person agreed to lose.
      * @param replaced the key of this phone that went along with the login: the server ended it. Any other key the
      *   phone had is ended here, on its own server.
      * @param made the key was made for this login (and ends again when the login is called off).
      */
-    private suspend fun accept(result: LoginResult, agreed: Int = 0, replaced: String? = null, made: Boolean = false): LoginResult {
+    private suspend fun accept(result: LoginResult, agreed: Int = 0, others: Int = 0, replaced: String? = null, made: Boolean = false): LoginResult {
         val old = sessions.current()
         val before = old?.account
         var account = (result as? LoginResult.Ok)?.account ?: return result
@@ -397,7 +421,7 @@ class TickRepository(
             }
             onRenewed()
         } else {
-            if (holder.unsent > agreed) return wouldLose(Pending.Key(account, replaced, made), holder, whose)
+            if (holder.exceeds(agreed, others)) return wouldLose(Pending.Key(account, replaced, made), holder, whose)
             // In this order: first nothing of the old login may be written any more, then its data goes, then the new one begins.
             if (!ends(agreed, mayReturn = false)) return wouldLose(Pending.Key(account, replaced, made), holder(), whose)
             store.wipe(owner = Owner.of(account))

@@ -164,6 +164,21 @@ internal class KeptPhotos(
         photos.update(mark) { found - old.toSet() }
     }
 
+    /**
+     * How many photos on this phone the server does not have, whoever they are of: also with nobody logged in. As
+     * [look] finds them: with the one whose camera never reported back, without what waited too long for a task that
+     * was never made. Reads the disk: not on the main thread.
+     */
+    fun waiting(): Int = synchronized(lock) {
+        root().listFiles().orEmpty().sumOf { dir ->
+            keys(dir).count { key ->
+                val kept = read(dir, key) ?: return@count false
+                val there = kept.file.isFile && kept.name.isNotEmpty() || shot(key).let { it.isFile && it.length() > 0 }
+                there && (kept.task != null || clock() - kept.at <= LOOSE_MS)
+            }
+        }
+    }
+
     // A login of before the app knew whose key it is (a key taken over from the older app) has another folder.
     private fun adopt(mark: SessionMark, dir: File) {
         val account = mark.account?.takeIf { it.userId.isNotEmpty() } ?: return

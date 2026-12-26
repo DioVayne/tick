@@ -98,22 +98,28 @@
     <string name="dialog_cancel">Annuleren</string>
     <string name="nat_logout_confirm">Uitloggen op deze telefoon?</string>
     <string name="nat_logout_note">Je taken blijven op je Tick staan. Je kunt altijd opnieuw inloggen.</string>
+    <!-- {what} -->
+    <string name="nat_logout_unsent">Nog niet verstuurd, dus dit gaat verloren: %1$s.</string>
     <!-- {n} -->
-    <string name="nat_logout_unsent">Wijzigingen die nog niet verstuurd zijn, gaan verloren: %1$s.</string>
+    <string name="nat_unsent_changes">wijzigingen (%1$s)</string>
     <!-- {n} -->
-    <string name="nat_logout_photos">Foto\'s die nog niet verstuurd zijn, gaan verloren: %1$s.</string>
+    <string name="nat_unsent_photos">foto\'s (%1$s)</string>
+    <!-- {n} -->
+    <string name="nat_unsent_typed">taken die nog niet zijn toegevoegd (%1$s)</string>
+    <!-- {n} -->
+    <string name="nat_unsent_spoken">opnames (%1$s)</string>
     <string name="nat_logout_stopped">Je bent nog ingelogd: nog niet alles is verstuurd.</string>
     <string name="nat_lose_title">Nog niet alles is verstuurd</string>
-    <!-- {n} -->
-    <string name="nat_lose_other">Op deze telefoon staan nog wijzigingen die niet verstuurd zijn: %1$s. Ze horen bij een ander account. Ga je door, dan gaan ze verloren. Wil je ze houden, ga dan terug en log in met dat account.</string>
-    <!-- {n} -->
-    <string name="nat_lose_unknown">Op deze telefoon staan nog wijzigingen die niet verstuurd zijn: %1$s. Tick kan niet zien of ze bij dit account horen. Ga je door, dan gaan ze verloren.</string>
-    <string name="nat_lose_ok">Doorgaan zonder die wijzigingen</string>
-    <string name="nat_lose_kept">Niet verbonden. Je wijzigingen staan nog op deze telefoon.</string>
+    <!-- {what} -->
+    <string name="nat_lose_other">Op deze telefoon staat nog iets dat niet verstuurd is: %1$s. Het hoort bij een ander account. Ga je door, dan gaat het verloren. Wil je het houden, ga dan terug en log in met dat account.</string>
+    <!-- {what} -->
+    <string name="nat_lose_unknown">Op deze telefoon staat nog iets dat niet verstuurd is: %1$s. Tick kan niet zien of het bij dit account hoort. Ga je door, dan gaat het verloren.</string>
+    <string name="nat_lose_ok">Doorgaan, dit gaat verloren</string>
+    <string name="nat_lose_kept">Niet verbonden. Wat nog niet verstuurd was, staat nog op deze telefoon.</string>
     <string name="nat_leaving">Uitloggen…</string>
     <string name="nat_key_left">Je bent hier uitgelogd, maar dat kon niet aan je Tick worden doorgegeven. Deze telefoon staat daar misschien nog in de lijst. Je kunt hem daar weghalen: Instellingen, Apparaten.</string>
-    <!-- {n} -->
-    <string name="nat_kept_note">Je Tick heeft de inlog op deze telefoon beëindigd. Wijzigingen die nog niet verstuurd waren, zijn hier bewaard: %1$s. Log in met hetzelfde account, dan worden ze verstuurd.</string>
+    <!-- {what} -->
+    <string name="nat_kept_note">Je Tick heeft de inlog op deze telefoon beëindigd. Wat nog niet verstuurd was, is hier bewaard: %1$s. Log in met hetzelfde account om ermee verder te gaan.</string>
     <string name="set_display">Weergave</string>
     <string name="set_theme">Thema</string>
     <string name="set_theme_auto">Automatisch</string>
@@ -786,7 +792,7 @@
     <string name="err_invalid_review_days">Het aantal dagen moet een geheel getal van 1 tot en met 365 zijn</string>
     <string name="nat_web_only">Dit kan voorlopig alleen in Tick in je browser.</string>
     <string name="voice_recording">Ik luister…</string>
-    <string name="voice_hint">Zeg een of meer taken, in het Nederlands of Engels. Tik op Stop als je klaar bent (hooguit een minuut).</string>
+    <string name="nat_voice_hint">Zeg een of meer taken, in het Nederlands of Engels. Tik op Klaar als je alles gezegd hebt (hooguit een minuut).</string>
     <string name="voice_stop">Klaar</string>
     <string name="voice_working">Taken maken…</string>
     <string name="voice_working_text">Even geduld, Tick luistert je opname terug.</string>

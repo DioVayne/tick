@@ -32,10 +32,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,9 +62,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.UnsentText
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.LoginOffers
@@ -77,6 +79,7 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
@@ -161,18 +164,23 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
     var note by noted
     val wrong = remember { mutableStateOf(preview?.error) }
     var error by wrong
-    // Somebody else logs in while changes of the last person were not sent: how many, and whether that is sure.
-    val unsent = rememberSaveable { mutableIntStateOf(0) }
-    var losing by unsent
-    val certain = rememberSaveable { mutableStateOf(true) }
-    val losingSure by certain
+    // Somebody else logs in while something of the last person was not sent: asked, with what is in `repo.loginQuestion`.
+    val question = rememberSaveable { mutableStateOf(false) }
+    var asking by question
     // Opened while logged in ("Log in again" of a web page): back to where it was asked. Logged out there is no way back.
     val close = rememberClose()
     // Logging in, whatever way: it finishes, and the screen that is there then says how it went.
-    val errand = rememberLoginErrand("login") { LoginHere(noted, wrong, unsent, certain, close) }
+    val errand = rememberLoginErrand("login") { LoginHere(noted, wrong, question, close) }
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
     // The server ended the login: what was not sent is still here, for the same person.
-    val kept = if (account is AccountState.LoggedOut) sync.unsent else 0
+    val gone = account is AccountState.LoggedOut
+    var besides by remember { mutableStateOf(emptyList<Unsent>()) }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(gone, lifecycle) {
+        // Again when the app comes back: a photo the camera was still making, a task typed in Quick add.
+        if (gone) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { besides = repo.unsentBesides() } else besides = emptyList()
+    }
+    val kept = if (gone) UnsentText.what(context, sync.unsent, besides) else ""
     // Logged out here while the server could not be told.
     val keyLeft = (account as? AccountState.LoggedOut)?.keyLeft == true
 
@@ -186,10 +194,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                     LoginDraft.secret = ""
                     here.close()
                 }
-                result is LoginResult.WouldLose && shown -> {
-                    here.losingSure.value = result.sure
-                    here.losing.intValue = result.unsent
-                }
+                result is LoginResult.WouldLose && shown -> here.asking.value = true
                 // Nobody is there for the question any more: this login ends, and everything stays as it was.
                 result is LoginResult.WouldLose -> {
                     edits.launch { repo.loginCancel() }
@@ -233,7 +238,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                 modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(top = 56.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block),
             ) {
-                if (kept > 0) NoteLine(Message(R.string.nat_kept_note, listOf(kept.toString())))
+                if (kept.isNotEmpty()) NoteLine(Message(R.string.nat_kept_note, listOf(kept)))
                 if (keyLeft) NoteLine(Message(R.string.nat_key_left))
                 when (step) {
                     LoginStep.Address -> AddressStep(
@@ -281,18 +286,18 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
             )
         }
         // Not when Android stopped the app under the question: that login is gone, and nothing on the phone has changed.
-        if (losing > 0 && repo.loginWaits) LoseDialog(
-            text = LoginText.lose(LoginResult.WouldLose(losing, losingSure)),
+        val lose = if (asking) repo.loginQuestion else null
+        if (lose != null) LoseDialog(
+            text = UnsentText.lose(context, lose),
             onBack = {
-                losing = 0
+                asking = false
                 LoginDraft.secret = ""
                 // The question may be gone from the screen before this is done.
                 edits.launch { repo.loginCancel() }
             },
             onGo = {
-                val agreed = losing
-                losing = 0
-                logIn(asNote = true, failed = { LoginText.login(it, withKey = false) }) { repo.loginAnyway(agreed) }
+                asking = false
+                logIn(asNote = true, failed = { LoginText.login(it, withKey = false) }) { repo.loginAnyway(lose.unsent, lose.others) }
             },
         )
     }
@@ -302,15 +307,14 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
 private class LoginHere(
     val note: MutableState<Message?>,
     val error: MutableState<Message?>,
-    val losing: MutableIntState,
-    val losingSure: MutableState<Boolean>,
+    val asking: MutableState<Boolean>,
     val close: () -> Boolean,
 )
 
 /** Before the login of somebody else: what of the last person is lost, with the way back as the quiet choice. */
 @Composable
-internal fun LoseDialog(text: Message, onBack: () -> Unit, onGo: () -> Unit) {
-    TickDialog(onDismiss = onBack, title = stringResource(R.string.nat_lose_title), text = stringResource(text.text, *text.args.toTypedArray())) {
+internal fun LoseDialog(text: String, onBack: () -> Unit, onGo: () -> Unit) {
+    TickDialog(onDismiss = onBack, title = stringResource(R.string.nat_lose_title), text = text) {
         DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost, onClick = onBack)
         DialogButton(stringResource(R.string.nat_lose_ok), kind = ButtonKind.Danger, onClick = onGo)
     }
