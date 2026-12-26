@@ -189,7 +189,7 @@ class CrashFlowTest {
             click("Try again")
             settle()
             assertFalse(all().toString(), has("This could not be shown."))
-            assertTrue(all().toString(), has("January 2030") && has("Wednesday 9 January"))
+            assertTrue(all().toString(), has("January 2030") && all().any { it.startsWith("Wednesday 9 January 2030, Today") })
         }
     }
 }

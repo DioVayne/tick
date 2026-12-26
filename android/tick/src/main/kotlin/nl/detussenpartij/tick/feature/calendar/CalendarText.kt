@@ -2,7 +2,11 @@ package nl.detussenpartij.tick.feature.calendar
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.agenda.SourceColors
 import nl.detussenpartij.tick.core.calendar.CalendarLoad
@@ -47,6 +51,13 @@ internal object CalendarText {
     /** Did fetching the appointments fail, so that what is on the screen may be old? */
     fun old(load: CalendarLoad): Boolean = load == CalendarLoad.OFFLINE || load == CalendarLoad.FAILED
 
+    /** What a calendar is called; "Calendar 2" ([number]) for one without a name (`sourceName` in public/agenda.js). */
+    @Composable
+    fun name(source: CalendarSource, number: Int): String = source.name.ifEmpty { stringResource(R.string.cal_src_n, number) }
+
     /** The colour of a calendar, the same as in the week grid: see [SourceColors]. */
     fun color(source: CalendarSource?, accent: Color, plain: Color): Color = SourceColors.of(source, accent, plain)
 }
+
+/** A line of text as high as in the web app (1.4 times the letters), above the first and under the last line too: Android leaves that out. */
+internal fun TextStyle.asWeb(): TextStyle = copy(lineHeight = fontSize * 1.4f, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))

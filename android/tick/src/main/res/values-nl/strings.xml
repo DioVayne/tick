@@ -729,7 +729,15 @@
     <string name="bb_manager_count">Opruimen: %1$s oude taken</string>
     <string name="bb_manager_count_one">Opruimen: 1 oude taak</string>
     <string name="cal_title">Kalender</string>
+    <string name="cal_month">Maand</string>
+    <string name="cal_agenda">Agenda</string>
     <string name="cal_today">Vandaag</string>
+    <string name="cal_prev">Vorige</string>
+    <string name="cal_next">Volgende</string>
+    <!-- {n} -->
+    <string name="cal_more">+%1$s meer</string>
+    <string name="cal_empty">Niets gepland. Taken met een datum verschijnen hier.</string>
+    <string name="cal_more_days">30 dagen extra tonen</string>
     <string name="cal_overdue">Te laat</string>
     <string name="cal_link_tip">Koppel je agenda (Google, Outlook, iCloud)</string>
     <string name="cal_link_tip_hide">Tip verbergen</string>
@@ -756,13 +764,11 @@
     <!-- {n} -->
     <string name="nat_cal_events">%1$s afspraken</string>
     <string name="nat_cal_events_one">1 afspraak</string>
-    <string name="nat_cal_day_empty">Niets op deze dag.</string>
     <!-- {when} -->
     <string name="nat_cal_until">tot %1$s</string>
     <string name="nat_cal_add">Nieuwe taak op deze dag</string>
     <!-- {when} -->
     <string name="nat_cal_as_of">Geen verbinding. Dit zijn de afspraken van %1$s.</string>
-    <string name="nat_cal_link_where">Dat doe je in Tick in je browser, bij Instellingen › Agenda\'s.</string>
     <string name="mgr_title">Tickmanager</string>
     <!-- {n} -->
     <string name="mgr_count">%1$s taken zijn al een tijd niet bekeken</string>

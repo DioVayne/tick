@@ -210,13 +210,14 @@ class ScreenshotTest {
         drawer: DrawerValue = DrawerValue.Closed,
         fontScale: Float = 1f,
         width: Int = 411,
+        height: Int = 891,
         sample: (lang: String) -> SampleTick = { SampleTick(it) },
         peek: RowPeek? = null,
         over: (@Composable () -> Unit)? = null,
         then: (SampleTick) -> Unit = {},
     ) {
         val tick = sample(lang)
-        shot(name, lang, night, tick, fontScale, width, then = { then(tick) }) {
+        shot(name, lang, night, tick, fontScale, width, height, then = { then(tick) }) {
             val backStack = remember { BackStack(stack.first()).also { s -> stack.drop(1).forEach { s.push(it) } } }
             CompositionLocalProvider(LocalRowPeek provides peek) {
                 Shell(tick.features, backStack, remember { DrawerState(drawer) })
@@ -241,6 +242,7 @@ class ScreenshotTest {
         tick: SampleTick,
         fontScale: Float = 1f,
         width: Int = 411,
+        height: Int = 891,
         then: () -> Unit = {},
         content: @Composable () -> Unit,
     ) {
@@ -249,7 +251,7 @@ class ScreenshotTest {
         val dir = LargeText.dir(dir)
         val fontScale = LargeText.fontScale(fontScale)
         if (large) tick.look.change { it.copy(textSize = LargeText.size) }
-        RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
+        RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h${height}dp-${if (night) "night" else "notnight"}-420dpi")
         RuntimeEnvironment.setFontScale(fontScale)
         seeNews(tick)
         val frames = BroadcastFrameClock()
