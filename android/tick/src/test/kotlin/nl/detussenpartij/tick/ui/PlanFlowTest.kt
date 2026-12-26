@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -25,9 +26,11 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -181,6 +184,23 @@ class PlanFlowTest {
             assertEquals("not old yet", before, asked())
             away { now += 1 }
             assertEquals(before + 1, asked())
+        }
+    }
+
+    @Test fun `the Calendar - asks again now and then, but not while the app is away`() {
+        val plan = PlanTick()
+        // On the main thread, where a test can let a quarter of an hour pass.
+        stage(plan, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST), on = Handler(Looper.getMainLooper()).asCoroutineDispatcher()) {
+            fun asked() = plan.plan.events
+            val before = asked()
+            pass(Calendars.STALE_MS)
+            assertEquals(before + 1, asked())
+            pass(Calendars.STALE_MS)
+            assertEquals(before + 2, asked())
+            away { pass(4 * Calendars.STALE_MS) }
+            assertEquals(before + 2, asked())
+            pass(Calendars.STALE_MS)
+            assertEquals("and on the screen it goes on", before + 3, asked())
         }
     }
 
@@ -569,11 +589,11 @@ class PlanFlowTest {
     }
 
     /** The app's shell on the screens of [stack] (the last one on top) of [plan], nothing moving; [act] taps and looks. */
-    private fun stage(plan: PlanTick, vararg stack: Screen.Destination = arrayOf(Screen.Destination(Dest.TODAY)), lang: String = "en", act: Stage.() -> Unit) {
+    private fun stage(plan: PlanTick, vararg stack: Screen.Destination = arrayOf(Screen.Destination(Dest.TODAY)), lang: String = "en", on: CoroutineDispatcher = Dispatchers.Unconfined, act: Stage.() -> Unit) {
         RuntimeEnvironment.setQualifiers("+$lang-w411dp-h891dp-notnight-420dpi")
         val tick = plan.tick
         val frames = BroadcastFrameClock()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
+        val scope = CoroutineScope(SupervisorJob() + on + frames)
         val recomposer = Recomposer(scope.coroutineContext)
         scope.launch { recomposer.runRecomposeAndApplyChanges() }
         // The back stack outlives the activity here; in the app its own saver brings it back (BackStackTest).
@@ -631,6 +651,12 @@ class PlanFlowTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
             roots().forEach { it.measureAndLayoutForTest() }
             Thread.sleep(1)
+        }
+
+        /** The clock of the main thread goes on by [ms]. */
+        fun pass(ms: Long) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+            settle()
         }
 
         /** The app goes to the background, [meanwhile] happens, and it comes back. */

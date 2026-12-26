@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.attachments
 
-import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -10,7 +9,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.attachments.Attachments
-import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
@@ -249,13 +247,5 @@ internal class KeptPhotos(
         /** The camera of this run of the app that did not report back in so long, is not going to. */
         const val ABANDONED_MS = 10 * 60_000L
         private const val ABANDONED_DAY_MS = DAY_MS
-
-        /** How many photos of whoever is logged in were not sent: for the question before logging out. */
-        suspend fun waiting(context: Context, repo: TickRepository): Int {
-            val mark = repo.sessions.peek() ?: return 0
-            val kept = AttachHub.of(context, repo).kept
-            kept.look(mark)
-            return kept.state.value.size
-        }
     }
 }

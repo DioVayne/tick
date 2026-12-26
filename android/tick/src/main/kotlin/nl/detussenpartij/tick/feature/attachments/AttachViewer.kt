@@ -54,17 +54,12 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * How dark the screen under the photo goes. The web app has 0.92; on a phone the task's own buttons then read through
- * the bar with Download and Delete, so here it is nearly black.
- */
-private const val SCRIM = 0.96f
-
-/**
  * A photo large, over the whole screen (`openViewer` in public/attachments.js): previous and next when the task has
  * more photos (going round), its name and size, and Download, Delete and Close under it. Going back closes this view
  * and leaves the task open; a swipe to the side goes to the next or the previous photo.
  *
- * Always dark, like the web app's: a photo reads best on black, in the light and the dark theme alike.
+ * Always dark, like the web app's: a photo reads best on black, in the light and the dark theme alike. All black, where
+ * the web app has 92%: on a phone the task's own buttons stand right under Download and Delete and read through them.
  */
 @Composable
 internal fun AttachViewer(
@@ -86,7 +81,7 @@ internal fun AttachViewer(
     val ink = Color.White
     Column(
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = SCRIM))
+            .background(Color.Black)
             // What lies under the view is not to be tapped or read while it is open.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
             .windowInsetsPadding(WindowInsets.safeDrawing)

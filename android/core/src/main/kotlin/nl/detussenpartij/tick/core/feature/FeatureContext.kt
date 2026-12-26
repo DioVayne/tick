@@ -38,6 +38,9 @@ data class ServerConfig(
  * off.
  */
 interface UserSwitches {
+    /** The switches are in memory: [isOn] answers without waiting for the disk. */
+    val ready: Boolean get() = true
+
     fun isOn(featureId: String): Boolean
     fun set(featureId: String, on: Boolean)
 

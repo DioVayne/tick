@@ -10,6 +10,7 @@ import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
@@ -32,7 +33,7 @@ import nl.detussenpartij.tick.core.tasklist.RowMark
  * file need a connection; what a task has is in the app's own copy of the task, so the block is there at once.
  * Photos, files and the camera come through the system's own screens: the app asks no permission for them.
  */
-object AttachmentsFeature : Feature, AfterCreate {
+object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
     override val id = "attachments"
     override val name: (@Composable () -> String) = { stringResource(R.string.att_title) }
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_attachments) }
@@ -80,5 +81,14 @@ object AttachmentsFeature : Feature, AfterCreate {
     /** A photo that was taken for it belongs to the task from here on, also when the server is out of reach for days. */
     override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
         repo.attachments.batch { mine -> AttachHub.of(context, repo).kept.keep(mine, Pick.list(value), taskId) }
+    }
+
+    /** The photos that wait on the phone ([KeptPhotos]). */
+    override suspend fun unsent(context: Context, repo: TickRepository): String? {
+        val mark = repo.sessions.peek() ?: return null
+        val kept = AttachHub.of(context, repo).kept
+        kept.look(mark)
+        val count = kept.state.value.size
+        return if (count > 0) context.getString(R.string.nat_logout_photos, count.toString()) else null
     }
 }

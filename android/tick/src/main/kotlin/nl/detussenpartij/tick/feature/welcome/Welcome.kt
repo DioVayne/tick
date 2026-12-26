@@ -26,15 +26,22 @@ internal object Welcome {
      * passed over, and so is "all the time" while location itself is not given (the phone would refuse it).
      * `steps.size` when the walk is over.
      */
-    fun next(steps: List<PhoneCheck>, from: Int, facts: PhoneFacts): Int {
-        var i = from.coerceAtLeast(0)
-        while (i < steps.size) {
-            val check = steps[i]
-            val waits = !PhoneChecks.ok(check, facts) && (check != PhoneCheck.LOCATION_ALWAYS || facts.location)
-            if (waits) return i
-            i++
-        }
-        return steps.size
+    fun next(steps: List<PhoneCheck>, from: Int, facts: PhoneFacts): Int =
+        (from.coerceAtLeast(0) until steps.size).firstOrNull { waits(steps[it], facts, facts.location) } ?: steps.size
+
+    private fun waits(check: PhoneCheck, facts: PhoneFacts, location: Boolean): Boolean =
+        !PhoneChecks.ok(check, facts) && (check != PhoneCheck.LOCATION_ALWAYS || location)
+
+    /**
+     * "Step 3 of 4" for the step [at], counted in what is really asked: the number is that of the steps [shown] up to
+     * now (their places in [steps]), and the total has those that can still come after it. So what is passed over is
+     * no step: after location was skipped, 3 of 5 is followed by 4 of 4.
+     */
+    fun count(steps: List<PhoneCheck>, shown: Collection<Int>, at: Int, facts: PhoneFacts): Pair<Int, Int> {
+        val number = (shown + at).distinct().count { it <= at }
+        // While location is still to be answered, "all the time" may follow.
+        val location = facts.location || steps.indexOf(PhoneCheck.LOCATION) >= at
+        return number to number + (at + 1 until steps.size).count { waits(steps[it], facts, location) }
     }
 
     /** What the phone remembers of an account that had its walk: not who it is, only a mark of it. */
@@ -48,13 +55,14 @@ internal object Welcome {
  * after "Done", "Skip all" or going back it never comes again for that account ([done]).
  */
 internal class WelcomeStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("tick-welcome", Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val prefs by lazy { app.getSharedPreferences("tick-welcome", Context.MODE_PRIVATE) }
 
     fun arm() {
         prefs.edit().putBoolean(ARMED, true).apply()
     }
 
-    /** Is the walk due for the account with this [mark]? */
+    /** Is the walk due for the account with this [mark]? Reads the disk: not on the main thread. */
     fun due(mark: String): Boolean = prefs.getBoolean(ARMED, false) && mark !in walked()
 
     /** The account with this [mark] had its walk (or needed none). */

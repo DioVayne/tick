@@ -7,11 +7,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * The user's feature switches in the SharedPreferences file [FILE]: one boolean per feature id, absent means on.
  *
- * Creating this does not wait for the disk: Android loads the file in the background and only the first [isOn] waits
- * for that to finish. Create it in Application.onCreate so the file is there before the first screen asks.
+ * Creating this does not touch the disk; the first [isOn] opens the file and waits for it. At the start of the app
+ * that is `FeatureRegistry.load`, on a background thread.
  */
 class PrefsUserSwitches(context: Context) : UserSwitches {
-    private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val prefs: SharedPreferences by lazy {
+        app.getSharedPreferences(FILE, Context.MODE_PRIVATE).also { it.registerOnSharedPreferenceChangeListener(prefsListener) }
+    }
     private val listeners = CopyOnWriteArrayList<(String) -> Unit>()
 
     // SharedPreferences only keeps a weak reference to its listeners: this field keeps ours alive.
@@ -19,11 +22,10 @@ class PrefsUserSwitches(context: Context) : UserSwitches {
         if (key != null) listeners.forEach { it(key) }
     }
 
-    init {
-        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
-    }
+    @Volatile override var ready: Boolean = false
+        private set
 
-    override fun isOn(featureId: String): Boolean = prefs.getBoolean(featureId, true)
+    override fun isOn(featureId: String): Boolean = prefs.getBoolean(featureId, true).also { ready = true }
 
     override fun set(featureId: String, on: Boolean) {
         prefs.edit().apply { if (on) remove(featureId) else putBoolean(featureId, false) }.apply()

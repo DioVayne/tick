@@ -231,6 +231,10 @@ internal object Picked {
  * the screen with `LocalActivityResultRegistryOwner`.
  */
 internal class FakePickers(private val context: Context) : ActivityResultRegistryOwner {
+    init {
+        Picked.reset()
+    }
+
     /** What the photo picker and the file picker give; empty when the user goes back. */
     var next: List<Uri> = emptyList()
 

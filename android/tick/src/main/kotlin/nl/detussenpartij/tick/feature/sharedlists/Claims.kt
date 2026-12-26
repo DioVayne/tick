@@ -34,6 +34,7 @@ import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
+import nl.detussenpartij.tick.core.tasklist.touchOfRow
 
 /** Whose name a task of a shared list is on (`claimControl` in public/sharedlist.js). */
 internal object Claims {
@@ -87,7 +88,7 @@ internal fun ClaimMark(task: Task) {
             Icon(TickIcons.User, contentDescription = null, tint = colors.muted, modifier = Modifier.size(13.dp))
             Text(stringResource(R.string.slist_you_take), style = type.meta, color = colors.muted, maxLines = 1)
         }
-        is Claim.Other -> Row(Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        is Claim.Other -> Row(Modifier.touchOfRow().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(TickIcons.User, contentDescription = null, tint = colors.muted, modifier = Modifier.size(13.dp))
             Text(stringResource(R.string.slist_takes, claim.name), style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

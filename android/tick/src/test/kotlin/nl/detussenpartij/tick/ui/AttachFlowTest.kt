@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -324,6 +325,23 @@ class AttachFlowTest {
             click("Close")
             thumbs("red", "green", "yellow")
         }
+    }
+
+    @Test fun `nothing of the task shines through beside the buttons of the large view`() = colours(Colours()) {
+        click("Open red.png")
+        val file = File.createTempFile("tick-viewer", ".png")
+        val screen = try {
+            capture(file)
+            checkNotNull(BitmapFactory.decodeFile(file.path))
+        } finally {
+            file.delete()
+        }
+        // From the last button to the edge of the screen, as high as the buttons: the task has its own buttons there.
+        val dp = screen.width / 411f
+        val bar = place("Download")
+        val strip = (((bar.right + 120f) * dp).toInt() until screen.width).flatMap { x -> ((bar.top * dp).toInt() until (bar.bottom * dp).toInt()).map { y -> screen.getPixel(x, y) } }
+        assertTrue(strip.isNotEmpty())
+        assertEquals(setOf(Integer.toHexString(Color.BLACK)), strip.map(Integer::toHexString).toSet())
     }
 
     @Test fun `after the first photo was deleted every thumbnail still is the photo it opens`() {

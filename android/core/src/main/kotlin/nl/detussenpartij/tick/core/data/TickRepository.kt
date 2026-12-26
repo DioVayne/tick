@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -155,7 +156,7 @@ class TickRepository(
 
     /** The lists with their number of open tasks, Inbox first, then by name. */
     val lists: Flow<List<TaskList>> =
-        combine(store.lists(), store.openTasks(), store.doneTasks()) { server, open, done -> mergeLists(server, open, done) }.distinctUntilChanged()
+        combine(store.lists(), store.openTasks(), store.doneTasks(), MergedLists(sessions)::of).distinctUntilChanged().flowOn(io)
 
     /** Last sync, offline, errors, changes that wait or were set aside. */
     val syncState: Flow<SyncState> = engine.state
@@ -165,7 +166,7 @@ class TickRepository(
         combine(store.meta(Meta.CONFIG), store.meta(Meta.WEB_CONFIG), store.meta(Sharing.KEY), store.meta(Meta.OWNER)) { config, web, sharing, owner ->
             // Sharing has no switch on the server: the phone works out whether there is anyone to share with.
             serverConfig(config, web).let { if (Sharing.possible(sharing, web, owner)) it.copy(flags = it.flags + (Sharing.FLAG to true)) else it }
-        }.distinctUntilChanged()
+        }.distinctUntilChanged().flowOn(io)
 
     /** The time zone Tick counts in: the server's setting, or the phone's own zone until the server said. */
     val timeZone: Flow<ZoneId> = store.meta(Meta.ZONE).map { WebConfig.zone(it) ?: ZoneId.systemDefault() }.distinctUntilChanged()

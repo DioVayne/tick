@@ -3,11 +3,6 @@ package nl.detussenpartij.tick.core.store.room
 import android.database.sqlite.SQLiteBlobTooBigException
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SimpleSQLiteQuery
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.map
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Callable
 
@@ -26,12 +21,6 @@ internal class BigRows(private val db: TickDatabase) {
     } catch (_: SQLiteBlobTooBigException) {
         // In one transaction: a value must not change between two of its pieces.
         db.runInTransaction(Callable { inPieces() })
-    }
-
-    /** The same for a flow of Room on [table]: from the first row that is too large on, this looks after it itself. */
-    fun <T> Flow<T>.orInPieces(table: String, read: () -> T, inPieces: () -> T): Flow<T> = catch { e ->
-        if (e !is SQLiteBlobTooBigException) throw e
-        emitAll(db.invalidationTracker.createFlow(table).conflate().map { orInPieces(read, inPieces) })
     }
 
     /** `raw` of the tasks for which [where] holds, in no particular order. */

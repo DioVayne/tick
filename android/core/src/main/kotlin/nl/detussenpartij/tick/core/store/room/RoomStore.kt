@@ -3,11 +3,6 @@ package nl.detussenpartij.tick.core.store.room
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.core.account.SessionMark
@@ -23,93 +18,120 @@ import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.store.OutboxOp
 import nl.detussenpartij.tick.core.store.StoreTx
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * [LocalStore] in the Room database. [database] is asked for on first use, on a background thread, so making a
  * RoomStore costs nothing at app start.
  *
- * Room tells a flow to look again after every write to its table; the flows here pass a value on only when it differs
- * from the last one, so a sync that changed nothing does not redraw a screen.
+ * Many screens, bars and features follow the same tasks. Each thing the store holds is therefore a [SharedRead]: read
+ * once after a change, whoever looks, and given on only when it differs from the last one, so a sync that changed
+ * nothing does not redraw a screen. Every change goes through [transaction], which says what it touched.
  *
  * Every text here may be larger than Android hands over in one piece: a read goes through [BigRows].
  */
 class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: () -> TickDatabase) : LocalStore {
     private val db: TickDatabase by lazy(database)
     private val big by lazy { BigRows(db) }
-    private val tx: StoreTx by lazy { Tx(db, big) }
 
-    override fun openTasks(): Flow<List<Task>> = lazyFlow { big.run { db.tasks().open().orInPieces("tasks", db.tasks()::openNow) { tasks(OPEN) } }.map { rows -> rows.mapNotNull(Task::fromRaw).sortedWith(OPEN_ORDER) } }
+    private val open = SharedRead<List<Task>>(io) { before -> tasks(big.orInPieces({ db.tasks().open() }) { big.tasks(OPEN) }, OPEN_ORDER, before) }
+    private val done = SharedRead<List<Task>>(io) { before -> tasks(big.orInPieces({ db.tasks().done() }) { big.tasks(DONE) }, DONE_ORDER, before) }
+    private val lists = SharedRead<List<TaskList>>(io) { db.lists().all().mapNotNull(::list) }
+    private val outbox = SharedRead<List<OutboxOp>>(io) { big.orInPieces({ db.outbox().all() }) { big.outbox() }.map(::op) }
+    private val named = ConcurrentHashMap<String, SharedRead<String?>>()
 
-    override fun doneTasks(): Flow<List<Task>> = lazyFlow { big.run { db.tasks().done().orInPieces("tasks", db.tasks()::doneNow) { tasks(DONE) } }.map { rows -> rows.mapNotNull(Task::fromRaw).sortedWith(DONE_ORDER) } }
+    private fun named(key: String) = named.getOrPut(key) { SharedRead<String?>(io) { big.orInPieces({ db.meta().get(key) }) { big.meta(key) } } }
 
-    override fun lists(): Flow<List<TaskList>> = lazyFlow { db.lists().flow().map { rows -> rows.mapNotNull(::list) } }
+    private fun all(): List<SharedRead<*>> = listOf(open, done, lists, outbox) + named.values
 
-    override fun outbox(): Flow<List<OutboxOp>> = lazyFlow { big.run { db.outbox().flow().orInPieces("outbox", db.outbox()::all) { outbox() } }.map { rows -> rows.map(::op) } }
+    override fun openTasks(): Flow<List<Task>> = open.flow
 
-    override fun meta(key: String): Flow<String?> = lazyFlow { big.run { db.meta().flow(key).orInPieces("meta", { db.meta().get(key) }) { meta(key) } } }
+    override fun doneTasks(): Flow<List<Task>> = done.flow
 
-    override suspend fun <T> read(block: (StoreTx) -> T): T = withContext(io) { db.runInTransaction(Callable { block(tx) }) }
+    override fun lists(): Flow<List<TaskList>> = lists.flow
+
+    override fun outbox(): Flow<List<OutboxOp>> = outbox.flow
+
+    override fun meta(key: String): Flow<String?> = named(key).flow
+
+    override suspend fun <T> read(block: (StoreTx) -> T): T = withContext(io) { transaction(block) }
 
     override suspend fun <T> write(mark: SessionMark, block: (StoreTx) -> T): T? =
-        withContext(io) { db.runInTransaction(Callable { if (mark.live) block(tx) else null }) }
+        withContext(io) { transaction { tx -> if (mark.live) block(tx) else null } }
 
     // A transaction of the kind that writes, although nothing changes: it waits its turn behind the writes under way.
     override suspend fun ifUnsentAtMost(unsent: Int, then: () -> Unit): Boolean =
-        withContext(io) { db.runInTransaction(Callable { (db.outbox().count() <= unsent).also { if (it) then() } }) }
+        withContext(io) { transaction { (db.outbox().count() <= unsent).also { if (it) then() } } }
 
-    override suspend fun wipe(atMost: Int, owner: String?): Boolean = withContext(io) {
-        db.runInTransaction(Callable {
-            if (db.outbox().count() > atMost) return@Callable false
-            db.tasks().clear()
-            db.lists().clear()
-            db.outbox().clear()
-            db.meta().clear()
-            if (owner != null) db.meta().put(MetaRow(Meta.OWNER, owner))
-            true
-        })
+    override suspend fun wipe(atMost: Int, owner: String?): Boolean = empty { tx ->
+        if (db.outbox().count() > atMost) return@empty false
+        db.tasks().clear()
+        db.lists().clear()
+        db.outbox().clear()
+        db.meta().clear()
+        if (owner != null) tx.setMeta(Meta.OWNER, owner)
+        true
     }
 
-    override suspend fun wipeButUnsent() = withContext(io) {
-        db.runInTransaction(Runnable {
+    override suspend fun wipeButUnsent() {
+        empty {
             db.tasks().clear()
             db.lists().clear()
             db.meta().clearBut(listOf(Meta.OWNER, Meta.DEVICE))
-        })
+            true
+        }
+    }
+
+    /** [work] empties the store (true): what was read before is no longer given to anybody, and leaves the memory. */
+    private suspend fun empty(work: (StoreTx) -> Boolean): Boolean = withContext(io) {
+        transaction(work).also { emptied ->
+            // Asked for after the transaction: also what somebody began to follow while it ran.
+            val all = if (emptied) all() else emptyList()
+            all.forEach { it.changed() }
+            all.forEach { it.forget() }
+        }
     }
 
     /** Closes the database file (tests). */
     fun close() = db.close()
 
-    // The database is opened, and the rows are read and compared, on a background thread.
-    private fun <T> lazyFlow(source: () -> Flow<T>): Flow<T> =
-        flow { emitAll(source()) }.distinctUntilChanged().flowOn(io)
+    /** [work] in one transaction. What it wrote is read again by who follows that, once it is really in the database. */
+    private fun <T> transaction(work: (Tx) -> T): T {
+        val tx = Tx()
+        return db.runInTransaction(Callable { work(tx) }).also { tx.touched.forEach { it.changed() } }
+    }
 
-    private class Tx(private val db: TickDatabase, private val big: BigRows) : StoreTx {
+    private inner class Tx : StoreTx {
+        /** What this transaction wrote to. */
+        val touched = HashSet<SharedRead<*>>()
+
         override fun task(id: String): Task? = big.orInPieces({ db.tasks().raw(id) }) { big.tasks("id = ?", id).firstOrNull() }?.let(Task::fromRaw)
         override fun kids(parentId: String): List<Task> = big.orInPieces({ db.tasks().kids(parentId) }) { big.tasks("parentId = ?", parentId) }.mapNotNull(Task::fromRaw)
         override fun allTasks(): List<Task> = big.orInPieces({ db.tasks().all() }) { big.tasks() }.mapNotNull(Task::fromRaw)
-        override fun putTask(task: Task) = db.tasks().put(row(task))
-        override fun removeTask(id: String) = db.tasks().remove(id)
+        override fun putTask(task: Task) = db.tasks().put(row(task)).also { touched += listOf(open, done) }
+        override fun removeTask(id: String) = db.tasks().remove(id).also { touched += listOf(open, done) }
 
         override fun lists(): List<TaskList> = db.lists().all().mapNotNull(::list)
         override fun replaceLists(lists: List<TaskList>) {
             db.lists().clear()
             db.lists().put(lists.mapIndexed { i, l -> ListRow(l.name, i, l.raw.ifEmpty { TaskList.toJson(l).toString() }) })
+            touched += this@RoomStore.lists
         }
 
         override fun ops(): List<OutboxOp> = big.orInPieces({ db.outbox().all() }) { big.outbox() }.map(::op)
-        override fun addOp(op: OutboxOp): OutboxOp = op.copy(seq = db.outbox().add(row(op.copy(seq = 0))))
-        override fun updateOp(op: OutboxOp): Boolean = db.outbox().update(row(op)) > 0
-        override fun removeOp(seq: Long) = db.outbox().remove(seq)
+        override fun addOp(op: OutboxOp): OutboxOp = op.copy(seq = db.outbox().add(row(op.copy(seq = 0)))).also { touched += outbox }
+        override fun updateOp(op: OutboxOp): Boolean = (db.outbox().update(row(op)) > 0).also { touched += outbox }
+        override fun removeOp(seq: Long) = db.outbox().remove(seq).also { touched += outbox }
 
         override fun meta(key: String): String? = big.orInPieces({ db.meta().get(key) }) { big.meta(key) }
         override fun setMeta(key: String, value: String?) {
             if (value == null) db.meta().remove(key) else db.meta().put(MetaRow(key, value))
+            touched += named(key)
         }
     }
 
     companion object {
-        // Which tasks the two flows give: the same as in TaskDao.
+        // Which tasks are open and done: the same as in TaskDao.
         private const val OPEN = "done = 0 AND deleted = 0"
         private const val DONE = "done = 1 AND deleted = 0"
 
@@ -155,6 +177,15 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
             firstFailAt = row.firstFailAt,
             aside = row.asideStatus?.let { Aside(it, row.asideKey, row.asideMessage, row.asideAt ?: 0) },
         )
+
+        /**
+         * The tasks in [rows], in [order]. A row that is the same as [before] is the same task: with thousands of tasks
+         * and one that changed, one is parsed.
+         */
+        private fun tasks(rows: List<String>, order: Comparator<Task>, before: List<Task>?): List<Task> {
+            val known = before.orEmpty().associateBy { it.raw }
+            return rows.mapNotNull { known[it] ?: Task.fromRaw(it) }.sortedWith(order)
+        }
 
         private fun list(raw: String): TaskList? = try {
             (TickJson.parseToJsonElement(raw) as? JsonObject)?.let(TaskList::fromJson)

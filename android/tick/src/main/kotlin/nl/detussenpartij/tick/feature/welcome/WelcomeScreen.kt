@@ -71,6 +71,10 @@ internal fun WelcomeScreen() {
     val steps = rememberSaveable { Welcome.steps(enabled, BuildConfig.PLAY_STORE, ask.facts).map { it.name } }.map(PhoneCheck::valueOf)
     var from by rememberSaveable { mutableIntStateOf(0) }
     val at = Welcome.next(steps, from, ask.facts)
+    // Which of them really came on the screen: those are counted.
+    val shown = rememberSaveable { arrayListOf<Int>() }
+    if (at !in shown) shown += at
+    val (number, total) = Welcome.count(steps, shown, at, ask.facts)
 
     // Leaving in any way ("Done", "Skip all", back) ends it for this account; a turn of the phone does not.
     val who = account as? AccountState.LoggedIn
@@ -80,7 +84,7 @@ internal fun WelcomeScreen() {
     }
 
     WelcomeContent(
-        view = WelcomeView(steps.getOrNull(at), at + 1, steps.size),
+        view = WelcomeView(steps.getOrNull(at), number, total),
         onAllow = { steps.getOrNull(at)?.let(ask.go) },
         onSkip = { from = at + 1 },
         onLeave = { nav.back() },
