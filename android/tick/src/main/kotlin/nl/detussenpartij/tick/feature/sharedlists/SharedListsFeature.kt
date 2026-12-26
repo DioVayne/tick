@@ -21,6 +21,7 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.sharing.ListShare
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.Sharing
+import nl.detussenpartij.tick.core.sharing.SharingLook
 
 /**
  * Lists you keep together with others (public/sharedlist.js): who is in a list and inviting, removing and leaving
@@ -57,10 +58,13 @@ object SharedListsFeature : Feature {
         ),
     )
 
-    override fun listParts() = listOf(
-        ListPart(id = "sharedlists.invites", above = true) { ListInvites() },
-        ListPart(id = "sharedlists.done", above = false) { view -> TickedBlock(view) },
-    )
+    override fun listParts(): List<ListPart> {
+        val look = SharingLook()
+        return listOf(
+            ListPart(id = "sharedlists.invites", above = true, known = { look.known() }) { ListInvites(first = look.state) },
+            ListPart(id = "sharedlists.done", above = false) { view -> TickedBlock(view) },
+        )
+    }
 }
 
 /** "Notify me when this is ticked off": only where the list does not notify for every task already (`drawRail`). */

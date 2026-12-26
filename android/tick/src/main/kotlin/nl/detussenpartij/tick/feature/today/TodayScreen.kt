@@ -28,7 +28,10 @@ import nl.detussenpartij.tick.core.tasklist.rememberTaskData
 internal fun TodayScreen() {
     val data = rememberTaskData()
     val model: TodayModel? by remember(data) { data.today() }.collectAsStateWithLifecycle(null)
+    val parts = rememberListParts(TaskView.Today)
     val m = model ?: return
+    // The bars above the tasks come with them, not a frame later.
+    if (!parts.known) return
     // The first list is on the screen: the start is complete.
     ReportDrawn()
     val repo = LocalRepository.current
@@ -51,6 +54,6 @@ internal fun TodayScreen() {
         top = m.day,
         empty = stringResource(R.string.today_empty),
         hint = stringResource(R.string.today_hint),
-        parts = rememberListParts(TaskView.Today),
+        parts = parts,
     )
 }

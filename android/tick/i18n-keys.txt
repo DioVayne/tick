@@ -653,7 +653,7 @@ cal.unmark_text
 cal.info_text
 cal.marked_free
 cal.marked_busy
-cal.feed_text
+nat.cal_feed_text
 cal.from_calendar
 cal.from_calendar_name
 cal.src_n
@@ -1109,6 +1109,7 @@ help.group_back
 help.bar_h
 help.bar
 help.menu_h
+help.menu
 help.today_h
 help.today
 help.search_h
@@ -1123,6 +1124,7 @@ help.drag_h
 help.swipe_h
 help.swipe
 help.manager_h
+help.manager
 help.remind_h
 help.remind
 help.quickdate_h
@@ -1132,7 +1134,6 @@ help.repeat
 help.place_h
 help.place
 help.sharelist_h
-help.sharelist
 help.take_h
 help.take
 help.done_h
@@ -1178,11 +1179,10 @@ nat.line_sharedlists
 nat.line_share
 nat.line_celebrate
 nat.line_news
-nat.help_menu
 nat.help_search
 nat.help_list
 nat.help_drag
-nat.help_manager
+nat.help_sharelist
 nat.name_condall
 nat.line_attachments
 nat.line_hatrigger

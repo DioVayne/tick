@@ -216,12 +216,13 @@ class TaskRowsTest {
             t("b", "done" to bool(true), "done_at" to str("2030-01-09T10:00:00.000Z"), at("2030-01-08T08:00:00.000Z")),
             t("k", "done" to bool(true), "parent_id" to str("a")),
             t("a", "done" to bool(true), "list" to str("Home")),
+            // Its parent is still open, so it stands on its own; it has no list of its own to name.
             t("lone", "done" to bool(true), "parent_id" to str("open-parent")),
         )
         val rows = TaskRows.done(done, context())
         assertEquals(listOf("b", "a", "k", "lone"), rows.map { it.id })
         assertTrue(rows.all { it.checked && !it.pending })
         assertNull("a done task shows no time", rows[0].time)
-        assertEquals(listOf("Inbox", "Home", null, "Inbox"), rows.map { it.list })
+        assertEquals(listOf("Inbox", "Home", null, null), rows.map { it.list })
     }
 }

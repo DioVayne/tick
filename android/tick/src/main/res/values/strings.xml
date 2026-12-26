@@ -587,7 +587,7 @@
     <!-- {time} -->
     <string name="nat_widget_synced_at">Updated %1$s</string>
     <string name="nat_widget_off">The widget is switched off</string>
-    <string name="nat_widget_off_hint">Turn it on in Tick: Settings, Turn features on or off.</string>
+    <string name="nat_widget_off_hint">Turn it on in Tick: Settings › Advanced › Turn features on or off.</string>
     <string name="nat_widget_help">Tick on your home screen: your tasks, a circle to complete them and a plus for a new one. Long-press the home screen, choose Widgets and then Tick.</string>
     <!-- {n} -->
     <string name="nat_widget_count_one">%1$s widget on your home screen</string>
@@ -758,7 +758,7 @@
     <string name="cal_marked_free">\"%1$s\" no longer counts as busy</string>
     <!-- {title} -->
     <string name="cal_marked_busy">\"%1$s\" counts as busy again</string>
-    <string name="cal_feed_text">This appointment comes from a calendar you set to Informational: Tick shows it, but it doesn\'t make you busy. You can change that per calendar in Settings › Calendars.</string>
+    <string name="nat_cal_feed_text">This appointment comes from a calendar you set to Informational: Tick shows it, but it doesn\'t make you busy. You can change that per calendar in Settings › Calendar and time.</string>
     <string name="cal_from_calendar">From your calendar</string>
     <!-- {name} -->
     <string name="cal_from_calendar_name">From your calendar %1$s</string>
@@ -1312,6 +1312,7 @@
     <string name="help_bar_h">Bar at the bottom</string>
     <string name="help_bar">On a phone held upright: Today (Tasks when you are on Today), Calendar, + for a new task, Tidy up (the Tickmanager) and More. It steps aside while you type or have a task open.</string>
     <string name="help_menu_h">Menu</string>
+    <string name="help_menu">Opens your lists, Calendar, Completed, Trash, Settings and this help; on a phone it is More in the bar at the bottom, on a wide screen they are always on the left.</string>
     <string name="help_today_h">Today</string>
     <string name="help_today">Everything due today or overdue, from all your lists. In your lists these tasks have a star.</string>
     <string name="help_search_h">Search</string>
@@ -1326,6 +1327,7 @@
     <string name="help_swipe_h">Swipe</string>
     <string name="help_swipe">On a phone, swipe a task to the left to delete it, or to the right to put it in another list.</string>
     <string name="help_manager_h">Tickmanager</string>
+    <string name="help_manager">Tidy up in the bar at the bottom (on a tablet the orange lightning button, on a wide screen Tickmanager under Inbox) brings back tasks you have not looked at in a while, one by one: schedule, move to top, leave or delete. Turn it off in Settings.</string>
     <string name="help_remind_h">Reminder</string>
     <string name="help_remind">The bell picks a date and time, and Tick sends you a notification then.</string>
     <string name="help_quickdate_h">Date in your text</string>
@@ -1335,7 +1337,6 @@
     <string name="help_place_h">Place</string>
     <string name="help_place">Remind me at a place picks a spot on the map, on arrival or on leaving. Only the Tick app on an Android phone notifies you there; you can set it anywhere, but the browser and iPhone do not notify you.</string>
     <string name="help_sharelist_h">Share a list</string>
-    <string name="help_sharelist">In the list menu (⋯ or the list name at the top), choose Share… to invite someone, such as your partner. After they accept, you both see every task and can add, change and tick off.</string>
     <string name="help_take_h">Take it</string>
     <string name="help_take">In a shared list, Take it puts a task on your name, so the other person sees who is doing it. Ticked-off tasks stay at the bottom, with who did it.</string>
     <string name="help_done_h">Completed</string>
@@ -1383,11 +1384,10 @@
     <string name="nat_line_share">Give a task to someone else, or do it together.</string>
     <string name="nat_line_celebrate">A small party when a task is done.</string>
     <string name="nat_line_news">What changed in Tick, the newest first.</string>
-    <string name="nat_help_menu">More in the bar at the bottom opens your lists, Completed, the trash, Settings and this help.</string>
     <string name="nat_help_search">The magnifying glass finds tasks by their words, completed ones too.</string>
-    <string name="nat_help_list">Make a list with New list… in the menu. Hold a list there, or tap the three dots at the top of a list, to rename or delete it.</string>
+    <string name="nat_help_list">Make a list with + New list in the menu. Hold a list there, or tap its name at the top of the list, to rename or delete it.</string>
     <string name="nat_help_drag">Hold a task and drag it up or down to change the order.</string>
-    <string name="nat_help_manager">Tidy up in the bar at the bottom brings back tasks you have not looked at in a while, one by one: schedule, move to top, leave or delete. Turn it off in Settings › Turn features on or off.</string>
+    <string name="nat_help_sharelist">Tap the name at the top of a list and choose Share… to invite someone, such as your partner. After they accept, you both see every task and can add, change and tick off.</string>
     <string name="nat_name_condall">Only when all match</string>
     <string name="nat_line_attachments">Photos and files with a task.</string>
     <string name="nat_line_hatrigger">A task can wait until Home Assistant gives a signal.</string>

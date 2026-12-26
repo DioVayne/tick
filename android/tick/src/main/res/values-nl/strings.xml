@@ -587,7 +587,7 @@
     <!-- {time} -->
     <string name="nat_widget_synced_at">Bijgewerkt %1$s</string>
     <string name="nat_widget_off">De widget staat uit</string>
-    <string name="nat_widget_off_hint">Zet hem aan in Tick: Instellingen, Onderdelen aan en uit.</string>
+    <string name="nat_widget_off_hint">Zet hem aan in Tick: Instellingen › Geavanceerd › Onderdelen aan en uit.</string>
     <string name="nat_widget_help">Tick op je startscherm: je taken, een rondje om ze af te vinken en een plus voor een nieuwe. Houd het startscherm ingedrukt, kies Widgets en dan Tick.</string>
     <!-- {n} -->
     <string name="nat_widget_count_one">%1$s widget op je startscherm</string>
@@ -758,7 +758,7 @@
     <string name="cal_marked_free">\"%1$s\" telt niet meer als bezet</string>
     <!-- {title} -->
     <string name="cal_marked_busy">\"%1$s\" telt weer als bezet</string>
-    <string name="cal_feed_text">Deze afspraak komt uit een agenda die je op Informatief hebt gezet: Tick toont hem, maar je bent er niet bezet door. Dat stel je per agenda in bij Instellingen › Agenda\'s.</string>
+    <string name="nat_cal_feed_text">Deze afspraak komt uit een agenda die je op Informatief hebt gezet: Tick toont hem, maar je bent er niet bezet door. Dat stel je per agenda in bij Instellingen › Agenda en tijd.</string>
     <string name="cal_from_calendar">Uit je agenda</string>
     <!-- {name} -->
     <string name="cal_from_calendar_name">Uit je agenda %1$s</string>
@@ -1312,6 +1312,7 @@
     <string name="help_bar_h">Balk onderin</string>
     <string name="help_bar">Op de telefoon (rechtop): Vandaag (Taken als je op Vandaag bent), Agenda, + voor een nieuwe taak, Opruimen (de Tickmanager) en Meer. Hij gaat even opzij terwijl je typt of een taak open hebt.</string>
     <string name="help_menu_h">Menu</string>
+    <string name="help_menu">Opent je lijsten, Kalender, Afgerond, Prullenbak, Instellingen en deze help; op de telefoon is dat Meer in de balk onderin, op een breed scherm staan ze altijd links.</string>
     <string name="help_today_h">Vandaag</string>
     <string name="help_today">Alles wat vandaag af moet of te laat is, uit al je lijsten. In je lijsten hebben die taken een sterretje.</string>
     <string name="help_search_h">Zoeken</string>
@@ -1326,6 +1327,7 @@
     <string name="help_swipe_h">Vegen</string>
     <string name="help_swipe">Veeg op je telefoon een taak naar links om hem te verwijderen, of naar rechts om hem in een andere lijst te zetten.</string>
     <string name="help_manager_h">Tickmanager</string>
+    <string name="help_manager">Opruimen in de balk onderin (op een tablet de oranje bliksemknop, op een breed scherm Tickmanager onder Inbox) haalt taken terug waar je al een tijd niet naar keek, een voor een: inplannen, bovenaan, laten staan of weg. Uit te zetten in Instellingen.</string>
     <string name="help_remind_h">Herinnering</string>
     <string name="help_remind">Met het belletje kies je een datum en tijd; Tick stuurt je dan een melding.</string>
     <string name="help_quickdate_h">Datum in je tekst</string>
@@ -1335,7 +1337,6 @@
     <string name="help_place_h">Plek</string>
     <string name="help_place">Met Herinner me op een plek kies je een plek op de kaart, bij aankomst of bij vertrek. Alleen de Tick-app op een Android-telefoon meldt je daar; instellen kan overal, maar de browser en een iPhone geven geen melding.</string>
     <string name="help_sharelist_h">Lijst delen</string>
-    <string name="help_sharelist">In het lijstmenu (⋯ of de lijstnaam bovenaan) nodig je met Delen… iemand uit, bijvoorbeeld je partner. Na het accepteren zien jullie allebei alle taken en kunnen jullie toevoegen, wijzigen en afvinken.</string>
     <string name="help_take_h">Oppakken</string>
     <string name="help_take">In een gedeelde lijst zet Oppakken een taak op jouw naam, zodat de ander ziet wie hem doet. Afgevinkte taken blijven onderaan staan, met wie het deed.</string>
     <string name="help_done_h">Afgerond</string>
@@ -1383,11 +1384,10 @@
     <string name="nat_line_share">Geef een taak aan iemand anders, of doe hem samen.</string>
     <string name="nat_line_celebrate">Een klein feestje als een taak klaar is.</string>
     <string name="nat_line_news">Wat er in Tick veranderd is, het nieuwste eerst.</string>
-    <string name="nat_help_menu">Meer in de balk onderin opent je lijsten, Afgerond, de prullenbak, Instellingen en deze help.</string>
     <string name="nat_help_search">Het vergrootglas vindt taken op hun woorden, ook afgeronde.</string>
-    <string name="nat_help_list">Maak een lijst met Nieuwe lijst… in het menu. Houd een lijst daar vast, of tik op de drie puntjes bovenaan een lijst, om hem te hernoemen of te verwijderen.</string>
+    <string name="nat_help_list">Maak een lijst met + Nieuwe lijst in het menu. Houd een lijst daar vast, of tik bovenaan de lijst op de naam, om hem te hernoemen of te verwijderen.</string>
     <string name="nat_help_drag">Houd een taak vast en sleep hem omhoog of omlaag om de volgorde te veranderen.</string>
-    <string name="nat_help_manager">Opruimen in de balk onderin haalt taken terug waar je al een tijd niet naar keek, een voor een: inplannen, bovenaan, laten staan of weg. Uit te zetten bij Instellingen › Onderdelen aan en uit.</string>
+    <string name="nat_help_sharelist">Tik bovenaan een lijst op de naam en nodig met Delen… iemand uit, bijvoorbeeld je partner. Na het accepteren zien jullie allebei alle taken en kunnen jullie toevoegen, wijzigen en afvinken.</string>
     <string name="nat_name_condall">Pas als alles klopt</string>
     <string name="nat_line_attachments">Foto\'s en bestanden bij een taak.</string>
     <string name="nat_line_hatrigger">Een taak kan wachten tot Home Assistant een seintje geeft.</string>

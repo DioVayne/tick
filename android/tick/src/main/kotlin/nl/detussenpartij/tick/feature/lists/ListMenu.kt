@@ -247,9 +247,10 @@ private fun MenuCard(name: String, onDismiss: () -> Unit, rows: @Composable () -
     val sp = TickTheme.spacing
     val shape = TickTheme.shapes.control
     val says = stringResource(R.string.lists_menu_named, name)
+    val title = LocalMenuPlace.current.list == null
     AtMenuPlace(onDismiss, place = { at, size, room, dp ->
         val left = (at.left.roundToInt() + dp(8)).coerceIn(dp(8), max(dp(8), room.width - size.width - dp(8)))
-        val under = at.bottom.roundToInt() + dp(2)
+        val under = at.bottom.roundToInt() + dp(if (title) 2 - TITLE_ROOM else 2)
         IntOffset(left, if (under + size.height > room.height - dp(8)) max(dp(8), at.top.roundToInt() - size.height - dp(2)) else under)
     }) {
         Column(
@@ -271,6 +272,12 @@ private fun MenuCard(name: String, onDismiss: () -> Unit, rows: @Composable () -
     }
 }
 
+/** How high a row of the menu is drawn (`.menu-item`). The rows lie against each other, so a finger has no more than this; with large text they grow. */
+private val ITEM_HEIGHT = 34.dp
+
+/** The title of the top bar has 48 dp for a finger where the web app has 36 (`.titlebtn`): the menu opens under what is drawn. */
+private const val TITLE_ROOM = 6
+
 /** A row of the menu. With [checked] it is a choice that is on or off, with a ✓ behind it while it is on. */
 @Composable
 private fun MenuRow(label: String, danger: Boolean = false, muted: Boolean = false, checked: Boolean? = null, onClick: () -> Unit) {
@@ -278,7 +285,7 @@ private fun MenuRow(label: String, danger: Boolean = false, muted: Boolean = fal
     Row(
         modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.small)
             .then(if (checked != null) Modifier.toggleable(value = checked, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick))
-            .heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = TickTheme.spacing.gap),
+            .heightIn(min = ITEM_HEIGHT).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad),
     ) {
@@ -298,8 +305,10 @@ private fun RenameField(value: TextFieldValue, onValueChange: (TextFieldValue) -
     val label = stringResource(R.string.lists_new_name)
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) { requester.requestFocus() }
-    val at = LocalMenuPlace.current.now
-    val width = with(LocalDensity.current) { at.width.toDp() }
+    val place = LocalMenuPlace.current
+    val width = with(LocalDensity.current) { place.now.width.toDp() } - if (place.list == null) 8.dp else 0.dp
+    // In the top bar it is as wide as the title may be: beside it stand the buttons, and the switch Today | Tasks.
+    val least = if (place.list == null) 96.dp else 200.dp
     AtMenuPlace(onDismiss, place = { spot, size, room, dp ->
         val top = (spot.center.y - size.height / 2f).roundToInt()
         IntOffset(spot.left.roundToInt().coerceAtLeast(0), top.coerceIn(0, max(0, room.height - size.height - dp(8))))
@@ -307,12 +316,12 @@ private fun RenameField(value: TextFieldValue, onValueChange: (TextFieldValue) -
         Box(
             Modifier
                 // A name in a narrow place still gets room to type.
-                .width(width.coerceAtLeast(200.dp))
+                .width(width.coerceAtLeast(least))
                 .clip(shape)
                 .background(colors.card)
                 .border(1.dp, colors.accent, shape)
                 .semantics { paneTitle = label }
-                .heightIn(min = 44.dp)
+                .heightIn(min = 38.dp)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) {

@@ -2,12 +2,19 @@ package nl.detussenpartij.tick.screenshots
 
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.background.BackgroundFeature
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
+import nl.detussenpartij.tick.feature.help.HelpFeature
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
 import nl.detussenpartij.tick.ui.AppStage
 import nl.detussenpartij.tick.ui.BackStack
@@ -20,7 +27,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * The drawer, the bottom bar per screen, the menu of a list, a new list in the drawer, and the bars above a list (an
@@ -50,7 +56,9 @@ class MenuScreenshotTest {
         val share = ShareTick(lang).apply(setup)
         if (retro) share.tick.look.change { it.copy(palette = "retro") }
         appStage(share.tick, lang, night, fontScale, width, height = height, content = {
-            Shell(share.tick.features, remember { BackStack(screen) }, remember { DrawerState(if (open) DrawerValue.Open else DrawerValue.Closed) })
+            CompositionLocalProvider(LocalListActions provides share.tick.listActions) {
+                Shell(share.tick.features, remember { BackStack(screen) }, remember { DrawerState(if (open) DrawerValue.Open else DrawerValue.Closed) })
+            }
         }) {
             act(share)
             val font = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
@@ -132,5 +140,77 @@ class MenuScreenshotTest {
             shot("menu-offline-waiting", lang, night, tasks(TaskView.OneList(home(lang))), setup = { offline(); tick.tick("birthday") })
         }
         for (font in listOf(1f, 2f)) shot("menu-bars-narrow", "nl", false, today, width = 320, fontScale = font, setup = { tick.places = tick.places.copy(background = false, notifications = false) })
+    }
+
+    /** Three more lists of your own: six in all. */
+    private fun ShareTick.sixLists(lang: String) {
+        offline()
+        for (name in if (lang == "nl") listOf("Tuin", "Vakantie", "Verjaardagen") else listOf("Garden", "Holiday", "Birthdays")) runBlocking { tick.repo.createList(name) }
+    }
+
+    @Test fun `the whole menu with six lists of your own on a phone of 412 x 819`() {
+        for ((lang, night) in looks) shot("menu-drawer-six", lang, night, tasks(), open = true, width = 412, height = 819, setup = { sixLists(lang) })
+    }
+
+    @Test fun `the name of a new list above the keyboard, with six lists`() {
+        for ((name, width, height) in listOf(Triple("phone", 412, 819), Triple("land", 891, 411), Triple("tablet", 1280, 800))) {
+            shot("menu-keyboard-$name", "nl", false, tasks(), open = width < 1024, width = width, height = height, setup = { sixLists("nl") }) {
+                click(s(R.string.ui_new_list_button))
+                keyboard(height * 0.45f)
+            }
+        }
+    }
+
+    @Test fun `help, the trash, an empty search and a round of Tidy up, with their bars`() {
+        for ((lang, night) in looks) {
+            shot("menu-help", lang, night, Screen.Destination(HelpFeature.HELP))
+            shot("menu-trash", lang, night, Screen.Destination(Dest.TRASH))
+            shot("menu-search", lang, night, tasks(TaskView.OneList(home(lang)))) { click(s(R.string.ui_search)) }
+            round("menu-round", lang, night)
+        }
+    }
+
+    @Test fun `the same with large text and with a photo behind them`() {
+        shot("menu-help", "nl", false, Screen.Destination(HelpFeature.HELP), fontScale = 1.5f)
+        shot("menu-drawer-six", "nl", false, tasks(), open = true, width = 412, height = 819, fontScale = 1.5f, setup = { sixLists("nl") })
+        round("menu-round", "nl", false, fontScale = 1.5f)
+        for (night in listOf(false, true)) {
+            round("menu-round-photo", "nl", night, photo = true)
+            photo("menu-trash-search-photo", night, Screen.Destination(Dest.TRASH)) { click(s(R.string.ui_search)); type(s(R.string.ui_search), "ver") }
+            photo("menu-help-photo", night, Screen.Destination(HelpFeature.HELP))
+        }
+    }
+
+    @Test fun `a phone on its side with a camera in the screen, the name of a list there, and the switch in the menu`() {
+        photo("menu-notch-photo", false, tasks(), width = 800, height = 360) { notch(48f) }
+        shot("menu-rename-land", "nl", false, tasks(TaskView.OneList("Thuis")), width = 640, height = 360) { click("Thuis"); click(s(R.string.lists_rename)) }
+        for (lang in listOf("nl", "en")) shot("menu-switch-beside", lang, false, tasks(), width = 1280, height = 800)
+    }
+
+    /** With the invented photo of [BackgroundSample] behind the app. */
+    private fun photo(name: String, night: Boolean, screen: Screen, width: Int = 411, height: Int = 891, act: AppStage.() -> Unit = {}) {
+        BackgroundFeature.root(RuntimeEnvironment.getApplication().filesDir).deleteRecursively()
+        val tick = BackgroundSample.tick("nl").first
+        appStage(tick, "nl", night, width = width, height = height, content = {
+            Shell(tick.features, remember { BackStack(screen) }, remember { DrawerState(DrawerValue.Closed) })
+        }) {
+            settle()
+            act()
+            capture(File(dir, "$name-nl-${if (night) "dark" else "light"}.png"))
+        }
+    }
+
+    /** The first card of a round, on the tasks of [PlanTick] (the household of [ShareTick] has nothing old). */
+    private fun round(name: String, lang: String, night: Boolean, fontScale: Float = 1f, width: Int = 411, height: Int = 891, photo: Boolean = false) {
+        if (photo) BackgroundFeature.root(RuntimeEnvironment.getApplication().filesDir).deleteRecursively()
+        val tick = if (!photo) PlanTick(lang).tick else SampleTick(lang, wrap = { BackgroundServer(PlanServer(it, lang)) }, kind = Account.KIND_APP).also { tick ->
+            tick.features.setServerConfig(runBlocking { tick.repo.serverConfig.first() })
+        }
+        appStage(tick, lang, night, fontScale, width, height = height, content = {
+            Shell(tick.features, remember { BackStack(Screen.Destination(ManagerFeature.DEST)) }, remember { DrawerState(DrawerValue.Closed) })
+        }) {
+            click(s(R.string.mgr_start))
+            capture(File(dir, "$name-$lang-${if (night) "dark" else "light"}${if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"}.png"))
+        }
     }
 }

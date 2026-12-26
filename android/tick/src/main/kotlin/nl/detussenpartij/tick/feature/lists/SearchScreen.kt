@@ -75,8 +75,9 @@ import nl.detussenpartij.tick.core.tasklist.rememberTaskData
  * server finds, 50 at a time with "More results". From a list only that list is searched, from Today only Today (and
  * no done tasks), as in the web app.
  *
- * The rows are the rows of every list: ticking, Undo, the swipes and the menu work; only dragging to another place
- * does not, because a filtered list shows a part. Going back closes the search and the list below is as it was.
+ * The rows are the rows of every list: ticking, Undo, the swipes and the menu work. Until something is typed it is the
+ * list it lies over, with the dots to drag by; then not, because a filtered list shows a part. The bars that ask for
+ * something (invitations) stay. Going back closes the search and the list below is as it was.
  *
  * @param typed a text to search for at once (the screen then opens on its results, without the keyboard).
  */
@@ -108,11 +109,14 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
 
     val close = rememberClose()
     val fromDone = LocalPlace.current?.under?.let { it.id == Dest.TASKS && TaskView.parse(it.arg) == TaskView.Done } == true
+    // Until something is typed it is the list it lies over, with the bar "New task…"; Completed has none.
+    val parts = rememberListParts(view)
     InTitleBar {
         SearchField(field, { field = it }, focus = fresh, onDone = { keyboard?.hide() }, onClose = { close() })
     }
     Column(Modifier.fillMaxSize().aboveKeyboard()) {
         val m = model ?: return@Column
+        if (!parts.known) return@Column
         val any = m.open.isNotEmpty() || m.done.isNotEmpty()
         val completed = stringResource(R.string.ui_completed)
         val note = if (searching && view != TaskView.Today) SearchText.note(hits, any) else SearchText.Note.NONE
@@ -137,14 +141,16 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
             }
         })
         TaskList(
-            sections = remember(m.open, m.done, completed) { listOf(RowSection("open", m.open), RowSection("done", m.done, title = completed, quiet = true)) },
+            // One block of rows can be sorted by its dots.
+            sections = remember(m.open, m.done, completed, searching) {
+                listOfNotNull(RowSection("open", m.open), RowSection("done", m.done, title = completed, quiet = true).takeIf { searching })
+            },
             tray = m.tray,
-            actions = rememberRowActions(data, view, sortable = false),
+            actions = rememberRowActions(data, view, sortable = !searching && (view == TaskView.All || view is TaskView.OneList)),
             onUndo = remember(actions) { { id: String -> actions.undo(id); Unit } },
             onRefresh = remember(repo, searcher) { suspend { repo.refresh(); searcher.again() } },
             slots = rememberRowSlots(),
-            // Until something is typed it is the list it lies over, with the bar "New task…"; Completed has none.
-            parts = if (searching || fromDone) ListParts.None else rememberListParts(view),
+            parts = if (fromDone) ListParts.None else if (searching) parts.typing() else parts,
             empty = stringResource(SearchText.empty(view, searching, hits.status, known = first == FirstUse.KNOWN || first == FirstUse.TIP)) + if (alone) "\n" + stringResource(R.string.render_search_offline) else "",
             bottom = notes,
             modifier = Modifier.weight(1f),
@@ -157,7 +163,7 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
  * away, and closes the search when there are none.
  */
 @Composable
-private fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, focus: Boolean, onDone: () -> Unit, onClose: () -> Unit) {
+internal fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, focus: Boolean, onDone: () -> Unit, onClose: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val shape = TickTheme.shapes.control

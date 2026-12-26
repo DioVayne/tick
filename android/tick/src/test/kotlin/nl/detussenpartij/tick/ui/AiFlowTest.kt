@@ -69,6 +69,14 @@ class AiFlowTest {
         more()
     }
 
+    @Test fun `a round of one kind has the title bar of the page, and no bottom bar while there is a card`() = app(AiTick(setup = old()), tidy, round(AiSort.Kind.SMALL)) {
+        assertTrue("the card: ${all()}", has(s(R.string.aim_now)))
+        assertTrue("the name of the page: ${all()}", isHeading(s(R.string.aim_title)) && canTap(s(R.string.set_title)) && canTap(s(R.string.ui_theme_dark)))
+        assertFalse(canTap(s(R.string.bb_more)) || has(s(R.string.nat_back)))
+        click(s(R.string.aim_now))
+        assertTrue("busy with it: the bar is back, as in the web app: ${all()}", canTap(s(R.string.bb_more)))
+    }
+
     // ---------- Split with AI ----------
 
     @Test fun `splitting - the steps can be changed and left out, and are added in their order`() {

@@ -30,11 +30,11 @@ import nl.detussenpartij.tick.core.taskedit.Errand
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.reportsOn
 
-/** The invitations to lists that wait for an answer (`renderInvites` in public/share.js draws them first). */
+/** The invitations to lists that wait for an answer (`renderInvites` in public/share.js draws them first). [first]: what is known already, for the first frame. */
 @Composable
-internal fun ListInvites(modifier: Modifier = Modifier, offlineToo: Boolean = false) {
+internal fun ListInvites(modifier: Modifier = Modifier, offlineToo: Boolean = false, first: SharingState? = null) {
     val repo = LocalRepository.current
-    val state by repo.sharing.state.collectAsStateWithLifecycle(SharingState.NONE)
+    val state by repo.sharing.state.collectAsStateWithLifecycle(first ?: SharingState.NONE)
     if (state.listInvites.isEmpty()) return
     // Answering needs a connection, so without one the list has no bar that only says no (`renderInvites`).
     if (!offlineToo && isOffline()) return

@@ -36,12 +36,20 @@ object ListsFeature : Feature {
             icon = TickIcons.Search,
             content = { arg -> SearchText.from(arg).let { (view, typed) -> SearchScreen(view, typed) } },
             undoBar = true,
+            fresh = true,
         ),
         Destination(
             id = Dest.TRASH,
             label = { stringResource(R.string.ui_trash) },
             icon = TickIcons.Trash,
             content = { TrashScreen() },
+        ),
+        Destination(
+            id = Dest.TRASH_SEARCH,
+            label = { stringResource(R.string.ui_search) },
+            within = Dest.TRASH,
+            content = { TrashScreen(search = true) },
+            fresh = true,
         ),
         Destination(
             id = Dest.LIST_MENU,
