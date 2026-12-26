@@ -1734,4 +1734,8 @@
     <string name="ai_budget_note">A token is a small piece of text. Estimating how long a task takes costs about 300, splitting a task about 600, and a minute of speech 5,000.</string>
     <string name="ai_usage_unknown">Could not load your usage right now.</string>
     <string name="ai_usage_offline">You can see your usage when you are online.</string>
+    <string name="set_background">Background photo</string>
+    <string name="nat_line_background">Your photo behind the lists on this phone.</string>
+    <string name="nat_web_background_note">Behind your lists, on all your devices</string>
+    <string name="nat_find_background">wallpaper picture photo image behind back own</string>
 </resources>

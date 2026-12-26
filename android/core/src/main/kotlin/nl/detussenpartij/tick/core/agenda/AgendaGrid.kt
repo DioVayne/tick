@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.page
 import nl.detussenpartij.tick.logic.WeekGrid
 import kotlin.math.roundToInt
 
@@ -157,7 +158,7 @@ internal fun AgendaGrid(
     LaunchedEffect(vertical, row) { snapshotFlow { vertical.value }.collect { place.topRow = it.toFloat() / row } }
     val head = sizes.head(model.above)
     Layout(
-        modifier = modifier.fillMaxSize().background(colors.bg).clipToBounds().scrollable(vertical, Orientation.Vertical, reverseDirection = true),
+        modifier = modifier.fillMaxSize().background(TickTheme.page).clipToBounds().scrollable(vertical, Orientation.Vertical, reverseDirection = true),
         content = {
             Column(Modifier.clearAndSetSemantics { }) {
                 Spacer(Modifier.fillMaxWidth().height(head).bottomLine(colors))

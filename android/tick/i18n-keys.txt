@@ -1509,3 +1509,9 @@ ai.reset_soon
 ai.budget_note
 ai.usage_unknown
 ai.usage_offline
+
+# The background photo (feature/background; its row and page in feature/webpages)
+set.background
+nat.line_background
+nat.web_background_note
+nat.find_background

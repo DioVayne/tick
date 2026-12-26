@@ -54,6 +54,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
+import nl.detussenpartij.tick.core.design.photoPanel
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.LocalNavigator
@@ -143,7 +144,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.bg)
+            .photoPanel(colors.bg)
             // Nothing of the app underneath reacts to a tap here.
             .pointerInput(Unit) { detectTapGestures { } }
             .semantics { paneTitle = title },

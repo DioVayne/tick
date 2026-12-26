@@ -53,11 +53,13 @@ internal fun WebPageScreen(entry: WebPageEntry?) {
             if (WebAddress.accountMayHaveChanged(reason) || entry.id == KEYS_PAGE) scope.launch { repo.refresh() }
             // A calendar may have been linked, changed or taken away there.
             if (entry.path == CALENDAR_PAGE) scope.launch { repo.calendars.refresh(renew = false) }
+            // Another photo, or none: the settings of the account say which, and what lies behind the lists follows them.
+            if (entry.id == WebPagesFeature.BACKGROUND) scope.launch { repo.settings.load(changed = true) }
         },
         // The app's own login, for the same Tick (the one action for "log in again", shared with the settings of the account).
         onLogin = rememberRelogin(),
         // The web app starts with its task list and only then opens the block: not a word of that is shown.
-        ready = WebHost.SETTINGS_READY,
+        ready = entry.ready,
     )
 }
 

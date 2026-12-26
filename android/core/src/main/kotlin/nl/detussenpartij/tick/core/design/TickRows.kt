@@ -51,7 +51,7 @@ fun GroupHeading(text: String, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.SemiBold,
         color = TickTheme.colors.muted,
         // A screen reader says the word itself, not its capitals letter by letter.
-        modifier = modifier.padding(horizontal = TickTheme.spacing.tight).semantics {
+        modifier = modifier.headingOnPhoto().padding(horizontal = TickTheme.spacing.tight).semantics {
             heading()
             contentDescription = text
         },

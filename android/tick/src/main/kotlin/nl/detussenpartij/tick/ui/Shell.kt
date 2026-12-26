@@ -107,13 +107,19 @@ import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.LocalBackdrop
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.LookStore
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.backdrop
+import nl.detussenpartij.tick.core.design.barOnPhoto
 import nl.detussenpartij.tick.core.design.mix
+import nl.detussenpartij.tick.core.design.onPhoto
+import nl.detussenpartij.tick.core.design.photoCard
+import nl.detussenpartij.tick.core.design.titleOnPhoto
 import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
@@ -388,7 +394,9 @@ fun Shell(
     // The widget and the app shortcuts name a screen to show, a notification its task (OpenRequests).
     OpenRequestEffect(backStack) { it in byId }
 
-    CompositionLocalProvider(LocalNavigator provides backStack) {
+    // The photo behind the app (core/design/Backdrop.kt): it lies still, whatever happens on it.
+    val backdrop = enabled.firstNotNullOfOrNull { feature -> feature.backdrop?.let { photo -> key(feature.id) { photo() } } }
+    CompositionLocalProvider(LocalNavigator provides backStack, LocalBackdrop provides backdrop) {
         // Features that watch while the app is shown and open a screen of their own (driving mode).
         for (watcher in remember(enabled) { enabled.filterIsInstance<WatchesShell>() }) watcher.Watch()
         ModalNavigationDrawer(
@@ -419,7 +427,7 @@ fun Shell(
         ) {
             // Where the screen was touched last, for what a feature draws over the app (the confetti of a tick).
             val tap = remember { TapPlace() }
-            Box(Modifier.fillMaxSize().background(TickTheme.colors.bg).pointerInput(tap) { tap.follow(this) }) {
+            Box(Modifier.fillMaxSize().backdrop().pointerInput(tap) { tap.follow(this) }) {
                 // Under a sheet or a panel the screen is not there for a screen reader, as it is not for a finger.
                 Column(Modifier.fillMaxSize().then(if (overlay != null) Modifier.clearAndSetSemantics { } else Modifier)) {
                     // The search lies in the list it looks in: its field is in the place of the title, and the bars stay as they were.
@@ -465,7 +473,8 @@ fun Shell(
                     }
                     Box(
                         Modifier.weight(1f).fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(if (screen.alone) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal)),
+                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(if (screen.alone) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))
+                            .photoCard(),
                     ) {
                         holder.SaveableStateProvider(shown.key()) { CompositionLocalProvider(LocalTitleBar provides titleBar) { InPlace(shown) { screen.content(shown.arg) } } }
                         // A task that was opened over a screen without task rows (from a notification) and deleted there.
@@ -604,7 +613,7 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .background(TickTheme.colors.bg)
+            .background(barOnPhoto(TickTheme.colors.bg))
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         val density = LocalDensity.current
@@ -639,7 +648,7 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
                             color = TickTheme.colors.text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = modifier.semantics { heading() },
+                            modifier = modifier.titleOnPhoto().semantics { heading() },
                         )
                     }
                     if (inTitle == null) {
@@ -706,7 +715,7 @@ internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = nu
         contentAlignment = Alignment.Center,
     ) {
         val on = selected == true
-        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else colors.fill), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else if (LocalBackdrop.current != null) colors.bg else colors.fill), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = if (on) colors.accent else colors.muted, modifier = Modifier.size(BAR_ICON))
         }
         if (dot) Box(Modifier.align(Alignment.TopEnd).padding((BAR_BUTTON - BAR_SQUARE) / 2 + 3.dp).size(8.dp).clip(CircleShape).background(colors.accent))
@@ -996,7 +1005,7 @@ private fun Drawer(
     ModalDrawerSheet(
         drawerState = drawer,
         modifier = Modifier.widthIn(max = 320.dp).semantics { contentDescription = menu },
-        drawerContainerColor = colors.side,
+        drawerContainerColor = onPhoto(colors.side),
         drawerContentColor = colors.text,
     ) {
         LazyColumn(Modifier.weight(1f).padding(horizontal = sp.pad), contentPadding = PaddingValues(vertical = sp.pad)) {
