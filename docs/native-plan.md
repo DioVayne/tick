@@ -223,7 +223,7 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 | Notifications: late reminder, place alert that returns, old alert ticks the next turn, geofences after a restart or location off, retry after a server error, exact alarm withdrawn, clock set back | R3.3, 1, 2, 6, 4, 5, 9, 10, with R2.13 | in (after 2.0.0-m6b) |
 | Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | in (after 2.0.0-m6b) |
 | Quick add, voice and widget: crash on rotation, lost recording, draft or choices, renamed list, sent task kept as draft, update message | E1, 2, 3, 6, 7, 8, 10, 12 | in (after 2.0.0-m6b) |
-| App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 12, 14 | being built |
+| App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 12, 14 | in (after 2.0.0-m6b): an older Tick gets the requests it always got; a photo of the camera stays with its task until the server has it |
 | A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | in (after 2.0.0-m6b) |
 | "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5, and Q-96: weekly repeats before 2009 or after 2048, "1:5" is 01:05 | in (after 2.0.0-m6b), golden files renewed from `main` at `41d2064` |
 | Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | in (after 2.0.0-m6b; R1.4 comes with the place alert ids of 1.15.24) |
