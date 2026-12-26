@@ -16,6 +16,7 @@ import nl.detussenpartij.tick.core.taskedit.ForLogin
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.taskedit.rememberLoginErrand
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.sharedlists.MembersArg
 import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.screenshots.ShareTick
@@ -107,10 +108,11 @@ class ErrandTest {
         val shop = share.share.lists.keys.first()
         app(share.tick, tasks, Screen.Destination(Dest.LIST_SHARE, shop)) {
             val gate = share.tick.slow(changes("/api/shared-lists"))
-            click("Sanne")
+            // Sanne is the only one left to invite: she is chosen already.
+            click(s(R.string.share_send))
             gate.arrived()
             turn(891)
-            assertFalse("still busy: ${all()}", canClick("Sanne"))
+            assertFalse("still busy: ${all()}", canClick(s(R.string.share_send)))
             gate.release()
             until("the message") { toast() == s(R.string.share_sent, "Sanne") }
             until("Sanne waits") { has(s(R.string.share_pending)) }
@@ -133,9 +135,8 @@ class ErrandTest {
         app(share.tick, tasks) { stack ->
             click(s(R.string.share_accept) + ": " + s(R.string.slist_invite, "Sanne", camping, 2))
             stack.push(list(camping))
-            stack.push(Screen.Destination(Dest.LIST_SHARE, camping))
+            stack.push(Screen.Destination(Dest.LIST_SHARE, camping + MembersArg.LEAVE))
             settle()
-            click(s(R.string.slist_leave))
             val gate = share.tick.slow(changes("/members/u1"))
             click(s(R.string.slist_leave_button))
             gate.arrived()

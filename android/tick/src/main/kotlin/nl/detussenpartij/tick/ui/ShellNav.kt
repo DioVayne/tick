@@ -168,10 +168,10 @@ object ShellNav {
     /**
      * Has the top bar of [shown] the arrow back? The web app has none on the screens the bottom bar and the drawer lead
      * to: these stand next to each other, and the phone's own back does what it always did. A screen inside another (a
-     * group of Settings, a web page, the permissions) keeps it. [place]: where its entry is, if it has one.
+     * group of Settings, a web page, the permissions) keeps it. The search lies in its list and closes with its own button. [place]: where its entry is, if it has one.
      */
     fun hasBack(shown: Screen.Destination, place: NavPlace): Boolean = when {
-        view(shown) != null || shown.id == Dest.TRASH -> false
+        view(shown) != null || shown.id == Dest.TRASH || shown.id == Dest.SEARCH -> false
         shown.id == Dest.SETTINGS -> shown.arg != null
         else -> place == NavPlace.None
     }

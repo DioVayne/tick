@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -65,6 +66,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickShapes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.mix
 import nl.detussenpartij.tick.core.feature.Destination
@@ -187,7 +189,9 @@ private fun Block(rows: @Composable ColumnScope.() -> Unit) = Column(
 @Composable
 private fun blockColor(): Color = mix(TickTheme.colors.side, TickTheme.colors.text, 0.05f)
 
-private val ROW_SHAPE = RoundedCornerShape(7.dp)
+/** The corners of a row (`#side .item`): 7 dp, or those of the colour theme when it has its own (Retro). */
+private val rowShape: CornerBasedShape
+    @Composable get() = TickTheme.shapes.control.let { if (it == TickShapes().control) RoundedCornerShape(7.dp) else it }
 
 /** Whose Tick this is: a round with the first letter, and the name. Nothing until the server said the name. */
 @Composable
@@ -200,7 +204,7 @@ private fun AccountRow(onClick: () -> Unit) {
         modifier = Modifier
             .padding(bottom = TickTheme.spacing.pad)
             .fillMaxWidth()
-            .clip(ROW_SHAPE)
+            .clip(rowShape)
             .clickable(role = Role.Button, onClick = onClick)
             // "Your account, Sam": the letter in the round says nothing more.
             .semantics(mergeDescendants = true) { contentDescription = "$says, $name" }
@@ -255,7 +259,7 @@ private fun NewListRow(closed: Boolean, onMade: (String) -> Unit) {
     if (closed && naming && !errand.busy) LaunchedEffect(Unit) { stop() }
     if (!naming) {
         Box(
-            Modifier.fillMaxWidth().clip(ROW_SHAPE).clickable(role = Role.Button) { naming = true }.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().clip(rowShape).clickable(role = Role.Button) { naming = true }.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) { Text(stringResource(R.string.ui_new_list_button), style = type.row, color = colors.muted) }
         return
@@ -289,7 +293,7 @@ private fun NewListRow(closed: Boolean, onMade: (String) -> Unit) {
 /**
  * A row of the drawer: an icon or the colour dot of a list, the name, and a number ([count], null for none). With
  * [onHold] holding the row does that too ([holdLabel] says what, for a screen reader), and the menu that opens finds
- * the row by its place. With [news] a dot at the end says something new waits there; [news] is what a screen reader says
+ * the row by its place. With [news] a dot behind the name says something new waits there; [news] is what a screen reader says
  * for the row then.
  */
 @Composable
@@ -319,8 +323,8 @@ private fun DrawerRow(
                     if (menuPlace.list == label && menuPlace.row != at.now) menuPlace.row = at.now
                 },
             )
-            .clip(ROW_SHAPE)
-            .then(if (selected) Modifier.background(mix(blockColor(), colors.accent, 0.12f)).border(1.dp, colors.accent.copy(alpha = 0.45f), ROW_SHAPE) else Modifier)
+            .clip(rowShape)
+            .then(if (selected) Modifier.background(mix(blockColor(), colors.accent, 0.12f)).border(1.dp, colors.accent.copy(alpha = 0.45f), rowShape) else Modifier)
             .combinedClickable(
                 role = Role.Button, onClick = onClick, onLongClickLabel = holdLabel.takeIf { onHold != null },
                 onLongClick = onHold?.let { hold ->
@@ -351,13 +355,13 @@ private fun DrawerRow(
             color = colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = news == null),
         )
+        // Something new waits behind this row: a dot right behind its name.
+        if (news != null) Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent))
         // A list that is shared with others: the two people of the web app's sidebar.
         if (shared != null) Icon(ShareIcons.Users, contentDescription = shared, tint = colors.muted, modifier = Modifier.size(14.dp))
         if (count != null) Text(count.toString(), style = TickTheme.type.meta, fontWeight = if (danger) FontWeight.SemiBold else FontWeight.Normal, color = if (danger) colors.danger else colors.muted)
-        // Something new waits behind this row.
-        if (news != null) Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent))
     }
 }
 

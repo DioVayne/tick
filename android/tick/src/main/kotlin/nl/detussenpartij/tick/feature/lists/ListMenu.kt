@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,10 +23,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +80,7 @@ import nl.detussenpartij.tick.core.data.offered
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalMenuPlace
@@ -137,6 +142,15 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
         here.close()
     }
 
+    // The notifications of a shared list, for yourself (`toggleNotify`): a message for every task someone ticks off.
+    fun notify(share: ListShare) {
+        val on = !share.notifyDone
+        errand.run({ repo.sharing.setNotify(share.id, on) }) { res, here, _ ->
+            context.say(OnlineText.failure(res, Say(R.string.share_online_only)) ?: Say(if (on) R.string.slist_notify_on else R.string.slist_notify_off))
+            here.close()
+        }
+    }
+
     val open = list?.open ?: 0
     val cancel = stringResource(R.string.dialog_cancel)
     when (step) {
@@ -147,6 +161,7 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
                 ListMenuRules.Item.SHARE -> MenuRow(stringResource(R.string.slist_share_menu)) { share(false) }
                 ListMenuRules.Item.MEMBERS -> MenuRow(stringResource(R.string.slist_shared_list)) { share(false) }
                 ListMenuRules.Item.LEAVE -> MenuRow(stringResource(R.string.slist_leave), danger = true) { share(true) }
+                ListMenuRules.Item.NOTIFY -> ListShare.of(list)?.let { MenuRow(stringResource(R.string.slist_notify), checked = it.notifyDone) { if (!busy) notify(it) } }
                 ListMenuRules.Item.RENAME -> MenuRow(stringResource(R.string.lists_rename)) { step = MenuStep.RENAME }
                 ListMenuRules.Item.MOVE -> MenuRow(stringResource(R.string.lists_move_tasks)) { step = MenuStep.TARGETS }
                 ListMenuRules.Item.CLEAR -> MenuRow(stringResource(R.string.nat_clear_done)) { step = MenuStep.CLEAR }
@@ -256,15 +271,19 @@ private fun MenuCard(name: String, onDismiss: () -> Unit, rows: @Composable () -
     }
 }
 
-/** A row of the menu, with a check behind it when it is a choice that is on. */
+/** A row of the menu. With [checked] it is a choice that is on or off, with a ✓ behind it while it is on. */
 @Composable
-private fun MenuRow(label: String, danger: Boolean = false, muted: Boolean = false, onClick: () -> Unit) {
+private fun MenuRow(label: String, danger: Boolean = false, muted: Boolean = false, checked: Boolean? = null, onClick: () -> Unit) {
     val colors = TickTheme.colors
-    Box(
-        modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = TickTheme.spacing.gap),
-        contentAlignment = Alignment.CenterStart,
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.small)
+            .then(if (checked != null) Modifier.toggleable(value = checked, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick))
+            .heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = TickTheme.spacing.gap),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad),
     ) {
-        Text(label, style = TickTheme.type.label, color = if (danger) colors.danger else if (muted) colors.muted else colors.text)
+        Text(label, style = TickTheme.type.label, color = if (danger) colors.danger else if (muted) colors.muted else colors.text, modifier = Modifier.weight(1f))
+        if (checked == true) Icon(TickIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
     }
 }
 

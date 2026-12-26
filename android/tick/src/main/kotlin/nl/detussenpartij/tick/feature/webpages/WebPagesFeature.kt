@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.feature.webpages
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Job
@@ -19,8 +20,8 @@ import nl.detussenpartij.tick.core.feature.SettingsHeading
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.places.PlaceMap
-import nl.detussenpartij.tick.core.places.PlaceMapRequest
-import nl.detussenpartij.tick.core.places.Spot
+import nl.detussenpartij.tick.core.places.PlaceMapControl
+import nl.detussenpartij.tick.core.web.WebMap
 
 /**
  * A page of the Tick itself inside the app, for the screens the app has no own version of.
@@ -56,8 +57,8 @@ internal class WebPageEntry(
  * Only on a Tick that offers it (`webLogin` in `GET /api/config`); nobody logged in means no answer of the server, so
  * no pages. No switch: it is a way to reach settings, not something to turn off.
  *
- * The map of the place chooser is such a page too ([WebMapScreen]): while this feature is on and the login can open
- * web pages it fills [PlaceMap.screen]; otherwise the chooser does not offer a map.
+ * The map of the screens that pick a place is such a page too ([WebMap]): while this feature is on and the login can
+ * open web pages it fills [PlaceMap.screen]; otherwise those screens do without a map.
  *
  * The administrator's pages are not in the app: an administrator gets one row that opens the Tick in the phone's
  * browser ([ADMIN_FLAG]).
@@ -83,6 +84,8 @@ object WebPagesFeature : Feature {
     internal val PAGES = listOf(
         WebPageEntry("account", "/?settings=account", R.string.nat_web_account, R.string.nat_web_account_note, R.string.nat_find_web_account, SettingsGroup.Account, 20, TickIcons.User),
         WebPageEntry("data", "/?settings=data", R.string.nat_web_data, R.string.nat_web_data_note, R.string.nat_find_data, SettingsGroup.Account, 40, TickIcons.Data),
+        // Two ways to the same page: what most people look for there (the colours, and Blocking or Info) has a row under its own name.
+        WebPageEntry("calendars", "/?settings=calendar", R.string.nat_web_calendars, R.string.nat_web_calendars_note, R.string.nat_find_web_calendars, SettingsGroup.Time, 5, TickIcons.Calendar, SettingsHeading.Calendars) { it.flag(CALENDAR_FLAG) },
         WebPageEntry("calendar", "/?settings=calendar", R.string.nat_web_calendar, R.string.nat_web_calendar_note, R.string.nat_find_web_calendar, SettingsGroup.Time, 20, TickIcons.Globe, SettingsHeading.Calendars) { it.flag(CALENDAR_FLAG) },
         WebPageEntry("hatrigger", "/?settings=hatrigger", R.string.nat_web_hatrigger, R.string.nat_web_hatrigger_note, R.string.nat_find_hatrigger, SettingsGroup.Advanced, 60, TickIcons.Bolt, SettingsHeading.Links),
         WebPageEntry("advanced", "/?settings=advanced", R.string.nat_web_advanced, R.string.nat_web_advanced_note, R.string.nat_find_keys, SettingsGroup.Advanced, 70, TickIcons.Data, SettingsHeading.Links),
@@ -118,7 +121,7 @@ object WebPagesFeature : Feature {
         PlaceMap.screen = if (offer) MAP else null
     }
 
-    private val MAP: @Composable (PlaceMapRequest, (Spot?) -> Unit) -> Unit = { request, done -> WebMapScreen(request, done) }
+    private val MAP: @Composable (PlaceMapControl, Modifier) -> Unit = { map, modifier -> WebMap(map, WebPageTexts, modifier) }
 
     override fun destinations() = listOf(
         Destination(

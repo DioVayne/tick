@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -128,9 +129,15 @@ enum class WebPhase {
  *
  * @param autoRetries how often a page that was sent to the login page gets a fresh link by itself, before it shows
  *   "could not be opened". Once covers a session that ran out while the page stood open.
+ * @param waits the first thing the page draws is not yet what was asked for (the web app starts with its empty task
+ *   list): it only counts as shown when somebody who looked says so ([ready]).
  */
-class WebPageState(private val autoRetries: Int = 1) : WebEvents {
+class WebPageState(private val autoRetries: Int = 1, private val waits: Boolean = false) : WebEvents {
     var phase by mutableStateOf(WebPhase.LOADING)
+        private set
+
+    /** The page drew something, and it is not known yet whether that is what was asked for ([waits]). */
+    var drawn by mutableStateOf(false)
         private set
 
     /** Goes up each time a fresh link has to be asked. */
@@ -161,6 +168,7 @@ class WebPageState(private val autoRetries: Int = 1) : WebEvents {
     /** The answer to asking a link. Returns the address to open, or null when there is nothing to open. */
     fun link(result: WebLink): String? {
         errored = false
+        drawn = false
         return when (result) {
             is WebLink.Ok -> result.url.also { phase = WebPhase.LOADING }
             WebLink.Offline -> null.also { phase = WebPhase.OFFLINE }
@@ -172,6 +180,15 @@ class WebPageState(private val autoRetries: Int = 1) : WebEvents {
     override fun shown() {
         // The error page of a load that failed is "a page on screen" too: it never counts.
         if (phase != WebPhase.LOADING || errored) return
+        if (waits) drawn = true else open()
+    }
+
+    /** What the page drew is what was asked for ([waits]); or it took too long to wait for that any longer. */
+    fun ready() {
+        if (drawn && phase == WebPhase.LOADING && !errored) open()
+    }
+
+    private fun open() {
         phase = WebPhase.SHOWN
         retried = 0
     }
@@ -184,6 +201,7 @@ class WebPageState(private val autoRetries: Int = 1) : WebEvents {
         if (finished != null) return
         if (retried < autoRetries) {
             retried++
+            drawn = false
             phase = WebPhase.LOADING
             attempt++
         } else {
@@ -202,6 +220,7 @@ class WebPageState(private val autoRetries: Int = 1) : WebEvents {
     override fun crashed() {
         if (finished != null) return
         errored = true
+        drawn = false
         phase = WebPhase.FAILED
         generation++
     }
@@ -210,6 +229,8 @@ class WebPageState(private val autoRetries: Int = 1) : WebEvents {
     fun retry() {
         retried = 0
         errored = false
+        drawn = false
+        finished = null
         if (hostless) generation++
         hostless = false
         phase = WebPhase.LOADING
@@ -219,7 +240,7 @@ class WebPageState(private val autoRetries: Int = 1) : WebEvents {
 
 // What survives a rotation and the system stopping the app: the page's own history (WebView.saveState). The view
 // itself does not survive: it is made again and continues from this.
-private class WebKeep(var saved: Bundle? = null) {
+internal class WebKeep(var saved: Bundle? = null) {
     var view: WebView? = null
     var restored = false
 
@@ -235,7 +256,7 @@ private class WebKeep(var saved: Bundle? = null) {
     }
 }
 
-private val KeepSaver = Saver<WebKeep, Bundle>(
+internal val KeepSaver = Saver<WebKeep, Bundle>(
     save = { keep -> Bundle().also { keep.view?.saveState(it) }.takeIf { !it.isEmpty } },
     restore = { WebKeep(it) },
 )
@@ -254,8 +275,8 @@ private val KeepSaver = Saver<WebKeep, Bundle>(
  *   when the user closed it. Close the screen; after `logout` or `deleted` let the app sync, the server then says
  *   what happened to the account.
  * @param onLogin "Log in again" was tapped: open the app's login. The host never logs out by itself.
- * @param onPlace only for the map of the place chooser: the place the page chose ([WebAddress.placeResult]), given
- *   just before [onDone]. Every other page leaves it out, and the host then reads nothing from a page but its reason.
+ * @param ready how to see that the page draws what was asked for ([WebHost.SETTINGS_READY]); until then "Opening…"
+ *   stays. Null: the first thing it draws is it.
  */
 @Composable
 fun WebPage(
@@ -265,17 +286,13 @@ fun WebPage(
     onDone: (reason: String?) -> Unit,
     onLogin: () -> Unit,
     modifier: Modifier = Modifier,
-    onPlace: ((PickedPlace) -> Unit)? = null,
+    ready: String? = null,
 ) {
     val repo = LocalRepository.current
-    val colors = TickTheme.colors
     val base = remember { (repo.account.value as? AccountState.LoggedIn)?.base.orEmpty() }
-    val state = remember { WebPageState() }
+    val state = remember { WebPageState(waits = ready != null) }
     val keep = rememberSaveable(saver = KeepSaver) { WebKeep() }
-    val dark by rememberUpdatedState(colors.isDark)
     val onDoneNow by rememberUpdatedState(onDone)
-    val onPlaceNow by rememberUpdatedState(onPlace)
-    val takesPlace = onPlace != null
     // Closing happens once: the cross and a page that says it is finished may come together.
     var closed by remember { mutableStateOf(false) }
     fun done(reason: String?) {
@@ -284,28 +301,9 @@ fun WebPage(
         onDoneNow(reason)
     }
 
-    val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val files = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-        // The screen was made again meanwhile (a rotation, or Android stopped the app): the page that asked is gone,
-        // and the one that took its place cannot be given a file it did not ask for.
-        if (files != null && keep.files == null) Toast.makeText(context, texts.fileAgain, Toast.LENGTH_LONG).show()
-        keep.answerFiles(files)
-    }
-
     // The page said it is finished: close, once.
     val finished = state.finished
     LaunchedEffect(finished) { if (finished != null) done(finished.ifEmpty { null }) }
-
-    // A fresh link: at the start (unless the page continues from what was kept) and on every retry.
-    LaunchedEffect(state.attempt) {
-        if (state.hostless || state.attempt == 0 && keep.restored) return@LaunchedEffect
-        val url = state.link(if (base.isEmpty()) WebLink.Failed else repo.webLink(WebAddress.landing(path, dark))) ?: return@LaunchedEffect
-        val view = keep.view ?: return@LaunchedEffect
-        view.loadUrl(url, WebHost.linkHeaders)
-    }
-    // The app's theme changed while the page was open.
-    LaunchedEffect(colors, state.phase) { if (state.phase == WebPhase.SHOWN) keep.view?.let { WebHost.applyTheme(it, dark, TickPalettes.of(colors)) } }
 
     // First a question of the page that is open, then a step back in the page, then the page itself.
     var asking by remember { mutableStateOf(false) }
@@ -343,38 +341,76 @@ fun WebPage(
         onLogin = onLogin,
         modifier = modifier,
     ) {
-        // A page host whose process died is of no use any more: a new one takes its place (the old one is released).
-        key(state.generation) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    pageHost(ctx, keep, state::noHost) {
-                        WebHost.configure(this)
-                        setBackgroundColor(colors.bg.toArgb())
-                        webViewClient = TickWebClient(base, state, if (takesPlace) ({ place -> onPlaceNow?.invoke(place) }) else null) { url -> WebHost.openInBrowser(ctx, url) }
-                        webChromeClient = FileChooserClient(keep) { intent ->
-                            try {
-                                picker.launch(intent)
-                                true
-                            } catch (_: ActivityNotFoundException) {
-                                false
-                            }
+        PageHost(base, path, state, keep, texts, ready)
+    }
+}
+
+/**
+ * The page of the Tick itself, without anything around it: it asks for the one-time link, opens it, follows the theme of
+ * the app and answers the page when that asks for a file. What it is doing is in [state]; what the caller draws around
+ * it or over it follows that ([WebPage], and the map of the place chooser: `WebMap`).
+ */
+@Composable
+internal fun PageHost(base: String, path: String, state: WebPageState, keep: WebKeep, texts: WebTexts, ready: String? = null) {
+    val repo = LocalRepository.current
+    val colors = TickTheme.colors
+    val dark by rememberUpdatedState(colors.isDark)
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val files = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        // The screen was made again meanwhile (a rotation, or Android stopped the app): the page that asked is gone,
+        // and the one that took its place cannot be given a file it did not ask for.
+        if (files != null && keep.files == null) Toast.makeText(context, texts.fileAgain, Toast.LENGTH_LONG).show()
+        keep.answerFiles(files)
+    }
+
+    // A fresh link: at the start (unless the page continues from what was kept) and on every retry.
+    LaunchedEffect(state.attempt) {
+        if (state.hostless || state.attempt == 0 && keep.restored) return@LaunchedEffect
+        val url = state.link(if (base.isEmpty()) WebLink.Failed else repo.webLink(WebAddress.landing(path, dark))) ?: return@LaunchedEffect
+        val view = keep.view ?: return@LaunchedEffect
+        view.loadUrl(url, WebHost.linkHeaders)
+    }
+    // The page draws something: is it what was asked for? Not for ever: a page that never says so is shown as it is.
+    if (ready != null) LaunchedEffect(state.drawn) {
+        if (!state.drawn) return@LaunchedEffect
+        withTimeoutOrNull(READY_MS) { while (keep.view?.let { WebHost.holds(it, ready) } == false) delay(READY_STEP_MS) }
+        state.ready()
+    }
+    // The app's theme changed while the page was open.
+    LaunchedEffect(colors, state.phase) { if (state.phase == WebPhase.SHOWN) keep.view?.let { WebHost.applyTheme(it, dark, TickPalettes.of(colors)) } }
+
+    // A page host whose process died is of no use any more: a new one takes its place (the old one is released).
+    key(state.generation) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                pageHost(ctx, keep, state::noHost) {
+                    WebHost.configure(this)
+                    setBackgroundColor(colors.bg.toArgb())
+                    webViewClient = TickWebClient(base, state) { url -> WebHost.openInBrowser(ctx, url) }
+                    webChromeClient = FileChooserClient(keep) { intent ->
+                        try {
+                            picker.launch(intent)
+                            true
+                        } catch (_: ActivityNotFoundException) {
+                            false
                         }
-                        setDownloadListener { url, _, disposition, mime, _ -> WebHost.download(ctx, base, url.orEmpty(), disposition, mime) }
-                        keep.view = this
-                        // Only a history with a page in it counts: otherwise there is nothing to continue from.
-                        keep.restored = (keep.saved?.let { restoreState(it) }?.size ?: 0) > 0
-                        keep.saved = null
                     }
-                },
-                onRelease = { view ->
-                    // The screen is gone (or this page host died): the page stops and its process is given back.
-                    // Nothing keeps the view after this: no leak.
-                    keep.answerFiles(null)
-                    release(view, keep)
-                },
-            )
-        }
+                    setDownloadListener { url, _, disposition, mime, _ -> WebHost.download(ctx, base, url.orEmpty(), disposition, mime) }
+                    keep.view = this
+                    // Only a history with a page in it counts: otherwise there is nothing to continue from.
+                    keep.restored = (keep.saved?.let { restoreState(it) }?.size ?: 0) > 0
+                    keep.saved = null
+                }
+            },
+            onRelease = { view ->
+                // The screen is gone (or this page host died): the page stops and its process is given back.
+                // Nothing keeps the view after this: no leak.
+                keep.answerFiles(null)
+                release(view, keep)
+            },
+        )
     }
 }
 
@@ -606,7 +642,6 @@ fun WebPageFrame(
     onRetry: () -> Unit,
     onLogin: () -> Unit,
     modifier: Modifier = Modifier,
-    waitBeforeLoadingText: Boolean = true,
     page: @Composable () -> Unit,
 ) {
     val colors = TickTheme.colors
@@ -640,7 +675,7 @@ fun WebPageFrame(
             // without this that was the whole screen, top bar included.
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 page()
-                if (phase != WebPhase.SHOWN) WebStatus(phase, texts, onRetry, onLogin, waitBeforeLoadingText)
+                if (phase != WebPhase.SHOWN) WebStatus(phase, texts, onRetry, onLogin)
             }
         }
     }
@@ -659,17 +694,9 @@ private fun BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 // Instead of the page: a quiet line while it opens, or what is wrong with the one thing to do about it. It covers the
 // page host, so a half-drawn page or the browser's own error page is never seen.
 @Composable
-private fun WebStatus(phase: WebPhase, texts: WebTexts, onRetry: () -> Unit, onLogin: () -> Unit, wait: Boolean) {
+private fun WebStatus(phase: WebPhase, texts: WebTexts, onRetry: () -> Unit, onLogin: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
-    // A page that opens at once shows no "Opening…" that flashes by.
-    var slow by remember { mutableStateOf(!wait) }
-    if (phase == WebPhase.LOADING && !slow) {
-        LaunchedEffect(Unit) {
-            delay(LOADING_TEXT_AFTER_MS)
-            slow = true
-        }
-    }
     Box(
         Modifier.fillMaxSize().background(colors.bg).pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.TopCenter,
@@ -681,7 +708,7 @@ private fun WebStatus(phase: WebPhase, texts: WebTexts, onRetry: () -> Unit, onL
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (phase) {
-                WebPhase.LOADING -> if (slow) Text(stringResource(texts.loading), style = type.body, color = colors.muted, textAlign = TextAlign.Center)
+                WebPhase.LOADING -> Text(stringResource(texts.loading), style = type.body, color = colors.muted, textAlign = TextAlign.Center)
                 WebPhase.OFFLINE -> {
                     Text(stringResource(texts.offline), style = type.body, color = colors.text, textAlign = TextAlign.Center)
                     StatusButton(stringResource(texts.retry), onRetry)
@@ -708,7 +735,9 @@ private fun StatusButton(label: String, onClick: () -> Unit) {
     }
 }
 
-private const val LOADING_TEXT_AFTER_MS = 500L
+/** How long the page gets to draw what was asked for, before it is shown as it is; and how often the app looks. */
+private const val READY_MS = 10_000L
+private const val READY_STEP_MS = 50L
 
 /** How long the page may take to say whether it has a question open, before back closes it. */
 private const val ANSWER_MS = 1000L

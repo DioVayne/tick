@@ -29,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.SettingChoice
 import nl.detussenpartij.tick.SettingRow
@@ -38,6 +37,7 @@ import nl.detussenpartij.tick.afterSave
 import nl.detussenpartij.tick.clock
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.BoxButton
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.SettingSpot
@@ -171,10 +171,12 @@ internal fun TimePrefsContent(part: TimePrefsPart, view: TimePrefsView, actions:
                         enabled = open,
                         stacked = true,
                     ) { asking = Asking.ZONE }
-                    // "From this device": only while the phone is somewhere else than the setting says.
-                    if (open && view.phoneZone != prefs.timeZone) {
-                        BlockButton(stringResource(R.string.set_timezone_device) + " (" + view.phoneZone + ")") { actions.onZone(view.phoneZone) }
-                    }
+                    // "From this device", always there as in the web app; at rest while the setting is that zone already.
+                    BoxButton(
+                        stringResource(R.string.set_timezone_device) + " (" + view.phoneZone + ")",
+                        { actions.onZone(view.phoneZone) },
+                        enabled = open && view.phoneZone != prefs.timeZone,
+                    )
                 }
             }
         }

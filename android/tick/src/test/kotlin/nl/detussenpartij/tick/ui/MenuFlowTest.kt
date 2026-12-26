@@ -230,6 +230,18 @@ class MenuFlowTest {
         }
     }
 
+    @Test fun `sharing a list that was held in the drawer lies over the drawer too`() {
+        app(ShareTick().tick, today, open = true) { stack ->
+            spot("Work", last = true).let { tap(it.center.x, it.center.y, hold = true) }
+            settle()
+            click(s(R.string.slist_share_menu))
+            assertEquals(Screen.Destination(Dest.LIST_SHARE, "Work"), stack.current)
+            assertFalse("the drawer is out of reach: ${all()}", canTap(newList))
+            back()
+            assertTrue(drawer.isOpen && stack.current == today && canTap(newList))
+        }
+    }
+
     // ---------- the bottom bar and the way back ----------
 
     @Test fun `the first button of the bottom bar swaps between Today and Tasks, and Tasks has no number`() {

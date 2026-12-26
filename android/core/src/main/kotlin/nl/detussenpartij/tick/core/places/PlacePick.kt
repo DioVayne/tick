@@ -14,9 +14,9 @@ import nl.detussenpartij.tick.core.net.text
 import kotlin.math.roundToInt
 
 /**
- * What the place chooser has in hand: the state of `buildScreen` in public/map.js, without the map. The web app's
- * "pin" is [spot] here: the place that is being chosen, from a favourite, a recent place, an address that was found,
- * the phone's own location or the map. Every change gives a new value, so the screen keeps it across a rotation and
+ * What a screen that picks a place has in hand: the state of `buildScreen` in public/map.js, without the map. The web
+ * app's "pin" is [spot] here: the place that is being chosen, from a favourite, a recent place, an address that was
+ * found, the phone's own location or the pin of the map ([under]). Every change gives a new value, so the screen keeps it across a rotation and
  * a stopped process ([encode] and [decode]).
  *
  * @property spot the place in hand, or null while none is chosen (or after "Another place").
@@ -26,6 +26,9 @@ import kotlin.math.roundToInt
  *   between arriving and leaving then leaves it alone. Until then it follows the default of the choice.
  * @property others the other places of the task ("Also at").
  * @property favourite the id of the favourite [spot] was taken from.
+ * @property auto what a place under the pin is called once the map is pushed away from [spot] (`autoName`): the address
+ *   that was searched for last, or the name the task's place came with; empty: it has no name of its own.
+ * @property left where the pin stood at "Another place" (`lastAdded`): as long as it is still there, it is no new place.
  */
 data class PlacePick(
     val spot: Spot? = null,
@@ -34,7 +37,12 @@ data class PlacePick(
     val radiusChosen: Boolean = false,
     val others: List<Spot> = emptyList(),
     val favourite: String? = null,
+    val auto: String = "",
+    val left: Point? = null,
 ) {
+    /** A point on the map. */
+    data class Point(val lat: Double, val lng: Double)
+
     /** The place in hand with the circle as it is set now (`pinSpot`). */
     val current: Spot? get() = spot?.copy(radius = radius)
 
@@ -49,16 +57,30 @@ data class PlacePick(
 
     /** A recent place brings its radius and whether it was on arriving or leaving, as in the old app's Quick add. */
     fun recent(place: TaskPlace): PlacePick =
-        copy(spot = place.first, radius = place.first.radius, radiusChosen = true, exit = place.exit, favourite = null)
+        copy(spot = place.first, radius = place.first.radius, radiusChosen = true, exit = place.exit, favourite = null, auto = place.first.name)
 
     /** An address from the search (`pick`): its short name, the radius stays. */
-    fun found(place: Found): PlacePick = here(PlaceRules.shortName(place.name), place.lat, place.lng)
+    fun found(place: Found): PlacePick = PlaceRules.shortName(place.name).let { here(it, place.lat, place.lng).copy(auto = it) }
 
     /** A point with a name (the phone's own location); six decimals, as the web app rounds. */
     fun here(name: String, lat: Double, lng: Double): PlacePick = copy(spot = Spot(name, round6(lat), round6(lng), radius), favourite = null)
 
-    /** What the map gave back: the place under its pin, with the radius set there. */
-    fun fromMap(place: Spot): PlacePick = copy(spot = place, radius = PlaceRules.clampRadius(place.radius.toDouble()), radiusChosen = true, favourite = null)
+    /**
+     * What lies under the pin of the map (`pinSpot`): [pin], when the map was pushed there. A map that only shows the
+     * place in hand changes nothing: its middle is a few metres off, and the place keeps exactly where it is. Without a
+     * place in hand the map gives one only when it is asked for ([asked]: "Use this place"), and never where it still
+     * stands after "Another place" ([left]).
+     *
+     * @param unnamed what a place without a name is called ("Pinned place").
+     */
+    fun under(pin: MapPin, unnamed: String, asked: Boolean = false): PlacePick {
+        val lat = round6(pin.lat)
+        val lng = round6(pin.lng)
+        if (left != null && spot == null && PlaceRules.near(left.lat, left.lng, lat, lng)) return this
+        if (!pin.moved && (spot != null || !asked)) return this
+        if (spot != null && spot.lat == lat && spot.lng == lng) return this
+        return copy(spot = Spot(auto.ifBlank { unnamed }, lat, lng, radius), favourite = null)
+    }
 
     /** Can "Another place" take the place in hand? Not without one, and a task has at most [PlaceRules.MAX_PLACES]. */
     val full: Boolean get() = others.size + 1 >= PlaceRules.MAX_PLACES
@@ -67,7 +89,7 @@ data class PlacePick(
     fun addAnother(): PlacePick {
         val now = current ?: return this
         if (full) return this
-        return copy(spot = null, others = others + now, favourite = null)
+        return copy(spot = null, others = others + now, favourite = null, auto = "", left = Point(now.lat, now.lng))
     }
 
     /** A tap on one of the others (`swapIn`): it comes in hand, and what was in hand takes its place. */
@@ -75,7 +97,7 @@ data class PlacePick(
         val p = others.getOrNull(index) ?: return this
         val now = current
         val rest = if (now != null) others.toMutableList().also { it[index] = now } else others.filterIndexed { i, _ -> i != index }
-        return copy(spot = p, radius = p.radius, radiusChosen = true, others = rest, favourite = null)
+        return copy(spot = p, radius = p.radius, radiusChosen = true, others = rest, favourite = null, auto = p.name, left = null)
     }
 
     /** Takes one of the others away. */
@@ -105,6 +127,11 @@ data class PlacePick(
         put("chosen", radiusChosen)
         put("others", buildJsonArray { for (o in others) add(json(o)) })
         favourite?.let { put("fav", it) }
+        if (auto.isNotEmpty()) put("auto", auto)
+        left?.let {
+            put("leftLat", it.lat)
+            put("leftLng", it.lng)
+        }
     }.toString()
 
     companion object {
@@ -114,7 +141,11 @@ data class PlacePick(
          */
         fun open(place: TaskPlace?): PlacePick =
             if (place == null) PlacePick()
-            else PlacePick(spot = place.first, exit = place.exit, radius = PlaceRules.clampRadius(place.first.radius.toDouble()), radiusChosen = true, others = place.spots.drop(1))
+            else PlacePick(spot = place.first, exit = place.exit, radius = PlaceRules.clampRadius(place.first.radius.toDouble()), radiusChosen = true, others = place.spots.drop(1), auto = place.first.name)
+
+        /** A favourite that is being changed ([place]), or a new one: it is not chosen from anywhere. */
+        fun manage(place: SavedPlace?): PlacePick =
+            if (place == null) PlacePick() else PlacePick(spot = place.spot, radius = PlaceRules.clampRadius(place.radius.toDouble()), radiusChosen = true, auto = place.name)
 
         fun decode(text: String): PlacePick = try {
             val o = TickJson.parseToJsonElement(text) as JsonObject
@@ -125,6 +156,8 @@ data class PlacePick(
                 radiusChosen = o.flag("chosen") == true,
                 others = (o["others"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::spot) },
                 favourite = o.text("fav"),
+                auto = o.text("auto").orEmpty(),
+                left = o.number("leftLat")?.let { lat -> o.number("leftLng")?.let { Point(lat, it) } },
             )
         } catch (_: Exception) {
             PlacePick()

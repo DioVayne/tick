@@ -502,6 +502,7 @@
     <string name="nat_clear_done_failed">De afgeronde taken konden niet worden geladen.</string>
     <string name="nat_clear_done_none">Er staan geen afgeronde taken in deze lijst.</string>
     <string name="nat_search_clear">Zoekopdracht wissen</string>
+    <string name="nat_search_close">Zoeken sluiten</string>
     <string name="nat_trash_failed">De prullenbak kon niet worden geladen.</string>
     <string name="nat_trash_more">Er stonden ook nog oudere taken in de prullenbak. Die zie je nu.</string>
     <string name="nat_change_waits">Niet gedaan: eerst moet een wijziging van deze telefoon verstuurd worden. Probeer het zo nog eens.</string>
@@ -1159,7 +1160,18 @@
     <!-- {title} -->
     <string name="drive_check">Afvinken: %1$s</string>
     <string name="set_drive">Rijmodus</string>
-    <string name="nat_place_map">Kies op de kaart</string>
+    <string name="nat_place_map_offline">De kaart werkt alleen online. De plekken die je al hebt, werken ook zonder.</string>
+    <string name="nat_place_map_failed">De kaart kon niet laden. De plekken die je al hebt, werken ook zonder.</string>
+    <string name="map_search_button">Zoek</string>
+    <string name="map_close">Sluiten</string>
+    <string name="map_move_first">Schuif de kaart eerst naar de volgende plek</string>
+    <string name="map_add_place_hint">Toegevoegd. Schuif de kaart naar de volgende plek, of tik op Gebruik deze plekken.</string>
+    <string name="map_new_place">Nieuwe plek</string>
+    <string name="map_edit_place">Plek wijzigen</string>
+    <string name="set_places">Locaties</string>
+    <string name="set_no_places">Nog geen plekken. Voeg er een toe om hem snel bij een taak te kiezen.</string>
+    <string name="set_place_edit">Wijzigen</string>
+    <string name="set_place_add">+ Plek toevoegen</string>
     <string name="nat_place_recent">Laatst gebruikt</string>
     <string name="nat_place_added">Toegevoegd. Kies de volgende plek, of tik op Gebruik deze plekken.</string>
     <string name="att_title">Bijlagen</string>
@@ -1380,6 +1392,12 @@
     <string name="nat_line_timeprefs">Tijdzone, het tijdstip van een herinnering zonder tijd en de eerste dag van de week.</string>
     <string name="nat_line_devices">De telefoons en browsers van je account.</string>
     <string name="hatrigger_settings">Home Assistant</string>
+    <string name="nat_web_calendars">Kleuren, en Blokkerend of Info</string>
+    <string name="nat_web_calendars_note">Per agenda die je gekoppeld hebt</string>
+    <string name="nat_find_web_calendars">agenda agendas kalender kleur kleuren blokkerend info informatief bezet vrij partner naam</string>
+    <string name="nat_counter_note">Het getal bij Vandaag in de balk onderin: taken voor vandaag, te laat meegeteld; rood als er iets te laat is. Op dit apparaat.</string>
+    <string name="nat_find_counter">getal cijfer teller vandaag rood icoon balk</string>
+    <string name="set_badge">Teller op het icoon</string>
     <string name="nat_web_calendar">Agenda koppelen met een adres</string>
     <string name="nat_web_calendar_note">Zodat je afspraken in Tick staan</string>
     <string name="nat_web_hatrigger">Home Assistant</string>
@@ -1446,6 +1464,17 @@
     <!-- {name}, {title} -->
     <string name="share_to_copy_confirm">%1$s krijgt een eigen exemplaar van “%2$s”, zoals hij nu is, op dezelfde plek. Daarna vinkt ieder zijn eigen af en lopen wijzigingen niet meer gelijk.</string>
     <string name="share_to_copy_button">Kopie maken</string>
+    <!-- {title} -->
+    <string name="share_title">“%1$s” delen</string>
+    <string name="share_change">Omzetten</string>
+    <!-- {name} -->
+    <string name="share_now_shared">%1$s doet al mee met deze taak (gedeeld). Kies Kopie om die een eigen exemplaar te geven.</string>
+    <!-- {name} -->
+    <string name="share_now_shared_pending">%1$s heeft een openstaande uitnodiging (gedeeld). Kies Kopie om er een kopie van te maken.</string>
+    <!-- {name} -->
+    <string name="share_now_copy">%1$s heeft al een eigen kopie. Wil je de taak delen, dan moet die kopie eerst weg.</string>
+    <!-- {name} -->
+    <string name="share_now_copy_pending">%1$s heeft een openstaande uitnodiging voor een kopie. Kies Gedeeld om die om te zetten.</string>
     <string name="share_with_someone">Delen met iemand</string>
     <string name="copy_heading">Kopieën</string>
     <!-- {when} -->
@@ -1558,6 +1587,7 @@
     <string name="nat_find_reminder_time">standaard tijdstip uur dag datum</string>
     <string name="nat_find_overdue">te laat gemist elke dag vergeten ochtend achterstallig</string>
     <string name="nat_find_places">plek aankomen aankomst vertrek weggaan locatie gps thuis winkel buurt</string>
+    <string name="nat_find_place_list">plek plekken favoriet favorieten adres kaart straal thuis winkel toevoegen wijzigen</string>
     <string name="nat_find_road">auto fiets rijden fietsen reizen onderweg</string>
     <string name="nat_find_drive">auto rijden groot scherm onderweg</string>
     <string name="nat_find_no_notice">probleem werkt niet mis gemist te laat kapot storing</string>

@@ -75,8 +75,8 @@ class SettingsBlocksTest {
         assertEquals(listOf(null to listOf("display")), here[SettingsGroup.Display])
         assertEquals(
             listOf(
-                R.string.set_notifications to listOf("reminders", "remindertime", "overdue"),
-                R.string.nat_head_places to listOf("places"),
+                R.string.set_notifications to listOf("reminders", "remindertime", "overdue", "counter"),
+                R.string.nat_head_places to listOf("places", "placelist"),
                 R.string.nat_head_road to listOfNotNull("road".takeIf { !play }, "drive"),
                 null to listOf("nonotice"),
             ),
@@ -93,7 +93,7 @@ class SettingsBlocksTest {
             ),
             here[SettingsGroup.Tasks],
         )
-        assertEquals(listOf(R.string.nat_head_calendars to listOf("phonecal", "web.calendar"), R.string.set_time_block to listOf("timeprefs")), here[SettingsGroup.Time])
+        assertEquals(listOf(R.string.nat_head_calendars to listOf("web.calendars", "phonecal", "web.calendar"), R.string.set_time_block to listOf("timeprefs")), here[SettingsGroup.Time])
         assertEquals(listOf(R.string.set_account to listOf("account"), null to listOf("web.account", "devices", "web.data"), R.string.ui_logout to listOf("logout")), here[SettingsGroup.Account])
         assertEquals(listOf(null to listOf("help", "news", "about")), here[SettingsGroup.Help])
         assertEquals(
@@ -120,7 +120,7 @@ class SettingsBlocksTest {
     }
 
     @Test fun `what counts for all devices says so`() {
-        assertEquals(setOf("remindertime", "overdue", "drive", "celebrate", "manager", "timeprefs"), all.filter { it.everyDevice }.map { it.id }.toSet())
+        assertEquals(setOf("remindertime", "overdue", "placelist", "drive", "celebrate", "manager", "timeprefs"), all.filter { it.everyDevice }.map { it.id }.toSet())
     }
 
     @Test fun `a feature that is off leaves nothing, no heading and no group either`() {
@@ -131,16 +131,16 @@ class SettingsBlocksTest {
         val headings = SettingsBlocks.blocks(SettingsGroup.Notify, off).map { it.title }
         assertFalse(headings.toString(), R.string.nat_head_places in headings)
         assertFalse("the log goes with the places", off.any { it.id == "geolog" })
-        assertEquals(listOf(listOf("web.calendar"), listOf("timeprefs")), SettingsBlocks.blocks(SettingsGroup.Time, off).map { block -> block.sections.map { it.id } })
+        assertEquals(listOf(listOf("web.calendars", "web.calendar"), listOf("timeprefs")), SettingsBlocks.blocks(SettingsGroup.Time, off).map { block -> block.sections.map { it.id } })
     }
 
     @Test fun `a Tick that offers less has less - an older server, nobody the administrator, no calendars`() {
         val old = sections(ServerConfig(flags = mapOf("driveMode" to true))).map { it.id }
-        for (id in listOf("web.account", "web.calendar", "web.admin", "ai", "phonecal", "timeprefs", "remindertime", "overdue", "devices", "placecheck", "voice", "updates")) assertFalse(id, id in old)
+        for (id in listOf("web.account", "web.calendars", "web.calendar", "web.admin", "ai", "phonecal", "timeprefs", "remindertime", "overdue", "devices", "placecheck", "voice", "updates")) assertFalse(id, id in old)
         for (id in listOf("display", "reminders", "places", "drive", "celebrate", "manager", "widget", "account", "logout", "phone", "battery", "geolog", "sync", "features", "news", "help", "about")) assertTrue(id, id in old)
         val user = sections(ServerConfig(flags = everything.flags - "isAdmin" - "voiceTasks")).map { it.id }
         assertFalse("web.admin" in user || "ai" in user)
-        assertTrue("web.calendar" in user)
+        assertTrue("web.calendar" in user && "web.calendars" in user)
     }
 
     @Test fun `the Google Play build has no road, no speaking tasks and no update check`() {

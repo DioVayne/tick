@@ -5,8 +5,6 @@ import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.places.PlaceMap
-import nl.detussenpartij.tick.core.places.Spot
-import nl.detussenpartij.tick.core.web.PickedPlace
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebTarget
 import nl.detussenpartij.tick.ui.FeatureList
@@ -31,9 +29,10 @@ class WebPagesFeatureTest {
     }
 
     @Test fun `every page is a path on the Tick itself`() {
-        assertEquals(listOf("account", "data", "calendar", "hatrigger", "advanced"), WebPagesFeature.PAGES.map { it.id })
+        assertEquals(listOf("account", "data", "calendars", "calendar", "hatrigger", "advanced"), WebPagesFeature.PAGES.map { it.id })
         // Each is one block of the web app's Settings, by the name NATIVE_SECTIONS in public/native.js knows it.
-        assertEquals(WebPagesFeature.PAGES.map { "/?settings=${it.id}" }, WebPagesFeature.PAGES.map { it.path })
+        // The calendars have two rows: their colours under one name, a new address under the other.
+        assertEquals(WebPagesFeature.PAGES.map { "/?settings=${if (it.id == "calendars") "calendar" else it.id}" }, WebPagesFeature.PAGES.map { it.path })
         for (page in WebPagesFeature.PAGES) {
             assertTrue(page.path, WebAddress.isOwnPath(page.path))
             assertTrue(WebAddress.isOwnPath(WebAddress.landing(page.path, dark = true)))
@@ -42,7 +41,7 @@ class WebPagesFeatureTest {
     }
 
     @Test fun `the destination takes the id of a page, never an address`() {
-        for (id in listOf("account", "data", "calendar", "hatrigger", "advanced")) assertNotNull(id, WebPagesFeature.page(id))
+        for (id in listOf("account", "data", "calendars", "calendar", "hatrigger", "advanced")) assertNotNull(id, WebPagesFeature.page(id))
         // What an intent, a notification or a link could carry: none of it is a page.
         val outside = listOf(
             null, "", "Account", "account ", "admin", "map", "places", "devices", "users", "accounts", "/?settings=account", "/?map=1", "/admin", "//evil.example", "https://evil.example", "https://evil.example/?settings=account",
@@ -67,7 +66,7 @@ class WebPagesFeatureTest {
     @Test fun `a row is only there when the web app has that block for this person`() {
         // Always: the account, the data, Home Assistant and Advanced (public/settingsview.js draws them for everyone).
         assertEquals(listOf("account", "data", "hatrigger", "advanced"), ids())
-        assertEquals(listOf("account", "data", "calendar", "hatrigger", "advanced"), ids("calendarFeeds" to true))
+        assertEquals(listOf("account", "data", "calendars", "calendar", "hatrigger", "advanced"), ids("calendarFeeds" to true))
         assertEquals(listOf("account", "data", "hatrigger", "advanced"), ids("calendarFeeds" to false))
         // "AI features" is a page of the app itself (feature `ai`).
         for (flag in listOf("voiceTasks", "makeSmaller", "aiDuration", "aiManager")) assertEquals(flag, listOf("account", "data", "hatrigger", "advanced"), ids(flag to true))
@@ -97,17 +96,5 @@ class WebPagesFeatureTest {
         } finally {
             PlaceMap.screen = before
         }
-    }
-
-    @Test fun `the place of the map gets the name of the page, else the name it had, else Pinned place`() {
-        val home = Spot("Home", 52.1, 5.3, 300)
-        assertEquals(Spot("Markt 1", 52.2, 5.4, 500), mapSpot(PickedPlace(52.2, 5.4, 500, "Markt 1"), home, "Pinned place"))
-        assertEquals("as the web app: a place that is moved keeps its name", Spot("Home", 52.2, 5.4, 500), mapSpot(PickedPlace(52.2, 5.4, 500, ""), home, "Pinned place"))
-        assertEquals(Spot("Pinned place", 52.2, 5.4, 500), mapSpot(PickedPlace(52.2, 5.4, 500, "  "), null, "Pinned place"))
-        assertEquals(Spot("Pinned place", 52.2, 5.4, 500), mapSpot(PickedPlace(52.2, 5.4, 500, ""), Spot("", 1.0, 2.0, 200), "Pinned place"))
-        // The radius once more within what the chooser has, whatever came in.
-        assertEquals(2000, mapSpot(PickedPlace(1.0, 2.0, 99_999, "x"), null, "p").radius)
-        assertEquals(200, mapSpot(PickedPlace(1.0, 2.0, 1, "x"), null, "p").radius)
-        assertEquals(100, mapSpot(PickedPlace(1.0, 2.0, 300, "n".repeat(400)), null, "p").name.length)
     }
 }

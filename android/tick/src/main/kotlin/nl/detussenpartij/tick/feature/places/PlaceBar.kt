@@ -6,10 +6,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,8 +41,9 @@ import nl.detussenpartij.tick.LegacyLocation.PlacesState
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.design.SMALL_BUTTON_AIR
-import nl.detussenpartij.tick.core.design.SmallButton
+import nl.detussenpartij.tick.core.design.BarButton
+import nl.detussenpartij.tick.core.design.BarButtonSize
+import nl.detussenpartij.tick.core.design.BarRow
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
@@ -149,9 +148,11 @@ internal fun PlaceBarContent(trouble: PlaceTrouble, phone: String, onFix: () -> 
     val end = LocalLayoutDirection.current == LayoutDirection.Rtl
     val title = stringResource(R.string.locbar_title, phone)
     val why = stringResource(trouble.why)
-    Column(
-        Modifier
-            .fillMaxWidth()
+    BarRow(
+        minText = 220.dp,
+        gap = 8.dp,
+        air = BarButtonSize.Small.air,
+        modifier = Modifier
             .padding(horizontal = sp.pad)
             .padding(top = sp.tight, bottom = sp.pad)
             .clip(shape)
@@ -159,21 +160,23 @@ internal fun PlaceBarContent(trouble: PlaceTrouble, phone: String, onFix: () -> 
             // The thick edge at the start.
             .drawBehind { drawRect(colors.bell, topLeft = Offset(if (end) size.width - 4.dp.toPx() else 0f, 0f), size = Size(4.dp.toPx(), size.height)) }
             .border(1.dp, colors.bell, shape)
-            .padding(start = 15.dp, end = sp.block, top = 10.dp, bottom = 10.dp - SMALL_BUTTON_AIR),
+            .padding(start = 16.dp, end = sp.block, top = 10.dp, bottom = 10.dp),
+        text = {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = colors.bell, fontWeight = FontWeight.Bold)) { append(title) }
+                    append(" ")
+                    append(why)
+                },
+                style = TickTheme.type.label,
+                color = colors.text,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        },
     ) {
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = colors.bell, fontWeight = FontWeight.Bold)) { append(title) }
-                append(" ")
-                append(why)
-            },
-            style = TickTheme.type.label,
-            color = colors.text,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(sp.pad)) {
-            SmallButton(stringResource(R.string.locbar_fix), primary = true, onClick = onFix)
-            SmallButton(stringResource(R.string.locbar_hide), onClick = onHide)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(sp.pad)) {
+            BarButton(stringResource(R.string.locbar_fix), BarButtonSize.Small, primary = true, onClick = onFix)
+            BarButton(stringResource(R.string.locbar_hide), BarButtonSize.Small, onClick = onHide)
         }
     }
 }

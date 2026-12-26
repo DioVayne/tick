@@ -1,0 +1,77 @@
+package nl.detussenpartij.tick.screenshots
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import nl.detussenpartij.tick.core.places.MapPin
+import nl.detussenpartij.tick.core.places.PlaceMap
+import nl.detussenpartij.tick.core.places.PlaceMapControl
+import nl.detussenpartij.tick.core.places.PlaceMapDriver
+import nl.detussenpartij.tick.core.places.PlaceMapPhase
+import nl.detussenpartij.tick.core.places.Spot
+
+/**
+ * A map for the tests: a JVM has no page host to draw the real one. It keeps what the app asked of it, and [push] is
+ * the user who slides it. Set it with [use]; it takes itself away again.
+ */
+internal class FakeMap(var phase: PlaceMapPhase = PlaceMapPhase.SHOWN) : PlaceMapDriver {
+    var pin = MapPin(52.1, 5.1, moved = false)
+    var metres = 0
+    var circles = emptyList<Spot>()
+    val controls = ArrayList<PlaceMapControl>()
+
+    fun push(lat: Double, lng: Double) {
+        pin = MapPin(lat, lng, moved = true)
+    }
+
+    override fun show(lat: Double, lng: Double) {
+        pin = MapPin(lat, lng, moved = false)
+    }
+
+    override fun radius(metres: Int) {
+        this.metres = metres
+    }
+
+    override fun others(places: List<Spot>) {
+        circles = places
+    }
+
+    override suspend fun pin(): MapPin = pin
+
+    fun use(work: () -> Unit) {
+        val before = PlaceMap.screen
+        PlaceMap.screen = { control, modifier ->
+            LaunchedEffect(control) {
+                controls += control
+                control.driver = this@FakeMap.takeIf { phase == PlaceMapPhase.SHOWN }
+                control.phase = phase
+            }
+            Box(modifier.background(Color(0xFFDCE8D4)), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    for (i in 1..5) {
+                        drawLine(Color.White, Offset(0f, size.height * i / 6), Offset(size.width, size.height * (i - 0.7f) / 6), 14f)
+                        drawLine(Color.White, Offset(size.width * i / 6, 0f), Offset(size.width * (i - 0.5f) / 6, size.height), 14f)
+                    }
+                    drawCircle(Color(0x332563EB), 60.dp.toPx())
+                    drawCircle(Color(0xFF2563EB), 60.dp.toPx(), style = Stroke(2.dp.toPx()))
+                }
+                Text("\uD83D\uDCCD", fontSize = 30.sp)
+            }
+        }
+        try {
+            work()
+        } finally {
+            PlaceMap.screen = before
+        }
+    }
+}

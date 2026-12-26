@@ -44,8 +44,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.data.Online
-import nl.detussenpartij.tick.core.design.SMALL_BUTTON_AIR
-import nl.detussenpartij.tick.core.design.SmallButton
+import nl.detussenpartij.tick.core.design.BarButton
+import nl.detussenpartij.tick.core.design.BarButtonSize
+import nl.detussenpartij.tick.core.design.BarRow
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
@@ -100,7 +101,7 @@ fun ShareButton(label: String, modifier: Modifier = Modifier, primary: Boolean =
 
 /**
  * An invitation that waits for an answer, as the bar on top of the list in the web app (`.invite` in public/style.css):
- * what is offered and by whom in plain letters, and under it on the left Decline and Accept. While [busy] (the answer is
+ * what is offered and by whom in plain letters, and Decline and Accept: under it on the left, or on a wide screen next to it. While [busy] (the answer is
  * on its way) the buttons rest. With [report] (a public Tick) there is a third button in front of them, that opens the
  * report sheet.
  */
@@ -110,22 +111,23 @@ fun InviteBar(text: String, accept: String, decline: String, busy: Boolean, modi
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
     val shape = TickTheme.shapes.card
-    Column(
+    BarRow(
+        minText = 200.dp,
+        gap = 10.dp,
+        air = BarButtonSize.Normal.air,
         modifier = modifier
-            .fillMaxWidth()
             .padding(horizontal = sp.pad, vertical = sp.tight)
             .clip(shape)
             .background(colors.sel)
             .border(1.dp, colors.accent, shape)
-            // The buttons bring part of the room around them with them.
-            .padding(start = sp.block, end = sp.block, top = 10.dp, bottom = 10.dp - SMALL_BUTTON_AIR),
+            .padding(horizontal = sp.block, vertical = 10.dp),
+        text = { Text(text, style = TickTheme.type.body, color = colors.text) },
     ) {
-        Text(text, style = TickTheme.type.body, color = colors.text)
         // Wraps with large text: three buttons do not fit next to each other then.
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(sp.pad)) {
-            if (report != null) SmallButton(report, enabled = !busy, says = "$report: $text", onClick = onReport)
-            SmallButton(decline, enabled = !busy, says = "$decline: $text", onClick = onDecline)
-            SmallButton(accept, primary = true, enabled = !busy, says = "$accept: $text", onClick = onAccept)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(sp.pad)) {
+            if (report != null) BarButton(report, BarButtonSize.Normal, enabled = !busy, says = "$report: $text", onClick = onReport)
+            BarButton(decline, BarButtonSize.Normal, enabled = !busy, says = "$decline: $text", onClick = onDecline)
+            BarButton(accept, BarButtonSize.Normal, primary = true, enabled = !busy, says = "$accept: $text", onClick = onAccept)
         }
     }
 }

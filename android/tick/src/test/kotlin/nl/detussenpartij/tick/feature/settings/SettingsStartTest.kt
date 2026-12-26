@@ -409,7 +409,7 @@ class SettingsStartTest {
     @Test fun `what counts for all devices says so, once in a card`() = both { lang ->
         val sample = SettingsTick(lang)
         app(sample.tick, lang, today, group(SettingsGroup.Notify)) {
-            assertEquals("with the notifications and with driving mode: ${all()}", 2, all().count { it == s(R.string.nat_display_account) })
+            assertEquals("with the notifications, with the places and with driving mode: ${all()}", 3, all().count { it == s(R.string.nat_display_account) })
             assertFalse("not above what is only of this phone", all().indexOf(s(R.string.nat_display_account)) < all().indexOf(s(R.string.set_push_on_and_test)))
         }
         app(sample.tick, lang, today, group(SettingsGroup.Tasks)) {
