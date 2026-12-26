@@ -89,12 +89,12 @@ class SearchAndDriveTest {
             assertFalse("no bottom bar: ${all()}", has(s(R.string.bb_nav)) || canTap(s(R.string.bb_more)))
             assertTrue("the bar of the list under it: ${all()}", isHeading(s(R.string.ui_all)) && canTap(s(R.string.ui_menu)) && canTap(s(R.string.ui_search)))
             assertFalse(has(s(R.string.nat_back)))
-            val at = place(s(R.string.drive_detected))
+            val at = place(s(R.string.drive_detected), heading = true)
             val add = s(R.string.ui_new_task) + "\u2026"
             assertTrue("a new task directly under the bar", place(add).top > at.bottom && place(add).top < 300f)
             for (button in listOf(add, s(R.string.drive_not_now), s(R.string.drive_never))) assertTrue("$button: ${touchSize(button)} dp", touchSize(button) >= 52f)
             scroll(600f)
-            assertEquals("the bar stays while the tasks scroll", at, place(s(R.string.drive_detected)))
+            assertEquals("the bar stays while the tasks scroll", at, place(s(R.string.drive_detected), heading = true))
             click(s(R.string.drive_add), last = true)
             assertEquals(Dest.ADD, (stack.current as Screen.Destination).id)
         }
