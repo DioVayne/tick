@@ -34,6 +34,12 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
     /** False: a Tick without linked calendars at all (`CALENDAR_FEEDS` off): its routes answer 404. */
     @Volatile var calendars = true
 
+    /** True: more appointments on 10 January: one for information, one with a long name and one without a name. */
+    @Volatile var busy = false
+
+    /** The day a week starts on, as the settings of the account have it. */
+    @Volatile var weekStart = "mon"
+
     /** False: nobody linked a calendar yet. */
     @Volatile var linked = true
 
@@ -122,6 +128,12 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
                 add(event("work", t("Conference", "Congres"), "2030-01-15T23:00:00.000Z", "2030-01-17T23:00:00.000Z", allDay = true))
                 add(event("family", t("Sanne's birthday", "Verjaardag van Sanne"), "2030-01-20T23:00:00.000Z", "2030-01-21T23:00:00.000Z", allDay = true))
                 add(event("work", t("Workshop week", "Workshopweek"), "2030-01-22T13:00:00.000Z", "2030-01-24T10:00:00.000Z"))
+                if (busy) {
+                    add(event("days", t("Paper bin at the road", "Papier aan de weg"), "2030-01-10T06:00:00.000Z", "2030-01-10T07:00:00.000Z", info = true))
+                    add(event("work", t("Presentation in the large meeting room with the whole department and guests", "Presentatie in de grote zaal met de hele afdeling en gasten"), "2030-01-10T09:00:00.000Z", "2030-01-10T11:00:00.000Z"))
+                    add(event("work", "", "2030-01-10T13:00:00.000Z", "2030-01-10T14:00:00.000Z"))
+                    add(event("family", t("Sports", "Sporten"), "2030-01-10T18:00:00.000Z", "2030-01-10T19:30:00.000Z"))
+                }
                 add(event("family", t("Dinner with Sam", "Eten met Sam"), "2030-01-25T17:30:00.000Z", "2030-01-25T20:00:00.000Z"))
             }
         })
@@ -132,7 +144,7 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
         put("timeZone", "Europe/Amsterdam")
         put("userId", "u1")
         put("userName", "Sam")
-        put("weekStart", "mon")
+        put("weekStart", weekStart)
         put("reminderTime", "09:00")
         put("tickmanager", tickmanager)
         put("reviewNewDays", newDays)

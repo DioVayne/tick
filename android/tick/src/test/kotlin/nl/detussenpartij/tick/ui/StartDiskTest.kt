@@ -122,7 +122,7 @@ class StartDiskTest {
         assertEquals(emptyList<String>(), WatchedPrefs.onMain.filter { file in it })
     }
 
-    @Test fun `the Calendar`() = page("calendar", "tick.calendar", R.string.nat_cal_add)
+    @Test fun `the Calendar`() = page("calendar", "tick.calendar", R.string.cal_agenda)
 
     @Test fun `Tidy up`() = page("manager", "tick.manager", R.string.mgr_lists)
 

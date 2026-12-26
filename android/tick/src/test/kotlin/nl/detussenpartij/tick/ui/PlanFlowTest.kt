@@ -50,7 +50,6 @@ import nl.detussenpartij.tick.screenshots.PlanServer
 import nl.detussenpartij.tick.screenshots.PlanTick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -98,80 +97,22 @@ class PlanFlowTest {
 
     // ── The Calendar ──
 
-    @Test fun `the Calendar - an appointment of several days says when it starts, goes on and ends`() {
-        stage(PlanTick()) {
-            tab("Calendar")
-            for ((day, time) in listOf("Tuesday 22 January 2030, 1 task" to "from 14:00", "Wednesday 23 January 2030, 2 tasks" to "All day", "Thursday 24 January 2030, 1 task" to "until 11:00")) {
-                click("$day, 1 appointment")
-                assertTrue("$day", has("Workshop week, $time, From your calendar Work"))
-            }
-        }
-    }
+    // What its buttons, the month and the agenda do: CalendarFlowTest.
 
-    @Test fun `the Calendar - pick a day, tick a task and take it back`() {
-        val plan = PlanTick()
-        stage(plan) {
-            tab("Calendar")
-            assertTrue(has("January 2030"))
-            // A day says its date and what is on it.
-            assertTrue(isSelected("Wednesday 9 January 2030, Today, 4 tasks, 3 appointments"))
-            assertTrue(has("Tuesday 1 January 2030, 1 appointment"))
-            assertTrue(has("Thursday 3 January 2030"))
+    @Test fun `the Calendar - from today goes on at midnight while the app is open`() {
+        now = java.time.Instant.parse("2030-01-09T22:59:00Z").toEpochMilli()
+        stage(PlanTick(), Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST), on = Handler(Looper.getMainLooper()).asCoroutineDispatcher()) {
+            assertTrue(says("Wednesday 9 January 2030, Today") != null)
+            click("Agenda")
+            assertTrue(has("Wednesday 9 January"))
+            assertFalse(has("Thursday 10 January 2030, Today"))
+            now += 90_000
+            pass(90_000)
+            assertFalse("yesterday is no day of its own any more: what was left of it is overdue", has("Wednesday 9 January"))
             assertTrue(has("Overdue"))
-            assertTrue(has("Wednesday 9 January"))
-            assertTrue(has("Working from home, All day, not busy, From your calendar Work"))
-
-            // Another day: the coming time of the daily task (not to tick from here) and an appointment.
-            click("Thursday 10 January 2030, 1 task, 1 appointment")
-            assertTrue(isSelected("Thursday 10 January 2030, 1 task, 1 appointment"))
-            assertFalse(isSelected("Wednesday 9 January 2030, Today, 4 tasks, 3 appointments"))
             assertTrue(has("Thursday 10 January"))
-            assertFalse(has("Overdue"))
-            assertTrue(has("Dentist, 09:00–09:45, From your calendar Family"))
-            assertTrue(has("Complete: Take the vitamins"))
-            assertFalse("a coming time of a repeating task is not ticked from here", canClick("Complete: Take the vitamins"))
-            assertFalse(has("Complete: Call Sanne about the weekend"))
-
-            // Back to today with the button, and tick a task: gone from the day, with Undo in the tray.
-            click("Today")
-            assertTrue(isSelected("Wednesday 9 January 2030, Today, 4 tasks, 3 appointments"))
-            click("Complete: Call Sanne about the weekend")
-            assertNull(plan.find("call"))
-            assertFalse(has("Complete: Call Sanne about the weekend"))
-            assertTrue(has("Wednesday 9 January 2030, Today, 3 tasks, 3 appointments"))
-            click("Undo: Call Sanne about the weekend")
-            assertNotNull(plan.find("call"))
-            assertTrue(has("Complete: Call Sanne about the weekend"))
-            assertTrue(has("Wednesday 9 January 2030, Today, 4 tasks, 3 appointments"))
-
-            // A repeating task stays on its day as ticked, and moves on to tomorrow.
-            click("Complete: Take the vitamins")
-            assertTrue(has("Undo: Take the vitamins"))
-            assertEquals(LocalDate.of(2030, 1, 10), plan.find("vitamins")!!.remindAt!!.atZone(zone).toLocalDate())
-
-            // Back leaves the Calendar for the task screen it was opened from.
-            back()
-            assertFalse(has("January 2030"))
-            assertTrue(canTab("Calendar"))
-        }
-    }
-
-    @Test fun `the Calendar - other months with the arrows, and Today brings the month back`() {
-        stage(PlanTick(), Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST)) {
-            click("Next month")
-            assertTrue(has("February 2030"))
-            assertTrue("the daily task on every coming day", has("Monday 4 February 2030, 1 task"))
-            assertFalse(has("Thursday 10 January 2030, 1 task, 1 appointment"))
-            // The chosen day stays the chosen day: the agenda under the month does not change with the arrows.
-            assertTrue(has("Wednesday 9 January"))
-            click("Monday 4 February 2030, 1 task")
-            assertTrue(has("Monday 4 February"))
-            click("Previous month")
-            click("Previous month")
-            assertTrue(has("December 2029"))
-            click("Today")
-            assertTrue(has("January 2030"))
-            assertTrue(isSelected("Wednesday 9 January 2030, Today, 4 tasks, 3 appointments"))
+            click("Month")
+            assertTrue(says("Thursday 10 January 2030, Today") != null)
         }
     }
 
@@ -216,8 +157,9 @@ class PlanFlowTest {
             assertTrue("PUT /api/calendar/free" in today.plan.asked)
             assertTrue(has("Lunch with Alex, 12:30–13:30, From your calendar Work"))
 
+        }
+        stage(today, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, "2030-01-01")) {
             // An appointment of an informational calendar only explains.
-            click("Tuesday 1 January 2030, 1 appointment")
             click("New Year's Day, All day, for info, From your calendar Holidays")
             assertFalse(has("Doesn't count as busy"))
             click("Close")
@@ -249,18 +191,16 @@ class PlanFlowTest {
             assertFalse(has("Doesn't count as busy"))
             assertTrue(canClick("Log in again"))
             assertFalse("PUT /api/calendar/free" in old.plan.asked)
-            // An appointment that only explains has nothing to change: no line either.
-            click("Close")
-            click("Tuesday 1 January 2030, 1 appointment")
-            click("New Year's Day, All day, for info, From your calendar Holidays")
-            assertFalse(has("Log in again to change this."))
-            click("Close")
             // The button opens the app's own login for this Tick.
-            click("Friday 11 January 2030, 1 task, 1 appointment")
-            click("Lunch with Alex, 12:30–13:30, From your calendar Work")
             click("Log in again")
             assertFalse("the question closed", has("Log in again to change this."))
             assertFalse("the login screen is on top of the Calendar: ${says("Friday 11 January")}", has("Friday 11 January"))
+        }
+
+        // An appointment that only explains has nothing to change: no line either.
+        stage(old, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, "2030-01-01")) {
+            click("New Year's Day, All day, for info, From your calendar Holidays")
+            assertFalse(has("Log in again to change this."))
         }
 
         ShadowToast.reset()
@@ -271,41 +211,6 @@ class PlanFlowTest {
             click("Doesn't count as busy")
             assertEquals("\"Lunch with Alex\" no longer counts as busy", ShadowToast.getTextOfLatestToast())
             assertTrue("Lunch with Alex" in app.plan.freeTitles)
-        }
-    }
-
-    @Test fun `the Calendar - a Tick without linked calendars shows the tasks alone, and the tip can be hidden`() {
-        val none = PlanTick(fetch = false, setup = { calendars = false })
-        stage(none, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST)) {
-            assertTrue(has("Wednesday 9 January 2030, Today, 4 tasks"))
-            assertTrue(has("Complete: Call Sanne about the weekend"))
-            assertFalse(has("Link your calendar (Google, Outlook, iCloud)"))
-            assertTrue("nothing is asked of a server without calendars", none.plan.asked.none { "calendar" in it })
-        }
-        // Calendars exist on this Tick, but nobody linked one: the tip, until it is hidden.
-        val unlinked = PlanTick(setup = { linked = false })
-        stage(unlinked, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, "2030-01-03")) {
-            assertTrue(has("Nothing on this day."))
-            assertTrue(has("Link your calendar (Google, Outlook, iCloud)"))
-            click("Hide this tip")
-            assertFalse(has("Link your calendar (Google, Outlook, iCloud)"))
-        }
-        stage(PlanTick(setup = { linked = false }), Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, "2030-01-03")) {
-            assertFalse("hidden for good", has("Link your calendar (Google, Outlook, iCloud)"))
-        }
-    }
-
-    @Test fun `the Calendar - without a connection the appointments of last time, a line that says so, and ticking still works`() {
-        val plan = PlanTick()
-        plan.tick.server.offline = true
-        runBlocking { plan.tick.repo.calendars.refresh() }
-        stage(plan, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, "2030-01-10")) {
-            assertTrue(has("Dentist, 09:00–09:45, From your calendar Family"))
-            assertTrue(has("No connection. These are the appointments of Wed 9 Jan, 11:15."))
-            click("Today")
-            click("Complete: Call Sanne about the weekend")
-            assertNull(plan.find("call"))
-            assertTrue(has("Undo: Call Sanne about the weekend"))
         }
     }
 
@@ -525,16 +430,8 @@ class PlanFlowTest {
 
     // ── Both ──
 
-    @Test fun `the chosen day and the place in a round survive turning the phone`() {
+    @Test fun `the place in a round survives turning the phone`() {
         val plan = PlanTick()
-        stage(plan, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST)) {
-            click("Next month")
-            click("Monday 4 February 2030, 1 task")
-            turn()
-            assertTrue(has("February 2030"))
-            assertTrue(isSelected("Monday 4 February 2030, 1 task"))
-            assertTrue(has("Monday 4 February"))
-        }
         stage(plan, Screen.Destination(Dest.TODAY), Screen.Destination(ManagerFeature.DEST)) {
             click("Start tidying up")
             click("Leave it")
@@ -576,6 +473,10 @@ class PlanFlowTest {
             assertTrue(has("Januari 2030"))
             assertTrue(has("woensdag 9 januari 2030, Vandaag, 4 taken, 3 afspraken"))
             assertTrue(has("donderdag 10 januari 2030, 1 taak, 1 afspraak"))
+            assertTrue(has("Maand"))
+            click("Agenda")
+            assertTrue(has("Te laat"))
+            assertTrue(has("Woensdag 9 januari"))
             assertTrue(has("Thuiswerken, Hele dag, niet bezet, Uit je agenda Werk"))
             tab("Opruimen: 3 oude taken")
             assertTrue(has("3 taken zijn al een tijd niet bekeken"))
@@ -600,7 +501,7 @@ class PlanFlowTest {
         Host.recomposer = recomposer
         Host.content = {
             TickTheme {
-                CompositionLocalProvider(LocalMotion provides false, LocalClock provides { now }, LocalWorkDispatcher provides Dispatchers.Unconfined) {
+                CompositionLocalProvider(LocalMotion provides false, LocalClock provides { now }, LocalWorkDispatcher provides on) {
                     TickLocals(tick.features, tick.repo, tick.actions, tick.look, tick.listActions) {
                         Shell(tick.features, backStack, remember { DrawerState(DrawerValue.Closed) })
                     }
@@ -695,9 +596,6 @@ class PlanFlowTest {
 
         /** Can the element that says [name] be tapped? */
         fun canClick(name: String): Boolean = named(name).any { it.clickable() }
-
-        /** Is the element that says [name] the chosen one (a day of the month, an entry of the bar)? */
-        fun isSelected(name: String): Boolean = named(name).any { it.config.getOrNull(SemanticsProperties.Selected) == true }
 
         /** Is the switch that says all of [names] on? */
         fun isOn(vararg names: String): Boolean =
