@@ -29,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.SettingChoice
@@ -49,7 +48,7 @@ import nl.detussenpartij.tick.core.settings.AccountPrefs
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.settings.TimeZones
-import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.gateNote
 import nl.detussenpartij.tick.logic.WeekStart
 import java.time.LocalTime
@@ -92,13 +91,12 @@ internal fun weekLine(): String? {
 internal fun TimePrefsSettings(part: TimePrefsPart) {
     val context = LocalContext.current
     val settings = LocalRepository.current.settings
-    // For as long as the app runs: a change that is on its way is not lost when Settings closes.
-    val scope = LocalEditScope.current
+    // A change that is on its way is not lost when Settings closes, and not asked for again on a turned screen. What is
+    // being saved is shown at once; the stored settings again when the server has answered.
+    val saving = rememberErrand("timeprefs:$part")
     val stored by settings.prefs.collectAsStateWithLifecycle(null)
     val gate by settings.gate.collectAsStateWithLifecycle(null)
     val access by settings.access.collectAsStateWithLifecycle(null)
-    // The value that is being saved, shown at once; the stored one again when the server has answered.
-    var pending by remember { mutableStateOf<AccountPrefs?>(null) }
     fun say(text: String) = Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show()
 
     LaunchedEffect(access) {
@@ -111,17 +109,11 @@ internal fun TimePrefsSettings(part: TimePrefsPart) {
     val prefs = stored ?: return
     val now = gate ?: return
     fun save(next: AccountPrefs, change: suspend () -> Online) {
-        if (pending != null) return
-        pending = next
-        scope.launch {
-            val res = change()
-            pending = null
-            say(context.afterSave(res))
-        }
+        saving.run(change, about = next) { res, _, _ -> say(context.afterSave(res)) }
     }
     TimePrefsContent(
         part = part,
-        view = TimePrefsView(pending ?: prefs, now, saving = pending != null),
+        view = TimePrefsView(saving.about as? AccountPrefs ?: prefs, now, saving = saving.busy),
         actions = TimePrefsActions(
             onZone = { zone -> save(prefs.copy(timeZone = zone)) { settings.setTimeZone(zone) } },
             onReminderTime = { time -> save(prefs.copy(reminderTime = time)) { settings.setReminderTime(time) } },

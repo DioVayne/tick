@@ -100,6 +100,7 @@
     <string name="nat_logout_note">Je taken blijven op je Tick staan. Je kunt altijd opnieuw inloggen.</string>
     <!-- {n} -->
     <string name="nat_logout_unsent">Wijzigingen die nog niet verstuurd zijn, gaan verloren: %1$s.</string>
+    <string name="nat_logout_stopped">Je bent nog ingelogd: nog niet alles is verstuurd.</string>
     <string name="nat_lose_title">Nog niet alles is verstuurd</string>
     <!-- {n} -->
     <string name="nat_lose_other">Op deze telefoon staan nog wijzigingen die niet verstuurd zijn: %1$s. Ze horen bij een ander account. Ga je door, dan gaan ze verloren. Wil je ze houden, ga dan terug en log in met dat account.</string>

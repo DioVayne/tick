@@ -22,14 +22,17 @@ class Errand<H : Any> internal constructor(private val key: String, private val 
     /** Still going on: the buttons rest. Also true for a screen that was drawn again since. */
     val busy: Boolean get() = key in running
 
+    /** What was given to [run] as `about`, for as long as it goes on: which one of a list it is, the value that is being saved. */
+    val about: Any? get() = running[key].takeIf { it !== NOTHING }
+
     /**
      * Does [work], unless it is going on already, and gives [done] the answer with the screen as it is then. `shown`
      * is false when that screen is closed (or covered): `here` is then the one this was started on, whose states
-     * nobody sees any more, and what has to be said belongs in a message.
+     * nobody sees any more, and what has to be said belongs in a message. [about]: see [Errand.about].
      */
-    fun <T> run(work: suspend () -> T, done: (answer: T, here: H, shown: Boolean) -> Unit) {
+    fun <T> run(work: suspend () -> T, about: Any? = null, done: (answer: T, here: H, shown: Boolean) -> Unit) {
         if (busy) return
-        running[key] = Unit
+        running[key] = about ?: NOTHING
         scope.launch {
             val answer: T
             try {
@@ -52,7 +55,8 @@ class Errand<H : Any> internal constructor(private val key: String, private val 
     internal companion object {
         const val TURNING_MS = 500L
         private const val STEP_MS = 50L
-        private val running = mutableStateMapOf<String, Unit>()
+        private val NOTHING = Any()
+        private val running = mutableStateMapOf<String, Any>()
         val shown = HashMap<String, Any>()
     }
 }

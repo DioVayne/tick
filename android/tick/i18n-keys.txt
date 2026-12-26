@@ -100,6 +100,7 @@ dialog.cancel
 nat.logout_confirm
 nat.logout_note
 nat.logout_unsent
+nat.logout_stopped
 nat.lose_title
 nat.lose_other
 nat.lose_unknown

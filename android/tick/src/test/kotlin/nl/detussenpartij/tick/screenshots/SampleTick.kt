@@ -31,6 +31,7 @@ import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.news.NewsSeenStore
+import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
@@ -73,11 +74,11 @@ internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
  * @param wrap a server in front of the sample one, that answers more than it does (see `PlanServer`).
  * @param kind the kind of the key that is logged in: `Account.KIND_APP` for the key of the app itself, empty for a
  *   login from before that existed (or a pasted key).
+ * @param store where the phone keeps it; a test can give one that takes its time.
  */
-internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "") {
+internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "", private val store: LocalStore = MemoryStore()) {
     val server = SampleServer(if (empty) emptyList() else SampleData.tasks(lang))
     private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1", kind) else null, base = "")
-    private val store = MemoryStore()
     private val gate = Gate(wrap(server))
     private val api = Api(gate)
     private val io = SwitchDispatcher()

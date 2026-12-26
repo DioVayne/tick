@@ -124,8 +124,6 @@ interface Feature {
  *   going back closes the overlay.
  * @property content the screen; `arg` is what the opener passed (a task id, a list id) or null.
  * @property mark what its entry in the bar shows besides the icon and the name (a number); null for nothing.
- * @property covers an [overlay] that covers the whole app (the round of Tidy up): while it is open the screen under
- *   it is not there for a screen reader either, and the drawer does not open with a swipe.
  * @property offered is its entry in the bar and the drawer there right now? Asked while the shell draws them; without
  *   it the entry is always there. For a feature that stays on while the account has it switched off, so its block in
  *   Settings (with the switch to turn it on again) stays: Tidy up.
@@ -144,7 +142,6 @@ class Destination(
     val overlay: Boolean = false,
     val content: @Composable (arg: String?) -> Unit,
     val mark: (@Composable () -> BarMark?)? = null,
-    val covers: Boolean = false,
     val offered: (@Composable () -> Boolean)? = null,
     val undoBar: Boolean = false,
     val fresh: Boolean = false,

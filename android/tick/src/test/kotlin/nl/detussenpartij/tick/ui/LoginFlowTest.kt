@@ -9,12 +9,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
+import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.feature.account.LoginDraft
 import nl.detussenpartij.tick.feature.account.LoginScreen
+import nl.detussenpartij.tick.screenshots.Gate
 import nl.detussenpartij.tick.screenshots.SampleServer
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertEquals
@@ -255,6 +258,127 @@ class LoginFlowTest {
             tick.server.offline = true
             assertTrue(runBlocking { tick.repo.logout(agreed = 0) })
             appStage(tick, lang, content = { LoginScreen(fixedBase = base) }) { assertTrue("${all()}", has(s(R.string.nat_key_left))) }
+        }
+    }
+
+    // ---------- the phone is turned, or the screen left, while the Tick answers ----------
+
+    private val tasks = Screen.Destination(Dest.TASKS, TaskView.All.arg)
+
+    /** A request of logging in to [path] (`/config.js` with a session: whose it is; the sync asks for that too, with its key). */
+    private fun asks(path: String): (HttpRequest) -> Boolean = { it.url.endsWith(path) && (path != "/config.js" || it.headers["Cookie"] != null) }
+
+    /** "Log in again" in the app itself, over the tasks, with one change that was not sent; the answer of [path] is held. */
+    private fun slowly(user: String?, path: String, act: AppStage.(SampleTick, Gate, BackStack) -> Unit) {
+        val tick = SampleTick("en", wrap = { inner -> LoginServer(inner).also { server = it } })
+        tick.server.offline = true
+        runBlocking { tick.repo.addTask("Buy stamps for the cards") }
+        server.user = user
+        val stack = BackStack(listOf(tasks, Screen.Destination(Dest.LOGIN, base)))
+        appStage(tick, "en", dialogs = true, content = { Shell(tick.features, stack) }) {
+            type(s(R.string.login_email), "sam@example.com")
+            type(s(R.string.login_password), "secret")
+            tick.server.offline = false
+            val gate = tick.slow(asks(path))
+            click(s(R.string.login_submit))
+            gate.arrived()
+            act(tick, gate, stack)
+        }
+    }
+
+    @Test fun `turned while logging in - the turned screen is busy, asks the question, and goes on`() {
+        slowly("u2", "/config.js") { tick, gate, stack ->
+            turn(891)
+            assertFalse("still busy: ${all()}", canClick(s(R.string.login_submit)))
+            assertTrue(has(s(R.string.nat_signing_in)))
+            gate.release()
+            until("the question on the turned screen") { has(s(R.string.nat_lose_title)) }
+            assertEquals("asked for once", listOf("login"), server.asked)
+            gate.hold = asks("/api/pair/redeem")
+            click(s(R.string.nat_lose_ok))
+            gate.arrived()
+            turn(411)
+            assertTrue("still busy: ${all()}", has(s(R.string.nat_signing_in)))
+            gate.release()
+            until("logged in, and back") { stack.screens == listOf<Screen>(tasks) }
+            assertEquals(AccountState.LoggedIn(base, "u2"), tick.repo.account.value)
+            assertNull(ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    @Test fun `turned while logging in - why it did not work stands on the turned screen, once`() {
+        slowly(null, "/login") { tick, gate, _ ->
+            turn(891)
+            gate.release()
+            until("why, on the turned screen") { has(s(R.string.err_login_failed)) }
+            assertTrue("and it can be tried again", canClick(s(R.string.login_submit)))
+            assertNull("not in a message as well", ShadowToast.getTextOfLatestToast())
+            assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
+        }
+    }
+
+    @Test fun `left while logging in - what went wrong is said in a message`() {
+        slowly(null, "/login") { _, gate, stack ->
+            back()
+            assertEquals(listOf<Screen>(tasks), stack.screens)
+            gate.release()
+            until("the message") { ShadowToast.getTextOfLatestToast() == s(R.string.err_login_failed) }
+            assertEquals(1, ShadowToast.shownToastCount())
+        }
+    }
+
+    @Test fun `left while somebody else logs in - it is called off, the changes stay, and that is said`() {
+        slowly("u2", "/config.js") { tick, gate, stack ->
+            back()
+            gate.release()
+            until("the message") { ShadowToast.getTextOfLatestToast() == s(R.string.nat_lose_kept) }
+            until("the session ends on the server") { server.asked.size == 2 }
+            assertEquals("no key was made", listOf("login", "logout"), server.asked)
+            assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
+            assertTrue(runBlocking { tick.repo.openTasks.first() }.any { it.title == "Buy stamps for the cards" })
+            assertEquals(listOf<Screen>(tasks), stack.screens)
+        }
+    }
+
+    @Test fun `left while the same person logs in - it is done, and what was opened since stays`() {
+        slowly("u1", "/api/pair/redeem") { tick, gate, stack ->
+            back()
+            stack.push(Screen.Destination(Dest.SETTINGS))
+            settle()
+            gate.release()
+            until("the new key is there") { tick.repo.appLogin.value }
+            rest(700)
+            assertEquals(listOf(tasks, Screen.Destination(Dest.SETTINGS)), stack.screens)
+        }
+    }
+
+    @Test fun `turned while the address is looked up - the turned screen goes on with it`() {
+        val tick = tick()
+        appStage(tick, "en", content = { LoginScreen(fixedBase = "") }) {
+            type(s(R.string.set_address), "tick.example.com")
+            val gate = tick.slow(asks("/api/hello"))
+            click(s(R.string.nat_continue))
+            gate.arrived()
+            turn(891)
+            assertTrue("still looking: ${all()}", has(s(R.string.nat_checking)))
+            gate.hold = { false }
+            gate.release()
+            until("the step after the address") { has(s(R.string.login_password)) }
+            assertTrue(has("tick.example.com"))
+        }
+    }
+
+    @Test fun `turned while a new account logs in - the turned screen says what to do`() {
+        signup(prepare = { server.pair = { HttpResponse(401, """{"error":"no","key":"err.unauthorized","vars":{}}""") } }) { tick ->
+            CookieManager.getInstance().setCookie("$base/", "$session; Path=/")
+            val gate = tick.slow(asks("/api/pair"))
+            pageGoes("$base/")
+            gate.arrived()
+            turn(891)
+            assertTrue("still busy: ${all()}", has(s(R.string.nat_signing_in)))
+            gate.release()
+            until("what to do") { has(s(R.string.nat_signup_login)) }
+            assertNull(ShadowToast.getTextOfLatestToast())
         }
     }
 
