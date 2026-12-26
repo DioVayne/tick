@@ -10,15 +10,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -37,6 +41,7 @@ import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.pickers.PickerFrame
@@ -105,7 +110,7 @@ internal fun RoundCard(title: String, list: String, age: String, notes: String? 
 
 /** A choice of a card: a quiet button with a line around it; deleting in the colour of danger. */
 @Composable
-internal fun RoundButton(label: String, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun RoundButton(label: String, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true, back: Boolean = false, onClick: () -> Unit) {
     val colors = TickTheme.colors
     val shape = TickTheme.shapes.control
     Box(
@@ -118,7 +123,10 @@ internal fun RoundButton(label: String, modifier: Modifier = Modifier, danger: B
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = TickTheme.type.body, color = if (!enabled) colors.muted else if (danger) colors.danger else colors.text, textAlign = TextAlign.Center)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (back) Icon(TickIcons.Chevron, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp).rotate(180f))
+            Text(label, style = TickTheme.type.body, color = if (!enabled) colors.muted else if (danger) colors.danger else colors.text, textAlign = TextAlign.Center)
+        }
     }
 }
 

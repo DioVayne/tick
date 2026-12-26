@@ -277,7 +277,7 @@ internal fun KindRound(kind: AiSort.Kind) {
 @Composable
 private fun Bar(onOther: () -> Unit, onStop: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        RoundButton(stringResource(R.string.aim_other), onClick = onOther)
+        RoundButton(stringResource(R.string.aim_other), back = true, onClick = onOther)
         RoundButton(stringResource(R.string.mgr_stop), onClick = onStop)
     }
 }
@@ -376,7 +376,8 @@ private fun Choices(which: List<Choice>, onChoose: (Choice) -> Unit) {
                 Choice.KEEP -> R.string.mgr_keep
                 Choice.DROP -> R.string.aim_drop
             }
-            RoundButton(stringResource(label), danger = choice == Choice.DROP) { onChoose(choice) }
+            // `.aim-row`: together they fill the row.
+            RoundButton(stringResource(label), if (which.size > 1) Modifier.weight(1f) else Modifier, danger = choice == Choice.DROP) { onChoose(choice) }
         }
     }
 }
@@ -419,7 +420,7 @@ private fun StepsToAdd(task: Task, split: Split, state: MutableState<KindOfRound
     }
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RoundButton(stringResource(R.string.aim_add_only), enabled = ready) {
+        RoundButton(stringResource(R.string.aim_add_only), Modifier.weight(1f), enabled = ready) {
             // Two quick taps are one.
             if (state.value.view != View.CARD || state.value.current != task.id) return@RoundButton
             edits.addSubtasks(task, split.chosen) { added(it.size) }
@@ -427,7 +428,7 @@ private fun StepsToAdd(task: Task, split: Split, state: MutableState<KindOfRound
             scope.write { repo.review.markReviewed(task.id) }
             onHandled()
         }
-        RoundButton(stringResource(R.string.aim_again), enabled = !busy && !adding.busy, onClick = onAgain)
+        RoundButton(stringResource(R.string.aim_again), Modifier.weight(1f), enabled = !busy && !adding.busy, onClick = onAgain)
     }
     Note(stringResource(R.string.aim_split_edit))
 }
