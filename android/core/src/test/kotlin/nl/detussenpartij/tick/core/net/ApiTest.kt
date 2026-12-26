@@ -53,6 +53,18 @@ class ApiTest {
         assertEquals(ApiResult.Failed(502, ServerError.NONE), api.call(base, "GET", "/api/tasks"))
     }
 
+    /** Only a refusal with Tick's own key is Tick's word; a page of something in between says nothing about what was asked. */
+    @Test fun `an answer that is not Tick's is Failed, whatever its number says`() {
+        for (status in listOf(200, 401, 403, 404, 407, 511)) for (body in listOf("<html>Log in to the wifi</html>", "\n <!DOCTYPE html><title>Blocked</title>")) {
+            transport.handler = { json(body, status) }
+            assertEquals("$status", ApiResult.Failed(status, ServerError.NONE), api.call(base, "PATCH", "/api/tasks/a"))
+        }
+        for (body in listOf("", "Forbidden", "[]", """{"error":"blocked"}""", """{"key":"waf-1020"}""")) {
+            transport.handler = { json(body, 403) }
+            assertEquals(body, 403, (api.call(base, "PATCH", "/api/tasks/a") as ApiResult.Failed).status)
+        }
+    }
+
     @Test fun `no answer is Offline`() {
         transport.handler = { throw SocketTimeoutException("timeout") }
         assertEquals(ApiResult.Offline, api.call(base, "GET", "/api/tasks"))

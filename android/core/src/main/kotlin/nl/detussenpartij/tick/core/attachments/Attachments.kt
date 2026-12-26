@@ -153,6 +153,9 @@ class Attachments internal constructor(
         val res = engine.api.uploadFile(
             account.base, "/api/tasks/" + enc(taskId) + "/attachments" + query, mime.ifBlank { "application/octet-stream" }, file, Auth.Key(account.token),
         ) { sent, total -> onProgress(if (total > 0) (sent.toFloat() / total).coerceIn(0f, 1f) else 1f) }
+        // The platform keeps the answer to a 401 for itself when a file was sent (HttpTransport), so here it comes without
+        // a key. Say what it nearly always is; nothing is forgotten on it, that is for a sync to find out.
+        if (res is ApiResult.Failed && res.status == 401 && res.error.key == null) return@withContext AttachResult.Refused(401, ServerError("err.unauthorized"))
         when (val result = result(res)) {
             is AttachResult.Ok -> {
                 val made = (res as? ApiResult.Ok)?.obj

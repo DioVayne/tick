@@ -55,16 +55,19 @@ sealed interface ApiResult {
         override fun toString(): String = "Ok($status)"
     }
 
-    /** 401: the key (or the login) is not accepted. With a key that means it was revoked: the app forgets the account. */
+    /** 401 of Tick itself: the key (or the login) is not accepted. With a key that means it was revoked: the app forgets the account. */
     data class Unauthorized(val error: ServerError) : ApiResult
 
     /** No answer: no connection, a time-out, an address that does not resolve. Try again later. */
     data object Offline : ApiResult
 
-    /** The server said no (another 4xx): trying the same thing again will not help. [error] says why. */
+    /** Tick said no (another 4xx, with its reason): trying the same thing again will not help. [error] says why. */
     data class Refused(val status: Int, val error: ServerError) : ApiResult
 
-    /** Anything else: a server error (5xx) or an answer that makes no sense. May work later. */
+    /**
+     * Anything else: a server error (5xx), or an answer that is not Tick's own (the page of a hotel's wifi, a proxy or
+     * a firewall that says 403 or 404 for itself). Says nothing about what was asked: may work later.
+     */
     data class Failed(val status: Int, val error: ServerError) : ApiResult
 }
 
@@ -227,11 +230,14 @@ class Api(private val transport: HttpTransport) {
     }
 
     private fun result(res: HttpResponse): ApiResult {
+        // The API answers in JSON and /config.js is a script: a web page comes from something in between.
+        if (res.status in 200..299) return if (res.body.trimStart().startsWith("<")) ApiResult.Failed(res.status, ServerError.NONE) else ApiResult.Ok(res.status, res.body, res.headers)
+        val error = ServerError.parse(res.body)
         return when {
-            res.status in 200..299 -> ApiResult.Ok(res.status, res.body, res.headers)
-            res.status == 401 -> ApiResult.Unauthorized(ServerError.parse(res.body))
-            res.status in 400..499 -> ApiResult.Refused(res.status, ServerError.parse(res.body))
-            else -> ApiResult.Failed(res.status, ServerError.parse(res.body))
+            // Every refusal of Tick carries its key (`errorBody` in src/errors.ts). Without one it is not Tick's word.
+            res.status !in 400..499 || error.key?.startsWith("err.") != true -> ApiResult.Failed(res.status, error)
+            res.status == 401 -> ApiResult.Unauthorized(error)
+            else -> ApiResult.Refused(res.status, error)
         }
     }
 
