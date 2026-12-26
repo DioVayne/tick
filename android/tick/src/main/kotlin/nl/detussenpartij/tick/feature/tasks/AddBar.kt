@@ -43,6 +43,7 @@ import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.LocalPlace
 import nl.detussenpartij.tick.core.tasklist.LocalTopCard
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.TopCard
@@ -52,7 +53,8 @@ import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
  * The bar "New task…" above the tasks (the closed `#add` of the web app): a round plus, what a new task here is for,
  * and at the end the buttons of features (the microphone). A tap opens the card for a new task, for the list that is
  * open. It is the first thing in every list one can add to (Today, all tasks, the Inbox and the other lists; not
- * Completed, the trash or a search) and scrolls away with it.
+ * Completed or the trash) and scrolls away with it. In a search it is there until something is typed, and a tap on it
+ * closes that search (`syncAdd` in public/sidebar.js).
  *
  * While a new task is being made the card ([Composer]) stands here in its place, with the tasks under it.
  */
@@ -68,13 +70,21 @@ private fun ClosedBar(view: TaskView) {
     val nav = LocalNavigator.current
     val list = (view as? TaskView.OneList)?.name ?: Task.INBOX
     val buttons = rememberAddButtons()
+    val place = LocalPlace.current
+    val card = LocalTopCard.current
     Row(
         Modifier
             .fillMaxWidth()
             .padding(start = TickTheme.spacing.pad, end = TickTheme.spacing.pad, top = 6.dp, bottom = 8.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.accent.copy(alpha = 0.13f))
-            .clickable(role = Role.Button) { nav.open(Dest.ADD, view.arg) }
+            .clickable(role = Role.Button) {
+                if (place?.id == Dest.SEARCH) {
+                    nav.close(place.id, place.arg)
+                    card?.ask() // the list under it may have been scrolled
+                }
+                nav.open(Dest.ADD, view.arg)
+            }
             .heightIn(min = 48.dp)
             .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

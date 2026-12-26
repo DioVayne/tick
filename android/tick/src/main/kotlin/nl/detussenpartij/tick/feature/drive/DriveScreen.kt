@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -80,6 +82,7 @@ import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
 import java.time.Instant
 
 /**
@@ -135,9 +138,9 @@ internal fun DriveSettings() {
 }
 
 /**
- * The screen of driving mode (`paint` in driveview.js): the bar with "Not now" and "Never", the tasks nearby and of
- * today with a big button each, how many other tasks there are, and a big "Add task". It closes itself when the
- * drive is over.
+ * The screen of driving mode (`paint` in driveview.js), all of it very large: the bar with "Not now" and "Never", that
+ * stays in sight, then "New task…", the tasks nearby and of today with a big button each, how many other tasks there
+ * are, and a big "Add task". There is no bottom bar (`Destination.alone`). It closes itself when the drive is over.
  */
 @Composable
 internal fun DriveScreen() {
@@ -214,50 +217,79 @@ internal fun DriveContent(
     val language = LocalConfiguration.current.locales[0].language
     val times = remember(zone, language) { TaskTimes(zone, language) }
     val startOfToday = remember(now.epochSecond / 60, zone) { now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 32.dp)) {
-        // The bar (`.drive-bar`).
-        Column(
-            Modifier.fillMaxWidth().clip(TickTheme.shapes.sheet).background(colors.accent.copy(alpha = 0.16f).compositeOver(colors.bg)).padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(DriveIcons.Car, contentDescription = null, tint = colors.link, modifier = Modifier.size(26.dp))
+    Column(Modifier.fillMaxSize()) {
+        // The bar (`.drive-bar`) stays at the top while the tasks scroll under it.
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+            val beside = maxWidth >= 560.dp && LocalDensity.current.fontScale < 1.3f
+            val card = Modifier.fillMaxWidth().clip(TickTheme.shapes.sheet).background(colors.accent.copy(alpha = 0.16f).compositeOver(colors.bg)).padding(horizontal = 14.dp, vertical = 12.dp)
+            val says = @Composable { modifier: Modifier ->
+                Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(DriveIcons.Car, contentDescription = null, tint = colors.link, modifier = Modifier.size(30.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.drive_detected), fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = colors.link, modifier = Modifier.semantics { heading() })
+                }
+            }
+            val buttons = @Composable { modifier: Modifier ->
+                Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BarButton(stringResource(R.string.drive_not_now), Modifier.weight(1f), onNotNow)
+                    BarButton(stringResource(R.string.drive_never), Modifier.weight(1f), onNever)
+                }
+            }
+            if (beside) {
+                Row(card, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    says(Modifier.weight(1f))
+                    buttons(Modifier.weight(1f))
+                }
+            } else {
+                Column(card, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    says(Modifier)
+                    buttons(Modifier)
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 32.dp)) {
+            // "New task…" at the top, as the bar above every list (`#add`).
+            Row(
+                Modifier.fillMaxWidth().clip(TickTheme.shapes.sheet).background(colors.accent.copy(alpha = 0.14f).compositeOver(colors.bg)).clickable(role = Role.Button, onClick = onAdd).heightIn(min = 62.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(26.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(18.dp))
+                }
                 Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.drive_detected), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = colors.link, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.ui_new_task) + "…", fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = colors.link, modifier = Modifier.weight(1f))
+                // The microphone, as in the bar above every list.
+                for (button in rememberAddButtons()) button(Task.INBOX)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BarButton(stringResource(R.string.drive_not_now), Modifier.weight(1f), onNotNow)
-                BarButton(stringResource(R.string.drive_never), Modifier.weight(1f), onNever)
-            }
-        }
 
-        if (tasks.near.isNotEmpty() && position != null) {
-            Section(stringResource(R.string.drive_near))
-            for (task in tasks.near) {
-                val place = remember(task.raw, position) { PlaceRules.of(task)?.let { DriveRules.nearest(position, it.spots) }?.first?.name }
-                DriveRow(task, place, onTick, onOpen)
+            if (tasks.near.isNotEmpty() && position != null) {
+                Section(stringResource(R.string.drive_near))
+                for (task in tasks.near) {
+                    val place = remember(task.raw, position) { PlaceRules.of(task)?.let { DriveRules.nearest(position, it.spots) }?.first?.name }
+                    DriveRow(task, place, onTick, onOpen)
+                }
             }
-        }
-        if (tasks.today.isNotEmpty()) {
-            Section(stringResource(R.string.drive_today))
-            for (task in tasks.today) {
-                // The time of today; one that is late with its date (`when`).
-                val at = task.remindAt
-                DriveRow(task, at?.let { if (it.isBefore(startOfToday)) times.full(it) else times.time(it) }, onTick, onOpen)
+            if (tasks.today.isNotEmpty()) {
+                Section(stringResource(R.string.drive_today))
+                for (task in tasks.today) {
+                    // The time of today; one that is late with its date (`when`).
+                    val at = task.remindAt
+                    DriveRow(task, at?.let { if (it.isBefore(startOfToday)) times.full(it) else times.time(it) }, onTick, onOpen)
+                }
             }
-        }
-        if (tasks.near.isEmpty() && tasks.today.isEmpty()) Quiet(stringResource(R.string.drive_empty))
-        if (tasks.rest > 0) Quiet(stringResource(R.string.drive_rest, tasks.rest.toString()))
+            if (tasks.near.isEmpty() && tasks.today.isEmpty()) Quiet(stringResource(R.string.drive_empty))
+            if (tasks.rest > 0) Quiet(stringResource(R.string.drive_rest, tasks.rest.toString()))
 
-        Spacer(Modifier.height(20.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(TickTheme.shapes.sheet).background(colors.accent).clickable(role = Role.Button, onClick = onAdd).heightIn(min = 60.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.drive_add), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.accentText)
+            Spacer(Modifier.height(20.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(TickTheme.shapes.sheet).background(colors.accent).clickable(role = Role.Button, onClick = onAdd).heightIn(min = 60.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.drive_add), fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold, color = colors.accentText)
+            }
         }
     }
 }
@@ -269,18 +301,18 @@ private fun BarButton(label: String, modifier: Modifier, onClick: () -> Unit) {
         modifier.clip(TickTheme.shapes.control).background(colors.card).clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.text, textAlign = TextAlign.Center)
+        Text(label, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = colors.text, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = TickTheme.colors.muted, modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 4.dp).semantics { heading() })
+    Text(title, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = TickTheme.colors.muted, modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 4.dp).semantics { heading() })
 }
 
 @Composable
 private fun Quiet(text: String) {
-    Text(text, style = TickTheme.type.body, color = TickTheme.colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 16.dp))
+    Text(text, fontSize = 21.sp, lineHeight = 28.sp, color = TickTheme.colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 16.dp))
 }
 
 /** One task (`.drive-task`): the big round button ticks it off, the title opens it. */
@@ -301,8 +333,8 @@ private fun DriveRow(task: Task, meta: String?, onTick: (Task) -> Unit, onOpen: 
                 Modifier.weight(1f).clip(TickTheme.shapes.control).clickable(role = Role.Button) { onOpen(task) }.heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(task.title, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
-                if (meta != null) Text(meta, style = TickTheme.type.label, color = colors.muted)
+                Text(task.title, fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
+                if (meta != null) Text(meta, fontSize = 18.sp, lineHeight = 23.sp, color = colors.muted)
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))

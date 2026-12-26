@@ -74,33 +74,33 @@ internal class Unsaved {
     }
 }
 
-/** The bar on top: back, and for a subtask the task it belongs to. */
+/**
+ * The top of the panel: back, by the name of where it leads ("‹ All", `.dback` in public/detail.js), and for a subtask
+ * the task it belongs to ([parent]), unless back leads there already. Without a screen under it ([back] is null, in a
+ * screenshot) it only says Back.
+ */
 @Composable
-internal fun DetailTop(parent: String?, onBack: () -> Unit, onParent: () -> Unit) {
-    val colors = TickTheme.colors
-    val back = stringResource(R.string.nat_back)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = back },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(TickIcons.Back, contentDescription = null, tint = colors.text, modifier = Modifier.size(22.dp))
-        }
-        if (parent != null) {
-            Text(
-                parent,
-                style = TickTheme.type.label,
-                color = colors.link,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(TickTheme.shapes.control)
-                    .clickable(role = Role.Button, onClick = onParent)
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 8.dp, vertical = 14.dp),
-            )
-        }
+internal fun DetailTop(back: String?, parent: String?, onBack: () -> Unit, onParent: () -> Unit) {
+    val says = stringResource(R.string.nat_back)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        TopLink(back ?: says, says = if (back == null) says else "$says: $back", onClick = onBack)
+        if (parent != null) TopLink(parent, says = null, onClick = onParent)
+    }
+}
+
+/** "‹ All": a way out of the panel in the colour of a link, 48 dp to touch. */
+@Composable
+private fun TopLink(text: String, says: String?, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(TickTheme.shapes.control)
+            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (says != null) Modifier.semantics { contentDescription = says } else Modifier)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text("‹ $text", style = TickTheme.type.body, color = TickTheme.colors.link, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -1,16 +1,15 @@
 package nl.detussenpartij.tick.feature.lists
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,13 +30,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
@@ -45,15 +41,17 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.data.TrashState
+import nl.detussenpartij.tick.core.design.BoxButton
+import nl.detussenpartij.tick.core.design.BoxKind
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.rowKey
-import java.time.ZoneId
 
 /**
  * The trash (`renderTrash` in public/trash.js): what was deleted in the last 30 days, the newest first, each to put
@@ -107,10 +105,25 @@ internal fun TrashScreen() {
             // Before the first answer there is nothing to explain yet: only "Loading…" or that it needs a connection.
             val known = state.status == TrashState.Status.OK || state.tasks.isNotEmpty()
             if (known) item(key = "head", contentType = "head") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = sp.pad, vertical = sp.pad), verticalArrangement = Arrangement.spacedBy(sp.block)) {
-                    Text(stringResource(R.string.trash_hint), style = type.label, color = colors.muted)
-                    if (state.status == TrashState.Status.OFFLINE) Text(stringResource(R.string.trash_offline), style = type.label, color = colors.muted)
-                    if (rows.isNotEmpty()) SmallButton(stringResource(R.string.trash_empty), danger = true) { asking = EVERYTHING }
+                // The explanation with "Empty trash" at its end (`.trash-head`); with large text the button goes under it.
+                val clear = @Composable { if (rows.isNotEmpty()) BoxButton(stringResource(R.string.trash_empty), { asking = EVERYTHING }, kind = BoxKind.Danger) }
+                val head = Modifier.fillMaxWidth().padding(horizontal = sp.pad, vertical = sp.tight)
+                val words = @Composable { width: Modifier ->
+                    Column(width, verticalArrangement = Arrangement.spacedBy(sp.tight)) {
+                        Text(stringResource(R.string.trash_hint), style = type.meta, color = colors.muted)
+                        if (state.status == TrashState.Status.OFFLINE) Text(stringResource(R.string.trash_offline), style = type.meta, color = colors.muted)
+                    }
+                }
+                if (largeText()) {
+                    Column(head, horizontalAlignment = Alignment.End) {
+                        words(Modifier.fillMaxWidth())
+                        clear()
+                    }
+                } else {
+                    Row(head, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(sp.block)) {
+                        words(Modifier.weight(1f))
+                        clear()
+                    }
                 }
             }
             if (instead != null) item(key = "instead", contentType = "empty") {
@@ -165,44 +178,34 @@ internal fun TrashScreen() {
 
 private const val EVERYTHING = "\u0000all"
 
-/** One deleted task: its title, when it was deleted and from which list, and what can be done with it. */
+/**
+ * One deleted task (`li.trashed`): its title with what can be done with it in small boxes at the end of the line, and
+ * under it when it was deleted and from which list. With large text the boxes go under all that.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrashCard(row: TrashRow, modifier: Modifier, onRestore: () -> Unit, onPurge: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
-    Column(
-        modifier = modifier.padding(top = sp.gap).fillMaxWidth().clip(TickTheme.shapes.card).background(colors.fill).padding(start = sp.block, end = sp.tight, top = sp.block),
-        verticalArrangement = Arrangement.spacedBy(sp.hair),
-    ) {
-        Text(row.title, style = type.row, color = colors.text)
-        val deleted = stringResource(R.string.trash_deleted_at, row.deleted)
-        Text(if (row.list != null) deleted + " · " + row.list else deleted, style = type.small, color = colors.muted)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(sp.pad, Alignment.End)) {
+    val buttons = @Composable { width: Modifier ->
+        FlowRow(width, horizontalArrangement = Arrangement.spacedBy(sp.gap, Alignment.End)) {
             val restore = stringResource(R.string.trash_restore)
-            SmallButton(restore, description = "$restore: ${row.title}", onClick = onRestore)
+            BoxButton(restore, onRestore, small = true, says = "$restore: ${row.title}")
             if (row.canPurge) {
                 val purge = stringResource(R.string.trash_purge)
-                SmallButton(purge, danger = true, description = "$purge: ${row.title}", onClick = onPurge)
+                BoxButton(purge, onPurge, kind = BoxKind.Danger, small = true, says = "$purge: ${row.title}")
             }
         }
     }
-}
-
-/** A quiet button in a line of text: the words in the link colour (red when it destroys something), 48 dp to touch. */
-@Composable
-private fun SmallButton(label: String, danger: Boolean = false, description: String? = null, onClick: () -> Unit) {
-    val colors = TickTheme.colors
-    Box(
-        modifier = Modifier
-            .clip(TickTheme.shapes.control)
-            .clickable(role = Role.Button, onClick = onClick)
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = TickTheme.spacing.pad),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = if (danger) colors.danger else colors.link)
+    val under = largeText()
+    Column(modifier.padding(top = sp.gap).fillMaxWidth().clip(TickTheme.shapes.card).background(colors.fill).padding(start = sp.block, end = sp.pad, top = sp.tight, bottom = sp.pad)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(sp.pad)) {
+            Text(row.title, style = type.row, color = colors.text, modifier = Modifier.weight(1f).padding(vertical = sp.gap))
+            if (!under) buttons(Modifier)
+        }
+        val deleted = stringResource(R.string.trash_deleted_at, row.deleted)
+        Text(if (row.list != null) deleted + " · " + row.list else deleted, style = type.meta, color = colors.muted)
+        if (under) buttons(Modifier.fillMaxWidth())
     }
 }

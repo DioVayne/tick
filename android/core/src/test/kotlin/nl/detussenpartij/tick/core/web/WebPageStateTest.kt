@@ -112,4 +112,34 @@ class WebPageStateTest {
         assertEquals(WebPhase.LOADING, state.phase)
         assertEquals(1, state.generation)
     }
+
+    @Test fun `a page that starts with something else stays closed until what was asked for is there`() {
+        val state = WebPageState(waits = true)
+        state.ready()
+        assertEquals("nothing is drawn yet", WebPhase.LOADING, state.phase)
+        state.link(link)
+        state.shown()
+        assertEquals("the empty task list is not the page", WebPhase.LOADING, state.phase)
+        assertEquals(true, state.drawn)
+        state.ready()
+        assertEquals(WebPhase.SHOWN, state.phase)
+
+        val broken = WebPageState(waits = true)
+        broken.link(link)
+        broken.shown()
+        broken.failed(offline = true)
+        broken.ready()
+        assertEquals(WebPhase.OFFLINE, broken.phase)
+        broken.retry()
+        assertEquals("it starts anew", false, broken.drawn)
+    }
+
+    @Test fun `a page that closed itself can be tried again`() {
+        val state = WebPageState()
+        state.link(link)
+        state.done("closed")
+        state.retry()
+        assertNull(state.finished)
+        assertEquals(WebPhase.LOADING, state.phase)
+    }
 }

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.drive.DriveFeature
 import nl.detussenpartij.tick.feature.voice.VoiceFeature
 import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.ui.AppStage
@@ -132,6 +133,23 @@ class VoiceInAppTest {
             assertEquals("Work", listFor("Call Sam"))
             assertEquals("Half a thought", text("New task"))
         }
+
+    @Test fun `driving mode has the microphone in its row too`() {
+        server.drive = true
+        voice.hear(tick)
+        app(TaskView.All, Screen.Destination(DriveFeature.DEST)) {
+            assertTrue("driving mode: ${all()}", has(app.getString(R.string.drive_not_now)))
+            assertTrue("room for a finger", touchSize(mic) >= 48f)
+            val row = place(app.getString(R.string.ui_new_task) + "\u2026")
+            assertTrue("in the row: ${place(mic)} $row", place(mic).center.y in row.top..row.bottom)
+            speak()
+            stop()
+            tap(DialogInterface.BUTTON_POSITIVE)
+            until("the tasks") { "Call Sam" in titles() }
+            assertEquals("Inbox", listFor("Call Sam"))
+            assertTrue("still driving: ${all()}", has(app.getString(R.string.drive_not_now)))
+        }
+    }
 
     // ---------- cancelling, nothing said, failures ----------
 

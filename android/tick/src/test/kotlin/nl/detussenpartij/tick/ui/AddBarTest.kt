@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.ui
 
 import android.content.Context
+import android.view.KeyEvent
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -77,11 +78,39 @@ class AddBarTest {
         assertFalse(inView(says))
     }
 
-    @Test fun `not in what was done, the trash, the settings or a search`() {
+    @Test fun `not in what was done, the trash or the settings`() {
         val says = context.getString(R.string.ui_new_task_placeholder)
-        for (id in listOf(Dest.TASKS to TaskView.Done.arg, Dest.TRASH to null, Dest.SEARCH to null, Dest.SETTINGS to null)) {
+        for (id in listOf(Dest.TASKS to TaskView.Done.arg, Dest.TRASH to null, Dest.SETTINGS to null)) {
             app(SampleTick("en"), Screen.Destination(id.first, id.second)) { assertFalse("$id", has(says)) }
         }
+    }
+
+    @Test fun `a search has it until something is typed, and a tap on it closes the search`() {
+        val says = context.getString(R.string.ui_new_task_placeholder)
+        val field = context.getString(R.string.ui_search)
+        val stack = BackStack(listOf(tasks(TaskView.All)))
+        val tick = SampleTick("en")
+        appStage(tick, "en", content = { Shell(tick.features, stack) }) {
+            // The list was scrolled: the card is shown all the same.
+            scroll(900f)
+            click(field)
+            assertTrue("nothing typed yet: ${all()}", inView(says))
+            type(field, "parcel")
+            assertFalse("${all()}", has(says))
+            click(context.getString(R.string.nat_search_clear))
+            assertTrue("empty again: ${all()}", inView(says))
+            click(says)
+            settle()
+            assertEquals(listOf(tasks(TaskView.All), Screen.Destination(Dest.ADD, TaskView.All.arg)), stack.screens)
+            assertTrue("${all()}", inView("New task"))
+            key(KeyEvent.KEYCODE_X)
+            assertEquals("x", text("New task").lowercase())
+        }
+    }
+
+    @Test fun `a search from what was done has none`() = app(SampleTick("en"), tasks(TaskView.Done)) {
+        click(context.getString(R.string.ui_search))
+        assertFalse("${all()}", has(context.getString(R.string.ui_new_task_placeholder)))
     }
 
     @Test fun `an empty Tick has it too, and so has a tablet`() {

@@ -7,6 +7,7 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.TaskView
 
 /**
  * Everything around the lists that is not a task itself: the menu of a list (rename, move its tasks, clear what is
@@ -24,6 +25,14 @@ object ListsFeature : Feature {
         Destination(
             id = Dest.SEARCH,
             label = { stringResource(R.string.ui_search) },
+            // Named after the list it looks in: that is where you still are (a task opened from it goes back to "All").
+            title = { arg ->
+                when (val view = SearchText.from(arg).first) {
+                    is TaskView.OneList -> view.name
+                    TaskView.Today -> stringResource(R.string.today_title)
+                    else -> stringResource(R.string.ui_all)
+                }
+            },
             icon = TickIcons.Search,
             content = { arg -> SearchText.from(arg).let { (view, typed) -> SearchScreen(view, typed) } },
             undoBar = true,

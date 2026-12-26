@@ -64,6 +64,7 @@ object DriveFeature : Feature, WatchesShell {
             label = { stringResource(R.string.set_drive) },
             icon = DriveIcons.Car,
             content = { DriveScreen() },
+            alone = true,
         ),
     )
 

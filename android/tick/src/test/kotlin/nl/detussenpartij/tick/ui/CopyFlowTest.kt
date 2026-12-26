@@ -55,7 +55,7 @@ class CopyFlowTest {
     private fun ShareTick.copies(id: String): Copies? = Copies.of(task(id))
     private fun ShareTick.shared(id: String): List<Pair<String, Boolean>> = TaskShare.of(task(id))?.members.orEmpty().map { it.name to it.accepted }
 
-    @Test fun `in a task you choose - one task together or a copy each - and a tap on a person sends it`() = both { lang ->
+    @Test fun `in a task you choose - one task together or a copy each - with what both mean, and for whom`() = both { lang ->
         val share = ShareTick(lang)
         app(share, lang, tasks(), Screen.Destination(Dest.TASK, "passport")) {
             click(s(R.string.add_share))
@@ -64,12 +64,12 @@ class CopyFlowTest {
             assertTrue("the choice: ${all()}", has(s(R.string.share_mode_label)))
             assertEquals("together is chosen first, as in the web app", true, selected(together))
             assertEquals(false, selected(copy))
-            assertTrue(has(s(R.string.share_mode_shared_hint)))
+            assertTrue("it says what both are: ${all()}", has(s(R.string.share_mode_shared_hint)) && has(s(R.string.share_mode_copy_hint)))
             for (mode in listOf(together, copy)) assertTrue("$mode is ${touchSize(mode)} dp", touchSize(mode) >= 48f)
             click(copy)
             assertEquals(true, selected(copy))
-            assertTrue("it says what a copy is: ${all()}", has(s(R.string.share_mode_copy_hint)) && !has(s(R.string.share_mode_shared_hint)))
             click("Alex")
+            click(s(R.string.share_send))
             assertEquals("copy", share.share.invited.last().text("mode"))
             assertEquals("passport", share.share.invited.last().text("task_id"))
             assertEquals(s(R.string.share_sent, "Alex"), toast())
@@ -78,13 +78,16 @@ class CopyFlowTest {
             assertEquals(listOf("Alex"), share.copies("passport")!!.pending)
             assertTrue("the line Copies: ${all()}", has(s(R.string.copy_sent_to) + " Alex") && has(s(R.string.copy_hint)) && has(s(R.string.share_pending)))
 
-            // Again: for a copy only Sanne is left; together, a tap on Alex changes his invitation.
+            // Again: it says that Alex has an invitation for a copy, and the other form stands ready.
             click(s(R.string.add_share))
             click(copy)
-            assertFalse("Alex has that already: ${all()}", canClick("Alex"))
-            assertTrue(canClick("Sanne"))
-            click(together)
             click("Alex")
+            assertTrue("how it is now: ${all()}", has(s(R.string.share_now_copy_pending, "Alex")))
+            assertEquals(true, selected(together))
+            click(copy)
+            assertTrue("nothing to change then", canClick(s(R.string.share_send)) && !has(s(R.string.share_change)))
+            click(together)
+            click(s(R.string.share_change))
             assertEquals("shared", share.share.invited.last().text("mode"))
             assertEquals(s(R.string.share_changed, "Alex"), toast())
             assertEquals(listOf("Alex" to false), share.shared("passport"))
@@ -98,27 +101,27 @@ class CopyFlowTest {
         app(share, lang, tasks(), Screen.Destination(Dest.TASK, "birthday")) {
             assertEquals(listOf("Alex" to true, "Sanne" to false), share.shared("birthday"))
             click(s(R.string.add_share_set) + " Alex, Sanne")
-            click(s(R.string.share_mode_copy))
             // Sanne did not answer yet: her invitation becomes a copy at once.
             click("Sanne")
+            assertTrue(has(s(R.string.share_now_shared_pending, "Sanne")))
+            click(s(R.string.share_change))
             assertEquals(s(R.string.share_changed, "Sanne"), toast())
             assertEquals(listOf("Alex" to true), share.shared("birthday"))
             assertEquals(listOf("Sanne"), share.copies("birthday")!!.pending)
 
             // Alex joined: he loses the shared task and gets his own. The app asks first, and Cancel sends nothing.
             click(s(R.string.add_share_set) + " Alex")
-            click(s(R.string.share_mode_copy))
             val sent = share.share.invited.size
             click("Alex")
+            assertTrue(has(s(R.string.share_now_shared, "Alex")))
+            click(s(R.string.share_change))
             assertTrue("it asks: ${all()}", has(s(R.string.share_to_copy_title)) && has(s(R.string.share_to_copy_confirm, "Alex", title)))
             assertEquals("nothing sent yet", sent, share.share.invited.size)
             click(s(R.string.dialog_cancel))
             assertFalse(has(s(R.string.share_to_copy_title)))
             assertEquals(sent, share.share.invited.size)
-            click("Alex")
-            val yes = s(R.string.share_to_copy_button)
-            assertTrue("$yes is ${touchSize(yes)} dp", touchSize(yes) >= 48f)
-            click(yes)
+            click(s(R.string.share_change))
+            click(s(R.string.share_to_copy_button))
             assertEquals(true, share.share.invited.last().flag("convert"))
             assertEquals("copy", share.share.invited.last().text("mode"))
             assertEquals(s(R.string.share_converted, "Alex"), toast())

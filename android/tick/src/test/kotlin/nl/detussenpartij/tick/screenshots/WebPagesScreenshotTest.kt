@@ -55,7 +55,7 @@ class WebPagesScreenshotTest {
     }
 
     @Test fun `the map of the place chooser, opening`() = shots("web-map-loading") {
-        WebPageFrame(title = stringResource(R.string.nat_place_map), texts = WebPageTexts, phase = WebPhase.LOADING, onBack = {}, onClose = {}, onRetry = {}, onLogin = {}, waitBeforeLoadingText = false) {}
+        WebPageFrame(title = stringResource(R.string.nat_web_account), texts = WebPageTexts, phase = WebPhase.LOADING, onBack = {}, onClose = {}, onRetry = {}, onLogin = {}) {}
     }
 
     @Composable
@@ -68,7 +68,6 @@ class WebPagesScreenshotTest {
             onClose = {},
             onRetry = {},
             onLogin = {},
-            waitBeforeLoadingText = false,
         ) {}
     }
 

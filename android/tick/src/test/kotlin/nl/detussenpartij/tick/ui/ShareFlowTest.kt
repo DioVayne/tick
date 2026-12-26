@@ -64,17 +64,26 @@ class ShareFlowTest {
         val share = ShareTick(lang)
         val title = share.open().first { it.id == "passport" }.title
         app(share, lang, tasks(), Screen.Destination(Dest.TASK, "passport")) {
-            // Nobody yet: the line asks, and a tap offers the people of this Tick and a field.
+            // Nobody yet: the line asks, and a tap opens the window with the people of this Tick and a field.
             click(s(R.string.add_share))
+            assertTrue("the window: ${all()}", has(s(R.string.share_title, title)))
+            assertFalse("nobody is chosen yet", canClick(s(R.string.share_send)))
             assertTrue("the people: ${all()}", has("Alex") && has("Sanne") && has(s(R.string.share_to_placeholder_other)))
             click("Alex")
+            assertEquals("choosing is not sending", emptyList<String>(), share.share.asked)
+            // The phone is turned: the choice is still there.
+            turn(891)
+            assertEquals(true, selected("Alex"))
+            turn(411)
+            click(s(R.string.share_send))
+            assertFalse("the window closes", has(s(R.string.share_title, title)))
             assertEquals(listOf("POST /api/shares"), share.share.asked)
             assertEquals(s(R.string.share_sent, "Alex"), toast())
             // The task came back from the server with Alex on it, waiting for his answer.
             assertEquals(listOf("Alex" to false), share.shareOf("passport")!!.members.map { it.name to it.accepted })
             assertTrue("the line: ${all()}", has(s(R.string.add_share_set) + " Alex") && has(s(R.string.share_pending)) && has(s(R.string.share_hint)))
 
-            // Removing asks first, in the place itself; Cancel leaves him on it.
+            // Removing asks first; Cancel leaves him on it.
             val remove = "Alex: " + s(R.string.share_remove)
             click(remove)
             assertTrue(has(s(R.string.share_remove_confirm, "Alex", title)))
@@ -104,6 +113,7 @@ class ShareFlowTest {
             share.tick.server.offline = true
             click(s(R.string.add_share_set) + " Sanne")
             click("Alex")
+            click(s(R.string.share_send))
             assertTrue(has(s(R.string.share_online_only)))
             assertEquals(listOf("Sanne"), share.shareOf("passport")!!.members.map { it.name })
         }
@@ -264,12 +274,14 @@ class ShareFlowTest {
     @Test fun `open the members of a shared list and invite Sanne`() = both { lang ->
         val share = ShareTick(lang) { lists.values.first().members.removeAll { it.person.id == "u3" } }
         val shop = share.share.lists.keys.first()
-        app(share, lang, tasks(TaskView.OneList(shop)), Screen.Destination(Dest.LIST_MENU, shop)) {
+        app(share, lang, tasks(TaskView.OneList(shop)), Screen.Destination(Dest.LIST_MENU, shop)) { stack ->
             click(s(R.string.slist_share_menu))
             assertTrue("the members: ${all()}", has(s(R.string.slist_share_title, shop)) && has(s(R.string.share_you)) && has(s(R.string.share_owner)) && has("Alex") && has(s(R.string.share_accepted)))
             // Alex is in it already: only Sanne is offered.
             assertFalse(canClick("Alex"))
-            click("Sanne")
+            // The only one there is to invite is chosen already.
+            assertEquals(true, selected("Sanne"))
+            click(s(R.string.share_send))
             assertEquals("POST /api/shared-lists", share.share.asked.last())
             assertEquals(s(R.string.share_sent, "Sanne"), toast())
             assertTrue("Sanne waits: ${all()}", has(s(R.string.share_pending)) && canClick("Sanne: " + s(R.string.share_remove)))
@@ -281,12 +293,23 @@ class ShareFlowTest {
             assertEquals("DELETE /api/shared-lists/sl1/members/u3", share.share.asked.last())
             assertFalse(has(s(R.string.share_pending)))
 
-            // The notifications of the list, for yourself.
+            click(s(R.string.slist_close))
+            assertFalse(has(s(R.string.slist_share_title, shop)))
+
+            // The notifications of the list, for yourself, are in its menu, which closes with a message.
+            fun menu() {
+                stack.push(Screen.Destination(Dest.LIST_MENU, shop))
+                settle()
+            }
+            menu()
             click(s(R.string.slist_notify))
             assertEquals(s(R.string.slist_notify_on), toast())
             assertTrue(share.share.lists.getValue(shop).notify)
-            click(s(R.string.slist_close))
-            assertFalse(has(s(R.string.slist_share_title, shop)))
+            assertFalse("the menu is closed", has(s(R.string.slist_notify)))
+            menu()
+            click(s(R.string.slist_notify))
+            assertEquals(s(R.string.slist_notify_off), toast())
+            assertFalse(share.share.lists.getValue(shop).notify)
         }
     }
 
@@ -298,7 +321,7 @@ class ShareFlowTest {
             type(s(R.string.share_to_placeholder_other), "alex@example.com")
             click(s(R.string.share_send))
             assertTrue(share.share.lists.getValue(home).mine)
-            assertTrue("now a shared list with Alex invited: ${all()}", has(s(R.string.slist_shared_list)) && has("Alex") && has(s(R.string.share_pending)))
+            assertTrue("now a shared list with Alex invited: ${all()}", has("Alex") && has(s(R.string.share_pending)))
         }
     }
 
@@ -318,6 +341,9 @@ class ShareFlowTest {
             click(s(R.string.slist_shared_list))
             assertTrue("the members: ${all()}", has("Sanne") && has(s(R.string.share_owner)) && has(s(R.string.share_you)) && has("Alex"))
             assertFalse("only the owner invites and removes", has(s(R.string.slist_invite_label)) || has("Alex: " + s(R.string.share_remove)))
+            click(s(R.string.slist_close))
+            stack.push(Screen.Destination(Dest.LIST_MENU, camping))
+            settle()
             click(s(R.string.slist_leave))
             assertTrue(has(s(R.string.slist_leave_title, camping)) && has(s(R.string.slist_leave_text, "Sanne")))
             click(s(R.string.slist_leave_button))
@@ -359,13 +385,16 @@ class ShareFlowTest {
         val mine = lists.first { it.shared }
         val plain = lists.first { !it.shared && !it.isInbox }
         assertEquals(listOf(ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR), ListMenuRules.items(mine))
-        assertEquals(listOf(ListMenuRules.Item.SHARE, ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR, ListMenuRules.Item.DELETE), ListMenuRules.items(mine, sharing = true))
+        assertEquals(
+            listOf(ListMenuRules.Item.SHARE, ListMenuRules.Item.NOTIFY, ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR, ListMenuRules.Item.DELETE),
+            ListMenuRules.items(mine, sharing = true),
+        )
         assertEquals(listOf(ListMenuRules.Item.SHARE, ListMenuRules.Item.RENAME, ListMenuRules.Item.MOVE, ListMenuRules.Item.CLEAR, ListMenuRules.Item.DELETE), ListMenuRules.items(plain, sharing = true))
         // On a public Tick someone else's list can be reported, your own never.
         val theirs = TaskList("Trip", raw = """{"name":"Trip","shared":{"id":"sl2","mine":false,"owner":{"id":"u2","name":"Alex"},"members":[]}}""", shared = true)
         assertTrue(ListMenuRules.Item.REPORT !in ListMenuRules.items(theirs, sharing = true))
         assertEquals(
-            listOf(ListMenuRules.Item.MEMBERS, ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR, ListMenuRules.Item.REPORT, ListMenuRules.Item.LEAVE),
+            listOf(ListMenuRules.Item.MEMBERS, ListMenuRules.Item.NOTIFY, ListMenuRules.Item.RENAME, ListMenuRules.Item.CLEAR, ListMenuRules.Item.REPORT, ListMenuRules.Item.LEAVE),
             ListMenuRules.items(theirs, sharing = true, reports = true),
         )
         assertTrue(ListMenuRules.Item.REPORT !in ListMenuRules.items(mine, sharing = true, reports = true))

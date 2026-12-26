@@ -141,6 +141,8 @@ interface Feature {
  *   screen the shell draws it, for a task that was deleted while it lay over that screen.
  * @property fresh once it is closed (gone from the back stack) it starts anew the next time: no scroll position, no
  *   typed words. Without it a screen is as it was left.
+ * @property alone the screen has no bottom bar under it (driving mode). The way to the menu is in the top bar then,
+ *   with the name of the task screen it lies over.
  */
 class Destination(
     val id: String,
@@ -156,6 +158,7 @@ class Destination(
     val undoBar: Boolean = false,
     val fresh: Boolean = false,
     val inList: Boolean = false,
+    val alone: Boolean = false,
 )
 
 /**

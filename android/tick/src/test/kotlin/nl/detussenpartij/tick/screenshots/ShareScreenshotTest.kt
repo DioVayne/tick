@@ -99,9 +99,14 @@ class ShareScreenshotTest {
 
     @Test fun `a task nobody is on yet, with the people to choose from`() = looks("share-detail-empty", task("passport")) { _, _ -> click(s(R.string.add_share)) }
 
+    @Test fun `the share window for someone who is on the task already`() = looks("share-detail-change", task("birthday")) { _, _ ->
+        click(s(R.string.add_share_set) + " Alex, Sanne")
+        click("Alex")
+    }
+
     @Test fun `a task of your own with two people - one joined, one still to answer`() = looks("share-detail", task("birthday"))
 
-    @Test fun `removing someone asks first, in the place itself`() = looks("share-detail-remove", task("birthday")) { _, _ -> click("Alex: " + s(R.string.share_remove)) }
+    @Test fun `removing someone asks first`() = looks("share-detail-remove", task("birthday")) { _, _ -> click("Alex: " + s(R.string.share_remove)) }
 
     @Test fun `a task someone shares with you`() = looks("share-theirs", task("parcel"))
 

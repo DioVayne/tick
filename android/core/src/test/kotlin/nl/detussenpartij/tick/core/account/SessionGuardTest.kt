@@ -112,7 +112,7 @@ class SessionGuardTest {
                 "LegacyTasks.override", "LegacyTasks.own",
                 "LegacyWidget.source", "LegacyWidget.debounceMs", "LegacyWidget.redraw", "LegacyWidget.worker", "LegacyWidget.application", "LegacyWidget.installed",
                 "LegacyPhone.worker", "LegacyPhone.application", "LegacyPhone.installed",
-                "NewsBlock.reader", "AttachUploads.io", "PlaceChooser.locate", "DriveState.clock", "DriveState.locations",
+                "NewsBlock.reader", "AttachUploads.io", "PlaceScreen.locate", "DriveState.clock", "DriveState.locations",
                 "QuickAddActivity.voice", "QuickAddActivity.files", "Geo.testClient", "Road.testClient", "Road.testLocation", "WidgetRefresh.waitMs", "Updates.fetcher", "TickPushService.onPayload", "TickPushService.onAddress")
         }
     }

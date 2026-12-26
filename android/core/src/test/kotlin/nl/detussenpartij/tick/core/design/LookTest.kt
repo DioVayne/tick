@@ -95,6 +95,15 @@ class LookTest {
         assertEquals(ThemeMode.Dark, again.mode.value)
     }
 
+    @Test fun `the counter is on until it is switched off, and that is kept`() {
+        val store = PrefsLookStore(app, scope, Phone(keepsLanguage = false))
+        assertTrue(store.look.value.counter)
+        store.change { it.copy(counter = false) }
+        assertEquals(false, PrefsLookStore(app, scope, Phone(keepsLanguage = false)).look.value.counter)
+        store.change { it.copy(counter = true) }
+        assertTrue(PrefsLookStore(app, scope, Phone(keepsLanguage = false)).look.value.counter)
+    }
+
     @Test fun `the phone hears the theme and the language when they change, and only then`() {
         val phone = Phone(keepsLanguage = false)
         val store = PrefsLookStore(app, scope, phone)

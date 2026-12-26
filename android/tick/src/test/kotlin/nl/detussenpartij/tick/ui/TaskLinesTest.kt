@@ -15,7 +15,6 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.drive.DriveFeature
 import nl.detussenpartij.tick.feature.drive.DriveState
 import nl.detussenpartij.tick.feature.places.PlaceTexts
-import nl.detussenpartij.tick.feature.places.SEARCH_DELAY_MS
 import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.NOW
 import nl.detussenpartij.tick.screenshots.SampleTick
@@ -117,7 +116,7 @@ class TaskLinesTest {
                 type(s(R.string.ui_new_task), "Bring the keys")
                 click(s(R.string.add_place))
                 type(s(R.string.map_search_label), if (lang == "nl") "molenweg 38" else "mill lane 38")
-                rest(SEARCH_DELAY_MS + 300)
+                click(s(R.string.map_search_button))
                 assertTrue(all().toString(), has(short))
                 click(short)
                 // The field is empty again and the place is in hand, at the usual radius for arriving.
@@ -137,15 +136,15 @@ class TaskLinesTest {
         app(lines.tick, "en", stack(Screen.Destination(Dest.TASK, "passport"))) {
             click(s(R.string.add_place))
             type(s(R.string.map_search_label), "qqq")
-            rest(SEARCH_DELAY_MS + 300)
+            click(s(R.string.map_search_button))
             assertTrue(all().toString(), has(s(R.string.nat_quick_place_nothing_found, "qqq")))
             lines.server.geocodeBusy = true
             type(s(R.string.map_search_label), "mill")
-            rest(SEARCH_DELAY_MS + 300)
+            click(s(R.string.map_search_button))
             assertTrue(all().toString(), has("The address search is busy. Try again in a moment."))
             lines.tick.server.offline = true
             type(s(R.string.map_search_label), "mill lane")
-            rest(SEARCH_DELAY_MS + 300)
+            click(s(R.string.map_search_button))
             assertTrue(all().toString(), has(s(R.string.map_search_offline)))
             // The favourites the phone has are still there to choose.
             click("Work")

@@ -7,6 +7,7 @@ import nl.detussenpartij.tick.VoiceStage
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.drive.DriveFeature
 import nl.detussenpartij.tick.ui.AppStage
 import nl.detussenpartij.tick.ui.BackStack
 import nl.detussenpartij.tick.ui.Screen
@@ -57,6 +58,16 @@ class AddBarScreenshotTest {
         shot("bar-list", "nl", false, tasks(TaskView.OneList("Werk")))
         shot("bar-empty", "nl", false, tasks(), empty = true)
         shot("bar-tablet", "nl", false, tasks(), width = 1000)
+    }
+
+    @Test fun `in a search and in driving mode`() {
+        shot("bar-search", "nl", false, tasks(), Screen.Destination(Dest.SEARCH, TaskView.All.arg))
+        val tick = voice.tick("nl")
+        voice.server.drive = true
+        voice.hear(tick)
+        appStage(tick, "nl", content = { Shell(tick.features, BackStack(listOf(tasks(), Screen.Destination(DriveFeature.DEST)))) }) {
+            capture(File(dir, "bar-drive-nl-light.png"))
+        }
     }
 
     @Test fun `the card for a new task`() {

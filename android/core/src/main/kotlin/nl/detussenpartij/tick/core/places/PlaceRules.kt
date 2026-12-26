@@ -11,6 +11,8 @@ import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** A point with a circle around it: one place of a task, or what the chooser has in hand. [radius] in metres. */
@@ -90,6 +92,12 @@ object PlaceRules {
 
     // /^\d+\s*[a-z]?(?:[-\s]\w+)?$/i
     private val HOUSE_NUMBER = Regex("^[0-9]+[ \\t]*[a-zA-Z]?(?:[- \\t][A-Za-z0-9_]+)?$")
+
+    /** Are two points within 10 m of each other (`nearCenter` in map.js)? The middle of a map is never quite where it was put. */
+    fun near(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Boolean =
+        hypot((lng1 - lng2) * METRES_PER_DEGREE * cos(Math.toRadians(lat1)), (lat1 - lat2) * METRES_PER_DEGREE) < 10
+
+    private const val METRES_PER_DEGREE = 111_320
 
     /** The place of a task from its JSON (`placesOf`), or null without one. */
     fun of(location: JsonObject?): TaskPlace? {

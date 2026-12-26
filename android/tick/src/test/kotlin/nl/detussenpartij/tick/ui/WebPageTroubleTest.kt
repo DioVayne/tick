@@ -21,12 +21,11 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
-import nl.detussenpartij.tick.core.places.PlaceMapRequest
+import nl.detussenpartij.tick.core.web.WebPage
 import nl.detussenpartij.tick.core.web.PublicEnd
 import nl.detussenpartij.tick.core.web.PublicWebPage
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebHost
-import nl.detussenpartij.tick.feature.webpages.WebMapScreen
 import nl.detussenpartij.tick.feature.webpages.WebPageTexts
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.After
@@ -108,7 +107,7 @@ class WebPageTroubleTest {
     @Test fun `without a WebView a page says it could not be opened, and works once there is one`() {
         SwitchedOffWebView.gone = true
         var closed = false
-        appStage(tick(), content = { WebMapScreen(PlaceMapRequest(null, exit = false, others = emptyList())) { closed = true } }) {
+        appStage(tick(), content = { WebPage("/?settings=data", "Page", WebPageTexts, onDone = { closed = true }, onLogin = {}) }) {
             assertTrue(all().toString(), has(s(R.string.nat_web_failed)))
             assertNull(view(WebView::class.java))
             assertFalse("no page host is open", counted())
@@ -169,7 +168,7 @@ class WebPageTroubleTest {
         override fun createIntent() = Intent(Intent.ACTION_GET_CONTENT)
     }
 
-    /** The map as any page that asks for a file; [turn] makes the screen again, as a rotation does. */
+    /** A page that asks for a file; [turn] makes the screen again, as a rotation does. */
     private fun asking(act: AppStage.(files: Files, answer: Answer, turn: () -> Unit) -> Unit) {
         ShadowToast.reset()
         val files = Files()
@@ -177,7 +176,7 @@ class WebPageTroubleTest {
         appStage(tick(), content = {
             val holder = rememberSaveableStateHolder()
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides files) {
-                if (shown) holder.SaveableStateProvider("page") { WebMapScreen(PlaceMapRequest(null, exit = false, others = emptyList())) { } }
+                if (shown) holder.SaveableStateProvider("page") { WebPage("/?settings=data", "Page", WebPageTexts, onDone = {  }, onLogin = {}) }
             }
         }) {
             val answer = Answer()

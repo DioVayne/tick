@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -22,8 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -41,18 +43,19 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.ReportThing
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.BoxButton
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.text
-import nl.detussenpartij.tick.core.sharing.ConfirmBox
-import nl.detussenpartij.tick.core.sharing.CopyRules
+import nl.detussenpartij.tick.core.sharing.AskWindow
 import nl.detussenpartij.tick.core.sharing.Invited
+import nl.detussenpartij.tick.core.sharing.Invitee
 import nl.detussenpartij.tick.core.sharing.ListShare
-import nl.detussenpartij.tick.core.sharing.MemberRow
 import nl.detussenpartij.tick.core.sharing.PeoplePick
-import nl.detussenpartij.tick.core.sharing.ReportTarget
-import nl.detussenpartij.tick.core.sharing.ShareButton
 import nl.detussenpartij.tick.core.sharing.Person
+import nl.detussenpartij.tick.core.sharing.PersonRow
+import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.ShareIcons
 import nl.detussenpartij.tick.core.sharing.ShareMember
 import nl.detussenpartij.tick.core.sharing.ShareMode
@@ -190,20 +193,21 @@ private fun NewShareLine(scope: TimelineScope) {
     )
 }
 
-/** Someone the owner is asked about before they get a copy instead of the shared task: who, and what to call them. */
-private data class Asked(val field: String, val value: String, val name: String)
+/** Someone the owner is asked about before they get a copy instead of the shared task. */
+private data class Asked(val who: Invitee, val mode: ShareMode)
 
 /**
- * In a task (`drawShare` and the share dialog of public/share.js): who is on it and how it stands with each. The owner
- * invites and removes people, and chooses per invitation: one task together or a copy of their own. Someone it is
- * shared with sees the others and can stop sharing. In a shared list the task is everyone's already: the owner of the
- * list can only send a copy to someone outside it. Every change needs the server; what went wrong is said in the
- * server's words.
+ * In a task (`fillShareBox` in public/share.js): who is on it and how it stands with each, as a block of its own. A
+ * tap on the line opens the share window ([ShareWindow]), where the owner invites people and chooses per invitation:
+ * one task together or a copy of their own. Someone it is shared with sees the others and can stop sharing. In a
+ * shared list the task is everyone's already: only a copy can be sent, to someone outside it. Every change needs the
+ * server; what went wrong is said in the server's words.
  */
 @Composable
 private fun TaskShareLine(task: Task, readOnly: Boolean) {
     val repo = LocalRepository.current
     val context = LocalContext.current
+    val colors = TickTheme.colors
     val state by repo.sharing.state.collectAsStateWithLifecycle(SharingState.NONE)
     val account by repo.account.collectAsStateWithLifecycle()
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
@@ -215,18 +219,14 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
     val owner = share?.mine ?: true
     val names = remember(share, me) { share?.let { ShareRules.names(it, me) }.orEmpty() }
     val modes = if (inList) listOf(ShareMode.COPY) else ShareMode.entries
-    val opened = rememberSaveable(task.id) { mutableStateOf(false) }
-    var open by opened
-    var mode by rememberSaveable(task.id) { mutableStateOf(modes.first()) }
+    val desk = rememberSaveable(task.id, saver = ShareDesk.Saver) { ShareDesk() }
     // The share whose end is being asked about.
     val question = rememberSaveable(task.id) { mutableStateOf<String?>(null) }
     var asking by question
     // Who gets a copy instead of the shared task, once that is confirmed.
     val copying = remember(task.id) { mutableStateOf<Asked?>(null) }
     var converting by copying
-    val trouble = rememberSaveable(task.id) { mutableStateOf<String?>(null) }
-    var error by trouble
-    val errand = rememberErrand("share:" + task.id) { ShareHere(opened, question, copying, trouble) }
+    val errand = rememberErrand("share:" + task.id) { ShareHere(desk, question, copying) }
     val busy = errand.busy
     val offline = stringResource(R.string.share_online_only)
     val cancel = stringResource(R.string.dialog_cancel)
@@ -234,38 +234,27 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
     val reportable = share != null && !share.mine && reportsOn()
     var reporting by rememberSaveable(task.id) { mutableStateOf(false) }
 
-    fun invite(who: Pair<String, String>, name: String, convert: Boolean = false) = errand.run({ repo.sharing.invite(task.id, who, mode, convert) }) { res, here, shown ->
-        here.error.value = null
+    fun invite(who: Invitee, mode: ShareMode, convert: Boolean = false) = errand.run({ repo.sharing.invite(task.id, who.field, mode, convert) }) { res, here, shown ->
+        here.desk.who.error = null
         here.converting.value = null
         when (res) {
             is Invited.Done -> {
-                here.open.value = false
+                here.desk.close()
                 val said = when (res.change) {
                     Invited.Change.COPY -> R.string.share_converted
                     Invited.Change.MODE -> R.string.share_changed
                     Invited.Change.SENT -> R.string.share_sent
                 }
-                context.toast(context.getString(said, name))
+                context.toast(context.getString(said, who.name))
             }
             // Typed, so the app could not know: the server says the person is on the task, and wants a yes. It asks
-            // when the line is opened again; nothing happened yet.
-            Invited.Confirm -> here.converting.value = Asked(who.first, who.second, name)
+            // when the window is opened again; nothing happened yet.
+            Invited.Confirm -> here.converting.value = Asked(who, mode)
             is Invited.Failed -> {
                 val why = res.why.trouble(offline)
-                here.error.value = why
+                here.desk.who.error = why
                 if (!shown) why?.let(context::toast)
             }
-        }
-    }
-
-    // Someone who joined the shared task gets a copy of their own: first ask, as the web app does.
-    fun choose(who: Pair<String, String>, id: String?, name: String) {
-        val current = CopyRules.current(task, id, name)
-        if (mode == ShareMode.COPY && current?.mode == ShareMode.SHARED && current.accepted) {
-            error = null
-            converting = Asked(who.first, who.second, name)
-        } else {
-            invite(who, name)
         }
     }
 
@@ -280,83 +269,95 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
         inList -> R.string.share_with_someone
         else -> R.string.add_share
     }
+    // The head of the block, with what ticking means: light blue, right to the edges of the card.
+    val band = colors.accent.copy(alpha = 0.08f).compositeOver(colors.card)
     TimelineRow(
         icon = ShareIcons.Users,
         tint = StepColors.share,
         lead = stringResource(lead),
         value = names.joinToString(", ").ifEmpty { null },
         on = share != null,
-        onClick = if (editable) ({ open = !open; error = null; converting = null }) else null,
+        onClick = if (editable) desk::open else null,
         onClickLabel = stringResource(R.string.share_to_label),
-        body = if (share == null && !(open && editable)) null else ({
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (share != null) {
-                    Text(stringResource(R.string.share_hint), style = TickTheme.type.meta, color = TickTheme.colors.muted)
-                    if (!share.mine) MemberRow(share.owner.name, stringResource(R.string.share_owner))
-                    for (member in share.members) {
-                        val self = member.userId == me
-                        val who = if (self) stringResource(R.string.share_you) else member.name
-                        val action = stringResource(if (self) R.string.share_leave else R.string.share_remove)
-                        MemberRow(
-                            name = who,
-                            state = stringResource(if (member.accepted) R.string.share_accepted else R.string.share_pending),
-                            action = action.takeIf { !readOnly && (owner || self) && asking != member.shareId },
-                            actionSays = "$who: $action",
-                            enabled = !busy,
-                            onAction = { asking = member.shareId },
-                        )
-                        if (asking == member.shareId) {
-                            ConfirmBox(
-                                text = if (self) stringResource(R.string.share_leave_confirm, task.title) else stringResource(R.string.share_remove_confirm, member.name, task.title),
-                                confirm = action,
-                                cancel = cancel,
-                                busy = busy,
-                                onConfirm = { stop(member) },
-                                onCancel = { asking = null },
-                            )
-                        }
-                    }
-                    if (reportable) {
-                        val label = stringResource(R.string.report_button)
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                            ShareButton(label, enabled = !busy, says = "$label: ${share.owner.name}") { reporting = true }
-                        }
-                    }
+        band = band.takeIf { share != null },
+        body = if (share == null) null else ({
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    stringResource(R.string.share_hint), style = TickTheme.type.meta, color = colors.muted,
+                    modifier = Modifier.fillMaxWidth().background(band).padding(start = 58.dp, end = 14.dp, bottom = 12.dp),
+                )
+                val row = Modifier.padding(start = 12.dp, end = 14.dp)
+                if (!share.mine) {
+                    HorizontalDivider(thickness = 1.dp, color = colors.line)
+                    PersonRow(share.owner.name, stringResource(R.string.share_owner), me = false, modifier = row)
                 }
-                if (open && editable) {
-                    val ask = converting
-                    if (ask != null) {
-                        ConfirmBox(
-                            title = stringResource(R.string.share_to_copy_title),
-                            text = stringResource(R.string.share_to_copy_confirm, ask.name, task.title),
-                            confirm = stringResource(R.string.share_to_copy_button),
-                            cancel = cancel,
-                            busy = busy,
-                            danger = false,
-                            onConfirm = { invite(ask.field to ask.value, ask.name, convert = true) },
-                            onCancel = { converting = null },
-                        )
-                    } else {
-                        ModePick(mode, modes, enabled = !busy) { mode = it; error = null }
-                        // Who a tap can do something for in this form: not who has it in this form already.
-                        val offer = remember(state.people, task.raw, mode, listShare) {
-                            CopyRules.offer(state.people, task, mode, inList = listShare?.let { l -> l.members.map { it.userId } + l.owner.id }.orEmpty())
-                        }
-                        PeoplePick(
-                            people = offer,
-                            label = stringResource(R.string.share_to_label),
-                            hint = stringResource(if (offer.isEmpty()) R.string.share_to_placeholder else R.string.share_to_placeholder_other),
-                            send = stringResource(R.string.share_send),
-                            busy = busy,
-                            error = error,
-                            onPerson = { p -> ShareRules.who(p, "")?.let { choose(it, p.id, p.name) } },
-                            onTyped = { typed -> ShareRules.who(null, typed)?.let { choose(it, null, typed.trim()) } },
-                        )
-                    }
+                for (member in share.members) {
+                    val self = member.userId == me
+                    val who = if (self) stringResource(R.string.share_you) else member.name
+                    val action = stringResource(if (self) R.string.share_leave else R.string.share_remove)
+                    HorizontalDivider(thickness = 1.dp, color = colors.line)
+                    PersonRow(
+                        name = who,
+                        state = stringResource(if (member.accepted) R.string.share_accepted else R.string.share_pending),
+                        me = self,
+                        modifier = row,
+                        action = action.takeIf { !readOnly && (owner || self) },
+                        actionSays = "$who: $action",
+                        enabled = !busy,
+                        onAction = { asking = member.shareId },
+                    )
+                }
+                if (reportable) {
+                    val label = stringResource(R.string.report_button)
+                    HorizontalDivider(thickness = 1.dp, color = colors.line)
+                    BoxButton(label, { reporting = true }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), enabled = !busy, says = "$label: ${share.owner.name}")
                 }
             }
         }),
     )
+    if (desk.open && editable) TimelineOverlay {
+        val people = remember(state.people, listShare) {
+            val there = listShare?.let { l -> l.members.map { it.userId } + l.owner.id }.orEmpty()
+            state.people.filter { it.id !in there }
+        }
+        Box(Modifier.covered(converting != null)) {
+            ShareWindow(
+                desk, task, people, modes, busy,
+                onSend = { who, mode, current ->
+                    // Someone who joined the shared task gets a copy of their own: first ask, as the web app does.
+                    if (mode == ShareMode.COPY && current?.mode == ShareMode.SHARED && current.accepted) converting = Asked(who, mode) else invite(who, mode)
+                },
+                onDismiss = desk::close,
+            )
+        }
+        converting?.let { ask ->
+            AskWindow(
+                title = stringResource(R.string.share_to_copy_title),
+                text = stringResource(R.string.share_to_copy_confirm, ask.who.name, task.title),
+                confirm = stringResource(R.string.share_to_copy_button),
+                cancel = cancel,
+                busy = busy,
+                danger = false,
+                onConfirm = { invite(ask.who, ask.mode, convert = true) },
+                onCancel = { converting = null },
+            )
+        }
+    }
+    share?.members?.firstOrNull { it.shareId == asking }?.let { member ->
+        TimelineOverlay {
+            val self = member.userId == me
+            val action = stringResource(if (self) R.string.share_leave else R.string.share_remove)
+            AskWindow(
+                title = action,
+                text = if (self) stringResource(R.string.share_leave_confirm, task.title) else stringResource(R.string.share_remove_confirm, member.name, task.title),
+                confirm = action,
+                cancel = cancel,
+                busy = busy,
+                onConfirm = { stop(member) },
+                onCancel = { asking = null },
+            )
+        }
+    }
     if (reporting && share != null) {
         TimelineOverlay {
             ReportThing(ReportTarget.task(task.id), task.title, share.owner.name, onDismiss = { reporting = false }, onDone = { reporting = false })
@@ -365,4 +366,4 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
 }
 
 /** What an answer of the server changes in the line of a task: see [TaskShareLine]. */
-private class ShareHere(val open: MutableState<Boolean>, val asking: MutableState<String?>, val converting: MutableState<Asked?>, val error: MutableState<String?>)
+private class ShareHere(val desk: ShareDesk, val asking: MutableState<String?>, val converting: MutableState<Asked?>)

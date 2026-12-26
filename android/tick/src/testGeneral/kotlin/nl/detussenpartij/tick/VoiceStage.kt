@@ -31,6 +31,7 @@ import java.net.URI
 /** The sample Tick whose owner turned speaking tasks on, with an answer of the test in place of the AI. */
 internal class VoicedServer(private val inner: SampleServer) : HttpTransport {
     var on = true
+    var drive = false
     var status = 200
     var body = """{"transcript":"bread and call Sam","tasks":[{"title":"Buy bread","list":"Home","subtasks":["Brown"]},{"title":"Call Sam"}],"left":900,"budget":10000}"""
 
@@ -40,7 +41,7 @@ internal class VoicedServer(private val inner: SampleServer) : HttpTransport {
 
     override fun send(request: HttpRequest): HttpResponse {
         val path = URI(request.url).rawPath
-        if (path == "/api/config") return HttpResponse(200, """{"testFeatures":["voicetasks"],"voiceTasks":$on}""")
+        if (path == "/api/config") return HttpResponse(200, """{"testFeatures":["voicetasks"],"voiceTasks":$on,"driveMode":$drive}""")
         if (path != "/api/voice/tasks") return inner.send(request)
         if (offline) throw IOException("no network")
         sounds += "${request.headers["Content-Type"]} ${request.bytes?.decodeToString()}"

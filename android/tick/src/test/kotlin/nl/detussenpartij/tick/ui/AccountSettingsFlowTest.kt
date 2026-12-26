@@ -139,7 +139,7 @@ class AccountSettingsFlowTest {
             assertEquals("Saved", toast())
             assertEquals(phone, s.server.timeZone)
             assertEquals(ZoneId.of(phone), runBlocking { s.tick.repo.timeZone.first() })
-            assertFalse("the phone and the setting agree: nothing to offer", has("From this device ($phone)"))
+            assertTrue("it stays, as in the web app, but there is nothing to change", has("From this device ($phone)") && !canClick("From this device ($phone)"))
 
             // The list, in a window of its own: search by place.
             click("Time zone")
@@ -153,7 +153,7 @@ class AccountSettingsFlowTest {
             assertEquals("America/New_York", s.server.timeZone)
             assertTrue(has("America/New_York"))
             assertEquals(ZoneId.of("America/New_York"), runBlocking { s.tick.repo.timeZone.first() })
-            assertTrue(has("From this device ($phone)"))
+            assertTrue(canClick("From this device ($phone)"))
 
             // Cancel asks nothing.
             val before = s.server.asked.size
@@ -231,7 +231,7 @@ class AccountSettingsFlowTest {
             assertTrue(has("What you changed on this phone is sent first."))
             assertTrue("what the sync brought is shown", has("07:30"))
             for (row in listOf("Time zone", "Reminder without a time", "When does a task expire?", "Sunday")) assertFalse(row, canClick(row))
-            assertFalse("nothing to offer that cannot be done", all().any { it.startsWith("From this device") })
+            assertFalse("nothing to offer that cannot be done", all().any { it.startsWith("From this device") && canClick(it) })
             assertFalse(has(onlineOnly))
 
             click("Log in again")

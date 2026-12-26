@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import nl.detussenpartij.tick.BlockSwitch
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.R
@@ -51,6 +52,7 @@ internal object OwnSettings {
     const val FONT = "display.font"
     const val DENSITY = "display.density"
     const val LANGUAGE = "display.language"
+    const val COUNTER = "counter"
     const val ACCOUNT = "account"
     const val LOGOUT = "logout"
     const val FEATURES = "features"
@@ -74,6 +76,16 @@ internal object OwnSettings {
             line = { lookLine() },
             card = false,
             content = { DisplayBlock() },
+        ),
+        // With the notifications, as in the web app.
+        SettingsSection(
+            id = COUNTER,
+            title = R.string.set_badge,
+            group = SettingsGroup.Notify,
+            order = 35,
+            words = R.string.nat_find_counter,
+            heading = SettingsHeading.Notifications,
+            content = { CounterBlock() },
         ),
         SettingsSection(
             id = ACCOUNT,
@@ -185,6 +197,18 @@ private fun AccountBlock() {
         name?.let { ValueLine(stringResource(R.string.nat_phone_user), it) }
         ValueLine(stringResource(R.string.set_address), address)
     }
+}
+
+/**
+ * "Counter on the icon" (`badgeRow` in public/settingsview.js). In the web app on a phone that is the number at Today in
+ * the bottom bar, and so it is here: Android has no number of an app's own on its icon on the home screen.
+ */
+@Composable
+private fun CounterBlock() {
+    val store = LocalLookStore.current
+    val look by store.look.collectAsState()
+    BlockSwitch(stringResource(R.string.set_badge), look.counter) { on -> store.change { it.copy(counter = on) } }
+    BlockText(stringResource(R.string.nat_counter_note), quiet = true)
 }
 
 /** Logging out, after a question that says what would be lost. */

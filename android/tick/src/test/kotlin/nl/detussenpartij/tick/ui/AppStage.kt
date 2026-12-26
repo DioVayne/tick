@@ -256,6 +256,12 @@ internal class AppStage(
         return minOf(node.size.width, node.size.height) / density
     }
 
+    /** As [touchSize], with the room around it that a finger may use too: for a button that is drawn smaller than that. */
+    fun fingerRoom(name: String): Float {
+        val node = named(name).filter { it.clickable() }.minByOrNull { it.says().size } ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        return node.touchBoundsInRoot.minDimension / activity.resources.displayMetrics.density
+    }
+
     /** What a screen reader says of the sheets, questions and panels that are open, the one on top last (not the menu, which waits beside the screen). */
     fun panes(): List<String> = nodes().filter { it.boundsInWindow.width > 0f }.mapNotNull { it.config.getOrNull(SemanticsProperties.PaneTitle) }
 
