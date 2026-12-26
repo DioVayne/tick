@@ -48,7 +48,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,6 +71,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.floor
 import kotlinx.coroutines.delay
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -186,8 +186,6 @@ fun TaskRow(
     val rem = with(LocalDensity.current) { type.rem.toDp() }
     val at = remember(row.sub, grips, rem) { RowPlaces(row.sub, grips, rem) }
     val rowPad = if (row.sub) sp.rowPad / 2 else sp.rowPad
-    // As high as the handle with its room above and below; without one as high as a finger needs.
-    val minHeight = if (grips) 28.dp + rem + rowPad * 2 else maxOf(sp.touch, 38.dp + rowPad * 2)
     val open = actions.onOpen
     val tickLabel = stringResource(if (row.pending) texts.undoNamed else if (row.checked) texts.reopenNamed else texts.check, row.title)
     // Ticked a moment ago and still in its place: the colours are turned around, and a line runs out with the time for Undo.
@@ -196,8 +194,19 @@ fun TaskRow(
     val left = if (turned) undoLeft(row.tickedAt, row.undoStays) else null
     val branch = mix(colors.fill, colors.muted, 0.3f)
     // With very large letters the title needs the whole line; the counter and the list then stand under it.
-    val large = largeText()
+    val large = largeText(from = 1.4f)
     val counts = row.subTotal > 0 && !row.checked
+    // The marks of features (shared with, taken on by): only those that have something to say about this task.
+    val marks = if (slots.slots.isEmpty()) emptyList() else remember(slots, row.task) { slots.slots.filter { it.shows(row.task) } }
+    val under = large && (counts || row.list != null)
+    val hasMeta = row.time != null || row.place != null || row.wait || row.note != null || marks.isNotEmpty() || under
+    // As high as the handle with its room above and below. Without a handle as high as the title, and where nothing
+    // stands under it as high as a finger needs.
+    val minHeight = when {
+        grips -> 28.dp + rem + rowPad * 2
+        hasMeta && !row.sub -> 38.dp + rowPad * 2
+        else -> maxOf(sp.touch, 38.dp + rowPad * 2)
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -213,7 +222,7 @@ fun TaskRow(
                 },
             )
             .then(if (more.isEmpty()) Modifier else Modifier.semantics { customActions = more })
-            .then(if (left == null) Modifier else Modifier.drawBehind { turnedAround(row.sub, at.box - 12.dp, colors.text, colors.bg, left.value) })
+            .then(if (left == null) Modifier else Modifier.drawBehind { turnedAround(row.sub, colors.text, colors.bg, left.value) })
             .padding(bottom = if (row.sub && row.edge == Edge.Last) 2.dp else 0.dp),
     ) {
         Box(
@@ -265,22 +274,20 @@ fun TaskRow(
                 enabled = !row.locked,
                 small = row.sub,
                 label = tickLabel,
-                // Its middle is the middle of the drawn box: 44 dp to touch, over the edge of what stands next to it.
+                // Around the middle of the drawn box: 44 dp to touch, over the edge of the handle but never on the title,
+                // which is for opening the task.
                 modifier = Modifier.matchParentSize().wrapContentWidth(Alignment.Start).padding(start = (at.boxMiddle - sp.touch / 2).coerceAtLeast(0.dp)),
-                width = sp.touch / 2 + minOf(at.boxMiddle, sp.touch / 2),
+                width = minOf(at.boxMiddle, sp.touch / 2) + minOf(at.title - at.boxMiddle, sp.touch / 2),
                 boxAt = minOf(at.boxMiddle, sp.touch / 2),
                 onToggle = { actions.onTick(row) },
             )
         }
-        // The marks of features (shared with, taken on by): only those that have something to say about this task.
-        val marks = if (slots.slots.isEmpty()) emptyList() else remember(slots, row.task) { slots.slots.filter { it.shows(row.task) } }
-        val under = large && (counts || row.list != null)
-        if (row.time != null || row.place != null || row.wait || row.note != null || marks.isNotEmpty() || under) {
+        if (hasMeta) {
             val meta = rowMetaStyle()
             FlowRow(
                 modifier = Modifier
                     .pulledUp(6.dp)
-                    .drawBehind { if (row.edge == Edge.First || row.edge == Edge.Middle) stem(at.stem, branch) }
+                    .drawBehind { if ((row.edge == Edge.First || row.edge == Edge.Middle) && !row.coversLine(at)) stem(at.stem, branch) }
                     .padding(start = at.meta, end = 10.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -401,8 +408,8 @@ internal fun undoLeft(at: Long, stays: Long): State<Float> {
 }
 
 /** The ground of a row that was ticked a moment ago (a subtask has a bar of its own in the card) and the line that runs out. */
-private fun DrawScope.turnedAround(sub: Boolean, start: Dp, ground: Color, line: Color, left: Float) {
-    val x = if (sub) start.toPx() else 0f
+internal fun DrawScope.turnedAround(sub: Boolean, ground: Color, line: Color, left: Float) {
+    val x = if (sub) INDENT.toPx() else 0f
     if (sub) drawRoundRect(ground, Offset(x, 0f), Size(size.width - x, size.height), CornerRadius(8.dp.toPx()))
     val inset = 12.dp.toPx()
     val high = 2.dp.toPx()
@@ -418,6 +425,11 @@ private fun DrawScope.branches(row: RowModel, at: RowPlaces, color: Color) {
         if (row.edge == Edge.First) drawLine(color, Offset(x, middle + (BOX / 2 + 3.dp).toPx()), Offset(x, size.height), wide)
         return
     }
+    if (row.pending) {
+        // Its dark ground lies over the line, or beside it where there are no handles.
+        if (row.edge != Edge.Last && !row.coversLine(at)) stem(at.stem, color)
+        return
+    }
     val end = (at.box - 2.dp).toPx()
     if (row.edge != Edge.Last) {
         stem(at.stem, color)
@@ -429,6 +441,8 @@ private fun DrawScope.branches(row: RowModel, at: RowPlaces, color: Color) {
     drawArc(color, startAngle = 180f, sweepAngle = -90f, useCenter = false, topLeft = Offset(x, middle - 2 * round), size = Size(2 * round, 2 * round), style = Stroke(wide))
     drawLine(color, Offset(x + round, middle), Offset(end, middle), wide)
 }
+
+private fun RowModel.coversLine(at: RowPlaces): Boolean = sub && pending && at.stem > INDENT
 
 private fun DrawScope.stem(at: Dp, color: Color) = drawLine(color, Offset(at.toPx(), 0f), Offset(at.toPx(), size.height), 1.dp.toPx())
 
@@ -458,7 +472,7 @@ internal fun cardShape(edge: Edge): Shape = when (edge) {
  * takes a finger near it as well, up to 48 dp across; not on the title or another mark ([touchOfRow]).
  */
 @Composable
-private fun ListPill(name: String, argb: Long?, turned: Boolean, onList: ((String) -> Unit)?, modifier: Modifier = Modifier) {
+internal fun ListPill(name: String, argb: Long?, turned: Boolean, onList: ((String) -> Unit)?, modifier: Modifier = Modifier) {
     val colors = TickTheme.colors
     val base = argb?.let { Color(it) } ?: colors.muted
     val label = stringResource(LocalTaskTexts.current.openList, name)
@@ -482,8 +496,6 @@ private fun ListPill(name: String, argb: Long?, turned: Boolean, onList: ((Strin
  */
 @Composable
 private fun TickBox(checked: Boolean, enabled: Boolean, small: Boolean, label: String, width: Dp, boxAt: Dp, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = TickTheme.colors
-    val shapes = TickTheme.shapes
     val haptics = LocalHapticFeedback.current
     val motion = LocalMotion.current
     var tapped by remember { mutableStateOf(false) }
@@ -495,8 +507,6 @@ private fun TickBox(checked: Boolean, enabled: Boolean, small: Boolean, label: S
         }
     }
     val fill by animateFloatAsState(if (checked || tapped) 1f else 0f, if (motion) tween(140) else snap(), label = "tick")
-    val border = colors.muted
-    val accent = colors.accent
     val side = if (small) BOX_SUB else BOX
     Box(
         modifier = modifier
@@ -517,32 +527,47 @@ private fun TickBox(checked: Boolean, enabled: Boolean, small: Boolean, label: S
             .semantics { contentDescription = label },
         contentAlignment = Alignment.CenterStart,
     ) {
-        Canvas(Modifier.padding(start = boxAt - side / 2).size(side).then(if (enabled) Modifier else Modifier.alpha(0.45f))) {
-            // The corners and the line of the colour theme: a rounded square, or round in Retro. The small box of a
-            // subtask has the same shape, smaller.
-            val radius = CornerRadius(shapes.check.topStart.toPx(Size(18.dp.toPx(), 18.dp.toPx()), this) * size.width / 18.dp.toPx())
-            val stroke = shapes.checkBorder.toPx()
-            if (fill < 1f) {
-                drawRoundRect(border, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), radius, Stroke(stroke))
-            }
-            if (fill > 0f) {
-                drawRoundRect(accent.copy(alpha = fill), cornerRadius = radius)
-                check(Color.White, fill)
-            }
+        TickSquare(fill, Modifier.padding(start = boxAt - side / 2).size(side).then(if (enabled) Modifier else Modifier.alpha(0.45f)))
+    }
+}
+
+/** The square of a tick box: empty at a [fill] of 0, in the accent colour with its check at 1. */
+@Composable
+internal fun TickSquare(fill: Float, modifier: Modifier) {
+    val shapes = TickTheme.shapes
+    val border = TickTheme.colors.muted
+    val accent = TickTheme.colors.accent
+    Canvas(modifier) {
+        // The corners and the line of the colour theme: a rounded square, or round in Retro. The small box of a
+        // subtask has the same shape, smaller.
+        val radius = CornerRadius(shapes.check.topStart.toPx(Size(18.dp.toPx(), 18.dp.toPx()), this) * size.width / 18.dp.toPx())
+        // Whole pixels, rounded down, as a browser draws a border.
+        val stroke = floor(shapes.checkBorder.toPx()).coerceAtLeast(1f)
+        if (fill < 1f) {
+            drawRoundRect(border, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), radius, Stroke(stroke))
+        }
+        if (fill > 0f) {
+            drawRoundRect(accent.copy(alpha = fill), cornerRadius = radius)
+            check(Color.White, fill)
         }
     }
 }
 
-/** The check mark, drawn as far as [progress] (0..1): first the short stroke down, then the long one up. */
+/**
+ * The check mark, drawn as far as [progress] (0..1): first the short stroke down, then the long one up. Where
+ * `.check[aria-checked="true"]::after` (two borders of a turned rectangle) has its corners.
+ */
 private fun DrawScope.check(color: Color, progress: Float) {
-    val a = Offset(size.width * 0.24f, size.height * 0.44f)
-    val b = Offset(size.width * 0.38f, size.height * 0.575f)
-    val c = Offset(size.width * 0.69f, size.height * 0.26f)
+    val a = Offset(size.width * 0.19f, size.height * 0.47f)
+    val b = Offset(size.width * 0.41f, size.height * 0.69f)
+    val c = Offset(size.width * 0.80f, size.height * 0.30f)
     val first = (b - a).getDistance()
     val second = (c - b).getDistance()
     val drawn = (first + second) * progress
-    val width = size.width * 0.12f
-    val p = (drawn / first).coerceAtMost(1f)
-    drawLine(color, a, a + (b - a) * p, width, StrokeCap.Round)
-    if (drawn > first) drawLine(color, b, b + (c - b) * ((drawn - first) / second), width, StrokeCap.Round)
+    val width = size.width * 0.112f
+    val down = (b - a) / first
+    val up = (c - b) / second
+    // Each stroke goes on for half its width at the corner, so that is filled.
+    drawLine(color, a, a + down * (drawn.coerceAtMost(first) + width / 2), width)
+    if (drawn > first) drawLine(color, b - up * (width / 2), b + up * (drawn - first), width)
 }

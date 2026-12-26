@@ -64,6 +64,7 @@ private fun DoneScreen() {
         actions = rememberRowActions(data, TaskView.Done),
         onUndo = {},
         onRefresh = remember(repo) { suspend { repo.refresh(); Unit } },
+        slots = rememberRowSlots(),
         empty = stringResource(Empty.done(sync.lastSync != null, sync.offline)),
     )
 }

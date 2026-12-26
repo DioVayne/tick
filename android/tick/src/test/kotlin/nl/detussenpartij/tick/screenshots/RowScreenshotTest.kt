@@ -33,6 +33,8 @@ class RowScreenshotTest {
     private val today = Screen.Destination(Dest.TODAY)
 
     private fun sample(lang: String): SampleTick = SampleTick(lang, wrap = { RowServer(it, lang) }).also { tick ->
+        // Who else has an account: only then is there sharing.
+        runBlocking { tick.repo.sharing.refresh() }
         tick.features.setServerConfig(runBlocking { tick.repo.serverConfig.first() })
     }
 

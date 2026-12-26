@@ -63,9 +63,9 @@ data class RowModel(
     val undoStays: Long = Ticks.UNDO_MS,
 )
 
-/** A ticked task in the tray: Undo is offered until [at] + [stays]. */
+/** A ticked task in the tray: Undo is offered until [at] + [stays]; [list] and its colour where the rows have them too. */
 @Immutable
-data class TrayItem(val id: String, val title: String, val at: Long, val stays: Long = Ticks.UNDO_MS)
+data class TrayItem(val id: String, val title: String, val at: Long, val stays: Long = Ticks.UNDO_MS, val list: String? = null, val listColor: Long? = null)
 
 /** A block of rows with an optional heading ("Overdue 2"); [quiet]: a small grey one ("Completed" under what a search found). */
 @Immutable
@@ -110,6 +110,7 @@ class RowContext(val times: TaskTimes, val now: Long, val names: List<String> = 
     val dayStart: Instant = WallClock.startOfDay(today, times.zone)
     val dayEnd: Instant = WallClock.startOfDay(today.plusDays(1), times.zone)
     internal val colors: Map<String, Long> by lazy(LazyThreadSafetyMode.NONE) { ListColors.map(names) }
+    internal fun color(list: String): Long? = colors[list] ?: ListColors.of(list, names)
 }
 
 /**
@@ -132,7 +133,7 @@ object TaskRows {
         val (tops, kids) = inView.partition { it.parentId == null || it.parentId !in ids }
         val build = Build(c, open, done, shown.pending, kids.groupBy { it.parentId!! }, todayView = false, pill = name == null, star = due(shown, c), ticks = ticks, needle = needle)
         val tray = shown.tray.filter { name == null || it.task.list == name }
-        return ListModel(build.rows(tops.sortedWith(TOP_ORDER)), tray.map(::trayItem))
+        return ListModel(build.rows(tops.sortedWith(TOP_ORDER)), tray.map { trayItem(it, c, pill = name == null) })
     }
 
     /** The Today screen (`renderToday`): overdue and today from every list, the earliest first. A [needle] is only marked here. */
@@ -141,7 +142,7 @@ object TaskRows {
         val s = Today.sections(shown.tasks, shown.pending, c.moment, c.times.zone)
         val kids = shown.tasks.filter { it.parentId != null }.groupBy { it.parentId!! }
         val build = Build(c, open, done, shown.pending, kids, todayView = true, pill = true, star = emptySet(), ticks = ticks, needle = needle)
-        return TodayModel(c.times.day(c.moment), build.rows(s.late), build.rows(s.today), s.late.size, s.today.size, shown.tray.map(::trayItem))
+        return TodayModel(c.times.day(c.moment), build.rows(s.late), build.rows(s.today), s.late.size, s.today.size, shown.tray.map { trayItem(it, c, pill = true) })
     }
 
     /** What was done recently, the newest first; a done subtask stands under its parent when that is done too. */
@@ -181,7 +182,8 @@ object TaskRows {
         return Counts(due = s.late.size + s.today.size, late = s.late.size, open = open.size)
     }
 
-    private fun trayItem(t: Tick) = TrayItem(t.task.id, t.task.title, t.at, t.stays)
+    private fun trayItem(t: Tick, c: RowContext, pill: Boolean) =
+        TrayItem(t.task.id, t.task.title, t.at, t.stays, t.task.list.takeIf { pill }, if (pill) c.color(t.task.list) else null)
 
     // The tasks with a star in the lists: open, top-level, with a reminder before midnight (`dueTasks` in badge.js).
     private fun due(shown: Shown, c: RowContext): Set<String> = shown.tasks
@@ -249,7 +251,7 @@ object TaskRows {
                 wait = wait,
                 pinned = t.pinned && top && !t.done, star = t.id in star,
                 list = if (pill && !sub) t.list else null,
-                listColor = if (pill && !sub) c.colors[t.list] ?: ListColors.of(t.list, c.names) else null,
+                listColor = if (pill && !sub) c.color(t.list) else null,
                 note = if (needle.isEmpty()) t.note else TaskSearch.note(t, needle), needle = needle,
                 tickedAt = tick?.at ?: 0, undoStays = tick?.stays ?: Ticks.UNDO_MS,
             )

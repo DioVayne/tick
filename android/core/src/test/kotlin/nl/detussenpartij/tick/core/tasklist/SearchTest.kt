@@ -104,7 +104,8 @@ class SearchTest {
     @Test fun `a row shows the notes around the hit, and where the text stands`() {
         fun note(text: String, q: String) = TaskSearch.note(task("a", "description" to str(text)).asTask(), q)
         assertEquals("the hit is in the title", "Bring the slip", note("Bring the slip\nand a pen", "parcel"))
-        assertEquals("Bring the slip and a pen", note("Bring the slip\nand a pen", "pen"))
+        assertEquals("Bring it and a pen", note("Bring it\nand a pen", "pen"))
+        assertEquals("20 letters before the hit", "…ring the slip and a pen", note("Bring the slip\nand a pen", "pen"))
         val long = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"
         val at = long.indexOf("eight")
         assertEquals("…" + long.substring(at - 20, at + 40) + "…", note(long, "eight"))

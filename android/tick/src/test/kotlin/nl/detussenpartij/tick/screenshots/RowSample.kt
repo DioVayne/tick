@@ -36,6 +36,7 @@ internal class RowServer(private val inner: HttpTransport, private val lang: Str
                 }.filter { q == null || q in (it.text("title") + it.text("description")).lowercase() }
                 HttpResponse(200, JsonArray(found).toString())
             }
+            request.method == "GET" && uri.rawPath == "/api/shares/people" -> HttpResponse(200, JsonArray(listOf(person("u2", "Alex"), person("u3", "Sanne"))).toString())
             request.method == "GET" && uri.rawPath == "/api/lists" -> HttpResponse(200, lists(lang).toString())
             request.method == "GET" && uri.rawPath == "/config.js" ->
                 HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","attachments":true,"maxUploadMb":25};""" + "\n")

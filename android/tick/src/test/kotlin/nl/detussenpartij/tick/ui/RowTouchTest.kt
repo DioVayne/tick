@@ -112,27 +112,27 @@ class RowTouchTest {
         row(grips = true, time = "Today 18:00") {
             val title = spot(TITLE)
             // As in public/style.css: the box starts 33 dp from the card, the title 63.
-            assertEquals(CARD_LEFT + 61.1f, title.left, 0.6f)
+            assertEquals(CARD_LEFT + 63.1f, title.left, 0.6f)
             val middle = CARD_LEFT + 42.1f
             for (x in listOf(middle - 21f, middle, middle + 18f)) assertEquals("box at $x", "tick", hits("box", x, title.center.y))
-            for (x in listOf(CARD_LEFT + 2f, CARD_LEFT + 13f, CARD_LEFT + 19f)) for (y in listOf(title.center.y - 20f, title.center.y + 20f)) assertEquals("handle at $x", "grip", hits("handle", x, y))
+            for (x in listOf(CARD_LEFT + 5f, CARD_LEFT + 13f, CARD_LEFT + 19f)) for (y in listOf(title.center.y - 20f, title.center.y + 20f)) assertEquals("handle at $x", "grip", hits("handle", x, y))
         }
         row {
             val title = spot(TITLE)
-            assertEquals("no handle: the title moves to the left", CARD_LEFT + 38f, title.left, 0.6f)
+            assertEquals("no handle: the title moves to the left", CARD_LEFT + 40f, title.left, 0.6f)
             for (x in listOf(CARD_LEFT + 2f, CARD_LEFT + 19f, CARD_LEFT + 36f)) assertEquals("box at $x", "tick", hits("box", x, title.center.y))
         }
     }
 
     @Test fun `a tap on the pin lets go of the task`() = row(list = "Inbox", pinned = true) {
-        val pin = place("Pinned")
+        val pin = place("Pinned to the top")
         assertEquals("the pin is the last one", CARD_RIGHT - 6f, pin.right, 0.6f)
         assertEquals("unpin", hits("pin", pin.center.x, pin.center.y))
         assertEquals("list", hits("list", place("Inbox").center.x, pin.center.y))
     }
 
     @Test fun `the line under the title starts where the title starts, in the order of the web app`() {
-        row(marks = true) { assertEquals(spot(TITLE).left + 2f, spot("3 attachments").left, 0.6f) }
+        row(marks = true) { assertEquals(spot(TITLE).left, spot("3 attachments").left, 0.6f) }
         row(marks = true, time = "18:00", place = "Station", note = "Bring it") {
             val lefts = listOf("18:00", "Station", "3 attachments", "Bring it").map { spot(it).left }
             assertEquals("time, place, files, notes", lefts.sorted(), lefts)

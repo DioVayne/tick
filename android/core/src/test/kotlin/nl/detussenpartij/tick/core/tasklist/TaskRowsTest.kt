@@ -138,8 +138,8 @@ class TaskRowsTest {
     @Test fun `a ticked task is in the tray of the lists it was in`() {
         val h = t("h", "list" to str("Home"))
         val ticks = mapOf(tick(h, at = now - 1_000))
-        assertEquals(listOf(TrayItem("h", "h", now - 1_000)), list(TaskView.All, listOf(h), ticks = ticks).tray)
-        assertEquals(1, list(TaskView.OneList("Home"), listOf(h), ticks = ticks).tray.size)
+        assertEquals(listOf(TrayItem("h", "h", now - 1_000, list = "Home", listColor = ListColors.of("Home", context().names))), list(TaskView.All, listOf(h), ticks = ticks).tray)
+        assertEquals("one list says its name already", listOf(TrayItem("h", "h", now - 1_000)), list(TaskView.OneList("Home"), listOf(h), ticks = ticks).tray)
         assertTrue(list(TaskView.OneList("Work"), listOf(h), ticks = ticks).tray.isEmpty())
         assertTrue(list(TaskView.All, listOf(h), ticks = ticks).rows.isEmpty())
     }

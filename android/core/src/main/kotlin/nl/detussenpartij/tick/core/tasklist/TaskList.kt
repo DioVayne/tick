@@ -10,10 +10,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,9 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -72,6 +72,7 @@ import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
+import nl.detussenpartij.tick.core.design.mix
 import nl.detussenpartij.tick.core.feature.ListPart
 
 /** The key of the row of task [id] in a list: the lines between the rows ("empty", "head:…") have a key of their own, and no id may meet those. */
@@ -319,24 +320,27 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
     var expanded by remember { mutableStateOf(false) }
     val hidden = if (expanded) 0 else (items.size - Ticks.TRAY_MAX).coerceAtLeast(0)
     Column(
-        modifier
-            .fillMaxWidth()
-            // Clear of the round button of the bottom bar, which stands a little above the bar.
-            .padding(start = sp.pad, end = sp.pad, top = sp.pad, bottom = 18.dp)
-            .shadow(6.dp, RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.text),
+        // Clear of the round button of the bottom bar, which stands a little above the bar.
+        modifier.fillMaxWidth().padding(start = sp.pad, end = sp.pad, top = sp.pad, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(sp.gap),
     ) {
         if (hidden > 0) {
             Text(
                 text = stringResource(texts.moreDone, hidden),
-                style = type.meta,
-                color = lerp(colors.text, colors.bg, 0.72f),
-                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }.heightIn(min = 40.dp).padding(horizontal = sp.block, vertical = sp.block),
+                style = type.rowMeta,
+                color = colors.bg,
+                modifier = Modifier
+                    .shadow(6.dp, RoundedCornerShape(10.dp))
+                    .fillMaxWidth()
+                    .background(mix(colors.bg, colors.text, 0.82f))
+                    .clickable(role = Role.Button) { expanded = true }
+                    .heightIn(min = 40.dp)
+                    .wrapContentHeight()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
         for (item in items.drop(hidden)) key(item.id) {
-            TrayRow(item.at, item.stays, TickIcons.Done, item.title, stringResource(texts.undoNamed, item.title)) { onUndo(item.id) }
+            TrayRow(item.at, item.stays, null, item.title, stringResource(texts.undoNamed, item.title), list = item.list, listColor = item.listColor) { onUndo(item.id) }
         }
         // What a swipe or the menu of a row did a moment ago ("Deleted.", "Moved to Home."), as the toast of the web app.
         if (notices.isNotEmpty()) {
@@ -356,36 +360,40 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
     }
 }
 
+/**
+ * One line of the tray, a card of its own as `ul.tray > li.task`: a ticked task with its box, struck through, and its
+ * list; or with an [icon] what was done to a task.
+ */
 @Composable
-private fun TrayRow(at: Long, stays: Long, icon: ImageVector, text: String, undoLabel: String, undoWord: String? = null, onUndo: () -> Unit) {
+private fun TrayRow(at: Long, stays: Long, icon: ImageVector?, text: String, undoLabel: String, undoWord: String? = null, list: String? = null, listColor: Long? = null, onUndo: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val texts = LocalTaskTexts.current
     val bar = undoLeft(at, stays)
-    val drain = colors.bg.copy(alpha = 0.45f)
     Row(
         modifier = Modifier
+            .shadow(6.dp, cardShape(Edge.Only))
             .fillMaxWidth()
+            .background(colors.text)
             .heightIn(min = 48.dp)
             // The line that runs out: read while drawing only, so the row is not composed again every frame.
-            .drawBehind {
-                val h = 2.dp.toPx()
-                drawRect(drain, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = Size(size.width * bar.value, h))
-            }
-            .padding(start = sp.block),
+            .drawBehind { turnedAround(sub = false, colors.text, colors.bg, bar.value) }
+            .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.bg, modifier = Modifier.size(18.dp))
+        if (icon == null) TickSquare(1f, Modifier.size(18.dp)) else Icon(icon, contentDescription = null, tint = colors.bg, modifier = Modifier.size(18.dp))
         Text(
             text = text,
             // With large text a second line; a long word is then broken as it should be.
-            style = type.row.copy(hyphens = Hyphens.Auto),
-            color = lerp(colors.text, colors.bg, 0.72f),
+            style = type.rowTitle.copy(hyphens = Hyphens.Auto),
+            color = mix(colors.text, colors.bg, 0.72f),
+            textDecoration = if (icon == null) TextDecoration.LineThrough else null,
             maxLines = if (largeText()) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = sp.pad, vertical = sp.gap).semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.weight(1f).padding(start = 12.dp, end = sp.pad, top = sp.gap, bottom = sp.gap).semantics { liveRegion = LiveRegionMode.Polite },
         )
+        if (list != null && !largeText(from = 1.4f)) ListPill(list, listColor, turned = true, onList = null, Modifier.widthIn(max = 140.dp))
         Box(
             modifier = Modifier
                 .clickable(role = Role.Button, onClick = onUndo)

@@ -32,10 +32,10 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Is the text on the screen clearly larger than normal: the text size of the app times the font size of the phone?
- * Then what stands on one line at the normal size gets more room.
+ * Then what stands on one line at the normal size gets more room. [from]: how much larger, 1 is the normal size.
  */
 @Composable
-fun largeText(): Boolean = TickTheme.type.body.fontSize.value / 16f * LocalDensity.current.fontScale >= LARGE_TEXT
+fun largeText(from: Float = LARGE_TEXT): Boolean = TickTheme.type.body.fontSize.value / 16f * LocalDensity.current.fontScale >= from
 
 private const val LARGE_TEXT = 1.1f
 
