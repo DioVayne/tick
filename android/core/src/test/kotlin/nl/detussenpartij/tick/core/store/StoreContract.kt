@@ -158,11 +158,13 @@ object StoreContract {
             store.write { tx ->
                 tx.setMeta(Meta.OWNER, "https://tick.test|u1")
                 tx.setMeta(Meta.DEVICE, "device-1")
+                tx.setMeta(Meta.FIRST_SYNC, "1")
             }
             store.wipeButUnsent()
             assertEquals(emptyList<Task>(), store.read { it.allTasks() })
             assertEquals(emptyList<TaskList>(), store.read { it.lists() })
             assertNull(store.read { it.meta(Meta.LAST_SYNC) })
+            assertNull("reminders start anew", store.read { it.meta(Meta.FIRST_SYNC) })
             assertEquals(listOf("https://tick.test|u1", "device-1"), store.read { listOf(it.meta(Meta.OWNER), it.meta(Meta.DEVICE)) })
             val kept = store.read { it.ops() }
             assertEquals(listOf(OpType.CREATE, OpType.DELETE, OpType.RESTORE), kept.map { it.type })

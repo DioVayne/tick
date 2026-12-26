@@ -22,6 +22,7 @@ import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.testing.Rig
 import nl.detussenpartij.tick.core.testing.asTask
 import nl.detussenpartij.tick.core.testing.bool
+import nl.detussenpartij.tick.core.testing.refusal
 import nl.detussenpartij.tick.core.testing.str
 import nl.detussenpartij.tick.core.testing.task
 import nl.detussenpartij.tick.logic.ReminderPlan
@@ -273,6 +274,34 @@ class RemindersTest {
         b.given(b.reminder("after", -100, "notified" to bool(true)))
         b.reminders.replan()
         assertEquals(listOf("justBefore", "after"), b.board.shown.map { it.tag })
+    }
+
+    @Test fun `the same person back after a key the server ended does not hear the past day all at once`() = runBlocking {
+        val b = Bench()
+        b.given(b.reminder("shown", 0))
+        b.reminders.replan()
+        assertEquals(1, b.board.shown.size)
+
+        // The server ends the key while a change waits; hours later the same person logs in again.
+        b.rig.server.intercept = { refusal(401, "err.unauthorized") }
+        b.rig.repo.addTask("Waits")
+        b.rig.repo.refresh()
+        assertNull(b.rig.accounts.load())
+        b.reminders.wiped(mayReturn = true)
+        b.rig.server.intercept = { null }
+        b.rig.now += 300 * minute
+        b.rig.server.put(b.reminder("missed", -200, "notified" to bool(true)), b.reminder("missedToo", -90, "notified" to bool(true)))
+        assertTrue(b.rig.repo.loginWithKey("https://tick.test", "tick_test") is nl.detussenpartij.tick.core.account.LoginResult.Ok)
+        b.rig.repo.refresh()
+        assertTrue("the tasks are there again", "missed" in b.rig.open().map { it.id })
+        b.reminders.replan()
+        assertEquals("nothing of before this login rings", listOf("shown"), b.board.shown.map { it.tag })
+
+        // From here on this phone reminds again: what it hears late does ring.
+        b.rig.now += 180 * minute
+        b.given(b.reminder("after", -100, "notified" to bool(true)))
+        b.reminders.replan()
+        assertEquals(listOf("shown", "after"), b.board.shown.map { it.tag })
     }
 
     @Test fun `late reminders and ticks, edits and repeats`() = runBlocking {
