@@ -85,6 +85,10 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
     /** What the app asked of this server, as "PUT /api/calendar/free". */
     val asked: MutableList<String> = ArrayList()
 
+    /** How often the app asked for the appointments as the server has them (`GET /api/calendar/events`). */
+    var events = 0
+        private set
+
     private fun event(feed: String, title: String, start: String, end: String, allDay: Boolean = false, info: Boolean = false) = buildJsonObject {
         put("feed", feed)
         put("title", title)
@@ -142,7 +146,7 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
         val path = uri.rawPath
         val query = uri.rawQuery.orEmpty()
         val body by lazy { TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject }
-        if (request.method != "GET") asked += request.method + " " + path
+        if (request.method != "GET") asked += request.method + " " + path else if (path == "/api/calendar/events") events++
         return when {
             request.method == "GET" && path == "/config.js" -> HttpResponse(200, "export default " + config() + ";\n")
             request.method == "GET" && path == "/api/config" && appSettings -> HttpResponse(200, """{"vapidPublicKey":"x","testFeatures":[],"appSettings":true}""")

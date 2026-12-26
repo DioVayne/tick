@@ -33,6 +33,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,16 +128,16 @@ fun TaskList(
     val sortRows = sections.singleOrNull()?.rows?.takeIf { more?.onPlace != null }
     SideEffect { gestures.rows(sortRows.orEmpty(), more?.onPlace.takeIf { sortRows != null }) }
     var confirm by remember { mutableStateOf<RowModel?>(null) }
-    val delete: (RowModel) -> Unit = remember(more, sections) {
+    // The same for as long as the list is there, as are the words under it: a row whose task did not change is then not
+    // drawn again when another one is ticked.
+    val shown by rememberUpdatedState(sections)
+    val delete: (RowModel) -> Unit = remember(more) {
         { row ->
-            val parent = row.task.parentId?.let { id -> sections.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.id == id } } }?.task
+            val parent = row.task.parentId?.let { id -> shown.firstNotNullOfOrNull { s -> s.rows.firstOrNull { it.id == id } } }?.task
             if (ListActions.sharedWithOthers(row.task, parent)) confirm = row else more?.onDelete?.invoke(row)
         }
     }
-    val labels = if (texts == null) null else RowLabels(
-        stringResource(texts.delete), stringResource(texts.moveTo), stringResource(texts.pin), stringResource(texts.unpin),
-        stringResource(texts.moveUp), stringResource(texts.moveDown), stringResource(texts.drag),
-    )
+    val labels = if (texts == null) null else rowLabels(texts)
     val listActions = LocalListActions.current
     val notices = listActions?.notices?.collectAsState()?.value.orEmpty()
     if (gestures.dragging) {
@@ -279,6 +280,12 @@ class ListParts(val view: String, val above: List<ListPart>, val below: List<Lis
     companion object {
         val None = ListParts("", emptyList(), emptyList())
     }
+}
+
+@Composable
+private fun rowLabels(texts: ListTexts): RowLabels {
+    val words = listOf(texts.delete, texts.moveTo, texts.pin, texts.unpin, texts.moveUp, texts.moveDown, texts.drag).map { stringResource(it) }
+    return remember(words) { RowLabels(words[0], words[1], words[2], words[3], words[4], words[5], words[6]) }
 }
 
 /** The words of a row's actions, read once per list. */
