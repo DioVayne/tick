@@ -29,7 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,7 +50,10 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.aboveKeyboard
 import nl.detussenpartij.tick.core.design.largeText
+import nl.detussenpartij.tick.core.nav.InTitleBar
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.rowKey
@@ -57,10 +62,13 @@ import nl.detussenpartij.tick.core.tasklist.rowKey
  * The trash (`renderTrash` in public/trash.js): what was deleted in the last 30 days, the newest first, each to put
  * back or to delete for good, and "Empty trash" for all of it. The trash lives on the server: without a connection
  * the screen says so, and shows what it fetched before. Pulling down fetches it again.
+ *
+ * @param search with the field to search in the place of the title: only what has the typed words in its title stays.
+ *   "Empty trash" is for all of it then too, as in the web app.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TrashScreen() {
+internal fun TrashScreen(search: Boolean = false) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
@@ -72,8 +80,16 @@ internal fun TrashScreen() {
     val account by repo.account.collectAsStateWithLifecycle()
     val zone by repo.timeZone.collectAsStateWithLifecycle(ZoneId.systemDefault())
     val language = LocalConfiguration.current.locales[0].language
-    val rows = remember(state.tasks, account, zone, language) {
-        TrashRows.rows(state.tasks, (account as? AccountState.LoggedIn)?.userId, TaskTimes(zone, language))
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    if (search) {
+        val close = rememberClose()
+        val keyboard = LocalSoftwareKeyboardController.current
+        val fresh = remember { field.text.isEmpty() }
+        InTitleBar { SearchField(field, { field = it }, focus = fresh, onDone = { keyboard?.hide() }, onClose = { close() }) }
+    }
+    val typed = field.text.trim()
+    val rows = remember(state.tasks, account, zone, language, typed) {
+        TrashRows.rows(TrashRows.found(state.tasks, typed), (account as? AccountState.LoggedIn)?.userId, TaskTimes(zone, language))
     }
     var refreshing by remember { mutableStateOf(false) }
     // What is asked before it happens: the id of the task to delete for good, or EVERYTHING.
@@ -98,15 +114,15 @@ internal fun TrashScreen() {
                 }
             }
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(if (search) Modifier.aboveKeyboard() else Modifier),
     ) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = sp.pad, end = sp.pad, top = sp.tight, bottom = 80.dp)) {
-            val instead = TrashRows.instead(state)
+            val instead = TrashRows.instead(state) ?: R.string.render_nothing_found.takeIf { rows.isEmpty() }
             // Before the first answer there is nothing to explain yet: only "Loading…" or that it needs a connection.
             val known = state.status == TrashState.Status.OK || state.tasks.isNotEmpty()
             if (known) item(key = "head", contentType = "head") {
                 // The explanation with "Empty trash" at its end (`.trash-head`); with large text the button goes under it.
-                val clear = @Composable { if (rows.isNotEmpty()) BoxButton(stringResource(R.string.trash_empty), { asking = EVERYTHING }, kind = BoxKind.Danger) }
+                val clear = @Composable { if (state.tasks.isNotEmpty()) BoxButton(stringResource(R.string.trash_empty), { asking = EVERYTHING }, kind = BoxKind.Danger) }
                 val head = Modifier.fillMaxWidth().padding(horizontal = sp.pad, vertical = sp.tight)
                 val words = @Composable { width: Modifier ->
                     Column(width, verticalArrangement = Arrangement.spacedBy(sp.tight)) {

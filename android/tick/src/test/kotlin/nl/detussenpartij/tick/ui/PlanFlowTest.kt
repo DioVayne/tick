@@ -226,7 +226,7 @@ class PlanFlowTest {
             assertTrue(has("3 tasks have not been looked at in a while"))
             click("Start tidying up")
 
-            // The round is over the whole app: no bar, nothing of the page under it.
+            // The round is in the place of the page: no bottom bar, nothing of the page under it.
             assertTrue(has("1 of 3"))
             assertFalse(has("More"))
             assertFalse(has("Tidy up: 3 old tasks"))
@@ -263,7 +263,7 @@ class PlanFlowTest {
             // The summary, and back to the list the round was started from.
             assertTrue(has("Done tidying up"))
             assertTrue(has("1 scheduled, 1 moved to top, 1 deleted, 0 left as is"))
-            assertFalse(has("More"))
+            assertTrue("with the bottom bar again, as in the web app", has("More"))
             click("Back to your list")
             assertFalse(has("Done tidying up"))
             assertFalse(has("Start tidying up"))

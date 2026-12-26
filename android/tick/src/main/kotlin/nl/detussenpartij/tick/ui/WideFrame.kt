@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -25,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -68,23 +69,36 @@ internal fun ViewSwitch(counts: Counts, today: Boolean, tasks: Boolean, tray: Co
         counts.late > 0 -> stringResource(R.string.today_open_count_late, counts.due, counts.late)
         else -> stringResource(R.string.today_open_count, counts.due)
     }
-    Row(
-        modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).clip(RoundedCornerShape(10.dp)).background(tray).padding(3.dp).semantics { contentDescription = says }.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        // In the menu they fill the width; Today is the longer one, with its number.
-        val part = if (fill) Modifier.weight(1f) else Modifier
-        SwitchHalf(stringResource(R.string.bb_today), TickIcons.Sun, today, onToday, if (fill) Modifier.weight(if (counts.due > 0) 1.55f else 1f) else Modifier, names, counts.due, counts.late > 0, description)
-        SwitchHalf(stringResource(R.string.bb_tasks), TickIcons.Checkbox, tasks, onTasks, part, names)
+    val tab = modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).clip(RoundedCornerShape(10.dp)).background(tray).padding(3.dp).semantics { contentDescription = says }.selectableGroup()
+    Layout(
+        modifier = tab,
+        content = {
+            SwitchHalf(stringResource(R.string.bb_today), TickIcons.Sun, today, onToday, names, counts.due, counts.late > 0, description)
+            SwitchHalf(stringResource(R.string.bb_tasks), TickIcons.Checkbox, tasks, onTasks, names)
+        },
+    ) { halves, room ->
+        val gap = 2.dp.roundToPx()
+        // Each gets what it says, and in the menu half of what is left (`flex: 1 1 auto`): the longer one, with its number,
+        // takes no room from the other. Without room for both they give way as they are wide.
+        val wants = halves.map { it.maxIntrinsicWidth(room.maxHeight) }
+        val space = room.maxWidth - gap
+        val sum = wants.sum()
+        val widths = if (sum > space) listOf(space * wants[0] / sum).let { it + (space - it[0]) } else wants.map { it + if (fill) (space - sum) / 2 else 0 }
+        val placed = halves.mapIndexed { i, half -> half.measure(Constraints(minWidth = widths[i], maxWidth = widths[i])) }
+        val height = placed.maxOf { it.height }
+        layout(if (fill) room.maxWidth else widths.sum() + gap, height) {
+            placed[0].placeRelative(0, 0)
+            placed[1].placeRelative(widths[0] + gap, 0)
+        }
     }
 }
 
 @Composable
-private fun RowScope.SwitchHalf(name: String, icon: ImageVector, on: Boolean, onClick: () -> Unit, modifier: Modifier, names: Boolean, count: Int = 0, late: Boolean = false, description: String? = null) {
+private fun SwitchHalf(name: String, icon: ImageVector, on: Boolean, onClick: () -> Unit, names: Boolean, count: Int = 0, late: Boolean = false, description: String? = null) {
     val colors = TickTheme.colors
     val shape = TickTheme.shapes.control
     Row(
-        modifier
+        Modifier
             .then(if (on) Modifier.shadow(1.5.dp, shape).background(colors.bg, shape) else Modifier)
             .clip(shape)
             .clickable(role = Role.Tab, onClick = onClick)

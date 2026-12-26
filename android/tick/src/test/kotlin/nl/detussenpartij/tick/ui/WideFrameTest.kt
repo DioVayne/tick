@@ -114,4 +114,21 @@ class WideFrameTest {
         assertTrue(canTap(s(R.string.bb_tasks)))
         assertTrue(all().toString(), has(s(R.string.set_title)) && spot(s(R.string.set_title)).right <= 640f)
     }
+
+    @Test fun `on a phone on its side the name of a list is typed beside the switch, not over it`() = app(SampleTick(), home, width = 640) {
+        click("Home", last = false)
+        click(s(R.string.lists_rename))
+        val field = spot(s(R.string.lists_new_name))
+        val switch = spot(s(R.string.today_switch))
+        // With the edge of the field around what is typed.
+        assertTrue("$field $switch", field.right + 8f <= switch.left + 0.5f)
+    }
+
+    @Test fun `with a camera in the screen everything stands beside it, as wide as without one`() = app(SampleTick(), home, width = 891) {
+        val before = place(s(R.string.sidebar_add_to_list, "Home"))
+        notch(48f)
+        val now = place(s(R.string.sidebar_add_to_list, "Home"))
+        assertEquals("$before $now", before.width, now.width, 0.6f)
+        assertEquals("in the middle of the room that is left", before.left + 24f, now.left, 0.6f)
+    }
 }

@@ -120,7 +120,13 @@ fun TaskList(
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     val none = sections.all { it.rows.isEmpty() }
-    val motion = LocalMotion.current
+    // Nothing slides before the first list is on the screen: what comes a moment later at the start is no change.
+    var drawn by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        repeat(2) { withFrameNanos { } }
+        drawn = true
+    }
+    val motion = LocalMotion.current && drawn
     // What a row does besides ticking: swipe, hold (drag or menu). Dragging only in a list that is one block of rows.
     val more = actions.more
     val texts = if (more != null) LocalListTexts.current else null
@@ -302,9 +308,16 @@ fun TaskList(
     }
 }
 
-/** What the enabled features draw above and under the rows of the task screen [view] (`TaskView.arg`); see `rememberListParts`. */
+/**
+ * What the enabled features draw above and under the rows of the task screen [view] (`TaskView.arg`); see `rememberListParts`.
+ *
+ * @property known every part above the rows knows whether it shows something: now the list can be drawn, in one go.
+ */
 @Immutable
-class ListParts(val view: String, val above: List<ListPart>, val below: List<ListPart>) {
+class ListParts(val view: String, val above: List<ListPart>, val below: List<ListPart>, val known: Boolean = true) {
+    /** What stays above what the search finds: the bars that ask for something, as in the web app. */
+    fun typing(): ListParts = ListParts(view, above.filter { it.typing }, below.filter { it.typing }, known)
+
     companion object {
         val None = ListParts("", emptyList(), emptyList())
     }

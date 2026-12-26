@@ -77,11 +77,6 @@ fun Modifier.photoCard(loose: Boolean = false): Modifier {
     return padding(horizontal = PHOTO_EDGE).clip(shape).background(TickTheme.colors.bg.copy(alpha = SURFACE))
 }
 
-/** A screen that covers the whole app (a round of the Tickmanager): with a photo the photo and the card's colour on it, never what it covers. */
-@Composable
-fun Modifier.photoScreen(): Modifier =
-    if (LocalBackdrop.current == null) background(TickTheme.colors.bg) else backdrop().background(TickTheme.colors.bg.copy(alpha = SURFACE))
-
 /** What a panel that lies over a list paints behind itself (`#detail`): [color], and the page with a photo. Never see-through: the web app blurs what is under it, here its text would shine through. */
 @Composable @ReadOnlyComposable
 fun panelOnPhoto(color: Color): Color = if (LocalBackdrop.current == null) color else TickTheme.colors.bg

@@ -28,7 +28,7 @@ object TasksFeature : Feature, KeepsUnsent {
     override val userSwitchable = false
 
     /** The bar "New task…", on every screen with open tasks, Today included ([AddBar]). */
-    override fun listParts() = listOf(ListPart(id = "tasks.add", above = true) { view -> AddBar(TaskView.parse(view)) })
+    override fun listParts() = listOf(ListPart(id = "tasks.add", above = true, typing = false) { view -> AddBar(TaskView.parse(view)) })
 
     /** The task that was being made when the composer closed, or went to the background with the app; with what was picked for it. */
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = if (ComposerDrafts.waits) Unsent(1, R.string.nat_unsent_typed) else null

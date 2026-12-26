@@ -102,36 +102,55 @@ internal object PlaceBarPhone {
 }
 
 /**
+ * What [PlaceBar] says, looked up from the moment its list is opened (`ListPart.known`), so the bar stands there in the
+ * first frame with the tasks. One for each list that is open. It looks again every time Tick comes back on the screen,
+ * so the bar is gone after the phone's settings were changed.
+ */
+internal class PlaceBarLook {
+    /** What is missing, with the key it is hidden under; null: nothing to say. */
+    var shown by mutableStateOf<Pair<PlaceTrouble, String>?>(null)
+    private var looked by mutableStateOf(false)
+
+    @Composable
+    fun known(): Boolean {
+        val context = LocalContext.current
+        val repo = LocalRepository.current
+        val clock = LocalClock.current
+        val work = LocalWorkDispatcher.current
+        val scope = rememberCoroutineScope()
+        // Whoever logs in next on this phone hears of it anew.
+        val who = (repo.account.value as? AccountState.LoggedIn)?.let { it.base + "|" + it.userId }.orEmpty()
+        LifecycleResumeEffect(who) {
+            val job = scope.launch {
+                val (state, hidden) = withContext(work) { PlaceBarPhone.read(context) to PlaceBarStore(context).read() }
+                val key = PlaceBarRules.key(who, state)
+                shown = PlaceBarRules.trouble(state)?.takeIf { PlaceBarRules.shows(key, hidden, clock()) }?.let { it to key }
+                looked = true
+            }
+            onPauseOrDispose { job.cancel() }
+        }
+        return looked
+    }
+}
+
+/**
  * The bar on top of a list while place alerts do not work on this phone (`startLocationBar` in public/androidapp.js):
- * what is missing, "Fix", which opens Settings at place alerts, and "Hide". It looks again every time Tick comes back
- * on the screen, so it is gone after the phone's settings were changed.
+ * what is missing, "Fix", which opens Settings at place alerts, and "Hide".
  */
 @Composable
-internal fun PlaceBar() {
+internal fun PlaceBar(look: PlaceBarLook) {
     val context = LocalContext.current
-    val repo = LocalRepository.current
     val nav = LocalNavigator.current
     val clock = LocalClock.current
     val work = LocalWorkDispatcher.current
     val scope = rememberCoroutineScope()
-    // Whoever logs in next on this phone hears of it anew.
-    val who = (repo.account.value as? AccountState.LoggedIn)?.let { it.base + "|" + it.userId }.orEmpty()
-    var shown by remember { mutableStateOf<Pair<PlaceTrouble, String>?>(null) }
-    LifecycleResumeEffect(who) {
-        val job = scope.launch {
-            val (state, hidden) = withContext(work) { PlaceBarPhone.read(context) to PlaceBarStore(context).read() }
-            val key = PlaceBarRules.key(who, state)
-            shown = PlaceBarRules.trouble(state)?.takeIf { PlaceBarRules.shows(key, hidden, clock()) }?.let { it to key }
-        }
-        onPauseOrDispose { job.cancel() }
-    }
-    val (trouble, key) = shown ?: return
+    val (trouble, key) = look.shown ?: return
     PlaceBarContent(
         trouble,
         phone = remember { LegacyLocation.deviceName(Build.MANUFACTURER, Build.MODEL) },
         onFix = { nav.open(Dest.SETTINGS, PlacesFeature.SETTINGS) },
         onHide = {
-            shown = null
+            look.shown = null
             val hidden = PlaceBarRules.Hidden(key, clock())
             scope.launch(work) { PlaceBarStore(context).hide(hidden) }
         },

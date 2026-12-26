@@ -1,9 +1,13 @@
 package nl.detussenpartij.tick.core.tasklist
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.CoroutineDispatcher
@@ -149,13 +153,32 @@ fun rememberAddButtons(): List<@Composable (list: String) -> Unit> {
     return remember(enabled) { enabled.mapNotNull { it.addButton } }
 }
 
-/** What the enabled features draw above and under the rows of the task screen [view]. */
+/**
+ * What the enabled features draw above and under the rows of the task screen [view]. Ask for it before the tasks are
+ * there: what the parts have to look up ([ListPart.known]) is then read beside them, and the screen draws its list when
+ * [ListParts.known] says so. A part that takes longer than [PARTS_MS] is not waited for.
+ */
 @Composable
 fun rememberListParts(view: TaskView): ListParts {
     val features = LocalFeatures.current ?: return ListParts.None
     val enabled by features.enabledFlow.collectAsState()
-    return remember(enabled, view) {
+    // By the text: a view that says the same can be another object, and new parts would have to look everything up again.
+    val arg = view.arg
+    val parts = remember(enabled, arg) {
         val parts = enabled.flatMap { it.listParts() }.sortedBy { it.order }
-        if (parts.isEmpty()) ListParts.None else ListParts(view.arg, parts.filter { it.above }, parts.filter { !it.above })
+        if (parts.isEmpty()) ListParts.None else ListParts(arg, parts.filter { it.above }, parts.filter { !it.above })
     }
+    var known = true
+    for (part in parts.above) key(part) { if (part.known?.invoke() == false) known = false }
+    // Once it is on the screen a list stays there, also when a feature is switched on and its part still has to look.
+    var ready by remember { mutableStateOf(false) }
+    if (known && !ready) ready = true
+    LaunchedEffect(Unit) {
+        delay(PARTS_MS)
+        ready = true
+    }
+    return remember(parts, ready) { ListParts(parts.view, parts.above, parts.below, ready) }
 }
+
+/** The longest a list waits for the bars above it, in ms from the moment it is opened. */
+private const val PARTS_MS = 250L

@@ -1,19 +1,15 @@
 package nl.detussenpartij.tick.feature.manager
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -29,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -53,11 +48,13 @@ import nl.detussenpartij.tick.ageWords
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.aboveKeyboard
 import nl.detussenpartij.tick.core.design.covered
-import nl.detussenpartij.tick.core.design.photoScreen
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.OverTheScreen
+import nl.detussenpartij.tick.core.nav.WithBottomBar
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.LocalClock
@@ -90,8 +87,8 @@ private val RoundSaver: Saver<ReviewRound?, Any> = Saver(
 internal class RoundPreview(val passed: Int = 0, val tally: ReviewTally = ReviewTally(), val finished: Boolean = false, val planning: Boolean = false)
 
 /**
- * The round of Tidy up (`showCard` and `showSummary` in public/manager.js), over the whole app: no bottom bar while it
- * runs. One old task at a time, the one seen longest ago first, with four choices:
+ * The round of Tidy up (`showCard` and `showSummary` in public/manager.js), under the title bar of the page: no bottom
+ * bar while there is a card. One old task at a time, the one seen longest ago first, with four choices:
  *
  * - **Schedule**: the week grid with your appointments (see `RemindSheet`); a tap sets the reminder and goes on, Clear
  *   takes a reminder away and the card stays.
@@ -144,9 +141,6 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .photoScreen()
-            // Nothing of the app underneath reacts to a tap here.
-            .pointerInput(Unit) { detectTapGestures { } }
             .semantics { paneTitle = title },
     ) {
         val r = settled
@@ -155,7 +149,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
             modifier = Modifier
                 .fillMaxSize()
                 .covered(planning || confirmDelete)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .aboveKeyboard()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = sp.page)
                 .padding(top = sp.pad, bottom = 96.dp),
@@ -163,10 +157,13 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
         ) {
             when {
                 r == null || tasks == null -> Unit
-                r.finished -> Summary(r.tally) {
-                    // Back to the list: out of the round, and out of Tidy up.
-                    close()
-                    nav.back()
+                r.finished -> {
+                    WithBottomBar()
+                    Summary(r.tally) {
+                        // Back to the list: out of the round, and out of Tidy up.
+                        close()
+                        nav.back()
+                    }
                 }
                 task != null -> {
                     val now = remember(task.id) { Instant.ofEpochMilli(clock()) }
@@ -212,38 +209,42 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
         val notices = listActions?.notices?.collectAsState()?.value.orEmpty()
         UndoTray(
             items = emptyList(), onUndo = {}, notices = notices, onNoticeUndo = { listActions?.undo(it) },
-            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
 
         if (r != null && task != null && planning) {
-            PlanPicker(
-                task,
-                onPick = { at ->
-                    planning = false
-                    if (at == null) {
-                        // Clear: the reminder goes, the card stays.
-                        scope.write { repo.editTask(task.id) { put("remind_at", JsonNull) } }
-                    } else {
-                        scope.write {
-                            repo.editTask(task.id) { put("remind_at", IsoTime.format(at)) }
-                            repo.review.markReviewed(task.id)
+            OverTheScreen {
+                PlanPicker(
+                    task,
+                    onPick = { at ->
+                        planning = false
+                        if (at == null) {
+                            // Clear: the reminder goes, the card stays.
+                            scope.write { repo.editTask(task.id) { put("remind_at", JsonNull) } }
+                        } else {
+                            scope.write {
+                                repo.editTask(task.id) { put("remind_at", IsoTime.format(at)) }
+                                repo.review.markReviewed(task.id)
+                            }
+                            round = r.chose(ReviewChoice.PLANNED)
                         }
-                        round = r.chose(ReviewChoice.PLANNED)
-                    }
-                },
-                onDismiss = { planning = false },
-            )
+                    },
+                    onDismiss = { planning = false },
+                )
+            }
         }
         if (r != null && task != null && confirmDelete) {
-            DeleteSharedQuestion(
-                task,
-                onDelete = {
-                    confirmDelete = false
-                    deleteInRound(task, listActions, scope) { repo.deleteTask(task.id) }
-                    round = r.chose(ReviewChoice.DELETED)
-                },
-                onDismiss = { confirmDelete = false },
-            )
+            OverTheScreen {
+                DeleteSharedQuestion(
+                    task,
+                    onDelete = {
+                        confirmDelete = false
+                        deleteInRound(task, listActions, scope) { repo.deleteTask(task.id) }
+                        round = r.chose(ReviewChoice.DELETED)
+                    },
+                    onDismiss = { confirmDelete = false },
+                )
+            }
         }
     }
 }

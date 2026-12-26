@@ -35,6 +35,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -159,7 +162,15 @@ internal class AppStage(
      * Lets the screen come to rest: changed state, a frame, what the main thread still has to do, and the layout
      * (nothing draws here, and it is drawing that lays a changed screen out).
      */
-    fun settle() = repeat(12) {
+    fun settle() = repeat(12) { oneFrame() }
+
+    /** What [look] sees after each of the next [count] frames: for what may not move on the way. */
+    fun <T> frames(count: Int = 40, look: () -> T): List<T> = List(count) {
+        oneFrame()
+        look()
+    }
+
+    private fun oneFrame() {
         Snapshot.sendApplyNotifications()
         frame += 16_000_000
         frames.sendFrame(frame)
@@ -318,14 +329,15 @@ internal class AppStage(
 
     /**
      * Taps the element that says [name]. With [last] the one that was drawn last: the button of a sheet, not the
-     * button with the same name under it.
+     * button with the same name under it. With [quiet] no frame is drawn yet. Without [menu] not a row of the closed
+     * menu, which stands left of the window and has names of its own (Help, Settings).
      */
-    fun click(name: String, last: Boolean = false) {
+    fun click(name: String, last: Boolean = false, quiet: Boolean = false, menu: Boolean = true) {
         // The element that says the least is the one meant: a button in a row, not the row around it.
-        val found = named(name).filter { it.clickable() }
+        val found = named(name).filter { it.clickable() && (menu || it.positionInWindow.x >= 0f) }
         val node = (if (last) found.lastOrNull() else found.minByOrNull { it.says().size }) ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
         checkNotNull(node.config[SemanticsActions.OnClick].action).invoke()
-        settle()
+        if (!quiet) settle()
     }
 
     /** Two quick taps on the element that says [name]: the second one before the screen had time to change. */
@@ -438,6 +450,27 @@ internal class AppStage(
     fun key(code: Int, shift: Boolean = false) {
         val meta = if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) activity.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, meta))
+        settle()
+    }
+
+    /**
+     * The keyboard comes up over the lowest [dp] of the window, or goes ([dp] 0), as Android tells an app that draws
+     * edge to edge: the window keeps its size, the insets say what is covered.
+     */
+    fun keyboard(dp: Float) {
+        val high = (dp * activity.resources.displayMetrics.density).roundToInt()
+        val insets = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, high)).setVisible(WindowInsetsCompat.Type.ime(), high > 0).build()
+        ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), insets)
+        settle()
+        // What scrolls because of it goes there in steps.
+        repeat(4) { settle() }
+    }
+
+    /** A camera in the screen takes the first [dp] from the left, as on a phone on its side. */
+    fun notch(dp: Float) {
+        val wide = (dp * activity.resources.displayMetrics.density).roundToInt()
+        val insets = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(wide, 0, 0, 0)).build()
+        ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), insets)
         settle()
     }
 

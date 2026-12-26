@@ -1,8 +1,10 @@
 package nl.detussenpartij.tick.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.drive.DriveFix
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.drive.DriveFeature
 import nl.detussenpartij.tick.feature.drive.DriveState
@@ -10,6 +12,7 @@ import nl.detussenpartij.tick.feature.settings.OwnSettings
 import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.NOW
 import nl.detussenpartij.tick.screenshots.SampleTick
+import nl.detussenpartij.tick.screenshots.ShareTick
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,7 +38,7 @@ class SearchAndDriveTest {
 
     private fun app(lang: String, vararg screens: Screen, tick: SampleTick = SampleTick(lang), width: Int = 411, act: AppStage.(BackStack) -> Unit) {
         val stack = BackStack(screens.toList())
-        appStage(tick, lang, width = width, content = { Shell(tick.features, stack) }) { act(stack) }
+        appStage(tick, lang, width = width, content = { CompositionLocalProvider(LocalListActions provides tick.listActions) { Shell(tick.features, stack) } }) { act(stack) }
     }
 
     @After fun forgetDrive() {
@@ -76,6 +79,63 @@ class SearchAndDriveTest {
             click(s(R.string.nat_search_close))
             assertEquals(tasks, stack.current)
             assertTrue("the title is back", isHeading(s(R.string.ui_all)))
+        }
+    }
+
+    @Test fun `until something is typed the list under the search can be sorted by its dots, and its invitations stay`() = both { lang ->
+        val share = ShareTick(lang)
+        val list = Screen.Destination(Dest.TASKS, TaskView.OneList(if (lang == "nl") "Thuis" else "Home").arg)
+        app(lang, today, list, tick = share.tick) { stack ->
+            val accept = s(R.string.share_accept)
+            assertTrue("an invitation: ${all()}", canTap(accept))
+            val title = share.tick.task("call").title
+            val at = spot(title).left
+            click(s(R.string.ui_search))
+            assertEquals(Dest.SEARCH, (stack.current as Screen.Destination).id)
+            assertTrue("it is still there: ${all()}", canTap(accept))
+            assertEquals("the dots stand before the row still", at, spot(title).left, 0.6f)
+            type(s(R.string.ui_search), "a")
+            assertTrue("also while you type, as in the web app: ${all()}", canTap(accept))
+            assertTrue("but no dots: a filtered list shows a part", spot(title).left < at - 10f)
+        }
+    }
+
+    @Test fun `the search is empty when it is opened again`() = app("en", today, tasks) {
+        click(s(R.string.ui_search))
+        type(s(R.string.ui_search), "parcel")
+        back()
+        click(s(R.string.ui_search))
+        assertEquals("", text(s(R.string.ui_search)))
+    }
+
+    @Test fun `the trash has a magnifier that looks in the titles of the trash`() = both { lang ->
+        val tick = SampleTick(lang)
+        val trash = Screen.Destination(Dest.TRASH)
+        val bike = if (lang == "nl") "Fiets naar de fietsenmaker brengen" else "Take the bike to the repair shop"
+        val gift = if (lang == "nl") "Cadeau kopen voor Alex" else "Buy a present for Alex"
+        app(lang, today, trash, tick = tick) { stack ->
+            assertTrue(has(bike) && has(gift))
+            click(s(R.string.ui_search))
+            assertTrue("a field in the bar at the top", place(s(R.string.ui_search)).top < 60f)
+            assertFalse(isHeading(s(R.string.ui_trash)))
+            assertTrue("everything until something is typed: ${all()}", has(bike) && has(gift))
+            type(s(R.string.ui_search), if (lang == "nl") "  FIETS " else "  BIKE ")
+            assertTrue("${all()}", has(bike))
+            assertFalse(has(gift))
+            assertTrue("emptying is for the whole trash still", canTap(s(R.string.trash_empty)))
+            turn(891)
+            assertFalse("the words stay over a turn", has(gift))
+            turn(411)
+            type(s(R.string.ui_search), "zzz")
+            assertTrue("${all()}", has(s(R.string.render_nothing_found)))
+            assertTrue(canTap(s(R.string.trash_empty)))
+            back()
+            assertEquals("the trash is where you were", trash, stack.current)
+            assertTrue(has(bike) && has(gift) && isHeading(s(R.string.ui_trash)))
+            click(s(R.string.ui_search))
+            assertEquals("a new search starts empty", "", text(s(R.string.ui_search)))
+            click(s(R.string.nat_search_close))
+            assertEquals(trash, stack.current)
         }
     }
 

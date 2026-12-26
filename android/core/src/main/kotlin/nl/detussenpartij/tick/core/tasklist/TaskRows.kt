@@ -183,7 +183,7 @@ object TaskRows {
     }
 
     private fun trayItem(t: Tick, c: RowContext, pill: Boolean) =
-        TrayItem(t.task.id, t.task.title, t.at, t.stays, t.task.list.takeIf { pill }, if (pill) c.color(t.task.list) else null)
+        (pill && t.task.parentId == null).let { named -> TrayItem(t.task.id, t.task.title, t.at, t.stays, t.task.list.takeIf { named }, if (named) c.color(t.task.list) else null) }
 
     // The tasks with a star in the lists: open, top-level, with a reminder before midnight (`dueTasks` in badge.js).
     private fun due(shown: Shown, c: RowContext): Set<String> = shown.tasks
@@ -250,8 +250,8 @@ object TaskRows {
                 placeMore = if (place != null && MORE in t.raw) ((t.json.child("location")?.get("more") as? JsonArray)?.size ?: 0) else 0,
                 wait = wait,
                 pinned = t.pinned && top && !t.done, star = t.id in star,
-                list = if (pill && !sub) t.list else null,
-                listColor = if (pill && !sub) c.color(t.list) else null,
+                list = if (pill && top) t.list else null,
+                listColor = if (pill && top) c.color(t.list) else null,
                 note = if (needle.isEmpty()) t.note else TaskSearch.note(t, needle), needle = needle,
                 tickedAt = tick?.at ?: 0, undoStays = tick?.stays ?: Ticks.UNDO_MS,
             )
