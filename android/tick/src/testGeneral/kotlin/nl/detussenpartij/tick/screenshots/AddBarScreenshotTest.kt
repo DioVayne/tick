@@ -80,6 +80,27 @@ class AddBarScreenshotTest {
         shot("bar-card-tablet", "nl", false, tasks(), card, width = 1000) { type(s(R.string.ui_new_task), "Fiets nakijken") }
     }
 
+    /** Over the background photo of the account: `bg-…`, with the others of [BackgroundScreenshotTest]. */
+    @Test fun `the card for a new task over a photo`() {
+        for (retro in listOf(false, true)) for (night in listOf(false, true)) {
+            val tick = voice.tick("nl", photo = true)
+            if (retro) tick.look.change { it.copy(palette = "retro") }
+            val stack = BackStack(listOf(tasks(), Screen.Destination(Dest.ADD, TaskView.All.arg)))
+            appStage(tick, "nl", night, content = { CompositionLocalProvider(LocalListActions provides tick.listActions) { Shell(tick.features, stack) } }) {
+                type(s(R.string.ui_new_task), "Fiets nakijken")
+                capture(File(dir, "bg-card${if (retro) "-retro" else ""}-nl-${if (night) "dark" else "light"}.png"))
+            }
+        }
+    }
+
+    @Test fun `recording over a photo`() {
+        val tick = voice.tick("nl", photo = true)
+        appStage(tick, "nl", content = { CompositionLocalProvider(LocalListActions provides tick.listActions) { Shell(tick.features, BackStack(listOf(tasks()))) } }) {
+            click(s(R.string.voice_button))
+            voice.capture(this, File(dir, "bg-recording-nl-light.png"))
+        }
+    }
+
     // One look a test: a recording that waits belongs to the whole phone.
     @Test fun `speaking tasks, light`() = speaking(night = false)
     @Test fun `speaking tasks, dark`() = speaking(night = true)

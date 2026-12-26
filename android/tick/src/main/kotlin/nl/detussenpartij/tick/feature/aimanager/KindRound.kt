@@ -81,6 +81,7 @@ import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
+import nl.detussenpartij.tick.core.design.photoScreen
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.LocalNavigator
@@ -187,7 +188,7 @@ internal fun KindRound(kind: AiSort.Kind) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(colors.bg)
+            .photoScreen()
             // Nothing of the app underneath reacts to a tap here.
             .pointerInput(Unit) { detectTapGestures { } }
             .semantics { paneTitle = title },

@@ -6,6 +6,7 @@ import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.places.PlaceMap
 import nl.detussenpartij.tick.core.web.WebAddress
+import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.core.web.WebTarget
 import nl.detussenpartij.tick.ui.FeatureList
 import org.junit.Assert.assertEquals
@@ -29,10 +30,13 @@ class WebPagesFeatureTest {
     }
 
     @Test fun `every page is a path on the Tick itself`() {
-        assertEquals(listOf("account", "data", "calendars", "calendar", "hatrigger", "advanced"), WebPagesFeature.PAGES.map { it.id })
+        assertEquals(listOf("background", "account", "data", "calendars", "calendar", "hatrigger", "advanced"), WebPagesFeature.PAGES.map { it.id })
         // Each is one block of the web app's Settings, by the name NATIVE_SECTIONS in public/native.js knows it.
-        // The calendars have two rows: their colours under one name, a new address under the other.
-        assertEquals(WebPagesFeature.PAGES.map { "/?settings=${if (it.id == "calendars") "calendar" else it.id}" }, WebPagesFeature.PAGES.map { it.path })
+        // The calendars have two rows: their colours under one name, a new address under the other. The background photo
+        // has no block that opens by itself: its page is made out of another one (WebHost.BACKGROUND_READY).
+        val named = mapOf("calendars" to "calendar", "background" to "account")
+        assertEquals(WebPagesFeature.PAGES.map { "/?settings=${named[it.id] ?: it.id}" }, WebPagesFeature.PAGES.map { it.path })
+        for (page in WebPagesFeature.PAGES) assertEquals(page.id, if (page.id == "background") WebHost.BACKGROUND_READY else WebHost.SETTINGS_READY, page.ready)
         for (page in WebPagesFeature.PAGES) {
             assertTrue(page.path, WebAddress.isOwnPath(page.path))
             assertTrue(WebAddress.isOwnPath(WebAddress.landing(page.path, dark = true)))
@@ -41,7 +45,7 @@ class WebPagesFeatureTest {
     }
 
     @Test fun `the destination takes the id of a page, never an address`() {
-        for (id in listOf("account", "data", "calendars", "calendar", "hatrigger", "advanced")) assertNotNull(id, WebPagesFeature.page(id))
+        for (id in listOf("background", "account", "data", "calendars", "calendar", "hatrigger", "advanced")) assertNotNull(id, WebPagesFeature.page(id))
         // What an intent, a notification or a link could carry: none of it is a page.
         val outside = listOf(
             null, "", "Account", "account ", "admin", "map", "places", "devices", "users", "accounts", "/?settings=account", "/?map=1", "/admin", "//evil.example", "https://evil.example", "https://evil.example/?settings=account",
@@ -71,7 +75,8 @@ class WebPagesFeatureTest {
         // "AI features" is a page of the app itself (feature `ai`).
         for (flag in listOf("voiceTasks", "makeSmaller", "aiDuration", "aiManager")) assertEquals(flag, listOf("account", "data", "hatrigger", "advanced"), ids(flag to true))
         assertEquals(listOf("account", "data", "hatrigger", "advanced"), ids("voiceTasks" to false, "makeSmaller" to false, "aiSort" to true))
-        assertEquals(WebPagesFeature.PAGES.map { it.id }, ids("calendarFeeds" to true, "aiManager" to true))
+        assertEquals(WebPagesFeature.PAGES.map { it.id }, ids("calendarFeeds" to true, "aiManager" to true, "attachments" to true))
+        assertEquals("a Tick that keeps no files has no background photo", listOf("account", "data", "hatrigger", "advanced"), ids("attachments" to false))
     }
 
     @Test fun `places and devices have their own screens, and the administrator's pages are not in the app`() {

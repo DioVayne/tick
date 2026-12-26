@@ -106,6 +106,7 @@ import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.LocalBackdrop
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.LookStore
 import nl.detussenpartij.tick.core.design.TickDialog
@@ -113,8 +114,12 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.aboveKeyboard
+import nl.detussenpartij.tick.core.design.backdrop
+import nl.detussenpartij.tick.core.design.barOnPhoto
 import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.design.mix
+import nl.detussenpartij.tick.core.design.photoCard
+import nl.detussenpartij.tick.core.design.titleOnPhoto
 import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
@@ -406,7 +411,9 @@ fun Shell(
     // The widget and the app shortcuts name a screen to show, a notification its task (OpenRequests).
     OpenRequestEffect(backStack) { it in byId }
 
-    CompositionLocalProvider(LocalNavigator provides backStack) {
+    // The photo behind the app (core/design/Backdrop.kt): it lies still, whatever happens on it.
+    val backdrop = enabled.firstNotNullOfOrNull { feature -> feature.backdrop?.let { photo -> key(feature.id) { photo() } } }
+    CompositionLocalProvider(LocalNavigator provides backStack, LocalBackdrop provides backdrop) {
         // Features that watch while the app is shown and open a screen of their own (driving mode).
         for (watcher in remember(enabled) { enabled.filterIsInstance<WatchesShell>() }) watcher.Watch()
         ModalNavigationDrawer(
@@ -439,7 +446,7 @@ fun Shell(
             val tap = remember { TapPlace() }
             val focus = LocalFocusManager.current
             Box(
-                Modifier.fillMaxSize().background(TickTheme.colors.bg).pointerInput(tap) { tap.follow(this) }
+                Modifier.fillMaxSize().backdrop().pointerInput(tap) { tap.follow(this) }
                     // A tap in the list under the card for a new task ends the typing, as in a web page.
                     .then(if (inList != null && overlay == null) Modifier.pointerInput(card) { card.besides(this) { focus.clearFocus() } } else Modifier),
             ) {
@@ -491,6 +498,7 @@ fun Shell(
                     Box(
                         Modifier.weight(1f).fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(if (screen.alone) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))
+                            .photoCard()
                             // The whole card can be scrolled into view while the keyboard is there.
                             .then(if (inList != null) Modifier.aboveKeyboard() else Modifier),
                     ) {
@@ -635,7 +643,7 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .background(TickTheme.colors.bg)
+            .background(barOnPhoto(TickTheme.colors.bg))
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         val density = LocalDensity.current
@@ -670,7 +678,7 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
                             color = TickTheme.colors.text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = modifier.semantics { heading() },
+                            modifier = modifier.titleOnPhoto().semantics { heading() },
                         )
                     }
                     if (inTitle == null) {
@@ -737,7 +745,7 @@ internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = nu
         contentAlignment = Alignment.Center,
     ) {
         val on = selected == true
-        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else colors.fill), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else if (LocalBackdrop.current != null) colors.bg else colors.fill), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = if (on) colors.accent else colors.muted, modifier = Modifier.size(BAR_ICON))
         }
         if (dot) Box(Modifier.align(Alignment.TopEnd).padding((BAR_BUTTON - BAR_SQUARE) / 2 + 3.dp).size(8.dp).clip(CircleShape).background(colors.accent))

@@ -1734,4 +1734,8 @@
     <string name="ai_budget_note">Een token is een klein stukje tekst. De duur van een taak inschatten kost zo\'n 300, een taak opsplitsen zo\'n 600, en een minuut inspreken 5.000.</string>
     <string name="ai_usage_unknown">Je verbruik kon nu niet geladen worden.</string>
     <string name="ai_usage_offline">Je verbruik zie je zodra je online bent.</string>
+    <string name="set_background">Achtergrondfoto</string>
+    <string name="nat_line_background">Je foto achter de lijsten op deze telefoon.</string>
+    <string name="nat_web_background_note">Achter je lijsten, op al je apparaten</string>
+    <string name="nat_find_background">behang wallpaper afbeelding plaatje foto achter eigen</string>
 </resources>

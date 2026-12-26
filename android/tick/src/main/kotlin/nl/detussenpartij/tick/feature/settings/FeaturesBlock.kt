@@ -85,7 +85,7 @@ internal object FeatureOrder {
     val ids = listOf(
         "today", "calendar", "manager",
         "reminders", "places", "drive",
-        "share", "sharedlists", "attachments", "celebrate",
+        "share", "sharedlists", "attachments", "celebrate", "background",
         "widget", "quickadd", "agendapick", "phonecal", "voice",
         "makesmaller", "aiduration", "aimanager",
         "updates",
