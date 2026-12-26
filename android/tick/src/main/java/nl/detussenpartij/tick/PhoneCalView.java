@@ -3,6 +3,7 @@ package nl.detussenpartij.tick;
 import android.content.Context;
 import android.text.format.DateFormat;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -39,14 +40,19 @@ final class PhoneCalView {
         }
     }
 
-    /** Wat het blok toont: mag Tick de agenda lezen, de agenda's (leeg zonder toestemming) en de statusregel. */
+    /**
+     * Wat het blok toont: mag Tick de agenda lezen, de agenda's (leeg zonder toestemming) en de statusregel. unread: de
+     * agenda's waren net niet te lezen, dus "geen agenda's" zou niet waar zijn.
+     */
     static final class State {
         final boolean permitted;
+        final boolean unread;
         final List<Row> rows;
         final String status;
 
-        State(boolean permitted, List<Row> rows, String status) {
+        State(boolean permitted, boolean unread, List<Row> rows, String status) {
             this.permitted = permitted;
+            this.unread = unread;
             this.rows = rows;
             this.status = status;
         }
@@ -59,12 +65,17 @@ final class PhoneCalView {
         boolean ok = PhoneCal.permitted(c);
         Set<String> selected = PhoneCalPlan.split(Prefs.phoneCals(c));
         List<Row> rows = new ArrayList<>();
+        boolean unread = false;
         if (ok) {
-            for (PhoneCal.Info i : PhoneCal.calendars(c)) rows.add(new Row(i.id, label(c, i.name, i.account), selected.contains(i.id)));
+            try {
+                for (PhoneCal.Info i : PhoneCal.calendars(c)) rows.add(new Row(i.id, label(c, i.name, i.account), selected.contains(i.id)));
+            } catch (IOException e) {
+                unread = true;
+            }
         }
         // Geen agenda's op de telefoon en niets aangevinkt: "vink een agenda aan" slaat dan nergens op.
         String status = ok && rows.isEmpty() && selected.isEmpty() ? "" : statusText(c, ok, selected);
-        return new State(ok, rows, status);
+        return new State(ok, unread, rows, unread ? c.getString(R.string.nat_phonecal_error_read) : status);
     }
 
     /** "Werk (sam@example.com)"; zonder account, of als die hetzelfde is als de naam, alleen de naam. */

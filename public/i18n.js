@@ -2200,6 +2200,7 @@ export const STRINGS = {
     'nat.phonecal_status_on_many': "{n} calendars in Tick · last sent {when}",
     'nat.phonecal_error_permission': "Tick may not read your calendar anymore. Tap the button to allow it again.",
     'nat.phonecal_error_send': "Sending did not work: {reason}. Tick tries again at the next refresh.",
+    'nat.phonecal_error_read': "Your phone's calendars could not be read just now. Nothing changes in Tick; it tries again at the next refresh.",
     'nat.phonecal_settings_hint': "Allow “Calendar” under Permissions",
     // Voice add in Quick add (VoiceAdd; where the web app says the same, its voice.* and err.voice_* keys are used)
     'nat.voice_heard': "Heard: “{text}”",
@@ -4683,6 +4684,7 @@ export const STRINGS = {
     'nat.phonecal_status_on_many': "{n} agenda's in Tick · laatst gestuurd {when}",
     'nat.phonecal_error_permission': "Tick mag je agenda niet meer lezen. Tik op de knop om het weer toe te staan.",
     'nat.phonecal_error_send': "Sturen lukte niet: {reason}. Tick probeert het bij de volgende verversing opnieuw.",
+    'nat.phonecal_error_read': "De agenda's op je telefoon waren net niet te lezen. In Tick verandert niets; bij de volgende verversing probeert Tick het opnieuw.",
     'nat.phonecal_settings_hint': "Sta “Agenda” toe bij Rechten",
     // Voice add in Quick add (VoiceAdd; where the web app says the same, its voice.* and err.voice_* keys are used)
     'nat.voice_heard': "Gehoord: “{text}”",

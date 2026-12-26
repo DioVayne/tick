@@ -100,13 +100,14 @@ object LegacyPhone {
      * @property permitted Tick may read the calendar.
      * @property rows the calendars on the phone; empty without the permission.
      * @property status the line under the list: what to do, how it stands, or what went wrong.
+     * @property unread the phone would not say which calendars it has just now: [rows] is empty, but that means nothing.
      */
-    data class PhoneCalState(val permitted: Boolean, val rows: List<PhoneCalRow>, val status: String)
+    data class PhoneCalState(val permitted: Boolean, val rows: List<PhoneCalRow>, val status: String, val unread: Boolean = false)
 
     /** Reads the calendars of the phone and what the phone kept: off the main thread. */
     suspend fun phoneCalState(context: Context): PhoneCalState = withContext(Dispatchers.IO) {
         val s = PhoneCalView.state(context.applicationContext)
-        PhoneCalState(s.permitted, s.rows.map { PhoneCalRow(it.id, it.label, it.checked) }, s.status)
+        PhoneCalState(s.permitted, s.rows.map { PhoneCalRow(it.id, it.label, it.checked) }, s.status, s.unread)
     }
 
     /** How many calendars of this phone are ticked. Cheap: a setting of the app. */

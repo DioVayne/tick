@@ -701,6 +701,7 @@ nat.phonecal_status_on_one
 nat.phonecal_status_on_many
 nat.phonecal_error_permission
 nat.phonecal_error_send
+nat.phonecal_error_read
 nat.phonecal_settings_hint
 nat.voice_heard
 nat.voice_add
