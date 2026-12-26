@@ -611,6 +611,8 @@
     <string name="nat_quick_added_named">Toegevoegd: %1$s</string>
     <!-- {reason} -->
     <string name="nat_quick_failed">Niet toegevoegd (%1$s). Je tekst staat er nog, dus je kunt het opnieuw proberen.</string>
+    <!-- {n} -->
+    <string name="nat_text_cut">Hier passen hooguit %1$s tekens. De rest is weggelaten.</string>
     <string name="nat_quick_keep_open">Hierna nog een toevoegen</string>
     <string name="nat_quick_more">Meer opties</string>
     <string name="nat_quick_less">Minder opties</string>

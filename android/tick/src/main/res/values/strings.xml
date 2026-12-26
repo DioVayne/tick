@@ -611,6 +611,8 @@
     <string name="nat_quick_added_named">Added: %1$s</string>
     <!-- {reason} -->
     <string name="nat_quick_failed">Not added (%1$s). Your text is still here, so you can try again.</string>
+    <!-- {n} -->
+    <string name="nat_text_cut">At most %1$s characters fit here. The rest was left out.</string>
     <string name="nat_quick_keep_open">Add another one after this</string>
     <string name="nat_quick_more">More options</string>
     <string name="nat_quick_less">Fewer options</string>

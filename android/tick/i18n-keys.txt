@@ -535,6 +535,7 @@ nat.quick_hint
 nat.quick_added
 nat.quick_added_named
 nat.quick_failed
+nat.text_cut
 nat.quick_keep_open
 nat.quick_more
 nat.quick_less
