@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.data.DayPrefs
+import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.testing.ANYBODY
@@ -186,6 +187,17 @@ class ComposerStateTest {
         assertEquals("one two", state.draft.title)
         state.type("x".repeat(600))
         assertEquals(500, state.draft.title.length)
+    }
+
+    @Test fun `notes hold what the server takes, and a whole document that is pasted does not come along`() {
+        val state = ComposerState(all)
+        state.type("Read this")
+        state.describe("語".repeat(400_000))
+        assertEquals(10_000, state.draft.description.length)
+        assertEquals(10_000, state.save(NOW, AMSTERDAM, prefs)!!.more.text("description")!!.length)
+        // An emoji on the border goes in whole or not at all.
+        state.describe("x".repeat(9_999) + "\uD83D\uDE00")
+        assertEquals("x".repeat(9_999), state.draft.description)
     }
 
     @Test fun `the boxes for the notes and the subtasks open one at a time`() {

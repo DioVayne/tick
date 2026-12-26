@@ -99,6 +99,7 @@ class SessionGuardTest {
             known("the id of a task or a screen to open: a task the phone does not have opens nothing", "OpenRequests.pending", "OpenRequests.waiting")
             known("where this phone is and whether it is driving, nothing of an account", "DriveState.detector", "DriveState.snoozed", "DriveState.shown", "DriveState.where",
                 "DriveState.gotFix", "DriveState.watchedSince", "DriveState.silent", "DriveState.opened")
+            known("goes when the login may not return (SyncHooks.accountWiped); what is in it is only given back to the screens of the same person (Shell, whose)", "BigState.waiting")
             known("the last news this phone showed; what goes to the account is bound in AccountNews", "NewsBlock.held")
             known("of this installation of the app, for one Firebase project", "FirebasePush.known", "FirebasePush.waiters")
             known("of this start of the app", "StartTimer.processStart", "StartTimer.firstFrame", "StartTimer.fullyDrawn", "AppLocale.chosen", "AppLocale.told", "WebHost.live")

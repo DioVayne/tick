@@ -239,6 +239,48 @@ class AccountSettingsTest {
         assertEquals("05:30", server.dayReset)
     }
 
+    /** A phone with older time zone rules: the server takes a zone it never heard of. One clock everywhere, the phone's own. */
+    @Test fun `a zone this phone does not know leaves no other zone behind`() = runBlocking {
+        val phone = java.util.TimeZone.getDefault()
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Tokyo"))
+        try {
+            val tokyo = ZoneId.of("Asia/Tokyo")
+            // Through the sync: another device chose it.
+            val server = Server()
+            val rig = rig(server = server)
+            assertEquals(ZoneId.of("Europe/Amsterdam"), rig.repo.timeZone.first())
+            server.timeZone = "Mars/Olympus"
+            rig.repo.refresh()
+            assertEquals(tokyo, rig.engine.timeZone)
+            assertEquals("the lists, the calendar and the pickers count as the changes do", tokyo, rig.repo.timeZone.first())
+            rig.engine.loadSettings() // another start of the app
+            assertEquals(tokyo, rig.engine.timeZone)
+            assertEquals("Settings shows what the server has", "Mars/Olympus", rig.repo.settings.prefs.first().timeZone)
+            server.timeZone = "Europe/Amsterdam"
+            rig.repo.refresh()
+            assertEquals(ZoneId.of("Europe/Amsterdam"), rig.repo.timeZone.first())
+
+            // Through an answer of the settings themselves.
+            rig.repo.settings.setTimeZone("Mars/Olympus")
+            assertEquals(tokyo, rig.engine.timeZone)
+            assertEquals(tokyo, rig.repo.timeZone.first())
+        } finally {
+            java.util.TimeZone.setDefault(phone)
+        }
+    }
+
+    /** What the server accepts (`Intl.DateTimeFormat`) is more than java.time takes: capitals aside, and the old short names. */
+    @Test fun `a zone the server writes in another way is known`() = runBlocking {
+        val server = Server()
+        val rig = rig(server = server)
+        for ((theirs, here) in listOf("europe/amsterdam" to "Europe/Amsterdam", "PST" to "America/Los_Angeles", "+0200" to "+02:00")) {
+            server.timeZone = theirs
+            rig.repo.refresh()
+            assertEquals(theirs, ZoneId.of(here), rig.repo.timeZone.first())
+            assertEquals(theirs, ZoneId.of(here), rig.engine.timeZone)
+        }
+    }
+
     @Test fun `another time zone counts at once, and the tasks the server moved are fetched`() = runBlocking {
         val rig = rig()
         assertEquals(ZoneId.of("Europe/Amsterdam"), rig.repo.timeZone.first())

@@ -178,6 +178,9 @@ class ComposerRules(val today: Boolean, val defaultList: String) {
 
         /** The longest title the server takes. */
         const val MAX_TITLE = 500
+
+        /** The server takes no longer description. */
+        const val MAX_NOTES = 10_000
     }
 }
 
@@ -221,11 +224,19 @@ class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDra
         draft = draft.copy(more = true, editing = which.takeIf { draft.editing != it })
     }
 
+    /** The last text for the notes was longer than the server takes: only the first part is in [draft]. */
+    var notesCut by mutableStateOf(false)
+        private set
+
+    /** Text from a paste can be a whole document: only what the server takes is kept, and [notesCut] says so. */
     fun describe(text: String) {
-        draft = draft.copy(description = text)
+        val fits = TextCut.to(text, ComposerRules.MAX_NOTES)
+        notesCut = fits.length < text.length
+        draft = draft.copy(description = fits)
     }
 
     fun clearNotes() {
+        notesCut = false
         draft = draft.copy(description = "", editing = draft.editing.takeIf { it != Editing.NOTES })
     }
 

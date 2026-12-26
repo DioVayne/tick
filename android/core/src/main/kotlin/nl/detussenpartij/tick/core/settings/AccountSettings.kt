@@ -244,8 +244,9 @@ class AccountSettings internal constructor(
                 val seen = day((answer["newsSeen"] as? JsonPrimitive)?.takeIf { it.isString }?.content)?.takeIf { it > day(web.text("newsSeen")).orEmpty() }
                 val merged = JsonObject(web + SHARED.mapNotNull { name -> answer[name]?.let { name to it } } + listOfNotNull(seen?.let { "newsSeen" to JsonPrimitive(it) }))
                 if (merged != web) tx.setMeta(Meta.WEB_CONFIG, merged.toString())
-                // A zone this phone does not know is not kept (as the sync does): the phone's own zone is used then.
-                WebConfig.zone(merged)?.let { zone -> if (tx.meta(Meta.ZONE) != zone.id) tx.setMeta(Meta.ZONE, zone.id) }
+                // As the sync does it: with a zone this phone does not know, its own is used and not an earlier one.
+                val zone = WebConfig.zone(merged)?.id
+                if (tx.meta(Meta.ZONE) != zone) tx.setMeta(Meta.ZONE, zone)
             }
             val kept = buildJsonObject {
                 put("owner", owner)

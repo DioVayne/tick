@@ -65,10 +65,22 @@ public class PhoneCalPlanTest {
 
     @Test
     public void ontkoppeldOpDePcGaatOokOpDeTelefoonUit() throws Exception {
-        Set<String> known = PhoneCalPlan.known("{\"feeds\":[{\"id\":\"x\",\"cal\":\"7\"},{\"id\":\"y\"}]}");
+        Set<String> known = PhoneCalPlan.known("{\"feeds\":[{\"id\":\"x\",\"cal\":\"7\"}]}");
         assertEquals(set("7"), known);
         assertEquals(set("7"), PhoneCalPlan.keep(set("3", "7"), known));
-        assertEquals(set(), PhoneCalPlan.known("{}"));
+        assertEquals(set(), PhoneCalPlan.known("{\"feeds\":[]}")); // echt niets meer: alles gaat uit
+    }
+
+    @Test
+    public void antwoordZonderGeldigeLijstWistDeVinkjesNiet() {
+        for (String res : new String[] {"{}", "{\"feeds\":null}", "{\"feeds\":\"x\"}", "{\"feeds\":[null]}", "{\"feeds\":[{\"id\":\"y\"}]}", "<html>"}) {
+            try {
+                PhoneCalPlan.known(res);
+            } catch (org.json.JSONException e) {
+                continue;
+            }
+            org.junit.Assert.fail(res);
+        }
     }
 
     @Test

@@ -14,6 +14,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.InputFilter;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextWatcher;
@@ -36,6 +37,8 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 
 import nl.detussenpartij.tick.core.account.SessionMark;
+import nl.detussenpartij.tick.logic.TextCut;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -262,6 +265,8 @@ public class QuickAddActivity extends Activity {
         View sheet = findViewById(R.id.sheet);
         title = findViewById(R.id.title);
         notes = findViewById(R.id.notes);
+        title.setFilters(new InputFilter[] {atMost(SharedText.SERVER_TITLE)});
+        notes.setFilters(new InputFilter[] {atMost(SharedText.SERVER_DESCRIPTION)});
         send = findViewById(R.id.send);
         status = findViewById(R.id.status);
         placeEnter = findViewById(R.id.place_enter);
@@ -1140,6 +1145,16 @@ public class QuickAddActivity extends Activity {
         if (Prefs.token(this).isEmpty() || answer.status == LegacyTasks.Answer.NO_ACCOUNT) return getString(R.string.nat_error_no_key);
         if (answer.status == LegacyTasks.Answer.OFFLINE) return getString(R.string.nat_error_offline);
         return getString(R.string.nat_error_server, String.valueOf(answer.status));
+    }
+
+    /** Meer dan de server aanneemt past niet in het veld (een heel document plakken); de regel eronder zegt het. */
+    private InputFilter atMost(int max) {
+        return (source, start, end, dest, from, to) -> {
+            int room = Math.max(0, max - (dest.length() - (to - from)));
+            if (end - start <= room) return null;
+            showStatus(getString(R.string.nat_text_cut, String.valueOf(max)), R.color.overdue);
+            return TextCut.to(source.subSequence(start, end).toString(), room);
+        };
     }
 
     private void showStatus(String text, int color) {

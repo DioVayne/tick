@@ -48,8 +48,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -80,6 +82,7 @@ import nl.detussenpartij.tick.core.taskedit.id
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
+import nl.detussenpartij.tick.core.taskedit.ComposerRules
 import nl.detussenpartij.tick.core.taskedit.ComposerState
 import nl.detussenpartij.tick.core.taskedit.EditIcons
 import nl.detussenpartij.tick.core.taskedit.Editing
@@ -106,6 +109,7 @@ import nl.detussenpartij.tick.core.taskedit.rememberTimelineOverlayHost
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.logic.TextCut
 
 /** Which picker of the composer is open. */
 private enum class Pick { REMIND, REPEAT, LIST }
@@ -334,7 +338,7 @@ private fun ComposerStep(step: Step, state: ComposerState, guess: nl.detussenpar
             }
         },
         body = when {
-            step.kind == Step.NOTES && draft.editing == Editing.NOTES -> ({ NotesBox(state) })
+            step.kind == Step.NOTES && draft.editing == Editing.NOTES -> ({ Column { NotesBox(state) } })
             step.kind == Step.SUBTASKS && draft.editing == Editing.SUBTASKS -> ({ SubtasksBox(state) })
             else -> null
         },
@@ -403,6 +407,14 @@ private fun NotesBox(state: ComposerState) {
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
     }
+    if (state.notesCut) {
+        Text(
+            stringResource(R.string.nat_text_cut, ComposerRules.MAX_NOTES.toString()),
+            style = type.meta,
+            color = colors.danger,
+            modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
 }
 
 /** The subtasks of a new task (`subtasksBox`): the ones there are, each with a cross, and a field that adds one. */
@@ -432,7 +444,7 @@ private fun SubtasksBox(state: ComposerState) {
             FieldHint(stringResource(R.string.add_subtask_placeholder), typed = typed.isNotEmpty(), style = type.row)
             BasicTextField(
                 value = typed,
-                onValueChange = { typed = it.replace('\n', ' ') },
+                onValueChange = { typed = TextCut.to(it.replace('\n', ' '), ComposerRules.MAX_TITLE) },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
                 textStyle = type.row.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),

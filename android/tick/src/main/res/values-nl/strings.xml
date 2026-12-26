@@ -611,6 +611,8 @@
     <string name="nat_quick_added_named">Toegevoegd: %1$s</string>
     <!-- {reason} -->
     <string name="nat_quick_failed">Niet toegevoegd (%1$s). Je tekst staat er nog, dus je kunt het opnieuw proberen.</string>
+    <!-- {n} -->
+    <string name="nat_text_cut">Hier passen hooguit %1$s tekens. De rest is weggelaten.</string>
     <string name="nat_quick_keep_open">Hierna nog een toevoegen</string>
     <string name="nat_quick_more">Meer opties</string>
     <string name="nat_quick_less">Minder opties</string>
@@ -809,6 +811,7 @@
     <string name="nat_phonecal_error_permission">Tick mag je agenda niet meer lezen. Tik op de knop om het weer toe te staan.</string>
     <!-- {reason} -->
     <string name="nat_phonecal_error_send">Sturen lukte niet: %1$s. Tick probeert het bij de volgende verversing opnieuw.</string>
+    <string name="nat_phonecal_error_read">De agenda\'s op je telefoon waren net niet te lezen. In Tick verandert niets; bij de volgende verversing probeert Tick het opnieuw.</string>
     <string name="nat_phonecal_settings_hint">Sta “Agenda” toe bij Rechten</string>
     <!-- {text} -->
     <string name="nat_voice_heard">Gehoord: “%1$s”</string>
@@ -894,6 +897,7 @@
     <string name="nat_web_relogin">Log opnieuw in om deze pagina te openen.</string>
     <string name="nat_web_relogin_note">Wat je op deze telefoon gewijzigd hebt, wordt eerst verstuurd.</string>
     <string name="nat_web_relogin_button">Opnieuw inloggen</string>
+    <string name="nat_web_file_again">De pagina is opnieuw geopend terwijl je koos. Kies het bestand nog een keer.</string>
     <string name="add_later_offline">Taak toegevoegd. Delen, Home Assistant-triggers en bijlagen kunnen alleen met verbinding: voeg ze toe vanuit de taak als je weer online bent.</string>
     <string name="add_share">Samen doen met…</string>
     <string name="add_share_set">Samen met</string>
@@ -1165,6 +1169,8 @@
     <string name="nat_att_no_camera">Deze telefoon heeft geen camera-app.</string>
     <string name="nat_set_relogin">Log opnieuw in om dit te wijzigen.</string>
     <string name="nat_set_unknown">Nog niet bekend</string>
+    <!-- {zone} -->
+    <string name="nat_timezone_unknown">Deze telefoon kent deze tijdzone niet. Tot je een andere kiest, gebruikt de app de tijd van de telefoon (%1$s).</string>
     <string name="nat_tz_search">Zoek een plaats</string>
     <string name="nat_tz_none">Geen tijdzone gevonden.</string>
     <string name="nat_dev_this_phone">Deze telefoon</string>

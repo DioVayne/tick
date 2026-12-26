@@ -30,20 +30,23 @@ import java.util.concurrent.Callable
  *
  * Room tells a flow to look again after every write to its table; the flows here pass a value on only when it differs
  * from the last one, so a sync that changed nothing does not redraw a screen.
+ *
+ * Every text here may be larger than Android hands over in one piece: a read goes through [BigRows].
  */
 class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: () -> TickDatabase) : LocalStore {
     private val db: TickDatabase by lazy(database)
-    private val tx: StoreTx by lazy { Tx(db) }
+    private val big by lazy { BigRows(db) }
+    private val tx: StoreTx by lazy { Tx(db, big) }
 
-    override fun openTasks(): Flow<List<Task>> = lazyFlow { db.tasks().open().map { rows -> rows.mapNotNull(Task::fromRaw).sortedWith(OPEN_ORDER) } }
+    override fun openTasks(): Flow<List<Task>> = lazyFlow { big.run { db.tasks().open().orInPieces("tasks", db.tasks()::openNow) { tasks(OPEN) } }.map { rows -> rows.mapNotNull(Task::fromRaw).sortedWith(OPEN_ORDER) } }
 
-    override fun doneTasks(): Flow<List<Task>> = lazyFlow { db.tasks().done().map { rows -> rows.mapNotNull(Task::fromRaw).sortedWith(DONE_ORDER) } }
+    override fun doneTasks(): Flow<List<Task>> = lazyFlow { big.run { db.tasks().done().orInPieces("tasks", db.tasks()::doneNow) { tasks(DONE) } }.map { rows -> rows.mapNotNull(Task::fromRaw).sortedWith(DONE_ORDER) } }
 
     override fun lists(): Flow<List<TaskList>> = lazyFlow { db.lists().flow().map { rows -> rows.mapNotNull(::list) } }
 
-    override fun outbox(): Flow<List<OutboxOp>> = lazyFlow { db.outbox().flow().map { rows -> rows.map(::op) } }
+    override fun outbox(): Flow<List<OutboxOp>> = lazyFlow { big.run { db.outbox().flow().orInPieces("outbox", db.outbox()::all) { outbox() } }.map { rows -> rows.map(::op) } }
 
-    override fun meta(key: String): Flow<String?> = lazyFlow { db.meta().flow(key) }
+    override fun meta(key: String): Flow<String?> = lazyFlow { big.run { db.meta().flow(key).orInPieces("meta", { db.meta().get(key) }) { meta(key) } } }
 
     override suspend fun <T> read(block: (StoreTx) -> T): T = withContext(io) { db.runInTransaction(Callable { block(tx) }) }
 
@@ -81,10 +84,10 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
     private fun <T> lazyFlow(source: () -> Flow<T>): Flow<T> =
         flow { emitAll(source()) }.distinctUntilChanged().flowOn(io)
 
-    private class Tx(private val db: TickDatabase) : StoreTx {
-        override fun task(id: String): Task? = db.tasks().raw(id)?.let(Task::fromRaw)
-        override fun kids(parentId: String): List<Task> = db.tasks().kids(parentId).mapNotNull(Task::fromRaw)
-        override fun allTasks(): List<Task> = db.tasks().all().mapNotNull(Task::fromRaw)
+    private class Tx(private val db: TickDatabase, private val big: BigRows) : StoreTx {
+        override fun task(id: String): Task? = big.orInPieces({ db.tasks().raw(id) }) { big.tasks("id = ?", id).firstOrNull() }?.let(Task::fromRaw)
+        override fun kids(parentId: String): List<Task> = big.orInPieces({ db.tasks().kids(parentId) }) { big.tasks("parentId = ?", parentId) }.mapNotNull(Task::fromRaw)
+        override fun allTasks(): List<Task> = big.orInPieces({ db.tasks().all() }) { big.tasks() }.mapNotNull(Task::fromRaw)
         override fun putTask(task: Task) = db.tasks().put(row(task))
         override fun removeTask(id: String) = db.tasks().remove(id)
 
@@ -94,18 +97,22 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
             db.lists().put(lists.mapIndexed { i, l -> ListRow(l.name, i, l.raw.ifEmpty { TaskList.toJson(l).toString() }) })
         }
 
-        override fun ops(): List<OutboxOp> = db.outbox().all().map(::op)
+        override fun ops(): List<OutboxOp> = big.orInPieces({ db.outbox().all() }) { big.outbox() }.map(::op)
         override fun addOp(op: OutboxOp): OutboxOp = op.copy(seq = db.outbox().add(row(op.copy(seq = 0))))
         override fun updateOp(op: OutboxOp): Boolean = db.outbox().update(row(op)) > 0
         override fun removeOp(seq: Long) = db.outbox().remove(seq)
 
-        override fun meta(key: String): String? = db.meta().get(key)
+        override fun meta(key: String): String? = big.orInPieces({ db.meta().get(key) }) { big.meta(key) }
         override fun setMeta(key: String, value: String?) {
             if (value == null) db.meta().remove(key) else db.meta().put(MetaRow(key, value))
         }
     }
 
     companion object {
+        // Which tasks the two flows give: the same as in TaskDao.
+        private const val OPEN = "done = 0 AND deleted = 0"
+        private const val DONE = "done = 1 AND deleted = 0"
+
         /** The row for [task]: its JSON plus the columns derived from it. */
         fun row(task: Task) = TaskRow(
             id = task.id,
