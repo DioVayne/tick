@@ -13,6 +13,9 @@ class WeekGridGoldenTest {
     private fun JsonObject.text(key: String) = (getValue(key) as JsonPrimitive).content
     private fun JsonObject.ms(key: String) = Instant.parse(text(key)).toEpochMilli()
 
+    private fun appointment(e: JsonObject) =
+        Appointment("a", e.text("title"), Instant.parse(e.text("start")), Instant.parse(e.text("end")), Golden.truthy(e["allDay"]), Golden.truthy(e["free"]), info = Golden.truthy(e["info"]))
+
     /** `gridDays`. */
     @Test fun days() = golden.each("days") { c ->
         c.expect(WeekGrid.days(c.instant("now").toEpochMilli(), c.int("count"), c.zone()).map { listOf(it.date.toString(), it.weekend, iso(it.start), iso(it.end)) })
@@ -29,9 +32,7 @@ class WeekGridGoldenTest {
     @Test fun grids() = golden.each("grids") { c ->
         val now = c.instant("now").toEpochMilli()
         val zone = c.zone()
-        val busy = c.objects("events").map { e ->
-            Appointment("a", e.text("title"), Instant.parse(e.text("start")), Instant.parse(e.text("end")), Golden.truthy(e["allDay"]), Golden.truthy(e["free"]), info = Golden.truthy(e["info"]))
-        }
+        val busy = c.objects("events").map(::appointment)
         val tasks = c.objects("tasks").map { WeekGrid.TaskAt(it.ms("at"), it.text("title")) }
         val tips = WeekGrid.tips(busy, now, zone)
         c.expect(
@@ -48,6 +49,23 @@ class WeekGridGoldenTest {
                         },
                         "above" to WeekGrid.above(day, busy).map { it.title },
                     )
+                },
+            ),
+        )
+    }
+
+    /** `todayAgenda`: the appointments of today beside a list. */
+    @Test fun todays() = golden.each("todays") { c ->
+        val today = TodayAgenda.of(c.objects("events").map(::appointment), c.instant("now").toEpochMilli(), c.zone())
+        c.expect(
+            mapOf(
+                "date" to today.day.date.toString(),
+                "from" to today.from,
+                "to" to today.to,
+                "now" to today.now?.let { Math.round(it * WeekGrid.BLOCK_MS) },
+                "notes" to today.notes,
+                "events" to today.events.map {
+                    listOf(it.appointment.title, Math.round(it.top * WeekGrid.BLOCK_MS), Math.round(it.len * WeekGrid.BLOCK_MS), it.lane, it.lanes, it.appointment.info, today.past(it))
                 },
             ),
         )

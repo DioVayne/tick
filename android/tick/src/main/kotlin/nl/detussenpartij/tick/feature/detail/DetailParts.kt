@@ -78,13 +78,13 @@ internal class Unsaved {
 /**
  * The top of the panel: back, by the name of where it leads ("‹ All", `.dback` in public/detail.js), and for a subtask
  * the task it belongs to ([parent]), unless back leads there already. Without a screen under it ([back] is null, in a
- * screenshot) it only says Back.
+ * screenshot) it only says Back. [beside] the list there is nothing to go back to, only that task (`.crumb`).
  */
 @Composable
-internal fun DetailTop(back: String?, parent: String?, onBack: () -> Unit, onParent: () -> Unit) {
+internal fun DetailTop(back: String?, parent: String?, onBack: () -> Unit, onParent: () -> Unit, beside: Boolean = false) {
     val says = stringResource(R.string.nat_back)
     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-        TopLink(back ?: says, says = if (back == null) says else "$says: $back", onClick = onBack)
+        if (!beside) TopLink(back ?: says, says = if (back == null) says else "$says: $back", onClick = onBack)
         if (parent != null) TopLink(parent, says = null, onClick = onParent)
     }
 }

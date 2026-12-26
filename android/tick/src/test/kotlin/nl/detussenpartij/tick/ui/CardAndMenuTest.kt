@@ -182,9 +182,12 @@ class CardAndMenuTest {
     @Test fun `the bar, the card, the rows and the top bar keep one margin on every width`() {
         for (width in listOf(320, 411, 800, 1280)) app(today, home, width = width) { _ ->
             val menu = if (width == 1280) 221f else 0f
-            val left = menu + ((width - menu - 720f) / 2).coerceAtLeast(0f)
-            val right = left + minOf(720f, width - menu)
-            // The web app: `#main` at most 720 wide, everything in it 8 from its edge.
+            val column = if (width == 1280) 385f else 0f
+            // The web app: `#main` at most 720 wide, and from 1024 on all the room between the menu and the third column;
+            // everything in it 8 from its edge.
+            val room = width - menu - column
+            val left = menu + if (width == 1280) 0f else ((room - 720f) / 2).coerceAtLeast(0f)
+            val right = left + if (width == 1280) room else minOf(720f, room)
             val closed = place(bar)
             assertEquals("$width", left + 8f, closed.left, 0.5f)
             assertEquals("$width", right - 8f, closed.right, 0.5f)

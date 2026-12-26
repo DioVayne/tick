@@ -24,7 +24,7 @@ import { applyListOp, findList, listColor, mergeLists, normName, pillTarget, sam
 import { countTasks, parseMarkdown, plainText, safeHref, toggleTask } from '../public/markdown.js';
 import { createClock, msToNextMinute } from '../public/clock.js';
 import { findDate } from '../public/quickdate.js';
-import { MAX_DAYS, PAGE_DAYS, allDayTitles, dayEvents, daySlots, gridDays, openHour, tipSet } from '../public/agendagrid.js';
+import { MAX_DAYS, PAGE_DAYS, allDayTitles, dayEvents, daySlots, gridDays, openHour, tipSet, todayAgenda } from '../public/agendagrid.js';
 import { EVENT_MS, eventMs, googleCalendarUrl } from '../public/ics.js';
 import { DAY as REVIEW_DAY, isStale, nextIndex, reviewPrefsOf, staleDays, staleTasks, topOf } from '../public/review.js';
 import {
@@ -2020,6 +2020,7 @@ function weekgrid() {
   const days = [];
   const grids = [];
   const opens = [];
+  const todays = [];
   const nows = ['2026-01-12T09:07:00Z', '2026-01-16T17:50:00Z', '2025-06-14T21:59:30Z', '2025-06-10T03:30:00Z', '2025-12-31T23:20:00Z'];
   for (const zone of CAL_ZONES) {
     for (const at of nows) {
@@ -2050,13 +2051,22 @@ function weekgrid() {
             }),
           },
         });
+        // The appointments of today beside a list: which hours it shows, what has been, and where the line of now is.
+        const seen = todayAgenda(busy, now);
+        todays.push({
+          zone, now: at, events: busy.map(text),
+          expect: {
+            date: seen.day.key, from: seen.from, to: seen.to, now: seen.nowAt == null ? null : Math.round(seen.nowAt * HALF), notes: seen.notes,
+            events: seen.events.map((e) => [...block(e), e.past]),
+          },
+        });
       });
     }
   }
   // The night the clock goes forward: 02:00 and 02:30 are 03:00 and 03:30.
   const spring = [{ zone: AMS, now: '2026-03-28T09:00:00Z', expect: inZone(AMS, () => gridDays(Date.parse('2026-03-28T09:00:00Z'), 3).map((d) => daySlots(d, { now: 0 }).map((s) => iso(s.at)))) }];
   const none = [{ zone: AMS, now: '2026-01-12T09:07:00Z', expect: [...tipSet(null, Date.parse('2026-01-12T09:07:00Z'))] }];
-  return { days, opens, grids, spring, none };
+  return { days, opens, grids, todays, spring, none };
 }
 
 // ── public/aisort.js → nl.detussenpartij.tick.logic.AiSort ─────────────────────────────────────────────────────────

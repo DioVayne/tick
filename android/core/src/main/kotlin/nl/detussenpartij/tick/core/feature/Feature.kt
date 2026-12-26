@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import nl.detussenpartij.tick.core.design.Backdrop
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.nav.ColumnScroll
 
 /**
  * One switchable part of Tick: Today, the widget, place alerts, voice add, …
@@ -89,6 +90,9 @@ interface Feature {
      */
     val backdrop: (@Composable () -> Backdrop?)? get() = null
 
+    /** What this feature shows in the third column of a wide window while no task is open there; see [ColumnPart]. */
+    fun columnParts(): List<ColumnPart> = emptyList()
+
     /** Lines this feature adds to the timeline in the composer and the detail panel (when, repeat, place, …). */
     fun timelineLines(): List<TimelineLine> = emptyList()
 
@@ -158,6 +162,8 @@ interface Feature {
  *   screen has a way back of its own.
  * @property noBar the bottom bar is away while this screen shows, until the screen asks for it back
  *   ([nl.detussenpartij.tick.core.nav.WithBottomBar]): a round, where a tap beside the card would lose it.
+ * @property column an overlay that stands in the third column where the window has one, beside the screen instead of
+ *   over it (the open task). One at a time: the next one takes its place.
  */
 class Destination(
     val id: String,
@@ -177,6 +183,7 @@ class Destination(
     val alone: Boolean = false,
     val within: String? = null,
     val noBar: Boolean = false,
+    val column: Boolean = false,
 )
 
 /**
@@ -251,6 +258,26 @@ class ListPart(
         const val FIRST = 0
     }
 }
+
+/**
+ * What stands in the third column of a wide window while no task is open (`emptyPanel` in public/agendagrid.js): the
+ * appointments of today, Tidy up. When no feature has anything there, it says "Pick a task".
+ *
+ * @property id unique across all features; start it with the feature id.
+ * @property order the place in the column, low first.
+ * @property above next to another part it stays above it, in a small form, while the rest scrolls under it.
+ * @property shows is it there beside the page `page` (the id of its [Destination])? Null: not known yet; the column
+ *   then stays empty for the moment, so nothing is drawn that goes again.
+ * @property content draws it; `alone`: nothing else stands in the column, so there is room for the whole of it. The
+ *   navigator there opens a page as the menu does, in the place of another page.
+ */
+class ColumnPart(
+    val id: String,
+    val order: Int = 50,
+    val above: Boolean = false,
+    val shows: @Composable (page: String) -> Boolean?,
+    val content: @Composable (alone: Boolean, scroll: ColumnScroll) -> Unit,
+)
 
 /**
  * A line in the timeline of the composer and the detail panel: the place of a task, who it is shared with, a Home

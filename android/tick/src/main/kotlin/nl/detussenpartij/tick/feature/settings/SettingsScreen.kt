@@ -77,6 +77,7 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.rememberClose
+import nl.detussenpartij.tick.core.nav.screenWidth
 import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.sync.AsideChange
@@ -98,7 +99,8 @@ internal fun SettingsScreen(arg: String? = null) {
     val close = rememberClose()
     val sections = SettingsBlocks.all()
 
-    if (isWideWindow()) {
+    // Between the menu and the third column of a tablet there is not always room for both.
+    if (isWideWindow() && screenWidth() >= TWO_PANES) {
         var chosen by rememberSaveable(arg) { mutableStateOf(arg ?: SettingsBlocks.arg(SettingsGroup.Display)) }
         val spot = SettingsBlocks.find(chosen, sections) ?: SettingsSpot(SettingsGroup.Display)
         val open: (String, String?) -> Unit = { dest, to -> if (dest == Dest.SETTINGS && to != null) chosen = to else nav.open(dest, to) }
@@ -127,6 +129,7 @@ internal fun settingsTitle(arg: String?): String {
 }
 
 private val LIST_WIDTH = 340.dp
+private val TWO_PANES = 600.dp
 
 /** The widest a page is drawn: in a very wide window the text does not run from edge to edge. */
 private val PAGE_WIDTH = 640.dp

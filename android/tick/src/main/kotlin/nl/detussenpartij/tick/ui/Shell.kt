@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.ui
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.annotation.Keep
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -76,6 +77,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -93,9 +95,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -139,10 +143,15 @@ import nl.detussenpartij.tick.core.nav.LocalMenuPlace
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.LocalOverScreen
 import nl.detussenpartij.tick.core.nav.LocalPlace
+import nl.detussenpartij.tick.core.nav.LocalScreenWidth
+import nl.detussenpartij.tick.core.nav.LocalSideColumn
 import nl.detussenpartij.tick.core.nav.LocalTitleBar
 import nl.detussenpartij.tick.core.nav.MenuPlace
+import nl.detussenpartij.tick.core.nav.Navigator
 import nl.detussenpartij.tick.core.nav.OverScreen
 import nl.detussenpartij.tick.core.nav.Place
+import nl.detussenpartij.tick.core.nav.SideColumn
+import nl.detussenpartij.tick.core.nav.TaskArg
 import nl.detussenpartij.tick.core.nav.TitleBar
 import nl.detussenpartij.tick.core.nav.Under
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
@@ -154,6 +163,7 @@ import nl.detussenpartij.tick.core.tasklist.Counts
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.LocalListTexts
+import nl.detussenpartij.tick.core.tasklist.LocalSelectedTask
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.LocalTaskTexts
 import nl.detussenpartij.tick.core.tasklist.LocalTopCard
@@ -165,6 +175,7 @@ import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
 import nl.detussenpartij.tick.core.tasknotes.LocalNotesTexts
 import nl.detussenpartij.tick.logic.Slot
+import java.io.Serializable
 
 /**
  * The whole app, from the first frame: the look the user chose, then by who is logged in nothing yet (the login is
@@ -309,7 +320,8 @@ fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskAct
 /**
  * The frame around every screen, as the web app on a phone: the title with a quiet mark for the sync, the gear and the
  * button light/dark on top, the current screen, the bottom bar, and the drawer with the lists behind "More"; on a wide
- * screen without the bar, as the web app there ([Frame]). It knows no feature: the screens come
+ * screen without the bar, as the web app there ([Frame]), and from 1024 dp on with the open task in a third column
+ * beside the list (ThirdColumn.kt). It knows no feature: the screens come
  * from the enabled features in [features] by the ids in [Dest], and an entry whose screen does not exist is not shown.
  *
  * The back stack, the open drawer, each screen's own state (where its list was scrolled to) and a sheet on top (the
@@ -334,6 +346,7 @@ fun Shell(
     val titleBar = remember { TitleBar() }
     val overScreen = remember { OverScreen() }
     val barWish = remember { BarWish() }
+    val column = remember { SideColumn() }
     // The layout of this window: with the bar at the bottom, or wider (public/style.css).
     val frame = LocalWindowInfo.current.containerDpSize.let { ShellNav.frame(it.width.value, it.height.value) }
     val naming = rememberSaveable(saver = NewListName.Saver) { NewListName() }
@@ -349,14 +362,20 @@ fun Shell(
     val stack = backStack.screens.map { it.destination() }.filter { it.id in byId }
         .ifEmpty { listOfNotNull(Screen.Destination(Dest.TASKS).takeIf { it.id in byId } ?: byId.keys.firstOrNull()?.let { Screen.Destination(it) }) }
     if (stack.isEmpty()) return
+    // In a wide window the open task stands beside the screens, in the third column; everywhere else it lies over them.
+    val inColumn = { it: Screen.Destination -> beside && byId[it.id]?.column == true }
+    val open = stack.filter(inColumn).takeIf { it.size < stack.size }.orEmpty()
+    val task = open.lastOrNull()
+    val rest = if (task == null) stack else stack.filterNot(inColumn)
     // The screen that is drawn is the topmost that is not an overlay; an overlay (a sheet) is drawn over it.
-    val at = stack.indexOfLast { byId[it.id]?.overlay != true }.coerceAtLeast(0)
-    val below = stack.subList(0, at + 1)
+    val at = rest.indexOfLast { byId[it.id]?.overlay != true }.coerceAtLeast(0)
+    val below = rest.subList(0, at + 1)
     val shown = below.last()
-    val over = stack.drop(at + 1)
+    val over = rest.drop(at + 1)
     // The card for a new task stands in the list itself (TopCard); a task that is opened from that list lies over both.
     val inList = over.firstOrNull()?.takeIf { byId.getValue(it.id).inList && ShellNav.isTaskScreen(shown) }
-    val overlay = over.lastOrNull()?.takeIf { it != inList }
+    // A task that came after a sheet (from a notification) is what you see, as where it lies over everything.
+    val overlay = over.lastOrNull()?.takeIf { it != inList && (task == null || stack.lastIndexOf(it) > stack.lastIndexOf(task)) }
     val card = remember { TopCard() }
     val screen = byId.getValue(shown.id)
     // The page it is a part of (a round of Tidy up): that is where you are, for the title and the bars.
@@ -385,16 +404,22 @@ fun Shell(
     val fresh = stack.filter { byId.getValue(it.id).fresh }.map { it.key() }
     var lastFresh by remember { mutableStateOf(fresh) }
     SideEffect {
-        for (old in lastFresh - fresh.toSet()) holder.removeState(old)
+        for (old in lastFresh - fresh.toSet()) holder.removeState(ShownKey(old))
         lastFresh = fresh
     }
+
+    // What stands in the third column while no task is open there.
+    val parts = remember(enabled) { enabled.flatMap { it.columnParts() }.sortedBy { it.order } }
 
     val hasToday = Dest.TODAY in byId
     val hasTasks = Dest.TASKS in byId
     // The list that was open last may be gone or have another name by now: then all tasks.
     fun tasks() = Screen.Destination(Dest.TASKS, ShellNav.listOrAll(lastList, lists.map { it.name }))
     fun go(to: Screen.Destination) {
+        // The list that is there already leaves the task beside it open; another one closes it.
+        val stays = if (to == below.lastOrNull { ShellNav.view(it) != null }) open else emptyList()
         ShellNav.go(backStack, to, tasks())
+        stays.forEach(backStack::push)
         scope.launch { drawer.close() }
     }
     // The screens features put in the bar (the Calendar, Tidy up), from the bar or the drawer: a page in front of what
@@ -411,7 +436,7 @@ fun Shell(
             id == Dest.TRASH -> ShellNav.go(backStack, Screen.Destination(id), tasks())
             // A page that is open stays as it is, also in a round of Tidy up.
             arg == null && (shown == Screen.Destination(id) || screen.within == id) && overlay == null -> Unit
-            else -> ShellNav.openPage(backStack, Screen.Destination(id, arg))
+            else -> ShellNav.openPage(backStack, Screen.Destination(id, arg), keep = inColumn)
         }
         scope.launch { drawer.close() }
     }
@@ -429,27 +454,42 @@ fun Shell(
 
     // For the report of a stop (CrashRecorder): which screen is open, by its id; never what is on it.
     val crashes = LocalCrashLog.current
-    SideEffect { crashes?.screen(listOfNotNull(shown, overlay ?: inList).joinToString("+") { it.id }) }
+    SideEffect { crashes?.screen(listOfNotNull(shown, overlay ?: task ?: inList).joinToString("+") { it.id }) }
 
     val gate = remember { FieldGate() }
     HiddenFieldEffect(stack.last(), drawer, gate)
     BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
     // The widget and the app shortcuts name a screen to show, a notification its task (OpenRequests).
-    OpenRequestEffect(backStack) { it in byId }
+    fun navigator(own: Screen.Destination): Navigator = if (beside && !inColumn(own)) BesideNavigator(backStack, own) { byId[it]?.column == true } else backStack
+    OpenRequestEffect(backStack, openTask = { navigator(shown).open(Dest.TASK, it) }) { it in byId }
 
     // The menu of a list that was held in the drawer lies over the drawer, and so does what it leads to (sharing the
     // list, reporting it). Every other sheet lies under it.
     val overDrawer = overlay != null && drawer.isOpen && menuPlace.list != null && frame != Frame.Beside
     // Where back leads from it, by name: a task says so on its back button (from over the card: to the list it is in).
-    val under = stack.getOrNull(stack.lastIndex - 1)?.takeIf { overlay != null }?.let { if (it == inList) shown else it }?.let { s -> byId.getValue(s.id).let { Under(s.id, s.arg, it.title?.invoke(s.arg) ?: it.label()) } }
+    val under = (if (task != null && overlay == null) open.getOrNull(open.lastIndex - 1) ?: shown else stack.getOrNull(stack.lastIndex - 1)?.takeIf { overlay != null })
+        ?.let { if (it == inList) shown else it }?.let { s -> byId.getValue(s.id).let { Under(s.id, s.arg, it.title?.invoke(s.arg) ?: it.label()) } }
     // The card in the list hands what it draws there to [card]; what it opens (a picker) lies over the screen.
     // By its key, so a card that was a sheet over driving mode goes on in the list when the drive is over.
     val layers: @Composable (List<Screen.Destination>) -> Unit = { shownLayers ->
         for (layer in shownLayers) key(layer.key()) {
+            val aside = layer == task
             // After the screen under it: what that does with back (Settings ends its search) waits until the sheet is gone.
-            BackHandler { backStack.pop() }
-            CompositionLocalProvider(LocalTopCard provides card.takeIf { layer == inList }) {
-                holder.SaveableStateProvider(layer.key()) { InPlace(layer, under.takeIf { layer == overlay }) { byId.getValue(layer.id).content(layer.arg) } }
+            // Beside a screen that was opened later the task waits for its turn.
+            BackHandler(enabled = !aside || layer == stack.last()) { backStack.pop() }
+            // What one of them opens over the window lies over the other: the picker of the task, or of the card in the list.
+            val height = when {
+                layer == overlay -> SHEET
+                (aside && column.covered) || (layer == inList && card.covered) -> OPENED
+                else -> 0f
+            }
+            // The same boxes for a task over the screen and one beside it, so it goes on when a tablet is turned.
+            Box(Modifier.fillMaxSize().zIndex(height)) {
+                Box(if (aside) Modifier.align(Alignment.CenterEnd).width(columnWidth()).fillMaxHeight().covered(overlay != null || overScreen.content != null || card.covered) else Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalTopCard provides card.takeIf { layer == inList }, LocalSideColumn provides column.takeIf { aside }, LocalNavigator provides navigator(layer)) {
+                        holder.SaveableStateProvider(layer.key()) { InPlace(layer, under.takeIf { layer == overlay || aside }) { byId.getValue(layer.id).content(layer.arg) } }
+                    }
+                }
             }
         }
     }
@@ -522,17 +562,26 @@ fun Shell(
             Box(
                 Modifier.fillMaxSize().backdrop().pointerInput(tap) { tap.follow(this) }
                     // A tap next to the card for a new task (in the list, the bars or the menu beside them) ends the typing, as in a web page.
-                    .then(if (inList != null && overlay == null) Modifier.pointerInput(card) { card.besides(this) { focus.clearFocus() } } else Modifier),
+                    .then(if (inList != null && overlay == null && !column.covered) Modifier.pointerInput(card) { card.besides(this) { focus.clearFocus() } } else Modifier),
             ) {
                 // Under a sheet or a panel the screen is not there for a screen reader, as it is not for a finger.
-                Row(Modifier.fillMaxSize().covered(overlay != null || overScreen.content != null || (inList != null && card.covered))) {
+                Row(Modifier.fillMaxSize().covered(overlay != null || overScreen.content != null || (inList != null && card.covered) || (task != null && column.covered))) {
                     val edges = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                     if (beside) SideMenu(Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))) { menu(false) }
-                    Box(Modifier.weight(1f).fillMaxHeight().then(if (beside) Modifier.consumeWindowInsets(edges.only(WindowInsetsSides.Start)) else Modifier), contentAlignment = Alignment.TopCenter) {
+                    // With nothing that stands in a third column there is none, and the screen has its room.
+                    val third = beside && (parts.isNotEmpty() || byId.values.any { it.column })
+                    var room by remember { mutableStateOf<Dp?>(null) }
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalNavigator provides navigator(shown), LocalScreenWidth provides room.takeIf { beside }, LocalSelectedTask provides task?.takeIf { it.id == Dest.TASK }?.let { TaskArg.parse(it.arg)?.id }) {
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .then(if (beside) Modifier.onSizeChanged { room = with(density) { it.width.toDp() } }.consumeWindowInsets(edges.only(if (third) WindowInsetsSides.Horizontal else WindowInsetsSides.Start)) else Modifier),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
                         // Not beside the menu: the bar "New task…" is there (`#fab` is for windows under 1024 px), and not while a new task is typed.
                         val floating = frame == Frame.Floating && !screen.alone && ShellNav.floats(shown) && !card.typing
                         // The card on a photo is as wide as the page without one, with the photo beside it.
-                        Column(Modifier.fillMaxHeight().then(if (frame == Frame.Bar) Modifier else Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal)).widthIn(max = if (backdrop == null) WIDE_CONTENT else WIDE_CONTENT + PHOTO_EDGE * 2)).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.fillMaxHeight().then(if (frame == Frame.Bar) Modifier else Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal)).then(if (beside) Modifier else Modifier.widthIn(max = if (backdrop == null) WIDE_CONTENT else WIDE_CONTENT + PHOTO_EDGE * 2))).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             // The screen a search lies over: what it shows before anything is typed.
                             val searched = below.dropLast(1).lastOrNull { byId[it.id]?.overlay != true }?.takeIf { ShellNav.isSearch(shown) }?.let { Under(it.id, it.arg, byId.getValue(it.id).label()) }
                             // A screen without the bottom bar (driving mode) stands in the task screen under it: its name, its search,
@@ -541,16 +590,16 @@ fun Shell(
                             val own = LocalDensity.current
                             CompositionLocalProvider(LocalDensity provides if (screen.alone) Density(own.density, own.fontScale * ALONE_TEXT) else own) {
                                 TopBar(
-                                    modifier = if (frame == Frame.Bar) Modifier else Modifier.widthIn(max = WIDE_CONTENT),
+                                    modifier = if (frame != Frame.Floating) Modifier else Modifier.widthIn(max = WIDE_CONTENT),
                                     // Beside the menu nothing goes under the bar, so there it has no surface of its own.
                                     bare = beside,
                                     title = (if (named == shown) whole else byId.getValue(named.id)).let { it.title?.invoke(named.arg) ?: it.label() },
-                                    onBack = if (at > 0 && !screen.alone && ShellNav.hasBack(shown, whole.place)) ({ backStack.popTo(below[at - 1]) }) else null,
+                                    onBack = if (at > 0 && !screen.alone && ShellNav.hasBack(shown, whole.place)) ({ if (task == null) backStack.popTo(below[at - 1]) else backStack.close(shown.id, shown.arg) }) else null,
                                     onMenu = if (!beside && (screen.alone || frame == Frame.Floating)) ({ scope.launch { drawer.open() }; Unit }) else null,
                                     // While a sheet or the menu lies over it the field cannot be typed in: being the first of the screen it
                                     // would else get the typing back as soon as it lost it.
                                     field = titleBar.content.takeIf { ShellNav.isSearch(shown) }?.let { inBar ->
-                                        { Box(Modifier.focusProperties { canFocus = !gate.closed && overlay == null && drawer.targetValue == DrawerValue.Closed }) { inBar() } }
+                                        { Box(Modifier.focusProperties { canFocus = !gate.closed && overlay == null && !column.covered && drawer.targetValue == DrawerValue.Closed }) { inBar() } }
                                     },
                                     // The name of a list of your own opens its menu.
                                     onTitle = ShellNav.view(named)?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }?.let { name ->
@@ -569,13 +618,13 @@ fun Shell(
                                         // Searching starts from a screen with tasks, or from the trash.
                                         val search = ShellNav.search(named)?.takeIf { it.id in byId }
                                         if (search != null) add(BarButton(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(search.id, search.arg) })
-                                        else if (ShellNav.isSearch(shown)) add(BarButton(TickIcons.Search, stringResource(R.string.nat_search_close)) { backStack.pop() })
+                                        else if (ShellNav.isSearch(shown)) add(BarButton(TickIcons.Search, stringResource(R.string.nat_search_close)) { if (task == null) backStack.pop() else backStack.close(shown.id, shown.arg) })
                                         // Settings in one tap, as `#btn-gear` of the web app: directly left of light/dark, blue while
                                         // Settings is open, with the dot of "What's new".
                                         val settings = byId[Dest.SETTINGS]
                                         if (settings != null && ShellNav.hasGear(shown)) {
                                             val news = settings.mark?.invoke()?.takeIf { it.dot }
-                                            add(BarButton(TickIcons.Settings, news?.description ?: settings.label(), selected = shown.id == Dest.SETTINGS, dot = news != null) { ShellNav.openSettings(backStack) })
+                                            add(BarButton(TickIcons.Settings, news?.description ?: settings.label(), selected = shown.id == Dest.SETTINGS, dot = news != null) { ShellNav.openSettings(backStack, keep = inColumn) })
                                         }
                                         // Light or dark in one tap, as the web app has it at the right end of its top bar: always the
                                         // last one, so it stands in the same place on every screen. It changes the same choice as
@@ -595,7 +644,7 @@ fun Shell(
                                 NetLine(sync)
                                 // The whole card for a new task can be scrolled into view while the keyboard is there.
                                 Box(Modifier.weight(1f).fillMaxWidth().then(if (inList != null) Modifier.aboveKeyboard() else Modifier)) {
-                                    holder.SaveableStateProvider(shown.key()) { CompositionLocalProvider(LocalTitleBar provides titleBar, LocalTopCard provides card, LocalOverScreen provides overScreen, LocalBarWish provides barWish, LocalTrayRoom provides if (floating) 66.dp else 0.dp) { InPlace(shown, searched) { screen.content(shown.arg) } } }
+                                    holder.SaveableStateProvider(ShownKey(shown.key())) { CompositionLocalProvider(LocalTitleBar provides titleBar, LocalTopCard provides card, LocalOverScreen provides overScreen, LocalBarWish provides barWish, LocalTrayRoom provides if (floating) 66.dp else 0.dp) { InPlace(shown, searched) { screen.content(shown.arg) } } }
                                     // A task that was opened over a screen without task rows (from a notification) and deleted there.
                                     val listActions = LocalListActions.current
                                     if (!screen.undoBar && listActions != null) {
@@ -637,11 +686,15 @@ fun Shell(
                             RoundButtons(pages, onOpen = { page(it.id) }, onAdd = onAdd)
                         }
                     }
+                    }
+                    if (third) ColumnPlace {
+                        if (task == null) CompositionLocalProvider(LocalNavigator provides ColumnNavigator(backStack, { byId[it]?.within != null }) { id, arg -> page(id, arg) }) { EmptyColumn(parts, whole.id) }
+                    }
                 }
                 // What the screen opens over itself and its bars (the week grid of a round); a task or a sheet lies over that.
-                overScreen.content?.invoke()
-                layers(listOfNotNull(inList, overlay.takeIf { !overDrawer }))
-                for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
+                overScreen.content?.let { over -> Box(Modifier.fillMaxSize().zIndex(OVER_SCREEN)) { over() } }
+                layers(listOfNotNull(inList, task, overlay.takeIf { !overDrawer }).sortedBy(stack::lastIndexOf))
+                Box(Modifier.fillMaxSize().zIndex(APP_LAYER)) { for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } } }
             }
         }
         // Last, so it goes before what the screens and sheets do with back: a drawer that was pulled open over a sheet or
@@ -651,6 +704,12 @@ fun Shell(
         if (overDrawer) layers(listOfNotNull(overlay))
     }
 }
+
+/** What lies over what, over the screen and the open task beside it: what the screen opens over itself, a picker of the task or of the card for a new one, a sheet, what features draw over everything. */
+private const val OVER_SCREEN = 1f
+private const val OPENED = 2f
+private const val SHEET = 3f
+private const val APP_LAYER = 4f
 
 /** The menu beside the screen on a wide window (`#side` from 1024 px), with a line between the two. */
 @Composable
@@ -723,6 +782,23 @@ private fun InPlace(screen: Screen.Destination, under: Under? = null, content: @
 
 /** The name a screen's own state is kept under. */
 private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()
+
+/**
+ * The name of the screen that is shown, for the holder of its state. The holder goes on from one screen to the next in
+ * the same place, and Compose (runtime 1.11) then leaves the hash of the old name behind in the name it keeps the state
+ * after that place under: what was typed in the open task beside the screen was lost when a tablet was turned. With
+ * the same hash for every name there is nothing to leave behind. `ThirdColumnTest` holds it. A name of our own in the
+ * state Android keeps, so R8 leaves this class as it is: the next version of the app reads it too.
+ */
+@Keep
+private class ShownKey(private val name: String) : Serializable {
+    override fun equals(other: Any?): Boolean = other is ShownKey && other.name == name
+    override fun hashCode(): Int = 1
+
+    private companion object {
+        private const val serialVersionUID = 1L
+    }
+}
 
 /**
  * A button of the top bar.

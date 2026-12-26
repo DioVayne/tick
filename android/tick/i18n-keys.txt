@@ -600,6 +600,7 @@ nat.quick_place_searching
 # The composer and the detail panel (core/taskedit, the composer in feature/tasks, feature/detail): the timeline of
 # sentences of a task, its notes and subtasks, duplicate and delete (texts of public/composer.js and public/detail.js)
 ui.task
+ui.pick_task
 when.title
 quickdate.note
 quickdate.ignore
@@ -635,6 +636,12 @@ bb.manager
 bb.manager_count
 bb.manager_count_one
 cal.title
+cal.open
+tagenda.title
+tagenda.sub
+tagenda.empty
+tagenda.untitled
+tagenda.open_event
 cal.month
 cal.agenda
 cal.today
@@ -694,6 +701,7 @@ mgr.done
 mgr.summary
 mgr.back
 mgr.first_intro
+mgr.intro
 set.online_only
 set.saved
 set.save_failed

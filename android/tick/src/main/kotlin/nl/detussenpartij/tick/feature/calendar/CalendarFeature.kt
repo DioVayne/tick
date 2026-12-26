@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.feature.ColumnPart
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.NavPlace
@@ -31,10 +32,14 @@ object CalendarFeature : Feature {
             order = 30,
             title = { stringResource(R.string.cal_title) },
             // Opened with a day (as AddOnDay.arg writes it) the Calendar opens the agenda from that day; without, today.
-            content = { arg -> CalendarScreen(AddOnDay.day(arg)) },
+            // With an appointment behind the day (CalendarFocus) that one is in view.
+            content = { arg -> CalendarScreen(AddOnDay.day(CalendarFocus.day(arg)), focus = CalendarFocus.line(arg)) },
             undoBar = true,
         ),
     )
+
+    /** The appointments of today beside a list, while a calendar is linked. */
+    override fun columnParts() = listOf(ColumnPart(id = "calendar-today", order = 50, shows = { hasToday() }, content = { _, scroll -> TodayCard(scroll) }))
 
     const val DEST = "calendar"
 }

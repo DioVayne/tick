@@ -46,7 +46,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -84,6 +83,7 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.LocalPlace
 import nl.detussenpartij.tick.core.nav.rememberClose
+import nl.detussenpartij.tick.core.nav.screenWidth
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.taskedit.id
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
@@ -199,9 +199,10 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     val keyboard = LocalSoftwareKeyboardController.current
     // Where the lines of features draw their choosers: over the composer, like the pickers below.
     val overlays = rememberTimelineOverlayHost()
-    // Is the cursor in the card? It is when the card opens, and again after a picker closed or the phone was turned; not
-    // any more after a tap in the list next to it.
+    // Is the cursor in the card? It is when the card opens, and again after a picker closed, the phone was turned or a
+    // screen in front of it went; not any more after a tap in the list next to it.
     var typing by rememberSaveable { mutableStateOf(true) }
+    remember { if (top?.held == true) typing = true }
     val asked = top?.asked ?: 0
     var lastAsked by remember { mutableIntStateOf(asked) }
 
@@ -281,7 +282,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         }
         // Very large text on a narrow screen: the buttons go under what is typed, or neither has room.
         val textSize = type.body.fontSize.value / 16f * LocalDensity.current.fontScale
-        val tight = open && LocalConfiguration.current.screenWidthDp / textSize < TIGHT_DP
+        val tight = open && screenWidth().value / textSize < TIGHT_DP
         Row(verticalAlignment = Alignment.CenterVertically) {
             // As wide as the dots of the timeline under it; in the list as large as the plus of the bar.
             Box(Modifier.size(28.dp).padding(if (top == null) 0.dp else 2.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {

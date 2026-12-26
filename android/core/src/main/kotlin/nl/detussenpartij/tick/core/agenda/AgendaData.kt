@@ -53,7 +53,7 @@ object AgendaData {
      * The appointments the phone kept; none while this Tick does not have linked calendars (`calendarOn` in
      * public/agenda.js).
      */
-    internal fun calendar(repo: TickRepository): Flow<CalendarState> =
+    fun calendar(repo: TickRepository): Flow<CalendarState> =
         combine(repo.calendars.state, repo.serverConfig) { kept, config -> if (config.flag(CALENDAR_FLAG)) kept else CalendarState.NONE }.distinctUntilChanged()
 
     internal fun input(repo: TickRepository): Flow<AgendaInput> = combine(repo.timeZone, calendar(repo), repo.openTasks) { zone, calendar, open ->
@@ -71,7 +71,7 @@ object AgendaData {
     internal fun old(load: CalendarLoad?): Boolean = load == CalendarLoad.OFFLINE || load == CalendarLoad.FAILED
 
     /** Now, and again on every whole minute. */
-    internal fun minutes(clock: () -> Long): Flow<Long> = flow {
+    fun minutes(clock: () -> Long): Flow<Long> = flow {
         while (true) {
             val now = clock()
             emit(now)

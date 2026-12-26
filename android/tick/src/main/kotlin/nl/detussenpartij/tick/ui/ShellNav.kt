@@ -145,13 +145,16 @@ object ShellNav {
      * with tasks, Completed or the trash that is there; a new task that is being typed in it stays. One page takes the place of the other (`pageStep` in
      * public/app.js), so Back never goes from page to page. A block of Settings ([to] with an argument) lies on the list
      * of Settings when that is open.
+     *
+     * [keep]: the screens that stand beside a page and not under it, so they stay (the open task in the third column).
      */
-    fun openPage(stack: BackStack, to: Screen.Destination) {
+    fun openPage(stack: BackStack, to: Screen.Destination, keep: (Screen.Destination) -> Boolean = { false }) {
         val screens = stack.screens.filterIsInstance<Screen.Destination>()
         val step = screens.indexOfLast { isView(it) || isTaskScreen(it) || isSearch(it) } + 1
-        val under = screens.take(if (screens.getOrNull(step)?.id == Dest.ADD) step + 1 else step)
+        val over = screens.drop(step)
+        val card = over.firstOrNull { !keep(it) }?.takeIf { it.id == Dest.ADD }
         val list = to.copy(arg = null)
-        stack.show(under + listOfNotNull(list.takeIf { to.arg != null && it in screens.drop(under.size) }, to))
+        stack.show(screens.take(step) + over.filter { it == card || keep(it) } + listOfNotNull(list.takeIf { to.id == Dest.SETTINGS && to.arg != null && it in over }, to))
     }
 
     /** The list whose menu the top bar offers on [view]: a list of your own making. Inbox and the other views have none. */
@@ -262,11 +265,13 @@ object ShellNav {
      * What a tap on the gear does (`goSettings` in public/app.js): it opens Settings in front of the tasks that are
      * there, so back leads there again; the Calendar or another page makes room for it ([openPage]). With Settings on the
      * screen nothing happens; from one of its blocks, or from a screen that was opened out of Settings, it goes back to
-     * the list of Settings instead of opening it once more.
+     * the list of Settings instead of opening it once more. [keep]: as in [openPage].
      */
-    fun openSettings(stack: BackStack) {
+    fun openSettings(stack: BackStack, keep: (Screen.Destination) -> Boolean = { false }) {
         val settings = Screen.Destination(Dest.SETTINGS)
-        if (!stack.popTo(settings)) openPage(stack, settings)
+        val screens = stack.screens.filterIsInstance<Screen.Destination>()
+        val at = screens.lastIndexOf(settings)
+        if (at < 0) openPage(stack, settings, keep) else stack.show(screens.take(at + 1) + screens.drop(at + 1).filter(keep))
     }
 
     /**

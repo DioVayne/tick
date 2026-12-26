@@ -44,6 +44,10 @@ class TopCard {
     /** The cursor is in the card: the round buttons over the tasks make room (`#add:focus-within`). */
     var typing: Boolean by mutableStateOf(false)
 
+    /** A card was here before in this window: one that comes back after a page in front of the list gets the typing back. */
+    var held: Boolean = false
+        private set
+
     /** Where the card is, in the window. */
     var bounds: Rect = Rect.Zero
 
@@ -61,6 +65,7 @@ class TopCard {
             val mine: @Composable () -> Unit = { current() }
             this@TopCard.content = mine
             onDispose {
+                held = true
                 if (this@TopCard.content !== mine) return@onDispose
                 this@TopCard.content = null
                 typing = false

@@ -25,6 +25,8 @@ object DetailFeature : Feature {
             label = { stringResource(R.string.ui_task) },
             // Over the whole screen, bars included, as the task screen of the web app on a phone.
             overlay = true,
+            // In a wide window beside the list (`#detail` from 1024 px).
+            column = true,
             content = { arg -> DetailScreen(TaskArg.parse(arg)) },
         ),
     )

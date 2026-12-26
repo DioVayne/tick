@@ -46,7 +46,7 @@ import nl.detussenpartij.tick.core.tasklist.Counts
  * Today and Tasks and the round buttons over the tasks (`.vswitch`, `#fab` and `#mgr-fab` in public/style.css).
  */
 
-/** How wide the content of a screen gets (`#main`). */
+/** How wide the content of a screen gets in a window under 1024 dp (`#main`); in a wider one it has all the room between the menu and the third column. */
 internal val WIDE_CONTENT = 720.dp
 
 /** How wide the menu beside the screen is (the first column of `#app`). */

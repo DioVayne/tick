@@ -228,7 +228,7 @@ internal object CalendarRules {
                 val source = calendar.sourceOf(ev)
                 val part = if (ev.allDay) DayPart.ALL_DAY else Appointments.part(ev.start.toEpochMilli(), ev.end.toEpochMilli(), dayStart.toEpochMilli(), dayEnd.toEpochMilli())
                 items += b.at to AgendaLine.OfEvent(
-                    key = "e:" + day + "|" + ev.feed + "|" + ev.start.toEpochMilli() + "|" + ev.end.toEpochMilli() + "|" + ev.title,
+                    key = CalendarFocus.key(CalendarFocus.of(day, ev)),
                     event = ev, part = part,
                     time = when (part) {
                         DayPart.ALL_DAY -> null

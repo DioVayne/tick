@@ -101,8 +101,11 @@ class BackgroundFlowTest {
         appStage(wide, width = 1280, content = { App(wide, all) }) {
             val on = shot()
             assertTrue("the menu beside it is nearly its own colour: ${Integer.toHexString(on.at(4f, 700f))}", Color.green(on.at(4f, 700f)) in 190..245)
-            for (x in listOf(230f, 387f, -167f)) near("around the card at $x", Color.RED, on.at(x, 500f))
-            for (x in listOf(394f, -174f)) assertTrue("the card at $x", Color.green(on.at(x, 500f)) > 200)
+            // From 1024 px on the card has all the room between the menu and the third column, with 12 of photo around it.
+            for (x in listOf(227f, -391f)) near("around the card at $x", Color.RED, on.at(x, 500f))
+            for (x in listOf(236f, -400f)) assertTrue("the card at $x", Color.green(on.at(x, 500f)) > 200)
+            // The column lets as much of the photo through as the menu (`body.has-bg #detail`).
+            assertTrue("the third column: ${Integer.toHexString(on.at(-6f, 700f))}", Color.green(on.at(-6f, 700f)) in 190..245)
             near("the top bar has no surface of its own", Color.RED, on.at(800f, 25f))
         }
     }

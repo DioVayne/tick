@@ -2,22 +2,20 @@ package nl.detussenpartij.tick.feature.detail
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -38,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -63,9 +60,9 @@ import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.LocalPlace
+import nl.detussenpartij.tick.core.nav.LocalSideColumn
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.nav.TaskArg
-import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.pickers.overWindow
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sync.SyncState
@@ -108,9 +105,6 @@ import java.time.Instant
 /** How long typing rests before a title or notes are saved (`SAVE_MS` in detail.js). */
 private const val SAVE_MS = 800L
 
-/** The width of the panel in a wide window. */
-private val PANEL_WIDTH = 440.dp
-
 /** Which picker of the panel is open, or the question before a task goes that others have too. */
 private enum class Pick { REMIND, REPEAT, LIST, DELETE_SHARED }
 
@@ -119,7 +113,8 @@ private enum class Pick { REMIND, REPEAT, LIST, DELETE_SHARED }
  * with the title, a card with the timeline of sentences (remind, add to calendar, repeat, the lines of features,
  * the list), the notes, the subtasks, and under it all Duplicate and Delete.
  *
- * On a phone it covers the whole screen; in a wide window it is a panel on the right, over the list. Every change is
+ * It covers the whole window (`body.task-open #detail`), also of a phone on its side and a small tablet; from 1024 dp
+ * on it stands in the third column, beside the list ([LocalSideColumn]). Every change is
  * saved at once through the repository (also offline). A task that changes elsewhere changes here; one that is
  * deleted closes the panel.
  */
@@ -136,30 +131,21 @@ internal fun DetailScreen(arg: TaskArg?) {
         return
     }
     val loaded by remember(repo, arg.id, work) { DetailData.of(repo, arg.id).flowOn(work) }.collectAsStateWithLifecycle(Loaded.Loading)
-    val wide = isWideWindow()
+    val column = LocalSideColumn.current
     val title = stringResource(R.string.ui_task)
-    Box(Modifier.fillMaxSize()) {
-        if (wide) {
-            Box(
-                Modifier.fillMaxSize().background(colors.scrim).clearAndSetSemantics { }
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close),
-            )
-        }
-        Box(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .then(if (wide) Modifier.width(PANEL_WIDTH) else Modifier.fillMaxWidth())
-                .fillMaxHeight()
-                .background(panelOnPhoto(colors.side))
-                // A tap on the panel is not a tap on what lies under it.
-                .pointerInput(Unit) { detectTapGestures { } }
-                .semantics { paneTitle = title },
-        ) {
-            when (val l = loaded) {
-                Loaded.Loading -> Unit
-                Loaded.Gone -> LaunchedEffect(Unit) { close() }
-                is Loaded.Here -> DetailContent(l.model, arg.pickWhen, close)
-            }
+    Box(
+        Modifier
+            .fillMaxSize()
+            // The column has its own background, up to the edges of the window.
+            .then(if (column == null) Modifier.background(panelOnPhoto(colors.side)) else Modifier)
+            // A tap on the panel is not a tap on what lies under it.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .semantics { paneTitle = title },
+    ) {
+        when (val l = loaded) {
+            Loaded.Loading -> Unit
+            Loaded.Gone -> LaunchedEffect(Unit) { close() }
+            is Loaded.Here -> DetailContent(l.model, arg.pickWhen, close)
         }
     }
 }
@@ -221,22 +207,29 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
     val scope = remember(task, readOnly) { TimelineScope(task = task, readOnly = readOnly, put = { field, value -> saved(edits.field(task, field, value)) }, putAll = { saved(edits.fields(task, it)) }) }
     // Where the lines of features draw their choosers: over the panel, like the pickers below.
     val overlays = rememberTimelineOverlayHost()
+    val column = LocalSideColumn.current
+    column?.Covers(pick != null || overlays.open)
 
     CompositionLocalProvider(LocalTimelineOverlay provides overlays) {
     // "Combining conditions": the feature that knows the choice ties the conditions of the task together.
     val chain = remember(enabled) { enabled.firstNotNullOfOrNull { it as? ChainsTimeline } }?.chain(task, readOnly)
     val steps = Timelines.detail(task, now, words, formats, closed = readOnly).let { chain?.steps(it) ?: it }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().covered(pick != null || overlays.open).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.fillMaxSize().covered(pick != null || overlays.open).windowInsetsPadding(if (column == null) WindowInsets.safeDrawing else WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))) {
             // Back leads to the screen under the panel; for a subtask opened in its task that is the task itself.
             val under = place?.under
             val toParent = under?.id == Dest.TASK && task.parentId != null && TaskArg.parse(under.arg)?.id == task.parentId
             val parent = task.parentId?.let { model.parent?.title ?: stringResource(R.string.detail_parent_task) }
-            DetailTop(back = if (toParent) parent else under?.title, parent = parent.takeIf { !toParent }, onBack = close, onParent = {
-                val to = task.parentId ?: return@DetailTop
-                close()
-                nav.open(Dest.TASK, to)
-            })
+            DetailTop(
+                back = if (toParent) parent else under?.title,
+                parent = parent.takeIf { !toParent || column != null },
+                onBack = close,
+                onParent = {
+                    close()
+                    if (!toParent) task.parentId?.let { nav.open(Dest.TASK, it) }
+                },
+                beside = column != null,
+            )
             Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 DetailHead(
@@ -362,7 +355,8 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
             }
                 // A subtask that was deleted leaves you here, in its task: this panel lies over the bar of the list.
                 val notices = listActions?.notices?.collectAsState()?.value.orEmpty()
-                UndoTray(
+                // Beside the list that bar is there to be seen.
+                if (column == null) UndoTray(
                     items = emptyList(), onUndo = {}, notices = notices, onNoticeUndo = { listActions?.undo(it) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )

@@ -702,6 +702,7 @@
     <string name="nat_quick_place_search_hint">Adres of naam van een plek</string>
     <string name="nat_quick_place_searching">Zoeken…</string>
     <string name="ui_task">Taak</string>
+    <string name="ui_pick_task">Kies een taak</string>
     <string name="when_title">Herinner me</string>
     <string name="quickdate_note">uit je tekst</string>
     <string name="quickdate_ignore">Negeren</string>
@@ -738,6 +739,13 @@
     <string name="bb_manager_count">Opruimen: %1$s oude taken</string>
     <string name="bb_manager_count_one">Opruimen: 1 oude taak</string>
     <string name="cal_title">Kalender</string>
+    <string name="cal_open">Kalender</string>
+    <string name="tagenda_title">Agenda vandaag</string>
+    <string name="tagenda_sub">Uit je gekoppelde agenda · alleen afspraken</string>
+    <string name="tagenda_empty">Geen afspraken vandaag.</string>
+    <string name="tagenda_untitled">(geen titel)</string>
+    <!-- {title}, {time} -->
+    <string name="tagenda_open_event">%1$s, %2$s: openen in de kalender</string>
     <string name="cal_month">Maand</string>
     <string name="cal_agenda">Agenda</string>
     <string name="cal_today">Vandaag</string>
@@ -813,6 +821,7 @@
     <string name="mgr_summary">%1$s ingepland, %2$s bovenaan, %3$s verwijderd, %4$s laten staan</string>
     <string name="mgr_back">Terug naar je lijst</string>
     <string name="mgr_first_intro">Je bekijkt oude taken één voor één. Jij kiest wat ermee gebeurt.</string>
+    <string name="mgr_intro">Taken waar je lang niet naar keek, komen hier terug. Per taak kies je: inplannen, bovenaan, laten staan of weg.</string>
     <string name="set_online_only">Alleen online te wijzigen</string>
     <string name="set_saved">Opgeslagen</string>
     <!-- {reason} -->

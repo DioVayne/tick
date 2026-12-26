@@ -34,6 +34,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -126,6 +128,9 @@ class MoreActions(
 
 private val CARD = 12.dp
 
+/** The task that is open beside the list, in the third column of a wide window; null where an open task lies over the list. */
+val LocalSelectedTask = compositionLocalOf<String?> { null }
+
 /** How far a subtask stands in under its parent (`--ind`). */
 private val INDENT = 24.dp
 
@@ -192,7 +197,11 @@ fun TaskRow(
     val turned = row.pending
     val ink = if (turned) mix(colors.text, colors.bg, 0.72f) else colors.muted
     val left = if (turned) undoLeft(row.tickedAt, row.undoStays) else null
-    val branch = mix(colors.fill, colors.muted, 0.3f)
+    // The open task beside its list, with its subtasks (`li.task.sel`): a trace of the accent colour and a thin line around it.
+    val chosen = LocalSelectedTask.current
+    val selected = chosen != null && !turned && chosen == (if (row.sub) row.task.parentId else row.id)
+    val fill = if (selected) mix(colors.fill, colors.accent, 0.08f) else colors.fill
+    val branch = mix(fill, colors.muted, 0.3f)
     // With very large letters the title needs the whole line; the counter and the list then stand under it.
     val large = largeText(from = 1.4f)
     val counts = row.subTotal > 0 && !row.checked
@@ -211,7 +220,8 @@ fun TaskRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape(row.edge))
-            .background(if (turned && !row.sub) colors.text else colors.fill)
+            .background(if (turned && !row.sub) colors.text else fill)
+            .then(if (selected) Modifier.edged(row.edge, colors.accent.copy(alpha = 0.45f)) else Modifier)
             .then(
                 // Holding a row lifts it (to drag it, or for its menu). Without a screen to open, the row is no button.
                 when {
@@ -458,6 +468,17 @@ private fun Modifier.atMostOfRow(before: Dp): Modifier = layout { measurable, co
     val most = ((constraints.maxWidth + before.roundToPx()) * 0.4f).toInt().coerceIn(0, constraints.maxWidth)
     val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = most))
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** A thin line around the card this row is a part of: the sides, and the top or the bottom where the card has them. */
+private fun Modifier.edged(edge: Edge, line: Color): Modifier = drawWithContent {
+    drawContent()
+    val w = 1.dp.toPx()
+    val round = CARD.toPx() - w / 2
+    // Where the card goes on, the line runs on outside the row, which cuts it off.
+    val up = if (edge == Edge.First || edge == Edge.Only) 0f else 2 * round
+    val down = if (edge == Edge.Last || edge == Edge.Only) 0f else 2 * round
+    drawRoundRect(line, Offset(w / 2, w / 2 - up), Size(size.width - w, size.height - w + up + down), CornerRadius(round), style = Stroke(w))
 }
 
 internal fun cardShape(edge: Edge): Shape = when (edge) {
