@@ -11,7 +11,11 @@ import androidx.compose.ui.res.stringResource
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.flow.combine
+import nl.detussenpartij.tick.core.agenda.AgendaPicker
+import nl.detussenpartij.tick.core.agenda.PicksInAgenda
+import nl.detussenpartij.tick.core.agenda.rememberDuring
 import nl.detussenpartij.tick.core.data.DayPrefs
+import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.lists.ListPickerSheet
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
@@ -66,33 +70,68 @@ fun rememberTimelineText(): TimelineText {
     }
 }
 
-/** How the timeline writes a moment (as a task row does, in Tick's time zone) and a rhythm. */
+/**
+ * How the timeline writes a moment (as a task row does, in Tick's time zone) and a rhythm.
+ *
+ * @param during also say in which appointment a reminder falls; not needed where no reminder is drawn.
+ */
 @Composable
-fun rememberTimelineFormats(zone: ZoneId = rememberTickZone()): TimelineFormats {
+fun rememberTimelineFormats(zone: ZoneId = rememberTickZone(), during: Boolean = true): TimelineFormats {
     val language = LocalConfiguration.current.locales[0].language
     val rhythm = rememberRepeatText()
-    return remember(zone, language, rhythm) {
+    val says = if (during) rememberDuring() else null
+    return remember(zone, language, rhythm, says) {
         val times = TaskTimes(zone, language)
-        TimelineFormats(time = times::full, rhythm = { rule, start -> rhythm.describe(rule, start, zone) })
+        TimelineFormats(time = times::full, rhythm = { rule, start -> rhythm.describe(rule, start, zone) }, during = says ?: { null })
     }
 }
 
 /**
- * The picker behind "Remind me…": a day and a time. [onPick] gets the moment, or null for Clear; the caller closes
- * the sheet. Draw it as the last child of the screen (see [PickerFrame]).
+ * What "Remind me…" opens, everywhere in the app: the week grid with your appointments ([AgendaPicker]) at once, or with
+ * that feature switched off the plain picker of a day and a time. [onPick] gets the moment, or null for Clear; the
+ * caller closes the sheet. Draw it as the last child of the screen (see [PickerFrame]).
  *
  * @param current the reminder there is now.
  * @param repeats the task repeats: a line on top says that a new time only moves this one time.
+ * @param title what stands on top: "Remind me", or "Schedule" in Tidy up.
  */
 @Composable
-fun RemindSheet(current: Instant?, onPick: (Instant?) -> Unit, onDismiss: () -> Unit, repeats: Boolean = false) {
+fun RemindSheet(
+    current: Instant?,
+    onPick: (Instant?) -> Unit,
+    onDismiss: () -> Unit,
+    repeats: Boolean = false,
+    title: String = stringResource(LocalTaskEditTexts.current.remindTitle),
+) {
+    val note = if (repeats) stringResource(LocalPickerTexts.current.onlyThisTime) else null
+    val enabled = LocalFeatures.current?.enabledFlow?.collectAsState()?.value.orEmpty()
+    if (enabled.any { it is PicksInAgenda }) AgendaPicker(title, current, onPick, onDismiss, note) else PlainRemindSheet(title, current, onPick, onDismiss, note)
+}
+
+/**
+ * The plain picker: a month and a time.
+ *
+ * @param quick with the quick days (today, tomorrow, next week) on top; not behind "Other date…", where you came from
+ *   the days themselves.
+ * @param zone the time zone of the wall clock; null for Tick's own setting.
+ */
+@Composable
+internal fun PlainRemindSheet(
+    title: String,
+    current: Instant?,
+    onPick: (Instant?) -> Unit,
+    onDismiss: () -> Unit,
+    note: String? = null,
+    quick: Boolean = true,
+    zone: ZoneId? = null,
+) {
     val clock = LocalClock.current
     val settings = rememberPickerSettings()
     val now = remember { Instant.ofEpochMilli(clock()) }
-    PickerFrame(title = stringResource(LocalTaskEditTexts.current.remindTitle), onDismiss = onDismiss) {
+    PickerFrame(title = title, onDismiss = onDismiss) {
         if (settings == null) return@PickerFrame
-        val state = rememberWhenPickerState(current, now, settings.zone, settings.days.weekStart, settings.days.defaultTime)
-        WhenPicker(state, onPick = onPick, onCancel = onDismiss, note = if (repeats) stringResource(LocalPickerTexts.current.onlyThisTime) else null)
+        val state = rememberWhenPickerState(current, now, zone ?: settings.zone, settings.days.weekStart, settings.days.defaultTime)
+        WhenPicker(state, onPick = onPick, onCancel = onDismiss, note = note, quick = quick)
     }
 }
 

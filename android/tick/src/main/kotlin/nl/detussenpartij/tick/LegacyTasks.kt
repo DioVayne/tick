@@ -16,6 +16,7 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.agenda.AgendaData
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.IsoTime
@@ -33,7 +34,7 @@ import org.json.JSONObject
 
 /**
  * Where the classes copied from the old app (`src/main/java`: Geo, GeofenceReceiver, SafetyNet, Road, …, and since
- * milestone 4A the widget, Quick add and the agenda picker) get their data in the new app. The old app kept the answer of `GET /api/tasks` as text (`Prefs.cache`) and wrote to the server
+ * milestone 4A the widget and Quick add) get their data in the new app. The old app kept the answer of `GET /api/tasks` as text (`Prefs.cache`) and wrote to the server
  * itself (`Api.call`); here the tasks come from the data layer of `:core` (each task still as the server's own JSON,
  * with the changes made on this phone on top) and every write goes through the repository and its outbox.
  *
@@ -337,6 +338,21 @@ class LegacyTasks(
         Paired(false)
     }
 
+    /**
+     * Asks the server for the appointments of the linked calendars when what the phone has is old, so that they are
+     * there when the week grid opens. Nothing on a Tick without linked calendars, or without a connection.
+     */
+    fun freshAppointments() {
+        try {
+            mine { AgendaData.freshen(repo, System.currentTimeMillis()) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Afspraken ophalen mislukt, wat de telefoon had blijft", e)
+        }
+    }
+
+    /** The data layer itself, for the one screen of Compose in the copied windows ([QuickAgenda]). */
+    internal fun repository(): TickRepository = repo
+
     /** Does the server's settings say [name] (`calendarFeeds`, …)? False until the first answer of the server is in. */
     fun serverFlag(name: String): Boolean = try {
         mine { repo.serverConfig.first().flag(name) }
@@ -359,8 +375,7 @@ class LegacyTasks(
     internal fun fetchLists(): Job = scope.launch { engine.sync(Parts(lists = true)) }
 
     /**
-     * The answer of a request that is not a change of a task (`GET /api/places`, `GET /api/geocode`,
-     * `POST /api/calendar/refresh`).
+     * The answer of a request that is not a change of a task (`GET /api/places`, `GET /api/geocode`).
      *
      * @property status the HTTP status; [OFFLINE] when there was no answer and [NO_ACCOUNT] when nobody is logged in.
      * @property body the answer as text (empty unless [ok]).

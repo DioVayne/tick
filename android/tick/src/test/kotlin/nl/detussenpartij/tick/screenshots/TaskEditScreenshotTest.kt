@@ -96,8 +96,7 @@ class TaskEditScreenshotTest {
     private fun AppStage.fill(title: String, list: String) {
         type(s(R.string.ui_new_task), title)
         click(s(R.string.add_when))
-        click(s(R.string.dp_tomorrow))
-        click(s(R.string.dp_done))
+        click(all().first { it == "tomorrow 12:00" || it == "morgen 12:00" })
         click(s(R.string.add_repeat))
         click(s(R.string.rep_daily_one))
         click(s(R.string.add_in) + " Inbox")

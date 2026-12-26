@@ -132,7 +132,7 @@ class PlanScreenshotTest {
         shots.shell("manager-card-last", "en", false, tasks, manager, sample = plan(), over = { RoundScreen(RoundPreview(passed = 2, tally = ReviewTally(planned = 1, kept = 1))) })
     }
 
-    @Test fun `Tidy up - Schedule opens the picker for a day and a time`() {
+    @Test fun `Tidy up - Schedule opens the week grid`() {
         for ((lang, night) in listOf("en" to false, "nl" to true)) shots.shell("manager-plan", lang, night, tasks, manager, sample = plan(), over = { RoundScreen(RoundPreview(planning = true)) })
     }
 

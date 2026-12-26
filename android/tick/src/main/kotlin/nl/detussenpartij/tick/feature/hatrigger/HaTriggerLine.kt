@@ -88,7 +88,7 @@ private fun TriggerLine() {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val failure = remember { mutableStateOf<String?>(null) }
     val failed by failure
-    val formats = rememberTimelineFormats()
+    val formats = rememberTimelineFormats(during = false)
     // " or ": the spaces are put back here, a text of the app does not keep them at its ends.
     val or = " " + stringResource(R.string.hatrigger_or).trim() + " "
 
