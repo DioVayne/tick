@@ -95,7 +95,12 @@ final class Prefs {
                 .remove("roadMode").remove("roadModeAt").remove("roadRadii")
                 .remove("geoLog").remove("netOutside").remove("geoFullAt")
                 .remove("outbox").remove("outboxNote").remove("outboxNoteAt").remove("quickDraft").remove("agenda")
-                .remove("phoneCals").remove("phoneCalsDirty").remove("phoneCalsSent").remove("phoneCalsError").commit();
+                .remove("phoneCals").remove("phoneCalsDirty").remove("phoneCalsSent").remove("phoneCalsError")
+                .remove("widgetLists").remove("widgetListsAt").commit();
+        // Welke lijst een widget toont, onthoudt hij op naam; de id is van het account.
+        SharedPreferences.Editor e = sp(c).edit();
+        for (String key : sp(c).getAll().keySet()) if (key.startsWith("widget_") && key.endsWith("_list")) e.remove(key);
+        e.commit();
     }
 
     /*
@@ -187,13 +192,41 @@ final class Prefs {
         return sp(c).getString("widget_" + widgetId + "_view", "");
     }
 
-    static void setWidgetView(Context c, int widgetId, String view) {
-        sp(c).edit().putString("widget_" + widgetId + "_view", view == null ? "" : view).apply();
+    /** Een nieuwe keuze: welke lijst dat is, zoekt WidgetLists daarna opnieuw uit. */
+    static synchronized void setWidgetView(Context c, int widgetId, String view) {
+        sp(c).edit().putString("widget_" + widgetId + "_view", view == null ? "" : view)
+                .remove("widget_" + widgetId + "_list").apply();
+    }
+
+    /** De vaste id van de lijst die een widget toont, of leeg als die (nog) niet bekend is; zie WidgetLists. */
+    static String widgetList(Context c, int widgetId) {
+        return sp(c).getString("widget_" + widgetId + "_list", "");
+    }
+
+    /** De lijst van een widget heet nu view en heeft deze id; niet als er sinds het lezen (seen) iets anders is gekozen. */
+    static synchronized boolean followWidgetList(Context c, int widgetId, String seen, String view, String listId) {
+        if (!seen.equals(widgetView(c, widgetId))) return false;
+        sp(c).edit().putString("widget_" + widgetId + "_view", view).putString("widget_" + widgetId + "_list", listId).commit();
+        return true;
+    }
+
+    /** Waarvoor WidgetLists de lijsten het laatst ophaalde, en wanneer (ms). */
+    static String widgetListsFor(Context c) {
+        return sp(c).getString("widgetLists", "");
+    }
+
+    static long widgetListsAt(Context c) {
+        return sp(c).getLong("widgetListsAt", 0);
+    }
+
+    static void setWidgetLists(Context c, String fetchedFor, long at) {
+        sp(c).edit().putString("widgetLists", fetchedFor).putLong("widgetListsAt", at).apply();
     }
 
     /** Een widget is weg: zijn keuze en zijn uiterlijk ook. */
     static void forgetWidget(Context c, int widgetId) {
-        sp(c).edit().remove("widget_" + widgetId + "_view").remove(WidgetLook.fontKey(widgetId))
+        sp(c).edit().remove("widget_" + widgetId + "_view").remove("widget_" + widgetId + "_list")
+                .remove(WidgetLook.fontKey(widgetId))
                 .remove(WidgetLook.spacingKey(widgetId)).remove(WidgetLook.modeKey(widgetId)).apply();
     }
 
@@ -484,6 +517,11 @@ final class Prefs {
         SharedPreferences.Editor e = sp(c).edit().putString("geoSig", sig == null ? "" : sig);
         if (sig == null || sig.isEmpty()) e.remove("geoIds");
         e.apply();
+    }
+
+    /** Onbekend welke geofences er staan, meteen op schijf: voor het weghalen, want daarna kan de app gestopt worden. */
+    static synchronized void forgetGeo(Context c) {
+        sp(c).edit().remove("geoSig").remove("geoIds").commit();
     }
 
     /** Request-ids van de geofences die nu geregistreerd zijn, of null als dat niet bekend is. */

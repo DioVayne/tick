@@ -47,8 +47,8 @@ final class Updates {
         }
         if (!UpdateCheck.isNewer(latest, BuildConfig.VERSION_NAME)) return;
         if (latest.equals(Prefs.updateNotified(c))) return; // deze versie al gemeld
-        notify(c, latest);
-        Prefs.setUpdateNotified(c, latest);
+        // Staan de meldingen uit, dan is er niets verteld: morgen opnieuw, tot ze weer aan staan.
+        if (notify(c, latest)) Prefs.setUpdateNotified(c, latest);
     }
 
     /** Voor de knop in MainActivity: alleen de officiële app haalt updates van GitHub Releases. */
@@ -92,9 +92,12 @@ final class Updates {
         }
     }
 
-    private static void notify(Context c, String version) {
+    /** False als Android de melding niet toont: meldingen staan uit, voor de app of voor dit kanaal. */
+    private static boolean notify(Context c, String version) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, c.getString(R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT));
+        NotificationChannel channel = nm.getNotificationChannel(CHANNEL);
+        if (!nm.areNotificationsEnabled() || (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE)) return false;
         PendingIntent open = PendingIntent.getActivity(c, NOTIFICATION_ID,
                 new Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -107,5 +110,6 @@ final class Updates {
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build());
+        return true;
     }
 }

@@ -60,8 +60,8 @@ final class Geo {
         final GeofencingClient client = LocationServices.getGeofencingClient(app);
         final PendingIntent pi = intent(app);
         if (!permitted(app)) {
+            Prefs.forgetGeo(app);
             client.removeGeofences(pi);
-            Prefs.setGeoSig(app, null);
             return;
         }
         CondAllAlarm.schedule(app, tasks); // condall: wekker op de eerstvolgende poort
@@ -88,6 +88,8 @@ final class Geo {
         final List<GeoPlan.Fence> plain = new ArrayList<>();
         final List<GeoPlan.Fence> initial = new ArrayList<>();
         for (GeoPlan.Fence f : fences) (f.initial ? initial : plain).add(f);
+        // Eerst vergeten wat er staat: stopt de app tussen weghalen en zetten, dan zet de volgende verversing alles opnieuw.
+        Prefs.forgetGeo(app);
         client.removeGeofences(pi).addOnCompleteListener(r -> add(app, client, pi, plain, initial, sig, ids, reason, tasks));
     }
 
