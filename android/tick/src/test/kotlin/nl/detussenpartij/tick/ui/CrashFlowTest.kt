@@ -65,7 +65,7 @@ class CrashFlowTest {
             assertTrue(all().toString(), has(title) && has("The details are only on this phone. Copy them to pass them on."))
             for (button in listOf("Copy details", "Dismiss")) assertTrue("$button: ${touchSize(button)}", touchSize(button) >= 48f)
             // The app itself is there under the bar: the start screen, as on any start.
-            assertEquals(Dest.TODAY, recorder.screen)
+            assertEquals(Dest.TASKS, recorder.screen)
             click("Copy details")
             val text = copied()
             assertTrue(text, text.startsWith("Tick 2.0.0-test (1004)\nAndroid 16 (API 36)\nPhone: Google Pixel 6\nScreen: calendar\n") && "java.lang.IllegalStateException" in text)
@@ -106,7 +106,7 @@ class CrashFlowTest {
         val tick = SampleTick("en")
         appStage(tick, content = { AppRoot(tick.features, tick.repo, tick.actions, tick.look, crashes = crashes) }) {
             assertFalse(has(title))
-            assertEquals(Dest.TODAY, recorder.screen)
+            assertEquals(Dest.TASKS, recorder.screen)
         }
     }
 
@@ -139,7 +139,25 @@ class CrashFlowTest {
         val tick = SampleTick("en")
         appStage(tick, content = { AppRoot(tick.features, tick.repo, tick.actions, tick.look, crashes = crashes) }) {
             assertTrue(has(title))
-            assertEquals(Dest.TODAY, recorder.screen)
+            assertEquals(Dest.TASKS, recorder.screen)
+        }
+    }
+
+    @Test fun `stopped twice in a row on the start screen itself - the next start opens Today`() {
+        for (screen in listOf(Dest.TASKS, Dest.TASKS + "+" + Dest.ADD)) {
+            stopped(screen, times = 2)
+            val recorder = recorder()
+            val crashes = log(recorder)
+            assertTrue(crashes.state.value.safeStart)
+            val tick = SampleTick("en")
+            appStage(tick, content = { AppRoot(tick.features, tick.repo, tick.actions, tick.look, crashes = crashes) }) {
+                assertTrue(has(title))
+                assertEquals("after $screen", Dest.TODAY, recorder.screen)
+                // Dismissing the bar does not throw the person back to the screen that stopped.
+                click("Dismiss")
+                settle()
+                assertEquals("after $screen", Dest.TODAY, recorder.screen)
+            }
         }
     }
 
@@ -154,7 +172,7 @@ class CrashFlowTest {
             click("New task")
             settle()
             // The card for a new task stands in the list, under the Calendar.
-            assertEquals(Dest.TODAY + "+" + Dest.ADD, recorder.screen)
+            assertEquals(Dest.TASKS + "+" + Dest.ADD, recorder.screen)
         }
     }
 

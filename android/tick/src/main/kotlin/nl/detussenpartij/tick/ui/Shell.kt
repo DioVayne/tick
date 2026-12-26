@@ -202,12 +202,13 @@ fun AppRoot(
                             // For somebody else everything starts anew: what a screen remembers (what was typed in the
                             // composer, what a search found, the screens that were open) is of whoever was there.
                             else -> key(whose(repo, account)) {
-                                // Stopped twice in a row with the same screen open: this time the task list, and not what
-                                // was open. Its screens are kept at this place in the code, so never mixed up with those of
-                                // the start that stopped (what is kept goes by the place of the call).
+                                // Stopped twice in a row with the same screen open: this time the task list, or Today when
+                                // it was the task list that stopped, and not what was open. Its screens are kept at this
+                                // place in the code, so never mixed up with those of the start that stopped (what is kept
+                                // goes by the place of the call).
                                 ForLogin {
                                     if (crash.safeStart) {
-                                        Shell(features, backStack = rememberSaveable(saver = BackStack.Saver) { BackStack(ShellNav.screen(TaskView.All)) })
+                                        Shell(features, backStack = rememberSaveable(saver = BackStack.Saver) { BackStack(ShellNav.safeStart(crash.avoid)) })
                                     } else {
                                         Shell(features)
                                     }

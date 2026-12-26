@@ -17,10 +17,12 @@ class CrashLog(private val recorder: CrashRecorder, private val scope: Coroutine
     /**
      * @property loaded the disk has been read: until then nobody knows whether there is a report.
      * @property report the report to offer, or null: there is none, or it was dismissed.
-     * @property safeStart this start opens the task list instead of the screen the app would open: the app stopped
-     *   twice in a row with the same screen open. Stays as it is for the whole run, also after "Dismiss".
+     * @property avoid the app stopped twice in a row with this screen open ([CrashRecorder.screen]): this start opens
+     *   another one. Null: an ordinary start. Stays as it is for the whole run, also after "Dismiss".
      */
-    data class State(val loaded: Boolean = false, val report: CrashReport? = null, val safeStart: Boolean = false)
+    data class State(val loaded: Boolean = false, val report: CrashReport? = null, val avoid: String? = null) {
+        val safeStart: Boolean get() = avoid != null
+    }
 
     private val kept = MutableStateFlow(State())
     val state: StateFlow<State> = kept
@@ -28,7 +30,7 @@ class CrashLog(private val recorder: CrashRecorder, private val scope: Coroutine
     init {
         scope.launch {
             val report = recorder.started()
-            kept.value = State(loaded = true, report = report, safeStart = recorder.safeStart(report))
+            kept.value = State(loaded = true, report = report, avoid = report?.screen?.takeIf { recorder.safeStart(report) })
         }
     }
 

@@ -152,7 +152,7 @@ class CrashRecorder(private val dir: () -> File, val about: CrashAbout, private 
         }
     }
 
-    /** Is [report] a reason to start on the task list: this version stopped twice in a row with the same screen open. */
+    /** Is [report] a reason to start on another screen: this version stopped twice in a row with the same screen open. */
     fun safeStart(report: CrashReport?): Boolean = report != null && report.inARow >= 2 && report.versionCode == about.versionCode
 
     /** What "Copy details" gives of an error that was caught, so the app went on: the same text as a report. */

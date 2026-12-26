@@ -195,6 +195,10 @@ object ShellNav {
         else -> place == NavPlace.None
     }
 
+    /** Where the app opens after it stopped twice in a row on [avoid] (`CrashLog.State.avoid`): the task list, or Today when it was that one. */
+    fun safeStart(avoid: String?): Screen.Destination =
+        screen(if (avoid?.substringBefore('+') == Dest.TASKS) TaskView.Today else TaskView.All)
+
     /**
      * How the shell is laid out in a window of [width] by [height] dp: the two borders of public/style.css and
      * public/bottombar.css.

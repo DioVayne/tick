@@ -195,7 +195,7 @@ class CrashRecorderTest {
         assertTrue(log.describe(quoting()).contains("Screen: calendar\n"))
         log.dismiss()
         // Gone from the screen and from the disk; this start stays the safe one.
-        assertEquals(CrashLog.State(loaded = true, report = null, safeStart = true), log.state.value)
+        assertEquals(CrashLog.State(loaded = true, report = null, avoid = "today"), log.state.value)
         assertNull(r.read())
         // Nothing kept: nothing to show, an ordinary start.
         assertEquals(CrashLog.State(loaded = true), CrashLog(recorder(), CoroutineScope(Dispatchers.Unconfined)).state.value)
