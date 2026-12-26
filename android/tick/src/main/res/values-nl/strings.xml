@@ -1562,4 +1562,44 @@
     <string name="nat_find_features">functies uitzetten aanzetten verbergen weghalen vandaag kalender opruimen delen bijlagen widget feestje herinneringen</string>
     <string name="nat_find_updates">nieuwe versie downloaden installeren bijwerken</string>
     <string name="nat_find_admin">beheerder gebruikers accounts gemeld</string>
+    <string name="ai_f_duration">Hoe lang het duurt</string>
+    <string name="ai_f_duration_note">AI schat hoe lang een nieuwe taak duurt, alleen aan de hand van de titel.</string>
+    <!-- {n} -->
+    <string name="dur_min">%1$s min</string>
+    <!-- {n} -->
+    <string name="dur_hour">%1$s uur</string>
+    <!-- {n} -->
+    <string name="dur_hours">%1$s uur</string>
+    <!-- {time} -->
+    <string name="dur_estimated">%1$s · geschat</string>
+    <!-- {time} -->
+    <string name="dur_label">Duurt %1$s</string>
+    <string name="dur_title">Hoe lang</string>
+    <string name="dur_pick">Kies hoe lang het duurt</string>
+    <string name="dur_auto">Laat AI opnieuw schatten</string>
+    <string name="dur_estimated_note">Geschat door AI aan de hand van de titel. Tik op een tijd om zelf te kiezen.</string>
+    <string name="dur_default_note">De standaardtijd. Tik op een tijd om zelf te kiezen.</string>
+    <string name="dur_user_note">Door jou gekozen.</string>
+    <string name="ai_f_smaller">Opsplitsen met AI</string>
+    <string name="ai_f_smaller_note">AI knipt een grote taak in kleine stapjes, te beginnen met een heel kleine.</string>
+    <!-- {pct} -->
+    <string name="ai_left_pct">Je hebt nog %1$s%% van je AI-tegoed voor vandaag.</string>
+    <string name="smaller_button">Opsplitsen met AI</string>
+    <string name="smaller_button_hint">Laat AI deze taak in kleine stapjes splitsen</string>
+    <string name="smaller_working">Opsplitsen…</string>
+    <string name="smaller_working_text">Even geduld, Tick bedenkt kleine stapjes.</string>
+    <string name="smaller_preview">Deze stapjes als subtaken toevoegen?</string>
+    <string name="smaller_intro">De eerste stap is de kleinste: die kun je nu meteen doen.</string>
+    <string name="smaller_none">Geen stapjes gevonden</string>
+    <string name="smaller_keep">Deze stap toevoegen</string>
+    <!-- {n} -->
+    <string name="smaller_step">Stap %1$s</string>
+    <string name="smaller_add">Toevoegen</string>
+    <!-- {n} -->
+    <string name="smaller_added">%1$s subtaken toegevoegd</string>
+    <string name="smaller_offline">Opsplitsen met AI kan alleen met verbinding.</string>
+    <string name="err_ai_limit">Je AI-tegoed voor vandaag is op. Om middernacht is het weer vol.</string>
+    <string name="err_ai_quota">De AI zit voor vandaag aan haar grens. Probeer het morgen nog eens.</string>
+    <string name="err_ai_failed">Dat lukte niet. Probeer het nog eens.</string>
+    <string name="err_smaller_done">Deze taak is al afgerond.</string>
 </resources>

@@ -1358,3 +1358,38 @@ nat.find_ai
 nat.find_features
 nat.find_updates
 nat.find_admin
+# What Tick does with AI (public/aifeatures.js), the web app's own texts
+# How long a task takes (feature/aiduration)
+ai.f_duration
+ai.f_duration_note
+dur.min
+dur.hour
+dur.hours
+dur.estimated
+dur.label
+dur.title
+dur.pick
+dur.auto
+dur.estimated_note
+dur.default_note
+dur.user_note
+# Split with AI (feature/makesmaller) and why the AI did not help (AiParts.kt)
+ai.f_smaller
+ai.f_smaller_note
+ai.left_pct
+smaller.button
+smaller.button_hint
+smaller.working
+smaller.working_text
+smaller.preview
+smaller.intro
+smaller.none
+smaller.keep
+smaller.step
+smaller.add
+smaller.added
+smaller.offline
+err.ai_limit
+err.ai_quota
+err.ai_failed
+err.smaller_done

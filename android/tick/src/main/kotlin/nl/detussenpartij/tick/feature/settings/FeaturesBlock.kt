@@ -78,7 +78,7 @@ internal fun switchedOff(): List<SwitchedOff> {
 /**
  * The order of the switches: the way a person looks for them, not the order the app starts them in. First the
  * screens (Today, the Calendar, Tidy up), then notifications, then doing things together, then what stands outside
- * the app (the widget, Quick add and what belongs to it), and last the app itself. A feature that is not named here
+ * the app (the widget, Quick add and what belongs to it), what AI does, and last the app itself. A feature that is not named here
  * comes after these, in the order of the app's feature list: add its id when you add a switchable feature.
  */
 internal object FeatureOrder {
@@ -87,6 +87,7 @@ internal object FeatureOrder {
         "reminders", "places", "drive",
         "share", "sharedlists", "attachments", "celebrate",
         "widget", "quickadd", "agendapick", "phonecal", "voice",
+        "makesmaller", "aiduration",
         "updates",
     )
 

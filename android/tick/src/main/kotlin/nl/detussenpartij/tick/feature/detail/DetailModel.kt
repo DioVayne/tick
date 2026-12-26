@@ -8,8 +8,6 @@ import android.provider.CalendarContract
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.doubleOrNull
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.sync.SyncState
@@ -76,10 +74,10 @@ internal object DetailData {
  * so there. Without a calendar app: the same screen of Google Calendar in the browser.
  */
 internal object DetailCalendar {
-    fun event(task: Task): CalendarLink.Event? {
+    /** @param lasts as long as the task takes: only while the app shows that (the feature `aiduration`, as `durationOn()` in detail.js). */
+    fun event(task: Task, lasts: Boolean = false): CalendarLink.Event? {
         val at = task.remindAt ?: return null
-        val minutes = (task.json["duration_min"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
-        return CalendarLink.event(task.title, at, minutes)
+        return CalendarLink.event(task.title, at, if (lasts) task.durationMin?.toDouble() else null)
     }
 
     /** The intent for the calendar app. */
@@ -88,8 +86,8 @@ internal object DetailCalendar {
         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.start.toEpochMilli())
         .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end.toEpochMilli())
 
-    fun add(context: Context, task: Task) {
-        val event = event(task) ?: return
+    fun add(context: Context, task: Task, lasts: Boolean) {
+        val event = event(task, lasts) ?: return
         try {
             context.startActivity(insert(event).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
