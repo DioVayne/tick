@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { callAs, createUser, json, session } from './helpers';
+import { INBOX, TOKEN, call, callAs, createUser, json, randomIp, session } from './helpers';
 
 type User = Awaited<ReturnType<typeof createUser>>;
 
@@ -60,5 +60,78 @@ describe('achtergrondfoto', () => {
     const { call } = await import('./helpers');
     expect((await call('/api/background')).status).toBe(403);
     expect((await session()).startsWith('tick_session=')).toBe(true);
+  });
+});
+
+// Q-105: de native app toont de foto, maar kiezen en weghalen gaat op de webpagina van de instellingen.
+describe('achtergrondfoto met een sleutel', () => {
+  /** Logt in zoals de native app: een koppelcode voor een app-sleutel, ingewisseld met `kind: "app"`. */
+  async function appKey(cookie: string): Promise<string> {
+    const { code } = await json<{ code: string }>(await callAs(cookie, '/api/pair', { method: 'POST', json: { app: true } }));
+    const res = await call('/api/pair/redeem', { method: 'POST', auth: null, json: { code, name: 'Telefoon', kind: 'app' }, headers: { 'cf-connecting-ip': randomIp() } });
+    const out = await json<{ key: string; kind: string }>(res);
+    expect(out.kind).toBe('app');
+    return `Bearer ${out.key}`;
+  }
+
+  async function madeKey(cookie: string, kind: 'full' | 'inbox'): Promise<string> {
+    const { key } = await json<{ key: string }>(await callAs(cookie, '/api/keys', { method: 'POST', json: { name: `Sleutel ${kind}`, kind } }));
+    return `Bearer ${key}`;
+  }
+
+  it('de sleutel van de app leest alleen de eigen foto', async () => {
+    const u = await createUser();
+    const other = await createUser();
+    const auth = await appKey(u.cookie);
+    // Een ander heeft een foto, deze persoon nog niet.
+    await put(other.cookie, bytes(200, 3));
+    expect((await call('/api/background', { auth })).status).toBe(404);
+
+    await put(u.cookie, bytes(400, 5), 'image/webp');
+    const res = await call('/api/background', { auth });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/webp');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes(400, 5));
+    expect((await call('/api/background', { auth, headers: { 'if-none-match': res.headers.get('etag')! } })).status).toBe(304);
+  });
+
+  it('de sleutel van de app mag de foto niet vervangen of weghalen', async () => {
+    const u = await createUser();
+    const auth = await appKey(u.cookie);
+    await put(u.cookie, bytes(400, 5));
+    const version = await prefs(u.cookie);
+    const tries = [
+      await call('/api/background', { method: 'PUT', auth, body: bytes(10, 1), headers: { 'content-type': 'image/jpeg' } }),
+      await call('/api/background', { method: 'DELETE', auth }),
+    ];
+    for (const res of tries) {
+      expect(res.status).toBe(403);
+      expect(await json(res)).toMatchObject({ key: 'err.forbidden' });
+    }
+    expect(await prefs(u.cookie)).toBe(version);
+    expect((await (await callAs(u.cookie, '/api/background')).arrayBuffer()).byteLength).toBe(400);
+  });
+
+  it('elke andere sleutel krijgt 403, ook voor lezen', async () => {
+    const u = await createUser();
+    await put(u.cookie, bytes(400, 5));
+    for (const auth of [await madeKey(u.cookie, 'full'), await madeKey(u.cookie, 'inbox'), `Bearer ${TOKEN}`, INBOX]) {
+      for (const method of ['GET', 'DELETE']) {
+        const res = await call('/api/background', { method, auth });
+        expect(res.status).toBe(403);
+        expect(await json(res)).toMatchObject({ key: 'err.forbidden' });
+      }
+    }
+    expect((await call('/api/background', { auth: null })).status).toBe(401);
+    expect((await callAs(u.cookie, '/api/background')).status).toBe(200);
+  });
+
+  it('een ingetrokken sleutel van de app leest niets meer', async () => {
+    const u = await createUser();
+    const auth = await appKey(u.cookie);
+    await put(u.cookie, bytes(400, 5));
+    expect((await call('/api/background', { auth })).status).toBe(200);
+    expect((await call('/api/keys/self', { method: 'DELETE', auth })).status).toBe(200);
+    expect((await call('/api/background', { auth })).status).toBe(401);
   });
 });
