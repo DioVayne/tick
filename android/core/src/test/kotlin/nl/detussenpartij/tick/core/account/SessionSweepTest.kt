@@ -283,7 +283,7 @@ class SessionSweepTest {
 
     private companion object {
         val META = listOf(
-            Meta.OWNER, Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.PUSH, Meta.FIRST_SYNC,
+            Meta.OWNER, Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.PUSH, Meta.FIRST_SYNC, Meta.FIRST_USE,
             "calendar", "places", "condall", "hatrigger", "sharing", "sharing.done", "settings",
         )
     }

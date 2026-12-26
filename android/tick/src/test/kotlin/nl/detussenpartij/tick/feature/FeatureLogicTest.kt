@@ -7,6 +7,7 @@ import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.sync.AsideChange
+import nl.detussenpartij.tick.core.data.FirstUse
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,9 +20,14 @@ import nl.detussenpartij.tick.feature.tasks.Empty
 /** The small decisions inside the features: which text goes with which answer. */
 class FeatureLogicTest {
     @Test fun `an empty list says what kind of empty it is`() {
-        assertEquals(R.string.render_nothing_to_do, Empty.open(TaskView.All))
-        assertEquals(R.string.render_list_empty, Empty.open(TaskView.OneList("Home")))
-        assertEquals(R.string.render_list_empty, Empty.open(TaskView.Inbox))
+        val home = TaskView.OneList("Home")
+        for (view in listOf(TaskView.All, home, TaskView.Inbox)) {
+            assertEquals("emptied: the party", R.string.render_nothing_to_do, Empty.open(view, FirstUse.KNOWN))
+            assertEquals(R.string.render_nothing_to_do, Empty.open(view, FirstUse.TIP))
+            assertEquals("nothing known yet", R.string.render_list_empty, Empty.open(view, FirstUse.UNKNOWN))
+        }
+        assertEquals(R.string.render_first_task, Empty.open(TaskView.All, FirstUse.BEGINNER))
+        assertEquals(R.string.render_list_empty, Empty.open(home, FirstUse.BEGINNER))
         assertEquals(R.string.render_nothing_done, Empty.done(synced = true, offline = true))
         assertEquals(R.string.render_done_offline, Empty.done(synced = false, offline = true))
         assertEquals(R.string.render_loading, Empty.done(synced = false, offline = false))

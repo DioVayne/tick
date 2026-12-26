@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.FirstUse
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.ListModel
@@ -38,6 +39,7 @@ private fun OpenScreen(view: TaskView) {
     ReportDrawn()
     val repo = LocalRepository.current
     val actions = LocalTaskActions.current
+    val first: FirstUse? by remember(repo) { repo.firstUse }.collectAsStateWithLifecycle(null)
     TaskList(
         sections = remember(m.rows) { listOf(RowSection("open", m.rows)) },
         tray = m.tray,
@@ -45,7 +47,9 @@ private fun OpenScreen(view: TaskView) {
         onUndo = remember(actions) { { id: String -> actions.undo(id); Unit } },
         onRefresh = remember(repo) { suspend { repo.refresh(); Unit } },
         slots = rememberRowSlots(),
-        empty = stringResource(Empty.open(view)),
+        empty = first?.let { stringResource(Empty.open(view, it)) },
+        emptyTip = first == FirstUse.BEGINNER && view == TaskView.All,
+        tip = if (first == FirstUse.TIP) stringResource(R.string.render_tip_open_task) else null,
         parts = rememberListParts(view),
     )
 }
@@ -71,8 +75,15 @@ private fun DoneScreen() {
 
 /** What an empty list says (the texts of public/render.js). */
 internal object Empty {
-    /** All tasks done is something to cheer about; an empty list is just empty. */
-    fun open(view: TaskView): Int = if (view is TaskView.OneList) R.string.render_list_empty else R.string.render_nothing_to_do
+    /**
+     * A list that was emptied is something to cheer about; a new account gets a tip for its first task (`emptyText`).
+     * Nothing known yet, or a list a beginner did not use yet: just empty.
+     */
+    fun open(view: TaskView, first: FirstUse): Int = when (first) {
+        FirstUse.BEGINNER -> if (view is TaskView.OneList) R.string.render_list_empty else R.string.render_first_task
+        FirstUse.KNOWN, FirstUse.TIP -> R.string.render_nothing_to_do
+        FirstUse.UNKNOWN -> R.string.render_list_empty
+    }
 
     /** Nothing done yet, or nothing known yet: the done tasks come from the server and were never fetched. */
     fun done(synced: Boolean, offline: Boolean): Int = when {

@@ -72,6 +72,15 @@ class RowScreenshotTest {
         shots.shell("row-held", "nl", false, tasks(), sample = ::sample, peek = RowPeek(lifted = "call", liftedBy = 14.dp))
     }
 
+    @Test fun `a new account, its first task and an emptied list`() {
+        val add: (SampleTick) -> Unit = { runBlocking { it.repo.addTask("Melk kopen") } }
+        for (night in listOf(false, true)) {
+            shots.shell("row-first", "nl", night, tasks(), sample = { SampleTick(it, empty = true) })
+            shots.shell("row-first-tip", "nl", night, tasks(), sample = { SampleTick(it, empty = true) }, then = add)
+        }
+        shots.shell("row-emptied", "nl", false, tasks(), sample = { SampleTick(it, empty = true).also { t -> add(t); runBlocking { t.repo.taskOpened(); t.repo.deleteTask(t.repo.openTasks.first().first().id) } } })
+    }
+
     private companion object {
         /** High enough for every task of the sample. */
         const val TALL = 1500

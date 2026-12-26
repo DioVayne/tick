@@ -87,6 +87,8 @@ fun rowKey(id: String): String = "task:$id"
  *
  * @param top a line above the first block (the date on Today).
  * @param empty what to say when there is no row at all.
+ * @param emptyTip [empty] is not a remark but what to do now: in the colour of the text.
+ * @param tip a tip in a box under the last block, for somebody who just started.
  * @param hint a quiet line under the last block.
  * @param bottom more items under the rows (the notes of a search).
  * @param parts what features draw above and under the rows (invitations, the completed tasks of a shared list).
@@ -105,6 +107,8 @@ fun TaskList(
     slots: RowSlots = RowSlots.None,
     top: String? = null,
     empty: String? = null,
+    emptyTip: Boolean = false,
+    tip: String? = null,
     hint: String? = null,
     bottom: (LazyListScope.() -> Unit)? = null,
     parts: ListParts = ListParts.None,
@@ -182,9 +186,8 @@ fun TaskList(
             }
             if (none && empty != null) {
                 item(key = "empty", contentType = "empty") {
-                    Box(Modifier.fillParentMaxHeight(0.7f).fillMaxWidth().padding(horizontal = sp.page), contentAlignment = Alignment.Center) {
-                        Text(empty, style = type.body, color = colors.muted, textAlign = TextAlign.Center)
-                    }
+                    // At the top, where the first task will come.
+                    Text(empty, style = type.body, color = if (emptyTip) colors.text else colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = sp.pad, vertical = 32.dp))
                 }
             }
             for (section in sections) {
@@ -246,6 +249,19 @@ fun TaskList(
                             RowMenu(row, expanded = gestures.menu == row.id || peek?.menu == row.id, more = more, onDelete = delete, onDismiss = { gestures.menu = null })
                         }
                     }
+                }
+            }
+            if (tip != null && !none) {
+                item(key = "tip", contentType = "text") {
+                    Text(
+                        text = tip,
+                        style = type.label,
+                        fontWeight = FontWeight.Normal,
+                        color = colors.text,
+                        modifier = Modifier.fillMaxWidth().padding(start = sp.block, end = sp.block, top = 14.dp)
+                            .background(colors.fill, TickTheme.shapes.control).padding(horizontal = 12.dp, vertical = 10.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             }
             if (hint != null && !none) {

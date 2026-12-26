@@ -180,6 +180,15 @@ class TickRepository(
     /** The settings of the server a date needs: the first day of the week and the time of a date without a time. */
     val dayPrefs: Flow<DayPrefs> = store.meta(Meta.WEB_CONFIG).map { DayPrefs.of(it) }.distinctUntilChanged()
 
+    /** Whether this account ever had a task: what an empty list says, and the tips for a new account. */
+    val firstUse: Flow<FirstUse> = store.meta(Meta.FIRST_USE).map(FirstUse::of).distinctUntilChanged()
+
+    /** A task was opened on this phone: ends [FirstUse.TIP]. */
+    suspend fun taskOpened() {
+        val mark = sessions.mark() ?: return
+        if (store.read { FirstUse.of(it) } == FirstUse.TIP) store.write(mark, FirstUse::opened)
+    }
+
     /** The task with this id as the phone has it now (open, done or in the trash), or null. */
     suspend fun task(id: String): Task? = store.read { it.task(id) }
 
@@ -588,6 +597,7 @@ class TickRepository(
             val id = newId()
             val parent = parentId?.let(tx::task)
             if (parentId != null && parent == null) return@change null
+            FirstUse.added(tx)
             val open = tx.allTasks().filter { !it.done && !it.deleted }
             // On top (the server settles the final position when it gets the task); a subtask goes below its siblings.
             val position = if (parent == null) open.minOfOrNull { it.position }?.minus(STEP) ?: 0.0

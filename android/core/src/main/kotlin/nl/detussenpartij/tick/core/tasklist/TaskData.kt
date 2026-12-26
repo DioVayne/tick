@@ -117,7 +117,10 @@ fun rememberRowActions(data: TaskData, view: TaskView, sortable: Boolean = view 
                     else -> actions.tick(row.task, data.openKids(row.id))
                 }
             },
-            onOpen = if (opensTask) ({ row -> nav.open(Dest.TASK, row.id) }) else null,
+            onOpen = if (opensTask) ({ row ->
+                actions.opened()
+                nav.open(Dest.TASK, row.id)
+            }) else null,
             onList = if (view is TaskView.OneList) null else ({ name -> nav.open(Dest.TASKS, TaskView.OneList(name).arg) }),
             more = if (more == null || view == TaskView.Done) null else MoreActions(
                 onDelete = { row -> more.delete(row.task) },
