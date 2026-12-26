@@ -34,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,6 +67,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.CouldNotShow
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.crash.Shown
@@ -107,6 +109,8 @@ import java.time.LocalDate
 private const val PREFS = "tick.calendar"
 private const val TIP_HIDDEN = "linkTipHidden"
 
+private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
 /**
  * The Calendar: the month on top and under it the chosen day, in one list that scrolls as a whole. The tasks are the
  * rows of every other screen (they tick, with Undo in the tray, and open the task); the appointments of the linked
@@ -141,17 +145,21 @@ internal fun CalendarScreen(open: LocalDate? = null) {
     }
     val state = rememberSaveable(f.today, f.weekStart, saver = DatePickerState.saver(f.today, f.weekStart)) { DatePickerState(f.today, f.weekStart, open ?: f.today) }
     val model by remember(data, state) { data.model(snapshotFlow { CalendarView(state.month, state.selected ?: state.today) }) }.collectAsStateWithLifecycle(null)
+    // Read next to the data, so the disk is not waited for while drawing.
+    val context = LocalContext.current
+    val tipGone by produceState<Boolean?>(null, context) { value = withContext(work) { prefs(context).getBoolean(TIP_HIDDEN, false) } }
     val m = when (val shown = model) {
         null -> return
         is Shown.Failed -> return CouldNotShow(shown.error) { attempt++ }
         is Shown.Ready -> shown.value
     }
+    val hidden = tipGone ?: return
+    var tipHidden by remember { mutableStateOf(hidden) }
 
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val motion = LocalMotion.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val edits = LocalEditScope.current
     val settingsAccess by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
@@ -186,8 +194,6 @@ internal fun CalendarScreen(open: LocalDate? = null) {
             }
         }
     }
-    val prefs = remember(context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    var tipHidden by remember { mutableStateOf(prefs.getBoolean(TIP_HIDDEN, false)) }
     val tip = Appointments.linkTipShown(on = calendarOn, loaded = m.loaded, linked = m.linked, dismissed = tipHidden)
     var asked by remember { mutableStateOf<DayItem.EventItem?>(null) }
 
@@ -267,7 +273,7 @@ internal fun CalendarScreen(open: LocalDate? = null) {
                 item(key = "tip", contentType = "tip") {
                     LinkTip(if (motion) Modifier.animateItem() else Modifier) {
                         tipHidden = true
-                        prefs.edit().putBoolean(TIP_HIDDEN, true).apply()
+                        prefs(context).edit().putBoolean(TIP_HIDDEN, true).apply()
                     }
                 }
             }

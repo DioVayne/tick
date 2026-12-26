@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.LoginNote
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -58,12 +60,19 @@ import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
+import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.logic.ReviewRound
 
 /** The name Tidy up keeps its own small things under on this phone (the first-time sentence was shown). */
 private const val PREFS = "tick.manager"
 private const val INTRO_SEEN = "introSeen"
+
+/** Is Tidy up opened for the first time on this phone? Only once true. */
+private fun firstTime(context: Context): Boolean {
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    return !prefs.getBoolean(INTRO_SEEN, false).also { seen -> if (!seen) prefs.edit().putBoolean(INTRO_SEEN, true).apply() }
+}
 
 /**
  * The start page of Tidy up (`buildPage` in public/manager.js): how many tasks were not looked at for a while, with
@@ -79,10 +88,16 @@ internal fun ManagerScreen() {
     val data = rememberManagerData()
     // Until the phone's own data is read (a moment after the start) nothing is drawn: no page that fills up later.
     val page by remember(data) { data.page }.collectAsStateWithLifecycle(null)
+    // The sentence of the first time stays for the rest of that session (also after a rotation), as the web app
+    // (`introShown`). Read next to the page, so the disk is not waited for while drawing.
+    val context = LocalContext.current
+    val work = LocalWorkDispatcher.current
+    var first by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { if (first == null) first = withContext(work) { firstTime(context) } }
     val p = page ?: return
+    val intro = first ?: return
     val repo = LocalRepository.current
     val nav = LocalNavigator.current
-    val context = LocalContext.current
     val scope = LocalEditScope.current
     val colors = TickTheme.colors
     val type = TickTheme.type
@@ -90,14 +105,6 @@ internal fun ManagerScreen() {
     val say: (Words) -> Unit = remember(context) { { words -> Toast.makeText(context.applicationContext, context.text(words), Toast.LENGTH_LONG).show() } }
     val access by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
     val relogin = rememberRelogin()
-
-    // Shown the first time, and for the rest of that session (also after a rotation), as the web app (`introShown`).
-    val intro = rememberSaveable {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val first = !prefs.getBoolean(INTRO_SEEN, false)
-        if (first) prefs.edit().putBoolean(INTRO_SEEN, true).apply()
-        first
-    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.pad, bottom = 96.dp),

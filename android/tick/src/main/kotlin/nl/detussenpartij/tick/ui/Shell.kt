@@ -158,14 +158,16 @@ fun AppRoot(
                 // What was kept of the last time the app stopped by itself (CrashLog); without one there is nothing to wait for.
                 val crash = crashes?.state?.collectAsStateWithLifecycle()?.value ?: CrashLog.State(loaded = true)
                 val report = crash.report
+                val featuresKnown by features.loaded.collectAsState()
                 Column(Modifier.fillMaxSize().background(TickTheme.colors.bg)) {
                     if (report != null && crashes != null) CrashBar(report, onDismiss = crashes::dismiss)
                     // The bar stands under the status bar already: what is under the bar keeps no room for it again.
                     val under = if (report != null) Modifier.consumeWindowInsets(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)) else Modifier
                     Box(Modifier.weight(1f).fillMaxWidth().then(under)) {
                         when {
-                            // Nothing yet: who is logged in and whether the app stopped last time are still being read.
-                            account == AccountState.Loading || !crash.loaded -> Unit
+                            // Nothing yet: who is logged in, which features are on and whether the app stopped last time
+                            // are still being read.
+                            account == AccountState.Loading || !featuresKnown || !crash.loaded -> Unit
                             account is AccountState.LoggedOut -> {
                                 SideEffect { crashes?.screen(Dest.LOGIN) }
                                 features.destination(Dest.LOGIN)?.content?.invoke(fixedBase)

@@ -15,6 +15,11 @@ internal object BatteryChoice {
     /** Goes up with every change, so a screen that asked [left] draws again. */
     private val changes = mutableIntStateOf(0)
 
+    /** Has the phone read what is kept here, so that nobody waits for it later. Off the main thread. */
+    fun load(context: Context) {
+        prefs(context).contains(LEFT)
+    }
+
     fun left(context: Context): Boolean {
         changes.intValue
         return prefs(context).getBoolean(LEFT, false)
