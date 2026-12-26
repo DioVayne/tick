@@ -516,6 +516,8 @@ nat.widget_empty_list
 nat.widget_refreshing
 nat.widget_refreshed
 nat.widget_synced_at
+nat.widget_more
+nat.widget_about
 nat.widget_off
 nat.widget_off_hint
 nat.widget_help

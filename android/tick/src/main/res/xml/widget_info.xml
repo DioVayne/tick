@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/nat_widget_about"
     android:initialLayout="@layout/widget_tasks"
+    android:previewLayout="@layout/widget_preview"
     android:minWidth="250dp"
     android:minHeight="180dp"
     android:minResizeWidth="180dp"

@@ -40,6 +40,14 @@ class MapScriptTest {
         for (wrong in listOf(null, "null", "true", "{}", "[1]", "\"", "nonsense")) assertNull(wrong, MapScript.pin(base, wrong))
     }
 
+    /** The page gives the line white behind it whatever the theme, and in the dark its letters are light too. */
+    @Test fun `the line with who made the map gets the card behind it, that goes with light and dark`() {
+        assertTrue(MapScript.ATTACH.contains("e=s.querySelector('.leaflet-control-attribution');if(e)e.style.background='var(--card)'"))
+        val style = File("../../public/style.css").readText()
+        assertTrue("its letters are in the colour of the text", Regex("""\.mapscreen [^{]*\.leaflet-control-attribution \{[^}]*color: var\(--text\)""").containsMatchIn(style))
+        assertTrue("and the page has that card in both themes", Regex("""--card:""").findAll(style).count() >= 2)
+    }
+
     /** `public/map.js` may be changed by somebody who does not know of this app: then this says so. */
     @Test fun `the page still has what the app leans on`() {
         val page = File("../../public/map.js").readText()

@@ -18,6 +18,8 @@ public class WidgetClickActivity extends Activity {
     static final String ACTION_RETRY = "retry";
     static final String ACTION_PAIR = "pair";
     static final String ACTION_ADD = "add";
+    /** "Nog 12 in Tick" onderaan: de app op de lijst van deze widget. */
+    static final String ACTION_MORE = "more";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -31,6 +33,9 @@ public class WidgetClickActivity extends Activity {
         } else if (ACTION_PAIR.equals(action)) {
             // De app zelf: zonder login toont die het inlogscherm. (Ook de regel "de widget staat uit" komt hier.)
             startActivity(Launch.app(this));
+        } else if (ACTION_MORE.equals(action)) {
+            String view = in.getStringExtra(QuickAddActivity.EXTRA_VIEW);
+            startActivity(view == null || view.isEmpty() ? Launch.app(this) : Launch.list(this, view));
         } else if (ACTION_ADD.equals(action)) {
             String view = in.getStringExtra(QuickAddActivity.EXTRA_VIEW);
             // Staat snel toevoegen uit (de functie quickadd), dan is de popup er niet: de app zelf, op dit scherm.

@@ -42,6 +42,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
@@ -131,6 +132,9 @@ internal fun appStage(
         ComposerDrafts.clear()
     }
 }
+
+/** What the last toast says when [text] is said (`Tell`): the whole of it, or the last piece when it is longer than a toast. */
+internal fun lastToast(text: String): String = Tell.pieces(RuntimeEnvironment.getApplication(), text).last()
 
 /** The activity of a test. It draws the screen again when it is made again: the phone was turned ([AppStage.turn]). */
 internal class StageHost : ComponentActivity() {

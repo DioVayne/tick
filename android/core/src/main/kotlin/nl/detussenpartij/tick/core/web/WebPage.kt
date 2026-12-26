@@ -10,7 +10,6 @@ import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,6 +77,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -360,7 +360,7 @@ internal fun PageHost(base: String, path: String, state: WebPageState, keep: Web
         val files = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
         // The screen was made again meanwhile (a rotation, or Android stopped the app): the page that asked is gone,
         // and the one that took its place cannot be given a file it did not ask for.
-        if (files != null && keep.files == null) Toast.makeText(context, texts.fileAgain, Toast.LENGTH_LONG).show()
+        if (files != null && keep.files == null) Tell.show(context, texts.fileAgain)
         keep.answerFiles(files)
     }
 

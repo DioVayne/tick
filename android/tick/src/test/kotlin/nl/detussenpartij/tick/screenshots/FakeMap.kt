@@ -12,6 +12,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.sp
 import nl.detussenpartij.tick.core.places.MapPin
 import nl.detussenpartij.tick.core.places.PlaceMap
@@ -27,6 +30,9 @@ import nl.detussenpartij.tick.core.places.Spot
 internal class FakeMap(var phase: PlaceMapPhase = PlaceMapPhase.SHOWN) : PlaceMapDriver {
     var pin = MapPin(52.1, 5.1, moved = false)
     var metres = 0
+
+    /** How large it was drawn last, in dp. */
+    var size = DpSize.Zero
     var circles = emptyList<Spot>()
     val controls = ArrayList<PlaceMapControl>()
 
@@ -56,7 +62,8 @@ internal class FakeMap(var phase: PlaceMapPhase = PlaceMapPhase.SHOWN) : PlaceMa
                 control.driver = this@FakeMap.takeIf { phase == PlaceMapPhase.SHOWN }
                 control.phase = phase
             }
-            Box(modifier.background(Color(0xFFDCE8D4)), contentAlignment = Alignment.Center) {
+            val density = LocalDensity.current
+            Box(modifier.onSizeChanged { size = with(density) { DpSize(it.width.toDp(), it.height.toDp()) } }.background(Color(0xFFDCE8D4)), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     for (i in 1..5) {
                         drawLine(Color.White, Offset(0f, size.height * i / 6), Offset(size.width, size.height * (i - 0.7f) / 6), 14f)

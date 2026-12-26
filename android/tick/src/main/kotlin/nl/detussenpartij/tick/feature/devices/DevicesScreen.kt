@@ -1,7 +1,6 @@
 package nl.detussenpartij.tick.feature.devices
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.settings.BrowserDevice
@@ -190,8 +190,8 @@ internal fun DevicesScreen() {
                 if (fresh != null) list.value = fresh
                 when (res) {
                     is Online.Ok -> Unit
-                    Online.Offline -> Toast.makeText(context.applicationContext, R.string.set_online_only, Toast.LENGTH_LONG).show()
-                    is Online.Refused -> Toast.makeText(context.applicationContext, DevicesText.failed(res), Toast.LENGTH_LONG).show()
+                    Online.Offline -> Tell.show(context.applicationContext, R.string.set_online_only)
+                    is Online.Refused -> Tell.show(context.applicationContext, DevicesText.failed(res))
                 }
             }
         },

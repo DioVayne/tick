@@ -119,11 +119,11 @@ internal fun PlaceFrame(
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { keyboard?.hide() }
     val shown = map as? MapPart.Shown
-    // By the window, not by the room that is left: a keyboard that comes up must not move the field that is typed in
-    // to another place.
+    // The height goes by the window, not by the room that is left: a keyboard that comes up must not move the field that
+    // is typed in to another place. The width is that of the room it gets (below): in a panel there is none beside the map.
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
-    val wide = with(density) { window.width.toDp() } >= SIDE_BY_SIDE && window.width > window.height
+    val lying = window.width > window.height
     val low = with(density) { window.height.toDp() } < LOW || largeText()
 
     @Composable
@@ -145,7 +145,7 @@ internal fun PlaceFrame(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier
             .fillMaxSize()
             // What lies under it hears nothing of a tap next to a button.
@@ -154,7 +154,7 @@ internal fun PlaceFrame(
             .safeDrawingPadding()
             .semantics { paneTitle = title },
     ) {
-        if (wide && shown != null) {
+        if (lying && maxWidth >= SIDE_BY_SIDE && shown != null) {
             Row(Modifier.fillMaxSize()) {
                 MapView(shown, spot, locating, on::here, Modifier.weight(1f).fillMaxHeight())
                 Box(Modifier.width(1.dp).fillMaxHeight().background(colors.line))
@@ -181,7 +181,7 @@ internal fun PlaceFrame(
     }
 }
 
-/** From this width on, in a window wider than it is high, the map stands next to the panel. */
+/** From this width of its own on, in a window wider than it is high, the map stands next to the panel. */
 private val SIDE_BY_SIDE = 640.dp
 
 /** In a window lower than this the buttons scroll along with the rest of the panel, or nothing would be left of it. */

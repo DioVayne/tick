@@ -72,6 +72,9 @@ class TickWebClient(
     private val openExternal: (String) -> Unit,
 ) : WebViewClient() {
 
+    /** A page of the Tick has come in: from then on a load that fails is a part of it (a tile of the map), or a next page. */
+    private var opened = false
+
     // The page is finished. The host reads nothing from its address but the reason.
     private fun finished(url: String) = events.done(WebAddress.doneReason(url))
 
@@ -89,7 +92,7 @@ class TickWebClient(
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         when (WebAddress.target(base, url.orEmpty())) {
-            WebTarget.OWN -> Unit
+            WebTarget.OWN -> opened = true
             WebTarget.DONE -> {
                 view.stopLoading()
                 finished(url.orEmpty())
@@ -119,11 +122,14 @@ class TickWebClient(
         if (request.isForMainFrame && errorResponse.statusCode >= 500) events.failed(offline = false)
     }
 
-    /** A certificate that is not right is never accepted: the load stops. */
+    /**
+     * A certificate that is not right is never accepted: that load stops. The page itself is only given up when it was
+     * the page's own ([ownCertificate]); of anything else in it (one tile of the map) just that part is not there.
+     */
     @SuppressLint("WebViewClientOnReceivedSslError")
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
         handler.cancel()
-        events.failed(offline = false)
+        if (ownCertificate(base, error, opened)) events.failed(offline = false)
     }
 
     /** The page's process died (out of memory, a crash): the page host is thrown away instead of the app. */
@@ -132,6 +138,13 @@ class TickWebClient(
         return true
     }
 }
+
+/**
+ * Is a refused certificate that of the page itself? The phone does not say which load it was: before a page came in
+ * ([opened]) it is the page, wherever that was sent on to, and after that everything from the Tick's own address, which
+ * then has a certificate that is not right.
+ */
+private fun ownCertificate(base: String, error: SslError, opened: Boolean): Boolean = !opened || WebAddress.origin(error.url.orEmpty()) == WebAddress.origin(base)
 
 /** What the page host without a session tells the screen around it. Always called on the main thread. */
 interface PublicWebEvents {
@@ -163,6 +176,9 @@ class PublicWebClient(
     private val openExternal: (String) -> Unit,
 ) : WebViewClient() {
 
+    /** As in [TickWebClient]. */
+    private var opened = false
+
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val url = request.url?.toString().orEmpty()
         return when (WebAddress.publicTarget(base, url)) {
@@ -177,7 +193,7 @@ class PublicWebClient(
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         when (WebAddress.publicTarget(base, url.orEmpty())) {
-            PublicTarget.OWN -> Unit
+            PublicTarget.OWN -> opened = true
             PublicTarget.LOGIN -> {
                 view.stopLoading()
                 events.toLogin()
@@ -208,7 +224,7 @@ class PublicWebClient(
     @SuppressLint("WebViewClientOnReceivedSslError")
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
         handler.cancel()
-        events.failed(offline = false)
+        if (ownCertificate(base, error, opened)) events.failed(offline = false)
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

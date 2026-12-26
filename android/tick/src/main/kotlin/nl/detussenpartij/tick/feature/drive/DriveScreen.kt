@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.drive
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,6 +62,7 @@ import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -132,7 +132,7 @@ internal fun DriveSettings() {
         read = { it.driveMode },
         save = { settings, on -> settings.setDriveMode(on) },
         after = { on, res ->
-            if (on && res is Online.Ok && !DriveState.mayLocate(context)) Toast.makeText(context, context.getString(R.string.set_drive_no_location), Toast.LENGTH_LONG).show()
+            if (on && res is Online.Ok && !DriveState.mayLocate(context)) Tell.show(context, context.getString(R.string.set_drive_no_location))
         },
     )
 }
@@ -194,7 +194,7 @@ internal fun DriveScreen() {
                     features?.context?.user?.set(DriveFeature.id, false)
                     app.getString(R.string.nat_drive_off_phone)
                 }
-                Toast.makeText(app, said, Toast.LENGTH_LONG).show()
+                Tell.show(app, said)
             }
         },
     )

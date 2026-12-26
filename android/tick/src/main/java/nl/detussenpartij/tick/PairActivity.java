@@ -4,9 +4,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Bundle;
-import android.widget.Toast;
 
 import nl.detussenpartij.tick.core.account.LoginResult;
+import nl.detussenpartij.tick.core.design.Tell;
 
 /**
  * tick://pair?code=…&base=…&nonce=…: de web-app geeft een eenmalige koppelcode en haar adres door (de knop "Deze
@@ -125,7 +125,7 @@ public class PairActivity extends Activity {
     private void back() {
         final Context app = getApplicationContext();
         new Thread(() -> LegacyPhone.pairCancel(app)).start();
-        Toast.makeText(app, R.string.nat_lose_kept, Toast.LENGTH_LONG).show();
+        Tell.show(app, R.string.nat_lose_kept);
         finish();
     }
 
@@ -148,6 +148,6 @@ public class PairActivity extends Activity {
     }
 
     private static void failed(Context app) {
-        Toast.makeText(app, R.string.nat_pair_failed, Toast.LENGTH_LONG).show();
+        Tell.show(app, R.string.nat_pair_failed);
     }
 }

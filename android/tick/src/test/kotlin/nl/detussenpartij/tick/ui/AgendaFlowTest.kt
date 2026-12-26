@@ -43,9 +43,9 @@ class AgendaFlowTest {
     private val add = Screen.Destination(Dest.ADD, TaskView.All.arg)
     private fun task(id: String) = Screen.Destination(Dest.TASK, id)
 
-    private fun app(tick: SampleTick, vararg over: Screen, width: Int = 411, fontScale: Float = 1f, features: FeatureRegistry = tick.features, act: AppStage.() -> Unit) {
+    private fun app(tick: SampleTick, vararg over: Screen, width: Int = 411, fontScale: Float = 1f, features: FeatureRegistry = tick.features, height: Int = 891, act: AppStage.() -> Unit) {
         val stack = BackStack(listOf<Screen>(list) + over)
-        appStage(tick, "en", width = width, fontScale = fontScale, features = features, content = { Shell(features, stack) }, act = act)
+        appStage(tick, "en", width = width, fontScale = fontScale, features = features, height = height, content = { Shell(features, stack) }, act = act)
     }
 
     private fun SampleTick.stored(id: String): Task = runBlocking { repo.task(id) }!!
@@ -318,6 +318,27 @@ class AgendaFlowTest {
             assertTrue(all().toString(), has("9 Jan – 15 Jan"))
             tap(4f, 400f)
             assertFalse(grid)
+        }
+    }
+
+    @Test fun `from the panel of a task in a wide window the seven days are that same dialog in the middle of the window`() {
+        for ((width, height) in listOf(1280 to 800, 891 to 411)) {
+            app(tick(), task("room"), width = width, height = height) {
+                click("Remind me…")
+                assertTrue(all().toString(), has("9 Jan – 15 Jan"))
+                val day = spot("tomorrow 12:00")
+                assertTrue("$width: a day is ${day.width} wide", day.width >= 95f)
+                val dialog = minOf(960, width - 32)
+                val close = spot(s(R.string.apick_close))
+                assertTrue("$width: Close at $close", close.right in width / 2f + dialog / 2f - 24..width / 2f + dialog / 2f)
+                // A tap beside it closes the grid, not the task under it.
+                tap(4f, height / 2f)
+                assertFalse(grid)
+                assertTrue("the task is still open: ${all()}", canClick("Remind me…"))
+                click("Remind me…")
+                click("tomorrow 12:00")
+                assertFalse(grid)
+            }
         }
     }
 

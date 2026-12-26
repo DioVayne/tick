@@ -1,13 +1,13 @@
 package nl.detussenpartij.tick.feature.sharedlists
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
@@ -82,5 +82,5 @@ private fun watchShown(task: Task): Boolean {
 
 /** A short message over the screen, as `toast` in the web app. */
 internal fun Context.toast(text: String) {
-    if (text.isNotBlank()) Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
+    if (text.isNotBlank()) Tell.show(applicationContext, text)
 }

@@ -166,7 +166,7 @@ class ShareFlowTest {
             click(s(R.string.add_share))
             click("Sanne")
             click(s(R.string.ui_add))
-            assertEquals(s(R.string.add_later_offline), toast())
+            assertEquals(lastToast(s(R.string.add_later_offline)), toast())
             assertNull(share.open().first { it.title == "Pack the bags" }.let(TaskShare::of))
         }
     }

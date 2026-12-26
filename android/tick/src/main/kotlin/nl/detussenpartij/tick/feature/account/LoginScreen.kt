@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.account
 
-import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.foundation.background
@@ -76,6 +75,7 @@ import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -198,10 +198,10 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                 // Nobody is there for the question any more: this login ends, and everything stays as it was.
                 result is LoginResult.WouldLose -> {
                     edits.launch { repo.loginCancel() }
-                    Toast.makeText(context.applicationContext, R.string.nat_lose_kept, Toast.LENGTH_LONG).show()
+                    Tell.show(context.applicationContext, R.string.nat_lose_kept)
                 }
                 shown -> (if (asNote) here.note else here.error).value = failed(result)
-                else -> failed(result)?.let { Toast.makeText(context.applicationContext, context.getString(it.text, *it.args.toTypedArray()), Toast.LENGTH_LONG).show() }
+                else -> failed(result)?.let { Tell.show(context.applicationContext, context.getString(it.text, *it.args.toTypedArray())) }
             }
         }
     }
@@ -222,7 +222,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                 // It did not work: the account is there, the app's key is not. The form under this line does the rest.
                 logIn(asNote = true, failed = { Message(R.string.nat_signup_login) }) {
                     repo.loginWithWebSession(base, end.cookie).also {
-                        if (it is LoginResult.Ok) Toast.makeText(context.applicationContext, if (mail) R.string.nat_signup_verify else R.string.nat_signup_ready, Toast.LENGTH_LONG).show()
+                        if (it is LoginResult.Ok) Tell.show(context.applicationContext, if (mail) R.string.nat_signup_verify else R.string.nat_signup_ready)
                     }
                 }
             }

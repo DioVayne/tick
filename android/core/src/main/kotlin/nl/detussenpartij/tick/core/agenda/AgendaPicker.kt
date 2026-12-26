@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -112,7 +113,7 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.PickerIcons
-import nl.detussenpartij.tick.core.pickers.isWideWindow
+import nl.detussenpartij.tick.core.pickers.WIDE_WINDOW
 import nl.detussenpartij.tick.core.taskedit.PlainRemindSheet
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
@@ -138,8 +139,9 @@ private const val LARGE = 1.3f
  * server is asked for them next to it. Without a connection what there was stays, with a line that says so. Without
  * a linked calendar the grid is there too, with the tasks alone.
  *
- * Draw it as the last child of the screen, like a `PickerFrame`: on a phone it covers the screen, in a wide window it
- * is a dialog. Where it stands survives a rotation and the system stopping the app.
+ * Draw it as the last child of the screen, like a `PickerFrame`: with little width it covers the screen, from
+ * [WIDE_WINDOW] on it is a dialog. That goes by the room it gets where it is drawn, not by the window: seven days in a
+ * panel of a tablet are too narrow to read or to tap. Where it stands survives a rotation and the system stopping the app.
  *
  * @param title what it says on top: "Remind me", or "Schedule" in Tidy up.
  * @param current the reminder there is now.
@@ -155,7 +157,6 @@ fun AgendaPicker(
     onDismiss: () -> Unit,
     note: String? = null,
     zone: ZoneId? = null,
-    wide: Boolean = isWideWindow(),
 ) {
     // "Other date…" does not lead back to the grid.
     var other by rememberSaveable { mutableStateOf(false) }
@@ -182,9 +183,12 @@ fun AgendaPicker(
         }
     }
 
-    AgendaFrame(title, wide, onDismiss) {
-        val picked = current?.toEpochMilli()
-        AgendaBody(title, note, picked, input, now, wide, onPick = { onPick(it?.let(Instant::ofEpochMilli)) }, onOther = { other = true }, onDismiss = onDismiss)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= WIDE_WINDOW
+        AgendaFrame(title, wide, onDismiss) {
+            val picked = current?.toEpochMilli()
+            AgendaBody(title, note, picked, input, now, wide, onPick = { onPick(it?.let(Instant::ofEpochMilli)) }, onOther = { other = true }, onDismiss = onDismiss)
+        }
     }
 }
 

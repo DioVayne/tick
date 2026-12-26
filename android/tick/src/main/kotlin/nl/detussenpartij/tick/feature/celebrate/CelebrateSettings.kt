@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.celebrate
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +18,7 @@ import nl.detussenpartij.tick.afterSave
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.Segments
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.settings.AccountSettings
@@ -61,7 +61,7 @@ internal fun CelebrateSettings() {
         view = CelebrateView(shown, now, saving = saving.busy),
         onChoose = { kind ->
             saving.run({ settings.setCelebration(kind) }, about = kind) { res, _, _ ->
-                Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
+                Tell.show(context.applicationContext, context.afterSave(res))
                 if (res is Online.Ok) Party.tries.tryEmit(kind)
             }
         },

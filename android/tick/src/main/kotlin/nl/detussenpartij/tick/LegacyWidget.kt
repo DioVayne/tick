@@ -129,7 +129,8 @@ object LegacyWidget {
             }
         }
         // The account's data is gone (Prefs.wipeAccountData took what was just ticked): the widgets say "log in".
-        SyncHooks.accountWiped += { context -> redraw(context) }
+        // On a thread of its own: the logging out does not wait for the home screen.
+        SyncHooks.accountWiped += { context -> worker.execute { redraw(context) } }
     }
 
     /** What the widget shows besides the tasks: a change of this draws it again. Not the moment of the last sync (that round's own hook draws). */

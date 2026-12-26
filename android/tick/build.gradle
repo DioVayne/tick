@@ -101,6 +101,8 @@ android {
     testOptions {
         // The screenshot tests draw with the app's real resources (Robolectric).
         unitTests.includeAndroidResources = true
+        // Some 1450 tests in one process: with Gradle's 512 MB the last ones ran out of memory.
+        unitTests.all { maxHeapSize = '1g' }
     }
 }
 

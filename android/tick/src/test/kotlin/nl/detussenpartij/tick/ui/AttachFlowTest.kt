@@ -188,7 +188,7 @@ class AttachFlowTest {
             click("Add photo or file")
             click("Choose files")
             assertEquals(
-                "scan.pdf was not added: Your storage is full (at most 3 MB of attachments). Delete some attachments to make room.",
+                lastToast("scan.pdf was not added: Your storage is full (at most 3 MB of attachments). Delete some attachments to make room."),
                 toast(),
             )
             assertFalse(all().toString(), has("Open scan.pdf, 100 B"))
@@ -197,7 +197,7 @@ class AttachFlowTest {
             pickers.next = listOf(Picked.file(context, "film.bin", ByteArray(10 * 1024 * 1024 + 1)))
             click("Add photo or file")
             click("Choose files")
-            assertEquals("film.bin was not added: This file is too big (at most 10 MB).", toast())
+            assertEquals(lastToast("film.bin was not added: This file is too big (at most 10 MB)."), toast())
             assertEquals("only the first was sent", 1, rig.server.asked.size)
         }
     }
@@ -231,7 +231,7 @@ class AttachFlowTest {
             click("Open garden.jpg")
             click("Download")
             assertEquals("CreateDocument", pickers.launched.last())
-            assertEquals("garden.jpg was saved.", toast())
+            assertEquals(lastToast("garden.jpg was saved."), toast())
             assertTrue(rig.server.files.getValue("att-1").bytes.contentEquals(saved.toByteArray()))
 
             // Delete in the large view: asks, then shows the photo that is left; the last one closes the view.
@@ -311,7 +311,7 @@ class AttachFlowTest {
             shadowOf(context.contentResolver).registerOutputStream(target, saved)
             pickers.saveTo = target
             click("Download")
-            assertEquals("blue.png was saved.", toast())
+            assertEquals(lastToast("blue.png was saved."), toast())
             assertTrue(rig.server.files.getValue("att-2").bytes.contentEquals(saved.toByteArray()))
 
             click("Delete", last = true)
@@ -446,11 +446,11 @@ class AttachFlowTest {
         app(rig, "en", pickers, stack(task("parcel"))) {
             assertTrue("from what the phone has", has("Open garden.jpg") && has("Open delivery note.pdf, 2 kB"))
             click("Add photo or file")
-            assertEquals("Attachments only work while online.", toast())
+            assertEquals(lastToast("Attachments only work while online."), toast())
             assertFalse("no sheet, no picker", has("Choose files") || pickers.launched.isNotEmpty())
             ShadowToast.reset()
             click("Delete garden.jpg")
-            assertEquals(all().toString(), "Attachments only work while online.", toast())
+            assertEquals(all().toString(), lastToast("Attachments only work while online."), toast())
             assertFalse(has("Delete attachment"))
             // A photo the phone never fetched cannot be shown; it says so.
             click("Open garden.jpg")
@@ -480,7 +480,7 @@ class AttachFlowTest {
         }
         app(rig, "en", pickers, stack(task("passport"))) {
             shoot(this)
-            assertEquals("Not connected. Your photo is kept with the task; you can send it from there later.", toast())
+            assertEquals(lastToast("Not connected. Your photo is kept with the task; you can send it from there later."), toast())
             assertTrue(all().toString(), has("Not sent yet") && has(name) && has("Send $name again") && has("Delete $name"))
         }
         // Another screen of the task, as after the app was closed: still there, and only there.
@@ -649,17 +649,17 @@ class AttachFlowTest {
             pickers.next = listOf(Picked.file(context, "film.bin", ByteArray(10 * 1024 * 1024 + 1)), Picked.file(context, "p0.txt", ByteArray(3)))
             click("Photo or file")
             click("Choose files")
-            assertEquals("film.bin was not added: This file is too big (at most 10 MB).", toast())
+            assertEquals(lastToast("film.bin was not added: This file is too big (at most 10 MB)."), toast())
             assertTrue(all().toString(), has("p0.txt, 3 B") && !has("Delete film.bin"))
             pickers.next = (1..21).map { Picked.file(context, "p$it.txt", ByteArray(3)) }
             click("Add photo or file")
             click("Choose files")
-            assertEquals("A task can have at most 20 attachments.", toast())
+            assertEquals(lastToast("A task can have at most 20 attachments."), toast())
             assertTrue(all().toString(), has("Delete p19.txt") && !has("Delete p20.txt"))
             // Full: the button says why, and asks nothing.
             ShadowToast.reset()
             click("Add photo or file")
-            assertEquals("A task can have at most 20 attachments.", toast())
+            assertEquals(lastToast("A task can have at most 20 attachments."), toast())
             assertFalse(has("Choose files"))
         }
     }

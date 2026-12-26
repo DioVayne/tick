@@ -66,6 +66,7 @@ import nl.detussenpartij.tick.core.nav.LocalPlace
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.nav.TaskArg
 import nl.detussenpartij.tick.core.pickers.isWideWindow
+import nl.detussenpartij.tick.core.pickers.overWindow
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.ChainWord
@@ -385,47 +386,50 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                 )
             }
         }
-        when (pick) {
-            Pick.REMIND -> RemindSheet(
-                task.remindAt,
-                onPick = {
-                    saved(edits.remind(task, it))
-                    pick = null
-                },
-                onDismiss = { pick = null },
-                repeats = task.repeat != null,
-            )
-            Pick.REPEAT -> RepeatSheet(
-                task.repeat?.rule,
-                start = task.remindAt ?: IsoTime.parse(task.repeat?.start),
-                onPick = {
-                    saved(edits.repeat(task, it))
-                    pick = null
-                },
-                onDismiss = { pick = null },
-            )
-            Pick.LIST -> ListChooser(
-                task.list,
-                onPick = {
-                    saved(edits.list(task, it))
-                    pick = null
-                },
-                onDismiss = { pick = null },
-            )
-            Pick.DELETE_SHARED -> TickDialogInScreen(
-                onDismiss = { pick = null },
-                title = stringResource(R.string.detail_delete_title),
-                text = stringResource(R.string.detail_confirm_delete_shared, task.title),
-            ) {
-                DialogButton(stringResource(R.string.detail_delete), kind = ButtonKind.Danger) {
-                    pick = null
-                    delete()
+        // Over the whole window, not only over the panel, as in the web app: a week or a map has no room in it.
+        Box(Modifier.fillMaxSize().overWindow()) {
+            when (pick) {
+                Pick.REMIND -> RemindSheet(
+                    task.remindAt,
+                    onPick = {
+                        saved(edits.remind(task, it))
+                        pick = null
+                    },
+                    onDismiss = { pick = null },
+                    repeats = task.repeat != null,
+                )
+                Pick.REPEAT -> RepeatSheet(
+                    task.repeat?.rule,
+                    start = task.remindAt ?: IsoTime.parse(task.repeat?.start),
+                    onPick = {
+                        saved(edits.repeat(task, it))
+                        pick = null
+                    },
+                    onDismiss = { pick = null },
+                )
+                Pick.LIST -> ListChooser(
+                    task.list,
+                    onPick = {
+                        saved(edits.list(task, it))
+                        pick = null
+                    },
+                    onDismiss = { pick = null },
+                )
+                Pick.DELETE_SHARED -> TickDialogInScreen(
+                    onDismiss = { pick = null },
+                    title = stringResource(R.string.detail_delete_title),
+                    text = stringResource(R.string.detail_confirm_delete_shared, task.title),
+                ) {
+                    DialogButton(stringResource(R.string.detail_delete), kind = ButtonKind.Danger) {
+                        pick = null
+                        delete()
+                    }
+                    DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { pick = null }
                 }
-                DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { pick = null }
+                null -> Unit
             }
-            null -> Unit
+            overlays.Draw()
         }
-        overlays.Draw()
     }
     }
 }

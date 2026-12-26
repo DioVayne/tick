@@ -1,7 +1,6 @@
 package nl.detussenpartij.tick
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +33,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
@@ -147,7 +147,7 @@ internal fun AccountSwitch(
         saving = saving.busy,
         onChange = { want ->
             saving.run({ save(settings, want) }, about = want) { res, _, _ ->
-                Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
+                Tell.show(context.applicationContext, context.afterSave(res))
                 after(want, res)
             }
         },

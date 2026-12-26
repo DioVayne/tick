@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick
 
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -115,7 +115,7 @@ internal fun ReportThing(target: ReportTarget, title: String, name: String?, onD
         errand.run(call) { res, here, shown ->
             val why = res.trouble(offline)
             here.error.value = why
-            if (why == null || !shown) Toast.makeText(context.applicationContext, why ?: context.getString(done, who), Toast.LENGTH_LONG).show()
+            if (why == null || !shown) Tell.show(context.applicationContext, why ?: context.getString(done, who))
             if (why == null) here.onDone()
         }
     }

@@ -37,9 +37,9 @@ import org.robolectric.annotation.Config
 class PlaceMapTest {
     private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
 
-    private fun app(lines: LinesTick, lang: String = "en", over: Screen = Screen.Destination(Dest.TASK, "passport"), act: AppStage.() -> Unit) {
+    private fun app(lines: LinesTick, lang: String = "en", over: Screen = Screen.Destination(Dest.TASK, "passport"), width: Int = 411, height: Int = 891, act: AppStage.() -> Unit) {
         val stack = BackStack(listOf(Screen.Destination(Dest.TASKS, TaskView.All.arg), over))
-        appStage(lines.tick, lang, content = { Shell(lines.tick.features, stack) }, act = act)
+        appStage(lines.tick, lang, width = width, height = height, content = { Shell(lines.tick.features, stack) }, act = act)
     }
 
     private fun place(lines: LinesTick, id: String = "passport"): TaskPlace? = PlaceRules.of(runBlocking { lines.tick.repo.task(id) }!!)
@@ -259,6 +259,25 @@ class PlaceMapTest {
                     click(s(R.string.map_save))
                     assertTrue(all().toString(), has(s(R.string.map_online_only)))
                     assertEquals("Shed", text(s(R.string.map_favorite_name)))
+                }
+            }
+        }
+    }
+
+    @Test fun `on a phone on its side and on a tablet the map is a map, not a strip in the panel of the task`() {
+        for ((width, height) in listOf(891 to 411, 800 to 1280, 1280 to 800)) {
+            val lines = LinesTick("en")
+            FakeMap().run {
+                use {
+                    app(lines, width = width, height = height) {
+                        click(s(R.string.add_place))
+                        assertTrue("$width x $height: the map is $size", size.width.value >= 400 && size.height.value >= 300)
+                        // On a phone on its side the lower buttons are a scroll away.
+                        for (button in listOfNotNull(R.string.map_search_button, R.string.map_use_place.takeIf { height > 500 }, R.string.map_close.takeIf { height > 500 })) {
+                            val at = place(s(button))
+                            assertTrue("$width x $height: ${s(button)} at $at", at.left >= 0 && at.right <= width && canTap(s(button)))
+                        }
+                    }
                 }
             }
         }

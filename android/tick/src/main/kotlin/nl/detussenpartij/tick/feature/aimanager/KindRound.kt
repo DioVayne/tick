@@ -78,6 +78,7 @@ import nl.detussenpartij.tick.core.ai.Split
 import nl.detussenpartij.tick.core.ai.TitleIdeas
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
@@ -295,7 +296,7 @@ private fun Card(kind: AiSort.Kind, task: Task, state: MutableState<KindOfRound>
     val say: (Online) -> Unit = { res ->
         // The budget is used up: the page says so itself, without a message (`askAi`).
         if (res !is Online.Ok && (res as? Online.Refused)?.key !in AiHelp.USED_UP) {
-            Toast.makeText(context.applicationContext, context.aiTrouble(res, R.string.aim_offline), Toast.LENGTH_LONG).show()
+            Tell.show(context.applicationContext, context.aiTrouble(res, R.string.aim_offline))
         }
     }
     val think = {

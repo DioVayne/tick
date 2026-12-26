@@ -57,8 +57,9 @@ class WidgetListFollowTest {
         runBlocking { rig.repo.refresh() }
     }
 
-    /** The launcher asks for the rows: how many there are (one with the task, or the line "empty"). */
+    /** The widget is drawn; its rows: one with the task, or the line "empty". */
     private fun rows(): List<Long> = TaskListService.Factory(app, 7).run {
+        LegacyWidget.follow(app)
         onDataSetChanged()
         (0 until count).map { getItemId(it) }
     }

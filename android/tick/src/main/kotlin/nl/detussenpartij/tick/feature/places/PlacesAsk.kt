@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.ExplainDialog
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.openAppSettings
 import nl.detussenpartij.tick.openSettings
 
@@ -75,7 +75,7 @@ internal fun rememberPlacesAsk(settings: Boolean = true, onChanged: () -> Unit =
             }
             PlacesStep.NOTHING -> Unit
             else -> if (!settings) {
-                Toast.makeText(context, R.string.nat_quick_place_no_permission, Toast.LENGTH_LONG).show()
+                Tell.show(context, R.string.nat_quick_place_no_permission)
             } else when (step) {
                 PlacesStep.CHANNEL_SETTINGS -> context.openSettings(
                     Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)

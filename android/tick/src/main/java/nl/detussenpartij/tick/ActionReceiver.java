@@ -6,8 +6,8 @@ import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import android.widget.Toast;
 
+import nl.detussenpartij.tick.core.design.Tell;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -142,7 +142,7 @@ public class ActionReceiver extends BroadcastReceiver {
     }
 
     private static void toast(Context app, String msg) {
-        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(app, msg, Toast.LENGTH_LONG).show());
+        new Handler(Looper.getMainLooper()).post(() -> Tell.show(app, msg));
     }
 
     /** De gegevenslaag leest en schrijft de database: op de achtergrond, terwijl de broadcast open blijft. */

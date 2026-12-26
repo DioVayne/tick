@@ -25,6 +25,7 @@ import nl.detussenpartij.tick.ui.BackStack
 import nl.detussenpartij.tick.ui.Screen
 import nl.detussenpartij.tick.ui.Shell
 import nl.detussenpartij.tick.ui.appStage
+import nl.detussenpartij.tick.ui.lastToast
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,7 +175,7 @@ class VoiceInAppTest {
         tap(DialogInterface.BUTTON_POSITIVE)
         until("the message") { toast() != null || title() == "Recording kept" }
         val said = app.getString(R.string.err_voice_empty)
-        assertTrue("${toast()} ${dialog()?.let { says() }}", toast() == said || says().any { said in it })
+        assertTrue("${toast()} ${dialog()?.let { says() }}", toast() == lastToast(said) || says().any { said in it })
     }
 
     @Test fun `without a connection it says so before you speak`() = app {

@@ -127,7 +127,7 @@ What the update keeps, and how:
 
 1. **Account:** the address (`base`) and key (`token`) are already in the app's SharedPreferences `tick`. The new app reads them and is logged in at once. A user who never paired (only used the web part) sees a native login once; it uses the existing login and pairing endpoints.
 2. **Tasks:** come from the server on first start; the old `cache` gives a filled list in the first second. Changes still waiting in the old `outbox`/`pending` are moved into the new outbox before the first sync. Changes still waiting inside Chrome's copy of the PWA cannot be read by the app; before switching, the last TWA version (1.15.x) gets a check that nothing is waiting, and the new app says so if it cannot be sure.
-3. **Widgets, shortcuts, jobs:** the class names launchers and the system remember are kept (`TaskWidgetProvider`, `SettingsActivity`, `QuickAddActivity`, `MainActivity`, `TickLauncherActivity`, `SyncJob`, the receivers). Widget settings (`widget_<id>_*`) are read as they are.
+3. **Widgets, shortcuts, jobs:** the class names launchers and the system remember are kept (`TaskWidgetProvider`, `TaskListService` (for widgets the current app drew; the new app sends the rows along), `SettingsActivity`, `QuickAddActivity`, `MainActivity`, `TickLauncherActivity`, `SyncJob`, the receivers). Widget settings (`widget_<id>_*`) are read as they are.
 4. **Place alerts:** geofence ids, the single PendingIntent, `geoIds`/`geoSig`, the log and arrival stats are kept; on `MY_PACKAGE_REPLACED` everything is re-armed as today.
 5. **Notifications:** channels `locatie` and `updates` keep their ids (so the user's choices stay); a new channel for reminders. The Chrome push subscription of the old web part is removed so nobody gets every reminder twice (the server learns which subscription belonged to the app; a server change, see risks).
 6. **Links:** `tick://pair`, `tick://settings`, `tick://sync` and https links to the Tick address keep opening the app.
@@ -238,6 +238,8 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 | "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5, and Q-96: weekly repeats before 2009 or after 2048, "1:5" is 01:05 | in (after 2.0.0-m6b), golden files renewed from `main` at `41d2064` |
 | Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | in (after 2.0.0-m6b; R1.4 comes with the place alert ids of 1.15.24) |
 | Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | in (after 2.0.0-m6b): with 5,000 tasks a tick reads the tasks once instead of nine times (209 to 16 ms on the server), no row is drawn again, no preferences file on the main thread at the start |
+
+The trial of 2.0.0-m6d (2026-12-26), the widget and what stands in too little room: the widget no longer freezes on the tasks of whoever was logged in before (the rows go along with it, no service in between); the map and the week grid from the panel of a task lie over the whole window on a tablet and a phone on its side; a message too long for a toast stands in the app in full; one bad certificate on a map tile no longer takes the map away; the "© OpenStreetMap" line is readable in the dark; the widget chooser shows the widget. How: `ARCHITECTURE.md`.
 
 The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, web pages, back, the language of the widget, sending again after the server was away.
 

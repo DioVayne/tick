@@ -586,6 +586,9 @@
     <string name="nat_widget_refreshed">Up to date ✓</string>
     <!-- {time} -->
     <string name="nat_widget_synced_at">Updated %1$s</string>
+    <!-- {n} -->
+    <string name="nat_widget_more">%1$s more in Tick</string>
+    <string name="nat_widget_about">Your tasks, with a circle to complete them and a plus for a new one.</string>
     <string name="nat_widget_off">The widget is switched off</string>
     <string name="nat_widget_off_hint">Turn it on in Tick: Settings, Turn features on or off.</string>
     <string name="nat_widget_help">Tick on your home screen: your tasks, a circle to complete them and a plus for a new one. Long-press the home screen, choose Widgets and then Tick.</string>

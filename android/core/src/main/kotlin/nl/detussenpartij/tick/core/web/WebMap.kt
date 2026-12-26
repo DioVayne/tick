@@ -136,6 +136,8 @@ internal object MapScript {
             "if(!t.map){w.dispatchEvent(new Event('resize'));return false}" +
             "if(!t.on){t.on=true;var m=t.map;s.style.display='flex';" +
             HIDDEN.joinToString("") { "h('$it');" } +
+            // The line with who made the map: the map's own style keeps it white, with the light letters of the dark theme on it.
+            "var e=s.querySelector('.leaflet-control-attribution');if(e)e.style.background='var(--card)';" +
             "m.eachLayer(function(l){if(/loc-other/.test((l.options||{}).className||''))l.remove()});" +
             "t.others=w.L.layerGroup().addTo(m);var g=function(){t.moved=true};m.on('dragstart',g);m.on('keydown',g);m.invalidateSize()}" +
             "return true;function h(c){var e=s.querySelector(c);if(e)e.style.display='none'}})()"

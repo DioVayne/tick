@@ -39,13 +39,16 @@ class LegacyWidgetInvariantsTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
     private val prefs get() = app.getSharedPreferences(LegacyInvariants.PREFS, Context.MODE_PRIVATE)
     private val widget = 7
+    private val drawThread = WidgetDraw.thread
 
     @Before fun setUp() {
         LegacyTasks.override = LegacyRig().tasks
+        WidgetDraw.thread = InlineWorker
     }
 
     @After fun tearDown() {
         LegacyTasks.override = null
+        WidgetDraw.thread = drawThread
     }
 
     @Test fun `the classes keep their names`() {
@@ -122,10 +125,10 @@ class LegacyWidgetInvariantsTest {
 
     @Test fun `a tap in the list carries the names the click screen and the receiver read`() {
         assertEquals(
-            listOf("action", "open", "undo", "none", "retry", "pair", "add"),
+            listOf("action", "open", "undo", "none", "retry", "pair", "add", "more"),
             listOf(
                 WidgetClickActivity.EXTRA_ACTION, WidgetClickActivity.ACTION_OPEN, WidgetClickActivity.ACTION_UNDO, WidgetClickActivity.ACTION_NONE,
-                WidgetClickActivity.ACTION_RETRY, WidgetClickActivity.ACTION_PAIR, WidgetClickActivity.ACTION_ADD,
+                WidgetClickActivity.ACTION_RETRY, WidgetClickActivity.ACTION_PAIR, WidgetClickActivity.ACTION_ADD, WidgetClickActivity.ACTION_MORE,
             ),
         )
         assertEquals("view", QuickAddActivity.EXTRA_VIEW)

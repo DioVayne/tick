@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.condall
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +44,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -141,7 +141,7 @@ internal fun condChain(task: Task, readOnly: Boolean): TimelineChain? {
                                 Online.Offline -> offlineText
                                 is Online.Refused -> res.message?.takeIf { it.isNotBlank() } ?: failedText
                             }
-                            if (said != null) Toast.makeText(context, said, Toast.LENGTH_LONG).show()
+                            if (said != null) Tell.show(context, said)
                         }
                     }
                 },

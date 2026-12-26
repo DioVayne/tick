@@ -586,6 +586,9 @@
     <string name="nat_widget_refreshed">Bijgewerkt ✓</string>
     <!-- {time} -->
     <string name="nat_widget_synced_at">Bijgewerkt %1$s</string>
+    <!-- {n} -->
+    <string name="nat_widget_more">Nog %1$s in Tick</string>
+    <string name="nat_widget_about">Je taken, met een rondje om af te vinken en een plus voor een nieuwe.</string>
     <string name="nat_widget_off">De widget staat uit</string>
     <string name="nat_widget_off_hint">Zet hem aan in Tick: Instellingen, Onderdelen aan en uit.</string>
     <string name="nat_widget_help">Tick op je startscherm: je taken, een rondje om ze af te vinken en een plus voor een nieuwe. Houd het startscherm ingedrukt, kies Widgets en dan Tick.</string>

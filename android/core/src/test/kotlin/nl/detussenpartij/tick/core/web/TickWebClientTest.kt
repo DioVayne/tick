@@ -1,6 +1,9 @@
 package nl.detussenpartij.tick.core.web
 
 import android.net.Uri
+import android.net.http.SslCertificate
+import android.net.http.SslError
+import android.webkit.SslErrorHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -11,7 +14,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import java.util.Date
 
 /**
  * The page host's rules where Android asks them: for every address a page wants to go to, and again when a load
@@ -74,7 +80,7 @@ class TickWebClientTest {
         )
         for (url in urls) assertTrue(url, stopped(url))
         assertEquals(emptyList<String>(), log)
-        assertEquals("nothing was started on the phone", null, org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
+        assertEquals("nothing was started on the phone", null, shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
     }
 
     @Test fun `the finished address closes with its reason and does not load`() {
@@ -121,7 +127,38 @@ class TickWebClientTest {
         assertEquals(listOf("failed:false"), log)
     }
 
+    /** A certificate that is not right, for [url]: was the load refused, and never let through? */
+    @Suppress("DEPRECATION") // no other constructor makes one
+    private fun badCertificate(url: String): Boolean {
+        val certificate = SslCertificate("CN=wrong", "CN=nobody", Date(0), Date(1))
+        val handler = Shadow.newInstanceOf(SslErrorHandler::class.java)
+        client.onReceivedSslError(view, handler, SslError(SslError.SSL_UNTRUSTED, certificate, url))
+        return shadowOf(handler).wasCancelCalled() && !shadowOf(handler).wasProceedCalled()
+    }
+
+    @Test fun `a certificate that is not right is refused, and ends the page when it is the Tick's own`() {
+        assertTrue(badCertificate("https://tick.example.com/?map=1&app=native"))
+        assertEquals("the page itself could not load", listOf("failed:false"), log)
+        log.clear()
+        client.onPageStarted(view, "https://tick.example.com/?map=1&app=native", null)
+        assertTrue(badCertificate("https://tick.example.com/map.js"))
+        assertEquals(listOf("failed:false"), log)
+    }
+
+    @Test fun `before there is a page every bad certificate is that of the page, wherever it was sent`() {
+        assertTrue(badCertificate("https://elsewhere.example/"))
+        assertEquals(listOf("failed:false"), log)
+    }
+
     // ---------- the map of the place chooser ----------
+
+    @Test fun `one tile of the map with a bad certificate is refused, and the map stays`() {
+        client.onPageStarted(view, "https://tick.example.com/?map=1&app=native", null)
+        assertTrue(badCertificate("https://tile.openstreetmap.org/15/16825/10769.png"))
+        client.onPageCommitVisible(view, "https://tick.example.com/?map=1&app=native")
+        assertTrue(badCertificate("https://tile.openstreetmap.org/15/16825/10770.png"))
+        assertEquals(listOf("shown"), log)
+    }
 
     @Test fun `the map's tiles are pictures, not navigations - the same site as a page or a frame is refused`() {
         // The page host decides navigations only. It has no shouldInterceptRequest of its own, so what a page draws

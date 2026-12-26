@@ -175,7 +175,7 @@ class WidgetRefreshTest {
         WidgetRefresh.waitMs = 50
         rig.server.hold = slow
         val ended = AtomicInteger()
-        WidgetRefresh.quietly(app) { ended.incrementAndGet() }
+        WidgetRefresh.quietly(app, true) { ended.incrementAndGet() }
         until("the broadcast ends, though the server has not answered") { ended.get() == 1 }
         assertEquals("nobody waits for the outcome of an alarm", emptyList<JobInfo>(), jobs())
     }

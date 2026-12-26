@@ -1,7 +1,6 @@
 package nl.detussenpartij.tick.feature.manager
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +57,7 @@ import nl.detussenpartij.tick.core.ai.TidyFront
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.nav.LocalNavigator
@@ -107,7 +107,7 @@ internal fun ManagerScreen() {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
-    val say: (Words) -> Unit = remember(context) { { words -> Toast.makeText(context.applicationContext, context.text(words), Toast.LENGTH_LONG).show() } }
+    val say: (Words) -> Unit = remember(context) { { words -> Tell.show(context.applicationContext, context.text(words)) } }
     val access by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
     val relogin = rememberRelogin()
     val front = tidyFront()
