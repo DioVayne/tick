@@ -37,6 +37,9 @@ enum class OpType(val key: String) {
     /** A change to a list, not to one task. */
     val isList: Boolean get() = this == LIST_CREATE || this == LIST_RENAME || this == LIST_DELETE
 
+    /** A change that can put a task in a list. */
+    val isTaskInList: Boolean get() = this == CREATE || this == UPDATE
+
     companion object {
         fun of(key: String): OpType = entries.firstOrNull { it.key == key } ?: UPDATE
     }
@@ -111,6 +114,9 @@ object Meta {
 
     /** The server's time zone setting, e.g. `Europe/Amsterdam`. */
     const val ZONE = "zone"
+
+    /** Changes that did not do what the person asked and that nobody was told about yet ([nl.detussenpartij.tick.core.sync.ListTaken]), a JSON array. */
+    const val LIST_TAKEN = "listTaken"
 
     /** "1" while the screen may show a change the server refused: the next round fetches everything. */
     const val RESYNC = "resync"

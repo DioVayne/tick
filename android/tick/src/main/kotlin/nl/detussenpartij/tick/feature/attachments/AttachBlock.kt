@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -107,18 +108,19 @@ private fun ComposerLine(scope: TimelineScope) {
     val context = LocalContext.current
     val repo = LocalRepository.current
     val hub = remember(repo) { AttachHub.of(context, repo) }
+    val edit = LocalEditScope.current
     val field = scope.fields[Pick.FIELD]
     val picks = remember(field) { Pick.list(field) }
     var choosing by rememberSaveable { mutableStateOf(false) }
+    val now by rememberUpdatedState(picks)
     // What is picked is in the draft at once, so it goes with this task however soon that is saved. Its name is only
     // for this line: the system is asked for it off the main thread, and the upload asks it again.
-    val pickers = rememberPickers { added -> scope.put(Pick.FIELD, Pick.json(picks + added)) }
+    val pickers = rememberPickers(task = null) { _, added -> scope.put(Pick.FIELD, Pick.json(now + added)) }
     val names = remember { mutableStateMapOf<String, String>() }
     LaunchedEffect(picks) {
         for (pick in picks) if (pick.name == null && pick.uri !in names) names[pick.uri] = hub.reader.name(pick)
     }
     // After the app was stopped the system has taken back what it lent: what can no longer be read goes, quietly.
-    val now by rememberUpdatedState(picks)
     LaunchedEffect(Unit) {
         val gone = picks.filterNot { hub.reader.readable(it) }
         if (gone.isNotEmpty()) scope.put(Pick.FIELD, Pick.json(now - gone.toSet()))
@@ -132,7 +134,8 @@ private fun ComposerLine(scope: TimelineScope) {
         onClick = { choosing = true },
         actions = if (picks.isEmpty()) emptyList() else listOf(
             RowAction(clear) {
-                picks.forEach { hub.reader.done(it, null) }
+                // The only copy of a photo that was taken here: thrown away because the person says so.
+                edit.launch { picks.forEach { hub.kept.forget(it) } }
                 scope.put(Pick.FIELD, null)
             },
         ),
@@ -155,7 +158,11 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     val list = remember(all) { AttachList.of(all) }
     val uploading by hub.uploads.state.collectAsState()
     val busy = uploading[task.id].orEmpty()
-    if (readOnly && list.empty && busy.isEmpty()) return
+    // Photos that were taken for this task and are not sent: they are nowhere but here.
+    val photos by hub.kept.state.collectAsState()
+    LaunchedEffect(hub, task.id) { repo.sessions.work { hub.kept.look(it) } }
+    val kept = photos.filter { p -> p.task == task.id && busy.none { it.photo == p.key } }
+    if (readOnly && list.empty && busy.isEmpty() && kept.isEmpty()) return
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
     val offline = sync.offline
 
@@ -164,13 +171,14 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     var viewing by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
     var viewIndex by rememberSaveable(task.id) { mutableIntStateOf(0) }
     var saving by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
+    var dropping by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
     var opening by remember(task.id) { mutableStateOf<String?>(null) }
     // What someone else added to a shared task can be reported, on a Tick that has reporting (`reportableAttachment`).
     var reporting by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
     val reportable = reportable(task, all)
     val onReport: (Attachment) -> (() -> Unit)? = { a -> if (a.id in reportable) ({ reporting = a.id }) else null }
 
-    val pickers = rememberPickers { picks -> edit.launch { hub.uploads.add(task.id, picks) } }
+    val pickers = rememberPickers(task.id) { target, picks -> edit.launch { hub.uploads.add(target ?: task.id, picks) } }
     // Download: the system asks where to put the copy; no permission for storage.
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { target ->
         val a = all.firstOrNull { it.id == saving }
@@ -229,8 +237,13 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     if (busy.isNotEmpty()) {
         AttachCard(first = list.empty) { for (u in busy) BusyRow(u) }
     }
-    if (!readOnly) {
+    if (kept.isNotEmpty()) {
         AttachCard(first = list.empty && busy.isEmpty()) {
+            for (p in kept) key(p.key) { KeptRow(hub, p, onRetry = { edit.launch { hub.uploads.add(task.id, listOf(p.pick)) } }, onDelete = { dropping = p.key }) }
+        }
+    }
+    if (!readOnly) {
+        AttachCard(first = list.empty && busy.isEmpty() && kept.isEmpty()) {
             AddRow(offline) { if (sync.offline) context.say(Say(R.string.att_offline)) else choosing = true }
         }
     }
@@ -280,6 +293,18 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
         TimelineOverlay {
             // The task knows who added it only by an id: "this person", as in the web app.
             ReportThing(ReportTarget.attachment(reported.id), reported.name, name = null, onDismiss = { reporting = null }, onDone = { reporting = null })
+        }
+    }
+    val dropped = kept.firstOrNull { it.key == dropping }
+    if (dropped != null) {
+        TimelineOverlay {
+            ConfirmRemove(dropped.name, onCancel = { dropping = null }) {
+                dropping = null
+                edit.launch {
+                    hub.kept.forget(dropped.pick)
+                    repo.sessions.work { hub.kept.look(it) }
+                }
+            }
         }
     }
     val doomed = all.firstOrNull { it.id == asking }
@@ -473,6 +498,37 @@ private fun BusyRow(upload: Upload) {
         Text(says, style = TickTheme.type.meta, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.accent.copy(alpha = 0.22f))) {
             Box(Modifier.fillMaxWidth(upload.progress.coerceIn(0f, 1f)).height(4.dp).background(colors.accent))
+        }
+    }
+}
+
+/**
+ * A photo that was taken for the task and did not reach the server: the photo itself, that it was not sent, and what can
+ * be done: try again, or delete it (the web app has no such thing; there the browser keeps the file that was picked).
+ */
+@Composable
+private fun KeptRow(hub: AttachHub, photo: KeptPhoto, onRetry: () -> Unit, onDelete: () -> Unit) {
+    val colors = TickTheme.colors
+    val side = with(LocalDensity.current) { 48.dp.roundToPx() }
+    val picture by produceState<ImageBitmap?>(null, hub, photo.key) { value = hub.images.small(photo.file, side)?.asImageBitmap() }
+    val again = stringResource(R.string.nat_att_retry)
+    val says = stringResource(R.string.nat_att_retry_named, photo.name)
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(colors.line)) {
+                picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(stringResource(R.string.nat_att_not_sent), style = TickTheme.type.row, color = colors.danger)
+                Text(photo.name, style = TickTheme.type.meta, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            FileButton(TickIcons.Close, stringResource(R.string.att_delete_named, photo.name), 14.dp, onDelete)
+        }
+        Box(
+            Modifier.heightIn(min = 48.dp).clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onRetry).semantics { contentDescription = says }.padding(end = 14.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(again, style = TickTheme.type.label, color = colors.link, fontWeight = FontWeight.SemiBold)
         }
     }
 }

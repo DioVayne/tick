@@ -286,28 +286,17 @@ internal class UriReader(context: Context) : PickReader {
 
     override fun done(pick: Pick, out: Outgoing?) {
         if (out != null && out.temp) out.file.delete()
-        if (pick.camera) cameraFile(pick)?.delete()
-    }
-
-    /** The file behind a camera pick: only ever one in the app's own camera folder. */
-    private fun cameraFile(pick: Pick): File? {
-        val key = Uri.parse(pick.uri).lastPathSegment?.substringAfterLast('/')?.removeSuffix(".jpg") ?: return null
-        return try {
-            AttachPaths.camera(root, key).takeIf { it.isFile }
-        } catch (_: Exception) {
-            null
-        }
     }
 
     companion object {
         /** The kinds [BitmapFactory] reads and [Turn] puts upright; every other kind goes through [other]. */
         private val BY_FACTORY = setOf("image/jpeg", "image/png", "image/webp", "image/gif", "image/x-ico", "image/vnd.wap.wbmp")
 
-        /** Removes what an upload or the camera left behind long ago (the app was stopped half-way). */
-        fun sweep(cacheDir: File, now: Long, olderThanMs: Long = 24 * 60 * 60_000L) {
+        /** Removes what an upload or the camera left behind long ago (the app was stopped half-way), where it [may]. */
+        fun sweep(cacheDir: File, now: Long, olderThanMs: Long = 24 * 60 * 60_000L, may: (File) -> Boolean = { true }) {
             val root = AttachPaths.root(cacheDir)
             for (dir in listOf(File(root, "out"), File(root, "camera"))) {
-                dir.listFiles()?.forEach { if (it.isFile && now - it.lastModified() > olderThanMs) it.delete() }
+                dir.listFiles()?.forEach { if (it.isFile && now - it.lastModified() > olderThanMs && may(it)) it.delete() }
             }
         }
     }

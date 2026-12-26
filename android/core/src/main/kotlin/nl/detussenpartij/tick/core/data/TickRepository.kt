@@ -68,7 +68,9 @@ import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.store.OutboxOp
 import nl.detussenpartij.tick.core.store.StoreTx
 import nl.detussenpartij.tick.core.sync.ListRules
+import nl.detussenpartij.tick.core.sync.ListTaken
 import nl.detussenpartij.tick.core.sync.Parts
+import nl.detussenpartij.tick.core.sync.ServerPoints
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
@@ -766,14 +768,84 @@ class TickRepository(
     // ---------- only with a connection, as in the web app: clearing done tasks, the trash, searching done tasks ----------
 
     /**
-     * Moves the done tasks of the list [name] to the trash (`clearDone` in store.js: `POST /api/lists/clear-done`).
-     * Not queued. [Online.Ok.count] is how many went.
+     * The completed tasks of the list [name] as the server has them, all of them (the phone keeps the newest hundred of
+     * all lists): what "Clear completed tasks" is about, so the question can say how many and the answer is about those.
      */
-    suspend fun clearDone(name: String): Online = online("POST", "/api/lists/clear-done", buildJsonObject { put("name", name) }) { res ->
-        val n = res.obj?.get("deleted")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() } ?: 0
-        if (n > 0) engine.sync(Parts.CHANGED, byUser = true)
-        sharing.cleared(this, name)
-        n
+    suspend fun completedIn(name: String): DoneSearch = withContext(io) {
+        load()
+        val mark = sessions.mark() ?: return@withContext DoneSearch.Failed
+        val found = LinkedHashMap<String, Task>()
+        var offset = 0
+        while (true) {
+            val path = "/api/tasks?done=1&limit=$CLEAR_PAGE&offset=$offset&list=" + URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+            val page = when (val res = engine.api.call(mark, "GET", path)) {
+                is ApiResult.Ok -> res.array ?: return@withContext DoneSearch.Failed
+                ApiResult.Offline -> return@withContext DoneSearch.Offline
+                else -> return@withContext DoneSearch.Failed
+            }
+            for (t in answered(page)) if (t.parentId == null) found[t.id] = t
+            if (page.size < CLEAR_PAGE) break
+            offset += page.size
+        }
+        DoneSearch.Page(found.values.toList(), more = false)
+    }
+
+    /**
+     * Moves the done tasks [seen] of the list [name] to the trash (`clearDone` in store.js: `POST /api/lists/clear-done`):
+     * those the person had in front of them, not what was ticked elsewhere since. An older Tick cannot be told which
+     * ([ServerPoints.seenIds]) and clears the whole list. Not queued. [Online.Ok.count] is how many went.
+     */
+    suspend fun clearDone(name: String, seen: Collection<String>): Online = online.work { mark ->
+        settled(mark) { it.type == OpType.RESTORE || it.type.isList || (it.type == OpType.UPDATE && ("done" in it.bodyJson || "list" in it.bodyJson)) }?.let { return@work it }
+        val (points, id) = store.read { tx -> ServerPoints.of(tx) to tx.lists().firstOrNull { it.name == name }?.id }
+        val body = buildJsonObject {
+            put("name", name)
+            if (points.listIds && id != null) put(ServerPoints.ID, id)
+        }
+        var gone = 0
+        val res = inParts(points, seen, body) { ids ->
+            online("POST", "/api/lists/clear-done", ids) { res ->
+                val sent = (ids["ids"] as? JsonArray)?.mapTo(HashSet()) { (it as JsonPrimitive).content }
+                store.write(this) { tx ->
+                    for (t in tx.allTasks()) if (t.done && !t.deleted && (t.id in sent.orEmpty() || t.parentId in sent.orEmpty())) tx.removeTask(t.id)
+                }
+                sharing.cleared(this, name, sent)
+                count(res).also { gone += it }
+            }
+        }
+        if (gone > 0) engine.sync(Parts.CHANGED, byUser = true)
+        res
+    }
+
+    // How many tasks an answer says it was about.
+    private fun count(res: ApiResult.Ok): Int = res.obj?.get("deleted")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() } ?: 0
+
+    /**
+     * Sends [body] with [seen] as `ids`: at most [ServerPoints.MAX_SEEN] in one request, more in several, one after the
+     * other; it stops at the first that does not go through (what went, went). Without [ServerPoints.seenIds] once, without ids.
+     */
+    private suspend fun inParts(points: ServerPoints, seen: Collection<String>, body: JsonObject, ask: suspend (JsonObject) -> Online): Online {
+        if (!points.seenIds) return ask(body)
+        var all = 0
+        for (part in seen.distinct().chunked(ServerPoints.MAX_SEEN)) {
+            val res = ask(JsonObject(body + ("ids" to JsonArray(part.map(::JsonPrimitive)))))
+            if (res !is Online.Ok) return res
+            all += res.count
+        }
+        return Online.Ok(all)
+    }
+
+    /**
+     * Changes of this phone that a call outside the queue depends on ([matters]) go to the server first: a task that
+     * was just put back must not be deleted with the trash, nor one that was just opened again be cleared. Null: nothing of the kind
+     * waits (any more). Otherwise nothing is to be done now: no connection, or the server does not take them yet ([CHANGE_WAITS]).
+     */
+    private suspend fun settled(mark: SessionMark, matters: (OutboxOp) -> Boolean): Online? {
+        suspend fun waits() = store.read { tx -> tx.ops().any { it.waiting && matters(it) } }
+        if (!mark.live) return Online.Refused(null, null)
+        if (!waits()) return null
+        val res = engine.sync(Parts.NONE, byUser = true)
+        return if (!waits()) null else if (res == SyncResult.Offline) Online.Offline else Online.Refused(CHANGE_WAITS, null)
     }
 
     private val trashState = SessionValue(sessions, TrashState())
@@ -787,7 +859,9 @@ class TickRepository(
         val mark = sessions.mark() ?: return@withContext TrashState()
         trashState.update(mark) { it.copy(status = TrashState.Status.LOADING) }
         val res = engine.api.call(mark, "GET", "/api/tasks?deleted=1&limit=$TRASH_LIMIT")
-        val tasks = (res as? ApiResult.Ok)?.array?.let(::answered)
+        // What was put back on this phone and is still on its way to the server is in the trash there, not here.
+        val back = store.read { tx -> tx.ops().filter { it.waiting && it.type == OpType.RESTORE }.mapTo(HashSet()) { it.taskId } }
+        val tasks = (res as? ApiResult.Ok)?.array?.let(::answered)?.filter { it.id !in back && it.parentId !in back }
         trashState.update(mark) {
             when {
                 tasks != null -> TrashState(TrashState.Status.OK, tasks)
@@ -816,17 +890,51 @@ class TickRepository(
     }
 
     /** Deletes a task in the trash for good (`purgeTask` in store.js). */
-    suspend fun purgeTask(id: String): Online = online("DELETE", "/api/tasks/" + URLEncoder.encode(id, "UTF-8") + "?purge=1", null) {
-        trashState.update(this) { it.without(id) }
-        store.write(this) { tx -> (listOfNotNull(tx.task(id)?.takeIf { it.deleted }) + tx.kids(id).filter { it.deleted }).forEach { tx.removeTask(it.id) } }
-        1
+    suspend fun purgeTask(id: String): Online = online.work { mark ->
+        settled(mark) { it.type == OpType.RESTORE } ?: online("DELETE", "/api/tasks/" + URLEncoder.encode(id, "UTF-8") + "?purge=1", null) {
+            trashState.update(this) { it.without(id) }
+            store.write(this) { tx -> purge(tx) { it == id } }
+            1
+        }
     }
 
-    /** Deletes everything of yours in the trash for good (`emptyTrash` in store.js); then fetches what is left (tasks of others). */
-    suspend fun emptyTrash(): Online = online("POST", "/api/trash/empty", JsonObject(emptyMap())) { res ->
-        store.write(this) { tx -> tx.allTasks().filter { it.deleted }.forEach { tx.removeTask(it.id) } }
-        loadTrash()
-        res.obj?.get("deleted")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() } ?: 0
+    // Off the phone: the deleted tasks [which] is about, with their subtasks.
+    private fun purge(tx: StoreTx, which: (String) -> Boolean) {
+        tx.allTasks().filter { t -> t.deleted && (which(t.id) || t.parentId?.let(which) == true) }.forEach { tx.removeTask(it.id) }
+    }
+
+    /**
+     * Deletes the tasks [seen] in the trash for good (`emptyTrash` in store.js), then fetches what is left: tasks of
+     * others, what was deleted elsewhere since the screen was filled, and what did not fit on it ([TRASH_LIMIT]). The web app asks
+     * for everything when its page is full; here only what was on the screen goes, also then. An older Tick cannot be
+     * told which ([ServerPoints.seenIds]) and empties all of it.
+     */
+    suspend fun emptyTrash(seen: Collection<String>): Online = online.work { mark ->
+        settled(mark) { it.type == OpType.RESTORE }?.let { return@work it }
+        val points = store.read { ServerPoints.of(it) }
+        val res = inParts(points, seen, JsonObject(emptyMap())) { ids ->
+            online("POST", "/api/trash/empty", ids) { res ->
+                val sent = (ids["ids"] as? JsonArray)?.mapTo(HashSet()) { (it as JsonPrimitive).content }
+                store.write(this) { tx -> purge(tx) { sent == null || it in sent } }
+                count(res)
+            }
+        }
+        if (res is Online.Ok) loadTrash()
+        res
+    }
+
+    // ---------- changes that did not do what was asked ----------
+
+    /** Tasks that did not go to the list they were meant for and that the person was not told about yet, the oldest first. */
+    val listsTaken: Flow<List<ListTaken>> = store.meta(Meta.LIST_TAKEN).map(ListTaken::parse).distinctUntilChanged()
+
+    /** The person was told about [told] (what came first of [listsTaken]). */
+    suspend fun toldListTaken(told: List<ListTaken>) {
+        val mark = sessions.mark() ?: return
+        store.write(mark) { tx ->
+            val now = ListTaken.parse(tx.meta(Meta.LIST_TAKEN))
+            if (now.take(told.size) == told) tx.setMeta(Meta.LIST_TAKEN, ListTaken.format(now.drop(told.size)))
+        }
     }
 
     /**
@@ -1071,6 +1179,12 @@ class TickRepository(
 
         /** The room between two positions (as the server and store.js). */
         const val STEP = 1_000_000.0
+
+        /** [Online.Refused.key] when nothing was asked, because a change of this phone has to reach the server first and does not yet. */
+        const val CHANGE_WAITS = "nat.change_waits"
+
+        /** The done tasks of one list are fetched this many at a time (the most the server gives). */
+        const val CLEAR_PAGE = 500
 
         /** How many deleted tasks the trash shows (as the web app). */
         const val TRASH_LIMIT = 200

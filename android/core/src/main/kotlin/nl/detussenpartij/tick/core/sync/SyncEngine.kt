@@ -22,6 +22,7 @@ import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.Owner
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.account.Sessions
+import nl.detussenpartij.tick.core.data.DayPrefs
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
@@ -38,7 +39,9 @@ import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.store.OutboxOp
 import nl.detussenpartij.tick.core.store.StoreTx
+import nl.detussenpartij.tick.logic.DefaultTime
 import java.net.URLEncoder
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 
@@ -61,6 +64,8 @@ import java.util.UUID
  *   set aside so the rest can go on.
  * - **Another 4xx of Tick**: the server will never take it: set aside at once (kept, see [SyncState.aside]). Except a 404 on a
  *   change to a task: that task was deleted elsewhere and the change is dropped without a word.
+ * - **409 `err.list_changed`**: the list a task was meant for is gone and its name belongs to a shared list now: see
+ *   [listTaken]; the rest of the change goes through and the person is told ([ListTaken]).
  * - **401 of Tick**: the key is gone: everything stops and [onUnauthorized] forgets the account.
  * - After a failed round the rounds nobody asked for (app start, timer, network) wait: 30 s, doubling, to at most
  *   5 minutes without a connection and an hour with a failing server. A refresh by the user always goes through.
@@ -97,10 +102,11 @@ class SyncEngine(
     @Volatile var onRound: suspend (SyncRound) -> Unit = {}
 
     @Volatile private var zone: ZoneId = ZoneId.systemDefault()
+    @Volatile private var defaultTime: LocalTime = DefaultTime.FALLBACK
     @Volatile private var me: Me = Me(null)
 
     /** What a change does to the tasks on the phone. */
-    val rules = LocalRules(repeat = { repeatEngine }, zone = { zone }, me = { me }, clock = clock)
+    val rules = LocalRules(repeat = { repeatEngine }, zone = { zone }, defaultTime = { defaultTime }, me = { me }, clock = clock)
 
     private data class Status(val syncing: Boolean = false, val offline: Boolean = false, val errorKey: String? = null, val errorMessage: String? = null)
 
@@ -237,6 +243,7 @@ class SyncEngine(
         retryAt = 0
         serverOkAt = 0
         zone = ZoneId.systemDefault()
+        defaultTime = DefaultTime.FALLBACK
         me = Me(null)
         rules.reset()
         status.value = Status()
@@ -251,6 +258,7 @@ class SyncEngine(
 
     private fun settings(userId: String?, zoneId: String?, web: String?) {
         zone = WebConfig.zone(zoneId) ?: ZoneId.systemDefault()
+        defaultTime = DayPrefs.of(web).defaultTime
         me = Me(userId?.ifEmpty { null }, web?.let(WebConfig::parse)?.text("userName"))
     }
 
@@ -260,9 +268,38 @@ class SyncEngine(
      * sending is the next round's work.
      */
     suspend fun change(mark: SessionMark, build: (StoreTx) -> OutboxOp?): OutboxOp? = store.write(mark) { tx ->
-        val op = build(tx) ?: return@write null
+        val op = prepare(tx, build(tx) ?: return@write null)
         applyLocal(tx, op)
         tx.addOp(op)
+    }
+
+    /**
+     * What a change says besides what the person did, from what the phone knows at that moment, for a server it may
+     * reach only days later:
+     * - the fixed id of the list it is about ([ServerPoints]; `listIdOf` in store.js): by then the list can have
+     *   another name, and its name can belong to another list. A new list gets an id of its own;
+     * - where a rhythm without a reminder starts (`withStart` in store.js): today, not the day it arrives. Not on
+     *   somebody else's task: the server takes its owner's default time and zone, which are not known here.
+     */
+    private fun prepare(tx: StoreTx, op: OutboxOp): OutboxOp {
+        val more = LinkedHashMap<String, JsonElement>()
+        val field = ServerPoints.idField(op.type)
+        if (field != null && field !in op.bodyJson && op.parentId == null) {
+            val ref = if (op.type == OpType.LIST_CREATE) ServerPoints.listId(newId())
+            else ServerPoints.listOf(op)?.let { name -> tx.lists().firstOrNull { it.name == name }?.ref }
+            if (ref != null) more[field] = JsonPrimitive(ref)
+        }
+        var task = op.task
+        if (ServerPoints.startless(op.bodyJson) && op.parentId == null) {
+            val t = if (op.type == OpType.CREATE) op.task?.let(Task::fromRaw) else tx.task(op.taskId)
+            val owner = t?.json?.text("user_id")
+            if (t != null && t.remindAt == null && t.parentId == null && (owner == null || owner == me.id)) {
+                val start = JsonPrimitive(rules.defaultStart())
+                more["remind_at"] = start
+                if (op.type == OpType.CREATE) task = t.edit { put("remind_at", start) }.raw
+            }
+        }
+        return if (more.isEmpty()) op else op.copy(body = JsonObject(op.bodyJson + more).toString(), task = task)
     }
 
     // A change on the phone: the tasks (LocalRules) and, for a change to a list, the lists (ListRules).
@@ -325,7 +362,8 @@ class SyncEngine(
             else -> Unit
         }
         // Only light changes, and all of them arrived: the server's answers are enough, no new list of tasks needed.
-        val light = !parts.tasks && flush.stopped == null && !flush.trouble && flush.answers.all { lightOp(it.first) }
+        // Not when the server put a task in a list with another name: that list was renamed, and its other tasks with it.
+        val light = !parts.tasks && flush.stopped == null && !flush.trouble && flush.answers.all { (op, res) -> lightOp(op) && !renamed(op, res) }
         // Something went wrong with a change (or it touches more than its own task): fetch all it may have touched.
         val want = if (light || parts.tasks) parts else parts + Parts.CHANGED
         val result = fetch(mark, account, want, byUser, if (light) flush.answers else emptyList())
@@ -349,7 +387,7 @@ class SyncEngine(
                 tx.allTasks().forEach { tx.removeTask(it.id) }
                 tx.ops().forEach { tx.removeOp(it.seq) }
                 tx.replaceLists(emptyList())
-                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC)) tx.setMeta(key, null)
+                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN)) tx.setMeta(key, null)
             }
             // A login that does not know yet whose it is does not take away what the database does know.
             val owner = if (was != null && Owner.whose(was, account) == Owner.Whose.UNKNOWN && account.userId.isEmpty()) Owner.normal(was) else owner(account)
@@ -366,22 +404,36 @@ class SyncEngine(
         val answers = ArrayList<Pair<OutboxOp, JsonObject?>>()
         var trouble = false
         var device: String? = null
+        var points: ServerPoints? = null
         while (true) {
             val ops = store.read { it.ops() }
             // After reading: a change read after the login ended is somebody else's (and sending looks again).
             if (!mark.live) return Flush(answers, true, null)
             val op = ops.firstOrNull { it.waiting } ?: break
             val id = device ?: deviceId(mark)?.also { device = it } ?: return Flush(answers, true, null)
+            if (points == null && ServerPoints.named(op)) points = when (val known = points(mark)) {
+                is Points.Known -> known.points
+                is Points.Unknown -> return Flush(answers, true, known.why)
+            }
             // Tick answers every change with a JSON object; anything else that says "yes" did not come from Tick.
-            val res = send(mark, id, op).let { if (it is ApiResult.Ok && it.obj == null) ApiResult.Failed(it.status, ServerError.NONE) else it }
+            val res = send(mark, id, op, (points ?: ServerPoints.NONE).body(op)).let { if (it is ApiResult.Ok && it.obj == null) ApiResult.Failed(it.status, ServerError.NONE) else it }
             when {
                 res is ApiResult.Ok -> {
                     mark.ifLive { serverOkAt = clock() }
                     answers += op to res.obj
-                    store.write(mark) { it.removeOp(op.seq) }
+                    store.write(mark) { tx ->
+                        tx.removeOp(op.seq)
+                        // The id the list really has, for the changes after this one, also when the fetch does not come.
+                        val made = if (op.type == OpType.LIST_CREATE) res.obj?.text(ServerPoints.ID) else null
+                        if (made != null) tx.lists().let { was -> ListRules.made(was, op, made).let { if (it != was) tx.replaceLists(it) } }
+                    }
                 }
                 res is ApiResult.Offline || res is ApiResult.Unauthorized -> return Flush(answers, true, res)
                 (res is ApiResult.Failed && res.status in NOT_NOW) || (res is ApiResult.Refused && res.status in NOT_NOW) -> return Flush(answers, true, res)
+                res is ApiResult.Refused && res.error.key == ServerPoints.LIST_CHANGED && op.type.isTaskInList && ServerPoints.listOf(op) != null -> {
+                    trouble = true
+                    store.write(mark) { listTaken(it, op) }
+                }
                 res is ApiResult.Failed -> {
                     trouble = true
                     val now = clock()
@@ -411,6 +463,55 @@ class SyncEngine(
         return Flush(answers, trouble, null)
     }
 
+    private sealed interface Points {
+        class Known(val points: ServerPoints) : Points
+
+        /** Nobody answered, or not Tick: the change waits, and nothing counts against it. */
+        class Unknown(val why: ApiResult) : Points
+    }
+
+    /**
+     * What the server takes. Normally stored; after a login that the server ended the outbox is there without the rest
+     * ([LocalStore.wipeButUnsent]), and a change must not go out by its name alone then: the server is asked first.
+     */
+    private suspend fun points(mark: SessionMark): Points {
+        store.read { it.meta(Meta.CONFIG) }?.let { return Points.Known(ServerPoints.of(it)) }
+        return when (val res = withContext(io) { api.call(mark, "GET", "/api/config") }) {
+            is ApiResult.Ok -> {
+                val config = res.obj?.toString() ?: return Points.Unknown(ApiResult.Failed(res.status, ServerError.NONE))
+                // Not CONFIG_AT: this round still fetches the settings as it would have.
+                store.write(mark) { it.setMeta(Meta.CONFIG, config) }
+                Points.Known(ServerPoints.of(config))
+            }
+            is ApiResult.Refused -> if (res.status in NOT_NOW) Points.Unknown(res) else Points.Known(ServerPoints.NONE)
+            else -> Points.Unknown(res)
+        }
+    }
+
+    /**
+     * The list a task was meant for is gone, and its name now belongs to a list shared with others ([ServerPoints.LIST_CHANGED]):
+     * the server did nothing. A new task goes to Inbox (`sendOrInbox` in store.js), with everything else that was
+     * filled in. A task that was moved stays in the list it was in: the only thing asked for cannot be done, and Inbox
+     * is not what the person chose either; whatever else was in the same change does go through. The person is told ([ListTaken]).
+     */
+    private fun listTaken(tx: StoreTx, op: OutboxOp) {
+        val made = op.type == OpType.CREATE
+        val list = ServerPoints.listOf(op).orEmpty()
+        if (made) {
+            val inbox = JsonPrimitive(Task.INBOX)
+            fun inbox(raw: String?): String? = raw?.let(Task::fromRaw)?.edit { put("list", inbox) }?.raw ?: raw
+            tx.updateOp(op.copy(body = JsonObject(op.bodyJson - ServerPoints.LIST_ID + ("list" to inbox)).toString(), task = inbox(op.task)))
+            for (kid in tx.ops()) if (kid.parentId == op.taskId) tx.updateOp(kid.copy(task = inbox(kid.task)))
+            // Only while it stands where it was made: a later change may have moved it already, and that one still waits.
+            for (t in listOfNotNull(tx.task(op.taskId)) + tx.kids(op.taskId)) if (t.list == list) tx.putTask(t.edit { put("list", inbox) })
+        } else {
+            // The place among the tasks of that list goes with it.
+            val left = JsonObject(op.bodyJson - ServerPoints.LIST_ID - "list" - "position")
+            if (left.keys.all { it == "at" }) tx.removeOp(op.seq) else tx.updateOp(op.copy(body = left.toString()))
+        }
+        tx.setMeta(Meta.LIST_TAKEN, ListTaken.format(ListTaken.parse(tx.meta(Meta.LIST_TAKEN)) + ListTaken(op.title, list, made)))
+    }
+
     private fun aside(res: ApiResult, at: Long): Aside = when (res) {
         is ApiResult.Refused -> Aside(res.status, res.error.key, res.error.message, at)
         is ApiResult.Failed -> Aside(res.status, res.error.key, res.error.message, at)
@@ -418,22 +519,22 @@ class SyncEngine(
     }
 
     /** The request for a change (`toHttp` and `sendOp` in store.js). */
-    private suspend fun send(mark: SessionMark, device: String, op: OutboxOp): ApiResult = withContext(io) {
+    private suspend fun send(mark: SessionMark, device: String, op: OutboxOp, fields: JsonObject): ApiResult = withContext(io) {
         val path = "/api/tasks/" + URLEncoder.encode(op.taskId, "UTF-8")
         when (op.type) {
-            OpType.CREATE -> api.call(mark, "POST", "/api/tasks", op.bodyJson)
+            OpType.CREATE -> api.call(mark, "POST", "/api/tasks", fields)
             OpType.DELETE -> api.call(mark, "DELETE", path)
             OpType.RESTORE -> api.call(mark, "POST", "$path/restore", JsonObject(emptyMap()))
             OpType.REVIEWED -> api.call(mark, "POST", "$path/reviewed", JsonObject(emptyMap()))
-            OpType.LIST_CREATE -> api.call(mark, "POST", "/api/lists", op.bodyJson)
-            OpType.LIST_RENAME -> api.call(mark, "POST", "/api/lists/rename", op.bodyJson)
-            OpType.LIST_DELETE -> api.call(mark, "POST", "/api/lists/delete", op.bodyJson)
+            OpType.LIST_CREATE -> api.call(mark, "POST", "/api/lists", fields)
+            OpType.LIST_RENAME -> api.call(mark, "POST", "/api/lists/rename", fields)
+            OpType.LIST_DELETE -> api.call(mark, "POST", "/api/lists/delete", fields)
             OpType.UPDATE -> {
                 // `at`: when the change was made here; arriving later (offline), the server skips the fields that
                 // changed elsewhere after that moment. A tick carries its own `at`. `sent`: this phone's clock now, so
                 // the server can correct `at` when that clock is off. x-tick-op lets it recognise an outdated request.
-                val body = op.bodyJson + mapOf(
-                    "at" to (op.bodyJson["at"] ?: JsonPrimitive(IsoTime.format(op.at))),
+                val body = fields + mapOf(
+                    "at" to (fields["at"] ?: JsonPrimitive(IsoTime.format(op.at))),
                     "sent" to JsonPrimitive(IsoTime.format(clock())),
                 )
                 api.call(mark, "PATCH", path, JsonObject(body), headers = mapOf("x-tick-op" to "$device:${op.seq}"))
@@ -643,6 +744,12 @@ class SyncEngine(
             OpType.CREATE, OpType.REVIEWED -> true
             OpType.UPDATE -> op.bodyJson.keys.all { it in LIGHT_FIELDS }
             else -> false
+        }
+
+        /** Did the server put the task of [op] in a list with another name than the change said ([ServerPoints.listIds])? */
+        private fun renamed(op: OutboxOp, res: JsonObject?): Boolean {
+            if (ServerPoints.LIST_ID !in op.bodyJson) return false
+            return res?.text("list")?.let { it != op.bodyJson.text("list") } == true
         }
 
         /** What a round after this change has to fetch (`partsFor` in store.js). */

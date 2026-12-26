@@ -16,6 +16,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.attachments.AttachHub
+import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.attachments.AttachWork
 import nl.detussenpartij.tick.feature.attachments.Pick
 import nl.detussenpartij.tick.ui.AppStage
@@ -205,6 +206,25 @@ class AttachScreenshotTest {
                     sending.join(30_000)
                 }
                 assertEquals("and all three arrive after it", 3, rig.server.of("passport").size)
+            }
+        }
+    }
+
+    /** Photos that were taken while the connection went: they wait with the task (KeptPhotos). */
+    @Test fun `photos that were not sent`() {
+        for ((lang, night, scale) in listOf(Triple("en", false, 1f), Triple("nl", true, 1f), Triple("nl", false, 1.5f))) {
+            stage("attach-kept", lang, night, listOf(tasks(), task("passport")), fontScale = scale) { rig, _, file ->
+                val kept = AttachHub.of(context, rig.tick.repo).kept
+                val mark = rig.tick.repo.sessions.peek()!!
+                for (i in 1..2) {
+                    kept.expect(mark, "shot-$i", "passport")
+                    AttachPaths.camera(AttachPaths.root(context.cacheDir), "shot-$i").also { it.parentFile!!.mkdirs() }.writeBytes(SamplePictures.jpeg(1600, 1200, i))
+                    kept.arrived(mark, "shot-$i", NOW + i * 60_000L)
+                }
+                runBlocking { kept.look(mark) }
+                settle()
+                toEnd()
+                capture(file)
             }
         }
     }

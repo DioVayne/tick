@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.settings
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,12 +25,14 @@ import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.ValueLine
 import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.TextSize
 import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsHeading
@@ -38,7 +42,6 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.perf.StartTimer
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.rememberLoginErrand
-import android.widget.Toast
 
 /** What Settings brings itself: the look, the account on this phone, the switches of the features and about the app. */
 internal object OwnSettings {
@@ -203,6 +206,8 @@ private fun LogoutBlock() {
     }
 
     if (confirm) {
+        val features = LocalFeatures.current
+        val lost by produceState(emptyList<String>(), repo) { value = features?.all.orEmpty().filterIsInstance<KeepsUnsent>().mapNotNull { it.unsent(context, repo) } }
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text(stringResource(R.string.nat_logout_confirm), style = type.heading) },
@@ -210,6 +215,7 @@ private fun LogoutBlock() {
                 Column(verticalArrangement = Arrangement.spacedBy(sp.pad)) {
                     Text(stringResource(R.string.nat_logout_note), style = type.body)
                     if (sync.unsent > 0) Text(stringResource(R.string.nat_logout_unsent, sync.unsent.toString()), style = type.body, color = colors.danger)
+                    for (line in lost) Text(line, style = type.body, color = colors.danger)
                 }
             },
             confirmButton = {

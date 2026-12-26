@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.DoneSearch
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
@@ -107,7 +109,7 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
         if (gone) here.nav.replace(Dest.TASKS, listArg, null)
     }
 
-    fun clear() = errand.run({ repo.clearDone(name) }) { res, here, _ ->
+    fun clear(seen: List<String>) = errand.run({ repo.clearDone(name, seen) }) { res, here, _ ->
         context.say(OnlineText.failure(res) ?: OnlineText.cleared((res as? Online.Ok)?.count ?: 0))
         here.close()
     }
@@ -178,13 +180,15 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
             DialogButton(stringResource(R.string.lists_move), enabled = !busy) { rename(target) }
             DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
         }
-        MenuStep.CLEAR -> TickDialogInScreen(
-            onDismiss = close,
-            title = stringResource(R.string.nat_clear_done_title),
-            text = stringResource(R.string.nat_clear_done_text, name),
-        ) {
-            DialogButton(stringResource(R.string.slist_clear), kind = ButtonKind.Danger, enabled = !busy) { clear() }
-            DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
+        MenuStep.CLEAR -> {
+            // The done tasks of a list are not on the screen, and the phone has only the newest of them. So the question
+            // says how many there are now, and the answer is about those and not about what is ticked off elsewhere meanwhile.
+            val found by produceState<DoneSearch?>(null, repo, name) { value = repo.completedIn(name) }
+            val seen = (found as? DoneSearch.Page)?.tasks.orEmpty().map { it.id }
+            TickDialogInScreen(onDismiss = close, title = stringResource(R.string.nat_clear_done_title), text = context.text(OnlineText.clearing(name, found))) {
+                DialogButton(stringResource(R.string.slist_clear), kind = ButtonKind.Danger, enabled = !busy && seen.isNotEmpty()) { clear(seen) }
+                DialogButton(cancel, kind = ButtonKind.Ghost, onClick = close)
+            }
         }
         MenuStep.DELETE -> TickDialogInScreen(
             onDismiss = close,

@@ -138,6 +138,10 @@ object StoreContract {
             val inbox = TaskList("Inbox", "L1", 1, raw = """{"name":"Inbox","id":"L1","open":1}""")
             store.write { it.replaceLists(listOf(home, inbox)) }
             assertEquals(listOf(home, inbox), lists.exactly(2).last())
+            // Only the id the server knows it by is another one: that is a change too.
+            val other = home.copy(id = "L9", raw = """{"name":"Home","id":"L9","open":3}""")
+            store.write { it.replaceLists(listOf(other, inbox)) }
+            assertEquals(listOf(other, inbox), lists.exactly(3).last())
             store.write { it.replaceLists(listOf(inbox)) }
             assertEquals(listOf(inbox), store.read { it.lists() })
 

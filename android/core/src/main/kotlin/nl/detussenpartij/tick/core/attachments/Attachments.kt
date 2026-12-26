@@ -140,6 +140,10 @@ class Attachments internal constructor(
 
     private suspend fun waits(taskId: String): Boolean = store.read { tx -> tx.ops().any { it.type == OpType.CREATE && it.taskId == taskId } }
 
+    /** Does the task on this phone have an attachment with this name and size? */
+    suspend fun has(taskId: String, name: String, size: Long): Boolean =
+        store.read { tx -> tx.task(taskId)?.let(Attachment::of) }.orEmpty().any { it.name == name && it.size == size }
+
     /**
      * Sends [file] as a new attachment of the task (`POST /api/tasks/:id/attachments`: the body is the file itself,
      * `?name=` its name, `Content-Type` its type, `?w=&h=` the size of a picture). [onProgress] hears 0 to 1 while it

@@ -13,6 +13,7 @@ import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.Aside
+import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncEngine
@@ -260,6 +261,28 @@ class LoginAgainTest {
         assertTrue(rig.repo.loginWithPairCode("https://tick.test", "483920") is LoginResult.Ok)
         assertEquals("u1", rig.accounts.load()!!.userId)
         rig.kept("no user id with the key")
+    }
+
+    @Test fun `the next login is there only when the store is really empty, and says so to who follows`() = runBlocking {
+        for ((way, login) in ways) {
+            // While the store empties, and until it has told so, a flow may still give the old tasks: no login may see that.
+            val during = ArrayList<Any?>()
+            lateinit var phone: Rig
+            phone = Rig(wrap = { inner ->
+                object : LocalStore by inner {
+                    override suspend fun wipe(atMost: Int, owner: String?): Boolean {
+                        during += phone.sessions.current()
+                        return inner.wipe(atMost, owner).also { during += phone.sessions.current() }
+                    }
+                }
+            })
+            phone.server.put(task("a"))
+            phone.repo.refresh()
+            phone.doors("u2")
+            assertTrue(way, login(phone.repo, "https://tick.test") is LoginResult.Ok)
+            assertEquals("$way: nobody is logged in while the old data goes", listOf<Any?>(null, null), during)
+            assertEquals(way, "u2", phone.sessions.current()?.userId)
+        }
     }
 
     // ---------- the server ended the login ----------

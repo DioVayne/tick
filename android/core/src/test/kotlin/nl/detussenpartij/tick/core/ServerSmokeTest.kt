@@ -40,6 +40,7 @@ import nl.detussenpartij.tick.core.settings.Celebration
 import nl.detussenpartij.tick.core.settings.DevicesAnswer
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.store.MemoryStore
+import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
@@ -84,7 +85,7 @@ class ServerSmokeTest {
     private val sessions = Sessions(accounts)
     private val store = MemoryStore()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val engine = SyncEngine(api, sessions, store)
+    private val engine = SyncEngine(api, sessions, store).also { it.repeatEngine = LogicRepeatEngine }
     private val repo = TickRepository(sessions, store, engine, Login(api, Login.deviceName("Smoke test")), scope)
 
     /** What the server itself says, asked with the key the login gave. */
@@ -205,16 +206,13 @@ class ServerSmokeTest {
             assertTrue("the key outlives the session it was made in", api.call(origin, "GET", "/api/tasks", auth = Auth.Key(account.token)) is ApiResult.Ok)
             api.call(origin, "POST", "/logout", buildJsonObject { }, two)
 
-            // --- the pasted-key way, with the key we have; then clean up and log out ---
+            // --- clean up and log out: that ends the key on the server too ---
             repo.deleteTask(id)
             repo.deleteTask(rid)
             settled()
             repo.logout(agreed = 99)
             assertEquals(AccountState.LoggedOut(origin), repo.account.value)
-            // The same account, but a pasted key is never the login of the app itself (no web pages, no settings).
-            assertEquals(account.copy(kind = ""), (repo.loginWithKey(origin, account.token) as LoginResult.Ok).account)
-            settled()
-            repo.logout(agreed = 99)
+            assertTrue("the key of a login that was ended opens nothing", repo.loginWithKey(origin, account.token) is LoginResult.Refused)
         } finally {
             scope.cancel()
         }
@@ -281,6 +279,29 @@ class ServerSmokeTest {
             assertEquals(listOf(b, b, b), listOf(one, two, three).map { onServer("/api/tasks", it)!!.text("list") })
             assertEquals(3, repo.lists.first().first { it.name == b }.open)
 
+            // --- a list that is renamed elsewhere, before this phone knows: what is changed here goes by its id ---
+            val elsewhere = "$b elsewhere"
+            fun rename(from: String, to: String) = api.call(
+                origin, "POST", "/api/lists/rename", buildJsonObject { put("from", from); put("to", to) }, Auth.Key(accounts.load()!!.token),
+            ).let { assertTrue("$it", it is ApiResult.Ok) }
+            rename(b, elsewhere)
+            val four = repo.addTask("Four $stamp", list = b)!!
+            settled()
+            assertEquals("in the list it was meant for", elsewhere, onServer("/api/tasks", four)!!.text("list"))
+            assertFalse("and no new list under the old name", b in listsOnServer())
+            assertEquals(elsewhere, local(four).list)
+            rename(elsewhere, b)
+            settled()
+            assertEquals(b, local(four).list)
+
+            // --- a rhythm without a time: phone and server start it at the same moment ---
+            repo.editTask(four) { put("repeat", "FREQ=DAILY") }
+            val start = local(four).repeat!!.start
+            settled()
+            assertEquals("the start this phone chose", Instant.parse(start), Instant.parse(local(four).repeat!!.start))
+            repo.deleteTask(four)
+            settled()
+
             // --- search of done tasks, a page at a time ---
             repo.setDone(three)
             settled()
@@ -292,11 +313,11 @@ class ServerSmokeTest {
             assertEquals(emptyList<String>(), (repo.searchDone("$stamp", offset = 1) as DoneSearch.Page).tasks.map { it.id })
 
             // --- clear the done tasks of a list: to the trash ---
-            assertEquals(Online.Ok(1), repo.clearDone(b))
+            assertEquals(Online.Ok(1), repo.clearDone(b, (repo.completedIn(b) as DoneSearch.Page).tasks.map { it.id }))
             assertNull(onServer("/api/tasks?done=1&limit=50", three))
             assertNotNull(onServer("/api/tasks?deleted=1", three))
             assertFalse("gone from the phone at once", repo.recentlyDone.first().any { it.id == three })
-            assertEquals(Online.Ok(0), repo.clearDone(b))
+            assertEquals(Online.Ok(0), repo.clearDone(b, listOf(three)))
 
             // --- the trash: list, restore, delete for good, empty ---
             repo.deleteTask(two)
@@ -330,7 +351,7 @@ class ServerSmokeTest {
             assertNull(onServer("/api/tasks", one))
             assertNotNull(onServer("/api/tasks?deleted=1", one))
             assertNotNull(onServer("/api/tasks?deleted=1", two))
-            val emptied = repo.emptyTrash()
+            val emptied = repo.emptyTrash(repo.loadTrash().tasks.map { it.id })
             assertTrue("emptied: $emptied", emptied is Online.Ok && emptied.count >= 2)
             assertEquals(emptyList<JsonObject>(), server("/api/tasks?deleted=1"))
             assertEquals(emptyList<String>(), repo.trash.value.tasks.map { it.id })

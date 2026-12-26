@@ -1707,6 +1707,14 @@ function calendar() {
       moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { repeat: { rule, start: '2026-10-05T08:00:00Z', at: '2026-10-05T08:00:00Z' } }), to, from, `${rule}: the end before the beginning`);
       moment(AMS, calTask('x', '2026-10-05T08:00:00Z', { done: 1, repeat: { rule, start: '2026-10-05T08:00:00Z', at: '2026-10-05T08:00:00Z' } }), from, to, `${rule}: finished`);
     }
+    // Somebody else's task: its rhythm is counted in the zone of its owner, the days are the viewer's.
+    for (const [day, name] of [['2025-03-28', 'summer time begins'], ['2025-10-24', 'winter time begins']]) {
+      const start = `${day}T${day < '2025-06' ? '08' : '07'}:00:00Z`;
+      const span = [Date.parse(start) - 1, Date.parse(start) + 10 * DAY];
+      for (const rule of ['FREQ=DAILY', 'FREQ=WEEKLY;BYDAY=FR,SU', 'FREQ=HOURLY;INTERVAL=7']) for (const zone of [AMS, undefined, 'No/Such_Zone']) {
+        moment('UTC', calTask('z', start, { repeat: { rule, start, at: start, ...(zone ? { zone } : {}) } }), ...span, `${rule}, ${name} for the owner in ${zone}, seen in UTC`);
+      }
+    }
     // The first time of a day is at midnight, and midnight is skipped (São Paulo) or the day has 25 hours.
     moment('America/Sao_Paulo', calTask('sp', '2018-11-02T15:00:00Z', { repeat: { rule: 'FREQ=MINUTELY;INTERVAL=20', start: '2018-11-02T15:00:00Z', at: '2018-11-02T15:00:00Z' } }), Date.parse('2018-11-01T03:00:00Z'), Date.parse('2018-11-07T03:00:00Z'));
     moment('America/Sao_Paulo', calTask('sp', '2019-02-15T15:00:00Z', { repeat: { rule: 'FREQ=HOURLY;INTERVAL=7', start: '2019-02-15T15:00:00Z', at: '2019-02-15T15:00:00Z' } }), Date.parse('2019-02-14T03:00:00Z'), Date.parse('2019-02-20T03:00:00Z'));

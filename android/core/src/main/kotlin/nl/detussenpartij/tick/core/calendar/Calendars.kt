@@ -201,5 +201,5 @@ class TaskOnCalendar(val task: Task) : CalendarTask {
     override val done: Boolean get() = task.done
     override val deleted: Boolean get() = task.deleted
     override val condWait: Boolean get() = task.condWait
-    override val repeat: TaskRepeat? = task.repeat?.let { TaskRepeat(it.rule, IsoTime.parse(it.start), IsoTime.parse(it.at)) }
+    override val repeat: TaskRepeat? = task.repeat?.let { TaskRepeat(it.rule, IsoTime.parse(it.start), IsoTime.parse(it.at), it.ownersZone) }
 }

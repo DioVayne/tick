@@ -25,6 +25,8 @@ import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.store.StoreTx
 import nl.detussenpartij.tick.core.taskedit.ForLogin
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.attachments.AttachHub
+import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.celebrate.CelebrateSettings
 import nl.detussenpartij.tick.feature.devices.DevicesFeature
 import nl.detussenpartij.tick.feature.drive.DriveSettings
@@ -37,6 +39,7 @@ import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.screenshots.SettingsTick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -185,6 +188,23 @@ class SettingsErrandTest {
             then(tick)
             assertTrue("still logged in", tick.repo.account.value is AccountState.LoggedIn)
         }
+    }
+
+    @Test fun `the question before logging out names the photos that were not sent`() {
+        val context = RuntimeEnvironment.getApplication()
+        val tick = SampleTick("en")
+        val kept = AttachHub.of(context, tick.repo).kept
+        val mark = tick.repo.sessions.peek()!!
+        fun ask(look: AppStage.() -> Unit) = app(tick, tasks, settings(SettingsBlocks.arg(SettingsGroup.Account))) {
+            click(s(R.string.ui_logout))
+            until("the question") { has(s(R.string.nat_logout_confirm)) }
+            look()
+        }
+        ask { assertFalse(all().toString(), all().any { it.startsWith("Photos") }) }
+        kept.expect(mark, "shot", "passport")
+        AttachPaths.camera(AttachPaths.root(context.cacheDir), "shot").also { it.parentFile!!.mkdirs() }.writeBytes(ByteArray(9))
+        assertNotNull(kept.arrived(mark, "shot"))
+        ask { until("the photo") { has(s(R.string.nat_logout_photos, "1")) } }
     }
 
     @Test fun `logging out that would lose more asks again, on the turned screen too`() {

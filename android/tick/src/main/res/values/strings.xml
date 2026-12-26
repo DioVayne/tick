@@ -100,6 +100,8 @@
     <string name="nat_logout_note">Your tasks stay on your Tick. You can sign in again at any time.</string>
     <!-- {n} -->
     <string name="nat_logout_unsent">Changes that have not been sent yet will be lost: %1$s.</string>
+    <!-- {n} -->
+    <string name="nat_logout_photos">Photos that have not been sent yet will be lost: %1$s.</string>
     <string name="nat_logout_stopped">You are still logged in: not everything was sent yet.</string>
     <string name="nat_lose_title">Not everything was sent yet</string>
     <!-- {n} -->
@@ -483,11 +485,22 @@
     <string name="nat_move_down">Move down</string>
     <string name="nat_clear_done">Clear completed tasks</string>
     <string name="nat_clear_done_title">Clear completed tasks?</string>
+    <!-- {n}, {name} -->
+    <string name="nat_clear_done_text">The %1$s completed tasks in \"%2$s\" go to the trash.</string>
     <!-- {name} -->
-    <string name="nat_clear_done_text">The completed tasks in \"%1$s\" go to the trash.</string>
+    <string name="nat_clear_done_text_one">The completed task in \"%1$s\" goes to the trash.</string>
+    <string name="nat_clear_done_failed">The completed tasks could not be loaded.</string>
     <string name="nat_clear_done_none">There are no completed tasks in this list.</string>
     <string name="nat_search_clear">Clear the search</string>
     <string name="nat_trash_failed">The trash could not be loaded.</string>
+    <string name="nat_trash_more">There were older tasks in the trash too. They are shown now.</string>
+    <string name="nat_change_waits">Not done: a change on this phone has to be sent first. Try again in a moment.</string>
+    <!-- {title}, {list} -->
+    <string name="store_list_changed">\"%1$s\" is in Inbox: the name \"%2$s\" now belongs to a list shared with others.</string>
+    <string name="nat_list_changed_title">Not in the list you chose</string>
+    <!-- {title}, {list} -->
+    <string name="nat_list_changed_stay">\"%1$s\" stays where it was: the name \"%2$s\" now belongs to a list shared with others.</string>
+    <string name="nat_ok">OK</string>
     <string name="apick_allday">All day</string>
     <string name="apick_busy">Appointment</string>
     <string name="cal_busy">Busy</string>
@@ -1168,6 +1181,11 @@
     <string name="nat_att_not_saved">This phone could not save the file. Is its storage full?</string>
     <string name="nat_att_no_app">This phone has no app for this.</string>
     <string name="nat_att_no_camera">This phone has no camera app.</string>
+    <string name="nat_att_photo_kept">Not connected. Your photo is kept with the task; you can send it from there later.</string>
+    <string name="nat_att_not_sent">Not sent yet</string>
+    <string name="nat_att_retry">Send again</string>
+    <!-- {name} -->
+    <string name="nat_att_retry_named">Send %1$s again</string>
     <string name="nat_set_relogin">Log in again to change this.</string>
     <string name="nat_set_unknown">Not known yet</string>
     <!-- {zone} -->

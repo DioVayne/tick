@@ -43,6 +43,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.data.TrashState
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
@@ -134,7 +135,14 @@ internal fun TrashScreen() {
         TickDialog(onDismiss = { asking = null }, title = stringResource(R.string.trash_empty), text = stringResource(R.string.trash_empty_text)) {
             DialogButton(stringResource(R.string.trash_empty), kind = ButtonKind.Danger) {
                 asking = null
-                run { repo.emptyTrash() }
+                // What is on the screen now, and nothing that was deleted meanwhile on another device.
+                val seen = state.tasks.map { it.id }
+                run {
+                    repo.emptyTrash(seen).also {
+                        // The screen shows the newest ones only; what lies under them was not seen, so it is not gone.
+                        if (it is Online.Ok && seen.size >= TickRepository.TRASH_LIMIT && repo.trash.value.tasks.isNotEmpty()) context.say(Say(R.string.nat_trash_more))
+                    }
+                }
             }
             DialogButton(cancel, kind = ButtonKind.Ghost) { asking = null }
         }

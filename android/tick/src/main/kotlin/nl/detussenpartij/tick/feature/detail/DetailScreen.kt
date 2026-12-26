@@ -285,36 +285,31 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                         SectionHeading(stringResource(R.string.detail_description))
                         DetailCard {
                             val notes = rememberNotesState(task.description, key = task.id)
-                            var typed by remember(task.id) { mutableStateOf<String?>(null) }
-                            // Typing rests: save what there is, so little is lost when the app is stopped.
-                            LaunchedEffect(typed) {
-                                val text = typed ?: return@LaunchedEffect
-                                delay(SAVE_MS)
-                                saved(edits.description(task, text))
-                                typed = null
+                            val current by rememberUpdatedState(task)
+                            // Only what was typed, never the text the field was opened with: that may be behind by now.
+                            fun flush() {
+                                notes.submit()?.let { saved(edits.description(current, it, always = true)) }
                                 notesTyping = false
+                            }
+                            // Typing rests: save what there is, so little is lost when the app is stopped.
+                            LaunchedEffect(notes.draft, notes.typed) {
+                                if (!notes.typed) {
+                                    notesTyping = false
+                                    return@LaunchedEffect
+                                }
+                                delay(SAVE_MS)
+                                flush()
                             }
                             // The panel closes while the notes were still being typed: save them.
-                            val current by rememberUpdatedState(task)
-                            fun flush() {
-                                val text = typed ?: return
-                                typed = null
-                                notesTyping = false
-                                saved(edits.description(current, text))
-                            }
                             DisposableEffect(task.id) { onDispose { flush() } }
                             SideEffect { unsaved.notes = { flush() } }
                             Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Notes(
                                     state = notes,
-                                    onChange = {
-                                        typed = it
-                                        notesTyping = true
-                                    },
+                                    onChange = { notesTyping = true },
                                     onCommit = {
-                                        typed = null
                                         notesTyping = false
-                                        saved(edits.description(task, it, always = notes.saving))
+                                        saved(edits.description(task, it, always = true))
                                     },
                                     readOnly = readOnly,
                                 )

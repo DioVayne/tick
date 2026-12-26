@@ -116,6 +116,49 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
     /** Lists the server keeps although no task is in them. */
     val lists = LinkedHashSet<String>()
 
+    /** The fixed id of every list that was ever named (`list_ids`); a rename keeps it, a list that goes loses it. */
+    private val ids = LinkedHashMap<String, String>()
+
+    /** Names of lists that are shared with others: a task whose list is gone never lands in one by its name. */
+    val shared = HashSet<String>()
+
+    /** This Tick takes the ids of lists and of what was seen (`listIds`, `seenIds`), as src/index.ts does now. */
+    fun withPoints() {
+        config = config.dropLast(1) + ",\"listIds\":true,\"seenIds\":true}"
+    }
+
+    private val points get() = "listIds" in config
+    fun idOf(name: String): String = ids.getOrPut(name) { "list-$name" }
+
+    /** Somebody renames a list elsewhere. */
+    fun rename(from: String, to: String) {
+        for (t in tasks.values.toList()) if (t.text("list") == from) set(t, "list" to str(to))
+        if (lists.remove(from)) lists += to
+        val id = idOf(from)
+        ids -= from
+        ids.getOrPut(to) { id }
+    }
+
+    /** Somebody deletes a list elsewhere, its tasks go to Inbox. */
+    fun drop(name: String) {
+        for (t in tasks.values.toList()) if (t.text("list") == name) set(t, "list" to str("Inbox"))
+        lists -= name
+        ids[name] = "again-$name" // a list that gets this name again is another one
+    }
+
+    /** `resolveList` in src/listref.ts: the name the list has now, or null when an id was sent that is nobody's. */
+    private fun listOf(name: String, id: String?): String? =
+        if (!points || id == null || name == "Inbox") name else ids.entries.firstOrNull { it.value == id }?.key
+
+    // The list of a task in [body]: null when the server refuses it (409).
+    private fun target(body: JsonObject): String? {
+        val name = body.text("list") ?: return "Inbox"
+        return listOf(name, body.text("list_id")) ?: name.takeIf { it !in shared }
+    }
+
+    // `ids` in the body, or null for everything.
+    private fun seen(body: JsonObject): Set<String>? = if (!points) null else (body["ids"] as? JsonArray)?.map { (it as JsonPrimitive).content }?.toSet()
+
     @Volatile var offline = false
 
     /** Return an answer to take a request over, or null to let the server handle it. */
@@ -144,7 +187,7 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
         return when {
             // The trash: the newest first.
             r.method == "GET" && path == "/api/tasks" && "deleted=1" in query ->
-                json(JsonArray(tasks.values.filter { it.deleted() }.sortedByDescending { it.text("deleted_at") }).toString())
+                json(JsonArray(tasks.values.filter { it.deleted() }.sortedByDescending { it.text("deleted_at") }.take(params["limit"]?.toInt() ?: 100)).toString())
             // Searching the done tasks: title or notes, capitals aside, a page at a time.
             r.method == "GET" && path == "/api/tasks" && "done=1" in query && "q" in params -> {
                 val q = params.getValue("q").lowercase()
@@ -154,20 +197,29 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
                     .sortedByDescending { it.text("done_at") }
                 json(JsonArray(hits.drop(params["offset"]?.toInt() ?: 0).take(params["limit"]?.toInt() ?: 100)).toString())
             }
+            // The done tasks of one list, a page at a time.
+            r.method == "GET" && path == "/api/tasks" && "done=1" in query && "list" in params -> {
+                val all = tasks.values.filter { it.flag("done") == true && !it.deleted() && it.text("list") == params["list"] }.sortedByDescending { it.text("done_at") }
+                json(JsonArray(all.drop(params["offset"]?.toInt() ?: 0).take(params["limit"]?.toInt() ?: 100)).toString())
+            }
             r.method == "POST" && path == "/api/lists" -> {
-                lists += r.json().text("name") ?: return refusal(400, "err.name_text")
-                json("""{"name":"x"}""", 201)
+                val name = r.json().text("name") ?: return refusal(400, "err.name_text")
+                val asked = r.json().text("id")
+                if (points && asked != null && !Regex("[0-9a-f]{12}").matches(asked)) return refusal(400, "err.invalid_list_id")
+                val known = ids.entries.firstOrNull { points && it.value == asked }?.key ?: name
+                if (points && asked != null) ids.putIfAbsent(known, asked)
+                lists += known
+                if (points) json("""{"name":"$known","id":"${idOf(known)}"}""", 201) else json("""{"name":"x"}""", 201)
             }
             r.method == "POST" && path == "/api/lists/rename" -> {
-                val from = r.json().text("from")!!
+                val from = listOf(r.json().text("from")!!, r.json().text("id")) ?: return refusal(404, "err.list_unknown")
                 val to = r.json().text("to")!!
                 if (from == "Inbox") return refusal(400, "err.inbox_rename")
-                for (t in tasks.values.toList()) if (t.text("list") == from) set(t, "list" to str(to))
-                if (lists.remove(from)) lists += to
+                if (from != to) rename(from, to)
                 json("""{"moved":1}""")
             }
             r.method == "POST" && path == "/api/lists/delete" -> {
-                val name = r.json().text("name")!!
+                val name = listOf(r.json().text("name")!!, r.json().text("id")) ?: return json("""{"moved":0,"already":true}""")
                 if (name == "Inbox") return refusal(400, "err.inbox_delete")
                 val mine = tasks.values.filter { it.text("list") == name }
                 when (r.json().text("tasks")) {
@@ -176,16 +228,21 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
                     else -> return refusal(400, "err.tasks_option")
                 }
                 lists -= name
+                ids -= name
                 json("""{"moved":${mine.size}}""")
             }
             r.method == "POST" && path == "/api/lists/clear-done" -> {
-                val name = r.json().text("name")!!
-                val gone = tasks.values.filter { it.text("list") == name && it.flag("done") == true && !it.deleted() && it.text("parent_id") == null }
+                val name = listOf(r.json().text("name")!!, r.json().text("id")) ?: return refusal(404, "err.list_unknown")
+                val seen = seen(r.json())
+                if (seen != null && seen.size > 1000) return refusal(400, "err.invalid_ids")
+                val gone = tasks.values.filter { (seen == null || it.text("id") in seen) && it.text("list") == name && it.flag("done") == true && !it.deleted() && it.text("parent_id") == null }
                 for (t in gone) for (x in listOf(t) + kids(t.text("id")!!)) set(x, "deleted_at" to str(IsoTime.format(clock())))
                 json("""{"deleted":${gone.size}}""")
             }
             r.method == "POST" && path == "/api/trash/empty" -> {
-                val gone = tasks.values.filter { it.deleted() }.map { it.text("id")!! }
+                val seen = seen(r.json())
+                if (seen != null && seen.size > 1000) return refusal(400, "err.invalid_ids")
+                val gone = tasks.values.filter { it.deleted() && (seen == null || it.text("id") in seen || it.text("parent_id") in seen) }.map { it.text("id")!! }
                 gone.forEach(tasks::remove)
                 json("""{"deleted":${gone.size}}""")
             }
@@ -199,7 +256,7 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
             r.method == "GET" && path == "/api/lists" -> json(JsonArray((tasks.values.filter { !it.deleted() }.map { it.text("list")!! } + lists).distinct().map { name ->
                 buildJsonObject {
                     put("name", name)
-                    put("id", "list-$name")
+                    put("id", idOf(name))
                     put("open", tasks.values.count { it.text("list") == name && it.flag("done") != true && !it.deleted() })
                 }
             }).toString())
@@ -237,14 +294,16 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
         tasks[id]?.let { return json(it.toString(), 200) } // the same id again: the task that is there
         val parent = body.text("parent_id")
         if (parent != null && tasks[parent] == null) return refusal(404, "err.parent_not_found")
+        val list = target(body) ?: return refusal(409, "err.list_changed")
         val fresh = task(id, "title" to str(body.text("title").orEmpty()), "position" to num(-1000 * (tasks.size + 1)), "source" to str("api"))
-        tasks[id] = JsonObject(fresh + body.filterKeys { it != "repeat" } + mapOf("list" to str(body.text("list") ?: parent?.let { tasks[it]?.text("list") } ?: "Inbox")))
+        tasks[id] = JsonObject(fresh + body.filterKeys { it != "repeat" && it != "list_id" } + mapOf("list" to str(list.takeIf { "list" in body } ?: parent?.let { tasks[it]?.text("list") } ?: "Inbox")))
         return json(tasks.getValue(id).toString(), 201)
     }
 
     private fun patch(id: String, body: JsonObject): HttpResponse {
         val t = tasks[id]?.takeIf { !it.deleted() } ?: return refusal(404, "err.not_found")
-        val fields = body.filterKeys { it !in setOf("done", "occurrence", "action", "undo", "at", "sent", "claimed") }
+        val list = target(body) ?: return refusal(409, "err.list_changed")
+        val fields = body.filterKeys { it !in setOf("done", "occurrence", "action", "undo", "at", "sent", "claimed", "list_id") } + (if ("list" in body) mapOf("list" to str(list)) else emptyMap())
         set(t, *fields.toList().toTypedArray())
         val done = body.flag("done")
         val now = str(IsoTime.format(clock()))

@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.taskedit.EditIcons
@@ -48,36 +49,47 @@ import java.util.UUID
  */
 internal class Pickers(val camera: () -> Unit, val photos: () -> Unit, val files: () -> Unit)
 
-/** The [Pickers] of this place on the screen; [onPicked] gets what was chosen (nothing when the user went back). */
+/**
+ * The [Pickers] of this place on the screen, for the task [task] (null: one that is still being made); [onPicked] gets
+ * what was chosen (nothing when the user went back), and for which task. A photo is for the task the camera was opened
+ * for, whatever the screen shows by the time it is taken.
+ */
 @Composable
-internal fun rememberPickers(onPicked: (List<Pick>) -> Unit): Pickers {
+internal fun rememberPickers(task: String?, onPicked: (String?, List<Pick>) -> Unit): Pickers {
     val context = LocalContext.current
     val clock = LocalClock.current
+    val repo = LocalRepository.current
+    val kept = remember(repo) { AttachHub.of(context, repo).kept }
+    val target by rememberUpdatedState(task)
     val picked by rememberUpdatedState(onPicked)
     // The camera app may take a while, and the system may stop this app meanwhile: the place of the photo is kept.
     var shooting by rememberSaveable { mutableStateOf<String?>(null) }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
-        if (uris.isNotEmpty()) picked(uris.map { Pick(it.toString()) })
+        if (uris.isNotEmpty()) picked(target, uris.map { Pick(it.toString()) })
     }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) picked(uris.map { Pick(it.toString()) })
+        if (uris.isNotEmpty()) picked(target, uris.map { Pick(it.toString()) })
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val key = shooting
         shooting = null
         if (key != null) {
-            val file = AttachPaths.camera(AttachPaths.root(context.cacheDir), key)
-            if (saved && file.length() > 0) picked(listOf(Pick(AttachOpen.uri(context, file).toString(), photoName(clock()), camera = true))) else file.delete()
+            if (saved) kept.arrived(repo.sessions.peek(), key, clock())?.let { picked(it.task, listOf(it.pick)) } else kept.cancelled(key)
         }
     }
     return remember(context, photos, files, camera) {
         Pickers(
             camera = {
+                val mark = repo.sessions.peek() ?: return@Pickers
                 val key = UUID.randomUUID().toString()
                 val file = AttachPaths.camera(AttachPaths.root(context.cacheDir), key)
                 file.parentFile?.mkdirs()
                 shooting = key
-                if (!started(context, R.string.nat_att_no_camera) { camera.launch(AttachOpen.uri(context, file)) }) shooting = null
+                kept.expect(mark, key, target)
+                if (!started(context, R.string.nat_att_no_camera) { camera.launch(AttachOpen.uri(context, file)) }) {
+                    shooting = null
+                    kept.cancelled(key)
+                }
             },
             photos = { started(context, R.string.nat_att_no_app) { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } },
             files = { started(context, R.string.nat_att_no_app) { files.launch(arrayOf("*/*")) } },

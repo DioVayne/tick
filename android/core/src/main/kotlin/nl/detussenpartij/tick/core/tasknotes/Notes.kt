@@ -54,7 +54,7 @@ private val MIN_EDIT = 120.dp
  * The component draws no frame or background of its own: the screen it stands in gives it its place.
  *
  * @param onChange on every change while writing (to save a draft soon).
- * @param onCommit the text to save: after writing, and after a box was ticked.
+ * @param onCommit the text to save: after writing when something was typed, and after a box was ticked.
  * @param readOnly only the read view, and boxes that cannot be ticked (a completed task, or one in the trash).
  * @param placeholder what stands there while there are no notes; by default "Add description…".
  */
@@ -88,7 +88,7 @@ fun Notes(
         }
         return
     }
-    val finish = { state.finish()?.let(onCommit) }
+    val finish = { state.finish()?.let(onCommit); Unit }
     BackHandler { finish() }
     val focus = remember { FocusRequester() }
     var field by remember { mutableStateOf(TextFieldValue(state.draft, TextRange(state.draft.length))) }

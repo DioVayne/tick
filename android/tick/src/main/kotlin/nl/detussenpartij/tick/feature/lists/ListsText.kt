@@ -5,7 +5,9 @@ import android.content.Context
 import android.widget.Toast
 import androidx.annotation.StringRes
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.DoneSearch
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.data.TrashState
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
@@ -39,7 +41,20 @@ internal object OnlineText {
         Online.Offline -> offline
         is Online.Refused -> when (res.key) {
             "err.list_shared_merge" -> Say(R.string.err_list_shared_merge)
+            TickRepository.CHANGE_WAITS -> Say(R.string.nat_change_waits)
             else -> Say(R.string.store_change_refused, listOf(res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty()))
+        }
+    }
+
+    /** The question before "Clear completed tasks", about the tasks that were [found] in the list [name]; null while they are being counted. */
+    fun clearing(name: String, found: DoneSearch?): Say = when (found) {
+        null -> Say(R.string.trash_loading)
+        DoneSearch.Offline -> NO_CONNECTION
+        DoneSearch.Failed -> Say(R.string.nat_clear_done_failed)
+        is DoneSearch.Page -> when (val n = found.tasks.size) {
+            0 -> Say(R.string.nat_clear_done_none)
+            1 -> Say(R.string.nat_clear_done_text_one, listOf(name))
+            else -> Say(R.string.nat_clear_done_text, listOf(n, name))
         }
     }
 
