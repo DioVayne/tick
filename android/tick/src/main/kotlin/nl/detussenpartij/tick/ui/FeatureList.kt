@@ -3,7 +3,7 @@ package nl.detussenpartij.tick.ui
 import nl.detussenpartij.tick.core.feature.BuildFlags
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.KeepsUnsent
-import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.account.AccountFeature
 import nl.detussenpartij.tick.feature.ai.AiFeature
 import nl.detussenpartij.tick.feature.aiduration.AiDurationFeature
@@ -112,8 +112,8 @@ object FeatureList {
         WelcomeFeature,
     )
 
-    /** The screen the app opens on (when its feature is switched off: the tasks). */
-    const val START = Dest.TODAY
+    /** The screen the app opens on: all tasks, as the web app does (`/` without a page behind it, public/store.js). */
+    val START: Screen.Destination = ShellNav.screen(TaskView.All)
 
     /**
      * Ids of features the Google Play build does not contain: Play does not allow them, or they would need a new

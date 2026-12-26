@@ -5,6 +5,7 @@ import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
 import nl.detussenpartij.tick.feature.settings.FeatureOrder
@@ -25,8 +26,10 @@ class FeatureListTest {
     @Test fun `the list is a valid registry and the start screen exists`() {
         val r = registry()
         assertTrue(r.isEnabled(TodayFeature.id))
-        assertEquals(FeatureList.START, r.destination(FeatureList.START)?.id)
-        assertTrue(FeatureList.START in r.destinations(NavPlace.BottomBar).map { it.id })
+        val start = FeatureList.START
+        assertEquals("all tasks first, as in the web app", Dest.TASKS to TaskView.All.arg, start.id to start.arg)
+        assertEquals(start.id, r.destination(start.id)?.id)
+        assertTrue(start.id in r.destinations(NavPlace.BottomBar).map { it.id })
     }
 
     @Test fun `every screen the shell opens by its id exists`() {

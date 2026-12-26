@@ -311,7 +311,7 @@ fun TickLocals(features: FeatureRegistry, repo: TickRepository, actions: TaskAct
 @Composable
 fun Shell(
     features: FeatureRegistry,
-    backStack: BackStack = rememberBackStack(Screen.Destination(FeatureList.START)),
+    backStack: BackStack = rememberBackStack(FeatureList.START),
     drawer: DrawerState = rememberDrawerState(DrawerValue.Closed),
 ) {
     val enabled by features.enabledFlow.collectAsState()
