@@ -6,6 +6,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.ListPart
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.nav.AddOnDay
 import nl.detussenpartij.tick.core.nav.Dest
@@ -20,6 +21,9 @@ object TasksFeature : Feature {
     override val name: (@Composable () -> String) = { stringResource(R.string.bb_tasks) }
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_tasks) }
     override val userSwitchable = false
+
+    /** The bar "New task…", on every screen with open tasks, Today included ([AddBar]). */
+    override fun listParts() = listOf(ListPart(id = "tasks.add", above = true) { view -> AddBar(TaskView.parse(view)) })
 
     override fun destinations() = listOf(
         Destination(

@@ -30,11 +30,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,7 +81,6 @@ import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.EditIcons
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
-import nl.detussenpartij.tick.core.taskedit.RowAction
 import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
@@ -99,48 +96,25 @@ internal fun AttachLine() {
 }
 
 /**
- * The line in the composer (the step `file` of public/composer.js): "Photo or file", then the names of what was
- * picked, with Clear. The picks wait in the draft; the feature sends them once the server has the task
+ * The line in the composer (the step `file` of public/composer.js): "Photo or file"; with something picked everything
+ * there is, each with a cross, and "Add photo or file" ([PickedFiles]): the same as in the panel of a task, where the
+ * web app only names the files. The picks wait in the draft; the feature sends them once the server has the task
  * (`AfterCreate`).
  */
 @Composable
 private fun ComposerLine(scope: TimelineScope) {
-    val context = LocalContext.current
-    val repo = LocalRepository.current
-    val hub = remember(repo) { AttachHub.of(context, repo) }
-    val edit = LocalEditScope.current
     val field = scope.fields[Pick.FIELD]
     val picks = remember(field) { Pick.list(field) }
-    var choosing by rememberSaveable { mutableStateOf(false) }
-    val now by rememberUpdatedState(picks)
-    // What is picked is in the draft at once, so it goes with this task however soon that is saved. Its name is only
-    // for this line: the system is asked for it off the main thread, and the upload asks it again.
-    val pickers = rememberPickers(task = null) { _, added -> scope.put(Pick.FIELD, Pick.json(now + added)) }
-    val names = remember { mutableStateMapOf<String, String>() }
-    LaunchedEffect(picks) {
-        for (pick in picks) if (pick.name == null && pick.uri !in names) names[pick.uri] = hub.reader.name(pick)
-    }
-    // After the app was stopped the system has taken back what it lent: what can no longer be read goes, quietly.
-    LaunchedEffect(Unit) {
-        val gone = picks.filterNot { hub.reader.readable(it) }
-        if (gone.isNotEmpty()) scope.put(Pick.FIELD, Pick.json(now - gone.toSet()))
-    }
-    val clear = stringResource(R.string.detail_clear)
+    val picking = rememberPicking(picks, put = { scope.put(Pick.FIELD, Pick.json(it)) }, over = { TimelineOverlay(it) })
     TimelineRow(
         icon = EditIcons.Clip,
         tint = StepColors.attachment,
         lead = if (picks.isEmpty()) stringResource(R.string.add_attach) else "",
-        value = picks.joinToString(", ") { it.name ?: names[it.uri] ?: "…" }.takeIf { picks.isNotEmpty() },
-        onClick = { choosing = true },
-        actions = if (picks.isEmpty()) emptyList() else listOf(
-            RowAction(clear) {
-                // The only copy of a photo that was taken here: thrown away because the person says so.
-                edit.launch { picks.forEach { hub.kept.forget(it) } }
-                scope.put(Pick.FIELD, null)
-            },
-        ),
+        value = if (picks.isEmpty()) null else stringResource(R.string.att_title),
+        note = if (picks.isEmpty()) null else picks.size.toString(),
+        onClick = picking::choose,
+        body = if (picks.isEmpty()) null else ({ PickedFiles(picking) }),
     )
-    if (choosing) TimelineOverlay { AttachChooser(pickers) { choosing = false } }
 }
 
 /**
@@ -373,17 +347,23 @@ private fun AttachCard(first: Boolean, content: @Composable ColumnScope.() -> Un
     )
 }
 
-/** The pictures as a grid of squares of at least 88 dp, 6 dp apart (`.att-grid`). */
+/** The pictures of the task ([SquareGrid]). */
 @Composable
 private fun ThumbGrid(hub: AttachHub, images: List<Attachment>, readOnly: Boolean, onOpen: (Int) -> Unit, onDelete: (Attachment) -> Unit, onReport: (Attachment) -> (() -> Unit)?) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)) {
+    SquareGrid(images, { it.id }, Modifier.padding(10.dp)) { a, place ->
+        Thumb(hub, a, readOnly, place, onOpen = { onOpen(images.indexOf(a)) }, onDelete = { onDelete(a) }, onReport = onReport(a))
+    }
+}
+
+/** A grid of squares of at least 88 dp, 6 dp apart (`.att-grid`), one for each of [items]. */
+@Composable
+internal fun <T> SquareGrid(items: List<T>, key: (T) -> Any, modifier: Modifier = Modifier, cell: @Composable (T, Modifier) -> Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns = ((maxWidth + 6.dp) / (88.dp + 6.dp)).toInt().coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((r, row) in images.chunked(columns).withIndex()) {
+            for (row in items.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for ((c, a) in row.withIndex()) key(a.id) {
-                        Thumb(hub, a, readOnly, Modifier.weight(1f), onOpen = { onOpen(r * columns + c) }, onDelete = { onDelete(a) }, onReport = onReport(a))
-                    }
+                    for (item in row) key(key(item)) { cell(item, Modifier.weight(1f)) }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -419,7 +399,7 @@ private fun Thumb(hub: AttachHub, a: Attachment, readOnly: Boolean, modifier: Mo
 
 /** A round button on a picture. The one of the web app is 32 px; the place to tap is 48 dp. */
 @Composable
-private fun ThumbButton(icon: ImageVector, says: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun ThumbButton(icon: ImageVector, says: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = says },
         contentAlignment = Alignment.Center,
@@ -474,7 +454,7 @@ private fun FileRow(a: Attachment, readOnly: Boolean, loading: Boolean, onOpen: 
 
 /** A button at the end of the line of a file. */
 @Composable
-private fun FileButton(icon: ImageVector, says: String, size: Dp, onClick: () -> Unit) {
+internal fun FileButton(icon: ImageVector, says: String, size: Dp, onClick: () -> Unit) {
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = says },
         contentAlignment = Alignment.Center,
@@ -535,10 +515,10 @@ private fun KeptRow(hub: AttachHub, photo: KeptPhoto, onRetry: () -> Unit, onDel
 
 /** "Add photo or file" (`.att-add .secbtn`): a quiet row as wide as its card. Without a connection it is faint, and a tap says why. */
 @Composable
-private fun AddRow(offline: Boolean, onClick: () -> Unit) {
+internal fun AddRow(offline: Boolean, start: Dp = 16.dp, onClick: () -> Unit) {
     val colors = TickTheme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 50.dp).padding(start = 16.dp, end = 14.dp).alpha(if (offline) 0.5f else 1f),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 50.dp).padding(start = start, end = 14.dp).alpha(if (offline) 0.5f else 1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(EditIcons.Clip, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))

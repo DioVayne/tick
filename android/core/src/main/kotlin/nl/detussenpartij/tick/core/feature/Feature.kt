@@ -69,6 +69,13 @@ interface Feature {
     fun listParts(): List<ListPart> = emptyList()
 
     /**
+     * A button where a new task starts, for another way to make one than typing (the microphone), or null: at the end of
+     * the bar "New task" above the tasks, and in the card for a new task in front of its cross. `list` is the list the
+     * task is for. At most 48 dp wide.
+     */
+    val addButton: (@Composable (list: String) -> Unit)? get() = null
+
+    /**
      * Something this feature draws over the whole app, on top of every screen (the confetti of a tick), or null. It
      * must not take touches: draw only. `lastTap` gives where the screen was touched last (px in the window), or null.
      */

@@ -54,6 +54,9 @@ internal object Prepare {
     /** These may go as they are when they are small and carry no notes. */
     private val STAY_SMALL: Set<String> = setOf("image/png", "image/webp")
 
+    /** Does a picture of this kind go as it is, whatever its size? */
+    fun fixed(mime: String): Boolean = mime in STAY
+
     /** An SVG is a text file: it goes as it is. */
     fun drawing(mime: String): Boolean = mime == "image/svg+xml"
 

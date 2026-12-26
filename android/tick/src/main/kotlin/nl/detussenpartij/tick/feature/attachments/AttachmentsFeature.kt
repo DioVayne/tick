@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import kotlinx.serialization.json.JsonElement
+import nl.detussenpartij.tick.QuickAddActivity
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.TickRepository
@@ -42,6 +43,8 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
     const val SERVER_FLAG = "attachments"
 
     init {
+        // The window of Quick add runs without this list of features: it asks for the files itself.
+        QuickAddActivity.files = QuickAttach
         // The files the app fetched belong to the account that fetched them: gone with it.
         SyncHooks.accountWiped += { context -> AttachHub.wipe(context, mayReturn) }
     }

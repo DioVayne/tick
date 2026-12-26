@@ -1,0 +1,79 @@
+package nl.detussenpartij.tick.feature.tasks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.largeText
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
+
+/**
+ * The bar "New task…" above the tasks (the closed `#add` of the web app): a round plus, what a new task here is for,
+ * and at the end the buttons of features (the microphone). A tap opens the card for a new task, for the list that is
+ * open. It is the first thing in every list one can add to (Today, all tasks, the Inbox and the other lists; not
+ * Completed, the trash or a search) and scrolls away with it.
+ */
+@Composable
+internal fun AddBar(view: TaskView) {
+    val colors = TickTheme.colors
+    val nav = LocalNavigator.current
+    val list = (view as? TaskView.OneList)?.name ?: Task.INBOX
+    val buttons = rememberAddButtons()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = TickTheme.spacing.pad, end = TickTheme.spacing.pad, top = 6.dp, bottom = 8.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.accent.copy(alpha = 0.13f))
+            .clickable(role = Role.Button) { nav.open(Dest.ADD, view.arg) }
+            .heightIn(min = 48.dp)
+            .padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
+            Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(14.dp))
+        }
+        Text(
+            addPlaceholder(view, list),
+            style = TickTheme.type.body,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.link,
+            maxLines = if (largeText()) 3 else 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        )
+        for (button in buttons) button(list)
+    }
+}
+
+/** What the empty field for a new task says: for today, for the list it goes to, or just a new task. */
+@Composable
+internal fun addPlaceholder(view: TaskView, list: String): String = when {
+    view == TaskView.Today -> stringResource(R.string.today_add_placeholder)
+    list != Task.INBOX -> stringResource(R.string.sidebar_add_to_list, list)
+    else -> stringResource(R.string.ui_new_task_placeholder)
+}

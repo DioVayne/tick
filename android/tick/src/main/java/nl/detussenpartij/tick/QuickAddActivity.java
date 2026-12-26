@@ -33,6 +33,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.ComponentActivity;
+
 import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 
@@ -57,7 +59,7 @@ import java.util.Locale;
 import java.util.TreeSet;
 import java.util.UUID;
 
-public class QuickAddActivity extends Activity {
+public class QuickAddActivity extends ComponentActivity {
     /** Weergave van de widget waar de + op zat: een lijstnaam, WidgetFilter.TODAY of leeg. */
     static final String EXTRA_VIEW = "view";
     /** De langste lijstnaam die de server aanneemt (MAX_LIST in src/index.ts). */
@@ -73,20 +75,21 @@ public class QuickAddActivity extends Activity {
     private TextView placeEnter, placeExit, moreToggle, remindText;
     private View placeRow, more, remindRow, remindClear, draftRow;
     /** De tijdlijn onder "Meer opties" (quick_step), in de volgorde van de invoerkaart op het web. */
-    private Step stepWhen, stepRepeat, stepPlace, stepList, stepNotes;
+    private Step stepWhen, stepRepeat, stepPlace, stepList, stepNotes, stepFiles;
 
     /**
      * Eén stap van de tijdlijn: rondje met icoon (blauw als er iets gekozen is), een zin met de waarde vet en in kleur,
      * een kruisje om te wissen en eronder de keuzes van de stap (body).
      */
     private final class Step {
+        final View root;
         final ImageView icon;
         final TextView text;
         final View clear, lineTop, lineBottom;
         final ViewGroup body;
 
         Step(int id, int iconRes) {
-            View root = findViewById(id);
+            root = findViewById(id);
             icon = root.findViewById(R.id.step_icon);
             text = root.findViewById(R.id.step_text);
             clear = root.findViewById(R.id.step_clear);
@@ -199,44 +202,100 @@ public class QuickAddActivity extends Activity {
     private volatile String cache = "[]";
 
     /**
-     * De haak voor taken inspreken (de testfunctie voicetasks, VoiceAdd in de oude app). Inspreken is niet meegekomen
-     * met de popup; wie het bouwt, zet hier één object neer (voice) en heeft daarmee de microfoonknop. Zonder haak
-     * blijft de knop verborgen en gebeurt er niets.
+     * De haak voor taken inspreken (de testfunctie voicetasks, VoiceAdd). Een venster is deze popup, of de app zelf
+     * (VoiceInApp: de microfoon in de balk "Nieuwe taak" en in de invoerkaart). Zonder haak (de Play-app) is er nergens
+     * een microfoonknop.
      */
     interface Voice {
         /**
-         * De popup opent. button is de microfoonknop (verborgen): toon hem als inspreken hier kan en regel zelf wat
-         * een tik doet. host is wat de popup inspreken biedt.
+         * Het venster opent. button is de microfoonknop van de popup (verborgen): toon hem als inspreken hier kan en regel
+         * zelf wat een tik doet; null als het venster zijn knoppen zelf regelt (start). host is wat het venster biedt.
          */
-        void attach(QuickAddActivity popup, View button, VoiceHost host);
+        void attach(Activity window, View button, VoiceHost host);
 
-        /** De popup staat vooraan: laten zien wat er nog ligt (een opname of ingesproken taken van een eerdere keer). */
-        default void resume(QuickAddActivity popup) {}
+        /** Tik op een microfoon van het venster zelf. */
+        void start(Activity window);
 
-        /** De popup gaat naar de achtergrond: een lopende opname stoppen en bewaren. */
-        void pause(QuickAddActivity popup);
+        /** Het venster staat vooraan: laten zien wat er nog ligt (een opname of ingesproken taken van een eerdere keer). */
+        default void resume(Activity window) {}
 
-        /** Het antwoord op een toestemmingsvraag in de popup; true als die vraag van inspreken was. */
-        boolean onPermission(QuickAddActivity popup, int code, int[] results);
+        /** Het venster gaat naar de achtergrond: een lopende opname stoppen en bewaren. */
+        void pause(Activity window);
 
-        /** De popup is weg: zijn dialogen sluiten. Wat ingesproken is, blijft bewaard. */
-        void release(QuickAddActivity popup);
+        /** Het antwoord op een toestemmingsvraag in het venster; true als die vraag van inspreken was. */
+        boolean onPermission(Activity window, int code, int[] results);
+
+        /** Het antwoord op VoiceHost.askMicrophone. */
+        void onMicrophone(Activity window, boolean granted);
+
+        /** Het venster is weg: zijn dialogen sluiten. Wat ingesproken is, blijft bewaard. */
+        void release(Activity window);
     }
 
-    /** Wat de popup inspreken biedt (VoiceAdd.Host in de oude app). */
+    /** Wat een venster inspreken biedt. */
     interface VoiceHost {
-        /** Een regel onder het invoerveld; error: in het rood. */
+        /** Een regel onder het invoerveld, of een korte melding; error: in het rood. */
         void status(String text, boolean error);
 
-        /** De lijst die in de popup gekozen is: daar komen ingesproken taken zonder eigen lijst. */
+        /** De lijst waar ingesproken taken zonder eigen lijst komen. */
         String fallbackList();
 
         /** Er zijn taken toegevoegd; text zegt het ("3 toegevoegd"). De popup sluit, of blijft open voor nog een. */
         void added(String text);
+
+        /** Vraagt zelf om de microfoon (antwoord via Voice.onMicrophone); false: VoiceAdd vraagt het via het venster. */
+        default boolean askMicrophone() {
+            return false;
+        }
+
+        /** Waar de dialogen hun kleuren van krijgen; null: het venster zelf. */
+        default android.content.Context look() {
+            return null;
+        }
+
+        /** De server zegt dat inspreken uit staat. */
+        default void off() {}
     }
 
     /** Zie Voice. null: geen inspreken (zo levert deze stap de popup op). */
     static volatile Voice voice;
+
+    /**
+     * De haak voor foto's en bestanden (de functie attachments zet hem neer): dezelfde lijst en kiezers als in de
+     * invoerkaart van de app. Zonder haak, of op een Tick zonder bijlagen, is de stap er niet.
+     */
+    public interface Files {
+        /** Tekent de lijst in slot (leeg zolang er niets gekozen is); changed na elke verandering. */
+        Picked open(QuickAddActivity popup, ViewGroup slot, Runnable changed);
+
+        /** De taak staat in de gegevenslaag: wat er gekozen was gaat erheen, voor de login van de popup. */
+        void send(android.content.Context app, SessionMark who, String taskId, String picked);
+
+        /** Het concept is weggegooid. */
+        void drop(android.content.Context app, String picked);
+    }
+
+    /** Wat er in deze popup gekozen is. */
+    public interface Picked {
+        /** Als tekst voor het concept; null zonder. */
+        String get();
+
+        void set(String json);
+
+        int count();
+
+        /** "Foto of bestand toevoegen": vraagt waar het vandaan komt. */
+        void choose();
+    }
+
+    /** Zie Files. */
+    public static volatile Files files;
+    /** De lijst van deze popup; null tot "Meer opties" open is geweest. */
+    private Picked picked;
+    /** Wat er teruggezet is voor de lijst er was. */
+    private String pickedBefore;
+    /** Deze Tick bewaart bijlagen en de functie staat aan (loadLists zoekt het uit). */
+    private boolean filesOn;
 
     /** The language chosen in the app (Settings, Display); before Android 13 the app sets it itself. */
     @Override
@@ -287,7 +346,9 @@ public class QuickAddActivity extends Activity {
         stepList = new Step(R.id.step_list, R.drawable.ic_folder);
         stepNotes = new Step(R.id.step_notes, R.drawable.ic_notes);
         stepWhen.lineTop.setVisibility(View.INVISIBLE);
+        stepFiles = new Step(R.id.step_files, R.drawable.ic_clip);
         stepNotes.lineBottom.setVisibility(View.INVISIBLE);
+        stepFiles.lineBottom.setVisibility(View.INVISIBLE);
         stepPlace.put(placeRow);
         stepNotes.put(notes);
 
@@ -374,6 +435,9 @@ public class QuickAddActivity extends Activity {
             notes.setText("");
             stepNotes.open(false);
             title.requestFocus();
+        });
+        stepFiles.text.setOnClickListener(v -> {
+            if (picked != null) picked.choose();
         });
         notes.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
@@ -464,6 +528,7 @@ public class QuickAddActivity extends Activity {
     /** "Meer opties" open of dicht. Open: alle stappen onder elkaar (Herinner me opent met een tik meteen het rooster). */
     private void setMore(boolean open) {
         more.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (open) openFiles();
         refreshRemindLine();
         refreshMoreToggle();
     }
@@ -472,9 +537,43 @@ public class QuickAddActivity extends Activity {
     private void refreshMoreToggle() {
         boolean open = more.getVisibility() == View.VISIBLE;
         boolean extras = repeat != QuickAddPlan.Repeat.NONE || place != null || !list.equalsIgnoreCase(openedList)
-                || !notes.getText().toString().trim().isEmpty();
+                || !notes.getText().toString().trim().isEmpty() || pickedNow() != null;
         moreToggle.setText(open ? R.string.nat_quick_less : R.string.nat_quick_more);
         moreToggle.setSelected(!open && extras);
+    }
+
+    /**
+     * De lijst met foto's en bestanden maken zodra "Meer opties" open is: de popup zelf gaat zo even snel open als
+     * zonder. Wat het concept had staat er dan in.
+     */
+    private void openFiles() {
+        Files f = files;
+        if (f == null || !filesOn || picked != null) return;
+        stepFiles.root.setVisibility(View.VISIBLE);
+        stepNotes.lineBottom.setVisibility(View.VISIBLE);
+        stepFiles.open(true);
+        picked = f.open(this, stepFiles.body, this::refreshFiles);
+        String before = pickedBefore;
+        pickedBefore = null;
+        picked.set(before);
+    }
+
+    /** Wat er gekozen is, ook als de lijst er nog niet staat. */
+    private String pickedNow() {
+        return picked == null ? pickedBefore : picked.get();
+    }
+
+    private void setPicked(String json) {
+        if (picked == null) pickedBefore = json;
+        else picked.set(json);
+    }
+
+    /** De stap "Foto of bestand": met iets gekozen "Bijlagen" en hoeveel; weghalen kan per stuk in de lijst. */
+    private void refreshFiles() {
+        int n = picked == null ? 0 : picked.count();
+        stepFiles.show(n > 0, n > 0 ? "" : getString(R.string.add_attach), n > 0 ? getString(R.string.att_title) + " · " + n : null, null);
+        stepFiles.clear.setVisibility(View.GONE);
+        refreshMoreToggle();
     }
 
     /** Een concept terugzetten. Lijst en herinnering alleen als je die zelf koos (zie QuickAddPlan.Draft). */
@@ -504,6 +603,7 @@ public class QuickAddActivity extends Activity {
         repeat = d.repeat;
         place = d.place;
         placeOnExit = d.placeOnExit;
+        setPicked(d.files);
     }
 
     @Override
@@ -523,6 +623,9 @@ public class QuickAddActivity extends Activity {
     /** Weggooien: het concept wissen en opnieuw beginnen zoals de popup opende. */
     private void discardDraft() {
         keepDraft(null);
+        String thrown = pickedNow();
+        if (thrown != null && files != null) files.drop(getApplicationContext(), thrown);
+        setPicked(null);
         title.setText("");
         notes.setText("");
         stepNotes.open(false);
@@ -551,6 +654,7 @@ public class QuickAddActivity extends Activity {
         d.repeat = repeat;
         d.place = place;
         d.placeOnExit = placeOnExit;
+        d.files = pickedNow();
         d.savedAt = System.currentTimeMillis();
         return d;
     }
@@ -737,6 +841,11 @@ public class QuickAddActivity extends Activity {
                     cache = tasks;
                     lists.addAll(names);
                     refreshList(); // de kleur hangt af van alle namen
+                });
+                if (Features.on(this, Features.ATTACHMENTS) && data.serverFlag(Features.ATTACHMENTS)) runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    filesOn = true;
+                    if (more.getVisibility() == View.VISIBLE) openFiles();
                 });
             } catch (Exception ignored) {
                 // Dan heeft de kiezer alleen Inbox en de lijst van de widget.
@@ -1076,6 +1185,8 @@ public class QuickAddActivity extends Activity {
             try {
                 id = LegacyTasks.of(app).add(text, inList, remind, more.toString());
                 if (id != null) TaskWidgetProvider.updateAll(app);
+                Files f = files;
+                if (id != null && job.sent.files != null && f != null) f.send(app, who, id, job.sent.files);
             } catch (RuntimeException e) {
                 android.util.Log.w("Tick", "Snel toevoegen mislukt", e);
             }
@@ -1129,6 +1240,7 @@ public class QuickAddActivity extends Activity {
             repeat = QuickAddPlan.Repeat.NONE;
             place = null;
             placeOnExit = false;
+            setPicked(null);
             refreshPlace();
             resetWhen();
             title.requestFocus();

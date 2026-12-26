@@ -151,7 +151,7 @@ internal class AppStage(
     private val dialogs: Boolean = false,
     private val lang: String = "en",
 ) {
-    private val activity: ComponentActivity get() = controller.get()
+    val activity: ComponentActivity get() = controller.get()
     private var frame = 0L
 
     /**

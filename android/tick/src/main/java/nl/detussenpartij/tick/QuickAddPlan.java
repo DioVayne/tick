@@ -175,23 +175,26 @@ final class QuickAddPlan {
         Repeat repeat = Repeat.NONE;
         Place place;
         boolean placeOnExit;
+        /** Gekozen foto's en bestanden, zoals QuickAddActivity.Picked ze geeft (JSON); null zonder. */
+        String files;
         long savedAt;
 
-        /** Alleen met tekst is er iets om te bewaren; losse keuzes zonder titel niet. */
+        /** Alleen met tekst of een bijlage is er iets om te bewaren; losse keuzes zonder titel niet. */
         boolean worthKeeping() {
-            return !title.trim().isEmpty() || !notes.trim().isEmpty();
+            return !title.trim().isEmpty() || !notes.trim().isEmpty() || files != null;
         }
 
         /** Gebruikt het concept iets onder "Meer opties"? Dan gaat dat deel open. */
         boolean usesExtras() {
-            return !notes.trim().isEmpty() || repeat != Repeat.NONE || place != null;
+            return !notes.trim().isEmpty() || repeat != Repeat.NONE || place != null || files != null;
         }
 
         /** Is dit dezelfde taak (los van het moment van bewaren)? */
         boolean sameAs(Draft o) {
             return o != null && title.equals(o.title) && notes.equals(o.notes) && Objects.equals(list, o.list)
                     && Objects.equals(remindAt, o.remindAt) && repeat == o.repeat && placeOnExit == o.placeOnExit
-                    && Objects.equals(place == null ? null : place.name, o.place == null ? null : o.place.name);
+                    && Objects.equals(place == null ? null : place.name, o.place == null ? null : o.place.name)
+                    && Objects.equals(files, o.files);
         }
 
         boolean expired(long nowMs) {
@@ -219,6 +222,7 @@ final class QuickAddPlan {
             JSONObject j = new JSONObject().put("title", title).put("notes", notes)
                     .put("listChanged", listChanged).put("remindChanged", remindChanged)
                     .put("repeat", repeat.name()).put("placeOnExit", placeOnExit).put("savedAt", savedAt);
+            if (files != null) j.put("files", files);
             if (list != null) j.put("list", list);
             if (remindAt != null) j.put("remindAt", remindAt.toString());
             if (place != null) {
@@ -252,6 +256,7 @@ final class QuickAddPlan {
                             p.has("radius") ? p.getInt("radius") : null);
                 }
                 d.placeOnExit = j.optBoolean("placeOnExit");
+                d.files = j.has("files") ? j.optString("files") : null;
                 d.savedAt = j.optLong("savedAt");
                 return d;
             } catch (Exception e) {

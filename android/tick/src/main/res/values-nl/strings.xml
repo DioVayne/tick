@@ -797,8 +797,11 @@
     <string name="voice_subtask">Subtaak</string>
     <!-- {list} -->
     <string name="voice_in_list">in %1$s</string>
+    <string name="voice_add">Opslaan</string>
     <!-- {n} -->
     <string name="voice_added">%1$s toegevoegd</string>
+    <!-- {pct} -->
+    <string name="ai_left_pct">Je hebt nog %1$s%% van je AI-tegoed voor vandaag.</string>
     <string name="voice_offline">Taken inspreken kan alleen met verbinding.</string>
     <string name="err_voice_limit">Je AI-tegoed voor vandaag is op. Om middernacht kun je weer inspreken; typen kan altijd.</string>
     <string name="err_voice_ai_quota">De spraakherkenning zit voor vandaag aan haar grens. Probeer het morgen nog eens, of typ je taak.</string>
@@ -829,7 +832,6 @@
     <string name="nat_phonecal_settings_hint">Sta “Agenda” toe bij Rechten</string>
     <!-- {text} -->
     <string name="nat_voice_heard">Gehoord: “%1$s”</string>
-    <string name="nat_voice_add">Toevoegen</string>
     <string name="nat_voice_no_mic">Tick mag de microfoon niet gebruiken. Sta het toe in de instellingen van je telefoon (Apps → Tick → Rechten) en probeer het opnieuw.</string>
     <string name="nat_voice_record_failed">Opnemen lukte niet. Gebruikt een andere app de microfoon? Sluit die en probeer het opnieuw.</string>
     <string name="nat_voice_off">Taken inspreken staat niet aan op je Tick.</string>
@@ -837,7 +839,7 @@
     <string name="nat_voice_kept_text">Wat je insprak staat nog op deze telefoon. Zal Tick er taken van maken?</string>
     <string name="nat_voice_kept_go">Maak taken</string>
     <string name="nat_voice_kept_later">Later</string>
-    <string name="nat_voice_help">De microfoon in Snel toevoegen (de plus van de widget). Zeg een of meer taken; Tick laat zien wat het ervan maakte, en er komt niets bij tot je op Toevoegen tikt. Hooguit een minuut, en alleen met verbinding.</string>
+    <string name="nat_voice_help">De microfoon in de balk “Nieuwe taak…”, in de kaart voor een nieuwe taak en in Snel toevoegen (de plus van de widget). Zeg een of meer taken; Tick laat zien wat het ervan maakte, en er komt niets bij tot je op Opslaan tikt. Hooguit een minuut, en alleen met verbinding.</string>
     <string name="nat_update_channel">App-updates</string>
     <!-- {version} -->
     <string name="nat_update_title">Tick %1$s is beschikbaar</string>
@@ -1331,7 +1333,7 @@
     <string name="nat_line_calendar">Je taken in een kalender, per dag.</string>
     <string name="nat_line_manager">Haalt taken terug waar je al een tijd niet naar keek, een voor een.</string>
     <string name="nat_line_phonecal">Toont de afspraken uit de agenda\'s van deze telefoon in Tick.</string>
-    <string name="nat_line_voice">Zeg je taken in plaats van ze te typen, in Snel toevoegen.</string>
+    <string name="nat_line_voice">Zeg je taken in plaats van ze te typen.</string>
     <string name="nat_line_updates">Meldt het als er een nieuwere versie van de app is.</string>
     <string name="nat_line_webpages">Instellingen die de app zelf nog niet heeft, geopend vanuit Tick op het web.</string>
     <string name="nat_line_sharedlists">Houd een lijst samen bij met iemand anders: jullie zien allebei elke taak en vinken hem af.</string>

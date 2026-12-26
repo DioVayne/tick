@@ -59,16 +59,17 @@ internal fun rememberPickers(task: String?, onPicked: (String?, List<Pick>) -> U
     val context = LocalContext.current
     val clock = LocalClock.current
     val repo = LocalRepository.current
-    val kept = remember(repo) { AttachHub.of(context, repo).kept }
+    val hub = remember(repo) { AttachHub.of(context, repo) }
+    val kept = hub.kept
     val target by rememberUpdatedState(task)
     val picked by rememberUpdatedState(onPicked)
     // The camera app may take a while, and the system may stop this app meanwhile: the place of the photo is kept.
     var shooting by rememberSaveable { mutableStateOf<String?>(null) }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
-        if (uris.isNotEmpty()) picked(target, uris.map { Pick(it.toString()) })
+        if (uris.isNotEmpty()) picked(target, uris.map { hub.uris.keep(it); Pick(it.toString()) })
     }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) picked(target, uris.map { Pick(it.toString()) })
+        if (uris.isNotEmpty()) picked(target, uris.map { hub.uris.keep(it); Pick(it.toString()) })
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val key = shooting

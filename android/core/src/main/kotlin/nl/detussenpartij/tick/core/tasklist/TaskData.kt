@@ -138,6 +138,14 @@ fun rememberRowSlots(): RowSlots {
     return remember(enabled) { enabled.mapNotNull { it.taskRowSlot }.let { if (it.isEmpty()) RowSlots.None else RowSlots(it) } }
 }
 
+/** The buttons of the enabled features where a new task starts (`Feature.addButton`). */
+@Composable
+fun rememberAddButtons(): List<@Composable (list: String) -> Unit> {
+    val features = LocalFeatures.current ?: return emptyList()
+    val enabled by features.enabledFlow.collectAsState()
+    return remember(enabled) { enabled.mapNotNull { it.addButton } }
+}
+
 /** What the enabled features draw above and under the rows of the task screen [view]. */
 @Composable
 fun rememberListParts(view: TaskView): ListParts {

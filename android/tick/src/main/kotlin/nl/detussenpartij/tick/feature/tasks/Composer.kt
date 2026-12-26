@@ -109,6 +109,7 @@ import nl.detussenpartij.tick.core.taskedit.rememberTimelineOverlayHost
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
 import nl.detussenpartij.tick.logic.TextCut
 
 /** Which picker of the composer is open. */
@@ -215,12 +216,9 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         remember(enabled) { enabled.flatMap { it.timelineLines() } }.filter { it.shows?.invoke(null, state.list) ?: true }
     }
     val guess = state.rules.guess(draft, now(), zone, prefs)
-    val placeholder = when {
-        view == TaskView.Today -> stringResource(R.string.today_add_placeholder)
-        state.list != Task.INBOX -> stringResource(R.string.sidebar_add_to_list, state.list)
-        else -> stringResource(R.string.ui_new_task_placeholder)
-    }
+    val placeholder = addPlaceholder(view, state.list)
     val fieldName = stringResource(R.string.ui_new_task)
+    val addButtons = rememberAddButtons()
     // Without a feature that adds an attachment, the button does not promise one.
     val moreLabel = stringResource(if (lines.any { it.order >= TimelineOrder.NOTES }) R.string.add_more else R.string.nat_add_more)
 
@@ -259,6 +257,8 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                         maxLines = 4,
                     )
                 }
+                // Another way to say what there is to do: the microphone.
+                for (button in addButtons) button(state.list)
                 IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
                     state.reset()
                     ComposerDrafts.clear()

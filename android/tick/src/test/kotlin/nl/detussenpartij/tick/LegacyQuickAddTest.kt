@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick
 
+import android.app.Activity
 import android.app.Application
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -518,23 +519,26 @@ class LegacyQuickAddTest {
         val heard = ArrayList<String>()
         var host: QuickAddActivity.VoiceHost? = null
         QuickAddActivity.voice = object : QuickAddActivity.Voice {
-            override fun attach(popup: QuickAddActivity, button: View, h: QuickAddActivity.VoiceHost) {
+            override fun attach(window: Activity, button: View?, h: QuickAddActivity.VoiceHost) {
                 heard += "attach"
-                assertSame(popup.findViewById<View>(R.id.voice), button)
-                button.visibility = View.VISIBLE
+                assertSame(window.findViewById<View>(R.id.voice), button)
+                button!!.visibility = View.VISIBLE
                 host = h
             }
 
-            override fun pause(popup: QuickAddActivity) {
+            override fun start(window: Activity) = Unit
+            override fun onMicrophone(window: Activity, granted: Boolean) = Unit
+
+            override fun pause(window: Activity) {
                 heard += "pause"
             }
 
-            override fun onPermission(popup: QuickAddActivity, code: Int, results: IntArray): Boolean {
+            override fun onPermission(window: Activity, code: Int, results: IntArray): Boolean {
                 heard += "permission $code"
                 return code == 9
             }
 
-            override fun release(popup: QuickAddActivity) {
+            override fun release(window: Activity) {
                 heard += "release"
             }
         }
