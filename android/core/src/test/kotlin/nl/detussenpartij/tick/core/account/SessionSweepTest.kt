@@ -92,6 +92,10 @@ class SessionSweepTest {
             repo.refresh()
             repo.toldListTaken(repo.listsTaken.first())
         },
+        "splitting a task with AI" to together { repo.ai.split("a"); repo.ai.keepSplit("a", repo.ai.splits.value["a"]?.copy(left = 3)); repo.ai.keepSplit("a", null) },
+        "clearer titles" to together { repo.ai.titles("a"); repo.ai.keepIdeas("a", repo.ai.ideas.value["a"]?.copy(own = "Own")); repo.ai.clear("a") },
+        "sorting the old tasks" to { repo.ai.sort() },
+        "the AI budget of today" to { repo.ai.loadUsage() },
         "the trash" to { repo.loadTrash() },
         "restoring from the trash" to { repo.restoreFromTrash("gone") },
         "restoring from the trash what this phone deleted" to together { repo.deleteTask("a"); repo.restoreFromTrash("a") },

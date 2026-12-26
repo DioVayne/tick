@@ -194,7 +194,7 @@ fun TaskRow(
                 overflow = TextOverflow.Ellipsis,
             )
             // The marks of features (shared with, taken on by): only those that have something to say about this task.
-            val marks = if (slots.slots.isEmpty()) slots.slots else remember(slots, row.task) { slots.slots.filter { it.shows(row.task) } }
+            val marks = if (slots.slots.isEmpty()) emptyList() else remember(slots, row.task, row.checked) { slots.slots.filter { !(it.openOnly && row.checked) && it.shows(row.task) } }
             if (row.time != null || row.place != null || row.subTotal > 0 || row.list != null || marks.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(sp.pad),
@@ -231,6 +231,7 @@ fun TaskRow(
                             Text(stringResource(texts.waitTrigger), style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    Marks(marks, row, early = true)
                     if (row.subTotal > 0) {
                         val progress = stringResource(texts.subsProgress, row.subDone, row.subTotal)
                         Text(
@@ -241,12 +242,7 @@ fun TaskRow(
                         )
                     }
                     if (row.list != null) ListPill(row.list, row.listColor, actions.onList)
-                    if (marks.isNotEmpty()) {
-                        // A mark can read the row's task and whether the row already says it waits (LocalRowWaits).
-                        CompositionLocalProvider(LocalRowTask provides row.task, LocalRowWaits provides row.wait) {
-                            for (mark in marks) mark.content(row.task)
-                        }
-                    }
+                    Marks(marks, row, early = false)
                 }
             }
         }
@@ -270,6 +266,15 @@ fun TaskRow(
                     .padding(top = (minHeight - 20.dp) / 2),
             )
         }
+    }
+}
+
+/** The marks of features that belong here in the line. A mark can read the row's task and whether the row already says it waits (LocalRowWaits). */
+@Composable
+private fun Marks(marks: List<TaskRowSlot>, row: RowModel, early: Boolean) {
+    if (marks.none { it.early == early }) return
+    CompositionLocalProvider(LocalRowTask provides row.task, LocalRowWaits provides row.wait) {
+        for (mark in marks) if (mark.early == early) mark.content(row.task)
     }
 }
 

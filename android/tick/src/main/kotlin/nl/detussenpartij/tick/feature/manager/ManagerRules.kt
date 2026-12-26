@@ -1,19 +1,16 @@
 package nl.detussenpartij.tick.feature.manager
 
-import android.content.Context
-import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.Words
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.data.TickRepository
@@ -27,12 +24,8 @@ import nl.detussenpartij.tick.logic.Review
 import nl.detussenpartij.tick.logic.ReviewAge
 import nl.detussenpartij.tick.logic.ReviewPrefs
 import nl.detussenpartij.tick.logic.ReviewRound
+import nl.detussenpartij.tick.minutes
 import java.time.Instant
-
-/** A text of the app with what goes into its `{…}` places; such a value can be a text of the app itself. */
-internal data class Words(@param:StringRes val id: Int, val args: List<Any> = emptyList())
-
-internal fun Context.text(words: Words): String = getString(words.id, *words.args.map { if (it is Words) text(it) else it }.toTypedArray())
 
 /**
  * A list on the start page of Tidy up (`listRow` in public/manager.js).
@@ -84,13 +77,6 @@ internal object ManagerRules {
 internal object ManagerText {
     fun count(n: Int): Words = if (n == 1) Words(R.string.mgr_count_one) else Words(R.string.mgr_count, listOf(n))
 
-    /** "Not looked at for 4 months" (`ageText`). */
-    fun age(age: ReviewAge): Words = when (age.unit) {
-        ReviewAge.Unit.DAYS -> if (age.n == 1L) Words(R.string.mgr_age_days_one) else Words(R.string.mgr_age_days, listOf(age.n))
-        ReviewAge.Unit.WEEKS -> if (age.n == 1L) Words(R.string.mgr_age_weeks_one) else Words(R.string.mgr_age_weeks, listOf(age.n))
-        ReviewAge.Unit.MONTHS -> if (age.n == 1L) Words(R.string.mgr_age_months_one) else Words(R.string.mgr_age_months, listOf(age.n))
-    }
-
     /** A number of days that is not one (`saveDays`). */
     val INVALID = Words(R.string.set_save_failed, listOf(Words(R.string.err_invalid_review_days)))
 
@@ -116,15 +102,7 @@ internal object ManagerText {
  * background thread, again every minute (a task grows old while the app is open). Works without a connection.
  */
 internal class ManagerData(repo: TickRepository, clock: () -> Long = System::currentTimeMillis, work: CoroutineDispatcher = Dispatchers.Default) {
-    private val minutes: Flow<Long> = flow {
-        while (true) {
-            val now = clock()
-            emit(now)
-            delay(60_000 - now % 60_000 + 50)
-        }
-    }
-
-    val page: Flow<ManagerPage> = combine(repo.openTasks, repo.lists, repo.review.settings, minutes) { open, lists, settings, now ->
+    val page: Flow<ManagerPage> = combine(repo.openTasks, repo.lists, repo.review.settings, minutes(clock)) { open, lists, settings, now ->
         ManagerRules.page(open, lists, settings.review, Instant.ofEpochMilli(now))
     }.distinctUntilChanged().flowOn(work)
 }

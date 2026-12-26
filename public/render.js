@@ -21,6 +21,9 @@ import { fromWallInput, getTimeZone, toWallInput, zonedFormat } from './repeat.j
 
 export const $ = (s) => document.querySelector(s);
 
+/** Of `e` in beeld kan zijn (niet display: none). Een oude Android System WebView (vóór 105) heeft geen checkVisibility. */
+const isShown = (/** @type {Element} */ e) => (e.checkVisibility ? e.checkVisibility() : e.getClientRects().length > 0);
+
 export function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -60,7 +63,7 @@ export function toast(msg, kind, action) {
 export function checkOff(task) {
   const fresh = !task.done && !state.justDone.has(task.id);
   const row = document.querySelector(`#list li.task[data-id="${task.id}"]`);
-  const inView = !!row?.checkVisibility() && (wide.matches || !document.body.classList.contains('task-open'));
+  const inView = !!row && isShown(row) && (wide.matches || !document.body.classList.contains('task-open'));
   toggleDone(task);
   if (!fresh || inView) return;
   toast(tr('render.checked_off'), 'ok', {
@@ -369,7 +372,7 @@ function alignBranches(root) {
       const c = row.querySelector(':scope > .check')?.getBoundingClientRect();
       if (c) writes.push([row, '--ew', Math.max(4, c.left - u.left - bx - 2) + 'px']);
     }
-    const last = rows.at(-1)?.getBoundingClientRect();
+    const last = rows[rows.length - 1]?.getBoundingClientRect();
     if (last) writes.push([ul, '--ly', Math.max(0, (last.top + last.bottom) / 2 - u.top + up) + 'px']);
   }
   for (const [e, prop, value] of writes) e.style.setProperty(prop, value);
@@ -404,11 +407,11 @@ function renderNow() {
   // Dezelfde weergave als de vorige keer en in beeld (verborgen, zoals achter de instellingen, staat alles op 0): wat
   // verschuift, glijdt (zie glide).
   const view = JSON.stringify([state.list, state.showDone, state.showTrash, state.showToday, state.query]);
-  const before = view === lastView && root.checkVisibility() ? rowTops(root) : null;
+  const before = view === lastView && isShown(root) ? rowTops(root) : null;
   rebuilding = true;
   try { renderList(root); } finally { rebuilding = false; pillNames = null; dueNow = null; }
   alignBranches(root);
-  const shown = root.checkVisibility();
+  const shown = isShown(root);
   const after = shown ? rowTops(root) : new Map(); // nieuwe rijen: nog zonder animatie
   if (before && shown) glide(root, before, after);
   layout = after;
@@ -449,7 +452,7 @@ function restoreFocus(root, key) {
   const a = document.activeElement;
   if (a && a !== document.body) return;
   const usable = (/** @type {Element | null | undefined} */ e) =>
-    e instanceof HTMLElement && !(/** @type {any} */ (e).disabled) && e.checkVisibility() ? e : null;
+    e instanceof HTMLElement && !(/** @type {any} */ (e).disabled) && isShown(e) ? e : null;
   const inRow = (/** @type {string} */ id) => {
     const li = root.querySelector(`li.task[data-id="${CSS.escape(id)}"]`);
     if (!li) return null;

@@ -83,6 +83,9 @@ internal interface OnlineCall {
     /** One request. [done] gets the answer, with the login it is of: what is kept of it is written for that login only. */
     suspend operator fun invoke(method: String, path: String, body: JsonObject?, done: suspend SessionMark.(ApiResult.Ok) -> Int): Online
 
+    /** As [invoke], for an answer that can take long: the AI has to think. */
+    suspend fun patient(method: String, path: String, done: suspend SessionMark.(ApiResult.Ok) -> Int): Online = invoke(method, path, null, done)
+
     /** Several steps that belong together: all of them for the login that was there at the start (`Sessions.work`). */
     suspend fun <T> work(block: suspend (SessionMark) -> T): T
 }

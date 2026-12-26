@@ -62,16 +62,15 @@ class WebPagesFlowTest {
                     assertTrue("${s(title)}: ${all()}", canClick(s(title)))
                     assertTrue("the row says what is in it", has(s(note)))
                 }
-                for (row in listOf(R.string.nat_web_calendar, R.string.nat_web_ai, R.string.nat_web_admin)) assertFalse(s(row), has(s(row)))
+                for (row in listOf(R.string.nat_web_calendar, R.string.nat_web_admin)) assertFalse(s(row), has(s(row)))
             }
         }
     }
 
-    @Test fun `calendars and AI features only when this Tick has them for this person`() {
-        val tick = tick("en", "calendarFeeds", "makeSmaller")
+    @Test fun `calendars only when this Tick has them for this person`() {
+        val tick = tick("en", "calendarFeeds")
         appStage(tick, content = { Settings(tick, group(SettingsGroup.Time)) }) { assertTrue(all().toString(), canClick(s(R.string.nat_web_calendar))) }
         appStage(tick, content = { Settings(tick, group(SettingsGroup.Advanced)) }) {
-            assertTrue(all().toString(), canClick(s(R.string.nat_web_ai)))
             assertFalse("not an administrator", has(s(R.string.nat_web_admin)))
         }
     }

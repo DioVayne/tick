@@ -57,6 +57,7 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
+import nl.detussenpartij.tick.core.ai.SubtasksButton
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
@@ -73,6 +74,8 @@ import nl.detussenpartij.tick.core.taskedit.LocalChainWord
 import nl.detussenpartij.tick.core.taskedit.id
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
+import nl.detussenpartij.tick.core.taskedit.PanelCard
+import nl.detussenpartij.tick.core.taskedit.PanelHeading
 import nl.detussenpartij.tick.core.taskedit.RemindSheet
 import nl.detussenpartij.tick.core.taskedit.RepeatSheet
 import nl.detussenpartij.tick.core.taskedit.Step
@@ -97,6 +100,7 @@ import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.core.tasknotes.Notes
 import nl.detussenpartij.tick.core.tasknotes.rememberNotesState
+import nl.detussenpartij.tick.logic.TaskDuration
 import java.time.Instant
 
 /** How long typing rests before a title or notes are saved (`SAVE_MS` in detail.js). */
@@ -206,11 +210,13 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
     }
 
     val enabled = features?.enabledFlow?.collectAsState()?.value.orEmpty()
+    // The button "Split with AI" in the heading of the subtasks.
+    val splitter = remember(enabled) { enabled.firstNotNullOfOrNull { it as? SubtasksButton } }
     // A line that does not belong to this task is not there, with its card (sharing on a subtask, …).
     val lines: List<TimelineLine> = remember(enabled) { enabled.flatMap { it.timelineLines() }.sortedBy { it.order } }
         .filter { it.shows?.invoke(task, task.list) ?: true }
     val now = Instant.ofEpochMilli(clock())
-    val scope = remember(task, readOnly) { TimelineScope(task = task, readOnly = readOnly, put = { field, value -> saved(edits.field(task, field, value)) }) }
+    val scope = remember(task, readOnly) { TimelineScope(task = task, readOnly = readOnly, put = { field, value -> saved(edits.field(task, field, value)) }, putAll = { saved(edits.fields(task, it)) }) }
     // Where the lines of features draw their choosers: over the panel, like the pickers below.
     val overlays = rememberTimelineOverlayHost()
 
@@ -250,7 +256,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     val entries = chained?.first ?: merged
                     val word = if (chain != null && chained != null) ChainWord(chain.word, chain.says, chain.all, chained.second, chain.onClick) else null
                     CompositionLocalProvider(LocalChainWord provides word) {
-                    DetailCard {
+                    PanelCard {
                         TimelineColumn(TimelineLook.Card, entries.size, id = { entries[it].id }) { i ->
                             when (val entry = entries[i]) {
                                 is TimelineEntry.Added -> entry.line.content(task.id)
@@ -259,7 +265,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                                     onClick = {
                                         when (entry.step.kind) {
                                             Step.WHEN -> pick = Pick.REMIND
-                                            Step.CALENDAR -> DetailCalendar.add(context, task)
+                                            Step.CALENDAR -> DetailCalendar.add(context, task, lasts = enabled.any { it.id == TaskDuration.FEATURE })
                                             Step.REPEAT -> pick = Pick.REPEAT
                                             Step.LIST -> pick = Pick.LIST
                                         }
@@ -276,14 +282,14 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                         }
                     }
                     }
-                    // Lines with a card of their own ("Together with"), then the notes and the subtasks, then what
+                    // Lines with a card of their own ("Together with", "How long"), then the notes and the subtasks, then what
                     // belongs behind them (attachments).
-                    for (line in lines.filter { it.ownCard && it.order < TimelineOrder.NOTES }) OwnCard(line, task.id)
+                    for (line in lines.filter { it.ownCard && it.order < TimelineOrder.NOTES }) if (line.section) line.content(task.id) else OwnCard(line, task.id)
 
                     // A completed task without notes has nothing to show here.
                     if (!readOnly || task.description.isNotBlank()) {
-                        SectionHeading(stringResource(R.string.detail_description))
-                        DetailCard {
+                        PanelHeading(stringResource(R.string.detail_description))
+                        PanelCard {
                             val notes = rememberNotesState(task.description, key = task.id)
                             val current by rememberUpdatedState(task)
                             // Only what was typed, never the text the field was opened with: that may be behind by now.
@@ -321,8 +327,8 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     // A subtask has no subtasks of its own.
                     val kids = DetailData.shownKids(model, tickedHere.toSet())
                     if (task.parentId == null && (!readOnly || kids.isNotEmpty())) {
-                        SectionHeading(stringResource(R.string.detail_subtasks))
-                        DetailCard {
+                        PanelHeading(stringResource(R.string.detail_subtasks), end = (if (readOnly) null else splitter)?.let { { it.SubtasksButton(task) } })
+                        PanelCard {
                             Subtasks(
                                 kids = kids,
                                 ticked = { kid -> kid.done || ticks[kid.id]?.restoring == false },
@@ -422,7 +428,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
 /** A line of a feature in a card of its own. */
 @Composable
 private fun OwnCard(line: TimelineLine, taskId: String) {
-    DetailCard {
+    PanelCard {
         CompositionLocalProvider(LocalTimelinePlace provides TimelinePlace(TimelineLook.Card)) { line.content(taskId) }
     }
 }

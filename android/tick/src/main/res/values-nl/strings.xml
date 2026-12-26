@@ -792,7 +792,7 @@
     <string name="err_invalid_review_days">Het aantal dagen moet een geheel getal van 1 tot en met 365 zijn</string>
     <string name="nat_web_only">Dit kan voorlopig alleen in Tick in je browser.</string>
     <string name="voice_recording">Ik luister…</string>
-    <string name="nat_voice_hint">Zeg een of meer taken, in het Nederlands of Engels. Tik op Klaar als je alles gezegd hebt (hooguit een minuut).</string>
+    <string name="voice_hint">Zeg een of meer taken, in het Nederlands of Engels. Tik op Klaar als je klaar bent (hooguit een minuut).</string>
     <string name="voice_stop">Klaar</string>
     <string name="voice_working">Taken maken…</string>
     <string name="voice_working_text">Even geduld, Tick luistert je opname terug.</string>
@@ -1366,7 +1366,7 @@
     <string name="nat_web_advanced">Sleutels en webhook</string>
     <string name="nat_web_advanced_note">Voor koppelingen met andere apps</string>
     <string name="nat_web_ai">AI-functies</string>
-    <string name="nat_web_ai_note">De AI-functies die voor je aan staan, en je tegoed van vandaag</string>
+    <string name="nat_web_ai_note">AI-functies aan- of uitzetten, en je tegoed van vandaag</string>
     <string name="nat_web_admin">Beheer van deze Tick</string>
     <string name="nat_web_admin_note">Opent deze Tick in je browser. Log daar in om accounts en meldingen te beheren.</string>
     <string name="nat_opens_in_browser">Opent in je browser</string>
@@ -1570,4 +1570,117 @@
     <string name="nat_find_features">functies uitzetten aanzetten verbergen weghalen vandaag kalender opruimen delen bijlagen widget feestje herinneringen</string>
     <string name="nat_find_updates">nieuwe versie downloaden installeren bijwerken</string>
     <string name="nat_find_admin">beheerder gebruikers accounts gemeld</string>
+    <string name="ai_f_duration">Hoe lang het duurt</string>
+    <string name="ai_f_duration_note">AI schat hoe lang een nieuwe taak duurt, alleen aan de hand van de titel.</string>
+    <!-- {n} -->
+    <string name="dur_min">%1$s min</string>
+    <!-- {n} -->
+    <string name="dur_hour">%1$s uur</string>
+    <!-- {n} -->
+    <string name="dur_hours">%1$s uur</string>
+    <!-- {time} -->
+    <string name="dur_estimated">%1$s · geschat</string>
+    <!-- {time} -->
+    <string name="dur_label">Duurt %1$s</string>
+    <string name="dur_title">Hoe lang</string>
+    <string name="dur_pick">Kies hoe lang het duurt</string>
+    <string name="dur_auto">Laat AI opnieuw schatten</string>
+    <string name="dur_estimated_note">Geschat door AI aan de hand van de titel. Tik op een tijd om zelf te kiezen.</string>
+    <string name="dur_default_note">De standaardtijd. Tik op een tijd om zelf te kiezen.</string>
+    <string name="dur_user_note">Door jou gekozen.</string>
+    <string name="ai_f_smaller">Opsplitsen met AI</string>
+    <string name="ai_f_smaller_note">AI knipt een grote taak in kleine stapjes, te beginnen met een heel kleine.</string>
+    <string name="smaller_button">Opsplitsen met AI</string>
+    <string name="smaller_button_hint">Laat AI deze taak in kleine stapjes splitsen</string>
+    <string name="smaller_working">Opsplitsen…</string>
+    <string name="smaller_working_text">Even geduld, Tick bedenkt kleine stapjes.</string>
+    <string name="smaller_preview">Deze stapjes als subtaken toevoegen?</string>
+    <string name="smaller_intro">De eerste stap is de kleinste: die kun je nu meteen doen.</string>
+    <string name="smaller_none">Geen stapjes gevonden</string>
+    <string name="smaller_keep">Deze stap toevoegen</string>
+    <!-- {n} -->
+    <string name="smaller_step">Stap %1$s</string>
+    <string name="smaller_add">Toevoegen</string>
+    <!-- {n} -->
+    <string name="smaller_added">%1$s subtaken toegevoegd</string>
+    <string name="smaller_offline">Opsplitsen met AI kan alleen met verbinding.</string>
+    <string name="err_ai_limit">Je AI-tegoed voor vandaag is op. Om middernacht is het weer vol.</string>
+    <string name="err_ai_quota">De AI zit voor vandaag aan haar grens. Probeer het morgen nog eens.</string>
+    <string name="err_ai_failed">Dat lukte niet. Probeer het nog eens.</string>
+    <string name="err_smaller_done">Deze taak is al afgerond.</string>
+    <string name="aim_add_do">Toevoegen en eerste stap doen</string>
+    <string name="aim_add_only">Alleen toevoegen</string>
+    <string name="aim_after">Daarna kies je wat ermee gebeurt, zoals altijd.</string>
+    <string name="aim_again">Opnieuw bedenken</string>
+    <string name="aim_all">Gewoon alles, één voor één</string>
+    <string name="aim_ask_sub">Kies hoe je ze wilt aanpakken. Wisselen kan altijd.</string>
+    <string name="aim_ask_title">Waar heb je nu ruimte voor?</string>
+    <string name="aim_big_rest">Inplannen of bovenaan zetten.</string>
+    <string name="aim_busy">Je bent bezig met</string>
+    <string name="aim_calm">Neem de tijd. Tick wacht.</string>
+    <string name="aim_c_big">Eén grote taak</string>
+    <string name="aim_c_big_sub">Tick helpt hem kleiner te maken</string>
+    <string name="aim_choose_other">Iets anders kiezen</string>
+    <string name="aim_c_small">Een paar kleine klusjes</string>
+    <string name="aim_c_small_sub">Elk een kwartiertje of minder</string>
+    <string name="aim_c_unclear">Onduidelijke taken ophelderen</string>
+    <string name="aim_c_unclear_sub">Samen uitzoeken wat er moet gebeuren</string>
+    <string name="aim_done">Klaar</string>
+    <string name="aim_drop">Weg ermee</string>
+    <string name="aim_empty">Alles is bij. Er wachten geen oude taken.</string>
+    <string name="aim_enough">Klaar voor nu</string>
+    <string name="aim_first_step">Begin hier: die kun je nu meteen doen</string>
+    <string name="aim_half_hint">Taken van een halfuurtje staan alleen hier.</string>
+    <string name="aim_ideas">Wat moet er gebeuren? Tick denkt aan:</string>
+    <string name="aim_ideas_none">Tick kon niets bedenken. Schrijf het zelf of laat het zo.</string>
+    <string name="aim_intro">Hier komen taken terug waar je lang niet naar keek. Jij kiest wat ermee gebeurt.</string>
+    <string name="aim_keep_title">Laat zo</string>
+    <string name="aim_label_big">Grote taak</string>
+    <string name="aim_label_small">Klein klusje</string>
+    <string name="aim_label_unclear">Nog onduidelijk</string>
+    <string name="aim_later">Toch later</string>
+    <string name="aim_more">Nog een paar</string>
+    <string name="aim_now">Nu doen</string>
+    <string name="aim_offline">Hiervoor heeft Tick verbinding nodig.</string>
+    <string name="aim_other">Andere keuze</string>
+    <string name="aim_out_big">Er zijn nu geen grote taken meer.</string>
+    <string name="aim_out_small">Er zijn nu geen kleine klusjes meer.</string>
+    <string name="aim_out_unclear">Er zijn nu geen onduidelijke taken meer.</string>
+    <string name="aim_own">Of schrijf het zelf</string>
+    <string name="aim_own_ph">Bijvoorbeeld: opa bellen over kerst</string>
+    <string name="aim_pause_big">Je hebt grote taken aangepakt. Nog even door, of is het zo goed?</string>
+    <string name="aim_pause_small">Je hebt een paar kleine klusjes opgeruimd. Nog even door, of is het zo goed?</string>
+    <string name="aim_pause_title">Mooi gedaan.</string>
+    <string name="aim_pause_unclear">Je hebt onduidelijke taken opgehelderd. Nog even door, of is het zo goed?</string>
+    <string name="aim_rest">De slimme hulp is op voor vandaag. Opruimen kan gewoon; stapjes en titels kan morgen weer.</string>
+    <string name="aim_settings">Welke taken komen hier?</string>
+    <string name="aim_settings_intro">Een taak komt hier als je hem lang niet hebt bekeken.</string>
+    <string name="aim_sorted_note">Tick deelde dit in. Klopt een taak niet? Kies dan Gewoon alles.</string>
+    <string name="aim_sorting">Tick deelt je oude taken nog in. Je kunt intussen gewoon beginnen.</string>
+    <string name="aim_split">Opsplitsen met AI</string>
+    <string name="aim_split_ask">Deze stapjes als subtaken toevoegen?</string>
+    <string name="aim_split_edit">Je kunt elk stapje aanpassen of uitvinken voor je toevoegt.</string>
+    <string name="aim_split_hint">Tick bedenkt kleine stapjes. De eerste kun je meteen doen.</string>
+    <string name="aim_split_none">Tick kon geen stapjes bedenken. Kies hieronder wat ermee gebeurt.</string>
+    <string name="aim_start">Begin met opruimen</string>
+    <string name="aim_start_sub">Eén taak tegelijk</string>
+    <string name="aim_take">Neem over</string>
+    <string name="aim_thinking">Tick denkt na…</string>
+    <string name="aim_title">Opruimen</string>
+    <string name="ai_f_manager">Tickmanager met AI-hulp</string>
+    <string name="ai_f_manager_note">Deelt oude taken in als klein, groot of onduidelijk en helpt je per soort.</string>
+    <string name="nat_ai_intro">Deze functies gebruiken AI. Ze delen één tegoed per dag.</string>
+    <string name="nat_ai_phone">De schakelaars gelden voor deze telefoon. Wat hier uit staat, blijft werken in Tick in je browser.</string>
+    <string name="ai_today">Je AI-tegoed vandaag</string>
+    <string name="ai_bar_label">AI-tegoed vandaag gebruikt</string>
+    <!-- {used}, {budget} -->
+    <string name="ai_used_of">%1$s van %2$s tokens vandaag</string>
+    <string name="ai_used_up">Voor vandaag op.</string>
+    <!-- {time}, {n} -->
+    <string name="ai_reset_in">Weer vol om %1$s (over %2$s uur).</string>
+    <!-- {time} -->
+    <string name="ai_reset_soon">Weer vol om %1$s.</string>
+    <string name="ai_budget_note">Een token is een klein stukje tekst. De duur van een taak inschatten kost zo\'n 300, een taak opsplitsen zo\'n 600, en een minuut inspreken 5.000.</string>
+    <string name="ai_usage_unknown">Je verbruik kon nu niet geladen worden.</string>
+    <string name="ai_usage_offline">Je verbruik zie je zodra je online bent.</string>
 </resources>
