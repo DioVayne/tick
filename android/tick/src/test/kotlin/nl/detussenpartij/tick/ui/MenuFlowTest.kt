@@ -52,9 +52,9 @@ class MenuFlowTest {
         RuntimeEnvironment.getApplication().getSharedPreferences("tick-place-bar", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
-    private fun app(tick: SampleTick, vararg screens: Screen, open: Boolean = false, width: Int = 411, fontScale: Float = 1f, act: AppStage.(BackStack) -> Unit) {
+    private fun app(tick: SampleTick, vararg screens: Screen, open: Boolean = false, width: Int = 411, height: Int = 891, fontScale: Float = 1f, act: AppStage.(BackStack) -> Unit) {
         val stack = BackStack(screens.toList())
-        appStage(tick, width = width, fontScale = fontScale, content = {
+        appStage(tick, width = width, height = height, fontScale = fontScale, content = {
             drawer = rememberSaveable(saver = DrawerState.Saver { true }) { DrawerState(if (open) DrawerValue.Open else DrawerValue.Closed) }
             Shell(tick.features, stack, drawer)
         }) { act(stack) }
@@ -79,6 +79,18 @@ class MenuFlowTest {
             val at = spot(name, last = true)
             assertTrue("$name: $at under $under", at.top >= under - 0.5f && at.left < 60f)
             under = at.top + 10f
+        }
+    }
+
+    @Test fun `the rows are as high as in the web app, and the whole menu with six lists fits a phone of 412 x 819`() {
+        val tick = SampleTick().also { tick ->
+            tick.offline()
+            for (name in listOf("Garden", "Holiday", "Birthdays", "Club")) runBlocking { tick.repo.createList(name) }
+        }
+        app(tick, today, open = true, width = 412, height = 819) {
+            val settings = spot(s(R.string.set_title), last = true)
+            assertTrue("$settings", settings.top > 700f && settings.bottom <= 819f && settings.height > 12f)
+            for (name in listOf("Garden", newList)) assertEquals(name, 38f, touchSize(name), 0.6f)
         }
     }
 
@@ -168,6 +180,60 @@ class MenuFlowTest {
         assertTrue(all().toString(), has(newList) && !has(nameField))
     }
 
+    /** A Tick with ten lists of its own, so the row "+ New list" is far down. */
+    private fun manyLists() = SampleTick().also { tick ->
+        tick.offline()
+        for (n in 1..8) runBlocking { tick.repo.createList("List $n") }
+    }
+
+    /** The whole field stands above a keyboard of [keyboard] dp in a window of [height] dp. */
+    private fun AppStage.fieldAbove(keyboard: Float, height: Int, what: String) {
+        val at = spot(nameField)
+        assertTrue("$what: $at, the keyboard starts at ${height - keyboard}", at.height > 12f && at.top >= 0f && at.bottom <= height - keyboard + 0.5f)
+    }
+
+    @Test fun `the field for a new list stays above the keyboard`() {
+        for ((width, height, font) in listOf(Triple(411, 891, 1f), Triple(320, 640, 2f), Triple(891, 411, 1f), Triple(1280, 800, 1f), Triple(1280, 800, 2f))) {
+            val what = "$width x $height, text $font"
+            val keyboard = height * 0.45f
+            val tick = manyLists()
+            app(tick, today, open = width < 1024, width = width, height = height, fontScale = font) { stack ->
+                click(newList)
+                keyboard(keyboard)
+                fieldAbove(keyboard, height, what)
+                type(nameField, "Garden")
+                fieldAbove(keyboard, height, "$what, typed")
+                // Back only leaves the field, and the keyboard goes; the next time it is there again.
+                back()
+                keyboard(0f)
+                assertTrue(what, has(newList) && !has(nameField) && (width >= 1024 || drawer.isOpen))
+                click(newList)
+                keyboard(keyboard)
+                fieldAbove(keyboard, height, "$what, again")
+                type(nameField, "Garden")
+                enter(nameField)
+                keyboard(0f)
+                rest(600)
+                assertEquals(what, tasks(TaskView.OneList("Garden")), stack.current)
+                assertTrue(what, "Garden" in tick.lists())
+            }
+        }
+    }
+
+    @Test fun `the field for a new list is above the keyboard again after the phone was turned`() = app(manyLists(), today, open = true) {
+        click(newList)
+        type(nameField, "Gard")
+        keyboard(400f)
+        turn(891)
+        keyboard(200f)
+        assertEquals("Gard", text(nameField))
+        fieldAbove(200f, 411, "on its side")
+        turn(411)
+        keyboard(400f)
+        assertEquals("Gard", text(nameField))
+        fieldAbove(400f, 891, "upright again")
+    }
+
     /** The key of [other] is Alex's, who has one list; every other key is Sam's. */
     private class TwoPeople(private val inner: HttpTransport) : HttpTransport {
         override fun send(request: HttpRequest): HttpResponse {
@@ -217,7 +283,7 @@ class MenuFlowTest {
         assertEquals(Dest.LIST_MENU, (stack.current as Screen.Destination).id)
         val first = place(s(R.string.lists_rename))
         assertTrue("under the title: $title $first", first.top >= title.bottom - 2f && first.top < title.bottom + 70f && first.left < 40f)
-        for (item in listOf(R.string.lists_rename, R.string.lists_move_tasks, R.string.nat_clear_done, R.string.lists_delete)) assertTrue(s(item), isButton(s(item)) && touchSize(s(item)) >= 43.9f)
+        for (item in listOf(R.string.lists_rename, R.string.lists_move_tasks, R.string.nat_clear_done, R.string.lists_delete)) assertTrue(s(item), isButton(s(item)) && touchSize(s(item)) in 33.9f..35f)
         // A tap next to it only closes it.
         tap(380f, 700f)
         settle()

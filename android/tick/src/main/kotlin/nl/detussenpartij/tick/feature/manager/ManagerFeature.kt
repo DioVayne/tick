@@ -27,6 +27,7 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.settings.AccountSettings
 
 /**
@@ -81,16 +82,19 @@ object ManagerFeature : Feature {
             // The bar says what you do there, the drawer has the name of the web app's sidebar.
             menuLabel = { stringResource(R.string.mgr_title) },
         ),
-        // The round covers the whole app (no bottom bar while it runs); going back stops it.
+        // The round stands in the page: its title bar stays, the bottom bar is away while there is a card. Going back stops it.
         Destination(
             id = ROUND,
             label = { stringResource(R.string.mgr_round) },
-            overlay = true,
+            within = DEST,
+            noBar = true,
+            undoBar = true,
+            fresh = true,
             content = { RoundScreen() },
         ),
     )
 
-    const val DEST = "manager"
+    const val DEST = Dest.MANAGER
     const val ROUND = "manager-round"
     private const val FLAG = "tickmanager"
 }

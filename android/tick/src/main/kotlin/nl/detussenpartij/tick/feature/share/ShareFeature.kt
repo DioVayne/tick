@@ -30,6 +30,7 @@ import nl.detussenpartij.tick.core.sharing.ListShare
 import nl.detussenpartij.tick.core.sharing.ShareIcons
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.Sharing
+import nl.detussenpartij.tick.core.sharing.SharingLook
 import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.taskedit.AfterCreates
@@ -92,7 +93,10 @@ object ShareFeature : Feature, AfterCreate {
         ),
     )
 
-    override fun listParts() = listOf(ListPart(id = "share.invites", above = true) { TaskInvites() })
+    override fun listParts(): List<ListPart> {
+        val look = SharingLook()
+        return listOf(ListPart(id = "share.invites", above = true, known = { look.known() }) { TaskInvites(first = look.state) })
+    }
 
     /** The field of the composer's draft that says whom the new task is shared with and how; never sent with the task. */
     internal const val DRAFT = AfterCreates.PREFIX + "share"

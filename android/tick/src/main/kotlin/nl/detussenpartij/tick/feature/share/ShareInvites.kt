@@ -56,11 +56,11 @@ internal fun ShareMarkView(task: Task) {
     RowMark(ShareIcons.Users, says, text = if (mark is ShareMark.With) mark.names else says, tint = TickTheme.colors.accent)
 }
 
-/** The invitations to tasks that wait for an answer, each with Decline and Accept (`renderInvites` in public/share.js). */
+/** The invitations to tasks that wait for an answer, each with Decline and Accept (`renderInvites` in public/share.js). [first]: what is known already, for the first frame. */
 @Composable
-internal fun TaskInvites(modifier: Modifier = Modifier, offlineToo: Boolean = false) {
+internal fun TaskInvites(modifier: Modifier = Modifier, offlineToo: Boolean = false, first: SharingState? = null) {
     val repo = LocalRepository.current
-    val state by repo.sharing.state.collectAsStateWithLifecycle(SharingState.NONE)
+    val state by repo.sharing.state.collectAsStateWithLifecycle(first ?: SharingState.NONE)
     if (state.invites.isEmpty()) return
     // Answering needs a connection, so without one the list has no bar that only says no (`renderInvites`).
     if (!offlineToo && isOffline()) return

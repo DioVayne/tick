@@ -171,6 +171,9 @@ internal data class TrashRow(
 )
 
 internal object TrashRows {
+    /** The deleted tasks with [typed] in the title; without anything typed all of them (`renderTrash`). */
+    fun found(tasks: List<Task>, typed: String): List<Task> = if (typed.isEmpty()) tasks else tasks.filter { typed.lowercase() in it.title.lowercase() }
+
     fun rows(tasks: List<Task>, userId: String?, times: TaskTimes): List<TrashRow> {
         val at = DateTimeFormatter.ofPattern("d MMM, HH:mm", times.locale).withZone(times.zone)
         return tasks.map { t ->
