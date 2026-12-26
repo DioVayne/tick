@@ -16,6 +16,7 @@ import java.util.Set;
  * Een item: {k: eigen sleutel, op: done|reopen|create, id: taak-id, body: JSON-tekst voor de server,
  * at: moment van de tik (done/reopen) of van toevoegen, q: moment in de wachtrij, title: voor een melding,
  * tries: mislukte pogingen, next: niet voor dit moment opnieuw (ms), sending: nu onderweg,
+ * refused/refusedAt: hoe vaak en sinds wanneer een fout zonder sleutel hem afwees (giveUp),
  * task: (alleen create) de taak zoals de widget hem toont tot de server hem kent}.
  *
  * Dubbel versturen kan geen kwaad: afvinken en ongedaan maken dragen een actie-id (TickBody) en een herhalende taak de
@@ -31,22 +32,25 @@ final class Outbox {
     static final long BACKOFF_MS = 30_000;
     /** Geen verbinding: hooguit zo lang wachten, zodat het snel weer gaat als het netwerk terug is. */
     static final long MAX_OFFLINE_BACKOFF_MS = 5 * 60_000;
-    /** Serverfout (5xx, 408, 429): hooguit zo lang wachten. */
+    /** Serverfout (5xx, 408, 425, 429) of een antwoord dat niet van Tick is: hooguit zo lang wachten. */
     static final long MAX_SERVER_BACKOFF_MS = 60 * 60_000;
     /** Een wijziging die zo lang in de wachtrij staat (of al eens mislukte), noemt de widget. */
     static final long QUIET_MS = 15_000;
     /** Zo lang toont de widget dat een wijziging niet kon (de server wees hem af). */
     static final long NOTE_MS = 5 * 60_000;
+    /** Een afwijzing die van een oudere Tick kan zijn: pas opgeven na zoveel keer en zo lang (giveUp). */
+    static final int GIVE_UP_TRIES = 8;
+    static final long GIVE_UP_MS = 24 * 60 * 60_000;
 
     /** Wat er na een verzoek met een item gebeurt. */
     enum Outcome {
         /** De server heeft hem (2xx): weg uit de wachtrij. */
         SENT,
-        /** Serverfout of te druk: later opnieuw, met een langere wachttijd. */
+        /** Serverfout, te druk of een antwoord dat niet van Tick is: later opnieuw, met een langere wachttijd. */
         RETRY,
         /** Geen verbinding: later opnieuw, en nu niet verder proberen. */
         OFFLINE,
-        /** De server wijst hem af (4xx: weg, geen toegang, ongeldig): niet opnieuw, de rest van deze taak ook niet. */
+        /** Tick wijst hem af (4xx met zijn foutsleutel: weg, geen toegang, ongeldig): niet opnieuw, de rest van deze taak ook niet. */
         DROPPED,
         /** De sleutel geldt niet meer (401): de app vergeet het account, dus ook deze wachtrij. */
         STOP
@@ -113,13 +117,22 @@ final class Outbox {
                 blocked.add(id);
                 continue;
             }
-            if (!force && o.optLong("next") > now) {
+            if (!force && dueAt(o, now) > now) {
                 blocked.add(id);
                 continue;
             }
             return o;
         }
         return null;
+    }
+
+    /**
+     * Het moment waarop een item weer mag. Verder weg dan de langste wachttijd kan alleen als de klok is teruggezet: dan
+     * nu, anders zou hij op de oude tijd wachten.
+     */
+    private static long dueAt(JSONObject o, long now) {
+        long next = o.optLong("next");
+        return next - now > MAX_SERVER_BACKOFF_MS ? 0 : next;
     }
 
     static void markSending(JSONArray ops, String key, boolean sending) {
@@ -148,13 +161,37 @@ final class Outbox {
         }
     }
 
-    /** Uitkomst bij een HTTP-status (2xx is gelukt; -1 is geen verbinding). */
-    static Outcome outcome(int code) {
+    /**
+     * Uitkomst bij een HTTP-status (2xx is gelukt; -1 is geen verbinding) en het antwoord erbij. Alleen een 4xx met een
+     * foutsleutel van Tick is een antwoord van Tick; elke andere (Cloudflare, een proxy, een omleiding) komt van iets
+     * ertussen, en dan blijft de wijziging staan.
+     */
+    static Outcome outcome(int code, String body) {
         if (code >= 200 && code < 300) return Outcome.SENT;
         if (code < 0) return Outcome.OFFLINE;
-        if (code == 401) return Outcome.STOP;
-        if (code == 408 || code == 429 || code >= 500) return Outcome.RETRY;
-        return Outcome.DROPPED;
+        if (code < 400 || later(code) || !Api.saysTick(body)) return Outcome.RETRY;
+        return code == 401 ? Outcome.STOP : Outcome.DROPPED;
+    }
+
+    private static boolean later(int code) {
+        return code == 408 || code == 425 || code == 429 || code >= 500;
+    }
+
+    /**
+     * Een oudere Tick wijst af zonder foutsleutel. Zo'n afwijzing (en alleen die) telt, zodat de app niet eeuwig blijft
+     * proberen: true na GIVE_UP_TRIES keer in minstens GIVE_UP_MS. Een webpagina als antwoord telt nooit.
+     */
+    static boolean giveUp(JSONArray ops, String key, int code, String body, long now) {
+        JSONObject o = find(ops, key);
+        if (o == null || code < 400 || code == 401 || later(code) || !Api.saysOldTick(body)) return false;
+        int n = o.optInt("refused") + 1;
+        long since = o.optLong("refusedAt", now);
+        try {
+            o.put("refused", n);
+            o.put("refusedAt", since);
+        } catch (Exception ignored) {
+        }
+        return n >= GIVE_UP_TRIES && now - since >= GIVE_UP_MS;
     }
 
     /** Wachttijd na `tries` mislukte pogingen. */
@@ -222,7 +259,7 @@ final class Outbox {
     }
 
     /** Wanneer er weer iets te versturen valt: de vroegste `next` van het eerste item per taak (0 = nu), of -1 als leeg. */
-    static long nextDue(JSONArray ops) {
+    static long nextDue(JSONArray ops, long now) {
         Set<String> seen = new HashSet<>();
         long best = -1;
         for (int i = 0; i < ops.length(); i++) {
@@ -231,7 +268,7 @@ final class Outbox {
             String parent = parentOf(o);
             // Een subtaak achter zijn hoofdtaak telt niet: die gaat pas als de hoofdtaak weg is.
             if (!seen.add(o.optString("id")) || (parent != null && seen.contains(parent))) continue;
-            long n = o.optLong("next");
+            long n = dueAt(o, now);
             if (best < 0 || n < best) best = n;
         }
         return best;

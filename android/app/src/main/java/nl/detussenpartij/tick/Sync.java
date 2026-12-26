@@ -86,6 +86,7 @@ final class Sync {
             Geo.apply(c, arr, !why.isEmpty(), why);
             DeviceStatus.report(c);
             PhoneCal.sync(c); // Q-64: agenda's van deze telefoon naar Tick (slikt zijn eigen fouten)
+            WidgetLists.sync(c, arr); // een lijst die anders is gaan heten (slikt zijn eigen fouten)
         } catch (Exception e) {
             Log.w("Tick", "Verversen mislukt", e);
             // Zonder sleutel toont de widget daar al een melding over.
@@ -129,7 +130,8 @@ final class Sync {
 
     /**
      * Verstuurt de wachtrij, item voor item in volgorde (blokkeert). Stopt bij geen verbinding; een serverfout laat
-     * alleen die taak wachten; een afwijzing (4xx) gooit het item weg, met een korte melding in de widget.
+     * alleen die taak wachten, net als een antwoord dat niet van Tick is; een afwijzing door Tick (4xx) gooit het item
+     * weg, met een korte melding in de widget.
      */
     static void flush(Context c, boolean force) {
         synchronized (NET) {
@@ -145,6 +147,7 @@ final class Sync {
                 }
                 String id = op.optString("id");
                 String res = null;
+                String refusal = "";
                 int code;
                 try {
                     // `sent`: de klok nu, zodat de server `at` kan omrekenen als die ernaast zit (nieuwste wint).
@@ -152,19 +155,26 @@ final class Sync {
                     code = 200;
                 } catch (IOException e) {
                     code = Outbox.httpCode(e.getMessage());
+                    if (e instanceof Api.HttpException) refusal = ((Api.HttpException) e).body;
                     Log.w("Tick", "Wachtrij: " + op.optString("op") + " " + id + " mislukt", e);
                 }
-                Outbox.Outcome outcome = Outbox.outcome(code);
+                Outbox.Outcome outcome = Outbox.outcome(code, refusal);
                 List<JSONObject> removed;
+                boolean gaveUp;
                 synchronized (Prefs.class) {
                     JSONArray ops = Prefs.outbox(c);
+                    gaveUp = Outbox.giveUp(ops, op.optString("k"), code, refusal, System.currentTimeMillis())
+                            && outcome == Outbox.Outcome.RETRY;
+                    if (gaveUp) outcome = Outbox.Outcome.DROPPED;
                     removed = Outbox.settle(ops, op.optString("k"), outcome, System.currentTimeMillis());
                     Prefs.setOutbox(c, ops);
                 }
                 if (outcome == Outbox.Outcome.SENT) {
                     sent(c, op, res);
                 } else if (outcome == Outbox.Outcome.DROPPED) {
-                    dropped(c, removed, code);
+                    String note = dropped(c, removed, code);
+                    // Na een dag proberen kijkt niemand meer naar de widget: dan ook een melding, met de titel.
+                    if (gaveUp && !note.isEmpty()) Notify.notSaved(c, id, note);
                 } else if (outcome == Outbox.Outcome.RETRY) {
                     skip.add(id);
                 } else {
@@ -176,9 +186,10 @@ final class Sync {
 
     /** Plant de job die de wachtrij later opnieuw probeert, of haalt hem weg als de wachtrij leeg is. */
     static void scheduleFlush(Context c) {
-        long due = Outbox.nextDue(Prefs.outbox(c));
+        long now = System.currentTimeMillis();
+        long due = Outbox.nextDue(Prefs.outbox(c), now);
         if (due < 0 || Prefs.token(c).isEmpty()) SyncJob.cancelFlush(c);
-        else SyncJob.flushLater(c, due - System.currentTimeMillis());
+        else SyncJob.flushLater(c, due - now);
     }
 
     /** De server heeft een item: een toegevoegde taak meteen vervangen door die van de server. */
@@ -196,10 +207,10 @@ final class Sync {
 
     /**
      * De server wees items af (taak weg, niet meer gedeeld, ongeldig): niet opnieuw proberen. Een afgevinkte taak staat
-     * weer zoals de server hem heeft, een toegevoegde verdwijnt, en de widget zegt het even.
+     * weer zoals de server hem heeft, een toegevoegde verdwijnt, en de widget zegt het even. Geeft die tekst terug.
      */
-    private static void dropped(Context c, List<JSONObject> removed, int code) {
-        if (removed.isEmpty()) return;
+    private static String dropped(Context c, List<JSONObject> removed, int code) {
+        if (removed.isEmpty()) return "";
         // Weg of niet meer gedeeld: dat zeggen, in plaats van een statuscode.
         String reason = code == 403 || code == 404 ? c.getString(R.string.outbox_gone)
                 : c.getString(R.string.error_server, String.valueOf(code));
@@ -229,10 +240,11 @@ final class Sync {
         }
         Prefs.setCache(c, cache);
         String title = removed.get(0).optString("title");
-        Prefs.setOutboxNote(c, c.getString(R.string.outbox_dropped, title, reason), System.currentTimeMillis());
+        String note = c.getString(R.string.outbox_dropped, title, reason);
+        Prefs.setOutboxNote(c, note, System.currentTimeMillis());
         Log.w("Tick", "Wachtrij: " + removed.size() + " wijziging(en) afgewezen (HTTP " + code + ")");
+        return note;
     }
-
 
     /**
      * Locatiemeldingen die getoond zijn maar die de server nog niet kent: PATCH opnieuw proberen.
