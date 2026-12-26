@@ -131,4 +131,16 @@ public class VoicePlanTest {
         assertEquals("0:07 / 1:00", VoicePlan.clock(7_400));
         assertEquals("1:00 / 1:00", VoicePlan.clock(75_000));
     }
+
+    @Test
+    public void eenTijdstipBuitenDeKalenderIsGeenHerinnering() {
+        // Instant kent jaren die een datum niet kent: het voorbeeld (atZone) en Task zouden erop vastlopen.
+        VoicePlan.Answer a = VoicePlan.parse("{\"tasks\":[{\"title\":\"Ver weg\",\"remind_at\":\"+1000000000-06-01T00:00:00Z\"},"
+                + "{\"title\":\"Lang geleden\",\"remind_at\":\"-1000000000-06-01T00:00:00Z\"},"
+                + "{\"title\":\"Bellen\",\"remind_at\":\"2026-12-19T08:00:00+02:00\"}]}");
+        assertEquals(3, a.tasks.size());
+        assertNull(a.tasks.get(0).remindAt);
+        assertNull(a.tasks.get(1).remindAt);
+        assertEquals("2026-12-19T06:00:00Z", a.tasks.get(2).remindAt);
+    }
 }
