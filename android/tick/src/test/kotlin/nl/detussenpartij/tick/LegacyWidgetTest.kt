@@ -49,6 +49,7 @@ class LegacyWidgetTest {
     private val draw = LegacyWidget.redraw
     private val source = LegacyWidget.source
     private val worker = LegacyWidget.worker
+    private val drawThread = WidgetDraw.thread
     private val draws = AtomicInteger()
 
     private val tasks = MutableStateFlow<List<Task>>(emptyList())
@@ -65,6 +66,7 @@ class LegacyWidgetTest {
         }
         LegacyWidget.debounceMs = 60
         LegacyWidget.worker = InlineWorker
+        WidgetDraw.thread = InlineWorker
         LegacyWidget.application = { app }
     }
 
@@ -74,6 +76,7 @@ class LegacyWidgetTest {
         LegacyWidget.redraw = draw
         LegacyWidget.source = source
         LegacyWidget.worker = worker
+        WidgetDraw.thread = drawThread
         LegacyWidget.debounceMs = LegacyWidget.DEBOUNCE_MS
         LegacyWidget.application = { null }
         LegacyTasks.override = null

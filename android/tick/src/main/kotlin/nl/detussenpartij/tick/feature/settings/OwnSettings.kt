@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.settings
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -29,6 +28,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalLookStore
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TextSize
 import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.design.TickDialog
@@ -243,7 +243,7 @@ private fun LogoutBlock() {
                     // More that was not sent than the question said: ask again, with the right number. Who left
                     // Settings hears that nothing happened.
                     if (!out && shown) asking.value = true
-                    else if (!out) Toast.makeText(context.applicationContext, R.string.nat_logout_stopped, Toast.LENGTH_LONG).show()
+                    else if (!out) Tell.show(context.applicationContext, R.string.nat_logout_stopped)
                 }
             }
         }

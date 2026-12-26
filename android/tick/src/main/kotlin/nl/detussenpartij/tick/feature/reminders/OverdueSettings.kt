@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.reminders
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +22,7 @@ import nl.detussenpartij.tick.afterSave
 import nl.detussenpartij.tick.clock
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.SettingSpot
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.settings.AccountSettings
@@ -73,7 +73,7 @@ internal fun OverdueSettings() {
         view = OverdueView(if (next != null) next.time else prefs.overdueTime, now, saving = saving.busy),
         onChange = { time ->
             saving.run({ settings.setOverdueTime(time) }, about = Pending(time)) { res, _, _ ->
-                Toast.makeText(context.applicationContext, context.afterSave(res), Toast.LENGTH_LONG).show()
+                Tell.show(context.applicationContext, context.afterSave(res))
             }
         },
     )

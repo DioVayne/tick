@@ -39,6 +39,7 @@ import nl.detussenpartij.tick.aiTrouble
 import nl.detussenpartij.tick.core.ai.Split
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -80,7 +81,7 @@ internal fun SplitButton(task: Task) {
                 // Closed meanwhile: the steps wait for the next tap, and what went wrong is no news any more.
                 if (!shown || here.value != Asking.WAITING) return@run
                 here.value = if (res is Online.Ok) Asking.STEPS else Asking.NO
-                if (res !is Online.Ok) Toast.makeText(context.applicationContext, context.aiTrouble(res, R.string.smaller_offline), Toast.LENGTH_LONG).show()
+                if (res !is Online.Ok) Tell.show(context.applicationContext, context.aiTrouble(res, R.string.smaller_offline))
             }
         }
     }

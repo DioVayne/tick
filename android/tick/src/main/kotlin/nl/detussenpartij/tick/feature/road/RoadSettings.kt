@@ -2,7 +2,6 @@ package nl.detussenpartij.tick.feature.road
 
 import android.Manifest
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +26,7 @@ import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.RoadState
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.SettingSwitch
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.openAppSettings
 
@@ -81,7 +81,7 @@ internal fun RoadSettings() {
                 reload()
             }
             // Without place alerts there are no circles to make bigger.
-            !now.places -> Toast.makeText(context, R.string.nat_road_status_location, Toast.LENGTH_LONG).show()
+            !now.places -> Tell.show(context, R.string.nat_road_status_location)
             else -> explain = true
         }
     }

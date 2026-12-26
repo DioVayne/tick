@@ -15,6 +15,7 @@ import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.QuickAddActivity
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.TaskWidgetProvider
+import nl.detussenpartij.tick.WidgetDraw
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
@@ -47,7 +48,10 @@ class WidgetFeaturesTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
     private val calendars = ServerConfig(flags = mapOf("calendarFeeds" to true))
 
+    private val drawThread = WidgetDraw.thread
+
     @Before fun setUp() {
+        WidgetDraw.thread = InlineWorker
         LegacyTasks.override = LegacyRig().tasks
         LegacyWidget.worker = InlineWorker
         LegacyWidget.application = { app }
@@ -57,6 +61,7 @@ class WidgetFeaturesTest {
         LegacyWidget.unwatch()
         LegacyWidget.application = { null }
         LegacyTasks.override = null
+        WidgetDraw.thread = drawThread
     }
 
     private fun registry(playStore: Boolean = false, off: Set<String> = emptySet(), server: ServerConfig = ServerConfig.NONE) =

@@ -55,16 +55,19 @@ class LegacyWidgetRowsTest {
     private val widget = 7
     private lateinit var rig: LegacyRig
     private val draw = LegacyWidget.redraw
+    private val drawThread = WidgetDraw.thread
 
     @Before fun setUp() {
         rig = LegacyRig()
         LegacyTasks.override = rig.tasks
         LegacyWidget.redraw = {}
+        WidgetDraw.thread = InlineWorker
     }
 
     @After fun tearDown() {
         LegacyTasks.override = null
         LegacyWidget.redraw = draw
+        WidgetDraw.thread = drawThread
     }
 
     // ---------- the tasks of a household, as the server gives them ----------

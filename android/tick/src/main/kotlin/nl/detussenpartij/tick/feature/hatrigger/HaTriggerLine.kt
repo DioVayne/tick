@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.hatrigger
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +45,7 @@ import nl.detussenpartij.tick.core.conditions.CondRules
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.TimelineLine
@@ -143,7 +143,7 @@ private fun TriggerLine() {
             val why = HaTriggerFeature.failure(context, res)
             if (why == null && shown) sent.saved = true else TriggerWishes.done(login, task.id)
             screen.value = why
-            if (why != null && !shown) Toast.makeText(context.applicationContext, why, Toast.LENGTH_LONG).show()
+            if (why != null && !shown) Tell.show(context.applicationContext, why)
         }
     }
 

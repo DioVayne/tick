@@ -113,6 +113,7 @@ import nl.detussenpartij.tick.core.design.LocalBackdrop
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.LookStore
 import nl.detussenpartij.tick.core.design.PHOTO_EDGE
+import nl.detussenpartij.tick.core.design.TellNote
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
@@ -221,6 +222,7 @@ fun AppRoot(
                         }
                         Leaving(repo)
                         ListTakenNote(repo)
+                        TellNote(R.string.nat_ok, repo.sessions.peek())
                     }
                 }
             }

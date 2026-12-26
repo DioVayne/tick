@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.calendar
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +45,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
@@ -281,7 +281,7 @@ internal fun CalendarScreen(open: LocalDate? = null) {
                     asked = null
                     edits.launch {
                         val res = repo.calendars.setFree(title, free)
-                        Toast.makeText(context.applicationContext, context.text(CalendarText.marked(res, title, free)), Toast.LENGTH_LONG).show()
+                        Tell.show(context.applicationContext, context.text(CalendarText.marked(res, title, free)))
                     }
                 }
             }

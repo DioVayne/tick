@@ -1,7 +1,6 @@
 package nl.detussenpartij.tick.feature.hatrigger
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.flow.first
@@ -11,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
 import nl.detussenpartij.tick.core.feature.TimelineLine
@@ -48,7 +48,7 @@ object HaTriggerFeature : Feature, AfterCreate {
         val ids = ids(value).filter { it in known }
         if (ids.isEmpty()) return
         val failed = failure(context, repo.triggers.link(taskId, ids)) ?: return
-        Toast.makeText(context, failed, Toast.LENGTH_LONG).show()
+        Tell.show(context, failed)
     }
 
     const val DRAFT = "@hatrigger"

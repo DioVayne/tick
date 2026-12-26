@@ -1,8 +1,8 @@
 package nl.detussenpartij.tick.feature.lists
 
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.sharing.ListShare
 import android.content.Context
-import android.widget.Toast
 import androidx.annotation.StringRes
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.DoneSearch
@@ -25,7 +25,7 @@ internal data class Say(@param:StringRes val id: Int, val args: List<Any> = empt
 internal fun Context.text(say: Say): String = getString(say.id, *say.args.map { if (it is Say) text(it) else it }.toTypedArray())
 
 /** A short message over the screen, as `toast` in the web app. */
-internal fun Context.say(say: Say) = Toast.makeText(applicationContext, text(say), Toast.LENGTH_LONG).show()
+internal fun Context.say(say: Say) = Tell.show(applicationContext, text(say))
 
 /** What the app says when something that needs the server did not happen. */
 internal object OnlineText {

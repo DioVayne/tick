@@ -39,6 +39,7 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 
 import nl.detussenpartij.tick.core.account.SessionMark;
+import nl.detussenpartij.tick.core.design.Tell;
 import nl.detussenpartij.tick.core.tasklist.TaskTimes;
 import nl.detussenpartij.tick.logic.TextCut;
 
@@ -1184,7 +1185,7 @@ public class QuickAddActivity extends ComponentActivity {
                 if (!kept) {
                     // Na "Delen" bewaarde hij niets: dan nu, als er geen ander concept ligt.
                     if (Prefs.quickDraft(app).isEmpty()) keepDraft(app, who, job.sent);
-                    Toast.makeText(app, notKept(), Toast.LENGTH_LONG).show();
+                    Tell.show(app, notKept());
                 }
             });
         })).start();

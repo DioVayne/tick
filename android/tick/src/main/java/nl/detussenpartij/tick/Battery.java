@@ -9,7 +9,7 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Log;
-import android.widget.Toast;
+import nl.detussenpartij.tick.core.design.Tell;
 
 /**
  * Batterijoptimalisatie: zonder vrijstelling stellen sommige telefoons (vooral Samsung en Xiaomi) het verversen van de
@@ -57,7 +57,7 @@ final class Battery {
 
     /** De app-instellingen van Tick (daar staat Batterij), met een korte aanwijzing. */
     static void openAppSettings(Activity a) {
-        Toast.makeText(a, R.string.nat_battery_settings_hint, Toast.LENGTH_LONG).show();
+        Tell.toast(a, a.getString(R.string.nat_battery_settings_hint));
         a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", a.getPackageName(), null)));
     }
 

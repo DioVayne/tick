@@ -1,7 +1,6 @@
 package nl.detussenpartij.tick.feature.updates
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +21,7 @@ import nl.detussenpartij.tick.ExplainDialog
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.LegacyPhone.UpdateAnswer
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 
@@ -45,7 +45,7 @@ internal fun UpdatesSettings(check: suspend (Context) -> UpdateAnswer = LegacyPh
             errand.run({ check(context.applicationContext) }) { answer, here, shown ->
                 here.found.value = answer
                 here.offer.value = (answer as? UpdateAnswer.Newer)?.version
-                if (!shown) Toast.makeText(context.applicationContext, said(context, answer), Toast.LENGTH_LONG).show()
+                if (!shown) Tell.show(context.applicationContext, said(context, answer))
             }
         },
     )

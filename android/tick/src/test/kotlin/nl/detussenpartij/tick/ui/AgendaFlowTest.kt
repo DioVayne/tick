@@ -1,10 +1,16 @@
 package nl.detussenpartij.tick.ui
 
 import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.agenda.AgendaPicker
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.model.Task
@@ -23,7 +29,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.time.Instant
 
 /**
  * "Remind me…" opens the week grid with the appointments of the linked calendars, at once and everywhere (the web app's
@@ -43,9 +48,9 @@ class AgendaFlowTest {
     private val add = Screen.Destination(Dest.ADD, TaskView.All.arg)
     private fun task(id: String) = Screen.Destination(Dest.TASK, id)
 
-    private fun app(tick: SampleTick, vararg over: Screen, width: Int = 411, fontScale: Float = 1f, features: FeatureRegistry = tick.features, act: AppStage.() -> Unit) {
+    private fun app(tick: SampleTick, vararg over: Screen, width: Int = 411, fontScale: Float = 1f, features: FeatureRegistry = tick.features, height: Int = 891, act: AppStage.() -> Unit) {
         val stack = BackStack(listOf<Screen>(list) + over)
-        appStage(tick, "en", width = width, fontScale = fontScale, features = features, content = { Shell(features, stack) }, act = act)
+        appStage(tick, "en", width = width, fontScale = fontScale, features = features, height = height, content = { Shell(features, stack) }, act = act)
     }
 
     private fun SampleTick.stored(id: String): Task = runBlocking { repo.task(id) }!!
@@ -321,6 +326,27 @@ class AgendaFlowTest {
         }
     }
 
+    @Test fun `from the panel of a task in a wide window the seven days are that same dialog in the middle of the window`() {
+        for ((width, height) in listOf(1280 to 800, 891 to 411)) {
+            app(tick(), task("room"), width = width, height = height) {
+                click("Remind me…")
+                assertTrue(all().toString(), has("9 Jan – 15 Jan"))
+                val day = spot("tomorrow 12:00")
+                assertTrue("$width: a day is ${day.width} wide", day.width >= 95f)
+                val dialog = minOf(960, width - 32)
+                val close = spot(s(R.string.apick_close))
+                assertTrue("$width: Close at $close", close.right in width / 2f + dialog / 2f - 24..width / 2f + dialog / 2f)
+                // A tap beside it closes the grid, not the task under it.
+                tap(4f, height / 2f)
+                assertFalse(grid)
+                assertTrue("the task is still open: ${all()}", canClick("Remind me…"))
+                click("Remind me…")
+                click("tomorrow 12:00")
+                assertFalse(grid)
+            }
+        }
+    }
+
     @Test fun `a screen reader hears the days as headings and what is picked as a button`() {
         app(tick(), add) {
             type("New task", "Water the garden")
@@ -328,6 +354,15 @@ class AgendaFlowTest {
             assertEquals("Remind me", panes().last())
             assertTrue(isHeading("Wednesday 9 January 2030, All day: Working from home"))
             assertTrue(isButton("tomorrow 12:00"))
+        }
+    }
+
+    @Test fun `in a narrow part of a wide window there are three days, not seven that nobody can tap`() {
+        val tick = tick()
+        appStage(tick, "en", width = 1280, height = 800, content = { Box(Modifier.width(440.dp)) { AgendaPicker("Remind me", null, {}, {}) } }) {
+            settle()
+            val day = place("tomorrow 12:00")
+            assertTrue("a day is ${day.width} wide", day.width >= 95f)
         }
     }
 }

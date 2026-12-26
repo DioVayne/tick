@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.timeprefs
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +40,7 @@ import nl.detussenpartij.tick.core.design.BoxButton
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.SettingSpot
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -98,7 +98,7 @@ internal fun TimePrefsSettings(part: TimePrefsPart) {
     val stored by settings.prefs.collectAsStateWithLifecycle(null)
     val gate by settings.gate.collectAsStateWithLifecycle(null)
     val access by settings.access.collectAsStateWithLifecycle(null)
-    fun say(text: String) = Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show()
+    fun say(text: String) = Tell.show(context.applicationContext, text)
 
     LaunchedEffect(access) {
         if (access != SettingsAccess.OK) return@LaunchedEffect

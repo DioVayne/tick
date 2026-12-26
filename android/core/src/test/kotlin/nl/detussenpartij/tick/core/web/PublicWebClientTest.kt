@@ -1,6 +1,9 @@
 package nl.detussenpartij.tick.core.web
 
 import android.net.Uri
+import android.net.http.SslCertificate
+import android.net.http.SslError
+import android.webkit.SslErrorHandler
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -16,6 +19,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import java.util.Date
 
 /**
  * The page host WITHOUT a session (making an account, a forgotten password): where it may go, what it tells the
@@ -47,6 +52,26 @@ class PublicWebClientTest {
     }
 
     private fun stopped(url: String, mainFrame: Boolean = true) = client.shouldOverrideUrlLoading(view, request(url, mainFrame))
+
+    /** A certificate that is not right, for [url]: was the load refused, and never let through? */
+    @Suppress("DEPRECATION") // no other constructor makes one
+    private fun badCertificate(url: String): Boolean {
+        val certificate = SslCertificate("CN=wrong", "CN=nobody", Date(0), Date(1))
+        val handler = Shadow.newInstanceOf(SslErrorHandler::class.java)
+        client.onReceivedSslError(view, handler, SslError(SslError.SSL_UNTRUSTED, certificate, url))
+        return shadowOf(handler).wasCancelCalled() && !shadowOf(handler).wasProceedCalled()
+    }
+
+    @Test fun `a certificate that is not right is always refused, and only that of the page itself ends it`() {
+        assertTrue(badCertificate("$base/signup"))
+        assertEquals(listOf("failed:false"), log)
+        log.clear()
+        client.onPageStarted(view, "$base/signup", null)
+        assertTrue(badCertificate("https://pictures.example/one.png"))
+        assertEquals(emptyList<String>(), log)
+        assertTrue(badCertificate("$base/style.css"))
+        assertEquals(listOf("failed:false"), log)
+    }
 
     // ---------- where the page may go ----------
 

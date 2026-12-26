@@ -80,7 +80,10 @@ class LegacySessionTest {
     private lateinit var activities: FakeActivities
     private lateinit var rid: String
 
+    private val drawThread = WidgetDraw.thread
+
     @Before fun setUp() {
+        WidgetDraw.thread = InlineWorker
         ReflectionHelpers.callInstanceMethod<Any>(
             AppWidgetManager.getInstance(app), "bindAppWidgetId",
             ClassParameter.from(Int::class.javaPrimitiveType, 7), ClassParameter.from(ComponentName::class.java, ComponentName(app, TaskWidgetProvider::class.java)),
@@ -90,6 +93,7 @@ class LegacySessionTest {
 
     @After fun tearDown() {
         LegacyFakes.reset()
+        WidgetDraw.thread = drawThread
     }
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idle()
@@ -140,7 +144,8 @@ class LegacySessionTest {
             val login = runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex").let { if (it is LoginResult.WouldLose) rig.repo.loginAnyway(it.unsent, it.others) else it } }
             check(login is LoginResult.Ok) { "$name: $login" }
             SyncHooks.runAccountWiped(app, false)
-            prefs.edit().putString("token", "tick_alex").putString("quickDraft", "of Alex").putString("voiceKept", "of Alex").putString("widget_7_view", "Home").putString("widget_7_list", "of Alex").putString("agenda", "of Alex").putString("phoneCals", "2").putBoolean("phoneCalsDirty", true)
+            // (`l9` is the id of Alex's own list Home: a drawing for Alex, who is there now, keeps the widget on it.)
+            prefs.edit().putString("token", "tick_alex").putString("quickDraft", "of Alex").putString("voiceKept", "of Alex").putString("widget_7_view", "Home").putString("widget_7_list", "l9").putString("agenda", "of Alex").putString("phoneCals", "2").putBoolean("phoneCalsDirty", true)
                 .putString("geoSig", "of Alex").putString("geoIds", """["a#alex"]""").putString("locFired", """{"z":"of Alex"}""").putString("deviceStatus", "of Alex").commit()
             app.getSystemService(NotificationManager::class.java).cancelAll()
         }.apply { join(20_000); check(!isAlive) { "$name: the login waits for the work of the login before it" } }

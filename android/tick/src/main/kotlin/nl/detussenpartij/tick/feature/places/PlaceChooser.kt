@@ -1,7 +1,6 @@
 package nl.detussenpartij.tick.feature.places
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +37,7 @@ import nl.detussenpartij.tick.core.design.BoxButton
 import nl.detussenpartij.tick.core.design.BoxKind
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -235,7 +235,7 @@ private class ChooserStates(
     val editFailed: MutableState<String?>,
 )
 
-internal fun Context.toast(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
+internal fun Context.toast(text: String) = Tell.show(applicationContext, text)
 
 private val NullableText = Saver<TextFieldValue?, String>(save = { it?.text ?: NO_TEXT }, restore = { if (it == NO_TEXT) null else TextFieldValue(it, TextRange(it.length)) })
 private const val NO_TEXT = "\u0000"

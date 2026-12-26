@@ -2,7 +2,6 @@ package nl.detussenpartij.tick.feature.attachments
 
 import android.content.Context
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -25,6 +24,7 @@ import nl.detussenpartij.tick.QuickAddActivity
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.taskedit.AfterCreates
 
@@ -83,7 +83,7 @@ internal object QuickAttach : QuickAddActivity.Files {
         val app = context.applicationContext
         scope.launch(who) {
             AfterCreates.run(app, LegacyTasks.of(app).repo, taskId, mapOf(Pick.FIELD to value), listOf(AttachmentsFeature)) {
-                Toast.makeText(app, R.string.add_later_offline, Toast.LENGTH_LONG).show()
+                Tell.show(app, R.string.add_later_offline)
             }
         }
     }

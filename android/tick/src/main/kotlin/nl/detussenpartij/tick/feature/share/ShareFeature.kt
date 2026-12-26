@@ -1,7 +1,6 @@
 package nl.detussenpartij.tick.feature.share
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -14,6 +13,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.ReportScreen
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
@@ -137,5 +137,5 @@ private fun lineShown(task: Task?, list: String): Boolean {
 
 /** A short message over the screen, as `toast` in the web app. */
 internal fun Context.toast(text: String) {
-    if (text.isNotBlank()) Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
+    if (text.isNotBlank()) Tell.show(applicationContext, text)
 }

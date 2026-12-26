@@ -11,7 +11,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -30,12 +29,13 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import nl.detussenpartij.tick.core.design.Tell
 
 /** [say] in the language of the app. */
 internal fun Context.text(say: Say): String = getString(say.id, *say.args.map { if (it is Say) text(it) else it }.toTypedArray())
 
 /** A short message over the screen, as `toast` in the web app. */
-internal fun Context.say(say: Say) = Toast.makeText(applicationContext, text(say), Toast.LENGTH_LONG).show()
+internal fun Context.say(say: Say) = Tell.show(applicationContext, text(say))
 
 /** A picture of an attachment on its way to the screen. */
 internal sealed interface Picture {

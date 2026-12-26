@@ -72,13 +72,21 @@ internal object WidgetRefresh {
         }
     }
 
-    /** The widget's alarm, or a widget that was just placed: a round without a word. [end] as in [byUser]. */
+    /**
+     * The widget's alarm, or a widget that was just placed or got another size: drawn with what the phone has, and with
+     * [sync] a round without a word. [end] as in [byUser].
+     */
     @JvmStatic
-    fun quietly(app: Context, end: Runnable) {
+    fun quietly(app: Context, sync: Boolean, end: Runnable) {
+        val drawn = WidgetDraw.ask(app)
+        if (!sync) return work(end) { drawn.await(waitMs, TimeUnit.MILLISECONDS) }
         val over = CountDownLatch(1)
         // After the round LegacyWidget draws the widgets again (SyncHooks.afterSync), also when it failed.
         val round = LegacyTasks.pin(app) { LegacyTasks.of(app).sync() }
-        work(over::countDown, round::run)
+        work(over::countDown) {
+            round.run()
+            drawn.await()
+        }
         work(end) { over.await(waitMs, TimeUnit.MILLISECONDS) }
     }
 

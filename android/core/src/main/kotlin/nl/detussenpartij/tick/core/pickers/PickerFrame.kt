@@ -33,21 +33,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.TickSheet
 import nl.detussenpartij.tick.core.design.sheetSurface
 import nl.detussenpartij.tick.core.design.TickTheme
+import kotlin.math.roundToInt
 
 /** From this width on a picker is a dialog in the middle of the window; below it a sheet from the bottom. */
 val WIDE_WINDOW: Dp = 600.dp
@@ -71,6 +75,28 @@ private fun dialogWidth(): Dp {
 fun isWideWindow(): Boolean {
     val width = LocalWindowInfo.current.containerSize.width
     return with(LocalDensity.current) { width.toDp() } >= WIDE_WINDOW
+}
+
+/**
+ * What this is on is measured and drawn as large as the whole window, over whatever stands beside its own place: for
+ * what opens from a panel (the panel of a task is 440 dp of a tablet) and is a window of its own in the web app. Only
+ * where nothing on the way up cuts off what sticks out and nothing beside it is drawn later. Where the place is the
+ * whole window already nothing changes.
+ */
+@Composable
+fun Modifier.overWindow(): Modifier {
+    val window = LocalWindowInfo.current.containerSize
+    return layout { measurable, room ->
+        if (window.width <= 0 || window.height <= 0 || !room.hasBoundedWidth || !room.hasBoundedHeight) {
+            val same = measurable.measure(room)
+            return@layout layout(same.width, same.height) { same.place(0, 0) }
+        }
+        val all = measurable.measure(Constraints.fixed(window.width, window.height))
+        layout(room.maxWidth, room.maxHeight) {
+            val at = coordinates?.positionInRoot() ?: Offset.Zero
+            all.place(-at.x.roundToInt(), -at.y.roundToInt())
+        }
+    }
 }
 
 /**

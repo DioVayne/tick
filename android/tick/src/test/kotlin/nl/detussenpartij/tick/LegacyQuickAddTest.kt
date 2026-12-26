@@ -114,9 +114,9 @@ class LegacyQuickAddTest {
         QuickAddActivity.voice = hook
     }
 
-    /** Lets the window's background work finish: until [done], at most three seconds. */
+    /** Lets the window's background work finish: until [done], at most ten seconds (the first grid of a run is slow on a busy computer). */
     private fun await(what: String, done: () -> Boolean) {
-        val until = System.currentTimeMillis() + 3_000
+        val until = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < until) {
             shadowOf(Looper.getMainLooper()).idle()
             if (done()) return

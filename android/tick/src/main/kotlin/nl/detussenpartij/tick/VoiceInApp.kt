@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
@@ -66,7 +67,7 @@ internal object VoiceInApp {
                 var rem = 16f
                 var ask: () -> Unit = {}
 
-                override fun status(text: String, error: Boolean) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+                override fun status(text: String, error: Boolean) = Tell.show(activity, text)
                 override fun fallbackList(): String = list
                 override fun added(text: String) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
                 override fun askMicrophone(): Boolean = true.also { ask() }

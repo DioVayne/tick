@@ -10,7 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
-import android.widget.Toast;
+import nl.detussenpartij.tick.core.design.Tell;
 
 /**
  * Testfeature "placecheck" (zie ARCHITECTURE.md, Testfeatures): een proefmelding: 15 seconden na de knop een melding
@@ -57,7 +57,7 @@ final class PlaceCheck {
         prefs(a).edit().putLong(REQUESTED, System.currentTimeMillis()).putLong(FIRED, 0).apply();
         a.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 SystemClock.elapsedRealtime() + PlaceCheckPlan.DELAY_MS, pending(a));
-        Toast.makeText(a, R.string.nat_placecheck_scheduled, Toast.LENGTH_LONG).show();
+        Tell.show(a, R.string.nat_placecheck_scheduled);
     }
 
     /** De functie gaat uit: een proef die nog loopt gaat niet meer af. */

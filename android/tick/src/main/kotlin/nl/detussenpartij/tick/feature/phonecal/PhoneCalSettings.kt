@@ -1,7 +1,6 @@
 package nl.detussenpartij.tick.feature.phonecal
 
 import android.Manifest
-import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +39,7 @@ import nl.detussenpartij.tick.LegacyPhone.PhoneCalState
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.openAppSettings
@@ -89,7 +89,7 @@ internal fun PhoneCalSettings() {
             // Not the scope of this screen: a tick is sent, also when the phone is turned or the screen is left at once.
             lasting.launch {
                 if (!LegacyPhone.togglePhoneCal(context, id, checked)) {
-                    Toast.makeText(context.applicationContext, context.getString(R.string.nat_phonecal_too_many, LegacyPhone.MAX_PHONE_CALS.toString()), Toast.LENGTH_LONG).show()
+                    Tell.show(context.applicationContext, context.getString(R.string.nat_phonecal_too_many, LegacyPhone.MAX_PHONE_CALS.toString()))
                     return@launch
                 }
                 // The tick shows at once; the line under the list says it is on its way.

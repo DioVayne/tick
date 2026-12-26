@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.tasks
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,6 +72,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.FieldHint
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
@@ -230,7 +230,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
             if (task.later.isNotEmpty()) {
                 val hooks = features?.enabled().orEmpty().filterIsInstance<AfterCreate>()
                 editScope.launch {
-                    AfterCreates.run(context, repo, id, task.later, hooks) { Toast.makeText(context, laterOffline, Toast.LENGTH_LONG).show() }
+                    AfterCreates.run(context, repo, id, task.later, hooks) { Tell.show(context, laterOffline) }
                 }
             }
             // Closed meanwhile: whoever left does not get the task after all.
