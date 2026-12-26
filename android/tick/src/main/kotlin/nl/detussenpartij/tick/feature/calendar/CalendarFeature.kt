@@ -10,7 +10,7 @@ import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.nav.AddOnDay
 
 /**
- * The Calendar (public/calendarview.js): a month with what is on each day, and under it the agenda of the chosen day,
+ * The Calendar (public/calendarview.js): a month with what is on each day, or the agenda, one list of the coming days,
  * with the tasks that have a reminder and the appointments of the linked calendars. In the bottom bar left of the
  * "+", and in the drawer. The user can switch it off.
  *
@@ -30,7 +30,7 @@ object CalendarFeature : Feature {
             place = NavPlace.BottomBar,
             order = 30,
             title = { stringResource(R.string.cal_title) },
-            // Opened with a day (as AddOnDay.arg writes it) the Calendar starts on that day; without, on today.
+            // Opened with a day (as AddOnDay.arg writes it) the Calendar opens the agenda from that day; without, today.
             content = { arg -> CalendarScreen(AddOnDay.day(arg)) },
             undoBar = true,
         ),
