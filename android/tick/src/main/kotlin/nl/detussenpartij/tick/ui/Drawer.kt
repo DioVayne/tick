@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -31,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -45,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -70,6 +74,7 @@ import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickShapes
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.aboveKeyboard
 import nl.detussenpartij.tick.core.design.mix
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.model.Task
@@ -126,10 +131,13 @@ internal fun DrawerContent(
     val listColors = remember(lists) { ListColors.map(lists.map { it.name }) }
     val inbox = remember(lists) { lists.firstOrNull { it.isInbox } }
     val own = remember(lists) { lists.filter { !it.isInbox } }
+    // How high the part of the menu is that is seen: less while the keyboard is there.
+    var room by remember { mutableIntStateOf(0) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // One page that scrolls as a whole; with room to spare Help and Settings stand at the bottom.
+        // One page that scrolls as a whole; with room to spare Help and Settings stand at the bottom. The keyboard takes
+        // from what is seen of it, not from the page itself: nothing jumps but what has to be scrolled into view.
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = sp.pad, vertical = sp.block),
+            Modifier.fillMaxWidth().aboveKeyboard().onSizeChanged { room = it.height }.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = sp.pad, vertical = sp.block),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column {
@@ -160,7 +168,7 @@ internal fun DrawerContent(
                                 shared = stringResource(R.string.slist_shared_list).takeIf { sharedMark && list.shared },
                             )
                         }
-                        if (onNewList != null) NewListRow(naming, closed, onNewList)
+                        if (onNewList != null) NewListRow(naming, closed, room, onNewList)
                     }
                 }
                 Box(Modifier.size(10.dp))
@@ -196,6 +204,13 @@ private fun Block(rows: @Composable ColumnScope.() -> Unit) = Column(
 @Composable
 internal fun sideBlock(): Color = mix(TickTheme.colors.side, TickTheme.colors.text, 0.05f)
 
+/**
+ * How high a row is drawn (`#side .item` under a finger, in public/style.css), and the one with your name. The rows stand
+ * 1 dp apart, so this is also what a finger has of each; with large text they grow.
+ */
+private val ROW_HEIGHT = 38.dp
+private val ACCOUNT_HEIGHT = 40.dp
+
 /** The corners of a row (`#side .item`): 7 dp, or those of the colour theme when it has its own (Retro). */
 private val rowShape: CornerBasedShape
     @Composable get() = TickTheme.shapes.control.let { if (it == TickShapes().control) RoundedCornerShape(7.dp) else it }
@@ -215,7 +230,7 @@ private fun AccountRow(onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick)
             // "Your account, Sam": the letter in the round says nothing more.
             .semantics(mergeDescendants = true) { contentDescription = "$says, $name" }
-            .heightIn(min = 44.dp)
+            .heightIn(min = ACCOUNT_HEIGHT)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -263,9 +278,13 @@ internal class NewListName(on: Boolean = false, text: String = "") {
  * "+ New list", which turns into a field in its own place. The keyboard's own button makes the list and opens it (one
  * that is there already by that name, capitals aside, just opens); nothing typed, going back or closing the drawer
  * leaves it at that. What is typed is kept over a rotation and while the system stopped the app.
+ *
+ * With many lists the row is where the keyboard comes. So the field is scrolled into view when it appears and whenever
+ * the [room] the menu has changes: the keyboard comes, gets another height, or the phone was turned. Between those the menu
+ * scrolls as you like.
  */
 @Composable
-private fun NewListRow(naming: NewListName, closed: Boolean, onMade: (String) -> Unit) {
+private fun NewListRow(naming: NewListName, closed: Boolean, room: Int, onMade: (String) -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val repo = LocalRepository.current
@@ -280,7 +299,7 @@ private fun NewListRow(naming: NewListName, closed: Boolean, onMade: (String) ->
     if (closed && naming.on && !errand.busy) LaunchedEffect(Unit) { stop() }
     if (!naming.on) {
         Box(
-            Modifier.fillMaxWidth().clip(rowShape).clickable(role = Role.Button) { naming.on = true }.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().clip(rowShape).clickable(role = Role.Button) { naming.on = true }.heightIn(min = ROW_HEIGHT).padding(horizontal = 10.dp, vertical = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) { Text(stringResource(R.string.ui_new_list_button), style = type.row, color = colors.muted) }
         return
@@ -288,10 +307,14 @@ private fun NewListRow(naming: NewListName, closed: Boolean, onMade: (String) ->
     BackHandler(enabled = !closed, onBack = stop)
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) { requester.requestFocus() }
+    val inView = remember { BringIntoViewRequester() }
+    var high by remember { mutableIntStateOf(0) }
+    val edge = with(LocalDensity.current) { 8.dp.toPx() }
+    LaunchedEffect(room, high) { if (high > 0) inView.bringIntoView(Rect(0f, -edge, 1f, high + edge)) }
     val label = stringResource(R.string.ui_new_list_name)
     val shape = TickTheme.shapes.control
     Box(
-        Modifier.fillMaxWidth().clip(shape).background(colors.card).border(1.dp, colors.accent, shape).heightIn(min = 44.dp).padding(horizontal = 11.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().bringIntoViewRequester(inView).onSizeChanged { high = it.height }.clip(shape).background(colors.card).border(1.dp, colors.accent, shape).heightIn(min = ROW_HEIGHT).padding(horizontal = 11.dp, vertical = 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         FieldHint(stringResource(R.string.ui_list_name), typed = naming.name.text.isNotEmpty(), style = type.body)
@@ -360,7 +383,7 @@ private fun DrawerRow(
                 // "Settings, New": the dot, said in words.
                 if (news != null) contentDescription = news
             }
-            .heightIn(min = 44.dp)
+            .heightIn(min = ROW_HEIGHT)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

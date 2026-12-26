@@ -21,10 +21,10 @@ internal fun Context.text(words: Words): String = getString(words.id, *words.arg
 
 /** The words and colours of the Calendar that take some working out. */
 internal object CalendarText {
-    /** The explanation in the window a tap on an appointment opens (`openBusy` in public/calendarview.js). */
+    /** The explanation in the window a tap on an appointment opens (`openBusy` in public/calendarview.js); the group of Settings it names is the app's own. */
     @StringRes
     fun explain(choice: BusyChoice): Int = when (choice) {
-        BusyChoice.FEED -> R.string.cal_feed_text
+        BusyChoice.FEED -> R.string.nat_cal_feed_text
         BusyChoice.INFO -> R.string.cal_info_text
         BusyChoice.UNMARK -> R.string.cal_unmark_text
         BusyChoice.MARK -> R.string.cal_mark_text

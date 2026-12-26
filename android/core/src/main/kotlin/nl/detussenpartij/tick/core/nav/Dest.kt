@@ -30,6 +30,12 @@ object Dest {
     /** The trash: deleted tasks, to restore or delete for good. */
     const val TRASH = "trash"
 
+    /** The page Tidy up, from `feature/manager`: a round of another feature stands in it. */
+    const val MANAGER = "manager"
+
+    /** Searching in the trash, by title; it lies over the trash as [SEARCH] lies over its list. */
+    const val TRASH_SEARCH = "trash-search"
+
     /** The menu of a list (rename, move its tasks, clear what is done, delete), over the screen below; the argument is the list's name. */
     const val LIST_MENU = "list-menu"
 

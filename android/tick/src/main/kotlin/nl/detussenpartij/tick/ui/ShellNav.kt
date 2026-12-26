@@ -114,6 +114,46 @@ object ShellNav {
      */
     fun searchFrom(view: TaskView): TaskView = if (view == TaskView.Done) TaskView.All else view
 
+    /** Is [shown] a search: its field stands in the place of the title, and it lies in the screen it looks in. */
+    fun isSearch(shown: Screen.Destination): Boolean = shown.id == Dest.SEARCH || shown.id == Dest.TRASH_SEARCH
+
+    /** The search the magnifier opens on [shown], or null where there is none (`#btn-search` in public/style.css). */
+    fun search(shown: Screen.Destination): Screen.Destination? =
+        if (shown.id == Dest.TRASH) Screen.Destination(Dest.TRASH_SEARCH) else view(shown)?.let { Screen.Destination(Dest.SEARCH, searchFrom(it).arg) }
+
+    /** Today, Completed and the trash: in the web app one step in front of the list you came from (`toView` in public/app.js). */
+    private fun isView(s: Screen.Destination): Boolean = s.id == Dest.TODAY || s.id == Dest.TRASH || view(s) == TaskView.Done
+
+    /**
+     * The bottom bar or the drawer goes to [to], a list, Today, Completed or the trash, as a click in `#side` does in
+     * public/app.js. A list is where the app starts from: Back leaves the app there. The other three stand in front of
+     * the list you came from, in each other's place, so Back goes to that list in one step. What was open on top (a
+     * page, a search, a list opened from a row) goes. [last]: the list for when there is none in the stack, because the
+     * app was opened on Today.
+     */
+    fun go(stack: BackStack, to: Screen.Destination, last: Screen.Destination) {
+        if (!isView(to)) return stack.switchTo(to)
+        // The app was opened there, and nothing else is: it is there already.
+        if (stack.screens == listOf(to)) return
+        val steps = stack.screens.filterIsInstance<Screen.Destination>().filter { isView(it) || isTaskScreen(it) }
+        val list = steps.takeWhile { !isView(it) }.lastOrNull() ?: last
+        stack.show(listOf(list, to))
+    }
+
+    /**
+     * The bottom bar or the drawer opens the page [to] (the Calendar, Tidy up, Help, Settings) in front of the screen
+     * with tasks, Completed or the trash that is there; a new task that is being typed in it stays. One page takes the place of the other (`pageStep` in
+     * public/app.js), so Back never goes from page to page. A block of Settings ([to] with an argument) lies on the list
+     * of Settings when that is open.
+     */
+    fun openPage(stack: BackStack, to: Screen.Destination) {
+        val screens = stack.screens.filterIsInstance<Screen.Destination>()
+        val step = screens.indexOfLast { isView(it) || isTaskScreen(it) || isSearch(it) } + 1
+        val under = screens.take(if (screens.getOrNull(step)?.id == Dest.ADD) step + 1 else step)
+        val list = to.copy(arg = null)
+        stack.show(under + listOfNotNull(list.takeIf { to.arg != null && it in screens.drop(under.size) }, to))
+    }
+
     /** The list whose menu the top bar offers on [view]: a list of your own making. Inbox and the other views have none. */
     fun menuList(view: TaskView): String? = (view as? TaskView.OneList)?.name?.takeIf { it != Task.INBOX }
 
@@ -190,7 +230,7 @@ object ShellNav {
      * group of Settings, a web page, the permissions) keeps it. The search lies in its list and closes with its own button. [place]: where its entry is, if it has one.
      */
     fun hasBack(shown: Screen.Destination, place: NavPlace): Boolean = when {
-        view(shown) != null || shown.id == Dest.TRASH || shown.id == Dest.SEARCH -> false
+        view(shown) != null || shown.id == Dest.TRASH || isSearch(shown) -> false
         shown.id == Dest.SETTINGS -> shown.arg != null
         else -> place == NavPlace.None
     }
@@ -219,16 +259,14 @@ object ShellNav {
     fun hasGear(shown: Screen.Destination): Boolean = shown.id != DRIVE
 
     /**
-     * What a tap on the gear does (`goSettings` in public/app.js): it opens Settings over the screen that is there, so
-     * back leads there again. With Settings on the screen nothing happens; from one of its blocks, or from a screen
-     * that was opened out of Settings, it goes back to the list of Settings instead of opening it once more.
+     * What a tap on the gear does (`goSettings` in public/app.js): it opens Settings in front of the tasks that are
+     * there, so back leads there again; the Calendar or another page makes room for it ([openPage]). With Settings on the
+     * screen nothing happens; from one of its blocks, or from a screen that was opened out of Settings, it goes back to
+     * the list of Settings instead of opening it once more.
      */
     fun openSettings(stack: BackStack) {
         val settings = Screen.Destination(Dest.SETTINGS)
-        if (stack.popTo(settings)) return
-        // A block that was opened by itself: the list comes in its place.
-        if ((stack.current as? Screen.Destination)?.id == Dest.SETTINGS && stack.pop()) return openSettings(stack)
-        stack.open(Dest.SETTINGS)
+        if (!stack.popTo(settings)) openPage(stack, settings)
     }
 
     /**

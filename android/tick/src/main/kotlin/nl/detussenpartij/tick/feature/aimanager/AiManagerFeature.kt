@@ -7,6 +7,7 @@ import nl.detussenpartij.tick.core.ai.TidyFront
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.logic.AiSort
 
 /**
@@ -34,12 +35,15 @@ object AiManagerFeature : Feature, TidyFront {
     @Composable
     override fun Front(startAll: () -> Unit, settings: @Composable () -> Unit) = AskScreen(startAll, settings)
 
-    /** The round of one kind covers the whole app, as the ordinary one; its argument is the kind. */
+    /** The round of one kind stands in the page of Tidy up, as the ordinary one; its argument is the kind. */
     override fun destinations() = listOf(
         Destination(
             id = ROUND,
             label = { stringResource(R.string.mgr_round) },
-            overlay = true,
+            within = Dest.MANAGER,
+            noBar = true,
+            undoBar = true,
+            fresh = true,
             content = { arg -> KindRound(AiSort.Kind.entries.firstOrNull { it.name == arg } ?: AiSort.Kind.SMALL) },
         ),
     )

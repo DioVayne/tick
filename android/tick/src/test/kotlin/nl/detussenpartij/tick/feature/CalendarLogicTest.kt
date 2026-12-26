@@ -485,7 +485,7 @@ class CalendarLogicTest {
         assertEquals(R.string.cal_mark_text, CalendarText.explain(BusyChoice.MARK))
         assertEquals(R.string.cal_unmark_text, CalendarText.explain(BusyChoice.UNMARK))
         assertEquals(R.string.cal_info_text, CalendarText.explain(BusyChoice.INFO))
-        assertEquals(R.string.cal_feed_text, CalendarText.explain(BusyChoice.FEED))
+        assertEquals(R.string.nat_cal_feed_text, CalendarText.explain(BusyChoice.FEED))
         assertEquals(R.string.cal_mark_free, CalendarText.button(BusyChoice.MARK))
         assertEquals(R.string.cal_unmark_free, CalendarText.button(BusyChoice.UNMARK))
         assertNull(CalendarText.button(BusyChoice.INFO))

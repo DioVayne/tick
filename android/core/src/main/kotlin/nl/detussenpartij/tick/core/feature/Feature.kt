@@ -153,6 +153,11 @@ interface Feature {
  *   typed words. Without it a screen is as it was left.
  * @property alone the screen has no bottom bar under it (driving mode). The way to the menu is in the top bar then,
  *   with the name of the task screen it lies over.
+ * @property within the id of the page this screen is a part of (a round of Tidy up, the search in the trash): the top
+ *   bar has the name of that page, its entry in the bars is the chosen one, and there is no arrow back, since the
+ *   screen has a way back of its own.
+ * @property noBar the bottom bar is away while this screen shows, until the screen asks for it back
+ *   ([nl.detussenpartij.tick.core.nav.WithBottomBar]): a round, where a tap beside the card would lose it.
  */
 class Destination(
     val id: String,
@@ -170,6 +175,8 @@ class Destination(
     val fresh: Boolean = false,
     val inList: Boolean = false,
     val alone: Boolean = false,
+    val within: String? = null,
+    val noBar: Boolean = false,
 )
 
 /**
@@ -227,8 +234,19 @@ class TaskRowSlot(
  *   `TaskView.arg` names it (all tasks, one list, Today).
  * @property order where it stands among the parts on the same side, the lowest on top; with the same number in the order
  *   of the features. What says that something does not work stands over everything else ([FIRST]).
+ * @property typing does it stay while somebody types in the search of that list? The bar for a new task does not.
+ * @property known for a part above the rows that has to look something up first: does it know by now whether it shows
+ *   something? Asked from the moment the list is opened, beside the reading of the tasks, so the two come on the screen
+ *   together. `listParts()` is called once for a list, so what was looked up can wait in the part for [content].
  */
-class ListPart(val id: String, val above: Boolean, val order: Int = 50, val content: @Composable (view: String) -> Unit) {
+class ListPart(
+    val id: String,
+    val above: Boolean,
+    val order: Int = 50,
+    val typing: Boolean = above,
+    val known: (@Composable () -> Boolean)? = null,
+    val content: @Composable (view: String) -> Unit,
+) {
     companion object {
         const val FIRST = 0
     }

@@ -82,6 +82,14 @@ class BackStack(screens: List<Screen>) : Navigator {
         stack.add(screen)
     }
 
+    /** Exactly these screens, the start screen first; when it is so already nothing changes. */
+    fun show(screens: List<Screen>) {
+        require(screens.isNotEmpty()) { "a back stack starts with a screen" }
+        if (stack.toList() == screens) return
+        stack.clear()
+        stack.addAll(screens.takeLast(MAX))
+    }
+
     override fun open(id: String, arg: String?) = push(Screen.Destination(id, arg))
     override fun back(): Boolean = pop()
 

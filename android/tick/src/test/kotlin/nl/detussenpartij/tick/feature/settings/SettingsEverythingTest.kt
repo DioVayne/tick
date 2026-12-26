@@ -133,7 +133,7 @@ class SettingsEverythingTest {
                 for (it in here) {
                     if (it.page || it.screen != null) {
                         assertTrue("$lang: the row of ${it.id}: ${all()}", canClick(s(it.name)))
-                        click(s(it.name), last = true)
+                        click(s(it.name), last = true, menu = false)
                         assertEquals(it.id, if (it.page) Screen.Destination(Dest.SETTINGS, it.id) else it.screen, if (it.page) stack.current else (stack.current as Screen.Destination).id)
                     }
                     // Some blocks read how the phone stands on a thread of their own first.
@@ -151,7 +151,7 @@ class SettingsEverythingTest {
                 val search = s(R.string.nat_set_search)
                 type(search, s(it.name))
                 assertTrue("$lang: \"${s(it.name)}\" is found: ${all()}", canTap(s(it.name)))
-                click(s(it.name), last = true)
+                click(s(it.name), last = true, menu = false)
                 when {
                     it.screen != null -> assertEquals(it.id, it.screen, (stack.current as Screen.Destination).id)
                     else -> {

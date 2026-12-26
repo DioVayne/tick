@@ -4,22 +4,18 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,7 +44,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -63,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.Instant
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.DeleteSharedQuestion
@@ -81,11 +77,13 @@ import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.aboveKeyboard
 import nl.detussenpartij.tick.core.design.covered
-import nl.detussenpartij.tick.core.design.photoScreen
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.OverTheScreen
+import nl.detussenpartij.tick.core.nav.WithBottomBar
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.review.TaskInReview
 import nl.detussenpartij.tick.core.taskedit.ComposerRules
@@ -106,13 +104,12 @@ import nl.detussenpartij.tick.logic.TextCut
 import nl.detussenpartij.tick.rememberSplit
 import nl.detussenpartij.tick.text
 import nl.detussenpartij.tick.write
-import java.time.Instant
 
 /** The choices every round has (`choices`); each marks the task as looked at and brings the next card. */
 private enum class Choice { PLAN, TOP, KEEP, DROP }
 
 /**
- * A round over the old tasks of one kind (`showCard`, `doNow`, `showPause` in public/aimanager.js), over the whole app.
+ * A round over the old tasks of one kind (`showCard`, `doNow`, `showPause` in public/aimanager.js), under the title bar of the page.
  * Going back, or "Other choice", brings the question again; what was chosen stays chosen.
  *
  * What the AI thought of belongs to the task and stays for as long as this login is there ([AiHelp]): a rotation, a
@@ -189,21 +186,20 @@ internal fun KindRound(kind: AiSort.Kind) {
     Box(
         Modifier
             .fillMaxSize()
-            .photoScreen()
-            // Nothing of the app underneath reacts to a tap here.
-            .pointerInput(Unit) { detectTapGestures { } }
             .semantics { paneTitle = title },
     ) {
         Column(
             Modifier
                 .fillMaxSize()
                 .covered(planning || confirmDelete)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .aboveKeyboard()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = sp.page)
                 .padding(top = sp.pad, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Only a card has the screen to itself (`.mgr-round`).
+            if (r.view == View.NOW || r.view == View.PAUSE || r.view == View.OUT) WithBottomBar()
             when (r.view) {
                 View.START, View.NONE -> Unit
                 View.CARD -> if (task != null) {
@@ -238,38 +234,42 @@ internal fun KindRound(kind: AiSort.Kind) {
             onUndo = { actions.undo(it) },
             notices = notices,
             onNoticeUndo = { listActions?.undo(it) },
-            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
 
         if (task != null && r.view == View.CARD && planning) {
-            PlanPicker(
-                task,
-                onPick = { at ->
-                    planning = false
-                    if (at == null) {
-                        // Clear: the reminder goes, the card stays.
-                        scope.write { repo.editTask(task.id) { put("remind_at", JsonNull) } }
-                    } else {
-                        scope.write {
-                            repo.editTask(task.id) { put("remind_at", IsoTime.format(at)) }
-                            repo.review.markReviewed(task.id)
+            OverTheScreen {
+                PlanPicker(
+                    task,
+                    onPick = { at ->
+                        planning = false
+                        if (at == null) {
+                            // Clear: the reminder goes, the card stays.
+                            scope.write { repo.editTask(task.id) { put("remind_at", JsonNull) } }
+                        } else {
+                            scope.write {
+                                repo.editTask(task.id) { put("remind_at", IsoTime.format(at)) }
+                                repo.review.markReviewed(task.id)
+                            }
+                            handled()
                         }
-                        handled()
-                    }
-                },
-                onDismiss = { planning = false },
-            )
+                    },
+                    onDismiss = { planning = false },
+                )
+            }
         }
         if (task != null && r.view == View.CARD && confirmDelete) {
-            DeleteSharedQuestion(
-                task,
-                onDelete = {
-                    confirmDelete = false
-                    deleteInRound(task, listActions, scope) { repo.deleteTask(task.id) }
-                    handled()
-                },
-                onDismiss = { confirmDelete = false },
-            )
+            OverTheScreen {
+                DeleteSharedQuestion(
+                    task,
+                    onDelete = {
+                        confirmDelete = false
+                        deleteInRound(task, listActions, scope) { repo.deleteTask(task.id) }
+                        handled()
+                    },
+                    onDismiss = { confirmDelete = false },
+                )
+            }
         }
     }
 }

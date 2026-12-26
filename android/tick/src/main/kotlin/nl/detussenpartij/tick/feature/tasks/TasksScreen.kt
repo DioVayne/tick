@@ -35,7 +35,10 @@ internal fun TasksScreen(view: TaskView) {
 private fun OpenScreen(view: TaskView) {
     val data = rememberTaskData()
     val model: ListModel? by remember(data, view) { data.list(view) }.collectAsStateWithLifecycle(null)
+    val parts = rememberListParts(view)
     val m = model ?: return
+    // The bars above the tasks come with them, not a frame later.
+    if (!parts.known) return
     ReportDrawn()
     val repo = LocalRepository.current
     val actions = LocalTaskActions.current
@@ -50,7 +53,7 @@ private fun OpenScreen(view: TaskView) {
         empty = first?.let { stringResource(Empty.open(view, it)) },
         emptyTip = first == FirstUse.BEGINNER && view == TaskView.All,
         tip = if (first == FirstUse.TIP) stringResource(R.string.render_tip_open_task) else null,
-        parts = rememberListParts(view),
+        parts = parts,
     )
 }
 
