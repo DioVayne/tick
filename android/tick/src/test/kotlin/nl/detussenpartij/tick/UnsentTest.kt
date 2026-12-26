@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick
 
 import android.app.Application
+import android.content.Context
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.feature.Unsent
@@ -32,6 +33,8 @@ class UnsentTest {
 
     @After fun end() {
         ComposerDrafts.clear()
+        // The data layer of the process (TickCore) may be the one of this test in every test after it.
+        app.getSharedPreferences("tick", Context.MODE_PRIVATE).edit().clear().commit()
         rig.end()
     }
 

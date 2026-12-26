@@ -70,6 +70,13 @@ interface Feature {
     fun listParts(): List<ListPart> = emptyList()
 
     /**
+     * A button where a new task starts, for another way to make one than typing (the microphone), or null: at the end of
+     * the bar "New task" above the tasks, and in the card for a new task in front of its cross. `list` is the list the
+     * task is for. At most 48 dp wide.
+     */
+    val addButton: (@Composable (list: String) -> Unit)? get() = null
+
+    /**
      * Something this feature draws over the whole app, on top of every screen (the confetti of a tick), or null. It
      * must not take touches: draw only. `lastTap` gives where the screen was touched last (px in the window), or null.
      */
@@ -130,6 +137,9 @@ interface Feature {
  * @property title the title above the screen when that depends on `arg` (the name of a list); without it [label].
  * @property overlay drawn over the screen below instead of in its place (a sheet): that screen stays visible, and
  *   going back closes the overlay.
+ * @property inList an overlay that stands in the task list itself when that is the screen below, in the place of the
+ *   bar at its top ([nl.detussenpartij.tick.core.tasklist.TopCard]): the list stays in reach. Over another screen it
+ *   is a sheet like the others.
  * @property content the screen; `arg` is what the opener passed (a task id, a list id) or null.
  * @property mark what its entry in the bar shows besides the icon and the name (a number); null for nothing.
  * @property offered is its entry in the bar and the drawer there right now? Asked while the shell draws them; without
@@ -155,6 +165,7 @@ class Destination(
     val offered: (@Composable () -> Boolean)? = null,
     val undoBar: Boolean = false,
     val fresh: Boolean = false,
+    val inList: Boolean = false,
     val alone: Boolean = false,
 )
 

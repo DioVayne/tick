@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick
 
+import android.app.Activity
 import android.app.Application
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -13,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import android.widget.CheckBox
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
 import androidx.compose.runtime.BroadcastFrameClock
@@ -301,6 +303,27 @@ class LegacyQuickAddTest {
         window.type("Buy bread")
         window.send()
         window.send()
+        await("the window to close") { window.isFinishing }
+        assertEquals(1, creations())
+    }
+
+    @Test fun `a second tap, or Enter, while the window is already closing adds nothing more`() {
+        val window = open()
+        window.type("Buy bread")
+        window.send()
+        await("the window to close") { window.isFinishing }
+        window.send()
+        window.findViewById<EditText>(R.id.title).onEditorAction(EditorInfo.IME_ACTION_SEND)
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("Buy bread"), titles())
+        assertEquals(1, creations())
+    }
+
+    @Test fun `Enter twice adds the task once`() {
+        val window = open()
+        window.type("Buy bread")
+        repeat(2) { window.findViewById<EditText>(R.id.title).onEditorAction(EditorInfo.IME_ACTION_SEND) }
         await("the window to close") { window.isFinishing }
         assertEquals(1, creations())
     }
@@ -660,23 +683,26 @@ class LegacyQuickAddTest {
         val heard = ArrayList<String>()
         var host: QuickAddActivity.VoiceHost? = null
         QuickAddActivity.voice = object : QuickAddActivity.Voice {
-            override fun attach(popup: QuickAddActivity, button: View, h: QuickAddActivity.VoiceHost) {
+            override fun attach(window: Activity, button: View?, h: QuickAddActivity.VoiceHost) {
                 heard += "attach"
-                assertSame(popup.findViewById<View>(R.id.voice), button)
-                button.visibility = View.VISIBLE
+                assertSame(window.findViewById<View>(R.id.voice), button)
+                button!!.visibility = View.VISIBLE
                 host = h
             }
 
-            override fun pause(popup: QuickAddActivity) {
+            override fun start(window: Activity) = Unit
+            override fun onMicrophone(window: Activity, granted: Boolean) = Unit
+
+            override fun pause(window: Activity) {
                 heard += "pause"
             }
 
-            override fun onPermission(popup: QuickAddActivity, code: Int, results: IntArray): Boolean {
+            override fun onPermission(window: Activity, code: Int, results: IntArray): Boolean {
                 heard += "permission $code"
                 return code == 9
             }
 
-            override fun release(popup: QuickAddActivity) {
+            override fun release(window: Activity) {
                 heard += "release"
             }
         }

@@ -151,7 +151,7 @@ internal class AppStage(
     private val dialogs: Boolean = false,
     private val lang: String = "en",
 ) {
-    private val activity: ComponentActivity get() = controller.get()
+    val activity: ComponentActivity get() = controller.get()
     private var frame = 0L
 
     /**
@@ -180,6 +180,21 @@ internal class AppStage(
     fun turn(width: Int) {
         RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h${if (width > 600) 411 else 891}dp-${if (width > 600) "land" else "port"}-420dpi")
         controller.recreate()
+        settle()
+    }
+
+    /** The phone changes to the dark or the light look: as Android does, the activity is made again. */
+    fun look(night: Boolean) {
+        RuntimeEnvironment.setQualifiers(if (night) "+night" else "+notnight")
+        controller.recreate()
+        settle()
+    }
+
+    /** Another window comes over the app while [then] runs; after it the app is back. */
+    fun covered(then: () -> Unit) {
+        controller.pause().stop()
+        then()
+        controller.start().resume()
         settle()
     }
 
@@ -282,7 +297,8 @@ internal class AppStage(
      */
     fun pixels(name: String): IntArray {
         settle()
-        val node = named(name).filter { it.clickable() }.minByOrNull { it.says().size } ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        val found = named(name)
+        val node = found.filter { it.clickable() }.ifEmpty { found }.minByOrNull { it.says().size } ?: error("nothing that says \"$name\"; on the screen: ${all()}")
         val file = File.createTempFile("tick-stage", ".png")
         try {
             activity.window.decorView.captureRoboImage(file)
@@ -305,6 +321,23 @@ internal class AppStage(
         val found = named(name).filter { it.clickable() }
         val node = (if (last) found.lastOrNull() else found.minByOrNull { it.says().size }) ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
         checkNotNull(node.config[SemanticsActions.OnClick].action).invoke()
+        settle()
+    }
+
+    /** Two quick taps on the element that says [name]: the second one before the screen had time to change. */
+    fun clickTwice(name: String) {
+        val node = named(name).filter { it.clickable() }.minByOrNull { it.says().size } ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        val tap = checkNotNull(node.config[SemanticsActions.OnClick].action)
+        tap()
+        tap()
+        settle()
+    }
+
+    /** The key of the keyboard that sends the field that says [name], twice, as [clickTwice]. */
+    fun sendTwice(name: String) {
+        val key = checkNotNull(field(name).config[SemanticsActions.OnImeAction].action)
+        key()
+        key()
         settle()
     }
 
@@ -398,8 +431,9 @@ internal class AppStage(
     }
 
     /** The letter of a key such as [KeyEvent.KEYCODE_X] is typed, wherever the cursor is: also in a field nobody sees. */
-    fun key(code: Int) {
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) activity.dispatchKeyEvent(KeyEvent(action, code))
+    fun key(code: Int, shift: Boolean = false) {
+        val meta = if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) activity.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, meta))
         settle()
     }
 

@@ -16,11 +16,11 @@ import java.io.ByteArrayOutputStream
 import java.net.URI
 
 /**
- * A Tick that keeps the background photo, in front of the [SampleServer]: `GET /api/background`, its version in
+ * A Tick that keeps the background photo, in front of the [SampleServer] (or of another one that stands before it): `GET /api/background`, its version in
  * `GET /api/settings`, and `attachments` in `/config.js`, as src/background.ts and src/index.ts do once the photo may
  * be read with the app's key. [status] is what a server says that does not give it: 403 or 404.
  */
-internal class BackgroundServer(private val inner: SampleServer) : HttpTransport {
+internal class BackgroundServer(private val inner: HttpTransport) : HttpTransport {
     @Volatile var version: String? = "1893495600000"
     @Volatile var picture: ByteArray = BackgroundSample.PHOTO
     @Volatile var status = 200
@@ -33,8 +33,8 @@ internal class BackgroundServer(private val inner: SampleServer) : HttpTransport
         val uri = URI(request.url)
         if (request.method != "GET") return res
         return when (uri.rawPath) {
-            "/config.js" -> HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","webLogin":true,"attachments":true};""" + "\n")
-            "/api/config" -> HttpResponse(200, """{"vapidPublicKey":"x","testFeatures":[],"appSettings":true}""")
+            "/config.js" -> HttpResponse(200, res.body.trimEnd().removeSuffix(";").removeSuffix("}") + ""","webLogin":true,"attachments":true};""" + "\n")
+            "/api/config" -> HttpResponse(200, res.body.trimEnd().removeSuffix("}") + ""","appSettings":true}""")
             "/api/settings" -> {
                 asked += "settings"
                 HttpResponse(200, """{"timeZone":"Europe/Amsterdam","reminderTime":"09:00","dayReset":"04:00","weekStart":"mon","celebration":"confetti","driveMode":true,"tickmanager":true,"background":${version?.let { "\"$it\"" }}}""")

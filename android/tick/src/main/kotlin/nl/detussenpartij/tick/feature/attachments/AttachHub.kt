@@ -23,6 +23,7 @@ import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.attachments.Attachments
 import nl.detussenpartij.tick.core.data.TickRepository
 import java.io.File
+import java.io.InputStream
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
@@ -80,23 +81,26 @@ internal class AttachImages(private val data: Attachments, private val root: Fil
         ready(a, side)?.let { return Picture.Ready(it) }
         val (file, res) = file(a)
         if (file == null) return Picture.Failed(AttachText.reason(res) ?: Say(R.string.nat_att_unreadable))
-        val bitmap = withContext(AttachWork.io) { decode(file, side, fit) } ?: return Picture.Failed(Say(R.string.nat_att_unreadable))
+        val bitmap = withContext(AttachWork.io) { decode(side, fit) { file.inputStream() } } ?: return Picture.Failed(Say(R.string.nat_att_unreadable))
         memory.put(key(a, side), bitmap)
         return Picture.Ready(bitmap)
     }
 
     /** A photo of the phone itself, small enough for a square of [side] pixels; null when it cannot be read. */
-    suspend fun small(file: File, side: Int): Bitmap? = withContext(AttachWork.io) { decode(file, side, fit = false) }
+    suspend fun small(file: File, side: Int): Bitmap? = small(side) { file.inputStream() }
 
-    private fun decode(file: File, side: Int, fit: Boolean): Bitmap? = try {
+    /** The same of something that was picked: [open] gives its bytes from the start, each time. */
+    suspend fun small(side: Int, open: () -> InputStream): Bitmap? = withContext(AttachWork.io) { decode(side, fit = false, open) }
+
+    private fun decode(side: Int, fit: Boolean, open: () -> InputStream): Bitmap? = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
+        open().use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
         else {
             val long = max(bounds.outWidth, bounds.outHeight)
             val n = if (fit) Prepare.sample(long, long, side, side) else Prepare.sample(bounds.outWidth, bounds.outHeight, side, side)
             val options = BitmapFactory.Options().apply { inSampleSize = Prepare.drawable(bounds.outWidth, bounds.outHeight, n) }
-            BitmapFactory.decodeFile(file.path, options)?.let(::drawable)?.let { raw -> Turn.upright(raw, file.inputStream().use { Turn.of(it) }) }
+            open().use { BitmapFactory.decodeStream(it, null, options) }?.let(::drawable)?.let { raw -> Turn.upright(raw, open().use { Turn.of(it) }) }
         }
     } catch (_: Exception) {
         null
@@ -137,10 +141,14 @@ internal class AttachImages(private val data: Attachments, private val root: Fil
 internal class AttachHub private constructor(context: Context, val repo: TickRepository) {
     private val app = context.applicationContext
     val root: File = AttachPaths.root(app.cacheDir)
-    val reader: PickReader = UriReader(app)
+    val uris = UriReader(app)
+    val reader: PickReader = uris
     val images = AttachImages(repo.attachments, root)
     val kept = KeptPhotos(repo.attachments, app.filesDir, app.cacheDir, knows = { repo.task(it) != null })
     val uploads = AttachUploads(repo.attachments, reader, kept, offline = { repo.syncState.first().offline }, say = { app.say(it) })
+
+    /** A picture of something that was picked, for a square of [side] pixels; null when it cannot be shown. */
+    suspend fun small(pick: Pick, side: Int): Bitmap? = images.small(side) { uris.stream(pick) }
 
     companion object {
         private val hubs = WeakHashMap<TickRepository, AttachHub>()
@@ -149,7 +157,10 @@ internal class AttachHub private constructor(context: Context, val repo: TickRep
         fun of(context: Context, repo: TickRepository): AttachHub = hubs.getOrPut(repo) {
             AttachHub(context, repo).also { hub ->
                 // What a stopped app left half-way goes, off the main thread.
-                thread(name = "tick-attachments-sweep", isDaemon = true) { hub.kept.sweep() }
+                thread(name = "tick-attachments-sweep", isDaemon = true) {
+                    hub.kept.sweep()
+                    hub.uris.giveBackOld(before = System.currentTimeMillis() - KeptPhotos.LOOSE_MS)
+                }
             }
         }
 
@@ -162,7 +173,9 @@ internal class AttachHub private constructor(context: Context, val repo: TickRep
         fun wipe(context: Context, mayReturn: Boolean = false) {
             hubs.values.forEach { it.images.clear() }
             AttachPaths.wipe(context.applicationContext.cacheDir, butCamera = mayReturn)
-            if (!mayReturn) File(context.applicationContext.filesDir, KeptPhotos.FOLDER).deleteRecursively()
+            if (mayReturn) return
+            File(context.applicationContext.filesDir, KeptPhotos.FOLDER).deleteRecursively()
+            UriReader(context).giveBackOld(before = Long.MAX_VALUE)
         }
     }
 }

@@ -31,6 +31,9 @@ interface AfterCreate {
      * meanwhile: keep it with the task. Without a connection [created] does not follow.
      */
     suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement) = Unit
+
+    /** The server was out of reach: [created] does not follow, and what was kept only for that can go. */
+    suspend fun missed(context: Context, repo: TickRepository, taskId: String, value: JsonElement) = Unit
 }
 
 /** Runs the [AfterCreate]s of a new task. */
@@ -55,6 +58,7 @@ object AfterCreates {
         for ((feature, value) in work) feature.made(context, repo, taskId, value)
         val round = repo.refresh()
         if (round != SyncResult.Ok || repo.syncState.first().waiting > 0) {
+            for ((feature, value) in work) feature.missed(context, repo, taskId, value)
             onOffline()
             return
         }

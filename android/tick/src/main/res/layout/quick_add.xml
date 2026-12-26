@@ -135,7 +135,7 @@
         <!--
           Meer opties: alle keuzes onder elkaar als tijdlijn (quick_step), zoals de invoerkaart van de webapp. Dicht bij
           het openen (open als een teruggezet concept ze gebruikt). Volgorde als op het web: herinnering, herhalen, plek,
-          lijst, omschrijving. De keuzes van een stap (step_body) zet QuickAddActivity erin vanuit step_bodies.
+          lijst, omschrijving, bijlagen. De keuzes van een stap (step_body) zet QuickAddActivity erin vanuit step_bodies.
           Gewicht 1: met het toetsenbord open krimpt (en scrollt) de tijdlijn, zodat Toevoegen altijd in beeld blijft.
         -->
         <ScrollView
@@ -158,6 +158,8 @@
                 <include android:id="@+id/step_place" layout="@layout/quick_step" />
                 <include android:id="@+id/step_list" layout="@layout/quick_step" />
                 <include android:id="@+id/step_notes" layout="@layout/quick_step" />
+                <!-- Foto's en bestanden: alleen op een Tick die ze bewaart (QuickAddActivity.files). -->
+                <include android:id="@+id/step_files" layout="@layout/quick_step" android:visibility="gone" />
 
                 <CheckBox
                     android:id="@+id/keep_open"

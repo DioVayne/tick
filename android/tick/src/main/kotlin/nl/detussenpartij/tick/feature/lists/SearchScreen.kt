@@ -6,11 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -22,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,10 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -58,14 +51,19 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.aboveKeyboard
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.InTitleBar
+import nl.detussenpartij.tick.core.nav.LocalPlace
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.tasklist.DoneSearcher
+import nl.detussenpartij.tick.core.tasklist.ListParts
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.RowSection
 import nl.detussenpartij.tick.core.tasklist.SearchModel
 import nl.detussenpartij.tick.core.tasklist.TaskList
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.tasklist.rememberListParts
 import nl.detussenpartij.tick.core.tasklist.rememberRowActions
 import nl.detussenpartij.tick.core.tasklist.rememberRowSlots
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
@@ -109,6 +107,7 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
     }
 
     val close = rememberClose()
+    val fromDone = LocalPlace.current?.under?.let { it.id == Dest.TASKS && TaskView.parse(it.arg) == TaskView.Done } == true
     InTitleBar {
         SearchField(field, { field = it }, focus = fresh, onDone = { keyboard?.hide() }, onClose = { close() })
     }
@@ -144,6 +143,8 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
             onUndo = remember(actions) { { id: String -> actions.undo(id); Unit } },
             onRefresh = remember(repo, searcher) { suspend { repo.refresh(); searcher.again() } },
             slots = rememberRowSlots(),
+            // Until something is typed it is the list it lies over, with the bar "New task…"; Completed has none.
+            parts = if (searching || fromDone) ListParts.None else rememberListParts(view),
             empty = stringResource(SearchText.empty(view, searching, hits.status, known = first == FirstUse.KNOWN || first == FirstUse.TIP)) + if (alone) "\n" + stringResource(R.string.render_search_offline) else "",
             bottom = notes,
             modifier = Modifier.weight(1f),
@@ -200,19 +201,4 @@ private fun LinkButton(label: String, onClick: () -> Unit) {
     ) {
         Text(label, style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = TickTheme.colors.link)
     }
-}
-
-/**
- * Keeps what is in this box above the keyboard. The box does not reach the bottom of the window (the bottom bar is
- * under it), so only the part of the keyboard that covers the box is padded away.
- */
-@Composable
-private fun Modifier.aboveKeyboard(): Modifier {
-    val density = LocalDensity.current
-    val keyboard = WindowInsets.ime.getBottom(density)
-    var under by remember { mutableIntStateOf(0) }
-    return onGloballyPositioned { box ->
-        val window = box.findRootCoordinates().size.height
-        under = (window - (box.positionInRoot().y + box.size.height)).toInt().coerceAtLeast(0)
-    }.padding(bottom = with(density) { (keyboard - under).coerceAtLeast(0).toDp() })
 }

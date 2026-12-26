@@ -9,6 +9,7 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.KeepsUnsent
+import nl.detussenpartij.tick.core.feature.ListPart
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.nav.AddOnDay
@@ -26,7 +27,10 @@ object TasksFeature : Feature, KeepsUnsent {
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_tasks) }
     override val userSwitchable = false
 
-    /** The task that was being made when the composer closed. */
+    /** The bar "New task…", on every screen with open tasks, Today included ([AddBar]). */
+    override fun listParts() = listOf(ListPart(id = "tasks.add", above = true) { view -> AddBar(TaskView.parse(view)) })
+
+    /** The task that was being made when the composer closed, or went to the background with the app; with what was picked for it. */
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = if (ComposerDrafts.waits) Unsent(1, R.string.nat_unsent_typed) else null
 
     override fun destinations() = listOf(
@@ -50,6 +54,7 @@ object TasksFeature : Feature, KeepsUnsent {
             id = Dest.ADD,
             label = { stringResource(R.string.ui_new_task) },
             overlay = true,
+            inList = true,
             content = { arg -> Composer(TaskView.parse(arg)) },
         ),
         // "A new task on this day" of the Calendar (AddOnDay): the composer with that day filled in.

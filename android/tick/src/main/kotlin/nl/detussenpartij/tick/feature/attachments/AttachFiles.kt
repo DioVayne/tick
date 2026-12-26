@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.feature.attachments
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -108,6 +109,54 @@ internal class UriReader(context: Context) : PickReader {
             false
         }
     }
+
+    /** What the phone says of [pick], for the list of a new task. Reads no more than the first bytes of it. */
+    suspend fun about(pick: Pick): About = withContext(AttachWork.io) {
+        val meta = meta(pick)
+        val kind = if (Prepare.drawing(meta.mime)) null else kindOf(pick)
+        About(meta.name, meta.size, picture = kind != null, shrinks = kind != null && !Prepare.fixed(kind))
+    }
+
+    // What kind of picture it is, by what is in the file; null when it is none this phone knows.
+    private fun kindOf(pick: Pick): String? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open(Uri.parse(pick.uri)).use { BitmapFactory.decodeStream(it, null, bounds) }
+        bounds.outMimeType?.lowercase()?.takeIf { bounds.outWidth > 0 && bounds.outHeight > 0 }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** The bytes behind [pick]; throws when it can no longer be read. */
+    fun stream(pick: Pick): InputStream = open(Uri.parse(pick.uri))
+
+    /**
+     * The system lends the address of something that was picked to the screen that asked, and takes it back when that
+     * screen is gone. Asking to keep it (no permission of the phone: only this one photo or file) lets a new task keep
+     * its files while the app is stopped, and Quick add send them after its window closed. Not every app allows it.
+     */
+    fun keep(uri: Uri) {
+        try {
+            app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // then for as long as it lasts
+        }
+    }
+
+    /** [pick] is not needed any more: the app can no longer read it. A photo of the camera is the app's own. */
+    fun giveBack(pick: Pick) {
+        if (!pick.camera) giveBack(Uri.parse(pick.uri))
+    }
+
+    private fun giveBack(uri: Uri) {
+        try {
+            app.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // it was not kept
+        }
+    }
+
+    /** Gives back what was picked before [before] and never used: the task it was for was not made. */
+    fun giveBackOld(before: Long) = app.contentResolver.persistedUriPermissions.filter { it.persistedTime < before }.forEach { giveBack(it.uri) }
 
     override suspend fun read(pick: Pick, key: String, maxBytes: Long): Read = withContext(AttachWork.io) {
         try {
@@ -286,6 +335,7 @@ internal class UriReader(context: Context) : PickReader {
 
     override fun done(pick: Pick, out: Outgoing?) {
         if (out != null && out.temp) out.file.delete()
+        giveBack(pick)
     }
 
     companion object {
