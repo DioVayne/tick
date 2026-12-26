@@ -55,10 +55,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -78,9 +83,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -88,6 +96,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -106,9 +117,6 @@ import nl.detussenpartij.tick.core.taskedit.PlainRemindSheet
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.logic.WeekGrid
-import java.time.Instant
-import java.time.ZoneId
-import kotlin.math.roundToInt
 
 /**
  * A feature whose object implements this next to `Feature` makes "Remind me…" open the week grid ([AgendaPicker])
@@ -389,9 +397,13 @@ private fun AgendaFoot(model: AgendaModel?, words: AgendaWords, scale: Float, ol
             Key(words.text(texts.free), colors) { box(colors.freeFill, colors.freeLine) }
             if (calendar.linked) Key(words.text(texts.busy), colors) { bar(colors.side(null), colors.area(null)) }
             if (model?.tips?.isNotEmpty() == true) Key(words.text(texts.tip), colors) { box(colors.tipFill, colors.tipLine) }
-            if (calendar.events?.any { it.info } == true) Key(words.text(texts.info), colors) { bar(colors.muted, colors.muted.copy(alpha = 0.16f), dashed = true) }
+            if (calendar.events?.any { it.info } == true) Key(words.text(texts.info), colors) { bar(colors.muted, colors.muted.copy(alpha = 0.3f), info = true) }
             for (source in calendar.sources.values) Key(words.name(source, calendar), colors) { bar(colors.side(source), colors.area(source)) }
-            Text("· ${words.text(texts.taskWord)} ${words.text(texts.task)}", style = type.small, fontStyle = FontStyle.Italic, color = colors.muted)
+            val task = buildAnnotatedString {
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("· ${words.text(texts.taskWord)}") }
+                append(" ${words.text(texts.task)}")
+            }
+            Text(task, style = type.small, color = colors.muted)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val shape = RoundedCornerShape(10.dp)
@@ -429,10 +441,18 @@ private class KeyDraw(private val scope: androidx.compose.ui.graphics.drawscope.
         drawRoundRect(line, Offset(hair / 2, hair / 2), Size(size.width - hair, size.height - hair), round, style = Stroke(hair))
     }
 
-    fun bar(side: Color, area: Color, dashed: Boolean = false) = with(scope) {
+    /** [info]: striped, with a dashed side, as such an appointment stands in the grid. */
+    fun bar(side: Color, area: Color, info: Boolean = false) = with(scope) {
         val wide = 3.dp.toPx()
-        drawRoundRect(area, cornerRadius = CornerRadius(3.dp.toPx()))
-        drawLine(side, Offset(wide / 2, 0f), Offset(wide / 2, size.height), wide, pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(wide, wide)) else null)
+        clipPath(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(wide))) }) {
+            if (info) {
+                val step = 4.5.dp.toPx()
+                drawRect(Brush.linearGradient(0f to area, 0.5f to area, 0.5f to Color.Transparent, 1f to Color.Transparent, start = Offset.Zero, end = Offset(step, step), tileMode = TileMode.Repeated))
+            } else {
+                drawRect(area)
+            }
+            drawLine(side, Offset(wide / 2, 0f), Offset(wide / 2, size.height), wide, pathEffect = if (info) PathEffect.dashPathEffect(floatArrayOf(wide, wide)) else null)
+        }
     }
 }
 

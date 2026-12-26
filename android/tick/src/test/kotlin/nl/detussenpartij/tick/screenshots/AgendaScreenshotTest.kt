@@ -1,6 +1,8 @@
 package nl.detussenpartij.tick.screenshots
 
+import java.io.File
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
@@ -16,7 +18,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** The week grid of "Remind me…" in every place that opens it, with the made-up tasks and appointments. */
 @RunWith(RobolectricTestRunner::class)
@@ -70,6 +71,12 @@ class AgendaScreenshotTest {
 
     @Test fun `from Tidy up`() {
         shot("tidy", "nl", false, Screen.Destination(ManagerFeature.DEST), Screen.Destination(ManagerFeature.ROUND)) { click(s(R.string.mgr_plan)) }
+    }
+
+    @Test fun `an appointment for information, and a task that falls in one`() {
+        for ((lang, night) in listOf("nl" to false, "en" to true)) shot("info", lang, night, add, setup = { market = true }) { open(lang == "nl") }
+        val moved: SampleTick.() -> Unit = { runBlocking { repo.editTask("passport") { put("remind_at", JsonPrimitive("2030-01-10T08:15:00.000Z")) } } }
+        shot("during", "nl", false, task("passport"), prepare = moved) { }
     }
 
     @Test fun `without calendars, without a connection, and further on`() {

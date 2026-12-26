@@ -226,7 +226,7 @@ private fun DayHead(index: Int, day: AgendaDay, sizes: AgendaSizes, words: Agend
         for (ev in day.above.take(AgendaModel.MAX_ABOVE)) {
             Box(
                 modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp).height(sizes.strip).fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(colors.pill).padding(horizontal = 6.dp),
-                contentAlignment = Alignment.CenterStart,
+                contentAlignment = Alignment.Center,
             ) {
                 Text(words.title(ev), style = type.tiny, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

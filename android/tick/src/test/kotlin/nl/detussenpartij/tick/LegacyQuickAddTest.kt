@@ -15,13 +15,24 @@ import android.view.inspector.WindowInspector
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.WindowRecomposerFactory
+import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.core.account.LoginResult
@@ -61,6 +72,7 @@ import java.util.concurrent.CountDownLatch
  * "Share" open it, puts its task in the data layer (which sends it, now or later) and asks the server for the
  * appointments only where they can be.
  */
+@OptIn(InternalComposeUiApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class LegacyQuickAddTest {
@@ -70,7 +82,16 @@ class LegacyQuickAddTest {
     private val hook = FeatureList.all.let { QuickAddActivity.voice }
     private lateinit var rig: LegacyRig
 
+    /**
+     * The week grid is drawn with frames this test sends ([grid]), as in `appStage`: Compose's own clock stays behind
+     * in the main thread of the test before.
+     */
+    private val frames = BroadcastFrameClock()
+    private val drawing = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
+    private var frame = 0L
+
     @Before fun setUp() {
+        WindowRecomposerPolicy.setFactory { Recomposer(drawing.coroutineContext).also { r -> drawing.launch { r.runRecomposeAndApplyChanges() } } }
         QuickAddActivity.voice = null
         rig = LegacyRig()
         LegacyTasks.override = rig.tasks
@@ -82,6 +103,8 @@ class LegacyQuickAddTest {
     }
 
     @After fun tearDown() {
+        drawing.cancel()
+        WindowRecomposerPolicy.setFactory(WindowRecomposerFactory.LifecycleAware)
         LegacyTasks.override = null
         LegacyWidget.redraw = draw
         QuickAddActivity.voice = hook
@@ -502,12 +525,18 @@ class LegacyQuickAddTest {
     private fun composed(view: View): List<RootForTest> =
         (if (view is RootForTest) listOf(view) else emptyList()) + ((view as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { composed(g.getChildAt(it)) } } ?: emptyList())
 
-    /** What the grid says, by what can be tapped; empty while it is closed. The clock moves a frame on, or nothing new is drawn. */
-    private fun grid(): Map<String, SemanticsNode> = WindowInspector.getGlobalWindowViews().also { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }.flatMap(::composed)
-        .onEach { it.measureAndLayoutForTest() }
-        .flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
-        .filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
-        .associateBy { node -> node.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty() }
+    /** What the grid says, by what can be tapped; empty while it is closed. */
+    private fun grid(): Map<String, SemanticsNode> {
+        Snapshot.sendApplyNotifications()
+        frame += 16_000_000
+        frames.sendFrame(frame)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+        return WindowInspector.getGlobalWindowViews().flatMap(::composed)
+            .onEach { it.measureAndLayoutForTest() }
+            .flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+            .filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+            .associateBy { node -> node.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty() }
+    }
 
     private val gridOpen: Boolean get() = "Other date…" in grid()
 
@@ -569,6 +598,7 @@ class LegacyQuickAddTest {
         window.step(R.id.step_when)
         await("the grid") { gridOpen }
         rig.server.key = "tick_alex"
+        rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"u2\",\"userName\":\"Alex\",\"calendarFeeds\":true};\n")
         assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
         await("the grid of the one before to close") { !gridOpen }
     }
