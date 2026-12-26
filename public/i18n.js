@@ -2321,6 +2321,7 @@ export const STRINGS = {
     'nat.att_no_camera': "This phone has no camera app.",
     // Q-95: the settings of the account in the native app (features timeprefs and devices, the overdue reminder)
     'nat.set_relogin': 'Log in again to change this.',
+    'nat.timezone_unknown': "This phone does not know this time zone. Until you choose another one, the app uses the time of the phone ({zone}).",
     'nat.set_unknown': 'Not known yet',
     // Settings of the native app: seven groups on one start screen (android/tick, feature/settings)
     // The start screen: its search, the groups and the headings in them
@@ -4806,6 +4807,7 @@ export const STRINGS = {
     'nat.att_no_camera': "Deze telefoon heeft geen camera-app.",
     // Q-95: de instellingen van het account in de native app (functies timeprefs en devices, de melding van verlopen taken)
     'nat.set_relogin': 'Log opnieuw in om dit te wijzigen.',
+    'nat.timezone_unknown': "Deze telefoon kent deze tijdzone niet. Tot je een andere kiest, gebruikt de app de tijd van de telefoon ({zone}).",
     'nat.set_unknown': 'Nog niet bekend',
     // Settings of the native app: seven groups on one start screen (android/tick, feature/settings)
     // The start screen: its search, the groups and the headings in them

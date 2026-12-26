@@ -472,8 +472,8 @@ class SyncEngine(
             if (config != null) tx.put(Meta.CONFIG, config.toString())
             if (web != null) {
                 tx.put(Meta.WEB_CONFIG, web.toString())
-                // A zone this phone does not know is not kept: the phone's own zone is used then.
-                WebConfig.zone(web)?.let { tx.put(Meta.ZONE, it.id) }
+                // A zone this phone does not know: the phone's own is used then, and not the one of an earlier answer.
+                tx.put(Meta.ZONE, WebConfig.zone(web)?.id)
             }
             if (config != null) tx.setMeta(Meta.CONFIG_AT, now.toString())
             if (userId != account.userId) tx.setMeta(Meta.OWNER, owner(account.copy(userId = userId)))
@@ -495,7 +495,7 @@ class SyncEngine(
 
     private fun tasks(array: JsonArray): List<Task> = array.mapNotNull { (it as? JsonObject)?.let(Task::fromJson) }
 
-    private fun StoreTx.put(key: String, value: String) {
+    private fun StoreTx.put(key: String, value: String?) {
         if (meta(key) != value) setMeta(key, value)
     }
 

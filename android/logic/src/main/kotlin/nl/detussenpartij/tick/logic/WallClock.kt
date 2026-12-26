@@ -36,15 +36,18 @@ object WallClock {
      * "+0200" or "+02". Not "Z", "UTC+2" or "GMT+2", which java.time alone would take. One difference: java.time
      * stops at 18 hours from UTC, so "+19:00" to "+23:59" (valid in JavaScript, used nowhere) are UTC here.
      */
-    fun zoneOrUtc(name: String?): ZoneId {
-        if (name.isNullOrEmpty()) return UTC
+    fun zoneOrUtc(name: String?): ZoneId = zoneOrNull(name) ?: UTC
+
+    /** [zoneOrUtc], but null for a name that says nothing here. */
+    fun zoneOrNull(name: String?): ZoneId? {
+        if (name.isNullOrEmpty()) return null
         val key = asciiLower(name)
         (ZONES[key] ?: OLD_NAMES[key])?.let { return ZoneId.of(it) }
-        val (sign, hh, mm) = OFFSET.matchEntire(name)?.destructured ?: return UTC
+        val (sign, hh, mm) = OFFSET.matchEntire(name)?.destructured ?: return null
         val h = hh.toInt()
         val mi = if (mm.isEmpty()) 0 else mm.toInt()
         val seconds = (h * 60 + mi) * 60
-        if (h > 23 || mi > 59 || seconds > ZoneOffset.MAX.totalSeconds) return UTC
+        if (h > 23 || mi > 59 || seconds > ZoneOffset.MAX.totalSeconds) return null
         return ZoneOffset.ofTotalSeconds(if (sign == "-") -seconds else seconds)
     }
 

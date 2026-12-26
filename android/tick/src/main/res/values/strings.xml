@@ -1163,6 +1163,8 @@
     <string name="nat_att_no_camera">This phone has no camera app.</string>
     <string name="nat_set_relogin">Log in again to change this.</string>
     <string name="nat_set_unknown">Not known yet</string>
+    <!-- {zone} -->
+    <string name="nat_timezone_unknown">This phone does not know this time zone. Until you choose another one, the app uses the time of the phone (%1$s).</string>
     <string name="nat_tz_search">Search for a place</string>
     <string name="nat_tz_none">No time zone found.</string>
     <string name="nat_dev_this_phone">This phone</string>

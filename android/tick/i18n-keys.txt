@@ -979,6 +979,7 @@ nat.att_no_camera
 # Q-95: the settings of the account (features timeprefs and devices, the overdue rows of reminders)
 nat.set_relogin
 nat.set_unknown
+nat.timezone_unknown
 nat.tz_search
 nat.tz_none
 nat.dev_this_phone

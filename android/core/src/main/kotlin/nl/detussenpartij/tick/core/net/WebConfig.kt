@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.core.net
 
 import kotlinx.serialization.json.JsonObject
+import nl.detussenpartij.tick.logic.WallClock
 import java.time.ZoneId
 
 /**
@@ -24,10 +25,13 @@ object WebConfig {
     /** The time zone setting in [config] (`timeZone`), or null when it is missing or this phone does not know it. */
     fun zone(config: JsonObject?): ZoneId? = zone(config?.text("timeZone"))
 
-    /** [id] as a time zone, or null. */
+    /**
+     * [id] as a time zone, or null. The server keeps a name as it was given and reads it as JavaScript does, so a name
+     * written differently ("europe/amsterdam") or an old one ("PST") counts too.
+     */
     fun zone(id: String?): ZoneId? = try {
         if (id.isNullOrBlank()) null else ZoneId.of(id)
     } catch (_: Exception) {
-        null
+        WallClock.zoneOrNull(id)
     }
 }

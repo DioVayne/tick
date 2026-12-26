@@ -1163,6 +1163,8 @@
     <string name="nat_att_no_camera">Deze telefoon heeft geen camera-app.</string>
     <string name="nat_set_relogin">Log opnieuw in om dit te wijzigen.</string>
     <string name="nat_set_unknown">Nog niet bekend</string>
+    <!-- {zone} -->
+    <string name="nat_timezone_unknown">Deze telefoon kent deze tijdzone niet. Tot je een andere kiest, gebruikt de app de tijd van de telefoon (%1$s).</string>
     <string name="nat_tz_search">Zoek een plaats</string>
     <string name="nat_tz_none">Geen tijdzone gevonden.</string>
     <string name="nat_dev_this_phone">Deze telefoon</string>
