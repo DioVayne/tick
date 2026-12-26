@@ -14,7 +14,7 @@ export const sharesApi = new Hono<AppEnv>();
 type ShareRow = {
   id: string; task_id: string; from_user: string; to_user: string; mode: 'shared' | 'copy'; status: 'pending' | 'accepted';
   list: string | null; position: number | null; created_at: string; responded_at: string | null;
-  pinned?: number; loc_notified?: number;
+  pinned?: number; loc_notified?: number; by_email?: number;
 };
 
 const now = () => new Date().toISOString();
@@ -238,12 +238,18 @@ async function switchMode(c: Context<AppEnv>, task: TaskRow, s: ShareRow & { in_
       ...leaveShareStmts(db, s.id, task.id, s.to_user).slice(1),
     ]);
   } catch (e) {
-    await db.prepare('INSERT OR IGNORE INTO task_shares (id, task_id, from_user, to_user, mode, status, list, position, pinned, loc_notified, created_at, responded_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(s.id, s.task_id, s.from_user, s.to_user, s.mode, s.status, s.list, s.position,
-      s.pinned ?? 0, s.loc_notified ?? 0, s.created_at, s.responded_at).run();
+    await putBack(db, s);
     throw e;
   }
   return c.json({ ok: true, changed: 'copy' });
+}
+
+/** Zet een weggehaalde deelrij terug omdat de kopie mislukte. Lukt ook dat niet, dan alleen een logregel: de eerste fout telt. */
+async function putBack(db: D1Database, s: ShareRow): Promise<void> {
+  await db.prepare('INSERT OR IGNORE INTO task_shares (id, task_id, from_user, to_user, mode, status, list, position, pinned, loc_notified, created_at, responded_at, by_email) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(s.id, s.task_id, s.from_user, s.to_user, s.mode, s.status, s.list, s.position,
+    s.pinned ?? 0, s.loc_notified ?? 0, s.created_at, s.responded_at, s.by_email ?? 1).run()
+    .catch((e) => console.error('deelrij terugzetten mislukt', (e as Error).message));
 }
 
 sharesApi.post('/:id/accept', async (c) => {
@@ -270,8 +276,15 @@ sharesApi.post('/:id/accept', async (c) => {
   const claim = await db.prepare("DELETE FROM task_shares WHERE id = ? AND status = 'pending'").bind(s.id).run();
   if (!claim.meta.changes) throw new HttpError(404, 'err.not_found');
   // Intussen kan een andere uitnodiging uit dezelfde groep al zijn geaccepteerd: één exemplaar per persoon. De rij is al weg.
-  if (await hasCopyInGroup(db, task.id, userId)) throw new HttpError(409, 'err.copy_exists');
-  await db.batch(copyStmts(db, task, kids, userId, s.from_user, position));
+  let exists = false;
+  try {
+    exists = await hasCopyInGroup(db, task.id, userId);
+    if (!exists) await db.batch(copyStmts(db, task, kids, userId, s.from_user, position));
+  } catch (e) {
+    await putBack(db, s); // geen kopie: de uitnodiging blijft staan
+    throw e;
+  }
+  if (exists) throw new HttpError(409, 'err.copy_exists');
   return c.json({ ok: true });
 });
 

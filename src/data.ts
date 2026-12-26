@@ -30,11 +30,15 @@ export async function insertBatched(db: D1Database, stmts: D1PreparedStatement[]
   return changes;
 }
 
-/** `INSERT … ON CONFLICT(id) DO UPDATE`: nooit INSERT OR REPLACE, want de cascade zou subtaken wissen. */
-function upsert(db: D1Database, table: string, cols: readonly string[], row: Row, userId: string): D1PreparedStatement {
+/**
+ * `INSERT … ON CONFLICT(id) DO UPDATE`: nooit INSERT OR REPLACE, want de cascade zou subtaken wissen. `keep`: kolommen
+ * die een bestaande rij houdt zolang `when` voor die rij geldt.
+ */
+function upsert(db: D1Database, table: string, cols: readonly string[], row: Row, userId: string, keep: { cols: string[]; when: string } | null = null): D1PreparedStatement {
   row = { ...row, user_id: userId };
   const present = [...cols.filter((c) => row[c] !== undefined), 'user_id'];
-  const updates = present.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ');
+  const updates = present.filter((c) => c !== 'id').map((c) =>
+    `${c} = ${keep?.cols.includes(c) ? `CASE WHEN ${keep.when} THEN ${table}.${c} ELSE excluded.${c} END` : `excluded.${c}`}`).join(', ');
   return db.prepare(
     `INSERT INTO ${table} (${present.join(', ')}) VALUES (${present.map(() => '?').join(', ')}) ON CONFLICT(id) DO UPDATE SET ${updates} WHERE ${table}.user_id = excluded.user_id`,
   ).bind(...present.map((c) => row[c]));
@@ -211,11 +215,42 @@ export async function mergeTasks(db: D1Database, userId: string, tasks: unknown[
     placeStmts.push(upsert(db, 'places', PLACE_COLUMNS, p, userId));
   }
 
+  // Vóór het terugzetten, zodat niemand de taken tussendoor ziet: wat van een opgeheven gedeelde lijst was, is weer alleen van jou.
+  await endOrphanSharing(db, userId, ordered.filter((t) => !isStr(t.deleted_at)).flatMap((t) => [t.id as string, ...(isStr(t.parent_id) ? [t.parent_id as string] : [])]));
   // deleted_at = NULL: een taak uit het bestand die in de prullenbak staat, komt terug (behalve bij verhuizen).
-  await insertBatched(db, ordered.map((t) => upsert(db, 'tasks', [...TASK_COLUMNS, 'deleted_at'], { ...t, deleted_at: t.deleted_at ?? null }, userId)));
+  // Een taak die nu in een gedeelde lijst zit, blijft een hoofdtaak in die lijst: anders ziet de eigenaar hem ergens
+  // anders staan dan de leden.
+  await insertBatched(db, ordered.map((t) => upsert(db, 'tasks', [...TASK_COLUMNS, 'deleted_at'], { ...t, deleted_at: t.deleted_at ?? null }, userId,
+    { cols: ['list', 'parent_id'], when: 'tasks.shared_list IS NOT NULL' })));
+  // Hun subtaken staan in dezelfde lijst, ook als het bestand een oude naam noemt.
+  for (let i = 0; i < children.length; i += 1000) {
+    await db.prepare('UPDATE tasks SET list = p.list FROM tasks p WHERE p.id = tasks.parent_id AND p.shared_list IS NOT NULL AND tasks.list != p.list ' +
+      'AND tasks.user_id = ?1 AND tasks.id IN (SELECT value FROM json_each(?2))').bind(userId, JSON.stringify(children.slice(i, i + 1000).map((t) => t.id))).run();
+  }
   await insertBatched(db, placeStmts);
   await attachImported(db, userId, ordered.filter((t) => !isStr(t.parent_id)).map((t) => t.id as string));
   return { tasks: ordered.length, places: placeStmts.length, skipped };
+}
+
+/**
+ * Een verwijderde gedeelde lijst laat haar taken in de prullenbak staan met `shared_list` en de deelrijen (zodat de leden
+ * ze in hun prullenbak zien). Komen ze terug uit een back-up, dan is dat delen voorbij, net als bij terugzetten uit de
+ * prullenbak: deelrijen, meldrijen en claims weg. `ids`: de taken die terugkomen; hun hoofdtaak telt mee.
+ */
+async function endOrphanSharing(db: D1Database, userId: string, ids: string[]): Promise<void> {
+  const heads = 'SELECT id FROM tasks WHERE user_id = ?1 AND shared_list IS NOT NULL AND shared_list NOT IN (SELECT id FROM shared_lists) ' +
+    'AND (id IN (SELECT value FROM json_each(?2)) OR id IN (SELECT parent_id FROM tasks WHERE id IN (SELECT value FROM json_each(?2))))';
+  const family = `(task_id IN (${heads}) OR task_id IN (SELECT id FROM tasks WHERE parent_id IN (${heads})))`;
+  const all = [...new Set(ids)];
+  for (let i = 0; i < all.length; i += 1000) {
+    const chunk = JSON.stringify(all.slice(i, i + 1000));
+    await db.batch([
+      `DELETE FROM task_watch WHERE user_id != ?1 AND ${family}`,
+      `DELETE FROM reminder_sent WHERE user_id != ?1 AND ${family}`,
+      `DELETE FROM task_shares WHERE task_id IN (${heads})`,
+      `UPDATE tasks SET shared_list = NULL, claimed_by = NULL WHERE id IN (${heads})`,
+    ].map((sql) => db.prepare(sql).bind(userId, chunk)));
+  }
 }
 
 /**

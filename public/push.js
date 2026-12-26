@@ -11,7 +11,14 @@ const supported = (reg) => !!reg && 'PushManager' in window && 'Notification' in
 
 /** Zelf uitgezet op dit apparaat: dan zet de Android-app meldingen bij het starten niet vanzelf weer aan. */
 export const PUSH_OFF_KEY = 'tick.pushOff';
-const markOff = (off) => { try { if (off) localStorage.setItem(PUSH_OFF_KEY, '1'); else localStorage.removeItem(PUSH_OFF_KEY); } catch { /* geen opslag */ } };
+/** Meldingen stonden hier aan: is het abonnement later weg zonder dat iemand het uitzette, dan meldt restorePush weer aan. */
+export const PUSH_ON_KEY = 'tick.pushOn';
+const markOff = (off) => {
+  try {
+    localStorage.setItem(off ? PUSH_OFF_KEY : PUSH_ON_KEY, '1');
+    localStorage.removeItem(off ? PUSH_ON_KEY : PUSH_OFF_KEY);
+  } catch { /* geen opslag */ }
+};
 export const pushTurnedOff = () => { try { return localStorage.getItem(PUSH_OFF_KEY) === '1'; } catch { return false; } };
 
 /**
@@ -83,6 +90,21 @@ export async function forgetPush(reg) {
   markOff(true);
   const sub = await reg.pushManager.getSubscription();
   await sub?.unsubscribe();
+}
+
+/**
+ * Bij het starten: Safari kan het abonnement intrekken, en dan komen herinneringen niet meer zonder dat iets dat zegt.
+ * Stonden meldingen hier aan en is de toestemming er nog, dan opnieuw aanmelden. Stil als dat niet lukt: de balk "Zet
+ * meldingen aan" komt bij de volgende herinnering vanzelf.
+ * @param {ServiceWorkerRegistration | null} reg
+ */
+export async function restorePush(reg) {
+  try {
+    const { permission, subscribed } = await pushState(reg);
+    if (pushTurnedOff()) return;
+    if (subscribed) markOff(false);
+    else if (permission === 'granted' && localStorage.getItem(PUSH_ON_KEY) === '1') await enablePush(reg);
+  } catch { /* offline of geweigerd: volgende keer weer */ }
 }
 
 /** Na een taalwissel: hetzelfde abonnement opnieuw melden, zodat meldingen in de nieuwe taal komen. */

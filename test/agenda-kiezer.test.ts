@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { allDayTitles, dayEvents, daySlots, gridDays, MAX_DAYS, openHour, PAGE_DAYS, SLOTS_PER_DAY, tipSet } from '../public/agendagrid.js';
-import { setTimeZone } from '../public/repeat.js';
+import { getTimeZone, setTimeZone } from '../public/repeat.js';
 import { WINDOW_DAYS } from '../src/calendar';
 
 const reset = () => setTimeZone('Europe/Amsterdam');
@@ -133,5 +133,17 @@ describe('agenda-kiezer: informatieve agenda (Q-61)', () => {
     // Een gewone afspraak ernaast deelt de ruimte; een informatieve van een hele dag blijft een strookje.
     expect(dayEvents(day, [ev, busy[0]]).map((e) => [e.title, e.lanes])).toEqual([['Dienst Sam', 2], ['Overleg', 2]]);
     expect(allDayTitles(day, [{ ...ev, allDay: true, start: day.start, end: day.end }])).toEqual(['Dienst Sam']);
+  });
+});
+
+describe('zone waar de klok om middernacht verspringt (Q-100)', () => {
+  it('een afspraak van 23:00-23:30 staat alleen op zijn eigen dag', () => {
+    const own = getTimeZone();
+    setTimeZone('Atlantic/Azores'); // 28 maart 2027 begint daar om 01:00
+    try {
+      const days = gridDays(Date.parse('2027-03-27T12:00:00Z'), 3);
+      const ev = [{ title: 'x', start: Date.parse('2027-03-28T00:00:00Z'), end: Date.parse('2027-03-28T00:30:00Z'), allDay: false }]; // 27 maart 23:00
+      expect(days.map((d) => dayEvents(d, ev).length)).toEqual([1, 0, 0]);
+    } finally { setTimeZone(own); }
   });
 });

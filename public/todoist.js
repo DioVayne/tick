@@ -7,7 +7,7 @@
 // datum binnen. Afgevinkte taken zitten niet in een Todoist-export.
 import { parseCsv } from './ticktick.js';
 import { findDate } from './quickdate.js';
-import { fromWallInput, getDefaultTime, normalizeRule, zonedParts } from './repeat.js';
+import { fromWallInput, getDefaultTime, normalizeRule, toWallInput, zonedParts } from './repeat.js';
 import { noLoss, oneLevel, stableId, withLines } from './importkit.js';
 
 /** @typedef {import('./importkit.js').ImportTask} ImportTask */
@@ -128,8 +128,10 @@ export function todoistDate(text, lang, now) {
   const s = (text ?? '').trim().toLowerCase();
   if (!s) return { ok: true, wall: null, rule: null, lostRepeat: false };
   // Een vaste datum zoals de API hem schrijft: 2026-11-25 of 2026-11-25T09:00(:00).
-  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[t ](\d{2}):(\d{2})(?::\d{2})?)?z?$/.exec(s);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[t ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?(z?)$/.exec(s);
   if (iso) {
+    // Met een Z is het UTC (een taak met een vaste tijdzone), zonder de wandklok.
+    if (iso[4] && iso[6]) return { ok: true, wall: toWallInput(s.toUpperCase().replace(' ', 'T')), rule: null, lostRepeat: false };
     const def = getDefaultTime();
     return { ok: true, wall: `${iso[1]}-${iso[2]}-${iso[3]}T${iso[4] ?? p2(def.h)}:${iso[5] ?? p2(def.mi)}`, rule: null, lostRepeat: false };
   }

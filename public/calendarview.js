@@ -79,7 +79,9 @@ export function busyByDay(events, from, to) {
       if (!map.has(key)) map.set(key, []);
       map.get(key)?.push({ ms, ev });
       const p = zonedParts(ms);
-      ms = startOfDay(p.y, p.m, p.d + 1);
+      const next = startOfDay(p.y, p.m, p.d + 1);
+      if (next <= ms) break; // nooit blijven hangen op dezelfde dag
+      ms = next;
     }
   }
   return map;

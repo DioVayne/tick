@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // De Workers-runtime heeft geen IndexedDB: db.js valt dan terug op geheugen, en dat lezen we hier uit.
 import { nextOccurrence } from '../public/repeat.js';
 import * as db from '../public/db.js';
@@ -240,9 +240,14 @@ describe('store: verversen', () => {
     return { calls, spy };
   };
   afterEach(() => vi.restoreAllMocks());
+  // Echt ingelogd zijn: een store waarvan de lokale opslag van een ander is, doet niets (Q-100, stillOwner).
+  beforeAll(async () => {
+    const { spy } = fakeServer();
+    await db.clearAll();
+    try { await init('user-load'); } finally { spy.mockRestore(); }
+  });
 
   it('een wijziging uit de outbox draagt at (gemaakt) en sent (verstuurd): de nieuwste wint op de server', async () => {
-    await db.clearAll(); await ensureOwner('user-load');
     state.open = [{ id: 'n1', title: 'n1', list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null }] as any;
     const bodies: any[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input: any, opts: any) => {

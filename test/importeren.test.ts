@@ -218,3 +218,17 @@ describe('Import ongedaan maken in een gedeelde lijst', () => {
     expect(await openOf(importId)).toBe(res.left);
   });
 });
+
+describe('Todoist: vaste datum met Z (Q-100)', () => {
+  it('is UTC en wordt de wandklok van de ingestelde zone; zonder Z blijft de tijd staan', async () => {
+    const { todoistDate } = await import('../public/todoist.js');
+    const { getTimeZone, setTimeZone } = await import('../public/repeat.js');
+    const own = getTimeZone();
+    setTimeZone('Europe/Amsterdam');
+    try {
+      expect(todoistDate('2026-11-25T23:30:00Z', 'en', NOW).wall).toBe('2026-11-26T00:30');
+      expect(todoistDate('2026-11-25T23:30:00.000000Z', 'en', NOW).wall).toBe('2026-11-26T00:30');
+      expect(todoistDate('2026-11-25T23:30:00', 'en', NOW).wall).toBe('2026-11-25T23:30');
+    } finally { setTimeZone(own); }
+  });
+});

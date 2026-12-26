@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { t as tr } from './i18n.js'; // tr: t is hier meestal een taak
 import { zonedParts, zonedToUtc, getDefaultTime, nextOccurrence, normalizeRule, withZone } from './repeat.js';
 import { applyListOp, findList, mergeLists, normName } from './lists.js';
-import { PUSH_OFF_KEY, closeStaleNotes } from './push.js';
+import { PUSH_OFF_KEY, PUSH_ON_KEY, closeStaleNotes } from './push.js';
 import { staleTasks } from './review.js';
 
 const STEP = 1_000_000;
@@ -327,7 +327,7 @@ export function toHttp(op) {
 }
 
 async function mutate(op) {
-  await enqueue(op);
+  await track(enqueue(op));
   // Een eigen wijziging die een herinnering op tijd of plek zet: de balk "Zet meldingen aan" (pushnudge.js) kijkt mee.
   if ((op.type === 'create' || op.type === 'update') && (op.body.remind_at || op.body.location)) {
     const place = !!op.body.location;
@@ -412,7 +412,9 @@ async function enqueue(op) {
     // kan de outbox van een ander zijn: dan niet erin schrijven (sync speelt hem dan toch niet af).
     // Niet stil: de wijziging staat alleen in beeld en is na de volgende load weg.
     if (!(await ownerReady)) throw ownerError ?? new Error(tr('api.offline'));
-    await db.outboxAdd(op);
+    if (!(await stillOwner())) return; // de outbox is nu van een ander
+    const seq = await db.outboxAdd(op);
+    if (seq !== undefined) mine.add(seq);
   } catch (e) {
     report(tr('store.save_failed', { reason: e.message }));
   }
@@ -440,6 +442,43 @@ function forget(op) {
 function setAsideText(op) {
   const title = op.type === 'create' ? op.body?.title : op.id ? find(op.id)?.title : op.name ?? op.from;
   return title ? tr('store.set_aside', { title }) : tr('store.set_aside_plain');
+}
+
+/** Wijzigingen die nog op weg zijn naar de outbox. */
+const adding = new Set();
+const track = (p) => {
+  adding.add(p);
+  return p.finally(() => adding.delete(p));
+};
+
+const SEND_ALL_MS = 8000;
+
+/**
+ * Vlak voor uitloggen: verstuurt wat nog wacht (hoogstens `ms`) en geeft terug hoeveel wijzigingen er dan nog staan.
+ * @param {number} [ms]
+ */
+export async function sendAll(ms = SEND_ALL_MS) {
+  await Promise.allSettled(adding);
+  if (!(await ownerReady)) return 0; // de outbox kan van een ander zijn
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  await Promise.race([sync().catch(() => {}), new Promise((done) => { timer = setTimeout(done, ms); })]);
+  clearTimeout(timer);
+  return (await db.outboxAll().catch(() => [])).length;
+}
+
+/** Volgnummers van wijzigingen uit dit tabblad die nog wachten. */
+const mine = new Set();
+/**
+ * Of een ander tabblad een wijziging van hier verstuurde: dan kreeg dat tabblad het antwoord (of de weigering), en is
+ * hier alleen een volledige takenlijst betrouwbaar.
+ */
+async function sentElsewhere() {
+  if (!mine.size) return false;
+  const left = new Set((await db.outboxAll().catch(() => [])).map((op) => op.seq));
+  const gone = [...mine].filter((seq) => !left.has(seq));
+  gone.forEach((seq) => mine.delete(seq));
+  return gone.length > 0;
 }
 
 let syncing = null;
@@ -471,7 +510,7 @@ async function deviceId() {
 function sendOp(op, device) {
   const [method, path, raw] = toHttp(op);
   const body = method === 'PATCH' && raw?.at ? { ...raw, sent: new Date().toISOString() } : raw;
-  return method === 'PATCH' && op.seq !== undefined
+  return method === 'PATCH' && op.seq > 0 // negatief: alleen in het geheugen (db.js), dus zonder volgnummer van deze browser
     ? request(method, path, body, { 'x-tick-op': `${device}:${op.seq}` })
     : request(method, path, body);
 }
@@ -522,6 +561,7 @@ export function sync() {
 
 /** Het afspelen zelf (zie sync); zet `flags.setAside` als er een wijziging opzij ging. */
 async function drainOutbox(flags) {
+  if (!(await stillOwner())) return false;
   const device = await deviceId();
   for (let ops = await db.outboxAll(); ops.length; ops = await db.outboxAll()) {
     for (const op of ops) {
@@ -534,7 +574,11 @@ async function drainOutbox(flags) {
           state.offline = true;
           return false;
         }
-        if (e.status >= 500) {
+        // Te druk of te traag: niets mis met deze wijziging, dus nooit laten vallen.
+        if (e.status === 408 || e.status === 425 || e.status === 429) return false;
+        // Een 403 of 404 zonder `key` komt niet van Tick zelf maar van iets ervoor (een controlepagina, een storing): als
+        // een serverfout behandelen, anders verdwijnt in één ronde de hele wachtrij.
+        if (e.status >= 500 || (!e.key && (e.status === 403 || e.status === 404))) {
           const now = Date.now();
           op.attempts = (op.attempts ?? 0) + 1;
           op.firstFailAt ??= now;
@@ -555,6 +599,7 @@ async function drainOutbox(flags) {
         }
       }
       await db.outboxDelete(op.seq);
+      mine.delete(op.seq);
     }
   }
   state.offline = false;
@@ -592,7 +637,7 @@ function startLoad() {
  * loopt er al een ronde, dan haalt die ze toch. Mislukt het (offline), dan blijft de oude stand staan.
  */
 export async function refreshInvites() {
-  if (loading) return;
+  if (loading || !(await stillOwner())) return;
   const [invites, listInvites] = await Promise.all([
     request('GET', '/api/shares/incoming'),
     request('GET', '/api/shared-lists/incoming'),
@@ -632,12 +677,19 @@ async function lightRound(parts, drained) {
   return true;
 }
 
+let unsavedTold = false;
 /** @param {Parts} parts */
 async function loadOnce(parts) {
   answered = [];
   answerTrouble = false;
+  if (!(await stillOwner())) return;
   // Een fout in de outbox (IndexedDB) houdt het ophalen van de server niet tegen; de wijzigingen blijven erin staan.
   const drained = await sync().catch((e) => { report(tr('store.save_failed', { reason: e.message })); return false; });
+  // Opslag vol en nog niet verstuurd: één keer zeggen dat het nog niet bewaard is, niet bij elke ronde.
+  const unsaved = db.unsavedCount();
+  if (unsaved && !unsavedTold) report(tr('store.unsaved'));
+  unsavedTold = unsaved > 0;
+  if (await sentElsewhere()) answerTrouble = true;
   if (await lightRound(parts, drained === true)) return;
   // Ging er iets mis met een wijziging, dan ook alles wat die geraakt kan hebben (zoals een zware wijziging).
   if (!parts.tasks) parts = joinParts(parts, { tasks: true, lists: true, sharedDone: true, invites: false });
@@ -653,6 +705,7 @@ async function loadOnce(parts) {
       parts.sharedDone ? soft(request('GET', '/api/tasks?shared_done=1')) : null,
       parts.invites ? soft(request('GET', '/api/shared-lists/incoming')) : null,
     ]);
+    if (!(await stillOwner())) return; // gewisseld tijdens het ophalen: dit antwoord is van de ander
     serverOkAt = Date.now(); // de server antwoordde (GET /api/tasks gaf 2xx)
     const owned = await ownerReady; // false: de lokale gegevens kunnen van een ander zijn, dan niet lezen of schrijven
     // Verbinding met IndexedDB kwijt: dan toch de verse serverdata tonen; de outbox komt bij de volgende ronde terug.
@@ -663,7 +716,11 @@ async function loadOnce(parts) {
     // Wat de server laat zien, bestaat: dat is niet (meer) vervallen.
     if (abandoned.size) for (const x of [...open, ...(done ?? [])]) abandoned.delete(x.id);
     if (done) { state.done = done; state.doneLoading = false; } // een eerdere ronde zonder Afgerond laat "Laden…" staan
-    if (serverLists) state.serverLists = serverLists;
+    if (serverLists) {
+      state.serverLists = serverLists;
+      // Wat hier gemaakt is, staat nu in serverLists, of zo weer hieronder uit de outbox; anders is het elders verwijderd.
+      if (owned) state.extraLists = [];
+    }
     if (invites) state.invites = invites;
     if (sharedDone) state.sharedDone = sharedDone;
     if (listInvites) state.listInvites = listInvites;
@@ -784,6 +841,23 @@ let ownerReady = Promise.resolve(true);
 /** Waarom de eigenaarscontrole mislukte (voor de foutmelding bij een wijziging), of null. */
 let ownerError = /** @type {Error | null} */ (null);
 
+/**
+ * Of dit tabblad nog van de ingelogde gebruiker is. Alle tabbladen delen de cookie en de lokale opslag: wisselde een
+ * ander tabblad van account, dan zou dit tabblad de taken van de nieuwe gebruiker onder de oude naam tonen en getypte
+ * tekst in diens account zetten. Dan niets meer versturen, tonen of bewaren, en de pagina opnieuw laden.
+ */
+async function stillOwner() {
+  if (!me.id || !(await ownerReady)) return true; // zonder geslaagde controle leest en schrijft Tick de opslag al niet
+  if ((await db.kvGet('owner').catch(() => me.id)) === me.id) return true;
+  location.reload();
+  return false;
+}
+
+/** Tussen tabbladen: het account is hier gewisseld of uitgelogd (zie stillOwner). */
+const accountChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tick-account') : null;
+if (accountChannel) accountChannel.onmessage = () => { stillOwner(); };
+export const tellAccountChange = () => accountChannel?.postMessage('changed');
+
 const PUSH_TIMEOUT_MS = 2000;
 
 /**
@@ -818,8 +892,9 @@ export async function ensureOwner(userId) {
   // Zonder vorige eigenaar (cache van vóór de accounts) niet, anders verliest elke browser na de update zijn meldingen.
   if (previous) await unsubscribePush();
   await db.clearAll();
-  try { localStorage.removeItem(SETTINGS_CACHE); localStorage.removeItem(PUSH_OFF_KEY); } catch { /* geen opslag */ }
+  try { localStorage.removeItem(SETTINGS_CACHE); localStorage.removeItem(PUSH_OFF_KEY); localStorage.removeItem(PUSH_ON_KEY); } catch { /* geen opslag */ }
   await db.kvSet('owner', userId);
+  tellAccountChange();
   return true;
 }
 
@@ -938,7 +1013,7 @@ export const update = (id, body) => mutate({ type: 'update', id, body: withStart
 
 /** Als update, maar wacht alleen tot de wijziging in de outbox staat. Voor vlak voor een navigatie (Android-app wekken). */
 export async function updateQueued(id, body) {
-  await enqueue({ type: 'update', id, body });
+  await track(enqueue({ type: 'update', id, body }));
   load();
 }
 

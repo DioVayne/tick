@@ -4,7 +4,7 @@ import * as db from '../public/db.js';
 import { SET_ASIDE_AFTER_MS, SET_ASIDE_ATTEMPTS, init, load, on, state, sync } from '../public/store.js';
 
 const ok = (body: unknown = []) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
-const fail = (status: number, error = 'kapot') => new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } });
+const fail = (status: number, error = 'kapot', key?: string) => new Response(JSON.stringify({ error, key }), { status, headers: { 'content-type': 'application/json' } });
 const task = (id: string, extra: Record<string, unknown> = {}) => ({
   id, title: id, list: 'Inbox', parent_id: null, position: 0, done: false, done_at: null, remind_at: null, repeat: null, ...extra,
 });
@@ -122,7 +122,7 @@ describe('outbox: een wijziging die steeds een 5xx krijgt', () => {
     await db.outboxAdd({ type: 'update', id: 'z', body: { title: 'anders' }, at: '' });
     const calls = serve((m, p, body) => {
       if (m === 'POST' && p === '/api/tasks') return body?.parent_id ? fail(400, 'parent missing') : fail(500);
-      if (m === 'PATCH' && (p === '/api/tasks/n1' || p === '/api/tasks/n2')) return fail(404);
+      if (m === 'PATCH' && (p === '/api/tasks/n1' || p === '/api/tasks/n2')) return fail(404, 'weg', 'err.not_found');
       return ok([]);
     });
     for (let i = 0; i < SET_ASIDE_ATTEMPTS; i++) { await load(); tick(3 * 60_000); }

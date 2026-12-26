@@ -123,7 +123,7 @@ const RULES = [
   { re: re(`${AT}(\\d{1,2})\\.(\\d{2})`), hit: (m) => clock(Number(m[2]), Number(m[3]), !m[1]) },
   { re: re(`${AT}(\\d{2})(\\d{2})`), hit: (m) => clock(Number(m[2]), Number(m[3]), !m[1]) },
   { re: re(`${AT}(\\d{1,2})\\s*(?:uur|u)`), hit: (m) => clock(Number(m[2]), 0, !m[1], true) },
-  { re: re(`${AT}half\\s+(\\d{1,2})`), hit: (m) => clock(Number(m[2]) - 1, 30, !m[1], true) },
+  { re: re(`${AT}half\\s+(\\d{1,2})`), hit: (m) => clock(Number(m[2]) - 1 || 12, 30, !m[1], true) }, // "half 1" is 12:30, niet 00:30
 ];
 
 /** @returns {Omit<Hit, 'start' | 'end'> | null} */

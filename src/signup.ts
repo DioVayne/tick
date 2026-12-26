@@ -54,7 +54,8 @@ signupPages.get('/join/:code', async (c) => {
   const join = await inviteByCode(c.env.DB, code);
   if (!join) return c.html(joinInvalidPage(c.get('lang')));
   const auth = await authorize(c.req.raw, c.env, await loadInstallPrefs(c.env));
-  if (auth && auth.kind === 'session') {
+  // Een demo telt als niet ingelogd: de uitnodiging zou met de demo verdwijnen. Je krijgt het aanmeldscherm.
+  if (auth && auth.kind === 'session' && !auth.user?.demo_until && !auth.user?.demo_of) {
     // Geschorst: geen uitnodigingen; inloggen zegt dat het account geschorst is.
     if (auth.user?.suspended_at) return c.redirect('/login', 302);
     await claimInvites(c.env, auth.userId, { inviteId: join.id });
@@ -189,8 +190,10 @@ export async function purgeUnverified(env: Env, now: number): Promise<number> {
   await db.prepare('DELETE FROM email_invites WHERE expires_at < ?').bind(new Date(now).toISOString()).run();
   if (!openSignup(env) || !mailEnabled(env)) return 0;
   // Alleen zelf aangemaakte accounts die nooit bevestigd werden (verify_deadline); een gewijzigd adres telt niet.
-  const { results } = await db.prepare("SELECT id FROM users WHERE role = 'member' AND email_verified_at IS NULL AND verify_deadline < ? LIMIT 50")
-    .bind(new Date(now).toISOString()).all<{ id: string }>();
-  for (const { id } of results) await deleteAccount(env, id);
-  return results.length;
+  const due = { where: "role = 'member' AND email_verified_at IS NULL AND verify_deadline < ?1", binds: [new Date(now).toISOString()] };
+  const { results } = await db.prepare(`SELECT id FROM users WHERE ${due.where} LIMIT 50`).bind(...due.binds).all<{ id: string }>();
+  // Bij het wissen telt de voorwaarde opnieuw: wie intussen bevestigde, blijft.
+  let gone = 0;
+  for (const { id } of results) if (await deleteAccount(env, id, due)) gone++;
+  return gone;
 }
