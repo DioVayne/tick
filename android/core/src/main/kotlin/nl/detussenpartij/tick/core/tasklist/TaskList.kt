@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -321,6 +322,9 @@ private class RowLabels(val delete: String, val moveTo: String, val pin: String,
     }
 }
 
+/** The room to keep free under the tray, for the round buttons that float over a wide screen. */
+val LocalTrayRoom = staticCompositionLocalOf { 0.dp }
+
 /**
  * The tray (`trayList` in public/render.js): what was ticked a moment ago, in reversed colours, each with Undo and a
  * line that runs out with the time there is for it. A screen reader says what comes in. At most [Ticks.TRAY_MAX] in full; older ones are one line "+2 done" that
@@ -337,7 +341,7 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
     val hidden = if (expanded) 0 else (items.size - Ticks.TRAY_MAX).coerceAtLeast(0)
     Column(
         // Clear of the round button of the bottom bar, which stands a little above the bar.
-        modifier.fillMaxWidth().padding(start = sp.pad, end = sp.pad, top = sp.pad, bottom = 18.dp),
+        modifier.fillMaxWidth().padding(start = sp.pad, end = sp.pad, top = sp.pad, bottom = 18.dp + LocalTrayRoom.current),
         verticalArrangement = Arrangement.spacedBy(sp.gap),
     ) {
         if (hidden > 0) {

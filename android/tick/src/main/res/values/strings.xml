@@ -17,6 +17,7 @@
     <string name="today_open_count">Today: %1$s, the number on the Tick icon</string>
     <!-- {n}, {late} -->
     <string name="today_open_count_late">Today: %1$s, of which %2$s overdue</string>
+    <string name="today_switch">Today or tasks</string>
     <string name="render_offline">offline</string>
     <string name="render_pending">Saving…</string>
     <string name="render_pending_offline">Not saved yet – no connection</string>

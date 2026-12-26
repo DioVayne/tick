@@ -107,6 +107,18 @@ class MenuFlowTest {
         }
     }
 
+    @Test fun `two taps on the keyboard's button make one list`() {
+        val tick = SampleTick().also { it.offline() }
+        app(tick, today, open = true) {
+            click(newList)
+            type(nameField, "Garden")
+            enter(nameField)
+            if (has(nameField)) enter(nameField)
+            settle()
+            assertEquals(1, tick.lists().count { it == "Garden" })
+        }
+    }
+
     @Test fun `a list that is there already opens under its own name, also without a connection`() {
         val tick = SampleTick().also { it.offline() }
         val before = tick.lists()
@@ -253,6 +265,15 @@ class MenuFlowTest {
         }
     }
 
+    @Test fun `the part of the plus that stands above the bar works too`() = app(SampleTick(), today) { stack ->
+        val plus = spot(s(R.string.ui_new_task))
+        val bar = spot(s(R.string.bb_calendar))
+        assertTrue("$plus above $bar", plus.top <= bar.top - 18f)
+        tap(plus.center.x, plus.top + 8f)
+        settle()
+        assertEquals(Dest.ADD, (stack.current as Screen.Destination).id)
+    }
+
     @Test fun `no main screen has the arrow back, and the phone's own Back still leads back`() {
         for (screen in listOf(home, tasks(TaskView.Done), Screen.Destination(Dest.TRASH), Screen.Destination("calendar"), Screen.Destination("manager"), Screen.Destination("help"), Screen.Destination(Dest.SETTINGS))) {
             app(SampleTick(), today, screen) { stack ->
@@ -287,7 +308,8 @@ class MenuFlowTest {
     @Test fun `an invitation waits for a connection, its buttons stand under the text on the left`() {
         val share = ShareTick()
         val accept = s(R.string.share_accept)
-        app(share.tick, tasks()) {
+        // Narrow: a letter is one pixel wide here, so on a normal width everything would fit next to each other.
+        app(share.tick, tasks(), width = 320) {
             val text = s(R.string.share_invite_shared, "Alex", share.share.invites.single().third)
             val says = "$accept: $text"
             assertTrue("${spot(text)} ${spot(says)}", spot(says).top >= spot(text).bottom - 0.5f && spot(says).right < 260f)

@@ -18,6 +18,7 @@ side.account
 ui.new_task
 today.open_count
 today.open_count_late
+today.switch
 render.offline
 render.pending
 render.pending_offline

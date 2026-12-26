@@ -11,6 +11,18 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.logic.Slot
 import nl.detussenpartij.tick.logic.Today
 
+/** How the shell stands around a screen. */
+enum class Frame {
+    /** A phone held upright: the bar at the bottom, the menu behind "More". */
+    Bar,
+
+    /** A phone on its side or a small tablet: ☰ and the switch Today | Tasks on top, and round buttons over the tasks. */
+    Floating,
+
+    /** A large tablet or a wide window: the menu always beside the screen. */
+    Beside,
+}
+
 /** What the quiet mark in the top bar says about the sync. */
 enum class SyncMark {
     None,
@@ -175,6 +187,19 @@ object ShellNav {
         shown.id == Dest.SETTINGS -> shown.arg != null
         else -> place == NavPlace.None
     }
+
+    /**
+     * How the shell is laid out in a window of [width] by [height] dp: the two borders of public/style.css and
+     * public/bottombar.css.
+     */
+    fun frame(width: Float, height: Float): Frame = when {
+        width >= 1024 -> Frame.Beside
+        width < 600 && height >= width -> Frame.Bar
+        else -> Frame.Floating
+    }
+
+    /** Do the round buttons float over [shown]? On the screens where a task can be added, as `#fab` in public/sidebar.js. */
+    fun floats(shown: Screen.Destination): Boolean = view(shown).let { it != null && it != TaskView.Done }
 
     /** The block of Settings with whoever is logged in (the id the feature `settings` gives it; ShellNavTest holds the two together). */
     const val ACCOUNT = "account"

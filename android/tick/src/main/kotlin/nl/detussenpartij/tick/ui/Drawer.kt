@@ -28,11 +28,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -86,6 +88,8 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
  * Calendar, Completed and the trash), and at the bottom Help and Settings. The row of the screen that is open is tinted
  * with a blue edge. Holding a list opens its menu at the row; a screen reader offers that as an action of the row.
  *
+ * @param switch the switch Today | Tasks, which takes the place of the row Today (a wide screen without the bottom bar).
+ * @param naming the name of a new list that is being typed.
  * @param current the view on the screen, to mark its row; null when another screen (or a sheet) is in front.
  * @param open the id of the screen that is drawn, to mark the row of a page (Settings, the trash).
  * @param pages the screens features put in the bottom bar, which the drawer offers too: those right of the "+" stand
@@ -115,6 +119,8 @@ internal fun DrawerContent(
     onNewList: ((String) -> Unit)?,
     onListMenu: ((String) -> Unit)?,
     sharedMark: Boolean,
+    naming: NewListName,
+    switch: (@Composable () -> Unit)? = null,
 ) {
     val sp = TickTheme.spacing
     val listColors = remember(lists) { ListColors.map(lists.map { it.name }) }
@@ -129,8 +135,9 @@ internal fun DrawerContent(
             Column {
                 Text(BRAND, style = TickTheme.type.title, color = TickTheme.colors.text, modifier = Modifier.padding(start = sp.pad, end = sp.pad, top = sp.tight, bottom = sp.pad).semantics { heading() })
                 if (onAccount != null) AccountRow(onAccount)
+                switch?.invoke()
                 Block {
-                    if (hasToday) DrawerRow(stringResource(R.string.bb_today), current == TaskView.Today, { onView(TaskView.Today) }, icon = TickIcons.Sun, count = counts.due.takeIf { it > 0 }, danger = counts.late > 0)
+                    if (hasToday && switch == null) DrawerRow(stringResource(R.string.bb_today), current == TaskView.Today, { onView(TaskView.Today) }, icon = TickIcons.Sun, count = counts.due.takeIf { it > 0 }, danger = counts.late > 0)
                     if (hasTasks) {
                         DrawerRow(stringResource(R.string.ui_all), current == TaskView.All, { onView(TaskView.All) }, icon = TickIcons.All, count = counts.open)
                         DrawerRow(Task.INBOX, current == TaskView.Inbox, { onView(TaskView.Inbox) }, icon = TickIcons.Inbox, count = inbox?.open ?: 0)
@@ -153,7 +160,7 @@ internal fun DrawerContent(
                                 shared = stringResource(R.string.slist_shared_list).takeIf { sharedMark && list.shared },
                             )
                         }
-                        if (onNewList != null) NewListRow(closed, onNewList)
+                        if (onNewList != null) NewListRow(naming, closed, onNewList)
                     }
                 }
                 Box(Modifier.size(10.dp))
@@ -180,14 +187,14 @@ private const val BRAND = "Tick"
 /** One of the grey blocks (`.side-grp`). */
 @Composable
 private fun Block(rows: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(blockColor()).padding(TickTheme.spacing.tight),
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(sideBlock()).padding(TickTheme.spacing.tight),
     verticalArrangement = Arrangement.spacedBy(1.dp),
     content = rows,
 )
 
 /** `--side-blk`. */
 @Composable
-private fun blockColor(): Color = mix(TickTheme.colors.side, TickTheme.colors.text, 0.05f)
+internal fun sideBlock(): Color = mix(TickTheme.colors.side, TickTheme.colors.text, 0.05f)
 
 /** The corners of a row (`#side .item`): 7 dp, or those of the colour theme when it has its own (Retro). */
 private val rowShape: CornerBasedShape
@@ -234,21 +241,35 @@ private fun PageRow(page: Destination, open: String?, onPage: (Destination) -> U
 }
 
 /**
+ * The name of a new list while it is typed in the menu. The shell keeps it, since the menu stands somewhere else after
+ * a tablet was turned.
+ */
+@Stable
+internal class NewListName(on: Boolean = false, text: String = "") {
+    var on by mutableStateOf(on)
+    var name by mutableStateOf(TextFieldValue(text, TextRange(text.length)))
+
+    fun stop() {
+        on = false
+        name = TextFieldValue("")
+    }
+
+    companion object {
+        val Saver = listSaver<NewListName, Any>(save = { listOf(it.on, it.name.text) }, restore = { NewListName(it[0] as Boolean, it[1] as String) })
+    }
+}
+
+/**
  * "+ New list", which turns into a field in its own place. The keyboard's own button makes the list and opens it (one
  * that is there already by that name, capitals aside, just opens); nothing typed, going back or closing the drawer
  * leaves it at that. What is typed is kept over a rotation and while the system stopped the app.
  */
 @Composable
-private fun NewListRow(closed: Boolean, onMade: (String) -> Unit) {
+private fun NewListRow(naming: NewListName, closed: Boolean, onMade: (String) -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val repo = LocalRepository.current
-    var naming by rememberSaveable { mutableStateOf(false) }
-    var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
-    val stop = {
-        naming = false
-        name = TextFieldValue("")
-    }
+    val stop = naming::stop
     // Two taps on the keyboard's button make one list: while the first is being made nothing else is.
     val errand = rememberErrand("new-list") {
         { made: String? ->
@@ -256,10 +277,10 @@ private fun NewListRow(closed: Boolean, onMade: (String) -> Unit) {
             if (made != null) onMade(made)
         }
     }
-    if (closed && naming && !errand.busy) LaunchedEffect(Unit) { stop() }
-    if (!naming) {
+    if (closed && naming.on && !errand.busy) LaunchedEffect(Unit) { stop() }
+    if (!naming.on) {
         Box(
-            Modifier.fillMaxWidth().clip(rowShape).clickable(role = Role.Button) { naming = true }.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().clip(rowShape).clickable(role = Role.Button) { naming.on = true }.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) { Text(stringResource(R.string.ui_new_list_button), style = type.row, color = colors.muted) }
         return
@@ -273,16 +294,16 @@ private fun NewListRow(closed: Boolean, onMade: (String) -> Unit) {
         Modifier.fillMaxWidth().clip(shape).background(colors.card).border(1.dp, colors.accent, shape).heightIn(min = 44.dp).padding(horizontal = 11.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        FieldHint(stringResource(R.string.ui_list_name), typed = name.text.isNotEmpty(), style = type.body)
+        FieldHint(stringResource(R.string.ui_list_name), typed = naming.name.text.isNotEmpty(), style = type.body)
         BasicTextField(
-            value = name,
-            onValueChange = { next -> if (!errand.busy && next.text.length <= ListRules.MAX_NAME) name = next.copy(text = next.text.replace("\n", " ")) },
+            value = naming.name,
+            onValueChange = { next -> if (!errand.busy && next.text.length <= ListRules.MAX_NAME) naming.name = next.copy(text = next.text.replace("\n", " ")) },
             modifier = Modifier.fillMaxWidth().focusRequester(requester).semantics { contentDescription = label },
             textStyle = type.body.copy(color = colors.text),
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = {
-                val value = name.text.trim()
+                val value = naming.name.text.trim()
                 if (value.isEmpty()) stop() else errand.run({ repo.createList(value) }) { made, here, _ -> here(made) }
             }),
             singleLine = true,
@@ -324,7 +345,7 @@ private fun DrawerRow(
                 },
             )
             .clip(rowShape)
-            .then(if (selected) Modifier.background(mix(blockColor(), colors.accent, 0.12f)).border(1.dp, colors.accent.copy(alpha = 0.45f), rowShape) else Modifier)
+            .then(if (selected) Modifier.background(mix(sideBlock(), colors.accent, 0.12f)).border(1.dp, colors.accent.copy(alpha = 0.45f), rowShape) else Modifier)
             .combinedClickable(
                 role = Role.Button, onClick = onClick, onLongClickLabel = holdLabel.takeIf { onHold != null },
                 onLongClick = onHold?.let { hold ->

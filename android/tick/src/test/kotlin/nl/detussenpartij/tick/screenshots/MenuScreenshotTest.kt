@@ -43,13 +43,13 @@ class MenuScreenshotTest {
     private val looks = listOf("nl" to false, "nl" to true, "en" to false)
 
     private fun shot(
-        name: String, lang: String, night: Boolean, screen: Screen, open: Boolean = false, fontScale: Float = 1f, width: Int = 411, retro: Boolean = false,
+        name: String, lang: String, night: Boolean, screen: Screen, open: Boolean = false, fontScale: Float = 1f, width: Int = 411, height: Int = 891, retro: Boolean = false,
         setup: ShareTick.() -> Unit = {}, act: AppStage.(ShareTick) -> Unit = {},
     ) {
         dir.mkdirs()
         val share = ShareTick(lang).apply(setup)
         if (retro) share.tick.look.change { it.copy(palette = "retro") }
-        appStage(share.tick, lang, night, fontScale, width, content = {
+        appStage(share.tick, lang, night, fontScale, width, height = height, content = {
             Shell(share.tick.features, remember { BackStack(screen) }, remember { DrawerState(if (open) DrawerValue.Open else DrawerValue.Closed) })
         }) {
             act(share)
@@ -93,6 +93,21 @@ class MenuScreenshotTest {
             val screens = listOf("today" to today, "list" to tasks(TaskView.OneList(home(lang))), "all" to tasks(), "calendar" to Screen.Destination(CalendarFeature.DEST), "manager" to Screen.Destination(ManagerFeature.DEST))
             for ((name, screen) in screens) shot("menu-bar-$name", lang, night, screen)
         }
+    }
+
+    @Test fun `a phone on its side and a tablet`() {
+        for ((name, width, height) in listOf(Triple("tablet", 800, 1280), Triple("land", 891, 411), Triple("tablet-land", 1280, 800))) {
+            shot("menu-wide-list-$name", "nl", false, tasks(TaskView.OneList("Thuis")), width = width, height = height)
+            shot("menu-wide-today-$name", "nl", false, today, width = width, height = height)
+            shot("menu-wide-calendar-$name", "nl", false, Screen.Destination(CalendarFeature.DEST), width = width, height = height)
+        }
+        shot("menu-wide-list-tablet", "nl", true, tasks(TaskView.OneList("Thuis")), width = 800, height = 1280)
+        shot("menu-wide-drawer-tablet", "nl", false, today, open = true, width = 800, height = 1280)
+        shot("menu-wide-held-tablet-land", "nl", false, today, width = 1280, height = 800) {
+            spot("Werk").center.let { tap(it.x, it.y, hold = true) }
+            settle()
+        }
+        shot("menu-wide-today-small", "nl", false, today, width = 640, height = 360, fontScale = 2f)
     }
 
     @Test fun `the menu of a list`() {

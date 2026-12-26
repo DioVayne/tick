@@ -17,6 +17,7 @@
     <string name="today_open_count">Vandaag: %1$s, het getal op het Tick-icoon</string>
     <!-- {n}, {late} -->
     <string name="today_open_count_late">Vandaag: %1$s, waarvan %2$s te laat</string>
+    <string name="today_switch">Vandaag of taken</string>
     <string name="render_offline">offline</string>
     <string name="render_pending">Wordt opgeslagen…</string>
     <string name="render_pending_offline">Nog niet opgeslagen – geen verbinding</string>

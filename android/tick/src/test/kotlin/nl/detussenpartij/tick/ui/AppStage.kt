@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
  * that stands still at [NOW], nothing moving and every change on the calling thread. [act] taps and looks at the
  * screen by what its elements say, as a screen reader finds them.
  *
- * @param width the width of the window in dp: from 600 the app has its wide layout.
+ * @param width the width of the window in dp, and [height] its height: from 600, or lying on its side, the app has its wide layout.
  * @param features the features of the app; a test can add one of its own.
  * @param dialogs also look and tap in the windows over the screen (a dialog); without it only the screen itself.
  *
@@ -80,10 +80,11 @@ internal fun appStage(
     width: Int = 411,
     features: FeatureRegistry = tick.features,
     dialogs: Boolean = false,
+    height: Int = 891,
     content: @Composable () -> Unit,
     act: AppStage.() -> Unit,
 ) {
-    RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
+    RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h${height}dp-${if (night) "night" else "notnight"}-420dpi")
     // The screenshots once more with the largest text (`-PlargeText`, see LargeText).
     RuntimeEnvironment.setFontScale(LargeText.fontScale(fontScale))
     if (LargeText.on) tick.look.change { it.copy(textSize = LargeText.size) }

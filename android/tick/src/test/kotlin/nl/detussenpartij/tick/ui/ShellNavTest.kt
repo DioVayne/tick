@@ -74,6 +74,7 @@ class ShellNavTest {
         assertFalse("the Calendar, Tidy up", has("calendar", "2030-01-09", NavPlace.BottomBar))
         assertFalse("Help", has("help", place = NavPlace.Sidebar))
         assertFalse(has(Dest.TRASH))
+        assertFalse("the search lies in its list", has(Dest.SEARCH, "all"))
         assertFalse(has(Dest.SETTINGS, place = NavPlace.Sidebar))
         assertTrue("a group of Settings", has(Dest.SETTINGS, "display", NavPlace.Sidebar))
         assertTrue("the permissions, a web page", has("phone"))
