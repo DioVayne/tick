@@ -1,9 +1,11 @@
 package nl.detussenpartij.tick.feature.attachments
 
 import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 
 /**
@@ -30,14 +32,75 @@ internal object Notes {
     }
 
     /**
-     * Does this PNG, WebP or GIF carry notes? Only of these the original may be sent. In a PNG that is EXIF data or a
-     * text, in a WebP EXIF data or XMP, in a GIF an XMP block that names a position. What is cut short has none.
+     * Does this PNG or WebP carry notes? In a PNG that is EXIF data or a text, in a WebP EXIF data or XMP. What is cut
+     * short has none.
      */
     fun inPicture(kind: String, input: InputStream): Boolean = when (kind) {
         "image/png" -> chunks(input, skip = 8, big = true, PNG_NOTES)
         "image/webp" -> chunks(input, skip = 12, big = false, WEBP_NOTES)
-        "image/gif" -> String(input.readBytes(), Charsets.ISO_8859_1).let { "XMP DataXMP" in it && "GPS" in it }
         else -> false
+    }
+
+    /**
+     * Does this GIF carry an XMP block that names a position? Null when it is more than [maxBytes]: no more than one
+     * byte past that is read, and only a small piece of it is in memory at a time.
+     */
+    fun inGif(input: InputStream, maxBytes: Long): Boolean? {
+        val found = HashSet<String>()
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        var before = "" // the end of the last piece: a word can lie across two
+        while (true) {
+            val n = input.read(buf, 0, minOf(buf.size.toLong(), maxBytes + 1 - total).toInt())
+            if (n < 0) return found.size == GIF_NOTES.size
+            total += n
+            if (total > maxBytes) return null
+            val text = before + String(buf, 0, n, Charsets.ISO_8859_1)
+            GIF_NOTES.filterTo(found) { it in text }
+            before = text.takeLast(GIF_NOTES.maxOf { it.length } - 1)
+        }
+    }
+
+    /**
+     * Copies a PNG without its notes: each block stands on its own (length, name, data, check), so the others go over
+     * as they are and the picture stays the same to the pixel. What comes after the last block is left out too. Gives
+     * the number of bytes written, which stops soon after [maxBytes], or null when this is no well-formed PNG.
+     */
+    fun copyPng(input: InputStream, output: OutputStream, maxBytes: Long): Long? {
+        val data = DataInputStream(input.buffered())
+        val out = DataOutputStream(output)
+        val buf = ByteArray(64 * 1024)
+        var total = 8L
+        try {
+            val signature = data.readLong()
+            if (signature != PNG) return null
+            out.writeLong(signature)
+            while (total <= maxBytes) {
+                val length = data.readInt()
+                val name = data.readInt()
+                if (length < 0) return null
+                if (total == 8L && name(name) != "IHDR") return null
+                if (name(name) in PNG_NOTES) {
+                    skip(data, length + 4L)
+                    continue
+                }
+                out.writeInt(length)
+                out.writeInt(name)
+                var left = length + 4L
+                total += 8 + left
+                if (total > maxBytes) break
+                while (left > 0) {
+                    val n = data.read(buf, 0, minOf(left, buf.size.toLong()).toInt())
+                    if (n < 0) return null
+                    out.write(buf, 0, n)
+                    left -= n
+                }
+                if (name(name) == "IEND") break
+            }
+        } catch (_: EOFException) {
+            return null
+        }
+        return total
     }
 
     /** Walks the blocks of a PNG (length, name, data, check) or a WebP (name, length, data) and looks for one of [names]. */
@@ -112,6 +175,10 @@ internal object Notes {
     private val PHOTO_BRANDS = setOf("heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1", "avif", "avis")
     private val PNG_NOTES = setOf("eXIf", "iTXt", "tEXt", "zTXt")
     private val WEBP_NOTES = setOf("EXIF", "XMP ")
+    private val GIF_NOTES = setOf("XMP DataXMP", "GPS")
+
+    /** The first eight bytes of every PNG. */
+    private const val PNG = -0x76AFB1B8F2F5E5F6L
 
     /** `udta` (user data: the place, the camera), `meta` (the same in Apple's way), `uuid` (XMP). */
     private val VIDEO_NOTES = setOf("udta", "meta", "uuid")

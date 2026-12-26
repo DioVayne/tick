@@ -141,17 +141,27 @@ internal class UriReader(context: Context) : PickReader {
         val width = if (turn.swaps) bounds.outHeight else bounds.outWidth
         val height = if (turn.swaps) bounds.outWidth else bounds.outHeight
         val size = meta.size ?: count(uri, Prepare.KEEP_BELOW + 1)
-        val notes = open(uri).use { Notes.inPicture(kind, it) }
-        val plan = Prepare.plan(kind, size, width, height, notes)
-        if (!plan.recode) return asItIs(uri, meta, key, maxBytes, width, height)
-        val saved = recode(uri, bounds, turn, plan, key)
-        if (saved == null) {
-            // What cannot be saved again would go with its notes (where it was taken): rather not at all.
-            return if (kind == "image/jpeg" || notes) Read.NotCleaned else asItIs(uri, meta, key, maxBytes, width, height)
+        val notes = open(uri).use { if (kind == "image/gif") Notes.inGif(it, maxBytes) ?: return Read.TooBig else Notes.inPicture(kind, it) }
+        // From a PNG the notes can be left out without touching the picture: a screenshot stays as sharp as it was.
+        val stuck = notes && kind != "image/png"
+        // The picture itself without its notes, or null when it cannot go without them.
+        fun original(): Read? = when {
+            stuck || kind == "image/jpeg" -> null
+            notes -> withoutNotes(uri, meta, key, maxBytes, width, height)
+            else -> asItIs(uri, meta, key, maxBytes, width, height)
         }
-        if (Prepare.keepOriginal(kind, plan.scale, saved.length(), size, notes)) {
-            saved.delete()
-            return asItIs(uri, meta, key, maxBytes, width, height)
+        var plan = Prepare.plan(kind, size, width, height, stuck)
+        if (!plan.recode) {
+            original()?.let { return it }
+            plan = Prepare.plan(kind, size, width, height, notes = true)
+        }
+        // What cannot be saved again would go with its notes (where it was taken): rather not at all.
+        val saved = recode(uri, bounds, turn, plan, key) ?: return original() ?: Read.NotCleaned
+        if (Prepare.keepOriginal(kind, plan.scale, saved.length(), size, stuck)) {
+            original()?.let {
+                saved.delete()
+                return it
+            }
         }
         return photo(saved, meta, plan, maxBytes)
     }
@@ -250,6 +260,16 @@ internal class UriReader(context: Context) : PickReader {
         }
         Notes.blankVideo(file)
         return Read.Ready(Outgoing(file, meta.name, meta.mime, width, height, temp = true))
+    }
+
+    /** A PNG as it is but for its notes; null when it is not well-formed, so the notes cannot be told from the rest. */
+    private fun withoutNotes(uri: Uri, meta: Meta, key: String, maxBytes: Long, width: Int, height: Int): Read? {
+        val file = AttachPaths.outgoing(root, key)
+        file.parentFile?.mkdirs()
+        val copied = open(uri).use { input -> file.outputStream().use { Notes.copyPng(input, it, maxBytes) } }
+        if (copied != null && copied <= maxBytes) return Read.Ready(Outgoing(file, meta.name, meta.mime, width, height, temp = true))
+        file.delete()
+        return if (copied == null) null else Read.TooBig
     }
 
     /** The number of bytes behind [uri], counted while reading; stops at [cap] (more than that is all one needs to know). */

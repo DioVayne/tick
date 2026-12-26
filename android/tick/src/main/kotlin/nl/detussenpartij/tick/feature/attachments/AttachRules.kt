@@ -36,7 +36,7 @@ internal object Sizes {
 /**
  * What happens to a file before it is sent (`prepare` in public/attachments.js). A picture is decoded and saved again
  * as a JPEG, which drops its EXIF data, the place it was taken included: a JPEG, a HEIC and every other kind a camera
- * makes always, a PNG or WebP only when it is large or carries notes. A GIF, an icon and an SVG go as they are, and so
+ * makes always, a PNG or WebP only when it is large, and a WebP when it carries notes; from a PNG they are left out. A GIF, an icon and an SVG go as they are, and so
  * does what is no picture, except that the notes of a video are blanked ([Notes]). A picture this phone cannot read
  * does not go at all. (The web app still sends a HEIC as it is.)
  */
@@ -65,7 +65,7 @@ internal object Prepare {
 
     /**
      * What to do with a picture that is [size] bytes and [width] × [height] pixels (as it is shown: turned upright).
-     * [mime] is what the phone found in the file, not what the file is called; [notes]: it carries notes ([Notes.inPicture]).
+     * [mime] is what the phone found in the file, not what the file is called; [notes]: it carries notes that cannot be left out.
      */
     fun plan(mime: String, size: Long, width: Int, height: Int, notes: Boolean = false): Plan {
         val scale = min(1.0, MAX_SIDE.toDouble() / max(width, height))
@@ -75,7 +75,7 @@ internal object Prepare {
     }
 
     /**
-     * After saving again: is the original the better one to send? A PNG or WebP without [notes] that grew as a JPEG.
+     * After saving again: is the original the better one to send? A PNG or WebP that grew as a JPEG, without [notes] that cannot be left out.
      * Any other kind is never sent as it was.
      */
     fun keepOriginal(mime: String, scale: Double, savedSize: Long, originalSize: Long, notes: Boolean = false): Boolean =

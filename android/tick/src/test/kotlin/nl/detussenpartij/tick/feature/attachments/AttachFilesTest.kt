@@ -200,21 +200,89 @@ class AttachFilesTest {
         assertTrue(isBlue(bitmap.getPixel(100, 0)) && isRed(bitmap.getPixel(2400, 0)))
     }
 
-    @Test fun `a small PNG or WebP with notes is saved again, also when that makes it larger`() {
+    private fun chunk(name: String, data: ByteArray) = int(data.size) + ascii(name) + data + int(java.util.zip.CRC32().apply { update(ascii(name) + data) }.value.toInt())
+
+    /** [png] with [note] right after the header (8 bytes and the block of 25). */
+    private fun noted(png: ByteArray, note: ByteArray) = png.copyOfRange(0, 33) + note + png.copyOfRange(33, png.size)
+
+    private val pngNotes = listOf("eXIf" to gps, "tEXt" to ascii("Comment\u0000taken at home"), "iTXt" to ascii("XML:com.adobe.xmp\u0000 home"), "zTXt" to ascii("Comment\u0000\u0000home"))
+
+    /** Many phones put a note in every screenshot: small text must stay as sharp as it was. */
+    @Test fun `a small PNG with notes goes without them and is otherwise the same`() {
         val png = SamplePictures.png(120, 80)
-        fun chunk(name: String, data: ByteArray) = int(data.size) + ascii(name) + data + int(java.util.zip.CRC32().apply { update(ascii(name) + data) }.value.toInt())
-        // Right after the header (8 bytes and the block of 25).
-        for (note in listOf(chunk("eXIf", gps), chunk("tEXt", ascii("Comment\u0000taken at home")))) {
-            val out = ready("shot.png", png.copyOfRange(0, 33) + note + png.copyOfRange(33, png.size))
-            assertEquals(Triple("shot.jpg", "image/jpeg", 120 to 80), Triple(out.name, out.mime, out.width to out.height))
-            assertFalse(contains(out.file.readBytes(), "home") || contains(out.file.readBytes(), "Exif"))
+        val end = png.size - 12 // the last block, which is empty
+        for ((name, data) in pngNotes) {
+            val note = chunk(name, data)
+            val twice = noted(png.copyOfRange(0, end) + note + png.copyOfRange(end, png.size), note)
+            for (bytes in listOf(noted(png, note), twice, noted(png, note) + ascii("behind it: home"))) {
+                val out = ready("shot.png", bytes)
+                assertEquals(name, Triple("shot.png", "image/png", 120 to 80), Triple(out.name, out.mime, out.width to out.height))
+                assertTrue("$name: only the notes are gone", png.contentEquals(out.file.readBytes()))
+            }
         }
+    }
+
+    @Test fun `a PNG with notes that is large, or not well-formed, is saved again as a JPEG`() {
+        val note = chunk("tEXt", ascii("Comment\u0000taken at home"))
+        val noise = Bitmap.createBitmap(500, 400, Bitmap.Config.ARGB_8888).also { b ->
+            val random = java.util.Random(1)
+            b.setPixels(IntArray(500 * 400) { random.nextInt() or (0xFF shl 24) }, 0, 500, 0, 0, 500, 400)
+        }
+        val large = SamplePictures.encoded(noise, Bitmap.CompressFormat.PNG, 100)
+        assertTrue("${large.size}", large.size > Prepare.KEEP_BELOW)
+        val small = SamplePictures.png(120, 80)
+        // Without its last block.
+        for ((name, bytes) in listOf("large.png" to noted(large, note), "odd.png" to noted(small.copyOf(small.size - 12), note))) {
+            val out = ready(name, bytes)
+            assertEquals(name, "image/jpeg", out.mime)
+            assertFalse(name, contains(out.file.readBytes(), "home"))
+            assertEquals("nothing else was left behind", listOf(out.file.name), File(root, "out").list()!!.toList())
+        }
+    }
+
+    @Test fun `a copy of a PNG stops at the limit and takes nothing that is not a PNG`() {
+        val png = SamplePictures.png(120, 80)
+        fun copy(bytes: ByteArray, max: Long): Pair<Long?, Int> = java.io.ByteArrayOutputStream().let { Notes.copyPng(bytes.inputStream(), it, max) to it.size() }
+        assertEquals(png.size.toLong() to png.size, copy(png, png.size.toLong()))
+        val (over, written) = copy(png, png.size - 1L)
+        assertTrue("$over $written", over!! > png.size - 1 && written < png.size)
+        val negative = png.copyOf().also { it[8] = -1 }
+        for (bytes in listOf(ByteArray(0), png.copyOf(20), png.copyOf(png.size - 1), ascii("no picture at all"), png.copyOf(8) + png.copyOfRange(33, png.size), negative)) assertNull(copy(bytes, 10 * mb).first)
+    }
+
+    /** When the system does not say how large it is. */
+    @Test fun `a very large GIF is refused without reading it all`() {
+        var read = 0L
+        val endless = object : java.io.InputStream() {
+            override fun read(): Int = 0.also { read++ }
+            override fun read(b: ByteArray, off: Int, len: Int): Int = len.also { read += it }
+        }
+        assertNull(Notes.inGif(endless, 200_000))
+        assertEquals(200_001, read)
+
+        val gif = ascii("GIF89a") + byteArrayOf(1, 0, 1, 0, -128, 0, 0, 0, 0, 0, -1, -1, -1, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0)
+        val uri = Uri.parse("content://elsewhere/party.gif")
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { (gif + ByteArray(300_000)).inputStream() }
+        fun pick(max: Long) = runBlocking { UriReader(context).read(Pick(uri.toString()), "key", max) }
+        assertEquals(Read.TooBig, pick(200_000))
+        assertTrue("and within the limit it goes", pick(400_000) is Read.Ready)
+    }
+
+    @Test fun `the position in a GIF is found, also where two pieces meet`() {
+        for (at in listOf(0, 64 * 1024 - 5, 64 * 1024 - 1, 64 * 1024)) {
+            val bytes = ByteArray(at) + ascii("XMP DataXMP") + ByteArray(64 * 1024 - 13) + ascii("GPS") + ByteArray(9)
+            assertEquals("$at", true, Notes.inGif(bytes.inputStream(), mb))
+        }
+        assertEquals("a position in the picture itself is chance", false, Notes.inGif(ascii("GIF89a GPS").inputStream(), mb))
+    }
+
+    @Test fun `a small WebP with notes is saved again, also when that makes it larger`() {
         @Suppress("DEPRECATION")
         val webp = SamplePictures.encoded(Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888), Bitmap.CompressFormat.WEBP, 80)
         assertEquals("without notes as it is", "image/webp", ready("shot.webp", webp).mime)
         val more = webp + ascii("EXIF") + int(gps.size).reversedArray() + gps
-        val noted = more.copyOfRange(0, 4) + int(more.size - 8).reversedArray() + more.copyOfRange(8, more.size)
-        assertEquals("image/jpeg", ready("shot.webp", noted).mime)
+        val withNotes = more.copyOfRange(0, 4) + int(more.size - 8).reversedArray() + more.copyOfRange(8, more.size)
+        assertEquals("image/jpeg", ready("shot.webp", withNotes).mime)
     }
 
     @Test fun `a video goes without the place it was taken, and is otherwise the same`() {
