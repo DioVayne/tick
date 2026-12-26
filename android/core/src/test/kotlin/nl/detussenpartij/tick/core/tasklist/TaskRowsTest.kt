@@ -138,10 +138,28 @@ class TaskRowsTest {
     @Test fun `a ticked task is in the tray of the lists it was in`() {
         val h = t("h", "list" to str("Home"))
         val ticks = mapOf(tick(h, at = now - 1_000))
-        assertEquals(listOf(TrayItem("h", "h", now - 1_000)), list(TaskView.All, listOf(h), ticks = ticks).tray)
-        assertEquals(1, list(TaskView.OneList("Home"), listOf(h), ticks = ticks).tray.size)
+        assertEquals(listOf(TrayItem("h", "h", now - 1_000, list = "Home", listColor = ListColors.of("Home", context().names))), list(TaskView.All, listOf(h), ticks = ticks).tray)
+        assertEquals("one list says its name already", listOf(TrayItem("h", "h", now - 1_000)), list(TaskView.OneList("Home"), listOf(h), ticks = ticks).tray)
         assertTrue(list(TaskView.OneList("Work"), listOf(h), ticks = ticks).tray.isEmpty())
         assertTrue(list(TaskView.All, listOf(h), ticks = ticks).rows.isEmpty())
+    }
+
+    /** `snippet(plainText(t.description))` in public/render.js. */
+    @Test fun `the first line of the notes stands in the row, without the marks, at most 60 characters`() {
+        fun note(text: String) = list(TaskView.All, listOf(t("a", "description" to str(text)))).rows[0].note
+        assertEquals(null, note(""))
+        assertEquals(null, note("  \n "))
+        assertEquals("Passports", note("**Passports**\nand the tickets"))
+        assertEquals("Milk", note("- [ ] Milk\n- [x] Bread"))
+        assertEquals("a \"quoted\" word", note("a \"quoted\" word"))
+        assertEquals("x".repeat(60), note("x".repeat(80)))
+        assertEquals("no half character at the end", "x".repeat(59), note("x".repeat(59) + "\uD83D\uDE00"))
+    }
+
+    @Test fun `a row says when it was ticked and how long Undo stays`() {
+        val k = t("k", "parent_id" to str("a"))
+        val row = list(TaskView.All, listOf(t("a"), k), ticks = mapOf("k" to Tick(k, emptyList(), now - 1_000, Ticks.kindOf(k), stays = 9_000))).rows.first { it.pending }
+        assertEquals(now - 1_000 to 9_000L, row.tickedAt to row.undoStays)
     }
 
     @Test fun `a task on someone else's name cannot be ticked here`() {

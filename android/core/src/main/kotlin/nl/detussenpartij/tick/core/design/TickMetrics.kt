@@ -5,7 +5,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -50,6 +52,22 @@ class TickTypography(private val size: TextSize = TextSize.M) {
 
     /** Badges and the smallest print (.6875rem). */
     val tiny = style(0.6875f, lineHeight = 1.2f)
+
+    // A task row stands in lines as high as the web app's: also the first and the last line keep their full height,
+    // which Compose cuts short by itself.
+    private fun full(rem: Float) = style(rem).copy(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
+
+    /** The title of a task in a list (`.title`). */
+    val rowTitle = full(0.9375f)
+
+    /** The title of a subtask (`ul.sub .title`), and the line under a title (`.meta`). */
+    val rowMeta = full(0.8125f)
+
+    /** The list and the counter behind a title (`.lpill`, `.subcount`), and the line under it on a very wide screen. */
+    val rowSmall = full(0.75f)
+
+    /** 1rem: what grows with the letters without being text. */
+    val rem: TextUnit = size.rem.sp
 }
 
 /**

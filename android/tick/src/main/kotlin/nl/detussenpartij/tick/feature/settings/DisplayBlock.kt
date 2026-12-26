@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -171,10 +173,14 @@ private fun DisplayPreview() {
             modifier = Modifier.padding(bottom = sp.tight),
         )
         for (title in listOf(stringResource(R.string.set_preview_task), stringResource(R.string.set_preview_task2))) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(sp.block)) {
+            // A task as it stands in a list (core/tasklist/TaskRow), without what only a real one has.
+            Row(
+                modifier = Modifier.padding(top = sp.gap).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.fill).padding(horizontal = 10.dp, vertical = sp.rowPad),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Box(Modifier.size(18.dp).border(shapes.checkBorder, colors.muted, shapes.check))
-                // The padding of a real task row (core/tasklist/TaskRow).
-                Text(title, style = TickTheme.type.row, color = colors.text, modifier = Modifier.weight(1f).padding(vertical = sp.rowPad + sp.gap))
+                Text(title, style = TickTheme.type.rowTitle, color = colors.text, modifier = Modifier.weight(1f).heightIn(min = 38.dp).wrapContentHeight().padding(horizontal = 2.dp, vertical = 4.dp))
             }
         }
     }

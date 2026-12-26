@@ -23,6 +23,7 @@ import nl.detussenpartij.tick.core.account.Owner
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.DayPrefs
+import nl.detussenpartij.tick.core.data.FirstUse
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
@@ -389,7 +390,7 @@ class SyncEngine(
                 tx.allTasks().forEach { tx.removeTask(it.id) }
                 tx.ops().forEach { tx.removeOp(it.seq) }
                 tx.replaceLists(emptyList())
-                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN)) tx.setMeta(key, null)
+                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.FIRST_USE)) tx.setMeta(key, null)
             }
             // A login that does not know yet whose it is does not take away what the database does know.
             val owner = if (was != null && Owner.whose(was, account) == Owner.Whose.UNKNOWN && account.userId.isEmpty()) Owner.normal(was) else owner(account)
@@ -584,6 +585,7 @@ class SyncEngine(
         val written = store.write(mark) { tx ->
             if (open != null || done != null) merge(tx, open, done, now)
             applyAnswers(tx, answers)
+            if (open != null) FirstUse.synced(tx, done = done != null)
             if (lists != null) {
                 // A change to a list that still waits (the server kept failing on it) stays on top, as with the tasks.
                 val kept = tx.ops().filter { it.waiting && it.type.isList }.fold(lists) { all, op -> ListRules.apply(all, op) }

@@ -345,17 +345,22 @@ internal class AppStage(
     }
 
     /** A finger goes sideways over the screen at the height [y], from [from] to [to] (all in dp). */
-    fun drag(y: Float, from: Float, to: Float) {
+    fun drag(y: Float, from: Float, to: Float) = move(from, y, to, y)
+
+    /** A finger goes from one place on the screen to another without waiting first (all in dp). [onTheWay] looks before it lets go. */
+    fun move(fromX: Float, fromY: Float, toX: Float, toY: Float, onTheWay: () -> Unit = {}) {
         val dp = activity.resources.displayMetrics.density
         val start = SystemClock.uptimeMillis()
         fun touch(action: Int, step: Int) {
-            val event = MotionEvent.obtain(start, start + step * 16L, action, (from + (to - from) * step / DRAG_STEPS) * dp, y * dp, 0)
+            val part = step / DRAG_STEPS.toFloat()
+            val event = MotionEvent.obtain(start, start + step * 16L, action, (fromX + (toX - fromX) * part) * dp, (fromY + (toY - fromY) * part) * dp, 0)
             activity.window.decorView.dispatchTouchEvent(event)
             event.recycle()
             settle()
         }
         touch(MotionEvent.ACTION_DOWN, 0)
         for (step in 1..DRAG_STEPS) touch(MotionEvent.ACTION_MOVE, step)
+        onTheWay()
         touch(MotionEvent.ACTION_UP, DRAG_STEPS)
     }
 

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,11 +13,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -28,12 +25,16 @@ import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.mix
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.sharing.Claim
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
+import nl.detussenpartij.tick.core.tasklist.RowIcon
+import nl.detussenpartij.tick.core.tasklist.rowInk
+import nl.detussenpartij.tick.core.tasklist.rowMetaStyle
 import nl.detussenpartij.tick.core.tasklist.touchOfRow
 
 /** Whose name a task of a shared list is on (`claimControl` in public/sharedlist.js). */
@@ -62,35 +63,36 @@ internal fun ClaimMark(task: Task) {
     val repo = LocalRepository.current
     val scope = LocalEditScope.current
     val colors = TickTheme.colors
-    val type = TickTheme.type
+    val meta = rowMetaStyle()
+    val ink = rowInk()
     when (claim) {
         Claim.Free -> Row(
             modifier = Modifier
                 .clip(TickTheme.shapes.pill)
-                .background(lerp(colors.fill, colors.accent, 0.32f))
+                .background(Brush.verticalGradient(listOf(mix(colors.fill, colors.accent, 0.36f), mix(colors.fill, colors.accent, 0.28f))))
                 .clickable(role = Role.Button) { scope.launch { repo.sharing.claim(task.id, true) } }
                 .heightIn(min = 24.dp)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(TickIcons.Plus, contentDescription = null, tint = lerp(colors.text, colors.accent, 0.22f), modifier = Modifier.size(13.dp))
-            Text(stringResource(R.string.slist_i_take), style = type.meta, fontWeight = FontWeight.Medium, color = lerp(colors.text, colors.accent, 0.22f), maxLines = 1)
+            RowIcon(TickIcons.Plus, mix(colors.text, colors.accent, 0.22f))
+            Text(stringResource(R.string.slist_i_take), style = meta, fontWeight = FontWeight.Medium, color = mix(colors.text, colors.accent, 0.22f))
         }
         Claim.Mine -> Row(
             modifier = Modifier
                 .clip(TickTheme.shapes.small)
                 .clickable(role = Role.Button, onClickLabel = stringResource(R.string.slist_release)) { scope.launch { repo.sharing.claim(task.id, false) } }
-                .heightIn(min = 24.dp),
+                .heightIn(min = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(TickIcons.User, contentDescription = null, tint = colors.muted, modifier = Modifier.size(13.dp))
-            Text(stringResource(R.string.slist_you_take), style = type.meta, color = colors.muted, maxLines = 1)
+            RowIcon(TickIcons.User, ink)
+            Text(stringResource(R.string.slist_you_take), style = meta, color = ink)
         }
-        is Claim.Other -> Row(Modifier.touchOfRow().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(TickIcons.User, contentDescription = null, tint = colors.muted, modifier = Modifier.size(13.dp))
-            Text(stringResource(R.string.slist_takes, claim.name), style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        is Claim.Other -> Row(Modifier.touchOfRow().heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            RowIcon(TickIcons.User, ink)
+            Text(stringResource(R.string.slist_takes, claim.name), style = meta, color = ink)
         }
     }
 }

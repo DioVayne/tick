@@ -79,10 +79,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -113,6 +113,7 @@ import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.mix
 import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
@@ -609,19 +610,18 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
         val density = LocalDensity.current
         val em = with(density) { type.title.fontSize.toPx() }
         val titleWidth = measurer.measure(title, type.title, maxLines = 1).size.width
-        val room = constraints.maxWidth - with(density) { ((if (onBack != null || onMenu != null) BAR_BUTTON else sp.page) + sp.tight + BAR_BUTTON * buttons.size).roundToPx() }
+        val room = constraints.maxWidth - with(density) { ((if (onBack != null || onMenu != null) BAR_BUTTON else sp.page) + sp.hair + BAR_BUTTON * buttons.size).roundToPx() }
         val inTitle = buttons.firstOrNull { it.listMenu }?.takeIf { ShellNav.menuInTitle(titleWidth, room, em) }
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                val back = stringResource(R.string.nat_back)
+            val start = onBack ?: onMenu
+            if (start != null) {
+                val says = stringResource(if (onBack != null) R.string.nat_back else R.string.ui_menu)
                 Box(
-                    Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = back },
+                    Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = start).semantics { contentDescription = says },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(TickIcons.Back, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+                    Icon(if (onBack != null) TickIcons.Back else TickIcons.Menu, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
                 }
-            } else if (onMenu != null) {
-                BarAction(TickIcons.Menu, stringResource(R.string.ui_menu), onClick = onMenu)
             } else {
                 Spacer(Modifier.width(if (field != null) sp.pad else sp.page))
             }
@@ -660,7 +660,8 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
                 }
             }
             for (button in buttons) if (button !== inTitle) BarAction(button.icon, button.label, button.selected, button.dot, button.onClick)
-            Spacer(Modifier.width(sp.tight))
+            // With the empty edge of the last button: its square stands 8 dp from the side, as in the web app.
+            Spacer(Modifier.width(sp.hair))
         }
     }
 }
@@ -685,9 +686,14 @@ internal val ThemeSwitch.label: Int
         ThemeSwitch.ToLight -> R.string.ui_theme_light
     }
 
+/** The square of a button of the top bar, as it is drawn, and its icon (`.iconbtn` in public/style.css). */
+private val BAR_SQUARE = 36.dp
+private val BAR_ICON = 18.dp
+
 /**
- * A round button in the top bar: an icon, 48 dp to touch, and what it does for a screen reader. With [selected] true
- * it is blue on a soft disc (`#btn-gear[aria-pressed="true"]`), and with [dot] something new waits there.
+ * A button of the top bar: a grey icon on a light grey square with round corners, with 48 dp to touch around it, and
+ * what it does for a screen reader. With [selected] true it is blue (`#btn-gear[aria-pressed="true"]`), and with
+ * [dot] something new waits there.
  */
 @Composable
 internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = null, dot: Boolean = false, onClick: () -> Unit) {
@@ -699,9 +705,11 @@ internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = nu
         },
         contentAlignment = Alignment.Center,
     ) {
-        if (selected == true) Box(Modifier.size(38.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.14f).compositeOver(colors.fill)))
-        Icon(icon, contentDescription = null, tint = if (selected == true) colors.accent else colors.text, modifier = Modifier.size(22.dp))
-        if (dot) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(8.dp).clip(CircleShape).background(colors.accent))
+        val on = selected == true
+        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else colors.fill), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = if (on) colors.accent else colors.muted, modifier = Modifier.size(BAR_ICON))
+        }
+        if (dot) Box(Modifier.align(Alignment.TopEnd).padding((BAR_BUTTON - BAR_SQUARE) / 2 + 3.dp).size(8.dp).clip(CircleShape).background(colors.accent))
     }
 }
 

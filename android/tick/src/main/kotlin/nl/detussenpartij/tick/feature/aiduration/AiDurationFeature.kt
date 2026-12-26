@@ -33,7 +33,7 @@ object AiDurationFeature : Feature {
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(TaskDuration.SERVER_FLAG)
 
     /** `durationMeta`: on every open task and subtask. */
-    override val taskRowSlot = TaskRowSlot(shows = { !it.done }, content = { DurationMark(it) }, early = true, openOnly = true)
+    override val taskRowSlot = TaskRowSlot(shows = { !it.done }, order = TaskRowSlot.DURATION, openOnly = true, content = { DurationMark(it) })
 
     /** `durationSection`: between the lines and the notes, not in the composer. */
     override fun timelineLines() = listOf(

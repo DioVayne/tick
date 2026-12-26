@@ -122,11 +122,12 @@ internal object ListMenuRules {
 internal object SearchText {
     /**
      * The line in the middle of an empty screen. "Nothing found" only when the done tasks were searched too; otherwise
-     * it says what is still coming or missing. Today only searches itself. Without a search text: the list is empty.
+     * it says what is still coming or missing. Today only searches itself. Without a search text: the list is empty,
+     * and with [known] (`FirstUse`) somebody emptied it.
      */
     @StringRes
-    fun empty(view: TaskView, searching: Boolean, status: DoneHits.Status): Int = when {
-        !searching -> if (view is TaskView.OneList) R.string.render_list_empty else R.string.render_nothing_to_do
+    fun empty(view: TaskView, searching: Boolean, status: DoneHits.Status, known: Boolean = true): Int = when {
+        !searching -> if (view == TaskView.Today) R.string.today_empty else if (known) R.string.render_nothing_to_do else R.string.render_list_empty
         view == TaskView.Today -> R.string.render_nothing_found
         status == DoneHits.Status.OK -> R.string.render_nothing_found
         status == DoneHits.Status.LOADING || status == DoneHits.Status.NONE -> R.string.render_searching_done

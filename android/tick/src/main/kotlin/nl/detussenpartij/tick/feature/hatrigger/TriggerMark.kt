@@ -5,7 +5,6 @@ import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.taskedit.EditIcons
-import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.tasklist.LocalRowTask
 import nl.detussenpartij.tick.core.tasklist.LocalRowWaits
 import nl.detussenpartij.tick.core.tasklist.RowMark
@@ -19,7 +18,7 @@ import nl.detussenpartij.tick.core.tasklist.RowMark
 internal fun TriggerMark() {
     val task = LocalRowTask.current ?: return
     if (!waitsForTrigger(task) || (LocalRowWaits.current && task.location == null)) return
-    RowMark(EditIcons.Bolt, stringResource(R.string.render_ha_wait), tint = StepColors.homeAssistant)
+    RowMark(EditIcons.Bolt, stringResource(R.string.render_ha_wait))
 }
 
 /** `t.ha_wait && !done`. The JSON is only read for a task that has the field at all. */

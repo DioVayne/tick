@@ -1,10 +1,8 @@
 package nl.detussenpartij.tick.core.tasklist
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +10,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,6 +28,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -35,15 +37,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,29 +60,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
-import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.LocalMotion
-import nl.detussenpartij.tick.core.design.largeText
-import nl.detussenpartij.tick.core.feature.ListPart
+import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.largeText
+import nl.detussenpartij.tick.core.design.mix
+import nl.detussenpartij.tick.core.feature.ListPart
 
 /** The key of the row of task [id] in a list: the lines between the rows ("empty", "head:…") have a key of their own, and no id may meet those. */
 fun rowKey(id: String): String = "task:$id"
@@ -89,6 +87,8 @@ fun rowKey(id: String): String = "task:$id"
  *
  * @param top a line above the first block (the date on Today).
  * @param empty what to say when there is no row at all.
+ * @param emptyTip [empty] is not a remark but what to do now: in the colour of the text.
+ * @param tip a tip in a box under the last block, for somebody who just started.
  * @param hint a quiet line under the last block.
  * @param bottom more items under the rows (the notes of a search).
  * @param parts what features draw above and under the rows (invitations, the completed tasks of a shared list).
@@ -107,6 +107,8 @@ fun TaskList(
     slots: RowSlots = RowSlots.None,
     top: String? = null,
     empty: String? = null,
+    emptyTip: Boolean = false,
+    tip: String? = null,
     hint: String? = null,
     bottom: (LazyListScope.() -> Unit)? = null,
     parts: ListParts = ListParts.None,
@@ -179,14 +181,13 @@ fun TaskList(
             for (part in parts.above) item(key = "part:" + part.id, contentType = "part") { part.content(parts.view) }
             if (top != null) {
                 item(key = "top", contentType = "text") {
-                    Text(top, style = type.label, color = colors.muted, modifier = Modifier.padding(horizontal = sp.page, vertical = sp.tight))
+                    Text(top, style = type.meta, color = colors.muted, modifier = Modifier.padding(start = sp.block, end = sp.block, top = sp.hair, bottom = sp.tight))
                 }
             }
             if (none && empty != null) {
                 item(key = "empty", contentType = "empty") {
-                    Box(Modifier.fillParentMaxHeight(0.7f).fillMaxWidth().padding(horizontal = sp.page), contentAlignment = Alignment.Center) {
-                        Text(empty, style = type.body, color = colors.muted, textAlign = TextAlign.Center)
-                    }
+                    // At the top, where the first task will come.
+                    Text(empty, style = type.body, color = if (emptyTip) colors.text else colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = sp.pad, vertical = 32.dp))
                 }
             }
             for (section in sections) {
@@ -194,12 +195,15 @@ fun TaskList(
                 if (section.title != null) {
                     item(key = "head:" + section.key, contentType = "head") {
                         Row(
-                            modifier = (if (motion) Modifier.animateItem() else Modifier).fillMaxWidth().padding(start = sp.page, end = sp.page, top = sp.block, bottom = sp.hair).semantics(mergeDescendants = true) { heading() },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(sp.gap),
+                            modifier = (if (motion) Modifier.animateItem() else Modifier).fillMaxWidth().padding(start = sp.block, end = sp.block, top = if (section.quiet) sp.page else sp.block).semantics(mergeDescendants = true) { heading() },
+                            horizontalArrangement = Arrangement.spacedBy(sp.pad),
                         ) {
-                            Text(section.title, style = type.label, fontWeight = FontWeight.Bold, color = if (section.danger) colors.danger else colors.text)
-                            if (section.count > 0) Text(section.count.toString(), style = type.small, color = colors.muted)
+                            if (section.quiet) {
+                                Text(section.title, style = type.meta, fontWeight = FontWeight.SemiBold, color = colors.muted)
+                            } else {
+                                Text(section.title, style = type.label, fontWeight = FontWeight.Bold, color = if (section.danger) colors.danger else colors.text, modifier = Modifier.alignByBaseline())
+                                if (section.count > 0) Text(section.count.toString(), style = type.meta, color = colors.muted, modifier = Modifier.alignByBaseline())
+                            }
                         }
                     }
                 }
@@ -228,10 +232,11 @@ fun TaskList(
                             ),
                     ) {
                         if (!active) {
-                            TaskRow(row = row, actions = actions, slots = slots)
+                            TaskRow(row = row, actions = actions, slots = slots, grips = sortRows != null)
                         } else {
                             val hold = remember(row, gestures) { { gestures.lift(row, tick = actions.onOpen == null) } }
                             val a11y = remember(row, more, labels, sortRows != null) { labels.actions(row, more, delete, gestures.takeIf { sortRows != null }) }
+                            val grip = if (sortRows == null || Reorder.part(row) == null) null else remember(row.id, gestures) { Modifier.gripOf(row.id, gestures) }
                             SwipeRow(
                                 shape = cardShape(row.edge),
                                 onLeft = { delete(row) },
@@ -239,11 +244,24 @@ fun TaskList(
                                 onRight = more.onMove?.takeIf { row.task.parentId == null }?.let { move -> { move(row) } },
                                 peek = peek?.swipe?.get(row.id),
                             ) {
-                                TaskRow(row = row, actions = actions, slots = slots, onHold = hold, holdLabel = labels.drag, more = a11y)
+                                TaskRow(row = row, actions = actions, slots = slots, onHold = hold, holdLabel = labels.drag, more = a11y, grips = sortRows != null, grip = grip)
                             }
                             RowMenu(row, expanded = gestures.menu == row.id || peek?.menu == row.id, more = more, onDelete = delete, onDismiss = { gestures.menu = null })
                         }
                     }
+                }
+            }
+            if (tip != null && !none) {
+                item(key = "tip", contentType = "text") {
+                    Text(
+                        text = tip,
+                        style = type.label,
+                        fontWeight = FontWeight.Normal,
+                        color = colors.text,
+                        modifier = Modifier.fillMaxWidth().padding(start = sp.block, end = sp.block, top = 14.dp)
+                            .background(colors.fill, TickTheme.shapes.control).padding(horizontal = 12.dp, vertical = 10.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             }
             if (hint != null && !none) {
@@ -252,8 +270,7 @@ fun TaskList(
                         text = hint,
                         style = type.meta,
                         color = colors.muted,
-                        textAlign = TextAlign.Center,
-                        modifier = (if (motion) Modifier.animateItem() else Modifier).fillMaxWidth().padding(horizontal = sp.page, vertical = sp.block),
+                        modifier = (if (motion) Modifier.animateItem() else Modifier).fillMaxWidth().padding(start = sp.block, end = sp.block, top = 14.dp, bottom = sp.block),
                     )
                 }
             }
@@ -319,24 +336,27 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
     var expanded by remember { mutableStateOf(false) }
     val hidden = if (expanded) 0 else (items.size - Ticks.TRAY_MAX).coerceAtLeast(0)
     Column(
-        modifier
-            .fillMaxWidth()
-            // Clear of the round button of the bottom bar, which stands a little above the bar.
-            .padding(start = sp.pad, end = sp.pad, top = sp.pad, bottom = 18.dp)
-            .shadow(6.dp, RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.text),
+        // Clear of the round button of the bottom bar, which stands a little above the bar.
+        modifier.fillMaxWidth().padding(start = sp.pad, end = sp.pad, top = sp.pad, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(sp.gap),
     ) {
         if (hidden > 0) {
             Text(
                 text = stringResource(texts.moreDone, hidden),
-                style = type.meta,
-                color = lerp(colors.text, colors.bg, 0.72f),
-                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }.heightIn(min = 40.dp).padding(horizontal = sp.block, vertical = sp.block),
+                style = type.rowMeta,
+                color = colors.bg,
+                modifier = Modifier
+                    .shadow(6.dp, RoundedCornerShape(10.dp))
+                    .fillMaxWidth()
+                    .background(mix(colors.bg, colors.text, 0.82f))
+                    .clickable(role = Role.Button) { expanded = true }
+                    .heightIn(min = 40.dp)
+                    .wrapContentHeight()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
         for (item in items.drop(hidden)) key(item.id) {
-            TrayRow(item.at, item.stays, TickIcons.Done, item.title, stringResource(texts.undoNamed, item.title)) { onUndo(item.id) }
+            TrayRow(item.at, item.stays, null, item.title, stringResource(texts.undoNamed, item.title), list = item.list, listColor = item.listColor) { onUndo(item.id) }
         }
         // What a swipe or the menu of a row did a moment ago ("Deleted.", "Moved to Home."), as the toast of the web app.
         if (notices.isNotEmpty()) {
@@ -356,40 +376,40 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
     }
 }
 
+/**
+ * One line of the tray, a card of its own as `ul.tray > li.task`: a ticked task with its box, struck through, and its
+ * list; or with an [icon] what was done to a task.
+ */
 @Composable
-private fun TrayRow(at: Long, stays: Long, icon: ImageVector, text: String, undoLabel: String, undoWord: String? = null, onUndo: () -> Unit) {
+private fun TrayRow(at: Long, stays: Long, icon: ImageVector?, text: String, undoLabel: String, undoWord: String? = null, list: String? = null, listColor: Long? = null, onUndo: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val texts = LocalTaskTexts.current
-    val clock = LocalClock.current
-    val motion = LocalMotion.current
-    val left = remember(at) { (at + stays - clock()).coerceIn(0, stays) }
-    val bar = remember(at) { Animatable(left / stays.toFloat()) }
-    if (motion) LaunchedEffect(at) { bar.animateTo(0f, tween(left.toInt(), easing = LinearEasing)) }
-    val drain = colors.bg.copy(alpha = 0.45f)
+    val bar = undoLeft(at, stays)
     Row(
         modifier = Modifier
+            .shadow(6.dp, cardShape(Edge.Only))
             .fillMaxWidth()
+            .background(colors.text)
             .heightIn(min = 48.dp)
             // The line that runs out: read while drawing only, so the row is not composed again every frame.
-            .drawBehind {
-                val h = 2.dp.toPx()
-                drawRect(drain, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = Size(size.width * bar.value, h))
-            }
-            .padding(start = sp.block),
+            .drawBehind { turnedAround(sub = false, colors.text, colors.bg, bar.value) }
+            .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.bg, modifier = Modifier.size(18.dp))
+        if (icon == null) TickSquare(1f, Modifier.size(18.dp)) else Icon(icon, contentDescription = null, tint = colors.bg, modifier = Modifier.size(18.dp))
         Text(
             text = text,
             // With large text a second line; a long word is then broken as it should be.
-            style = type.row.copy(hyphens = Hyphens.Auto),
-            color = lerp(colors.text, colors.bg, 0.72f),
+            style = type.rowTitle.copy(hyphens = Hyphens.Auto),
+            color = mix(colors.text, colors.bg, 0.72f),
+            textDecoration = if (icon == null) TextDecoration.LineThrough else null,
             maxLines = if (largeText()) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = sp.pad, vertical = sp.gap).semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.weight(1f).padding(start = 12.dp, end = sp.pad, top = sp.gap, bottom = sp.gap).semantics { liveRegion = LiveRegionMode.Polite },
         )
+        if (list != null && !largeText(from = 1.4f)) ListPill(list, listColor, turned = true, onList = null, Modifier.widthIn(max = 140.dp))
         Box(
             modifier = Modifier
                 .clickable(role = Role.Button, onClick = onUndo)

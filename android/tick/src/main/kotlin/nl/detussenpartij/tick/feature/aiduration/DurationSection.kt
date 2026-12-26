@@ -35,6 +35,8 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.PanelCard
 import nl.detussenpartij.tick.core.taskedit.PanelHeading
+import nl.detussenpartij.tick.core.tasklist.rowInk
+import nl.detussenpartij.tick.core.tasklist.rowMetaStyle
 import nl.detussenpartij.tick.core.tasklist.touchOfRow
 import nl.detussenpartij.tick.logic.TaskDuration
 import java.text.DecimalFormatSymbols
@@ -70,8 +72,8 @@ internal fun DurationMark(task: Task) {
     val says = stringResource(R.string.dur_label, long(length))
     Text(
         short(length),
-        style = TickTheme.type.meta,
-        color = TickTheme.colors.muted,
+        style = rowMetaStyle(),
+        color = rowInk(),
         maxLines = 1,
         modifier = Modifier.touchOfRow().clearAndSetSemantics { contentDescription = says },
     )
