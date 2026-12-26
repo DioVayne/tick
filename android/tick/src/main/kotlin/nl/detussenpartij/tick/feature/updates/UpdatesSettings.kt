@@ -1,19 +1,20 @@
 package nl.detussenpartij.tick.feature.updates
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.BuildConfig
@@ -22,36 +23,29 @@ import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.LegacyPhone.UpdateAnswer
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
 
 /**
  * The block "App updates" in Settings: what the app does by itself, and the button that asks GitHub now. A newer
  * version asks first; only the tap on Download opens the browser.
+ *
+ * @param check asks GitHub; a test gives its own.
  */
 @Composable
-internal fun UpdatesSettings() {
+internal fun UpdatesSettings(check: suspend (Context) -> UpdateAnswer = LegacyPhone::checkForUpdate) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var answer by remember { mutableStateOf<UpdateAnswer?>(null) }
-    var offer by rememberSaveable { mutableStateOf<String?>(null) }
+    val found = remember { mutableStateOf<UpdateAnswer?>(null) }
+    val asking = rememberSaveable { mutableStateOf<String?>(null) }
+    var offer by asking
+    val errand = rememberErrand("update") { UpdatesHere(found, asking) }
 
     UpdatesSettingsContent(
-        said = when (val a = answer) {
-            null -> if (busy) stringResource(R.string.nat_update_busy) else null
-            is UpdateAnswer.Newer -> stringResource(R.string.nat_update_title, a.version)
-            UpdateAnswer.Latest -> stringResource(R.string.nat_update_latest, BuildConfig.VERSION_NAME)
-            is UpdateAnswer.Failed -> stringResource(R.string.nat_update_failed, a.reason)
-        },
+        said = if (errand.busy) stringResource(R.string.nat_update_busy) else found.value?.let { said(context, it) },
         onCheck = {
-            if (!busy) {
-                busy = true
-                answer = null
-                scope.launch {
-                    val got = LegacyPhone.checkForUpdate(context)
-                    busy = false
-                    answer = got
-                    offer = (got as? UpdateAnswer.Newer)?.version
-                }
+            errand.run({ check(context.applicationContext) }) { answer, here, shown ->
+                here.found.value = answer
+                here.offer.value = (answer as? UpdateAnswer.Newer)?.version
+                if (!shown) Toast.makeText(context.applicationContext, said(context, answer), Toast.LENGTH_LONG).show()
             }
         },
     )
@@ -69,6 +63,15 @@ internal fun UpdatesSettings() {
             onDismiss = { offer = null },
         )
     }
+}
+
+/** What of the block the answer is for. */
+private class UpdatesHere(val found: MutableState<UpdateAnswer?>, val offer: MutableState<String?>)
+
+private fun said(context: Context, answer: UpdateAnswer): String = when (answer) {
+    is UpdateAnswer.Newer -> context.getString(R.string.nat_update_title, answer.version)
+    UpdateAnswer.Latest -> context.getString(R.string.nat_update_latest, BuildConfig.VERSION_NAME)
+    is UpdateAnswer.Failed -> context.getString(R.string.nat_update_failed, answer.reason)
 }
 
 /** The block without its wiring: [said] is the answer to the last tap on the button, or null. */

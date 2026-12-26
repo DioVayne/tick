@@ -6,13 +6,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.Aside
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.sync.Parts
+import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.testing.Rig
 import nl.detussenpartij.tick.core.testing.json
 import nl.detussenpartij.tick.core.testing.line
@@ -144,6 +147,27 @@ class LoginAgainTest {
             rig.untouched("$way, cancelled")
             rig.server.offline = false
             assertTrue("$way: nothing is left to go on with", rig.repo.loginAnyway(2) is LoginResult.Failed)
+        }
+    }
+
+    /** Android stops the app while the question is there, or before the screen that has nobody left to ask called it off. */
+    @Test fun `the app is stopped with the question open - the old login and its changes are there again`() = runBlocking {
+        for ((way, login) in ways) {
+            val rig = Rig().used()
+            rig.server.offline = false
+            rig.doors("u2")
+            assertEquals(way, LoginResult.WouldLose(2, sure = true), login(rig.repo, "https://tick.test"))
+            assertTrue(way, rig.repo.loginWaits)
+            rig.server.offline = true
+            // The next process has what was stored, and nothing else.
+            val sessions = Sessions(rig.accounts)
+            val engine = SyncEngine(rig.api, sessions, rig.store, clock = { rig.now }, io = Dispatchers.Unconfined)
+            val next = TickRepository(sessions, rig.store, engine, Login(rig.api, "Test phone (Tick Next)"), scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), io = Dispatchers.Unconfined, clock = { rig.now })
+            next.load()
+            assertEquals(way, AccountState.LoggedIn("https://tick.test", "u1"), next.account.value)
+            assertFalse("$way: there is no question to answer any more", next.loginWaits)
+            assertTrue("$way: agreeing late loses nothing", next.loginAnyway(2) is LoginResult.Failed)
+            rig.untouched("$way, stopped")
         }
     }
 

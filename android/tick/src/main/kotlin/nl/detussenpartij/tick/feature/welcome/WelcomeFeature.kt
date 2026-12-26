@@ -53,7 +53,6 @@ object WelcomeFeature : Feature, WatchesShell {
             id = DEST,
             label = { stringResource(R.string.nat_welcome_title) },
             overlay = true,
-            covers = true,
             content = { WelcomeScreen() },
         ),
     )

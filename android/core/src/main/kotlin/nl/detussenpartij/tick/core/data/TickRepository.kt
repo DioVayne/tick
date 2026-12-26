@@ -286,7 +286,10 @@ class TickRepository(
         class Key(override val account: Account, val replaced: String?, val made: Boolean) : Pending
     }
 
-    private var pending: Pending? = null
+    @Volatile private var pending: Pending? = null
+
+    /** A login waits for the answer to [LoginResult.WouldLose]. Not any more when the app was stopped meanwhile: everything is as it was then. */
+    val loginWaits: Boolean get() = pending != null
 
     private fun drop() {
         when (val held = pending) {

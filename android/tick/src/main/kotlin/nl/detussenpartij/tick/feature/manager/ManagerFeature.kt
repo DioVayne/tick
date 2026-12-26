@@ -84,7 +84,6 @@ object ManagerFeature : Feature {
             id = ROUND,
             label = { stringResource(R.string.mgr_round) },
             overlay = true,
-            covers = true,
             content = { RoundScreen() },
         ),
     )

@@ -144,11 +144,11 @@ fun ForLogin(content: @Composable () -> Unit) {
 }
 
 /**
- * [scope] for the login of [mark]. Looked at when something starts, not when the screen was drawn: the same person can
+ * [app] for the login of [mark]. Looked at when something starts, not when the screen was drawn: the same person can
  * have logged in again under a screen that stayed (from a pairing link, with the app behind it), and it goes on for them.
  */
-private class LoginScope(private val scope: CoroutineScope, private val sessions: Sessions, private val mark: SessionMark) : CoroutineScope {
-    override val coroutineContext: CoroutineContext get() = scope.coroutineContext + if (mark.live) mark else sessions.again(mark)
+internal class LoginScope(val app: CoroutineScope, private val sessions: Sessions, private val mark: SessionMark) : CoroutineScope {
+    override val coroutineContext: CoroutineContext get() = app.coroutineContext + if (mark.live) mark else sessions.again(mark)
 }
 
 /** The [TaskEdits] of the app's repository. */

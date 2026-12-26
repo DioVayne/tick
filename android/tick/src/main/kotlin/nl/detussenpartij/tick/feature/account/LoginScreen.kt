@@ -32,11 +32,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,9 +65,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.AddressCheck
@@ -78,8 +77,11 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.taskedit.rememberErrand
+import nl.detussenpartij.tick.core.taskedit.rememberLoginErrand
 import nl.detussenpartij.tick.core.web.PublicEnd
 import nl.detussenpartij.tick.core.web.PublicWebPage
 import nl.detussenpartij.tick.core.web.WebAddress
@@ -145,9 +147,8 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
     ReportDrawn()
     val colors = TickTheme.colors
     val repo = LocalRepository.current
-    val nav = LocalNavigator.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val edits = LocalEditScope.current
     val account by repo.account.collectAsStateWithLifecycle()
     val known = fixedBase.ifEmpty { (account as? AccountState.LoggedOut)?.base.orEmpty() }
     var base by rememberSaveable { mutableStateOf(known) }
@@ -156,35 +157,52 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
     var offers by remember { mutableStateOf(preview?.offers) }
     // The page of the Tick that is open over the login, by its path.
     var page by rememberSaveable { mutableStateOf<String?>(null) }
-    var note by remember { mutableStateOf(preview?.note) }
-    var signingIn by remember { mutableStateOf(false) }
+    val noted = remember { mutableStateOf(preview?.note) }
+    var note by noted
+    val wrong = remember { mutableStateOf(preview?.error) }
+    var error by wrong
     // Somebody else logs in while changes of the last person were not sent: how many, and whether that is sure.
-    var losing by rememberSaveable { mutableIntStateOf(0) }
-    var losingSure by rememberSaveable { mutableStateOf(true) }
+    val unsent = rememberSaveable { mutableIntStateOf(0) }
+    var losing by unsent
+    val certain = rememberSaveable { mutableStateOf(true) }
+    val losingSure by certain
+    // Opened while logged in ("Log in again" of a web page): back to where it was asked. Logged out there is no way back.
+    val close = rememberClose()
+    // Logging in, whatever way: it finishes, and the screen that is there then says how it went.
+    val errand = rememberLoginErrand("login") { LoginHere(noted, wrong, unsent, certain, close) }
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
     // The server ended the login: what was not sent is still here, for the same person.
     val kept = if (account is AccountState.LoggedOut) sync.unsent else 0
     // Logged out here while the server could not be told.
     val keyLeft = (account as? AccountState.LoggedOut)?.keyLeft == true
 
-    fun entered() {
-        LoginDraft.secret = ""
-        // Opened while logged in ("Log in again" of a web page): back to where it was asked. Logged out there is no way back.
-        nav.back()
+    /** The one way in for every kind of login. [failed]: what is said when it did not work, and whether as a [note] or as an error. */
+    fun logIn(asNote: Boolean, failed: (LoginResult) -> Message?, work: suspend () -> LoginResult) {
+        error = null
+        note = null
+        errand.run(work) { result, here, shown ->
+            when {
+                result is LoginResult.Ok -> {
+                    LoginDraft.secret = ""
+                    here.close()
+                }
+                result is LoginResult.WouldLose && shown -> {
+                    here.losingSure.value = result.sure
+                    here.losing.intValue = result.unsent
+                }
+                // Nobody is there for the question any more: this login ends, and everything stays as it was.
+                result is LoginResult.WouldLose -> {
+                    edits.launch { repo.loginCancel() }
+                    Toast.makeText(context.applicationContext, R.string.nat_lose_kept, Toast.LENGTH_LONG).show()
+                }
+                shown -> (if (asNote) here.note else here.error).value = failed(result)
+                else -> failed(result)?.let { Toast.makeText(context.applicationContext, context.getString(it.text, *it.args.toTypedArray()), Toast.LENGTH_LONG).show() }
+            }
+        }
     }
-
-    /** What every way of logging in ends with. False: it failed, and the form says why. */
-    fun outcome(result: LoginResult): Boolean = when (result) {
-        is LoginResult.Ok -> {
-            entered()
-            true
-        }
-        is LoginResult.WouldLose -> {
-            losingSure = result.sure
-            losing = result.unsent
-            true
-        }
-        else -> false
+    fun go(to: LoginStep) {
+        error = null
+        step = to
     }
     LaunchedEffect(base) { if (offers == null && base.isNotEmpty()) offers = repo.loginOffers(base) }
 
@@ -194,20 +212,13 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
         when (end) {
             // Back from asking a new password: say what comes next. Whether it was asked the app does not know.
             PublicEnd.Closed -> note = if (was == WebAddress.FORGOT_PATH) Message(R.string.nat_forgot_note) else null
-            is PublicEnd.Session -> if (!signingIn) {
-                signingIn = true
-                note = null
+            is PublicEnd.Session -> {
                 val mail = offers?.forgot == true
-                scope.launch {
-                    // Not to be stopped halfway: the session of the page is ended on the server whatever happens.
-                    val result = withContext(NonCancellable) {
-                        repo.loginWithWebSession(base, end.cookie).also {
-                            if (it is LoginResult.Ok) Toast.makeText(context.applicationContext, if (mail) R.string.nat_signup_verify else R.string.nat_signup_ready, Toast.LENGTH_LONG).show()
-                        }
+                // It did not work: the account is there, the app's key is not. The form under this line does the rest.
+                logIn(asNote = true, failed = { Message(R.string.nat_signup_login) }) {
+                    repo.loginWithWebSession(base, end.cookie).also {
+                        if (it is LoginResult.Ok) Toast.makeText(context.applicationContext, if (mail) R.string.nat_signup_verify else R.string.nat_signup_ready, Toast.LENGTH_LONG).show()
                     }
-                    signingIn = false
-                    // The account is there, the app's key is not: the form under this line does the rest.
-                    if (!outcome(result)) note = Message(R.string.nat_signup_login)
                 }
             }
         }
@@ -232,25 +243,31 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                             base = it.base
                             offers = it.offers
                             note = null
-                            step = LoginStep.Password
+                            go(LoginStep.Password)
                         },
                     )
                     LoginStep.Password -> PasswordStep(
                         base = base,
                         startEmail = preview?.email.orEmpty(),
-                        startError = preview?.error,
+                        error = error,
                         offers = offers,
                         note = note,
-                        signingIn = signingIn,
+                        signingIn = errand.busy,
                         onPage = {
                             note = null
                             page = it
                         },
-                        onResult = ::outcome,
-                        onKey = { step = LoginStep.Key },
-                        onOtherAddress = if (fixedBase.isEmpty()) ({ step = LoginStep.Address }) else null,
+                        onSubmit = { email, password -> logIn(asNote = false, failed = { LoginText.login(it, withKey = false) }) { repo.loginWithPassword(base, email, password) } },
+                        onKey = { go(LoginStep.Key) },
+                        onOtherAddress = if (fixedBase.isEmpty()) ({ go(LoginStep.Address) }) else null,
                     )
-                    LoginStep.Key -> KeyStep(base = base, onResult = ::outcome, onPassword = { step = LoginStep.Password })
+                    LoginStep.Key -> KeyStep(
+                        base = base,
+                        error = error,
+                        signingIn = errand.busy,
+                        onSubmit = { key -> logIn(asNote = false, failed = { LoginText.login(it, withKey = true) }) { repo.loginWithKey(base, key) } },
+                        onPassword = { go(LoginStep.Password) },
+                    )
                 }
             }
         }
@@ -263,27 +280,32 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                 onEnd = ::ended,
             )
         }
-        if (losing > 0) LoseDialog(
+        // Not when Android stopped the app under the question: that login is gone, and nothing on the phone has changed.
+        if (losing > 0 && repo.loginWaits) LoseDialog(
             text = LoginText.lose(LoginResult.WouldLose(losing, losingSure)),
             onBack = {
                 losing = 0
                 LoginDraft.secret = ""
                 // The question may be gone from the screen before this is done.
-                scope.launch { withContext(NonCancellable) { repo.loginCancel() } }
+                edits.launch { repo.loginCancel() }
             },
             onGo = {
                 val agreed = losing
                 losing = 0
-                signingIn = true
-                scope.launch {
-                    val result = withContext(NonCancellable) { repo.loginAnyway(agreed) }
-                    signingIn = false
-                    if (!outcome(result)) note = LoginText.login(result, withKey = false)
-                }
+                logIn(asNote = true, failed = { LoginText.login(it, withKey = false) }) { repo.loginAnyway(agreed) }
             },
         )
     }
 }
+
+/** What of the login screen the answer of a login is for: its states, and its way to close. */
+private class LoginHere(
+    val note: MutableState<Message?>,
+    val error: MutableState<Message?>,
+    val losing: MutableIntState,
+    val losingSure: MutableState<Boolean>,
+    val close: () -> Boolean,
+)
 
 /** Before the login of somebody else: what of the last person is lost, with the way back as the quiet choice. */
 @Composable
@@ -297,19 +319,15 @@ internal fun LoseDialog(text: Message, onBack: () -> Unit, onGo: () -> Unit) {
 @Composable
 private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound: (AddressCheck.Ok) -> Unit) {
     val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
     var address by rememberSaveable { mutableStateOf(typed) }
-    var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(startError) }
+    // Goes on when the phone is turned. Without this step on the screen there is nothing to say: nothing was changed.
+    val errand = rememberErrand<(AddressCheck) -> Unit>("login-address") { { if (it is AddressCheck.Ok) onFound(it) else error = LoginText.address(it) } }
+    val busy = errand.busy
     fun check() {
-        if (busy || address.isBlank()) return
-        busy = true
+        if (address.isBlank()) return
         error = null
-        scope.launch {
-            val result = repo.checkAddress(address)
-            busy = false
-            if (result is AddressCheck.Ok) onFound(result) else error = LoginText.address(result)
-        }
+        errand.run({ repo.checkAddress(address) }) { result, here, _ -> here(result) }
     }
     Title(stringResource(R.string.nat_connect_title))
     Intro(stringResource(R.string.nat_connect_intro))
@@ -331,43 +349,32 @@ private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound
 /**
  * @param offers what the Tick offers someone without a login; null while that is not known yet (nothing is offered).
  * @param note a line above the button (what to do after asking a new password).
- * @param signingIn the app is logging in with the account that was just made.
+ * @param error why the last login did not work.
+ * @param signingIn the app is logging in: with this form, or with the account that was just made.
  * @param onPage open a page of the Tick over the login, by its path.
- * @param onResult takes the outcome; false when it is a failure this form has to explain.
  */
 @Composable
 private fun ColumnScope.PasswordStep(
     base: String,
     startEmail: String,
-    startError: Message?,
+    error: Message?,
     offers: LoginOffers?,
     note: Message?,
     signingIn: Boolean,
     onPage: (String) -> Unit,
-    onResult: (LoginResult) -> Boolean,
+    onSubmit: (email: String, password: String) -> Unit,
     onKey: () -> Unit,
     onOtherAddress: (() -> Unit)?,
 ) {
-    val repo = LocalRepository.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val links = LocalUriHandler.current
     var email by rememberSaveable { mutableStateOf(startEmail) }
     val password = LoginDraft.secret
     val activity = LocalActivity.current
     DisposableEffect(activity) { onDispose { if (activity?.isChangingConfigurations != true) LoginDraft.secret = "" } }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(startError) }
     fun submit() {
-        if (busy || password.isEmpty()) return
-        busy = true
-        error = null
-        scope.launch {
-            val result = repo.loginWithPassword(base, email.trim(), password)
-            busy = false
-            if (!onResult(result)) error = LoginText.login(result, withKey = false)
-        }
+        if (!signingIn && password.isNotEmpty()) onSubmit(email.trim(), password)
     }
     // The page of the Tick itself, in the browser: what an older Tick does not say it offers, as before.
     fun web(path: String) {
@@ -399,7 +406,7 @@ private fun ColumnScope.PasswordStep(
     )
     ErrorLine(error)
     if (error == null) NoteLine(note)
-    Submit(stringResource(if (busy || signingIn) R.string.nat_signing_in else R.string.login_submit), enabled = !busy && !signingIn && password.isNotEmpty(), onClick = ::submit)
+    Submit(stringResource(if (signingIn) R.string.nat_signing_in else R.string.login_submit), enabled = !signingIn && password.isNotEmpty(), onClick = ::submit)
     Spacer(Modifier.height(TickTheme.spacing.tight))
     val forgot = stringResource(R.string.login_forgot)
     val signup = stringResource(R.string.login_no_account) + " " + stringResource(R.string.login_signup)
@@ -423,28 +430,17 @@ private fun ColumnScope.PasswordStep(
 }
 
 @Composable
-private fun ColumnScope.KeyStep(base: String, onResult: (LoginResult) -> Boolean, onPassword: () -> Unit) {
-    val repo = LocalRepository.current
-    val scope = rememberCoroutineScope()
+private fun ColumnScope.KeyStep(base: String, error: Message?, signingIn: Boolean, onSubmit: (key: String) -> Unit, onPassword: () -> Unit) {
     var key by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Message?>(null) }
     fun submit() {
-        if (busy || key.isBlank()) return
-        busy = true
-        error = null
-        scope.launch {
-            val result = repo.loginWithKey(base, key.trim())
-            busy = false
-            if (!onResult(result)) error = LoginText.login(result, withKey = true)
-        }
+        if (!signingIn && key.isNotBlank()) onSubmit(key.trim())
     }
     Title("Tick")
     Intro(stringResource(R.string.nat_key_intro))
     Text(LoginText.host(base), style = TickTheme.type.meta, color = TickTheme.colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     SecretField(value = key, onValueChange = { key = it.trim() }, label = stringResource(R.string.set_key), isError = error != null, onGo = ::submit)
     ErrorLine(error)
-    Submit(stringResource(if (busy) R.string.nat_signing_in else R.string.login_submit), enabled = !busy && key.isNotBlank(), onClick = ::submit)
+    Submit(stringResource(if (signingIn) R.string.nat_signing_in else R.string.login_submit), enabled = !signingIn && key.isNotBlank(), onClick = ::submit)
     Spacer(Modifier.height(TickTheme.spacing.tight))
     Link(stringResource(R.string.nat_use_password), onClick = onPassword)
 }

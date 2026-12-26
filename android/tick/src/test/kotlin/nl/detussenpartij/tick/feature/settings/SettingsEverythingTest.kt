@@ -132,7 +132,8 @@ class SettingsEverythingTest {
                         click(s(it.name), last = true)
                         assertEquals(it.id, if (it.page) Screen.Destination(Dest.SETTINGS, it.id) else it.screen, if (it.page) stack.current else (stack.current as Screen.Destination).id)
                     }
-                    for (thing in it.shows()) assertTrue("$lang: ${it.id} shows \"$thing\": ${all()}", has(thing))
+                    // Some blocks read how the phone stands on a thread of their own first.
+                    for (thing in it.shows()) until("$lang: ${it.id} shows \"$thing\"") { has(thing) }
                     if (stack.current != at) back()
                     assertEquals(at, stack.current)
                 }
@@ -151,7 +152,7 @@ class SettingsEverythingTest {
                     it.screen != null -> assertEquals(it.id, it.screen, (stack.current as Screen.Destination).id)
                     else -> {
                         assertEquals(Screen.Destination(Dest.SETTINGS, it.id), stack.current)
-                        for (thing in it.shows().take(1)) assertTrue("$lang: \"$thing\" of ${it.id} is in view: ${all()}", inView(thing))
+                        for (thing in it.shows().take(1)) until("$lang: \"$thing\" of ${it.id} is in view") { inView(thing) }
                     }
                 }
                 back()

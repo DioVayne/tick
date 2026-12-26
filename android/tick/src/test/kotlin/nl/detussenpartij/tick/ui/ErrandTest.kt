@@ -14,6 +14,7 @@ import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.taskedit.Errand
 import nl.detussenpartij.tick.core.taskedit.ForLogin
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
+import nl.detussenpartij.tick.core.taskedit.rememberLoginErrand
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.SampleTick
@@ -212,6 +213,44 @@ class ErrandTest {
             settle()
             assertEquals("nobody", late)
             assertEquals(listOf("in time for u1"), heard)
+        }
+    }
+
+    /** Logging in under a login that is over by it, or that the server ended meanwhile. */
+    @Test fun `an errand that changes the login always gives its answer, and does not hold back the next login`() {
+        val rig = LegacyRig()
+        val heard = ArrayList<String>()
+        lateinit var errand: Errand<String>
+        runBlocking { rig.repo.load() }
+        appStage(SampleTick("en"), content = {
+            CompositionLocalProvider(LocalRepository provides rig.repo) { ForLogin { errand = rememberLoginErrand("login") { "the screen" } } }
+        }) {
+            // Somebody else logs in from a screen of the login that is there.
+            val answered = CompletableDeferred<Unit>()
+            rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"u2\",\"userName\":\"Alex\"};\n")
+            errand.run({
+                rig.server.key = "tick_alex"
+                rig.repo.loginWithKey("https://tick.test", "tick_alex").also { answered.await() }
+            }) { answer, _, _ -> heard += "${answer is LoginResult.Ok} for ${rig.sessions.current()?.userId}" }
+            until("Alex is there") { rig.sessions.current()?.userId == "u2" }
+            answered.complete(Unit)
+            until("the answer") { heard.isNotEmpty() }
+            assertEquals(listOf("true for u2"), heard)
+            assertFalse(errand.busy)
+        }
+        // The server ends the login while another one is tried: why that did not work is said.
+        val other = LegacyRig()
+        runBlocking { other.repo.load() }
+        appStage(SampleTick("en"), content = {
+            CompositionLocalProvider(LocalRepository provides other.repo) { ForLogin { errand = rememberLoginErrand("login") { "the screen" } } }
+        }) {
+            errand.run({
+                other.server.key = "tick_new"
+                other.repo.refresh()
+                other.repo.loginWithKey("https://tick.test", "tick_wrong")
+            }) { answer, _, _ -> heard += "${answer is LoginResult.Ok} for ${other.sessions.current()?.userId}" }
+            until("the answer") { heard.size == 2 }
+            assertEquals("false for null", heard.last())
         }
     }
 }
