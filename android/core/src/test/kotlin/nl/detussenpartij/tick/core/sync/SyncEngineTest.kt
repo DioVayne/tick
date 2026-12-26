@@ -441,7 +441,7 @@ class SyncEngineTest {
             rig.repo.editTask("b") { put("title", str("2")) }
             repeat(2 * SyncEngine.SET_ASIDE_ATTEMPTS) {
                 rig.now += SyncEngine.SET_ASIDE_AFTER_MS
-                rig.repo.sync()
+                rig.repo.refresh()
             }
             assertEquals("$answer", 2 to emptyList<AsideChange>(), rig.state().let { it.waiting to it.aside })
             server.intercept = { null }
