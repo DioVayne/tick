@@ -9,6 +9,7 @@ import nl.detussenpartij.tick.core.store.room.RoomStore
 import nl.detussenpartij.tick.core.store.room.TickDatabase
 import nl.detussenpartij.tick.core.testing.asTask
 import nl.detussenpartij.tick.core.testing.bool
+import nl.detussenpartij.tick.core.testing.num
 import nl.detussenpartij.tick.core.testing.str
 import nl.detussenpartij.tick.core.testing.task
 import nl.detussenpartij.tick.core.testing.write
@@ -60,13 +61,15 @@ class RoomStoreTest {
     @Test fun `what was written is there after the app was closed`() = runBlocking {
         val first = RoomStore { TickDatabase.open(context, "reopen.db") }
         first.write { tx ->
-            tx.putTask(task("a").asTask())
+            tx.putTask(task("a", "duration_min" to num(45), "duration_source" to str("user")).asTask())
             tx.addOp(OutboxOp(type = OpType.DELETE, taskId = "a", at = 5, title = "a"))
             tx.setMeta(Meta.DEVICE, "device-1")
         }
         first.close()
         val second = RoomStore { TickDatabase.open(context, "reopen.db") }
-        assertEquals("a", second.read { it.task("a") }!!.id)
+        val a = second.read { it.task("a") }!!
+        assertEquals("a", a.id)
+        assertEquals("how long it takes", 45 to "user", a.durationMin to a.durationSource)
         val op = second.read { it.ops() }.single()
         assertEquals(OpType.DELETE, op.type)
         assertEquals("device-1", second.read { it.meta(Meta.DEVICE) })

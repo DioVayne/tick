@@ -1,0 +1,49 @@
+package nl.detussenpartij.tick.feature.aimanager
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.ai.TidyFront
+import nl.detussenpartij.tick.core.feature.Destination
+import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.logic.AiSort
+
+/**
+ * Tidy up with the help of the AI (test feature "aimanager", public/aimanager.js). Tidy up (feature `manager`) then
+ * starts with the question "What do you have room for right now?": a few small jobs, one big task, or tasks nobody
+ * understands any more, each with how many there are, and "Just everything" for the ordinary round. A round of one kind
+ * has its own help: do it now, split it into steps, or a clearer title.
+ *
+ * What is small and big follows from how long the tasks take ([AiSort]). The server estimates that a portion at a time,
+ * for as long as the question is open; steps are only thought of after a tap, titles when the card of an unclear task
+ * opens. When the budget of the day is used up it says so and everything else goes on.
+ *
+ * Only on a Tick whose server says so for this person ([SERVER_FLAG]: the test feature is listed, there is AI, no demo).
+ */
+object AiManagerFeature : Feature, TidyFront {
+    override val id = "aimanager"
+    override val name: (@Composable () -> String) = { stringResource(R.string.ai_f_manager) }
+    override val about: (@Composable () -> String) = { stringResource(R.string.ai_f_manager_note) }
+
+    override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(SERVER_FLAG)
+
+    @Composable
+    override fun title(): String = stringResource(R.string.aim_title)
+
+    @Composable
+    override fun Front(startAll: () -> Unit, settings: @Composable () -> Unit) = AskScreen(startAll, settings)
+
+    /** The round of one kind covers the whole app, as the ordinary one; its argument is the kind. */
+    override fun destinations() = listOf(
+        Destination(
+            id = ROUND,
+            label = { stringResource(R.string.mgr_round) },
+            overlay = true,
+            content = { arg -> KindRound(AiSort.Kind.entries.firstOrNull { it.name == arg } ?: AiSort.Kind.SMALL) },
+        ),
+    )
+
+    const val SERVER_FLAG = "aiManager"
+    const val ROUND = "aimanager-round"
+}

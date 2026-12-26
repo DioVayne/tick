@@ -186,8 +186,9 @@ class SyncEngine(
                 line.wantedByUser = false
             }
             val startedAt = clock()
+            val sent = ArrayList<OutboxOp>()
             val result = try {
-                if (mark == null) SyncResult.NoAccount else withContext(io + mark) { round(mark, todo, user) }
+                if (mark == null) SyncResult.NoAccount else withContext(io + mark) { round(mark, todo, user, sent) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -196,7 +197,7 @@ class SyncEngine(
                 mark?.ifLive { status.update { it.copy(syncing = false) } }
             }
             line.last = result
-            ran = SyncRound(result, todo, startedAt)
+            ran = SyncRound(result, todo, startedAt, sent)
             result
         }
         // What follows a round (place alerts, …) runs for the caller whose request started it, not for those it took along.
@@ -343,7 +344,7 @@ class SyncEngine(
 
     // ---------- one round ----------
 
-    private suspend fun round(mark: SessionMark, parts: Parts, byUser: Boolean): SyncResult {
+    private suspend fun round(mark: SessionMark, parts: Parts, byUser: Boolean, sent: MutableList<OutboxOp>): SyncResult {
         val account = mark.account ?: return SyncResult.NoAccount
         // Not simply "before retryAt": a clock that was ahead and is set back would hold up the rounds for that long.
         if (!byUser && clock() in failedAt until retryAt) {
@@ -355,6 +356,7 @@ class SyncEngine(
         claim(mark, account)
 
         val flush = flush(mark)
+        flush.answers.mapTo(sent) { it.first }
         if (!mark.live) return SyncResult.NoAccount // the login ended meanwhile: this round is nobody's any more
         when (flush.stopped) {
             is ApiResult.Unauthorized -> return unauthorized(mark, account)

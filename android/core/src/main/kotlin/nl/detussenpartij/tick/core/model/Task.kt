@@ -10,6 +10,8 @@ import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.logic.AiSort
+import nl.detussenpartij.tick.logic.TaskDuration
 import nl.detussenpartij.tick.logic.TodayTask
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -35,7 +37,7 @@ data class Place(val name: String, val lat: Double, val lng: Double, val radius:
  * A task as the server gives it (`present` in `src/index.ts`), with the fields the lists and the first screens need
  * read out, and **everything else kept**: [raw] is the task's complete JSON (the server's answer, plus changes made on
  * this phone that the server does not have yet). A feature that needs a field that is not modelled here reads it from
- * [json] (`claimed_by`, `shared_list`, `share`, `attachments`, `duration_min`, …); nothing the server sends is lost.
+ * [json] (`claimed_by`, `shared_list`, `share`, `attachments`, …); nothing the server sends is lost.
  *
  * Two tasks are equal when every modelled field and [raw] are equal.
  */
@@ -62,7 +64,11 @@ data class Task(
     val subDone: Int,
     override val condWait: Boolean,
     val raw: String,
-) : TodayTask {
+    /** How long it takes in minutes (`duration_min`), or null: nothing is known. On a Tick with "aiduration". */
+    override val durationMin: Int? = null,
+    /** Who said so (`duration_source`): `ai`, `user`, or null; see [TaskDuration]. */
+    override val durationSource: String? = null,
+) : TodayTask, AiSort.Sortable {
     override val isSubtask: Boolean get() = parentId != null
     override val deleted: Boolean get() = deletedAt != null
 
@@ -113,6 +119,8 @@ data class Task(
                 subDone = o.number("sub_done")?.toInt() ?: 0,
                 condWait = o.flag("cond_wait") ?: false,
                 raw = o.toString(),
+                durationMin = o.number(TaskDuration.MINUTES)?.toInt(),
+                durationSource = o.text(TaskDuration.SOURCE),
             )
         }
 
