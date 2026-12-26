@@ -78,6 +78,8 @@ object ManagerFeature : Feature {
             content = { ManagerScreen() },
             mark = { managerMark() },
             offered = { shownNow() },
+            // The bar says what you do there, the drawer has the name of the web app's sidebar.
+            menuLabel = { stringResource(R.string.mgr_title) },
         ),
         // The round covers the whole app (no bottom bar while it runs); going back stops it.
         Destination(
@@ -112,7 +114,7 @@ internal fun ManagerSettings() {
     )
 }
 
-/** The number of old tasks on the entry in the bar, what a screen reader says for it, and the warm colour of its icon. */
+/** The number of old tasks on the entry in the bar, what a screen reader says for it, and the warm colour of its icon (the full orange in the drawer). */
 @Composable
 private fun managerMark(): BarMark {
     val data = rememberManagerData()
@@ -124,7 +126,7 @@ private fun managerMark(): BarMark {
         1 -> stringResource(R.string.bb_manager_count_one)
         else -> stringResource(R.string.bb_manager_count, n)
     }
-    return BarMark(count = n, description = description, tint = lerp(colors.text, colors.manager, 0.55f))
+    return BarMark(count = n, description = description, tint = lerp(colors.text, colors.manager, 0.55f), menuTint = colors.manager)
 }
 
 internal object ManagerIcons {

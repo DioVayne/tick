@@ -132,28 +132,19 @@ class GearButtonTest {
         assertTrue("all inside the window: $row", row.first().left >= 0f && row.last().right <= 360f)
     }
 
-    @Test fun `on a narrow phone with the largest text and no connection the gear stays, and the name of the list opens its menu`() = both { lang ->
+    @Test fun `the name of a list opens its menu, also on a narrow phone with the largest text and no connection`() = both { lang ->
         val name = if (lang == "nl") "Boodschappen" else "Groceries"
-        for (offline in listOf(false, true)) narrow(lang, large = true, offline = offline, name = name) { stack ->
+        for (large in listOf(false, true)) for (offline in listOf(false, true)) narrow(lang, large, offline, name) { stack ->
             val title = place(name, heading = true)
-            val buttons = listOf(place(s(R.string.nat_back)), place(s(R.string.ui_search)), place(gear), place(theme))
-            inOrder(listOf(buttons[0], title) + buttons.drop(1))
+            val buttons = listOf(place(s(R.string.ui_search)), place(gear), place(theme))
+            inOrder(listOf(title) + buttons)
             for (button in buttons) assertTrue("48 dp to touch: $button", button.width >= 47.9f && button.height >= 47.9f)
             assertEquals(offline, has(s(R.string.render_offline)))
-            // The dots gave way: the title does what they did, as in the web app.
-            assertFalse(all().toString(), has(s(R.string.lists_menu_named, name)))
+            assertFalse("no dots next to it: ${all()}", has(s(R.string.lists_menu_named, name)))
             assertTrue("the title keeps ${title.width} dp", title.width >= 100f)
             assertTrue(isButton(name) && touchSize(name) >= 47.9f)
             click(name)
             assertEquals(Screen.Destination(Dest.LIST_MENU, name), stack.current)
-        }
-    }
-
-    @Test fun `at the normal text size, and with a short name, the dots stay`() = both { lang ->
-        val long = if (lang == "nl") "Boodschappen" else "Groceries"
-        for (offline in listOf(false, true)) narrow(lang, large = false, offline = offline, name = long) {
-            inOrder(listOf(place(s(R.string.nat_back)), place(long, heading = true), place(s(R.string.ui_search)), place(s(R.string.lists_menu_named, long)), place(gear), place(theme)))
-            assertFalse("only the dots open the menu", canTap(long))
         }
     }
 }

@@ -3,16 +3,14 @@ package nl.detussenpartij.tick.ui
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -32,8 +30,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,19 +60,24 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -87,20 +88,20 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.CrashBar
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.agenda.LocalAgendaTexts
 import nl.detussenpartij.tick.core.crash.CrashLog
 import nl.detussenpartij.tick.core.crash.LocalCrashLog
-import nl.detussenpartij.tick.core.agenda.LocalAgendaTexts
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
@@ -111,27 +112,26 @@ import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.design.mix
 import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.feature.WatchesShell
-import nl.detussenpartij.tick.core.model.Task
-import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.LocalMenuPlace
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.LocalPlace
+import nl.detussenpartij.tick.core.nav.MenuPlace
 import nl.detussenpartij.tick.core.nav.Place
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.LocalRepeatTexts
-import nl.detussenpartij.tick.core.sharing.ShareIcons
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.ForLogin
 import nl.detussenpartij.tick.core.taskedit.LocalTaskEditTexts
 import nl.detussenpartij.tick.core.tasklist.Counts
 import nl.detussenpartij.tick.core.tasklist.ListActions
-import nl.detussenpartij.tick.core.tasklist.ListColors
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.LocalListTexts
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
@@ -304,6 +304,7 @@ fun Shell(
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
     val scope = rememberCoroutineScope()
     val holder = rememberSaveableStateHolder()
+    val menuPlace = rememberSaveable(saver = MenuPlace.Saver) { MenuPlace() }
 
     // The screens that exist now, the start screen first. When the start screen's feature is off: the tasks.
     val stack = backStack.screens.map { it.destination() }.filter { it.id in byId }
@@ -382,7 +383,11 @@ fun Shell(
     // The widget and the app shortcuts name a screen to show, a notification its task (OpenRequests).
     OpenRequestEffect(backStack) { it in byId }
 
-    CompositionLocalProvider(LocalNavigator provides backStack) {
+    // The menu of a list opened from the drawer lies over the drawer, every other sheet under it.
+    val menuOver = overlay?.id == Dest.LIST_MENU && drawer.isOpen
+    val layer = @Composable { if (overlay != null) holder.SaveableStateProvider(overlay.key()) { InPlace(overlay) { byId.getValue(overlay.id).content(overlay.arg) } } }
+
+    CompositionLocalProvider(LocalNavigator provides backStack, LocalMenuPlace provides menuPlace) {
         // Features that watch while the app is shown and open a screen of their own (driving mode).
         for (watcher in remember(enabled) { enabled.filterIsInstance<WatchesShell>() }) watcher.Watch()
         ModalNavigationDrawer(
@@ -390,25 +395,38 @@ fun Shell(
             // Over a task or another sheet a sideways swipe is not for the menu, which lies under it.
             gesturesEnabled = overlay == null || drawer.isOpen,
             drawerContent = {
-                Drawer(
-                    drawer = drawer,
-                    counts = counts,
-                    lists = lists,
-                    current = view.takeIf { overlay == null },
-                    hasToday = hasToday,
-                    hasTasks = hasTasks,
-                    settings = byId[Dest.SETTINGS],
-                    trash = byId[Dest.TRASH],
-                    more = sidebar,
-                    open = shown.id.takeIf { overlay == null },
-                    onView = { go(ShellNav.screen(it)) },
-                    onOpen = { over(it.id) },
-                    pages = pages,
-                    onPage = { page(it.id) },
-                    onNewList = if (Dest.NEW_LIST in byId) ({ over(Dest.NEW_LIST) }) else null,
-                    onListMenu = if (Dest.LIST_MENU in byId) ({ name -> over(Dest.LIST_MENU, name) }) else null,
-                    sharedMark = Dest.LIST_SHARE in byId,
-                )
+                // As wide as the web app's (`min(280px, 85vw)`); with large text a little wider, for the names.
+                val width = (LocalWindowInfo.current.containerDpSize.width * 0.85f).coerceAtMost(280.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.2f))
+                val says = stringResource(R.string.ui_menu)
+                ModalDrawerSheet(
+                    drawerState = drawer,
+                    drawerShape = RectangleShape,
+                    modifier = Modifier.width(width).semantics { contentDescription = says }.covered(menuOver),
+                    drawerContainerColor = TickTheme.colors.side,
+                    drawerContentColor = TickTheme.colors.text,
+                ) {
+                    DrawerContent(
+                        counts = counts,
+                        lists = lists,
+                        current = view.takeIf { overlay == null || menuOver },
+                        hasToday = hasToday,
+                        hasTasks = hasTasks,
+                        settings = byId[Dest.SETTINGS],
+                        trash = byId[Dest.TRASH],
+                        more = sidebar,
+                        open = shown.id.takeIf { overlay == null || menuOver },
+                        closed = drawer.isClosed,
+                        onView = { go(ShellNav.screen(it)) },
+                        onOpen = { over(it.id) },
+                        pages = pages,
+                        onPage = { page(it.id) },
+                        onAccount = if (Dest.SETTINGS in byId) ({ over(Dest.SETTINGS, ShellNav.ACCOUNT) }) else null,
+                        onNewList = if (hasTasks) ({ name -> go(ShellNav.screen(TaskView.OneList(name))) }) else null,
+                        // The menu opens at the row, over the drawer, which stays as it is.
+                        onListMenu = if (Dest.LIST_MENU in byId) ({ name -> backStack.open(Dest.LIST_MENU, name) }) else null,
+                        sharedMark = Dest.LIST_SHARE in byId,
+                    )
+                }
             },
         ) {
             // Where the screen was touched last, for what a feature draws over the app (the confetti of a tick).
@@ -418,14 +436,20 @@ fun Shell(
                 Column(Modifier.fillMaxSize().then(if (overlay != null) Modifier.clearAndSetSemantics { } else Modifier)) {
                     TopBar(
                         title = screen.title?.invoke(shown.arg) ?: screen.label(),
-                        onBack = if (at > 0) ({ backStack.popTo(below[at - 1]) }) else null,
-                        mark = { roomFor -> SyncMarkView(sync, roomFor, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) }) },
+                        onBack = if (at > 0 && ShellNav.hasBack(shown, screen.place)) ({ backStack.popTo(below[at - 1]) }) else null,
+                        // The name of a list of your own opens its menu.
+                        onTitle = view?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }?.let { name ->
+                            {
+                                menuPlace.atTitle()
+                                backStack.open(Dest.LIST_MENU, name)
+                            }
+                        },
+                        menuPlace = menuPlace,
+                        mark = { SyncMarkView(sync, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) }) },
                         buttons = buildList {
-                            // Searching starts from a screen with tasks; a list of your own has its menu behind the dots.
+                            // Searching starts from a screen with tasks.
                             val searchFrom = view?.let(ShellNav::searchFrom)?.takeIf { Dest.SEARCH in byId }
                             if (searchFrom != null) add(BarButton(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(Dest.SEARCH, searchFrom.arg) })
-                            val menuOf = view?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }
-                            if (menuOf != null) add(BarButton(TickIcons.More, stringResource(R.string.lists_menu_named, menuOf), listMenu = true) { backStack.open(Dest.LIST_MENU, menuOf) })
                             // Settings in one tap, as `#btn-gear` of the web app: directly left of light/dark, blue while
                             // Settings is open, with the dot of "What's new".
                             val settings = byId[Dest.SETTINGS]
@@ -442,6 +466,7 @@ fun Shell(
                             }
                         },
                     )
+                    NetLine(sync)
                     Box(
                         Modifier.weight(1f).fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
@@ -486,13 +511,15 @@ fun Shell(
                 }
                 // After the screen under it: what that does with back (Settings ends its search) waits until the sheet is gone.
                 if (overlay != null) BackHandler { backStack.pop() }
-                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { InPlace(overlay) { byId.getValue(overlay.id).content(overlay.arg) } }
+                if (!menuOver) layer()
                 for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
             }
         }
         // Last, so it goes before what the screens and sheets do with back: a drawer that was pulled open over a sheet or
         // a block of Settings closes first, not what lies under it.
         if (drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
+        // And before the drawer the menu of one of its lists.
+        if (menuOver) layer()
     }
 }
 
@@ -555,89 +582,90 @@ private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()
  * @property label what a screen reader says for it.
  * @property selected its page is the one on the screen (the gear while Settings is open); null: it names no page.
  * @property dot something new waits behind it.
- * @property listMenu the menu of the list that is shown: where the title gets too narrow it moves into the title.
  */
 private class BarButton(
     val icon: ImageVector,
     val label: String,
     val selected: Boolean? = null,
     val dot: Boolean = false,
-    val listMenu: Boolean = false,
     val onClick: () -> Unit,
 )
 
 /**
- * The top bar: the way back, the title, the mark of the sync and the [buttons], each 48 dp. What gives way when it is
- * narrow or the text is large, in this order: the title (…), the words of the mark ([ShellNav.titleFits]), and then
- * the dots of the list: its name opens the menu instead, as the title of a list does in the web app
- * ([ShellNav.menuInTitle]). The other buttons always stay.
+ * The top bar: the way back on a screen inside another, the title, the mark of the sync and the [buttons], each 48 dp.
+ * When it is narrow or the text is large the title gives way (…); the buttons always stay. With [onTitle] the title is
+ * a button, with ▾ behind it (`.titlebtn` in public/style.css): the menu of the list. Where it stands goes to
+ * [menuPlace], for the menu that opens under it.
  */
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable (roomFor: (String) -> Boolean) -> Unit, buttons: List<BarButton>) {
+private fun TopBar(title: String, onBack: (() -> Unit)?, onTitle: (() -> Unit)?, menuPlace: MenuPlace, mark: @Composable () -> Unit, buttons: List<BarButton>) {
     val sp = TickTheme.spacing
-    val type = TickTheme.type
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(
+    Row(
         Modifier
             .fillMaxWidth()
             .background(TickTheme.colors.bg)
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val density = LocalDensity.current
-        val em = with(density) { type.title.fontSize.toPx() }
-        val titleWidth = measurer.measure(title, type.title, maxLines = 1).size.width
-        val room = constraints.maxWidth - with(density) { ((if (onBack != null) BAR_BUTTON else sp.page) + sp.hair + BAR_BUTTON * buttons.size).roundToPx() }
-        val inTitle = buttons.firstOrNull { it.listMenu }?.takeIf { ShellNav.menuInTitle(titleWidth, room, em) }
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                val back = stringResource(R.string.nat_back)
-                Box(
-                    Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = back },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(TickIcons.Back, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
-                }
-            } else {
-                Spacer(Modifier.width(sp.page))
+        if (onBack != null) {
+            val back = stringResource(R.string.nat_back)
+            Box(
+                Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = back },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(TickIcons.Back, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
             }
-            BoxWithConstraints(Modifier.weight(1f)) {
-                // The words of the mark stand beside the title as long as they leave it enough room; else only its dot does.
-                val roomFor: (String) -> Boolean = { words ->
-                    val left = constraints.maxWidth - measurer.measure(words, type.small, maxLines = 1).size.width - with(density) { (sp.block * 2 + MARK_DOT + sp.gap).roundToPx() }
-                    ShellNav.titleFits(titleWidth, left, em)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val name = @Composable { modifier: Modifier ->
-                        Text(
-                            text = title,
-                            style = type.title,
-                            color = TickTheme.colors.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = modifier.semantics { heading() },
-                        )
-                    }
-                    if (inTitle == null) {
-                        name(Modifier.weight(1f))
-                    } else {
-                        Row(
-                            Modifier.weight(1f).heightIn(min = BAR_BUTTON).clip(TickTheme.shapes.control)
-                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.lists_menu), onClick = inTitle.onClick)
-                                .semantics(mergeDescendants = true) { },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            name(Modifier.weight(1f, fill = false))
-                            // The ▾ behind the name, as in the web app.
-                            Icon(TickIcons.Chevron, contentDescription = null, tint = TickTheme.colors.muted, modifier = Modifier.padding(start = sp.hair).size(14.dp).rotate(90f))
-                        }
-                    }
-                    mark(roomFor)
-                }
-            }
-            for (button in buttons) if (button !== inTitle) BarAction(button.icon, button.label, button.selected, button.dot, button.onClick)
-            // With the empty edge of the last button: its square stands 8 dp from the side, as in the web app.
-            Spacer(Modifier.width(sp.hair))
+        } else {
+            // The title itself starts at the edge of the page; the empty edge of its button lies before that.
+            Spacer(Modifier.width(sp.page - TITLE_EDGE))
         }
+        Box(Modifier.weight(1f).onGloballyPositioned { menuPlace.title = Rect(it.positionInRoot(), it.size.toSize()) }) {
+            Row(
+                Modifier
+                    .then(
+                        if (onTitle == null) Modifier else Modifier.heightIn(min = BAR_BUTTON).clip(TickTheme.shapes.control)
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.lists_menu), onClick = onTitle),
+                    )
+                    .semantics(mergeDescendants = true) { }
+                    .padding(horizontal = TITLE_EDGE),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = TickTheme.type.title,
+                    color = TickTheme.colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                )
+                if (onTitle != null) TitleArrow()
+            }
+        }
+        mark()
+        for (button in buttons) BarAction(button.icon, button.label, button.selected, button.dot, button.onClick)
+        // With the empty edge of the last button: its square stands 8 dp from the side, as in the web app.
+        Spacer(Modifier.width(sp.hair))
+    }
+}
+
+/** The empty edge left and right in the button of the title (`.titlebtn`). */
+private val TITLE_EDGE = 6.dp
+
+/** The ▾ behind the name of a list: drawn, since not every phone has the sign in its letters. */
+@Composable
+private fun TitleArrow() {
+    val colors = TickTheme.colors
+    val scale = with(LocalDensity.current) { (TickTheme.type.title.fontSize.toDp() / 20.dp) }
+    Canvas(Modifier.padding(start = 5.dp).size(9.dp * scale, 6.dp * scale)) {
+        drawPath(
+            Path().apply {
+                lineTo(size.width, 0f)
+                lineTo(size.width / 2, size.height)
+                close()
+            },
+            colors.muted,
+        )
     }
 }
 
@@ -686,26 +714,18 @@ internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = nu
 }
 
 /**
- * The mark at the end of the top bar: nothing while all is well, and otherwise in a few quiet words or a small sign
- * what is going on (see [ShellNav.syncMark]). Only a refused change asks for attention: red, and a tap opens Settings,
- * where it can be tried again or dropped.
+ * The mark at the end of the top bar: nothing while all is well (see [ShellNav.syncMark]). A refused change asks for
+ * attention: red, and a tap opens Settings, where it can be tried again or dropped. Fetching that takes long has a small
+ * turning ring. What there is to say about the connection stands under the bar ([NetLine]).
  */
 @Composable
-private fun SyncMarkView(sync: SyncState, roomFor: (String) -> Boolean, onRefused: () -> Unit) {
-    val colors = TickTheme.colors
-    val type = TickTheme.type
-    val sp = TickTheme.spacing
+private fun SyncMarkView(sync: SyncState, onRefused: () -> Unit) {
     var slowSync by remember { mutableStateOf(false) }
-    var slowSave by remember { mutableStateOf(false) }
     LaunchedEffect(sync.syncing) {
         if (sync.syncing) delay(800)
         slowSync = sync.syncing
     }
-    LaunchedEffect(sync.waiting > 0) {
-        if (sync.waiting > 0) delay(2_000)
-        slowSave = sync.waiting > 0
-    }
-    when (ShellNav.syncMark(sync, slowSync, slowSave)) {
+    when (ShellNav.syncMark(sync, slowSync)) {
         SyncMark.None -> Unit
         SyncMark.Refused -> {
             val label = stringResource(R.string.nat_refused)
@@ -713,38 +733,44 @@ private fun SyncMarkView(sync: SyncState, roomFor: (String) -> Boolean, onRefuse
                 Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onRefused).semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(TickIcons.Info, contentDescription = null, tint = colors.danger, modifier = Modifier.size(22.dp))
+                Icon(TickIcons.Info, contentDescription = null, tint = TickTheme.colors.danger, modifier = Modifier.size(22.dp))
             }
-        }
-        SyncMark.Offline -> {
-            val words = stringResource(R.string.render_offline)
-            if (roomFor(words)) Text(words, style = type.small, color = colors.muted, modifier = Modifier.padding(horizontal = sp.block)) else MarkDot(words, colors.muted)
-        }
-        SyncMark.OfflineWaiting -> {
-            val label = stringResource(R.string.render_pending_offline)
-            val words = stringResource(R.string.render_offline)
-            if (!roomFor(words)) MarkDot(label, colors.bell) else Row(
-                modifier = Modifier.padding(horizontal = sp.block).semantics(mergeDescendants = true) { contentDescription = label },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(sp.gap),
-            ) {
-                Box(Modifier.size(MARK_DOT).clip(CircleShape).background(colors.bell))
-                Text(words, style = type.small, color = colors.muted)
-            }
-        }
-        SyncMark.Saving -> {
-            val words = stringResource(R.string.render_pending)
-            if (roomFor(words)) Text(words, style = type.small, color = colors.muted, modifier = Modifier.padding(horizontal = sp.block)) else MarkBusy(words)
         }
         SyncMark.Syncing -> MarkBusy(stringResource(R.string.nat_syncing))
     }
 }
 
-/** The mark without its words, where the title needs the room: a dot, that still says [label] to a screen reader. */
+/**
+ * The line under the top bar on every screen (`#net` and `renderNet` in public/render.js): there is no connection, and
+ * whether something made here still waits for it; or a change that takes long to be sent. Nothing while all is well.
+ */
 @Composable
-private fun MarkDot(label: String, color: Color) {
-    Box(Modifier.padding(horizontal = TickTheme.spacing.pad).size(MARK_DOT + 3.dp).clip(CircleShape).background(color).semantics { contentDescription = label })
+private fun NetLine(sync: SyncState) {
+    var slowSave by remember { mutableStateOf(false) }
+    LaunchedEffect(sync.waiting > 0, sync.offline) {
+        slowSave = false
+        if (sync.waiting > 0 && !sync.offline) {
+            delay(2_000)
+            slowSave = true
+        }
+    }
+    val line = ShellNav.netLine(sync, slowSave) ?: return
+    Text(
+        text = stringResource(line.text),
+        style = TickTheme.type.meta,
+        color = if (line == NetLine.Saving) TickTheme.colors.muted else TickTheme.colors.bell,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(start = TickTheme.spacing.page, end = TickTheme.spacing.page, bottom = TickTheme.spacing.gap).semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
+
+/** The words of the line. */
+private val NetLine.text: Int
+    @StringRes get() = when (this) {
+        NetLine.Offline -> R.string.render_offline
+        NetLine.OfflineWaiting -> R.string.render_pending_offline
+        NetLine.Saving -> R.string.render_pending
+    }
 
 /** The small turning ring: something is on its way. */
 @Composable
@@ -756,12 +782,9 @@ private fun MarkBusy(label: String) {
     )
 }
 
-/** The dot of a change that waits for a connection. */
-private val MARK_DOT = 7.dp
-
 /**
  * The bar at the bottom, as public/bottombar.js: one slot that swaps between Today (with the number of tasks for today,
- * red when one is overdue) and Tasks (with the number of open tasks), the round "+" in the middle and More, which opens
+ * red when one is overdue) and Tasks (without a number), the round "+" in the middle and More, which opens
  * the drawer. Other screens that features put in the bar stand left of the "+" (order below 50) or right of it.
  */
 @Composable
@@ -800,10 +823,7 @@ private fun BottomBar(
                         badge = ShellNav.badge(counts.due), badgeColor = if (counts.late > 0) colors.danger else colors.accent, description = description,
                     )
                 }
-                Slot.TASKS -> BarItem(
-                    label = stringResource(R.string.bb_tasks), icon = TickIcons.Checkbox, selected = slotSelected, onClick = onSlot, modifier = Modifier.weight(1f),
-                    badge = ShellNav.badge(counts.open), badgeColor = colors.muted,
-                )
+                Slot.TASKS -> BarItem(label = stringResource(R.string.bb_tasks), icon = TickIcons.Checkbox, selected = slotSelected, onClick = onSlot, modifier = Modifier.weight(1f))
                 null -> Unit
             }
             for (entry in entries) if (entry.order < 50) EntryItem(entry, current, surface, onOpen)
@@ -892,7 +912,7 @@ private fun BarItem(
                     text = badge,
                     style = TickTheme.type.tiny,
                     fontWeight = FontWeight.SemiBold,
-                    color = badgeInk.takeOrElse { if (colors.isDark && badgeColor == colors.muted) colors.bg else Color.White },
+                    color = badgeInk.takeOrElse { Color.White },
                     maxLines = 1,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -920,176 +940,5 @@ private fun BarItem(
             // Room next to it: two long labels side by side ("Vandaag", "Agenda") must not read as one.
             modifier = Modifier.padding(horizontal = TickTheme.spacing.hair),
         )
-    }
-}
-
-/**
- * The drawer, as the sidebar of the web app: Today, all tasks, Inbox, every list with its colour and its number of
- * open tasks, "New list…", Completed, the trash and Settings; at the bottom who is logged in and where. Holding a list
- * opens its menu (a screen reader offers that as an action of the row).
- *
- * @param current the view on the screen, to mark its row; null when another screen (or a sheet) is in front.
- * @param open the id of the screen that is drawn, to mark the row of a page (Settings, the trash).
- * @param pages the screens features put in the bottom bar, which the drawer offers too.
- * @param more the other screens features put in the menu (Help), under Settings.
- */
-@Composable
-private fun Drawer(
-    drawer: DrawerState,
-    counts: Counts,
-    lists: List<TaskList>,
-    current: TaskView?,
-    hasToday: Boolean,
-    hasTasks: Boolean,
-    settings: Destination?,
-    trash: Destination?,
-    more: List<Destination>,
-    open: String?,
-    onView: (TaskView) -> Unit,
-    onOpen: (Destination) -> Unit,
-    pages: List<Destination>,
-    onPage: (Destination) -> Unit,
-    onNewList: (() -> Unit)?,
-    onListMenu: ((String) -> Unit)?,
-    sharedMark: Boolean = false,
-) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    val repo = LocalRepository.current
-    val userName by repo.userName.collectAsStateWithLifecycle(null)
-    val account by repo.account.collectAsStateWithLifecycle()
-    val listColors = remember(lists) { ListColors.map(lists.map { it.name }) }
-    val inbox = lists.firstOrNull { it.isInbox }
-    val own = remember(lists) { lists.filter { !it.isInbox } }
-    val menu = stringResource(R.string.ui_menu)
-    ModalDrawerSheet(
-        drawerState = drawer,
-        modifier = Modifier.widthIn(max = 320.dp).semantics { contentDescription = menu },
-        drawerContainerColor = colors.side,
-        drawerContentColor = colors.text,
-    ) {
-        LazyColumn(Modifier.weight(1f).padding(horizontal = sp.pad), contentPadding = PaddingValues(vertical = sp.pad)) {
-            if (hasToday) item(key = "today") {
-                DrawerRow(stringResource(R.string.bb_today), current == TaskView.Today, { onView(TaskView.Today) }, icon = TickIcons.Sun, count = counts.due, danger = counts.late > 0)
-            }
-            if (hasTasks) {
-                item(key = "all") {
-                    DrawerRow(stringResource(R.string.ui_all), current == TaskView.All, { onView(TaskView.All) }, icon = TickIcons.All, count = counts.open)
-                }
-                item(key = "inbox") {
-                    DrawerRow(Task.INBOX, current == TaskView.Inbox, { onView(TaskView.Inbox) }, icon = TickIcons.Inbox, count = inbox?.open ?: 0)
-                }
-                if (own.isNotEmpty() || onNewList != null) item(key = "lists") {
-                    Text(
-                        text = stringResource(R.string.ui_lists),
-                        style = TickTheme.type.small,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.muted,
-                        modifier = Modifier.padding(start = sp.block, top = sp.page, bottom = sp.tight).semantics { heading() },
-                    )
-                }
-                items(own, key = { "list:" + it.name }) { list ->
-                    val view = TaskView.OneList(list.name)
-                    DrawerRow(
-                        list.name, current == view, { onView(view) }, dot = listColors[list.name]?.let { Color(it) } ?: colors.muted, count = list.open,
-                        onHold = onListMenu?.let { menu -> { menu(list.name) } }, holdLabel = stringResource(R.string.lists_menu),
-                        shared = stringResource(R.string.slist_shared_list).takeIf { sharedMark && list.shared },
-                    )
-                }
-                if (onNewList != null) item(key = "new-list") {
-                    DrawerRow(stringResource(R.string.lists_new_list), false, onNewList, icon = TickIcons.Plus)
-                }
-                item(key = "rule") { HorizontalDivider(Modifier.padding(vertical = sp.pad), thickness = 1.dp, color = colors.line) }
-                item(key = "done") {
-                    DrawerRow(stringResource(R.string.ui_completed), current == TaskView.Done, { onView(TaskView.Done) }, icon = TickIcons.Done)
-                }
-            }
-            // The screens of the bar are here too, by their own name and with their number (the Calendar, Tidy up).
-            items(pages, key = { "page:" + it.id }) { page ->
-                DrawerRow(page.title?.invoke(null) ?: page.label(), open == page.id, { onPage(page) }, icon = page.icon, count = page.mark?.invoke()?.count ?: 0)
-            }
-            if (trash != null) item(key = "trash") {
-                DrawerRow(trash.label(), open == trash.id, { onOpen(trash) }, icon = trash.icon ?: TickIcons.Trash)
-            }
-            if (settings != null) item(key = "settings") {
-                val mark = settings.mark?.invoke()
-                DrawerRow(settings.label(), open == settings.id, { onOpen(settings) }, icon = settings.icon ?: TickIcons.Settings, news = mark?.takeIf { it.dot }?.description)
-            }
-            items(more, key = { "more:" + it.id }) { entry ->
-                DrawerRow(entry.label(), open == entry.id, { onOpen(entry) }, icon = entry.icon ?: TickIcons.Info)
-            }
-        }
-        HorizontalDivider(thickness = 1.dp, color = colors.line)
-        val base = (account as? AccountState.LoggedIn)?.base.orEmpty()
-        val host = base.substringAfter("://")
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = sp.page, vertical = sp.block),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(sp.block),
-        ) {
-            Icon(TickIcons.User, contentDescription = null, tint = colors.muted, modifier = Modifier.size(22.dp))
-            Column {
-                userName?.let { Text(it, style = TickTheme.type.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                if (host.isNotEmpty()) Text(host, style = TickTheme.type.small, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-/**
- * A row of the drawer: an icon or the colour dot of a list, the name, and a number when there is something to count.
- * With [onHold] holding the row does that too ([holdLabel] says what, for a screen reader). With [news] a dot at the
- * end says something new waits there; [news] is what a screen reader says for the row then.
- */
-@Composable
-private fun DrawerRow(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector? = null,
-    dot: Color? = null,
-    count: Int = 0,
-    danger: Boolean = false,
-    onHold: (() -> Unit)? = null,
-    holdLabel: String? = null,
-    shared: String? = null,
-    news: String? = null,
-) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(TickTheme.shapes.control)
-            .background(if (selected) colors.sel else Color.Transparent)
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onHold, onLongClickLabel = holdLabel.takeIf { onHold != null })
-            .semantics {
-                this.selected = selected
-                // "Settings, New": the dot, said in words.
-                if (news != null) contentDescription = news
-            }
-            .heightIn(min = 48.dp)
-            .padding(horizontal = sp.block),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(sp.block),
-    ) {
-        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            if (icon != null) Icon(icon, contentDescription = null, tint = if (selected) colors.link else colors.muted, modifier = Modifier.size(20.dp))
-            else if (dot != null) Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
-        }
-        Text(
-            text = label,
-            style = TickTheme.type.row,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = colors.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        // A list that is shared with others: the two people of the web app's sidebar.
-        if (shared != null) Icon(ShareIcons.Users, contentDescription = shared, tint = colors.muted, modifier = Modifier.size(16.dp))
-        if (count > 0) Text(count.toString(), style = TickTheme.type.small, color = if (danger) colors.danger else colors.muted)
-        // Something new waits behind this row.
-        if (news != null) Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent))
     }
 }

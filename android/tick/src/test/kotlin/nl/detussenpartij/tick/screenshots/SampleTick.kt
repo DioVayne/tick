@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
@@ -41,6 +42,7 @@ import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 import nl.detussenpartij.tick.feature.news.NewsState
 import nl.detussenpartij.tick.ui.FeatureList
+import nl.detussenpartij.tick.feature.places.PlaceBarPhone
 import org.robolectric.RuntimeEnvironment
 import java.io.IOException
 import java.net.URI
@@ -53,13 +55,14 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * Puts on the (Robolectric) phone what [tick] says it has seen of "What's new", and lets the app read it on the
- * calling thread. Before a screen of [tick] is drawn.
+ * calling thread; and gives it the permissions for place alerts that [tick] says it has. Before a screen of [tick] is drawn.
  */
 internal fun seeNews(tick: SampleTick) {
     val app = RuntimeEnvironment.getApplication()
     app.getSharedPreferences(NewsSeenStore.FILE, Context.MODE_PRIVATE).edit().putString(NewsSeenStore.KEY, tick.newsSeen).commit()
     NewsState.reader = Dispatchers.Unconfined
     NewsState.forget()
+    PlaceBarPhone.read = { tick.places }
 }
 
 /** The moment every screenshot is taken: Wednesday 9 January 2030, 11:15 in Amsterdam. */
@@ -101,6 +104,9 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
      * has the dot that says there is news. Null for a phone that has seen none of it. See [seeNews].
      */
     var newsSeen: String? = "2999-12-31"
+
+    /** What this phone allows for place alerts: everything, so no list has the bar that says they do not work. */
+    var places = LegacyLocation.PlacesState(notifications = true, channelBlocked = false, fine = true, background = true, systemLocation = true)
 
     init {
         runBlocking {

@@ -147,7 +147,7 @@ fun rememberListParts(view: TaskView): ListParts {
     val features = LocalFeatures.current ?: return ListParts.None
     val enabled by features.enabledFlow.collectAsState()
     return remember(enabled, view) {
-        val parts = enabled.flatMap { it.listParts() }
+        val parts = enabled.flatMap { it.listParts() }.sortedBy { it.order }
         if (parts.isEmpty()) ListParts.None else ListParts(view.arg, parts.filter { it.above }, parts.filter { !it.above })
     }
 }

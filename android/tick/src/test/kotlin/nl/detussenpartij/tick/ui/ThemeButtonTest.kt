@@ -248,7 +248,7 @@ class ThemeButtonTest {
                 // What else the bar offers stands left of it: the place of the button is the same on every screen.
                 val others = listOfNotNull(
                     s(R.string.ui_search).takeIf { ShellNav.view(screen) != null },
-                    s(R.string.lists_menu_named, home).takeIf { screen == tasks(TaskView.OneList(home)) },
+                    home.takeIf { screen == tasks(TaskView.OneList(home)) },
                 )
                 for (other in others) assertTrue("$on: \"$other\" left of the button: ${place(other)} $at", canClick(other) && place(other).right <= at.left)
             }
@@ -331,17 +331,16 @@ class ThemeButtonTest {
         val name = if (lang == "nl") "Boodschappen" else "Groceries"
         val tick = sample(lang).also { t -> t.look.change { it.copy(textSize = TextSize.XL) } }
         app(tick, lang, today, tasks(TaskView.OneList(name)), width = 360, fontScale = 1.5f) {
-            val back = place(s(R.string.nat_back))
             val title = place(name, heading = true)
             val search = place(s(R.string.ui_search))
-            // The dots of the list gave way for the title, that opens the menu now (GearButtonTest).
+            // The menu of the list is in the title (GearButtonTest).
             val gear = place(s(R.string.set_title))
             val button = place(toDark)
-            val row = listOf(back, title, search, gear, button)
+            val row = listOf(title, search, gear, button)
             assertTrue("in this order, none over another: $row", row.zipWithNext().all { (left, right) -> left.right <= right.left })
-            assertTrue("all inside the window: $row", back.left >= 0f && button.right <= 360f)
+            assertTrue("all inside the window: $row", title.left >= 0f && button.right <= 360f)
             // 48 dp, give or take the rounding of a float.
-            for (action in listOf(back, search, gear, button)) assertTrue("48 dp to touch: $action", action.width >= 47.9f && action.height >= 47.9f)
+            for (action in listOf(search, gear, button)) assertTrue("48 dp to touch: $action", action.width >= 47.9f && action.height >= 47.9f)
             assertTrue("the title keeps the rest, the larger part of the bar: ${title.width} dp", title.width >= 125f)
         }
     }

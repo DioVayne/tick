@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class DrawerBackTest {
     @Test fun `back closes the drawer before the sheet or the screen under it`() {
-        for (under in listOf(Dest.ADD, Dest.NEW_LIST, Dest.SETTINGS)) {
+        for (under in listOf(Dest.ADD, Dest.SETTINGS)) {
             val tick = SampleTick("en")
             val drawer = DrawerState(DrawerValue.Closed)
             val stack = BackStack(Screen.Destination(Dest.TODAY))

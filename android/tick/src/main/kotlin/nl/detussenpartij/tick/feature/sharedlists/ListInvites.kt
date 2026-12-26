@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.isOffline
 import nl.detussenpartij.tick.core.data.offered
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
@@ -31,10 +32,12 @@ import nl.detussenpartij.tick.reportsOn
 
 /** The invitations to lists that wait for an answer (`renderInvites` in public/share.js draws them first). */
 @Composable
-internal fun ListInvites(modifier: Modifier = Modifier) {
+internal fun ListInvites(modifier: Modifier = Modifier, offlineToo: Boolean = false) {
     val repo = LocalRepository.current
     val state by repo.sharing.state.collectAsStateWithLifecycle(SharingState.NONE)
     if (state.listInvites.isEmpty()) return
+    // Answering needs a connection, so without one the list has no bar that only says no (`renderInvites`).
+    if (!offlineToo && isOffline()) return
     val context = LocalContext.current
     val offline = stringResource(R.string.share_online_only)
     val nav = LocalNavigator.current
@@ -77,5 +80,5 @@ internal fun ListInvitesSheet() {
         title = stringResource(R.string.nat_invites_title),
         none = stringResource(R.string.nat_invites_none).takeIf { state.listInvites.isEmpty() && (asked || state.loaded) },
         onDismiss = { nav.back() },
-    ) { ListInvites() }
+    ) { ListInvites(offlineToo = true) }
 }

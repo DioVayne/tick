@@ -253,6 +253,9 @@ internal class AppStage(
     /** As [canClick], but only what is in view: not a row of the closed menu that says the same. */
     fun canTap(name: String): Boolean = named(name).any { it.clickable() && it.boundsInWindow.width > 0f }
 
+    /** How many elements on the screen can be tapped and say [name]. */
+    fun tappable(name: String): Int = named(name).count { it.clickable() && it.boundsInWindow.width > 0f }
+
     /** Is something that says [name] in view: not scrolled away, and not in the closed menu? */
     fun inView(name: String): Boolean = named(name).any { it.boundsInWindow.width > 0f && it.boundsInWindow.height > 0f }
 
@@ -384,9 +387,9 @@ internal class AppStage(
         settle()
     }
 
-    /** Where what says [name] stands by itself, in dp: also a word in a row that is one button (see [place]). */
-    fun spot(name: String): Rect {
-        val node = roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.firstOrNull { name in it.says() } ?: error("nothing says \"$name\"; on the screen: ${all()}")
+    /** Where what says [name] stands by itself, in dp: also a word in a row that is one button (see [place]). With [last] what was drawn last, over the rest. */
+    fun spot(name: String, last: Boolean = false): Rect {
+        val node = roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.filter { name in it.says() }.let { if (last) it.lastOrNull() else it.firstOrNull() } ?: error("nothing says \"$name\"; on the screen: ${all()}")
         val density = activity.resources.displayMetrics.density
         return node.boundsInWindow.let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) }
     }

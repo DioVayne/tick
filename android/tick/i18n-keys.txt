@@ -13,6 +13,8 @@ ui.menu
 ui.all
 ui.lists
 ui.completed
+ui.new_list_button
+side.account
 ui.new_task
 today.open_count
 today.open_count_late
@@ -1484,3 +1486,10 @@ ai.reset_soon
 ai.budget_note
 ai.usage_unknown
 ai.usage_offline
+# The bar above a list while place alerts do not work on this phone (feature/places)
+locbar.title
+locbar.why_location
+locbar.why_notifications
+locbar.why_both
+locbar.fix
+locbar.hide

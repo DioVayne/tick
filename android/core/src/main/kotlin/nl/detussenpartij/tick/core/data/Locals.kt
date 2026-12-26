@@ -5,6 +5,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 
 /** The data of the app for the screens in this composition; the shell provides it (`TickCore.get(context).repository`). */
@@ -25,4 +28,12 @@ fun offered(destination: String): Boolean {
     val features = LocalFeatures.current ?: return false
     val enabled by features.enabledFlow.collectAsState()
     return remember(enabled, destination) { enabled.any { f -> f.destinations().any { it.id == destination } } }
+}
+
+/** Is there no connection now, as the last round of the sync found it? Draws again only when that changes. */
+@Composable
+fun isOffline(): Boolean {
+    val repo = LocalRepository.current
+    val offline by remember(repo) { repo.syncState.map { it.offline }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+    return offline
 }

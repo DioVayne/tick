@@ -33,9 +33,6 @@ object Dest {
     /** The menu of a list (rename, move its tasks, clear what is done, delete), over the screen below; the argument is the list's name. */
     const val LIST_MENU = "list-menu"
 
-    /** Asks the name of a new list, over the screen below. */
-    const val NEW_LIST = "new-list"
-
     /** The list picker for one task, over the screen below; the argument is the task's id. Picking a list moves the task there. */
     const val PICK_LIST = "pick-list"
 
