@@ -18,6 +18,8 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.feature.account.LoginDraft
 import nl.detussenpartij.tick.feature.account.LoginScreen
+import nl.detussenpartij.tick.feature.attachments.AttachHub
+import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.screenshots.Gate
 import nl.detussenpartij.tick.screenshots.SampleServer
 import nl.detussenpartij.tick.screenshots.SampleTick
@@ -205,7 +207,7 @@ class LoginFlowTest {
     @Test fun `somebody else is asked, with how many changes go, and can go back`() {
         for (lang in listOf("en", "nl")) {
             again("u2", lang) { tick ->
-                assertTrue("asked: ${all()}", has(s(R.string.nat_lose_title)) && has(s(R.string.nat_lose_other, "1")))
+                assertTrue("asked: ${all()}", has(s(R.string.nat_lose_title)) && has(s(R.string.nat_lose_other, s(R.string.nat_unsent_changes, "1"))))
                 assertEquals("nothing happened yet", 1, tick.unsent())
                 tick.server.offline = true
                 click(s(R.string.dialog_cancel))
@@ -237,7 +239,84 @@ class LoginFlowTest {
             server.revoked = true
             runBlocking { tick.repo.refresh() }
             assertTrue(tick.repo.account.value is AccountState.LoggedOut)
-            appStage(tick, lang, content = { LoginScreen(fixedBase = base) }) { assertTrue("${all()}", has(s(R.string.nat_kept_note, "1"))) }
+            appStage(tick, lang, content = { LoginScreen(fixedBase = base) }) { assertTrue("${all()}", has(s(R.string.nat_kept_note, s(R.string.nat_unsent_changes, "1")))) }
+        }
+    }
+
+    /** The first person took a photo that was not sent, and then the server ended the login. */
+    private fun photoAlone(lang: String, changes: Int = 0): SampleTick {
+        val tick = SampleTick(lang, wrap = { inner -> LoginServer(inner).also { server = it } })
+        val context = RuntimeEnvironment.getApplication()
+        val kept = AttachHub.of(context, tick.repo).kept
+        val mark = tick.repo.sessions.peek()!!
+        kept.expect(mark, "shot", "passport")
+        AttachPaths.camera(AttachPaths.root(context.cacheDir), "shot").also { it.parentFile!!.mkdirs() }.writeBytes(ByteArray(9))
+        assertNotNull(kept.arrived(mark, "shot"))
+        tick.server.offline = true
+        runBlocking { repeat(changes) { tick.repo.addTask("Buy stamps for the cards") } }
+        tick.server.offline = false
+        server.revoked = true
+        runBlocking { tick.repo.refresh() }
+        assertTrue(tick.repo.account.value is AccountState.LoggedOut)
+        server.revoked = false
+        return tick
+    }
+
+    private fun AppStage.fill() {
+        type(s(R.string.login_email), "sam@example.com")
+        type(s(R.string.login_password), "secret")
+        click(s(R.string.login_submit))
+    }
+
+    private fun photos(tick: SampleTick): Int = runBlocking { AttachHub.of(RuntimeEnvironment.getApplication(), tick.repo).kept.waiting() }
+
+    /** With the photo as the only thing, and next to a change. The person who is asked reads how many, never what. */
+    @Test fun `somebody else is asked about a photo that was not sent, and going back keeps it`() {
+        for (lang in listOf("en", "nl")) for (changes in listOf(0, 1)) {
+            val tick = photoAlone(lang, changes)
+            val photo = if (lang == "nl") "foto's (1)" else "photos (1)"
+            val what = if (changes == 0) photo else "${if (lang == "nl") "wijzigingen" else "changes"} (1), $photo"
+            server.user = "u2"
+            appStage(tick, lang, dialogs = true, content = { LoginScreen(fixedBase = base) }) {
+                until("the note") { has(s(R.string.nat_kept_note, what)) }
+                fill()
+                until("the question") { has(s(R.string.nat_lose_title)) }
+                assertTrue("${all()}", has(s(R.string.nat_lose_other, what)))
+                assertFalse("no title of a task", all().any { "assport" in it || "aspoort" in it || "stamps" in it })
+                click(s(R.string.dialog_cancel))
+                until("the session ended") { "logout" in server.asked }
+                assertFalse(has(s(R.string.nat_lose_title)))
+                assertEquals(1, photos(tick))
+                assertEquals(changes, tick.unsent())
+                assertTrue(tick.repo.account.value is AccountState.LoggedOut)
+                assertTrue("the note is there again", has(s(R.string.nat_kept_note, what)))
+            }
+            AttachHub.wipe(RuntimeEnvironment.getApplication())
+        }
+    }
+
+    @Test fun `the same person finds the photo again, and is asked nothing`() {
+        val tick = photoAlone("en")
+        server.user = "u1"
+        appStage(tick, "en", dialogs = true, content = { LoginScreen(fixedBase = base) }) {
+            fill()
+            until("logged in") { tick.repo.account.value == AccountState.LoggedIn(base, "u1") }
+            assertFalse(has(s(R.string.nat_lose_title)))
+            val kept = AttachHub.of(RuntimeEnvironment.getApplication(), tick.repo).kept
+            runBlocking { kept.look(tick.repo.sessions.peek()!!) }
+            assertEquals("passport", kept.state.value.single().task)
+        }
+    }
+
+    @Test fun `an account that is made on the page of the Tick asks about the photo too`() {
+        val tick = photoAlone("en")
+        server.user = "u2"
+        appStage(tick, "en", dialogs = true, content = { LoginScreen(fixedBase = base) }) {
+            click(signupLink())
+            CookieManager.getInstance().setCookie(base, session)
+            pageGoes("$base/")
+            until("the question") { has(s(R.string.nat_lose_other, "photos (1)")) }
+            assertEquals(1, photos(tick))
         }
     }
 

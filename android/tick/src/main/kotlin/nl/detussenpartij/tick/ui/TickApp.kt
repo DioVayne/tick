@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Process
 import android.os.StrictMode
+import java.io.File
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -24,10 +25,10 @@ import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.perf.StartTimer
 import nl.detussenpartij.tick.core.sync.SyncHooks
+import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 import nl.detussenpartij.tick.core.tasklist.undoTime
-import java.io.File
 
 /**
  * The process: holds what lives as long as the app does: the feature registry, the data layer, how the app looks and
@@ -74,7 +75,7 @@ class TickApp : Application() {
         // The data layer: making it reads nothing; it reads the login and syncs on its own background thread, and
         // from there tells the registry what the server allows (layer 2 of the feature switches). A ticked repeating
         // task moves on at once: TickCore's default is the repeat rules of :logic.
-        TickCore.setup = TickCore.Setup(defaultBase = BuildConfig.TICK_BASE)
+        TickCore.setup = TickCore.Setup(defaultBase = BuildConfig.TICK_BASE, keeps = { FeatureList.keeps })
         val core = TickCore.get(this)
         // What was kept of the last stop is read on the data layer's background thread; the first screen waits for it.
         crashes = CrashLog(recorder, core.scope)
@@ -92,7 +93,12 @@ class TickApp : Application() {
             BatteryChoice.load(this@TickApp)
             features.load()
         }
-        SyncHooks.accountWiped += { context -> if (!mayReturn) BigState.wipe(context) }
+        SyncHooks.accountWiped += { context ->
+            if (!mayReturn) {
+                BigState.wipe(context)
+                ComposerDrafts.clear()
+            }
+        }
         core.start()
         core.scope.launch { core.repository.serverConfig.collect(features::setServerConfig) }
         // Before Android 13 the app changes its language itself: what shows texts outside a screen (the names of
