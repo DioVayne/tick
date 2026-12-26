@@ -227,7 +227,7 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 | A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | in (after 2.0.0-m6b) |
 | "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5, and Q-96: weekly repeats before 2009 or after 2048, "1:5" is 01:05 | in (after 2.0.0-m6b), golden files renewed from `main` at `41d2064` |
 | Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | in (after 2.0.0-m6b; R1.4 comes with the place alert ids of 1.15.24) |
-| Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | being built, measured before and after |
+| Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | in (after 2.0.0-m6b): with 5,000 tasks a tick reads the tasks once instead of nine times (209 to 16 ms on the server), no row is drawn again, no preferences file on the main thread at the start |
 
 The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, web pages, back, the language of the widget, sending again after the server was away.
 
