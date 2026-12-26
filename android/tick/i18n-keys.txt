@@ -707,6 +707,10 @@ nat.voice_add
 nat.voice_no_mic
 nat.voice_record_failed
 nat.voice_off
+nat.voice_kept
+nat.voice_kept_text
+nat.voice_kept_go
+nat.voice_kept_later
 nat.voice_help
 nat.update_channel
 nat.update_title

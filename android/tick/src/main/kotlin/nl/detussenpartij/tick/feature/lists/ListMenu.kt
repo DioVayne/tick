@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.lists
 
+import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.offered
 import nl.detussenpartij.tick.core.nav.Navigator
@@ -96,7 +97,7 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     val busy = errand.busy
 
     // The tasks of this list go to [to]: a new name, or the list they join.
-    fun rename(to: String) = errand.run({ repo.renameList(name, to) }) { now, here, _ ->
+    fun rename(to: String) = errand.run({ repo.renameList(name, to)?.also { LegacyWidget.listRenamed(context, name, it) } }) { now, here, _ ->
         here.close()
         if (now != null) here.nav.replace(Dest.TASKS, listArg, TaskView.OneList(now).arg)
     }

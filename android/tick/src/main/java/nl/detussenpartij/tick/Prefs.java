@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +37,8 @@ final class Prefs {
      * aan de server gemeld is (deviceStatus) gaat weg, zodat een nieuw account de stand opnieuw krijgt: de oude app
      * deed dat apart bij koppelen en ontkoppelen (DeviceStatus.reset).
      * mayReturn (niet in de oude app): de server heeft de sleutel ingetrokken, niemand koos voor uitloggen. Wat iemand
-     * hier zelf typte of koos (het concept van Snel toevoegen, de aangevinkte agenda's) blijft dan voor als dezelfde
-     * persoon terugkomt; logt een ander in, dan komt hier een tweede ronde zonder mayReturn.
+     * hier zelf typte, insprak of koos (het concept van Snel toevoegen, een opname, de aangevinkte agenda's)
+     * blijft dan voor als dezelfde persoon terugkomt; logt een ander in, dan komt hier een tweede ronde zonder mayReturn.
      */
     static synchronized void wipeAccountData(Context c, boolean mayReturn) {
         SharedPreferences.Editor e = sp(c).edit()
@@ -51,7 +52,11 @@ final class Prefs {
                 .remove("lastSync")
                 // Agenda's van deze telefoon (PhoneCal): de vinkjes zijn van het account.
                 .remove("phoneCalsSent").remove("phoneCalsError").remove("phoneCalsOffSent");
-        if (!mayReturn) e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty");
+        if (!mayReturn) {
+            e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty").remove("voiceKept");
+            File[] spoken = voiceDir(c).listFiles();
+            if (spoken != null) for (File f : spoken) f.delete();
+        }
         e.commit();
     }
 
@@ -103,13 +108,30 @@ final class Prefs {
         return sp(c).getString("widget_" + widgetId + "_view", "");
     }
 
-    static void setWidgetView(Context c, int widgetId, String view) {
-        sp(c).edit().putString("widget_" + widgetId + "_view", view == null ? "" : view).apply();
+    /** Een nieuwe keuze: van welke lijst de naam is, zoekt LegacyWidget.follow daarna opnieuw uit. */
+    static synchronized void setWidgetView(Context c, int widgetId, String view) {
+        sp(c).edit().putString("widget_" + widgetId + "_view", view == null ? "" : view)
+                .remove("widget_" + widgetId + "_list").apply();
+    }
+
+    /**
+     * De vaste id van de lijst die een widget toont, of leeg als die (nog) niet bekend is: een widget van de oude app kent
+     * alleen de naam. De naam erbij (widgetView) is hoe de lijst nu heet; zie LegacyWidget.follow.
+     */
+    static String widgetList(Context c, int widgetId) {
+        return sp(c).getString("widget_" + widgetId + "_list", "");
+    }
+
+    /** De lijst van een widget heet nu view en heeft deze id; niet als er sinds het lezen (seen) iets anders is gekozen. */
+    static synchronized boolean followWidgetList(Context c, int widgetId, String seen, String view, String listId) {
+        if (!seen.equals(widgetView(c, widgetId))) return false;
+        sp(c).edit().putString("widget_" + widgetId + "_view", view).putString("widget_" + widgetId + "_list", listId).commit();
+        return true;
     }
 
     /** Een widget is weg: zijn keuze en zijn uiterlijk ook. */
     static void forgetWidget(Context c, int widgetId) {
-        sp(c).edit().remove("widget_" + widgetId + "_view").remove(WidgetLook.fontKey(widgetId))
+        sp(c).edit().remove("widget_" + widgetId + "_view").remove("widget_" + widgetId + "_list").remove(WidgetLook.fontKey(widgetId))
                 .remove(WidgetLook.spacingKey(widgetId)).remove(WidgetLook.modeKey(widgetId)).apply();
     }
 
@@ -195,11 +217,42 @@ final class Prefs {
     }
 
     /**
+     * Wat in snel toevoegen is ingesproken en nog geen taken is (VoiceAdd): een opname of de voorbeeldlijst, als JSON;
+     * leeg als er niets ligt. Hoort bij het account.
+     */
+    static String voiceKept(Context c) {
+        return sp(c).getString("voiceKept", "");
+    }
+
+    /**
+     * token is de sleutel waarmee ingesproken is. Is er intussen uitgelogd of een ander ingelogd, dan verandert er niets
+     * (false): een antwoord dat laat komt, mag niet bij een ander account belanden.
+     */
+    static synchronized boolean setVoiceKept(Context c, String token, String json) {
+        if (!token.equals(token(c))) return false;
+        if (json.isEmpty()) sp(c).edit().remove("voiceKept").commit();
+        else sp(c).edit().putString("voiceKept", json).commit();
+        return true;
+    }
+
+    /** De map van de opnames. Niet de cache: die mag Android legen terwijl er nog een opname ligt. */
+    static File voiceDir(Context c) {
+        return new File(c.getFilesDir(), "voice");
+    }
+
+    /**
      * De afspraken uit gekoppelde agenda's (het antwoord van POST /api/calendar/refresh), voor "Kies in je agenda" bij
      * snel toevoegen; leeg zonder agenda of als de server ze (nog) niet geeft.
      */
     static String agenda(Context c) {
         return sp(c).getString("agenda", "");
+    }
+
+    /** Zoals setAgenda, maar alleen als de login nog die van de vraag is (token); anders verandert er niets. */
+    static synchronized boolean setAgendaOf(Context c, String token, String json) {
+        if (!token.equals(token(c))) return false;
+        setAgenda(c, json);
+        return true;
     }
 
     static void setAgenda(Context c, String json) {

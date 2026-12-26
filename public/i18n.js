@@ -2207,6 +2207,10 @@ export const STRINGS = {
     'nat.voice_no_mic': "Tick may not use the microphone. Allow it in your phone's settings (Apps → Tick → Permissions) and try again.",
     'nat.voice_record_failed': "Recording did not start. Does another app use the microphone? Close it and try again.",
     'nat.voice_off': "Speaking tasks is not on for your Tick.",
+    'nat.voice_kept': 'Recording kept',
+    'nat.voice_kept_text': 'What you said is still on this phone. Shall Tick turn it into tasks?',
+    'nat.voice_kept_go': 'Make tasks',
+    'nat.voice_kept_later': 'Later',
     'nat.voice_help': "The microphone in Quick add (the plus of the widget). Say one or more tasks; Tick shows what it made of them, and nothing is added until you tap Add. At most one minute, and only with a connection.",
     // The update check of the general app (Updates)
     'nat.update_channel': "App updates",
@@ -4691,6 +4695,10 @@ export const STRINGS = {
     'nat.voice_no_mic': "Tick mag de microfoon niet gebruiken. Sta het toe in de instellingen van je telefoon (Apps → Tick → Rechten) en probeer het opnieuw.",
     'nat.voice_record_failed': "Opnemen lukte niet. Gebruikt een andere app de microfoon? Sluit die en probeer het opnieuw.",
     'nat.voice_off': "Taken inspreken staat niet aan op je Tick.",
+    'nat.voice_kept': 'Opname bewaard',
+    'nat.voice_kept_text': 'Wat je insprak staat nog op deze telefoon. Zal Tick er taken van maken?',
+    'nat.voice_kept_go': 'Maak taken',
+    'nat.voice_kept_later': 'Later',
     'nat.voice_help': "De microfoon in Snel toevoegen (de plus van de widget). Zeg een of meer taken; Tick laat zien wat het ervan maakte, en er komt niets bij tot je op Toevoegen tikt. Hooguit een minuut, en alleen met verbinding.",
     // The update check of the general app (Updates)
     'nat.update_channel': "App-updates",

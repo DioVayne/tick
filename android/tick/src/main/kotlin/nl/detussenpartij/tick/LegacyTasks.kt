@@ -18,6 +18,7 @@ import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.flag
@@ -192,8 +193,11 @@ class LegacyTasks(
      * The names of all lists: the server's (also empty and shared ones) and those of tasks made on this phone. The old
      * app asked `GET /api/lists` each time; the data layer keeps them and fetches them with a full round.
      */
-    fun lists(): List<String> = try {
-        runBlocking { repo.lists.first().map { it.name } }
+    fun lists(): List<String> = taskLists().map { it.name }
+
+    /** The same lists with the fixed id the server gave them (null for a list it has not said yet). */
+    internal fun taskLists(): List<TaskList> = try {
+        runBlocking { repo.lists.first() }
     } catch (e: Exception) {
         Log.w(TAG, "Lijsten lezen mislukt", e)
         emptyList()
@@ -316,6 +320,9 @@ class LegacyTasks(
     } catch (e: Exception) {
         false
     }
+
+    /** Fetches only the lists; returns at once. For a round that brought tasks of a list the phone does not know yet. */
+    internal fun fetchLists(): Job = scope.launch { engine.sync(Parts(lists = true)) }
 
     /**
      * The answer of a request that is not a change of a task (`GET /api/places`, `GET /api/geocode`,

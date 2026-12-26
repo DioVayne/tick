@@ -1,10 +1,16 @@
 package nl.detussenpartij.tick
 
 import android.app.Application
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.ComponentName
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
@@ -28,10 +34,15 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
 
 /**
  * Quick add on the data layer of `:core`: the window of the old app, opened as the widget, the app shortcut and
@@ -209,6 +220,175 @@ class LegacyQuickAddTest {
         assertEquals("", window.setup().get().findViewById<EditText>(R.id.title).text.toString())
     }
 
+    // ---------- the window is made again (rotation, dark theme, another language) or gone before an answer comes ----------
+
+    private fun build(intent: Intent = Intent()): ActivityController<QuickAddActivity> {
+        val controller = Robolectric.buildActivity(QuickAddActivity::class.java, intent).setup()
+        Thread.sleep(50)
+        shadowOf(Looper.getMainLooper()).idle()
+        return controller
+    }
+
+    private fun share(text: String = "https://example.com/apple-pie"): Intent =
+        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Apple pie").putExtra(Intent.EXTRA_TEXT, text)
+
+    private fun QuickAddActivity.titleText() = findViewById<EditText>(R.id.title).text.toString()
+
+    /** Taps the sentence of a step under "More options". */
+    private fun QuickAddActivity.step(id: Int) {
+        findViewById<View>(id).findViewById<View>(R.id.step_text).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun choose(item: Int) {
+        shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(item)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** The reminder through the plain pickers: 7 January 2031, 14:30. */
+    private fun QuickAddActivity.remind() {
+        step(R.id.step_when)
+        val day = ShadowDialog.getLatestDialog() as DatePickerDialog
+        day.updateDate(2031, 0, 7)
+        day.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val time = ShadowDialog.getLatestDialog() as TimePickerDialog
+        time.updateTime(14, 30)
+        time.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun draft(title: String): String = QuickAddPlan.Draft().also {
+        it.title = title
+        it.savedAt = System.currentTimeMillis()
+    }.toJson().toString()
+
+    @Test fun `an address that is found after the window was made again opens no question on the old one`() {
+        rig.server.answers["GET /api/geocode"] = HttpResponse(200, """[{"name":"Station, Town","lat":52.0,"lng":4.9}]""")
+        val controller = build()
+        val hold = CountDownLatch(1)
+        rig.server.hold = hold
+        controller.get().step(R.id.step_place)
+        choose(1) // no favourites and no recent places: my location, search
+        val search = ShadowAlertDialog.getLatestAlertDialog()
+        (shadowOf(search).view as ViewGroup).getChildAt(0).let { (it as EditText).setText("Station") }
+        search.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        await("the search") { rig.server.lines().contains("GET /api/geocode") }
+        val before = ShadowDialog.getLatestDialog()
+
+        controller.recreate()
+        hold.countDown()
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertSame("no dialog on a window that is gone", before, ShadowDialog.getLatestDialog())
+    }
+
+    @Test fun `a turned phone does not make the window again`() {
+        val info = app.packageManager.getActivityInfo(ComponentName(app, QuickAddActivity::class.java), 0)
+        for (change in listOf(ActivityInfo.CONFIG_ORIENTATION, ActivityInfo.CONFIG_SCREEN_SIZE, ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE, ActivityInfo.CONFIG_SCREEN_LAYOUT)) {
+            assertEquals(change, info.configChanges and change)
+        }
+    }
+
+    @Test fun `sharing a text leaves the draft of another task alone`() {
+        val kept = draft("Half a thought")
+        Prefs.setQuickDraft(app, kept)
+        val window = open(share())
+        assertEquals("Apple pie", window.titleText())
+        window.send()
+        await("the window to close") { window.isFinishing }
+        assertEquals(kept, Prefs.quickDraft(app))
+    }
+
+    @Test fun `a shared title without a text is not replaced by a draft`() {
+        val kept = draft("Half a thought")
+        Prefs.setQuickDraft(app, kept)
+        val controller = build(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Apple pie"))
+        assertEquals("Apple pie", controller.get().titleText())
+        controller.pause()
+        assertEquals(kept, Prefs.quickDraft(app))
+    }
+
+    @Test fun `after sharing with Add another one, what is typed next is kept as a draft like any other text`() {
+        Prefs.setQuickKeepOpen(app, true)
+        val controller = build(share())
+        controller.get().send()
+        await("the task") { controller.get().titleText().isEmpty() }
+        controller.get().type("Buy flour")
+        controller.recreate()
+        assertEquals("Buy flour", controller.get().titleText())
+        controller.pause()
+        assertTrue(Prefs.quickDraft(app).contains("Buy flour"))
+    }
+
+    @Test fun `the choices for a shared text survive when the window is made again`() {
+        rig.server.lists = listOf("Home")
+        runBlocking { rig.repo.refresh() }
+        rig.server.requests.clear()
+        val controller = build(share())
+        controller.get().run {
+            step(R.id.step_list)
+            choose(1)
+            step(R.id.step_repeat)
+            choose(QuickAddPlan.Repeat.DAILY.ordinal)
+            remind()
+        }
+        controller.recreate()
+        assertEquals("Apple pie", controller.get().titleText())
+        controller.get().send()
+        await("the task") { creations() == 1 }
+        assertEquals("Home", posted().text("list"))
+        assertEquals("FREQ=DAILY", posted().text("repeat"))
+        val at = LocalDateTime.of(2031, 1, 7, 14, 30).atZone(ZoneId.systemDefault()).toInstant()
+        assertEquals(at, Instant.parse(posted().text("remind_at")!!))
+        assertEquals("https://example.com/apple-pie", posted().text("description"))
+    }
+
+    @Test fun `choices made before there is a text survive too`() {
+        rig.server.lists = listOf("Home")
+        runBlocking { rig.repo.refresh() }
+        rig.server.requests.clear()
+        val controller = build()
+        controller.get().step(R.id.step_list)
+        choose(1)
+        controller.recreate()
+        controller.get().type("Buy bread")
+        controller.get().send()
+        await("the task") { creations() == 1 }
+        assertEquals("Home", posted().text("list"))
+    }
+
+    @Test fun `a window that closes while its task is being kept leaves no draft of it`() {
+        val controller = build()
+        val hold = CountDownLatch(1)
+        rig.server.hold = hold
+        controller.get().type("Buy bread")
+        controller.get().send()
+        await("the task on its way") { creations() == 1 }
+        controller.pause().stop().destroy()
+        assertTrue("until it is certain, the text is kept", Prefs.quickDraft(app).contains("Buy bread"))
+        hold.countDown()
+        await("the draft to go") { Prefs.quickDraft(app).isEmpty() }
+        assertEquals(listOf("Buy bread"), titles())
+    }
+
+    @Test fun `a window that is made again while its task is being kept does not offer the task once more`() {
+        val controller = build()
+        val hold = CountDownLatch(1)
+        rig.server.hold = hold
+        controller.get().type("Buy bread")
+        controller.get().send()
+        await("the task on its way") { creations() == 1 }
+        controller.recreate()
+        val again = controller.get()
+        again.send()
+        hold.countDown()
+        await("the new window to close") { again.isFinishing }
+        assertEquals("", Prefs.quickDraft(app))
+        assertEquals(1, creations())
+        assertEquals(listOf("Buy bread"), titles())
+    }
+
     // ---------- the agenda picker ----------
 
     private fun agendaAsked() = rig.server.lines().count { it == "POST /api/calendar/refresh" }
@@ -232,6 +412,20 @@ class LegacyQuickAddTest {
         Thread.sleep(150)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0, agendaAsked())
+    }
+
+    @Test fun `an agenda that comes after somebody else logged in is not kept`() {
+        withCalendars()
+        val hold = CountDownLatch(1)
+        rig.server.hold = hold
+        open()
+        await("the question") { agendaAsked() == 1 }
+        Prefs.wipeAccountData(app, false)
+        app.getSharedPreferences("tick", Context.MODE_PRIVATE).edit().putString("token", "of-somebody-else").commit()
+        hold.countDown()
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("", Prefs.agenda(app))
     }
 
     @Test fun `with the agenda picker switched off the server is not asked`() {

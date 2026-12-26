@@ -13,6 +13,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /** Rekenwerk voor de snelle-taak-popup (QuickAddActivity), los van Android zodat het te testen is. */
 final class QuickAddPlan {
@@ -184,6 +185,13 @@ final class QuickAddPlan {
         /** Gebruikt het concept iets onder "Meer opties"? Dan gaat dat deel open. */
         boolean usesExtras() {
             return !notes.trim().isEmpty() || repeat != Repeat.NONE || place != null;
+        }
+
+        /** Is dit dezelfde taak (los van het moment van bewaren)? */
+        boolean sameAs(Draft o) {
+            return o != null && title.equals(o.title) && notes.equals(o.notes) && Objects.equals(list, o.list)
+                    && Objects.equals(remindAt, o.remindAt) && repeat == o.repeat && placeOnExit == o.placeOnExit
+                    && Objects.equals(place == null ? null : place.name, o.place == null ? null : o.place.name);
         }
 
         boolean expired(long nowMs) {

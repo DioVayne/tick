@@ -140,8 +140,10 @@ class LegacyWidgetInvariantsTest {
 
     @Test fun `the phone keeps each widget's settings under the same names, and they outlive the account`() {
         Prefs.setWidgetView(app, widget, "Home")
+        assertTrue(Prefs.followWidgetList(app, widget, "Home", "Home", "aaaaaaaaaaaa"))
         Prefs.setWidgetLook(app, widget, 17, 4, WidgetLook.ROOMY)
         Prefs.setQuickKeepOpen(app, true)
+        assertTrue(Prefs.setVoiceKept(app, "", """{"file":"voice1.m4a","fallback":"Inbox"}"""))
         Prefs.setPending(app, JSONObject().put("a", 5L), "[]")
         Prefs.setQuickDraft(app, """{"title":"Buy bread"}""")
         Prefs.setAgenda(app, """{"events":[]}""")
@@ -149,7 +151,7 @@ class LegacyWidgetInvariantsTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         val kept = LegacyInvariants.WIDGET_KEPT.map { it.format(widget) }.toSet()
-        assertEquals(setOf("widget_7_view", "widget_7_font", "widget_7_spacing", "widget_7_mode", "quickKeepOpen"), kept)
+        assertEquals(setOf("widget_7_view", "widget_7_list", "widget_7_font", "widget_7_spacing", "widget_7_mode", "quickKeepOpen"), kept)
         assertEquals(kept + LegacyInvariants.WIDGET_WIPED, prefs.all.keys)
         assertEquals("Home", prefs.getString("widget_7_view", null))
         assertEquals(listOf(17, 4, WidgetLook.ROOMY), listOf(prefs.getInt("widget_7_font", 0), prefs.getInt("widget_7_spacing", 0), prefs.getInt("widget_7_mode", 0)))
