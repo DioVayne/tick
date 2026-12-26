@@ -49,6 +49,12 @@ class ShellNavTest {
         assertEquals(listOf(false, false, true, true), listOf(today, tasks(), done, settings).map(ShellNav::moreSelected))
     }
 
+    @Test fun `plus leaves a page in front for the tasks, and stays in driving mode`() {
+        for (tasks in listOf(Screen.Destination(Dest.TODAY), Screen.Destination(Dest.TASKS, TaskView.All.arg), Screen.Destination(Dest.TASKS, TaskView.OneList("Work").arg))) assertFalse("$tasks", ShellNav.addLeaves(tasks))
+        for (page in listOf(Screen.Destination(Dest.TASKS, TaskView.Done.arg), Screen.Destination(Dest.SETTINGS), Screen.Destination(Dest.SEARCH), Screen.Destination(Dest.TRASH), Screen.Destination("calendar"))) assertTrue("$page", ShellNav.addLeaves(page))
+        assertFalse("the card comes over the drive", ShellNav.addLeaves(Screen.Destination("drive")))
+    }
+
     @Test fun `plus adds to the screen you are on, or the one under the page in front`() {
         assertEquals(TaskView.Today, ShellNav.addView(listOf(today)))
         assertEquals(TaskView.OneList("Home"), ShellNav.addView(listOf(today, tasks(TaskView.OneList("Home")))))

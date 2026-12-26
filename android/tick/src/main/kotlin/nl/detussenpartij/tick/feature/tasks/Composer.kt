@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -78,6 +79,7 @@ import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.LocalPlace
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.taskedit.id
@@ -111,7 +113,9 @@ import nl.detussenpartij.tick.core.taskedit.rememberTimelineOverlayHost
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
 import nl.detussenpartij.tick.core.tasklist.ListFollow
 import nl.detussenpartij.tick.core.tasklist.LocalClock
+import nl.detussenpartij.tick.core.tasklist.LocalTopCard
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.tasklist.TopCard
 import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
 import nl.detussenpartij.tick.logic.TextCut
 
@@ -119,19 +123,24 @@ import nl.detussenpartij.tick.logic.TextCut
 private enum class Pick { REMIND, REPEAT, LIST }
 
 /**
- * The composer: the sheet for a new task, above the keyboard, as the card of the web app (public/composer.js). A
- * title, and under it the timeline of sentences: "Remind me…", "Repeat", "In Inbox", the lines of features, and
- * behind "Description or subtasks" the notes and the subtasks. While nothing is typed the lines are a row of icons.
+ * The composer: the card for a new task (public/composer.js). A title, and under it the timeline of sentences:
+ * "Remind me…", "Repeat", "In Inbox", the lines of features, and behind "Description or subtasks" the notes and the
+ * subtasks. While nothing is typed the lines are a row of icons.
+ *
+ * Over a task list it stands in the list, in the place of the bar "New task…" ([AddBar], through the [TopCard] of the
+ * shell), with the tasks under it in reach; over another screen (driving mode, a day of the Calendar) it is a sheet
+ * above the keyboard. The pickers lie over the whole screen either way.
  *
  * A date and time in the title ("call the dentist tomorrow 15:00", Dutch and English) is shown as the reminder with
- * Ignore; on Today a task without a time gets the next whole hour. Save (and the keyboard's own button) makes the
- * task and leaves the composer open and empty for the next one; Shift+Enter on a keyboard saves and opens the task.
- * An empty title saves nothing: the keyboard's button then closes the composer.
+ * Ignore; on Today a task without a time gets the next whole hour. Save makes the task and closes the card. Enter,
+ * and the key of the keyboard on the screen, makes it too but leaves the empty field with the keyboard, for the next
+ * one; Shift+Enter on a keyboard also opens the task. An empty title saves nothing.
  *
  * Opened with a [day] (the Calendar's "new task on this day") the reminder starts on that day, at the usual time.
  *
  * What is typed and picked survives a rotation and the system stopping the app. Closing the composer (back, a tap
- * next to it) asks nothing and keeps what was typed for the next time; the cross throws it away.
+ * next to the sheet, another screen) asks nothing and keeps what was typed for the next time; the cross throws it
+ * away. In the list a card in which nothing was typed or picked folds up when the cursor leaves it.
  */
 @Composable
 internal fun Composer(view: TaskView, day: LocalDate? = null) {
@@ -139,6 +148,9 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     val type = TickTheme.type
     val nav = LocalNavigator.current
     val closing = rememberClose()
+    val place = LocalPlace.current
+    // In the list, or null: a sheet.
+    val top = LocalTopCard.current
     val clock = LocalClock.current
     val features = LocalFeatures.current
     val edits = rememberTaskEdits()
@@ -176,19 +188,19 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     var title by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(draft.title, TextRange(draft.title.length))) }
     if (title.text != draft.title) title = TextFieldValue(draft.title, TextRange(draft.title.length))
     var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
+    // The row of icons under the empty field; not after Enter, when it is only the field for the next one.
+    var peek by rememberSaveable { mutableStateOf(true) }
     // A tap on the icon of a feature's line: the sentences are shown, also without a title.
     var unfolded by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     // Where the lines of features draw their choosers: over the composer, like the pickers below.
     val overlays = rememberTimelineOverlayHost()
-    // The keyboard is there when the composer opens, and again after a picker closed.
-    LaunchedEffect(pick, overlays.open) {
-        if (pick == null && !overlays.open) {
-            focus.requestFocus()
-            keyboard?.show()
-        }
-    }
+    // Is the cursor in the card? It is when the card opens, and again after a picker closed or the phone was turned; not
+    // any more after a tap in the list next to it.
+    var typing by rememberSaveable { mutableStateOf(true) }
+    val asked = top?.asked ?: 0
+    var lastAsked by remember { mutableIntStateOf(asked) }
 
     // However the composer leaves the screen (back, a tap next to it, a task that opens over it from a notification):
     // what was typed is kept for the next time. After Save and after the cross there is nothing left to keep. Also when
@@ -201,13 +213,15 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         ComposerDrafts.keep(mark, state.draft)
         closing()
     }
-    fun save(open: Boolean = false) {
+    /** [stay]: the field stays, empty, for the next task (Enter). */
+    fun save(open: Boolean = false, stay: Boolean = false) {
         val task = state.save(now(), zone, prefs)
         if (task == null) {
-            close()
+            focus.requestFocus()
             return
         }
         unfolded = false
+        peek = false
         edits.add(task) { id ->
             // What is not a field of the task (triggers, attachments): once the server has the task (AfterCreate).
             if (task.later.isNotEmpty()) {
@@ -219,6 +233,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
             // Closed meanwhile: whoever left does not get the task after all.
             if (open && closing()) nav.open(Dest.TASK, id)
         }
+        if (!open && !stay) closing()
     }
 
     val lines: List<TimelineLine> = if (features == null) emptyList() else {
@@ -233,43 +248,55 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     // Without a feature that adds an attachment, the button does not promise one.
     val moreLabel = stringResource(if (lines.any { it.order >= TimelineOrder.NOTES }) R.string.add_more else R.string.nat_add_more)
 
-    CompositionLocalProvider(LocalTimelineOverlay provides overlays) {
-    Box(Modifier.fillMaxSize()) {
-        PickerFrame(title = fieldName, onDismiss = { close() }, modifier = Modifier.covered(pick != null || overlays.open), hideKeyboard = false) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(28.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
-                    Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(16.dp))
-                }
-                // A hint of more lines keeps its room while something is typed: the title then stands in the middle of it.
-                Box(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp), contentAlignment = if (largeText()) Alignment.CenterStart else Alignment.TopStart) {
-                    FieldHint(placeholder, typed = draft.title.isNotEmpty(), style = type.body)
-                    BasicTextField(
-                        value = title,
-                        onValueChange = { next ->
-                            state.type(next.text)
-                            val kept = state.draft.title // without a line break, and no longer than a title may be
-                            title = if (kept == next.text) next else TextFieldValue(kept, TextRange(minOf(next.selection.end, kept.length)))
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 28.dp)
-                            .focusRequester(focus)
-                            .onPreviewKeyEvent { e ->
-                                // A keyboard with real keys: Enter saves, with Shift it also opens the task.
-                                if (e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
-                                if (e.type == KeyEventType.KeyUp) save(open = e.isShiftPressed)
-                                true
-                            }
-                            .semantics { contentDescription = fieldName },
-                        textStyle = type.body.copy(color = colors.text),
-                        cursorBrush = SolidColor(colors.accent),
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { save() }),
-                        maxLines = 4,
-                    )
-                }
-                // Another way to say what there is to do: the microphone.
-                for (button in addButtons) button(state.list)
+    val card: @Composable () -> Unit = {
+        // The keyboard is there when the card opens, again after a picker closed, and when "+" is tapped once more.
+        LaunchedEffect(pick, overlays.open, asked) {
+            if (asked != lastAsked) {
+                lastAsked = asked
+                typing = true
+            }
+            if (pick == null && !overlays.open && typing) {
+                focus.requestFocus()
+                keyboard?.show()
+            }
+        }
+        val open = draft.open || unfolded
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
+                Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(16.dp))
+            }
+            // A hint of more lines keeps its room while something is typed: the title then stands in the middle of it.
+            Box(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp), contentAlignment = if (largeText()) Alignment.CenterStart else Alignment.TopStart) {
+                FieldHint(placeholder, typed = draft.title.isNotEmpty(), style = type.body)
+                BasicTextField(
+                    value = title,
+                    onValueChange = { next ->
+                        state.type(next.text)
+                        val kept = state.draft.title // without a line break, and no longer than a title may be
+                        title = if (kept == next.text) next else TextFieldValue(kept, TextRange(minOf(next.selection.end, kept.length)))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 28.dp)
+                        .focusRequester(focus)
+                        .onPreviewKeyEvent { e ->
+                            // A keyboard with real keys: Enter saves and stays for the next one, with Shift it opens the task.
+                            if (e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                            if (e.type == KeyEventType.KeyUp) save(open = e.isShiftPressed, stay = true)
+                            true
+                        }
+                        .semantics { contentDescription = fieldName },
+                    textStyle = type.body.copy(color = colors.text),
+                    cursorBrush = SolidColor(colors.accent),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { save(stay = true) }),
+                    maxLines = 4,
+                )
+            }
+            // Another way to say what there is to do: the microphone.
+            for (button in addButtons) button(state.list)
+            // In the list there is nothing to save or throw away yet: a tap next to the card or back folds it up.
+            if (top == null || open) {
                 IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
                     state.reset()
                     ComposerDrafts.clear()
@@ -285,46 +312,64 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                     Text(stringResource(R.string.ui_add), style = type.label, maxLines = 1, softWrap = false)
                 }
             }
+        }
 
-            if (!draft.open && !unfolded) {
-                // Nothing typed yet: the lines as a row of icons (`.add-peek`).
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    IconButton(TickIcons.Bell, words.remind, ring = true) { pick = Pick.REMIND }
-                    IconButton(TickIcons.Repeat, words.repeat, ring = true) { pick = Pick.REPEAT }
-                    for (line in lines.filter { it.icon != null && it.order < TimelineOrder.LIST }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
-                    IconButton(EditIcons.Folder, words.list, ring = true) { pick = Pick.LIST }
-                    for (line in lines.filter { it.icon != null && it.order in TimelineOrder.LIST until TimelineOrder.NOTES }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
-                    IconButton(TickIcons.Plus, moreLabel) { state.showMore() }
-                }
-            } else {
-                val steps = Timelines.composer(draft.copy(list = draft.list?.let(state.nowCalled)), guess, state.defaultList, now(), words, formats)
-                val entries = Timelines.merge(steps, lines.filter { draft.more || it.order < TimelineOrder.NOTES })
-                val scope = remember(draft.fields, state.list) { TimelineScope(task = null, fields = draft.fields, put = state::put, list = state.list) }
-                CompositionLocalProvider(LocalTimelineScope provides scope) {
-                    TimelineColumn(TimelineLook.Rail, entries.size, Modifier.padding(top = 8.dp), id = { entries[it].id }) { i ->
-                        when (val entry = entries[i]) {
-                            is TimelineEntry.Added -> entry.line.content(null)
-                            is TimelineEntry.Built -> ComposerStep(entry.step, state, guess = guess, onPick = { pick = it })
-                        }
+        if (!open) {
+            // Nothing typed yet: the lines as a row of icons (`.add-peek`).
+            if (peek) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                IconButton(TickIcons.Bell, words.remind, ring = true) { pick = Pick.REMIND }
+                IconButton(TickIcons.Repeat, words.repeat, ring = true) { pick = Pick.REPEAT }
+                for (line in lines.filter { it.icon != null && it.order < TimelineOrder.LIST }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
+                IconButton(EditIcons.Folder, words.list, ring = true) { pick = Pick.LIST }
+                for (line in lines.filter { it.icon != null && it.order in TimelineOrder.LIST until TimelineOrder.NOTES }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
+                IconButton(TickIcons.Plus, moreLabel) { state.showMore() }
+            }
+        } else {
+            val steps = Timelines.composer(draft.copy(list = draft.list?.let(state.nowCalled)), guess, state.defaultList, now(), words, formats)
+            val entries = Timelines.merge(steps, lines.filter { draft.more || it.order < TimelineOrder.NOTES })
+            val scope = remember(draft.fields, state.list) { TimelineScope(task = null, fields = draft.fields, put = state::put, list = state.list) }
+            CompositionLocalProvider(LocalTimelineScope provides scope) {
+                TimelineColumn(TimelineLook.Rail, entries.size, Modifier.padding(top = 8.dp), id = { entries[it].id }) { i ->
+                    when (val entry = entries[i]) {
+                        is TimelineEntry.Added -> entry.line.content(null)
+                        is TimelineEntry.Built -> ComposerStep(entry.step, state, guess = guess, onPick = { pick = it })
                     }
-                    // Not a line yet: a plus that brings the lines for the notes and the subtasks (`.add-more`).
-                    if (!draft.more) MoreRow(moreLabel) { state.showMore() }
                 }
+                // Not a line yet: a plus that brings the lines for the notes and the subtasks (`.add-more`).
+                if (!draft.more) MoreRow(moreLabel) { state.showMore() }
             }
         }
-        when (pick) {
-            Pick.REMIND -> RemindSheet(draft.remind, onPick = { state.remind(it); pick = null }, onDismiss = { pick = null })
-            Pick.REPEAT -> RepeatSheet(draft.repeat, start = draft.remind, onPick = { state.repeat(it); pick = null }, onDismiss = { pick = null })
-            Pick.LIST -> ListChooser(state.list, onPick = {
-                // This list, also when it has the name another one had.
-                ids = ids - it
-                state.pickList(it)
-                pick = null
-            }, onDismiss = { pick = null })
-            null -> Unit
-        }
-        overlays.Draw()
     }
+
+    CompositionLocalProvider(LocalTimelineOverlay provides overlays) {
+        fun busy() = pick != null || overlays.open
+        Box(Modifier.fillMaxSize()) {
+            if (top == null) {
+                PickerFrame(title = fieldName, onDismiss = { close() }, modifier = Modifier.covered(busy()), hideKeyboard = false) { card() }
+            } else {
+                top.Hold(covered = busy()) {
+                    // Drawn by the list: what the lines of features read from the place they stand in is given along.
+                    CompositionLocalProvider(LocalTimelineOverlay provides overlays, LocalPlace provides place) {
+                        TopCardLook(top, open = draft.open || unfolded, onCursor = { inside ->
+                            typing = inside || busy()
+                            if (!typing && !state.draft.open && !unfolded) closing()
+                        }) { card() }
+                    }
+                }
+            }
+            when (pick) {
+                Pick.REMIND -> RemindSheet(draft.remind, onPick = { state.remind(it); pick = null }, onDismiss = { pick = null })
+                Pick.REPEAT -> RepeatSheet(draft.repeat, start = draft.remind, onPick = { state.repeat(it); pick = null }, onDismiss = { pick = null })
+                Pick.LIST -> ListChooser(state.list, onPick = {
+                    // This list, also when it has the name another one had.
+                    ids = ids - it
+                    state.pickList(it)
+                    pick = null
+                }, onDismiss = { pick = null })
+                null -> Unit
+            }
+            overlays.Draw()
+        }
     }
 }
 

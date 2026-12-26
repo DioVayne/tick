@@ -4,6 +4,7 @@ import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertEquals
@@ -12,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** Back with the drawer pulled open over something: the drawer closes, and what lies under it is still there. */
@@ -26,6 +28,8 @@ class DrawerBackTest {
             appStage(tick, content = { Shell(tick.features, stack, remember { drawer }) }) {
                 stack.push(Screen.Destination(under))
                 settle()
+                // An empty card folds up when the cursor leaves it.
+                if (under == Dest.ADD) type(RuntimeEnvironment.getApplication().getString(R.string.ui_new_task), "Half a thought")
                 // Pulled open over it, as a swipe does: after the sheet was there.
                 runBlocking { drawer.snapTo(DrawerValue.Open) }
                 settle()

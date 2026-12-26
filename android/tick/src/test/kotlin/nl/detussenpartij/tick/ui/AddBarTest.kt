@@ -43,7 +43,7 @@ class AddBarTest {
                 assertTrue("$screen: ${all()}", isButton(says))
                 assertTrue(touchSize(says) >= 48f)
                 click(says)
-                assertTrue("the card says the same: ${all()}", has("Save") && has(says))
+                assertTrue("the card says the same: ${all()}", text("New task").isEmpty() && has(says))
                 type("New task", "Sort the shed")
                 click("Save")
                 until("the task") { runBlocking { tick.repo.openTasks.first() }.any { it.title == "Sort the shed" } }

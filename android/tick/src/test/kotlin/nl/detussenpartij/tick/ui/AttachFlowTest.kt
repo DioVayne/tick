@@ -723,6 +723,7 @@ class AttachFlowTest {
             fun made(title: String) = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == title }.id
             assertEquals(listOf("receipt.txt"), rig.onServer(made("Keep the receipt")))
             assertFalse("the next task starts without: ${all()}", all().any { "receipt.txt" in it })
+            click(s(R.string.ui_new_task))
             type(s(R.string.ui_new_task), "Fold the laundry")
             click(s(R.string.ui_add))
             held.run()

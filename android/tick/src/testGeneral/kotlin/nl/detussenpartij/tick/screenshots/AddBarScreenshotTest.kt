@@ -58,7 +58,13 @@ class AddBarScreenshotTest {
     }
 
     @Test fun `the card for a new task`() {
-        for (night in listOf(false, true)) shot("bar-card", "nl", night, tasks(), Screen.Destination(Dest.ADD, TaskView.All.arg)) { type(s(R.string.ui_new_task), "Fiets nakijken") }
+        val card = Screen.Destination(Dest.ADD, TaskView.All.arg)
+        for (night in listOf(false, true)) {
+            shot("bar-card", "nl", night, tasks(), card) { type(s(R.string.ui_new_task), "Fiets nakijken") }
+            shot("bar-card-empty", "nl", night, tasks(), card)
+        }
+        shot("bar-card", "nl", false, tasks(), card, fontScale = 1.5f) { type(s(R.string.ui_new_task), "Fiets nakijken") }
+        shot("bar-card-tablet", "nl", false, tasks(), card, width = 1000) { type(s(R.string.ui_new_task), "Fiets nakijken") }
     }
 
     @Test fun `speaking tasks`() {

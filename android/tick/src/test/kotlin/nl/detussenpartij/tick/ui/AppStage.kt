@@ -420,8 +420,9 @@ internal class AppStage(
     }
 
     /** The letter of a key such as [KeyEvent.KEYCODE_X] is typed, wherever the cursor is: also in a field nobody sees. */
-    fun key(code: Int) {
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) activity.dispatchKeyEvent(KeyEvent(action, code))
+    fun key(code: Int, shift: Boolean = false) {
+        val meta = if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) activity.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, meta))
         settle()
     }
 

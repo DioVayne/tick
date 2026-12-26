@@ -54,6 +54,7 @@ object TasksFeature : Feature, KeepsUnsent {
             id = Dest.ADD,
             label = { stringResource(R.string.ui_new_task) },
             overlay = true,
+            inList = true,
             content = { arg -> Composer(TaskView.parse(arg)) },
         ),
         // "A new task on this day" of the Calendar (AddOnDay): the composer with that day filled in.

@@ -153,7 +153,8 @@ class CrashFlowTest {
             assertEquals("calendar", recorder.screen)
             click("New task")
             settle()
-            assertEquals("calendar+" + Dest.ADD, recorder.screen)
+            // The card for a new task stands in the list, under the Calendar.
+            assertEquals(Dest.TODAY + "+" + Dest.ADD, recorder.screen)
         }
     }
 

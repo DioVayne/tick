@@ -129,6 +129,9 @@ interface Feature {
  * @property title the title above the screen when that depends on `arg` (the name of a list); without it [label].
  * @property overlay drawn over the screen below instead of in its place (a sheet): that screen stays visible, and
  *   going back closes the overlay.
+ * @property inList an overlay that stands in the task list itself when that is the screen below, in the place of the
+ *   bar at its top ([nl.detussenpartij.tick.core.tasklist.TopCard]): the list stays in reach. Over another screen it
+ *   is a sheet like the others.
  * @property content the screen; `arg` is what the opener passed (a task id, a list id) or null.
  * @property mark what its entry in the bar shows besides the icon and the name (a number); null for nothing.
  * @property offered is its entry in the bar and the drawer there right now? Asked while the shell draws them; without
@@ -152,6 +155,7 @@ class Destination(
     val offered: (@Composable () -> Boolean)? = null,
     val undoBar: Boolean = false,
     val fresh: Boolean = false,
+    val inList: Boolean = false,
 )
 
 /**

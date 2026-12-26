@@ -79,7 +79,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -110,6 +109,8 @@ import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.aboveKeyboard
+import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
@@ -134,8 +135,10 @@ import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.LocalListTexts
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.LocalTaskTexts
+import nl.detussenpartij.tick.core.tasklist.LocalTopCard
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.tasklist.TopCard
 import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
 import nl.detussenpartij.tick.core.tasknotes.LocalNotesTexts
@@ -310,7 +313,11 @@ fun Shell(
     val at = stack.indexOfLast { byId[it.id]?.overlay != true }.coerceAtLeast(0)
     val below = stack.subList(0, at + 1)
     val shown = below.last()
-    val overlay = stack.drop(at + 1).lastOrNull()
+    val over = stack.drop(at + 1)
+    // The card for a new task stands in the list itself (TopCard); a task that is opened from that list lies over both.
+    val inList = over.firstOrNull()?.takeIf { byId.getValue(it.id).inList && ShellNav.isTaskScreen(shown) }
+    val overlay = over.lastOrNull()?.takeIf { it != inList }
+    val card = remember { TopCard() }
     val screen = byId.getValue(shown.id)
 
     // The list "Tasks" goes back to from Today: the one that was open last.
@@ -370,9 +377,20 @@ fun Shell(
         scope.launch { drawer.close() }
     }
 
+    fun add() {
+        if (inList == null) {
+            // A page in front of the tasks goes first: the card is in the list.
+            val leaves = ShellNav.addLeaves(shown)
+            val home = if (leaves) below.lastOrNull(ShellNav::isTaskScreen) ?: tasks() else shown
+            if (leaves && !backStack.popTo(home)) backStack.switchTo(home)
+            backStack.open(Dest.ADD, (ShellNav.view(home) ?: ShellNav.addView(below)).arg)
+        }
+        card.ask()
+    }
+
     // For the report of a stop (CrashRecorder): which screen is open, by its id; never what is on it.
     val crashes = LocalCrashLog.current
-    SideEffect { crashes?.screen(if (overlay != null) shown.id + "+" + overlay.id else shown.id) }
+    SideEffect { crashes?.screen(listOfNotNull(shown, overlay ?: inList).joinToString("+") { it.id }) }
 
     HiddenFieldEffect(stack.last(), drawer)
     BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
@@ -410,9 +428,14 @@ fun Shell(
         ) {
             // Where the screen was touched last, for what a feature draws over the app (the confetti of a tick).
             val tap = remember { TapPlace() }
-            Box(Modifier.fillMaxSize().background(TickTheme.colors.bg).pointerInput(tap) { tap.follow(this) }) {
+            val focus = LocalFocusManager.current
+            Box(
+                Modifier.fillMaxSize().background(TickTheme.colors.bg).pointerInput(tap) { tap.follow(this) }
+                    // A tap in the list under the card for a new task ends the typing, as in a web page.
+                    .then(if (inList != null && overlay == null) Modifier.pointerInput(card) { card.besides(this) { focus.clearFocus() } } else Modifier),
+            ) {
                 // Under a sheet or a panel the screen is not there for a screen reader, as it is not for a finger.
-                Column(Modifier.fillMaxSize().then(if (overlay != null) Modifier.clearAndSetSemantics { } else Modifier)) {
+                Column(Modifier.fillMaxSize().covered(overlay != null || (inList != null && card.covered))) {
                     TopBar(
                         title = screen.title?.invoke(shown.arg) ?: screen.label(),
                         onBack = if (at > 0) ({ backStack.popTo(below[at - 1]) }) else null,
@@ -441,9 +464,13 @@ fun Shell(
                     )
                     Box(
                         Modifier.weight(1f).fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
+                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))
+                            // The whole card can be scrolled into view while the keyboard is there.
+                            .then(if (inList != null) Modifier.aboveKeyboard() else Modifier),
                     ) {
-                        holder.SaveableStateProvider(shown.key()) { InPlace(shown) { screen.content(shown.arg) } }
+                        CompositionLocalProvider(LocalTopCard provides card) {
+                            holder.SaveableStateProvider(shown.key()) { InPlace(shown) { screen.content(shown.arg) } }
+                        }
                         // A task that was opened over a screen without task rows (from a notification) and deleted there.
                         val listActions = LocalListActions.current
                         if (!screen.undoBar && listActions != null) {
@@ -475,15 +502,19 @@ fun Shell(
                             }
                         },
                         onOpen = { page(it.id) },
-                        // Over the screen it is tapped on, whichever that is: closing the sheet shows that screen again.
-                        // (The web app has its field on the task screens only, so it leaves a page for it.)
-                        onAdd = if (Dest.ADD !in byId) null else ({ backStack.open(Dest.ADD, ShellNav.addView(below).arg) }),
+                        onAdd = if (Dest.ADD !in byId) null else ({ add() }),
                         onMore = { scope.launch { drawer.open() } },
                     )
                 }
-                // After the screen under it: what that does with back (Settings ends its search) waits until the sheet is gone.
-                if (overlay != null) BackHandler { backStack.pop() }
-                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { InPlace(overlay) { byId.getValue(overlay.id).content(overlay.arg) } }
+                // The card in the list hands what it draws there to [card]; what it opens (a picker) lies over the screen.
+                // By its key, so a card that was a sheet over driving mode goes on in the list when the drive is over.
+                for (layer in listOfNotNull(inList, overlay)) key(layer.key()) {
+                    // After the screen under it: what that does with back (Settings ends its search) waits until the sheet is gone.
+                    BackHandler { backStack.pop() }
+                    CompositionLocalProvider(LocalTopCard provides card.takeIf { layer == inList }) {
+                        holder.SaveableStateProvider(layer.key()) { InPlace(layer) { byId.getValue(layer.id).content(layer.arg) } }
+                    }
+                }
                 for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
             }
         }
