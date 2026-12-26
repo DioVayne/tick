@@ -183,6 +183,13 @@ internal class AppStage(
         settle()
     }
 
+    /** The phone changes to the dark or the light look: as Android does, the activity is made again. */
+    fun look(night: Boolean) {
+        RuntimeEnvironment.setQualifiers(if (night) "+night" else "+notnight")
+        controller.recreate()
+        settle()
+    }
+
     /** Another window comes over the app while [then] runs; after it the app is back. */
     fun covered(then: () -> Unit) {
         controller.pause().stop()
@@ -308,6 +315,23 @@ internal class AppStage(
         val found = named(name).filter { it.clickable() }
         val node = (if (last) found.lastOrNull() else found.minByOrNull { it.says().size }) ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
         checkNotNull(node.config[SemanticsActions.OnClick].action).invoke()
+        settle()
+    }
+
+    /** Two quick taps on the element that says [name]: the second one before the screen had time to change. */
+    fun clickTwice(name: String) {
+        val node = named(name).filter { it.clickable() }.minByOrNull { it.says().size } ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        val tap = checkNotNull(node.config[SemanticsActions.OnClick].action)
+        tap()
+        tap()
+        settle()
+    }
+
+    /** The key of the keyboard that sends the field that says [name], twice, as [clickTwice]. */
+    fun sendTwice(name: String) {
+        val key = checkNotNull(field(name).config[SemanticsActions.OnImeAction].action)
+        key()
+        key()
         settle()
     }
 

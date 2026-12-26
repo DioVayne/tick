@@ -195,6 +195,62 @@ class VoiceInAppTest {
         assertEquals("still for the list it was spoken in", "Work", listFor("Call Sanne"))
     }
 
+    @Test fun `a phone call, another app or the screen going off keeps what was said, and sends nothing by itself`() = app(TaskView.OneList("Work")) {
+        speak("bread")
+        covered {
+            assertNull("nothing stays open behind the other app", dialog())
+            assertEquals("bread", recordings().single().readText())
+        }
+        assertEquals("offered again", "Recording kept", title())
+        assertEquals("not sent by itself", emptyList<String>(), server.sounds)
+        // Not now: it waits, and the next tap on the microphone brings it back instead of recording over it.
+        tap(DialogInterface.BUTTON_NEUTRAL)
+        assertNull(dialog())
+        assertEquals("bread", recordings().single().readText())
+        click(mic)
+        assertEquals("Recording kept", title())
+        tap(DialogInterface.BUTTON_POSITIVE)
+        until("the list") { title() == "Add these tasks?" }
+        assertEquals(listOf("audio/mp4 bread"), server.sounds)
+        tap(DialogInterface.BUTTON_POSITIVE)
+        until("the tasks") { "Call Sam" in titles() }
+        assertEquals("Work", listFor("Call Sam"))
+    }
+
+    @Test fun `the phone going to its dark look keeps what was said, and what was being checked`() = app {
+        speak("bread")
+        look(night = true)
+        assertEquals("Recording kept", title())
+        assertEquals("bread", recordings().single().readText())
+        assertEquals("not sent by itself", emptyList<String>(), server.sounds)
+        tap(DialogInterface.BUTTON_POSITIVE)
+        until("the list") { title() == "Add these tasks?" }
+        views(EditText::class.java)[2].setText("Call Sanne")
+        look(night = false)
+        assertEquals("Call Sanne", views(EditText::class.java)[2].text.toString())
+    }
+
+    @Test fun `with the card for a new task open the recording and what was typed are both still there`() =
+        app(TaskView.All, Screen.Destination(Dest.ADD, TaskView.OneList("Work").arg)) {
+            type("New task", "Half a thought")
+            speak("bread")
+            covered { assertEquals("bread", recordings().single().readText()) }
+            assertEquals("Recording kept", title())
+            assertEquals("Half a thought", text("New task"))
+        }
+
+    @Test fun `two quick taps on Save in the list add the tasks once`() = app {
+        speak()
+        stop()
+        val save = dialog()!!.getButton(DialogInterface.BUTTON_POSITIVE)
+        save.performClick()
+        save.performClick()
+        until("the tasks") { "Call Sam" in titles() }
+        settle()
+        assertEquals(1, titles().count { it == "Call Sam" })
+        assertEquals(1, titles().count { it == "Buy bread" })
+    }
+
     // ---------- the microphone of the phone ----------
 
     @Test fun `refused, it says why and opens the settings of the phone`() {

@@ -13,6 +13,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
 import kotlinx.coroutines.runBlocking
@@ -269,6 +270,27 @@ class LegacyQuickAddTest {
         window.type("Buy bread")
         window.send()
         window.send()
+        await("the window to close") { window.isFinishing }
+        assertEquals(1, creations())
+    }
+
+    @Test fun `a second tap, or Enter, while the window is already closing adds nothing more`() {
+        val window = open()
+        window.type("Buy bread")
+        window.send()
+        await("the window to close") { window.isFinishing }
+        window.send()
+        window.findViewById<EditText>(R.id.title).onEditorAction(EditorInfo.IME_ACTION_SEND)
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("Buy bread"), titles())
+        assertEquals(1, creations())
+    }
+
+    @Test fun `Enter twice adds the task once`() {
+        val window = open()
+        window.type("Buy bread")
+        repeat(2) { window.findViewById<EditText>(R.id.title).onEditorAction(EditorInfo.IME_ACTION_SEND) }
         await("the window to close") { window.isFinishing }
         assertEquals(1, creations())
     }

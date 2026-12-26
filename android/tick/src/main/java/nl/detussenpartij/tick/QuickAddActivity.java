@@ -1173,7 +1173,7 @@ public class QuickAddActivity extends ComponentActivity {
      */
     private void submit() {
         String text = title.getText().toString().trim();
-        if (text.isEmpty() || adding != null) return;
+        if (text.isEmpty() || adding != null || finished) return; // finished: een tweede tik terwijl de popup al dichtgaat
         if (mark == SessionMark.NOBODY) mark = LegacyTasks.mark(this); // intussen ingelogd: de tik op Toevoegen is van nu
         if (Prefs.token(this).isEmpty()) {
             // Zonder login kan het nooit aankomen: zeggen, en de tekst laten staan.

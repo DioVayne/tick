@@ -751,6 +751,7 @@ final class VoiceAdd {
      * wat bewaard is als hij in de gegevenslaag staat; wat niet lukte komt terug in de voorbeeldlijst.
      */
     private void create() {
+        if (preview == null) return; // een tweede tik terwijl de lijst al dichtgaat
         read();
         final VoicePlan.Preview left = preview.chosen();
         final SessionMark who = owner;

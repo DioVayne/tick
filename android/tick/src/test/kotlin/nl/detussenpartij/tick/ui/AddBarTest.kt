@@ -54,6 +54,20 @@ class AddBarTest {
         }
     }
 
+    @Test fun `two quick taps on Save, or two times Enter, add the task once`() {
+        for (twice in listOf<AppStage.() -> Unit>({ clickTwice("Save") }, { sendTwice("New task") })) {
+            val tick = SampleTick("en")
+            app(tick, tasks(TaskView.All)) {
+                click(context.getString(R.string.ui_new_task_placeholder))
+                type("New task", "Sort the shed")
+                twice()
+                until("the task") { runBlocking { tick.repo.openTasks.first() }.any { it.title == "Sort the shed" } }
+                settle()
+                assertEquals(1, runBlocking { tick.repo.openTasks.first() }.count { it.title == "Sort the shed" })
+            }
+        }
+    }
+
     @Test fun `it is above the first task and scrolls away with the list`() = app(SampleTick("nl"), tasks(TaskView.All), "nl") {
         val says = context.getString(R.string.ui_new_task_placeholder)
         assertTrue(all().toString(), inView(says))
