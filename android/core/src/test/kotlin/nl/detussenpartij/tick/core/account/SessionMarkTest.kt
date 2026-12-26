@@ -3,8 +3,13 @@ package nl.detussenpartij.tick.core.account
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import nl.detussenpartij.tick.core.net.Api
+import nl.detussenpartij.tick.core.net.ApiResult
+import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.taskedit.ComposerDraft
 import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
+import nl.detussenpartij.tick.core.testing.FakeTransport
+import nl.detussenpartij.tick.core.testing.json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +19,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,6 +56,47 @@ class SessionMarkTest {
         assertTrue(sessions.renew(mark, sam.copy(token = "tick_new")))
         assertSame(mark, sessions.current())
         assertEquals("tick_new", mark.account!!.token)
+    }
+
+    /**
+     * The last look, inside the Api itself. Who asks has looked before that, so [SessionSweepTest] never comes here:
+     * this is for a login that ends between those two looks.
+     */
+    @Test fun `the Api sends nothing for a login that is over, and gives no answer that came too late`() {
+        val dir = Files.createTempDirectory("tick-api").toFile()
+        val file = File(dir, "a.txt").also { it.writeText("hello") }
+        val into = File(dir, "b.txt")
+        val ways: Map<String, Api.(SessionMark) -> ApiResult> = mapOf(
+            "call" to { call(it, "GET", "/api/tasks") },
+            "upload" to { upload(it, "/api/voice", "audio/mp4", ByteArray(3)) },
+            "uploadFile" to { uploadFile(it, "/api/tasks/a/attachments", "text/plain", file) },
+            "download" to { download(it, "/api/attachments/x", into) },
+        )
+        for ((name, ask) in ways) for (status in listOf(200, 401)) {
+            val sessions = Sessions(MemoryAccountStore(sam))
+            val mark = sessions.current()!!
+            var end = false
+            val transport = FakeTransport { r ->
+                if (end) {
+                    sessions.end(mayReturn = false)
+                    sessions.begin(alex)
+                }
+                if (r.into != null) HttpResponse(status, "", bytes = "of Sam".toByteArray()) else json("{}", status)
+            }
+            val api = Api(transport)
+            assertTrue("$name while the login is there", api.ask(mark) !is ApiResult.Offline)
+            into.delete()
+
+            end = true
+            assertEquals("$name $status, over while the server answered", ApiResult.Offline, api.ask(mark))
+            assertFalse("$name $status leaves no file", into.exists())
+            assertEquals("not again with another key", 2, transport.requests.size)
+
+            end = false
+            assertEquals("$name $status, over before it was asked", ApiResult.Offline, api.ask(mark))
+            assertEquals("$name $status: nothing was sent", 2, transport.requests.size)
+        }
+        dir.deleteRecursively()
     }
 
     @Test fun `a login does not end in the middle of what ifLive does`() {
