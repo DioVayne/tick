@@ -249,6 +249,17 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
     /** Searching the done tasks fails, as when the server has a bad moment. */
     @Volatile var searchFails = false
 
+    /** It knows lists by their id and takes `ids` (`listIds` and `seenIds` in `/api/config`), as a Tick of now. */
+    @Volatile var points = false
+
+    /** The name of a list that belongs to somebody else's shared list now: a task that names another list by it is refused. */
+    @Volatile var taken: String? = null
+
+    /** The requests that change something, as "POST /api/lists/clear-done {…}". */
+    val changes: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
+
+    private fun seen(body: JsonObject): Set<String>? = (body["ids"] as? JsonArray)?.takeIf { points }?.map { (it as JsonPrimitive).content }?.toSet()
+
     private fun JsonObject.deleted() = (this["deleted_at"] ?: JsonNull) !is JsonNull
     private fun kids(id: String) = tasks.values.filter { it.text("parent_id") == id }
     private fun set(t: JsonObject, vararg fields: Pair<String, JsonElement>) {
@@ -262,6 +273,7 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
         val path = uri.rawPath
         val query = uri.rawQuery.orEmpty()
         val id = path.removePrefix("/api/tasks/").substringBefore('/')
+        if (request.method != "GET") changes += "${request.method} $path ${request.body.orEmpty()}".trim()
         return when {
             path == "/api/hello" -> HttpResponse(200, """{"app":"tick"}""")
             // The trash, the newest first.
@@ -281,11 +293,12 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
                 200,
                 JsonArray(tasks.values.filter { !it.deleted() }.map { it.text("list")!! }.distinct().map { name -> buildJsonObject { put("name", name); put("id", "list-$name"); put("open", 0) } }).toString(),
             )
-            request.method == "GET" && path == "/api/config" -> HttpResponse(200, """{"vapidPublicKey":"x","testFeatures":[]}""")
+            request.method == "GET" && path == "/api/config" -> HttpResponse(200, """{"vapidPublicKey":"x","testFeatures":[],"listIds":$points,"seenIds":$points}""")
             request.method == "GET" && path == "/config.js" -> HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam"};""" + "\n")
             refuse -> HttpResponse(403, """{"error":"Not allowed","key":"err.forbidden","vars":{}}""")
             request.method == "POST" && path == "/api/tasks" -> {
                 val body = TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject
+                if (taken != null && body.text("list") == taken && body.text("list_id") != null) return HttpResponse(409, """{"error":"Changed","key":"err.list_changed","vars":{"name":"$taken"}}""")
                 // A subtask is in the list of its parent.
                 val list = body.text("parent_id")?.let { tasks[it]?.text("list") } ?: Task.INBOX
                 // A new task goes on top, a new subtask below its siblings.
@@ -304,11 +317,20 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
                 HttpResponse(200, """{"ok":true}""")
             }
             request.method == "POST" && path == "/api/trash/empty" -> {
-                tasks.values.filter { it.deleted() }.map { it.text("id")!! }.forEach(tasks::remove)
+                val seen = seen(TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject)
+                tasks.values.filter { it.deleted() && (seen == null || it.text("id") in seen) }.map { it.text("id")!! }.forEach(tasks::remove)
                 HttpResponse(200, """{"deleted":1}""")
+            }
+            request.method == "POST" && path == "/api/lists/clear-done" -> {
+                val body = TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject
+                val seen = seen(body)
+                val gone = tasks.values.filter { !it.deleted() && it.flag("done") == true && it["parent_id"] is JsonNull && it.text("list") == body.text("name") && (seen == null || it.text("id") in seen) }
+                for (x in gone + gone.flatMap { kids(it.text("id")!!) }) set(x, "deleted_at" to JsonPrimitive(IsoTime.format(NOW)))
+                HttpResponse(200, """{"ok":true,"deleted":${gone.size}}""")
             }
             request.method == "PATCH" && tasks[id] != null -> {
                 val body = TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject
+                if (taken != null && body.text("list") == taken && body.text("list_id") != null) return HttpResponse(409, """{"error":"Changed","key":"err.list_changed","vars":{"name":"$taken"}}""")
                 // Its subtasks go along to another list.
                 body.text("list")?.let { list -> for (kid in kids(id)) set(kid, "list" to JsonPrimitive(list)) }
                 val done = body.flag("done")

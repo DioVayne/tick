@@ -14,6 +14,10 @@ import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.store.OutboxOp
 import nl.detussenpartij.tick.core.store.TaskTable
+import nl.detussenpartij.tick.logic.DefaultTime
+import nl.detussenpartij.tick.logic.WallClock
+import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
@@ -47,6 +51,7 @@ data class Me(val id: String?, val name: String? = null)
 class LocalRules(
     private val repeat: () -> RepeatEngine? = { null },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    private val defaultTime: () -> LocalTime = { DefaultTime.FALLBACK },
     private val me: () -> Me = { Me(null) },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -158,7 +163,7 @@ class LocalRules(
         val rolling = if (done == true && !t.done && t.parentId == null) rep else null
         if (rolling != null && hasOccurrence && occurrence != rolling.at) return
         val now = op.at
-        val next = rolling?.let { r -> repeat()?.next(r.rule, r.start, maxOf(now, IsoTime.ms(r.at) ?: now), zone()) }
+        val next = rolling?.let { r -> repeat()?.next(r.rule, r.start, maxOf(now, IsoTime.ms(r.at) ?: now), zoneOf(t)) }
         if (rolling != null && next != null) {
             val kids = table.kids(t.id).filter { it.done && !it.deleted }
             // Every step overwrites the state: undo turns back the last step (as on the server).
@@ -217,19 +222,29 @@ class LocalRules(
     /** [t] with the rhythm [rule] started (as `applyRepeat` in store.js), or [t] itself when that cannot be worked out here. */
     private fun newRhythm(t: Task, rule: JsonElement?, remindAt: JsonElement?): Task {
         val text = (rule as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return t
-        val start = (remindAt as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return t
+        if (text.isBlank() || t.parentId != null) return t
+        val zone = zoneOf(t)
+        val start = (remindAt as? JsonPrimitive)?.takeIf { it.isString }?.content ?: defaultStart(zone)
         val engine = repeat() ?: return t
         val at = try {
-            engine.next(text, start, clock() - 1, zone())
+            engine.next(text, start, clock() - 1, zone)
         } catch (_: Exception) {
             null // a rule the engine does not know: the server refuses it or sets it right
         } ?: return t
         return t.edit {
-            put("repeat", buildJsonObject { put("rule", text); put("start", start); put("at", at) })
+            put("repeat", buildJsonObject { put("rule", text); put("start", start); put("at", at); t.repeat?.zone?.let { put("zone", it) } })
             put("remind_at", JsonPrimitive(at))
             put("notified", FALSE)
         }
     }
+
+    /** Where a rhythm without a reminder starts: today at the default time (`defaultStart` in store.js), in [zone]. */
+    fun defaultStart(zone: ZoneId = zone()): String =
+        IsoTime.format(WallClock.toInstant(WallClock.parts(Instant.ofEpochMilli(clock()), zone).toLocalDate().atTime(defaultTime()), zone).toEpochMilli())
+
+    // The zone the rhythm of [t] is counted in: its owner's for somebody else's task (UTC when this phone does not know
+    // it, as `withZone` in repeat.js), otherwise yours.
+    private fun zoneOf(t: Task): ZoneId = t.repeat?.ownersZone ?: zone()
 
     private fun occurrenceAt(t: Task, at: String): JsonElement =
         JsonObject(t.json.child("repeat").orEmpty() + ("at" to JsonPrimitive(at)))
@@ -265,7 +280,7 @@ class LocalRules(
         const val REPEAT_UNDO_MS = 15 * 60_000L
 
         /** Parts of a change that say what to do, not what a field becomes. */
-        private val NOT_FIELDS = setOf("done", "occurrence", "claimed", "action", "undo", "at")
+        private val NOT_FIELDS = setOf("done", "occurrence", "claimed", "action", "undo", "at", ServerPoints.LIST_ID)
         private val TRUE = JsonPrimitive(true)
         private val FALSE = JsonPrimitive(false)
     }

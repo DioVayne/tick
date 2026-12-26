@@ -98,8 +98,10 @@ import nl.detussenpartij.tick.core.crash.LocalCrashLog
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.LookStore
+import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -186,6 +188,7 @@ fun AppRoot(
                             }
                         }
                         Leaving(repo)
+                        ListTakenNote(repo)
                     }
                 }
             }
@@ -228,6 +231,23 @@ private fun Leaving(repo: TickRepository) {
 }
 
 private const val LEAVING_SHOWN_AFTER_MS = 400L
+
+/**
+ * A task did not go to the list it was meant for: that list is gone and its name now belongs to a list that is shared
+ * with others. Said over everything and until it was read, since it was done long ago, perhaps without a connection.
+ */
+@Composable
+internal fun ListTakenNote(repo: TickRepository) {
+    val taken by repo.listsTaken.collectAsStateWithLifecycle(emptyList())
+    val scope = rememberCoroutineScope()
+    val now = taken
+    if (now.isEmpty()) return
+    val told = { scope.launch { repo.toldListTaken(now) }; Unit }
+    val lines = now.map { stringResource(if (it.made) R.string.store_list_changed else R.string.nat_list_changed_stay, it.title, it.list) }
+    TickDialog(onDismiss = told, title = stringResource(R.string.nat_list_changed_title), text = lines.joinToString("\n\n")) {
+        DialogButton(stringResource(R.string.nat_ok), onClick = told)
+    }
+}
 
 /**
  * What every screen finds around it: the data, ticking and Undo, the features, the look and the texts of a task row.

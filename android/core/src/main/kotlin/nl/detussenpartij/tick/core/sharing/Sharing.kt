@@ -21,6 +21,7 @@ import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.Meta
+import nl.detussenpartij.tick.core.sync.ServerPoints
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncRound
 import nl.detussenpartij.tick.logic.TextCut
@@ -261,6 +262,8 @@ class Sharing internal constructor(
     suspend fun shareList(name: String, who: Pair<String, String>): Online = changed {
         online("POST", "/api/shared-lists", buildJsonObject {
             put("name", name)
+            val id = store.read { tx -> if (ServerPoints.of(tx).listIds) tx.lists().firstOrNull { it.name == name }?.id else null }
+            if (id != null) put(ServerPoints.ID, id)
             put(who.first, who.second)
         }) { 1 }
     }
@@ -297,12 +300,12 @@ class Sharing internal constructor(
 
     private suspend fun get(path: String, take: suspend (SessionMark, ApiResult.Ok) -> Unit): Online = online("GET", path, null) { take(this, it); 0 }
 
-    /** The completed tasks of the list [name] went to the trash ("Clear"): they are not in its block any more. */
-    internal suspend fun cleared(mark: SessionMark, name: String) {
+    /** The completed tasks [ids] (null: all) of the list [name] went to the trash ("Clear"): they are not in its block any more. */
+    internal suspend fun cleared(mark: SessionMark, name: String, ids: Set<String>?) {
         store.write(mark) { tx ->
             val old = parse(tx.meta(DONE_KEY)) ?: return@write
             val tasks = old["tasks"] as? JsonArray ?: return@write
-            val left = tasks.filter { (it as? JsonObject)?.text("list") != name }
+            val left = tasks.filter { t -> (t as? JsonObject)?.let { it.text("list") == name && (ids == null || it.text("id") in ids) } != true }
             if (left.size != tasks.size) tx.setMeta(DONE_KEY, JsonObject(old + ("tasks" to JsonArray(left))).toString())
         }
     }

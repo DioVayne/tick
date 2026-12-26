@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -17,9 +18,12 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.attachments.AttachChooser
+import nl.detussenpartij.tick.feature.attachments.AttachHub
 import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.attachments.AttachWork
 import nl.detussenpartij.tick.feature.attachments.photoName
+import nl.detussenpartij.tick.feature.attachments.rememberPickers
 import nl.detussenpartij.tick.screenshots.AttachServer
 import nl.detussenpartij.tick.screenshots.FakePickers
 import nl.detussenpartij.tick.screenshots.NOW
@@ -61,6 +65,8 @@ class AttachFlowTest {
     @Before fun setUp() {
         AttachWork.io = Dispatchers.Unconfined
         Picked.reset()
+        File(context.filesDir, "photos").deleteRecursively()
+        ShadowToast.reset()
     }
 
     @After fun tearDown() {
@@ -432,6 +438,105 @@ class AttachFlowTest {
             back()
         }
         assertEquals("nothing was kept for later", emptyList<String>(), rig.server.asked)
+    }
+
+    /** The connection goes while the camera is open: the photo is nowhere else, so it waits with its task. */
+    @Test fun `a photo that could not be sent stays with its task, to send again or to delete`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        pickers.photo = SamplePictures.jpeg(640, 480)
+        pickers.waits = true
+        val name = photoName(NOW)
+        fun shoot(stage: AppStage) = with(stage) {
+            rig.tick.server.offline = false
+            runBlocking { rig.tick.repo.refresh() }
+            settle()
+            click("Add photo or file")
+            click("Take a photo")
+            rig.tick.server.offline = true
+            runBlocking { rig.tick.repo.refresh() }
+            pickers.answer()
+            settle()
+        }
+        app(rig, "en", pickers, stack(task("passport"))) {
+            shoot(this)
+            assertEquals("Not connected. Your photo is kept with the task; you can send it from there later.", toast())
+            assertTrue(all().toString(), has("Not sent yet") && has(name) && has("Send $name again") && has("Delete $name"))
+        }
+        // Another screen of the task, as after the app was closed: still there, and only there.
+        app(rig, "en", FakePickers(context), stack(task("parcel"))) { assertFalse(all().toString(), has("Not sent yet")) }
+        app(rig, "en", FakePickers(context), stack(task("passport"))) {
+            assertTrue(all().toString(), has("Not sent yet"))
+            rig.tick.server.offline = false
+            runBlocking { rig.tick.repo.refresh() }
+            settle()
+            click("Send $name again")
+            assertFalse(all().toString(), has("Not sent yet"))
+            assertTrue(all().toString(), has("Open $name"))
+            assertEquals(listOf(name), rig.onServer("passport"))
+        }
+        // One that is not wanted any more: asks first, as for every attachment.
+        app(rig, "en", pickers, stack(task("bill"))) {
+            shoot(this)
+            click("Delete $name")
+            assertTrue(all().toString(), has("Delete \"$name\"? This cannot be undone."))
+            click("Cancel")
+            assertTrue(has("Not sent yet"))
+            click("Delete $name")
+            click("Delete", last = true)
+            assertFalse(all().toString(), has("Not sent yet"))
+            assertEquals(emptyList<String>(), File(context.filesDir, "photos").walkTopDown().filter { it.isFile }.map { it.name }.toList())
+        }
+    }
+
+    @Test fun `a photo is for the task the camera was opened for, whatever is on the screen when it comes`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        pickers.photo = SamplePictures.jpeg(640, 480)
+        pickers.waits = true
+        val shown = mutableStateOf("passport")
+        // The same place on the screen, for another task by the time the photo is there (a tap on a notification meanwhile).
+        appStage(rig.tick, "en", content = {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides pickers) {
+                val hub = AttachHub.of(context, rig.tick.repo)
+                val ways = rememberPickers(shown.value) { target, picks -> runBlocking { hub.uploads.add(target ?: "nobody", picks) } }
+                AttachChooser(ways) {}
+            }
+        }) {
+            click("Take a photo")
+            shown.value = "parcel"
+            settle()
+            pickers.answer()
+            settle()
+            assertEquals(listOf(photoName(NOW)), rig.onServer("passport"))
+            assertFalse(photoName(NOW) in rig.onServer("parcel"))
+        }
+    }
+
+    @Test fun `a new task that was made without a connection keeps the photo that was taken for it`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        pickers.photo = SamplePictures.jpeg(640, 480)
+        val name = photoName(NOW)
+        app(rig, "en", pickers) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Keep the receipt")
+            click(s(R.string.add_more))
+            click("Photo or file")
+            click("Take a photo")
+            assertTrue(all().toString(), all().any { name in it })
+            rig.tick.server.offline = true
+            click(s(R.string.ui_add))
+        }
+        val made = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == "Keep the receipt" }
+        app(rig, "en", FakePickers(context), stack(task(made.id))) {
+            assertTrue(all().toString(), has("Not sent yet"))
+            rig.tick.server.offline = false
+            runBlocking { rig.tick.repo.refresh() }
+            settle()
+            click("Send $name again")
+            assertEquals(listOf(name), rig.onServer(made.id))
+        }
     }
 
     // ---------- the list and a new task ----------

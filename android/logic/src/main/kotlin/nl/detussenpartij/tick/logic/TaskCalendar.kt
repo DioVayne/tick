@@ -29,9 +29,10 @@ interface CalendarTask {
 /**
  * The repeat of a task as the API gives it: the [rule], the moment the series started ([start], `repeat.start`) and the
  * time of the rhythm the task is at now ([at], `repeat.at`; the reminder itself can have been moved away from it).
- * A moment that cannot be read is null.
+ * A moment that cannot be read is null. [zone]: on somebody else's task the zone the rule is counted in (`repeat.zone`),
+ * null for the viewer's own.
  */
-data class TaskRepeat(val rule: String, val start: Instant?, val at: Instant?)
+data class TaskRepeat(val rule: String, val start: Instant?, val at: Instant?, val zone: ZoneId? = null)
 
 /** A task at one of its moments. */
 data class TaskMoment<T>(val task: T, val at: Instant)
@@ -163,7 +164,7 @@ object TaskCalendar {
             if (freq.isSubDay) {
                 current + firstPerDay(repeat.rule, start, from, toMs, current, zone)
             } else {
-                current + Repeat.occurrencesBetween(repeat.rule, start, Instant.ofEpochMilli(from), Instant.ofEpochMilli(toMs), zone).map { it.toEpochMilli() }
+                current + Repeat.occurrencesBetween(repeat.rule, start, Instant.ofEpochMilli(from), Instant.ofEpochMilli(toMs), repeat.zone ?: zone).map { it.toEpochMilli() }
             }
         } catch (_: RuntimeException) {
             current

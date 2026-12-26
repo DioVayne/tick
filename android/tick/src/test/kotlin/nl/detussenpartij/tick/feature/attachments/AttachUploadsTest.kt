@@ -58,13 +58,13 @@ class AttachUploadsTest {
         }
     }
 
-    private class Rig(online: Boolean = true) {
+    private inner class Rig(online: Boolean = true) {
         lateinit var server: AttachServer
         val tick = SampleTick("en", wrap = { inner -> AttachServer(inner).also { server = it } })
         val said = ArrayList<Say>()
         var offline: Boolean? = null
 
-        fun uploads(reader: PickReader) = AttachUploads(tick.repo.attachments, reader, offline = { offline ?: tick.repo.syncState.first().offline }, say = { said += it }, newKey = keys())
+        fun uploads(reader: PickReader) = AttachUploads(tick.repo.attachments, reader, kept(tick), offline = { offline ?: tick.repo.syncState.first().offline }, say = { said += it }, newKey = keys())
 
         private fun keys(): () -> String {
             var n = 0
@@ -81,6 +81,7 @@ class AttachUploadsTest {
         }
     }
 
+    private fun kept(tick: SampleTick) = KeptPhotos(tick.repo.attachments, File(dir, "files"), File(dir, "cache"), knows = { true })
     private fun pick(name: String) = Pick("content://picked/$name", name)
     private fun failed(name: String, reason: Any) = Say(R.string.att_failed, listOf(name, reason))
 
@@ -125,7 +126,7 @@ class AttachUploadsTest {
         assertEquals(listOf(Say(R.string.att_offline)), rig.said)
         assertEquals(emptyList<String>(), rig.server.asked)
         assertEquals(emptyMap<String, List<Upload>>(), uploads.state.value)
-        assertEquals("a photo of the camera is not left behind", listOf("content://picked/a.txt", "content://picked/b.txt"), reader.done)
+        assertEquals("nothing was read, so nothing was made", emptyList<String>(), reader.done)
         // Back online nothing goes by itself: attachments are not queued.
         rig.tick.server.offline = false
         rig.tick.repo.refresh()
@@ -163,7 +164,7 @@ class AttachUploadsTest {
         // A phone on a server with a limit of 1 MB.
         val small = SampleTickWith(1)
         val reader = Reader()
-        val uploads = AttachUploads(small.tick.repo.attachments, reader, offline = { false }, say = { small.said += it })
+        val uploads = AttachUploads(small.tick.repo.attachments, reader, kept(small.tick), offline = { false }, say = { small.said += it })
         reader.reads["content://picked/scan.png"] = { reader.ready("scan.png", 1024 * 1024 + 1, "image/png") }
         reader.reads["content://picked/fits.png"] = { reader.ready("fits.png", 1024 * 1024, "image/png") }
         uploads.add("parcel", listOf(pick("scan.png"), pick("fits.png")))

@@ -27,7 +27,7 @@ internal object AttachWork {
  * or a new photo of the camera.
  *
  * @property name what it is called, once known.
- * @property camera a photo the camera wrote into the app's own folder: the app removes it after the upload.
+ * @property camera a photo the camera made for this app: kept until the server has it ([KeptPhotos]).
  */
 internal data class Pick(val uri: String, val name: String? = null, val camera: Boolean = false) {
     fun toJson(): JsonObject = buildJsonObject {
@@ -82,19 +82,20 @@ internal interface PickReader {
     /** Makes the pick ready: a photo saved again where the rules say so ([Prepare]), anything else as it is. */
     suspend fun read(pick: Pick, key: String, maxBytes: Long): Read
 
-    /** The upload of [pick] has ended, however: remove what was made for it. */
+    /** The upload of [pick] has ended, however: remove what was made for it (never what was picked). */
     fun done(pick: Pick, out: Outgoing?)
 }
 
-/** An upload that is waiting or running: [progress] from 0 to 1. */
-internal data class Upload(val key: String, val name: String, val progress: Float = 0f)
+/** An upload that is waiting or running: [progress] from 0 to 1; [photo] is which photo of [KeptPhotos] it is, if any. */
+internal data class Upload(val key: String, val name: String, val progress: Float = 0f, val photo: String? = null)
 
 /**
  * The uploads that run, per task (`uploads` and `addFiles` in public/attachments.js). Plain Kotlin: no screen. One
  * for the whole app, so an upload goes on when its screen closes, and the panel of the task shows it again when it
  * is opened.
  *
- * Files go one after the other. Nothing is queued for later: without a connection [add] says so and stops.
+ * Files go one after the other. Nothing is queued for later: without a connection [add] says so and stops. A photo that
+ * was taken for the task is not lost with that: it stays with the task until it is sent ([KeptPhotos]).
  *
  * @param offline is the phone without a connection, as far as the sync knows?
  * @param say shows a message (a toast).
@@ -102,6 +103,7 @@ internal data class Upload(val key: String, val name: String, val progress: Floa
 internal class AttachUploads(
     private val data: Attachments,
     private val reader: PickReader,
+    private val kept: KeptPhotos,
     private val offline: suspend () -> Boolean,
     private val say: (Say) -> Unit,
     private val newKey: () -> String = { UUID.randomUUID().toString() },
@@ -121,19 +123,21 @@ internal class AttachUploads(
      * nothing is said about them (the person who picked them is gone).
      */
     suspend fun add(taskId: String, picks: List<Pick>) {
-        if (picks.isNotEmpty()) data.batch { mine -> all(taskId, picks, mine) }
+        if (picks.isNotEmpty()) data.batch { mine -> all(taskId, kept.keep(mine, picks, taskId), mine) }
     }
 
     private suspend fun all(taskId: String, picks: List<Pick>, mine: SessionMark) {
+        if (picks.isEmpty()) return
         val say: (Say) -> Unit = { if (mine.live) this.say(it) }
         // Only online, like sharing: also for a task the server does not have yet.
         if (offline() || !data.ready(taskId)) {
-            picks.forEach { reader.done(it, null) }
-            say(Say(R.string.att_offline))
+            kept.look(mine)
+            if (picks.any { !it.camera }) say(Say(R.string.att_offline))
+            if (picks.any { it.camera }) say(Say(R.string.nat_att_photo_kept))
             return
         }
         val maxMb = data.maxUploadMb()
-        val items = picks.map { it to Upload(newKey(), reader.name(it)) }
+        val items = picks.map { it to Upload(newKey(), reader.name(it), photo = kept.key(it)) }
         change(mine, taskId) { it + items.map { (_, upload) -> upload } }
         try {
             for ((pick, item) in items) {
@@ -145,6 +149,7 @@ internal class AttachUploads(
                 }
             }
         } finally {
+            kept.look(mine)
             data.refresh()
         }
     }
@@ -152,6 +157,9 @@ internal class AttachUploads(
     // One file: made ready, checked against the largest size, sent. Null when it is on the task; else the reason.
     private suspend fun one(mine: SessionMark, taskId: String, pick: Pick, item: Upload, maxMb: Int): Any? {
         var out: Outgoing? = null
+        // Sent before without hearing how that ended: what the task has now says whether it arrived.
+        val again = pick.camera && kept.trying(mine, pick)
+        if (again) data.refresh()
         try {
             return when (val read = reader.read(pick, item.key, maxMb * 1024L * 1024L)) {
                 Read.TooBig -> AttachText.tooBig(maxMb)
@@ -161,10 +169,14 @@ internal class AttachUploads(
                     out = read.out
                     // After making it ready, as the web app: a large photo that was made smaller may fit.
                     if (read.out.file.length() > maxMb * 1024L * 1024L) return AttachText.tooBig(maxMb)
+                    if (again && data.has(taskId, read.out.name, read.out.file.length())) {
+                        kept.forget(pick)
+                        return null
+                    }
                     val result = data.upload(taskId, read.out.file, read.out.name, read.out.mime, read.out.width, read.out.height) { p ->
                         change(mine, taskId) { list -> list.map { if (it.key == item.key) it.copy(progress = p) else it } }
                     }
-                    AttachText.reason(result)
+                    AttachText.reason(result).also { if (it == null) kept.forget(pick) }
                 }
             }
         } finally {

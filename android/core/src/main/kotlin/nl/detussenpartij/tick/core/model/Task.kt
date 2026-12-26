@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.net.TickJson
+import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
@@ -12,15 +13,20 @@ import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.logic.TodayTask
 import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
  * The rhythm of a repeating task (`repeat` in the task JSON), as the server's own texts: [rule] is the RRULE subset,
  * [start] the first time and [at] the occurrence the task is on now (both ISO, UTC). Kept as text because [at] goes
- * back to the server as `occurrence` exactly as it came.
+ * back to the server as `occurrence` exactly as it came. [zone]: on somebody else's task the time zone its rhythm is
+ * counted in (the owner's); null on your own, which counts in your zone. The times are always shown in your own.
  */
-data class Repeat(val rule: String, val start: String, val at: String)
+data class Repeat(val rule: String, val start: String, val at: String, val zone: String? = null) {
+    /** [zone] to count with: UTC when this phone does not know it, as `withZone` in repeat.js. */
+    val ownersZone: ZoneId? get() = zone?.let { WebConfig.zone(it) ?: ZoneOffset.UTC }
+}
 
 /** The (first) place of a task (`location`): where Android alerts on arrival or on leaving ([trigger]). */
 data class Place(val name: String, val lat: Double, val lng: Double, val radius: Double, val trigger: String)
@@ -81,7 +87,7 @@ data class Task(
                 val rule = r.text("rule")
                 val start = r.text("start")
                 val at = r.text("at")
-                if (rule == null || start == null || at == null) null else Repeat(rule, start, at)
+                if (rule == null || start == null || at == null) null else Repeat(rule, start, at, r.text("zone"))
             }
             val place = o.child("location")?.let { l ->
                 val lat = l.number("lat")
@@ -135,7 +141,20 @@ data class TaskList(
 ) {
     val isInbox: Boolean get() = name == Task.INBOX
 
+    /**
+     * What names this list to the server whatever it is called by then: its [id], or for a list made on this phone the
+     * id the phone proposed for it, until the server says which it became. Null: only the name is known.
+     */
+    val ref: String? get() = id ?: proposed
+
+    private val proposed: String? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (PROPOSED !in raw) null else (TickJson.parseToJsonElement(raw) as? JsonObject)?.text(PROPOSED)
+    }
+
     companion object {
+        /** In the JSON of a list made on this phone: the id it asks the server for. Never in what a server sends. */
+        const val PROPOSED = "proposed_id"
+
         fun fromJson(o: JsonObject): TaskList? {
             val name = o.text("name") ?: return null
             return TaskList(name, o.text("id"), o.number("open")?.toInt() ?: 0, o.child("shared") != null, o.toString())

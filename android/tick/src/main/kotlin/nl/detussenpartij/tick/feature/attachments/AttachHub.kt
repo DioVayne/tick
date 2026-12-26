@@ -85,6 +85,9 @@ internal class AttachImages(private val data: Attachments, private val root: Fil
         return Picture.Ready(bitmap)
     }
 
+    /** A photo of the phone itself, small enough for a square of [side] pixels; null when it cannot be read. */
+    suspend fun small(file: File, side: Int): Bitmap? = withContext(AttachWork.io) { decode(file, side, fit = false) }
+
     private fun decode(file: File, side: Int, fit: Boolean): Bitmap? = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
@@ -136,27 +139,30 @@ internal class AttachHub private constructor(context: Context, val repo: TickRep
     val root: File = AttachPaths.root(app.cacheDir)
     val reader: PickReader = UriReader(app)
     val images = AttachImages(repo.attachments, root)
-    val uploads = AttachUploads(repo.attachments, reader, offline = { repo.syncState.first().offline }, say = { app.say(it) })
+    val kept = KeptPhotos(repo.attachments, app.filesDir, app.cacheDir, knows = { repo.task(it) != null })
+    val uploads = AttachUploads(repo.attachments, reader, kept, offline = { repo.syncState.first().offline }, say = { app.say(it) })
 
     companion object {
         private val hubs = WeakHashMap<TickRepository, AttachHub>()
 
         @Synchronized
         fun of(context: Context, repo: TickRepository): AttachHub = hubs.getOrPut(repo) {
-            // What a stopped app left half-way goes, off the main thread.
-            val cache = context.applicationContext.cacheDir
-            thread(name = "tick-attachments-sweep", isDaemon = true) { UriReader.sweep(cache, System.currentTimeMillis()) }
-            AttachHub(context, repo)
+            AttachHub(context, repo).also { hub ->
+                // What a stopped app left half-way goes, off the main thread.
+                thread(name = "tick-attachments-sweep", isDaemon = true) { hub.kept.sweep() }
+            }
         }
 
         /**
          * The account left the phone (logout, a key the server no longer takes, another login): every file the app
-         * kept of attachments goes, and the pictures in memory with them.
+         * kept of attachments goes, and the pictures in memory with them. Photos that were not sent yet stay when the
+         * same person [mayReturn], as every other change that was not sent.
          */
         @Synchronized
-        fun wipe(context: Context) {
+        fun wipe(context: Context, mayReturn: Boolean = false) {
             hubs.values.forEach { it.images.clear() }
             AttachPaths.wipe(context.applicationContext.cacheDir)
+            if (!mayReturn) File(context.applicationContext.filesDir, KeptPhotos.FOLDER).deleteRecursively()
         }
     }
 }

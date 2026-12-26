@@ -78,12 +78,25 @@ class SessionSweepTest {
         "ticking for the time that was shown" to { repo.setDone("a", "2030-01-07T09:00:00.000Z") },
         "snooze" to { repo.snooze("a") },
         "snooze for the time that was shown" to { repo.snooze("a", 60, "2030-01-07T09:00:00.000Z") },
-        "clearing done tasks" to { repo.clearDone("Inbox") },
+        "clearing done tasks" to { repo.clearDone("Inbox", listOf("d")) },
+        "counting the done tasks of a list" to { repo.completedIn("Inbox") },
+        "a list that belongs to somebody else now" to together {
+            server.withPoints()
+            repo.refresh()
+            repo.addTask("Three", list = "Home")
+            server.offline = true
+            repo.addTask("Four", list = "Home")
+            server.drop("Home")
+            server.shared += "Home"
+            server.offline = false
+            repo.refresh()
+            repo.toldListTaken(repo.listsTaken.first())
+        },
         "the trash" to { repo.loadTrash() },
         "restoring from the trash" to { repo.restoreFromTrash("gone") },
         "restoring from the trash what this phone deleted" to together { repo.deleteTask("a"); repo.restoreFromTrash("a") },
         "purging" to { repo.purgeTask("gone") },
-        "emptying the trash" to { repo.emptyTrash() },
+        "emptying the trash" to { repo.emptyTrash(listOf("gone")) },
         "searching done tasks" to { repo.searchDone("x") },
         "calendars" to { repo.calendars.refresh() },
         "calendars without renewing" to { repo.calendars.refresh(renew = false) },
@@ -270,7 +283,7 @@ class SessionSweepTest {
 
     private companion object {
         val META = listOf(
-            Meta.OWNER, Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.PUSH, Meta.FIRST_SYNC,
+            Meta.OWNER, Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.PUSH, Meta.FIRST_SYNC,
             "calendar", "places", "condall", "hatrigger", "sharing", "sharing.done", "settings",
         )
     }

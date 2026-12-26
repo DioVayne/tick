@@ -264,7 +264,7 @@ class ShareSmokeTest {
             // --- notify when ticked off (PATCH /api/shared-lists/:id/me) and Clear (POST /api/lists/clear-done) ---
             ok("notify", sam.sharing.setNotify(shared.id, true))
             assertTrue(ListShare.of(sam.list(name)!!)!!.notifyDone)
-            ok("clear", sam.repo.clearDone(name))
+            ok("clear", sam.repo.clearDone(name, listOf(item)))
             assertTrue(sam.kept().sharedDone.none { it.id == item })
 
             // --- the second leaves the list; invited again, declined; invited again, withdrawn by the owner ---

@@ -157,14 +157,14 @@ class ListOpsTest {
     @Test fun `clearing done tasks needs the server and takes them out of Completed`() = runBlocking {
         val rig = rig(task("a", "list" to str("Thuis")), done("d1", "Thuis"), done("d2", "Thuis"), done("w", "Werk"))
         rig.server.offline = true
-        assertEquals(Online.Offline, rig.repo.clearDone("Thuis"))
+        assertEquals(Online.Offline, rig.repo.clearDone("Thuis", listOf("d1", "d2")))
         assertEquals(0, rig.state().waiting)
         rig.server.offline = false
-        assertEquals(Online.Ok(2), rig.repo.clearDone("Thuis"))
+        assertEquals(Online.Ok(2), rig.repo.clearDone("Thuis", listOf("d1", "d2")))
         assertEquals(listOf("w"), rig.done().map { it.id })
-        assertEquals(Online.Ok(0), rig.repo.clearDone("Thuis"))
+        assertEquals(Online.Ok(0), rig.repo.clearDone("Thuis", listOf("d1", "d2")))
         rig.server.intercept = { refusal(403, "err.forbidden", "Not allowed") }
-        assertEquals(Online.Refused("err.forbidden", "Not allowed"), rig.repo.clearDone("Werk"))
+        assertEquals(Online.Refused("err.forbidden", "Not allowed"), rig.repo.clearDone("Werk", listOf("w")))
     }
 
     /** `loadTrash`, `restoreTask`, `purgeTask` and `emptyTrash` in store.js. */
@@ -184,7 +184,7 @@ class ListOpsTest {
         assertEquals(TrashState.Status.OFFLINE, rig.repo.trash.value.status)
         assertEquals(Online.Offline, rig.repo.restoreFromTrash("old"))
         assertEquals(Online.Offline, rig.repo.purgeTask("old"))
-        assertEquals(Online.Offline, rig.repo.emptyTrash())
+        assertEquals(Online.Offline, rig.repo.emptyTrash(rig.repo.trash.value.tasks.map { it.id }))
         assertEquals(0, rig.state().waiting)
 
         rig.server.offline = false
@@ -198,7 +198,7 @@ class ListOpsTest {
         rig.repo.deleteTask("a")
         rig.repo.refresh()
         assertEquals(listOf("a"), rig.repo.loadTrash().tasks.map { it.id })
-        assertEquals(Online.Ok(1), rig.repo.emptyTrash())
+        assertEquals(Online.Ok(1), rig.repo.emptyTrash(rig.repo.trash.value.tasks.map { it.id }))
         assertEquals(emptyList<Task>(), rig.repo.trash.value.tasks)
         assertNull("gone from the phone too", rig.repo.task("a"))
     }
@@ -274,7 +274,7 @@ class ListOpsTest {
         assertNull(rig.repo.renameList("Thuis", "Huis"))
         assertFalse(rig.repo.deleteList("Thuis", withTasks = false))
         assertFalse(rig.repo.moveToList("a", "Werk"))
-        assertEquals(Online.Refused(null, null), rig.repo.clearDone("Thuis"))
+        assertEquals(Online.Refused(null, null), rig.repo.clearDone("Thuis", listOf("d1", "d2")))
         assertEquals(DoneSearch.Failed, rig.repo.searchDone("x"))
         assertEquals(emptyList<Task>(), rig.repo.loadTrash().tasks)
     }

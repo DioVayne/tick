@@ -42,7 +42,7 @@ object AttachmentsFeature : Feature, AfterCreate {
 
     init {
         // The files the app fetched belong to the account that fetched them: gone with it.
-        SyncHooks.accountWiped += { context -> AttachHub.wipe(context) }
+        SyncHooks.accountWiped += { context -> AttachHub.wipe(context, mayReturn) }
     }
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(SERVER_FLAG)
@@ -75,5 +75,10 @@ object AttachmentsFeature : Feature, AfterCreate {
      */
     override suspend fun created(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
         AttachHub.of(context, repo).uploads.add(taskId, Pick.list(value))
+    }
+
+    /** A photo that was taken for it belongs to the task from here on, also when the server is out of reach for days. */
+    override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
+        repo.attachments.batch { mine -> AttachHub.of(context, repo).kept.keep(mine, Pick.list(value), taskId) }
     }
 }

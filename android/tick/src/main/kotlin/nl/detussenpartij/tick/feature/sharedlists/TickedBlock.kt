@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
@@ -99,9 +100,12 @@ internal fun TickedBlock(view: String) {
                 modifier = Modifier.padding(vertical = sp.tight),
                 onConfirm = {
                     asking = false
-                    errand.run({ repo.clearDone(name) }) { res, _, _ ->
+                    // What is on the screen, and nothing that somebody else ticks off meanwhile.
+                    val seen = done.map { it.id }
+                    errand.run({ repo.clearDone(name, seen) }) { res, _, _ ->
                         val n = (res as? Online.Ok)?.count ?: 0
-                        context.toast(res.trouble(offline) ?: if (n == 1) context.getString(R.string.slist_cleared_one) else context.getString(R.string.slist_cleared, n))
+                        val waits = (res as? Online.Refused)?.key == TickRepository.CHANGE_WAITS
+                        context.toast(if (waits) context.getString(R.string.nat_change_waits) else res.trouble(offline) ?: if (n == 1) context.getString(R.string.slist_cleared_one) else context.getString(R.string.slist_cleared, n))
                     }
                 },
                 onCancel = { asking = false },

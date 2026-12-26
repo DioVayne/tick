@@ -34,10 +34,11 @@ class NotesStateTest {
         assertEquals("one two", state.text)
     }
 
-    @Test fun `ending without a change still gives the text to save, once`() {
+    /** Not as the web app, which gives the text it opened with back: notes that changed elsewhere meanwhile would be undone. */
+    @Test fun `ending without typing saves nothing`() {
         val state = NotesState("same")
         state.edit()
-        assertEquals("same", state.finish())
+        assertNull(state.finish())
         // The field is gone: losing the focus after Done does not save again.
         assertNull(state.finish())
         assertNull(state.change("typed into nothing"))
@@ -54,6 +55,61 @@ class NotesStateTest {
         assertEquals("my words", state.draft)
         assertEquals("my words", state.finish())
         assertEquals("my words", state.text)
+    }
+
+    @Test fun `a field that was opened but not typed in never writes back what changed elsewhere`() {
+        val state = NotesState("old")
+        state.edit()
+        state.setValue("Sam wrote this")
+        assertEquals("the field shows it", "Sam wrote this", state.draft)
+        assertNull("nothing of this phone to save", state.submit())
+        assertNull(state.finish())
+        assertEquals("Sam wrote this", state.text)
+    }
+
+    @Test fun `what was saved while typing rested is not saved again over a later change`() {
+        val state = NotesState("old")
+        state.edit()
+        state.change("mine")
+        assertTrue(state.typed)
+        assertEquals("mine", state.submit())
+        assertFalse(state.typed)
+        assertNull("once", state.submit())
+        state.setValue("old") // a refresh from before the save arrived
+        assertEquals("mine", state.draft)
+        state.setValue("mine")
+        state.setValue("mine, and Sam's")
+        assertEquals("mine, and Sam's", state.draft)
+        assertNull(state.finish())
+        assertEquals("mine, and Sam's", state.text)
+    }
+
+    @Test fun `typing goes on over a save that comes back, and what was typed since is saved`() {
+        val state = NotesState("")
+        state.edit()
+        state.change("a")
+        state.submit()
+        state.change("ab")
+        state.submit()
+        state.change("abc")
+        state.setValue("a")
+        state.setValue("ab")
+        assertEquals("abc", state.draft)
+        assertTrue(state.typed)
+        state.setValue("abc") // the same words from elsewhere: nothing left to save
+        assertFalse(state.typed)
+        state.change("abcd")
+        assertEquals("abcd", state.finish())
+    }
+
+    @Test fun `a save that never comes back does not hold the field for ever`() {
+        val state = NotesState("old")
+        state.edit()
+        state.change("mine")
+        state.submit()
+        state.settle("Sam wrote this")
+        assertEquals("Sam wrote this", state.draft)
+        assertFalse(state.saving)
     }
 
     @Test fun `notes are cut off at the length the server takes`() {
@@ -125,6 +181,7 @@ class NotesStateTest {
         assertTrue(back.editing)
         assertEquals("saved", back.text)
         assertEquals("saved and more", back.draft)
+        assertTrue("still to be saved", back.typed)
         assertEquals("saved and more", back.finish())
     }
 

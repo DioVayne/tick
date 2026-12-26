@@ -325,7 +325,7 @@ class AttachFilesTest {
         assertEquals("a name that was found before is kept", "Shopping.txt", reader.name(there.copy(name = "Shopping.txt")))
     }
 
-    @Test fun `what was made for an upload, and a photo of the camera, are removed when it ends`() = runBlocking {
+    @Test fun `what was made for an upload is removed when it ends, and never what was picked`() = runBlocking {
         val reader = UriReader(context)
         val photo = AttachPaths.camera(root, "shot-1").also { it.parentFile!!.mkdirs(); it.writeBytes(SamplePictures.jpeg(64, 48)) }
         val pick = Pick(AttachOpen.uri(context, photo).toString(), "photo-20300109-111500.jpg", camera = true)
@@ -333,7 +333,8 @@ class AttachFilesTest {
         assertEquals("photo-20300109-111500.jpg", out.name)
         assertTrue(out.file.isFile && photo.isFile)
         reader.done(pick, out)
-        assertFalse(out.file.exists() || photo.exists())
+        assertFalse(out.file.exists())
+        assertTrue("the photo itself waits until the server has it (KeptPhotos)", photo.isFile)
         // A pick of another app is not the app's to remove.
         val other = pick("list.txt", "milk".toByteArray())
         reader.done(other, null)

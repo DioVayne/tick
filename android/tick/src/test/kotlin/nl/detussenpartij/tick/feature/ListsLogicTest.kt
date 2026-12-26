@@ -3,7 +3,9 @@ package nl.detussenpartij.tick.feature
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.DoneSearch
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.data.TrashState
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
@@ -70,6 +72,21 @@ class ListsLogicTest {
         assertEquals(Say(R.string.store_change_refused, listOf("Not allowed")), OnlineText.failure(Online.Refused("err.forbidden", "Not allowed")))
         assertEquals(Say(R.string.store_change_refused, listOf("err.forbidden")), OnlineText.failure(Online.Refused("err.forbidden", "")))
         assertEquals(Say(R.string.err_list_shared_merge), OnlineText.failure(Online.Refused("err.list_shared_merge", "x")))
+    }
+
+    /** What this phone changed has to reach the server first: said in words, not as a key. */
+    @Test fun `what has to wait for another change says so`() {
+        assertEquals(Say(R.string.nat_change_waits), OnlineText.failure(Online.Refused(TickRepository.CHANGE_WAITS, null)))
+    }
+
+    @Test fun `the question before clearing says how many tasks it is about, or why it cannot`() {
+        fun found(n: Int) = DoneSearch.Page(List(n) { Task.fromJson(JsonObject(mapOf("id" to JsonPrimitive("done-$it"), "title" to JsonPrimitive("Done"))))!! }, more = false)
+        assertEquals(Say(R.string.trash_loading), OnlineText.clearing("Home", null))
+        assertEquals(Say(R.string.nat_clear_done_none), OnlineText.clearing("Home", found(0)))
+        assertEquals(Say(R.string.nat_clear_done_text_one, listOf("Home")), OnlineText.clearing("Home", found(1)))
+        assertEquals(Say(R.string.nat_clear_done_text, listOf(3, "Home")), OnlineText.clearing("Home", found(3)))
+        assertEquals(OnlineText.NO_CONNECTION, OnlineText.clearing("Home", DoneSearch.Offline))
+        assertEquals(Say(R.string.nat_clear_done_failed), OnlineText.clearing("Home", DoneSearch.Failed))
     }
 
     /** `slist.cleared` and `slist.cleared_one`. */

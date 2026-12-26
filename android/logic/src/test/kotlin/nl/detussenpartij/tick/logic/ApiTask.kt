@@ -23,7 +23,7 @@ class ApiTask(val json: JsonObject) : TodayTask, ReviewTask, CalendarTask {
     override val condWait = json["cond_wait"] == JsonPrimitive(true)
     override val pinned = Golden.truthy(json["pinned"])
     override val repeats = Golden.truthy(json["repeat"])
-    override val repeat = (json["repeat"] as? JsonObject)?.let { TaskRepeat(text("rule", it).orEmpty(), moment("start", it), moment("at", it)) }
+    override val repeat = (json["repeat"] as? JsonObject)?.let { TaskRepeat(text("rule", it).orEmpty(), moment("start", it), moment("at", it), text("zone", it)?.let(WallClock::zoneOrUtc)) }
     override val createdAt: Instant get() = moment("created_at")!!
     override val reviewedAt = moment("reviewed_at")
     override val position: Double get() = text("position")!!.toDouble()
