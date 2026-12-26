@@ -107,4 +107,12 @@ class TaskCalendarTest {
         val agenda = TaskCalendar.agenda(odd.take(8), at("2030-01-09T09:00:00Z"), 7, ams)
         assertEquals(8, agenda.overdue.size + agenda.days.sumOf { d -> d.items.count { it.at == own } })
     }
+
+    /** test/calendar.test.ts, Q-100: 28 March 2027 has no midnight on the Azores. */
+    @Test fun `a task of every hour stands on every day, also after a day without midnight`() {
+        val azores = ZoneId.of("Atlantic/Azores")
+        val hourly = Task("u", at("2027-03-26T12:00:00Z"), repeat = TaskRepeat("FREQ=HOURLY", at("2027-03-26T12:00:00Z"), at("2027-03-26T12:00:00Z")))
+        val moments = TaskCalendar.taskMoments(hourly, WallClock.startOfDay(LocalDate.of(2027, 3, 26), azores), WallClock.startOfDay(LocalDate.of(2027, 3, 31), azores), azores)
+        assertEquals(listOf("2027-03-26", "2027-03-27", "2027-03-28", "2027-03-29", "2027-03-30"), moments.map { TaskCalendar.dayKey(it, azores) })
+    }
 }
