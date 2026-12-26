@@ -459,10 +459,18 @@ class AiFlowTest {
     }
 
     @Test fun `tidy up is the ordinary one without the server's word, or with its switch off`() {
-        app(AiTick { flags = setOf("makeSmaller", "aiDuration") }, tidy) { assertTrue(all().toString(), has(s(R.string.mgr_start)) && !has(s(R.string.aim_intro))) }
+        app(AiTick { flags = setOf("makeSmaller", "aiDuration") }, tidy) {
+            assertTrue(all().toString(), has(s(R.string.mgr_start)) && !has(s(R.string.aim_intro)))
+            // As the web app: only with the AI is the page called Tidy up and are the days and lists folded.
+            assertTrue(all().toString(), has(s(R.string.mgr_title)) && has(s(R.string.mgr_new_days)) && !has(s(R.string.aim_settings)))
+        }
         val ai = AiTick(setup = old())
         val off = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches(setOf("aimanager")))
-        app(ai, tidy, features = off) { assertTrue(all().toString(), has(s(R.string.mgr_start)) && !has(s(R.string.aim_intro))) }
+        app(ai, tidy, features = off) {
+            assertTrue(all().toString(), has(s(R.string.mgr_start)) && !has(s(R.string.aim_intro)))
+            // As the web app: only with the AI is the page called Tidy up and are the days and lists folded.
+            assertTrue(all().toString(), has(s(R.string.mgr_title)) && has(s(R.string.mgr_new_days)) && !has(s(R.string.aim_settings)))
+        }
         assertEquals("nothing is asked for it", emptyList<String>(), ai.ai.asked.toList())
     }
 
