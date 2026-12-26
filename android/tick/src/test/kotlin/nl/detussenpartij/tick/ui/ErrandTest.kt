@@ -87,7 +87,7 @@ class ErrandTest {
                 gate.release()
                 until("$how: the message") { toast() == s(R.string.share_accepted_toast) }
                 assertTrue(how, share.open().any { it.title == cabin })
-                assertFalse("$how: the invitation is gone: ${all()}", has(s(R.string.share_invite_shared, "Alex", cabin)))
+                until("$how: the invitation is gone") { !has(s(R.string.share_invite_shared, "Alex", cabin)) }
             }
             ShadowToast.reset()
             val lists = ShareTick("en")
