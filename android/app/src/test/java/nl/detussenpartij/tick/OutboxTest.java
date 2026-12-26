@@ -121,7 +121,7 @@ public class OutboxTest {
         Outbox.settle(ops, p.optString("k"), Outbox.Outcome.RETRY, T);
         Outbox.settle(ops, ops.optJSONObject(2).optString("k"), Outbox.Outcome.SENT, T);
         assertNull(Outbox.next(ops, T + 10, false, NONE));
-        assertEquals(T + Outbox.BACKOFF_MS, Outbox.nextDue(ops));
+        assertEquals(T + Outbox.BACKOFF_MS, Outbox.nextDue(ops, T));
         // Hoofdtaak aangekomen: dan de subtaak.
         Outbox.settle(ops, p.optString("k"), Outbox.Outcome.SENT, T + Outbox.BACKOFF_MS);
         assertEquals("s", Outbox.next(ops, T + Outbox.BACKOFF_MS, false, NONE).optString("id"));
@@ -153,18 +153,60 @@ public class OutboxTest {
 
     @Test
     public void uitkomstPerStatus() {
-        assertEquals(Outbox.Outcome.SENT, Outbox.outcome(200));
-        assertEquals(Outbox.Outcome.SENT, Outbox.outcome(201));
-        assertEquals(Outbox.Outcome.OFFLINE, Outbox.outcome(-1));
-        assertEquals(Outbox.Outcome.STOP, Outbox.outcome(401));
-        assertEquals(Outbox.Outcome.RETRY, Outbox.outcome(500));
-        assertEquals(Outbox.Outcome.RETRY, Outbox.outcome(503));
-        assertEquals(Outbox.Outcome.RETRY, Outbox.outcome(429));
-        assertEquals(Outbox.Outcome.RETRY, Outbox.outcome(408));
-        assertEquals(Outbox.Outcome.DROPPED, Outbox.outcome(403)); // niet meer gedeeld
-        assertEquals(Outbox.Outcome.DROPPED, Outbox.outcome(404)); // verwijderd
-        assertEquals(Outbox.Outcome.DROPPED, Outbox.outcome(409));
-        assertEquals(Outbox.Outcome.DROPPED, Outbox.outcome(400));
+        assertEquals(Outbox.Outcome.SENT, Outbox.outcome(200, ""));
+        assertEquals(Outbox.Outcome.SENT, Outbox.outcome(201, ""));
+        assertEquals(Outbox.Outcome.OFFLINE, Outbox.outcome(-1, ""));
+        assertEquals(Outbox.Outcome.STOP, Outbox.outcome(401, TICK));
+        for (int code : new int[] {500, 503, 429, 408, 425}) assertEquals(Outbox.Outcome.RETRY, Outbox.outcome(code, TICK));
+        // 403: niet meer gedeeld, 404: verwijderd
+        for (int code : new int[] {403, 404, 409, 400}) assertEquals(Outbox.Outcome.DROPPED, Outbox.outcome(code, TICK));
+    }
+
+    private static final String TICK = "{\"error\":\"Weg\",\"key\":\"err.not_found\",\"vars\":{}}";
+    private static final String OLD_TICK = "{\"error\":\"Weg\"}";
+
+    @Test
+    public void eenAntwoordDatNietVanTickIsLaatDeWijzigingStaan() {
+        for (String body : new String[] {"", "<html>Just a moment...</html>", "error code: 1020", "{\"key\":\"blocked\"}", OLD_TICK}) {
+            for (int code : new int[] {302, 307, 400, 401, 403, 404, 409, 425}) {
+                assertEquals(code + " " + body, Outbox.Outcome.RETRY, Outbox.outcome(code, body));
+            }
+        }
+    }
+
+    @Test
+    public void eenOudereTickWordtNaEenDagOpgegeven() {
+        JSONArray ops = new JSONArray();
+        JSONObject a = done("a", T);
+        Outbox.add(ops, a);
+        String k = a.optString("k");
+        // Vaak geprobeerd in korte tijd (elke tik van de gebruiker): nog niet.
+        for (int i = 0; i < 20; i++) assertFalse(Outbox.giveUp(ops, k, 404, OLD_TICK, T + i));
+        assertFalse(Outbox.giveUp(ops, k, 404, OLD_TICK, T + Outbox.GIVE_UP_MS - 1));
+        // Een webpagina, een 401 of een serverfout telt nooit, hoe lang het ook duurt.
+        assertFalse(Outbox.giveUp(ops, k, 403, "<html>", T + 10 * Outbox.GIVE_UP_MS));
+        assertFalse(Outbox.giveUp(ops, k, 401, OLD_TICK, T + 10 * Outbox.GIVE_UP_MS));
+        assertFalse(Outbox.giveUp(ops, k, 500, OLD_TICK, T + 10 * Outbox.GIVE_UP_MS));
+        assertTrue(Outbox.giveUp(ops, k, 404, OLD_TICK, T + Outbox.GIVE_UP_MS));
+        // Lang uit gestaan: een paar keer proberen hoort er ook bij.
+        JSONArray other = new JSONArray();
+        JSONObject b = done("b", T);
+        Outbox.add(other, b);
+        assertFalse(Outbox.giveUp(other, b.optString("k"), 404, OLD_TICK, T));
+        assertFalse(Outbox.giveUp(other, b.optString("k"), 404, OLD_TICK, T + 2 * Outbox.GIVE_UP_MS));
+    }
+
+    @Test
+    public void klokTeruggezetWachtNietOpDeOudeTijd() {
+        JSONArray ops = new JSONArray();
+        JSONObject a = done("a", T);
+        Outbox.add(ops, a);
+        Outbox.settle(ops, a.optString("k"), Outbox.Outcome.RETRY, T);
+        long back = T - 24 * 60 * 60_000L;
+        assertEquals("a", Outbox.next(ops, back, false, NONE).optString("id"));
+        assertEquals(0, Outbox.nextDue(ops, back));
+        // Een gewone wachttijd geldt nog.
+        assertNull(Outbox.next(ops, T + 1, false, NONE));
     }
 
     @Test
@@ -228,14 +270,14 @@ public class OutboxTest {
     @Test
     public void volgendeKeerIsDeVroegsteVanDeEersteItemsPerTaak() {
         JSONArray ops = new JSONArray();
-        assertEquals(-1, Outbox.nextDue(ops));
+        assertEquals(-1, Outbox.nextDue(ops, T));
         JSONObject a = done("a", T);
         Outbox.add(ops, a);
         Outbox.add(ops, Outbox.op(Outbox.REOPEN, "a", TickBody.reopen(T, T), T, T, "", null)); // next 0, maar wacht op a
         Outbox.settle(ops, a.optString("k"), Outbox.Outcome.RETRY, T);
-        assertEquals(T + Outbox.BACKOFF_MS, Outbox.nextDue(ops));
+        assertEquals(T + Outbox.BACKOFF_MS, Outbox.nextDue(ops, T));
         Outbox.add(ops, done("b", T));
-        assertEquals(0, Outbox.nextDue(ops));
+        assertEquals(0, Outbox.nextDue(ops, T));
     }
 
     @Test
