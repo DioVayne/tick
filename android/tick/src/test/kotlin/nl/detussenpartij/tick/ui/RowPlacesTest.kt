@@ -57,10 +57,18 @@ class RowPlacesTest {
         app(tasks(TaskView.All)) {
             assertTrue("${all()}", has("The passports are in the drawer") && has("About the weekend"))
             assertFalse("one line", all().any { "Tickets on the phone" in it })
-            val row = listOf("Wed 9 Jan, 09:30", "About the weekend").map { spot(it) }
-            assertEquals("on one line", row[0].center.y, row[1].center.y, 0.6f)
-            assertTrue("the time first", row[0].right < row[1].left)
+            val row = listOf("Wed 9 Jan, 09:30", "Takes ±15 min · estimated", "About the weekend").map { spot(it) }
+            for ((a, b) in row.zipWithNext()) {
+                assertEquals("on one line", a.center.y, b.center.y, 0.6f)
+                assertTrue("the time, how long it takes, the notes", a.right < b.left)
+            }
         }
+    }
+
+    @Test fun `a subtask says how long it takes under its title`() = app(tasks(TaskView.All)) {
+        val title = spot("Find the suitcases")
+        val length = spot("Takes ±10 min · estimated")
+        assertTrue("$title $length", length.top >= title.center.y && length.left >= title.left - 4f)
     }
 
     @Test fun `a completed task keeps its clip and its notes`() = app(tasks(TaskView.Done)) {

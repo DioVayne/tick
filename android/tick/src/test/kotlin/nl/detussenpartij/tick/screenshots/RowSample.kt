@@ -39,7 +39,7 @@ internal class RowServer(private val inner: HttpTransport, private val lang: Str
             request.method == "GET" && uri.rawPath == "/api/shares/people" -> HttpResponse(200, JsonArray(listOf(person("u2", "Alex"), person("u3", "Sanne"))).toString())
             request.method == "GET" && uri.rawPath == "/api/lists" -> HttpResponse(200, lists(lang).toString())
             request.method == "GET" && uri.rawPath == "/config.js" ->
-                HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","attachments":true,"maxUploadMb":25};""" + "\n")
+                HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","attachments":true,"maxUploadMb":25,"aiDuration":true};""" + "\n")
             else -> inner.send(request)
         }
     }
@@ -47,6 +47,9 @@ internal class RowServer(private val inner: HttpTransport, private val lang: Str
     companion object {
         private fun person(id: String, name: String) = buildJsonObject { put("id", id); put("name", name) }
         private fun member(id: String, name: String, status: String = "accepted") = buildJsonObject { put("share_id", "s-$id"); put("user_id", id); put("name", name); put("status", status) }
+
+        /** How long the tasks take, estimated or chosen; the others take the standard half hour. */
+        private val lengths = mapOf("trip" to (90 to "ai"), "trip1" to (10 to "ai"), "trip3" to (5 to "user"), "bill" to (5 to "ai"), "call" to (15 to "ai"), "plants" to (10 to "user"), "report" to (60 to "ai"), "dentist" to (10 to "ai"))
 
         fun lists(lang: String): JsonArray = buildJsonArray {
             for (name in listOf("Inbox") + if (lang == "nl") listOf("Thuis", "Werk", "Boodschappen") else listOf("Home", "Work", "Groceries")) {
@@ -73,6 +76,7 @@ internal class RowServer(private val inner: HttpTransport, private val lang: Str
                 put("position", ++position); put("remind_at", JsonNull); put("notified", false); put("done", false); put("done_at", JsonNull); put("pinned", false)
                 put("deleted_at", JsonNull); put("location", JsonNull); put("location_notified", false); put("repeat", JsonNull)
                 put("created_at", "2030-01-08T09:00:00.000Z"); put("updated_at", "2030-01-08T09:00:00.000Z")
+                lengths[id]?.let { (minutes, by) -> put("duration_min", minutes); put("duration_source", by) }
                 if (list == shop) { put("shared_list", "sl1"); put("claimed_by", JsonNull); put("done_by", JsonNull) }
                 for ((k, v) in more) put(k, v)
             }

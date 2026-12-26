@@ -170,9 +170,15 @@ enum class NavPlace { BottomBar, Sidebar, None }
  *   thread: only look at the task itself. A row without a mark then keeps its height.
  * @property order where in that line: one of the numbers below. A feature that does not say stands behind who it is
  *   shared with and before the files: the place of the duration.
+ * @property openOnly not on a row that is ticked, also not in the moment it still waits for Undo.
  * @property content draws the marks: small, one line high (`RowMark`, or a text in the style of `rowMetaStyle`).
  */
-class TaskRowSlot(val shows: (task: Task) -> Boolean, val order: Int = DURATION, val content: @Composable (task: Task) -> Unit) {
+class TaskRowSlot(
+    val shows: (task: Task) -> Boolean,
+    val order: Int = DURATION,
+    val openOnly: Boolean = false,
+    val content: @Composable (task: Task) -> Unit,
+) {
     companion object {
         /** Before the time: who takes the task on. */
         const val CLAIM = 0
@@ -216,9 +222,9 @@ class ListPart(val id: String, val above: Boolean, val content: @Composable (vie
  * @property shows does the line belong to this task at all (`task` is null in the composer, `list` the list the task
  *   is in or will be in)? A line that says no is left out, with its card and its place on the rail. Without it the
  *   line is always there.
- * @property section for a line from [TimelineOrder.NOTES] on: in the detail panel the line draws its whole block itself,
- *   heading and cards (the web app's Attachments: a heading with several cards under it, and nothing at all when
- *   there is nothing to show). Without it the panel puts the line in one card.
+ * @property section for a line with its [ownCard] or from [TimelineOrder.NOTES] on: in the detail panel the line draws
+ *   its whole block itself, heading and cards (the web app's "How long"; Attachments: a heading with several cards
+ *   under it, and nothing at all when there is nothing to show). Without it the panel puts the line in one card.
  * @property content draws the line; `taskId` is null in the composer for a task that does not exist yet.
  */
 class TimelineLine(
@@ -250,6 +256,8 @@ object TimelineOrder {
     const val WATCH = 600
     const val SHARE = 700
     const val COPIES = 750
+    /** "How long" (the detail panel only), with a heading of its own. */
+    const val DURATION = 780
     /** From here on: the lines behind "Description, subtasks or attachment". */
     const val NOTES = 800
     const val SUBTASKS = 900

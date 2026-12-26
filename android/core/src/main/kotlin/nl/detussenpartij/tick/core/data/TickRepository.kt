@@ -31,6 +31,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.ai.AiHelp
 import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginOffers
@@ -51,6 +52,7 @@ import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
+import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.TickJson
@@ -1009,15 +1011,19 @@ class TickRepository(
             withContext(io) { ask(mark, method, path, body, done) }
         }
 
+        override suspend fun patient(method: String, path: String, done: suspend SessionMark.(ApiResult.Ok) -> Int): Online = work { mark ->
+            withContext(io) { ask(mark, method, path, null, done, AI_TIMEOUT_MS) }
+        }
+
         override suspend fun <T> work(block: suspend (SessionMark) -> T): T {
             load()
             return sessions.work(block)
         }
     }
 
-    private suspend fun ask(mark: SessionMark, method: String, path: String, body: JsonObject?, done: suspend SessionMark.(ApiResult.Ok) -> Int): Online {
+    private suspend fun ask(mark: SessionMark, method: String, path: String, body: JsonObject?, done: suspend SessionMark.(ApiResult.Ok) -> Int, readTimeoutMs: Int = Api.READ_TIMEOUT_MS): Online {
         if (!mark.live) return Online.Refused(null, null)
-        return when (val res = engine.api.call(mark, method, path, body)) {
+        return when (val res = engine.api.call(mark, method, path, body, readTimeoutMs = readTimeoutMs)) {
             is ApiResult.Ok -> Online.Ok(mark.done(res))
             ApiResult.Offline -> Online.Offline
             is ApiResult.Refused -> Online.Refused(res.error.key, res.error.message)
@@ -1070,6 +1076,11 @@ class TickRepository(
 
     /** "Each separately" or "all at once" per task (public/condall.js). */
     val conditions = Conditions(store, online, renew = { engine.sync(Parts(tasks = true), byUser = true) })
+
+    // ---------- the help of the AI (features `makesmaller`, `aimanager` and `ai`) ----------
+
+    /** Steps for a big task, clearer titles, sorting the old tasks, and what is left of the day's budget: with a connection only. */
+    val ai = AiHelp(store, sessions, online, settled = { mark, id -> settled(mark) { it.taskId == id && (it.type == OpType.CREATE || it.type == OpType.UPDATE) } })
 
     // ---------- attachments (feature `attachments`) ----------
 
@@ -1210,6 +1221,9 @@ class TickRepository(
 
         /** … and so long the server gets to end the key. */
         const val END_KEY_MS = 3_000L
+
+        /** The AI may think this long: the server asks it a second time when the first answer is no good. */
+        const val AI_TIMEOUT_MS = 90_000
 
         /** The room between two positions (as the server and store.js). */
         const val STEP = 1_000_000.0

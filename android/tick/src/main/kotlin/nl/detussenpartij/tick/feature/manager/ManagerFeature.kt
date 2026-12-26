@@ -74,7 +74,7 @@ object ManagerFeature : Feature {
             icon = ManagerIcons.Bolt,
             place = NavPlace.BottomBar,
             order = 60,
-            title = { stringResource(R.string.mgr_title) },
+            title = { tidyFront()?.title() ?: stringResource(R.string.mgr_title) },
             content = { ManagerScreen() },
             mark = { managerMark() },
             offered = { shownNow() },

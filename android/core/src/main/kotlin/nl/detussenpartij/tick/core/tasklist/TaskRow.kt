@@ -197,7 +197,7 @@ fun TaskRow(
     val large = largeText(from = 1.4f)
     val counts = row.subTotal > 0 && !row.checked
     // The marks of features (shared with, taken on by): only those that have something to say about this task.
-    val marks = if (slots.slots.isEmpty()) emptyList() else remember(slots, row.task) { slots.slots.filter { it.shows(row.task) } }
+    val marks = if (slots.slots.isEmpty()) emptyList() else remember(slots, row.task, row.checked) { slots.slots.filter { !(it.openOnly && row.checked) && it.shows(row.task) } }
     val under = large && (counts || row.list != null)
     val hasMeta = row.time != null || row.place != null || row.wait || row.note != null || marks.isNotEmpty() || under
     // As high as the handle with its room above and below. Without a handle as high as the title, and where nothing

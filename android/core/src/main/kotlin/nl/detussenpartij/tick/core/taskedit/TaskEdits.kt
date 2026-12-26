@@ -78,12 +78,22 @@ class TaskEdits(
     /** A field a line of a feature sets (`location`, …). */
     fun field(task: Task, field: String, value: JsonElement?): Job = send(task, JsonObject(mapOf(field to (value ?: JsonNull))))
 
+    /** Fields a line of a feature sets together, in one change. */
+    fun fields(task: Task, all: Map<String, JsonElement?>): Job = send(task, JsonObject(all.mapValues { it.value ?: JsonNull }))
+
     /** A new subtask at the bottom of [parent]; null when there is nothing to add. */
     fun addSubtask(parent: Task, typed: String): Job? {
         val title = cleanTitle(typed)
         if (title.isEmpty()) return null
         return scope.launch { repo.addTask(title, parentId = parent.id) }
     }
+
+    /**
+     * New subtasks at the bottom of [parent], in this order. [onAdded] gets the ids of those that are there, also when
+     * the screen closed meanwhile; none when the task itself is gone.
+     */
+    fun addSubtasks(parent: Task, titles: List<String>, onAdded: (List<String>) -> Unit): Job =
+        scope.launch { onAdded(titles.mapNotNull { title -> cleanTitle(title).takeIf { it.isNotEmpty() }?.let { repo.addTask(it, parentId = parent.id) } }) }
 
     /**
      * What Save of the composer made: the task, then its subtasks under it. [onAdded] gets the id of the task; that is

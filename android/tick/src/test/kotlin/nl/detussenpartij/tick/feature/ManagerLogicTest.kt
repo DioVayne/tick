@@ -5,13 +5,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.Words
+import nl.detussenpartij.tick.ageWords
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.feature.manager.ListLine
 import nl.detussenpartij.tick.feature.manager.ManagerRules
 import nl.detussenpartij.tick.feature.manager.ManagerText
-import nl.detussenpartij.tick.feature.manager.Words
 import nl.detussenpartij.tick.logic.ReviewAge
 import nl.detussenpartij.tick.logic.ReviewPrefs
 import org.junit.Assert.assertEquals
@@ -105,12 +106,12 @@ class ManagerLogicTest {
     @Test fun `the sentences with a number have their own word for one`() {
         assertEquals(Words(R.string.mgr_count_one), ManagerText.count(1))
         assertEquals(Words(R.string.mgr_count, listOf(7)), ManagerText.count(7))
-        assertEquals(Words(R.string.mgr_age_days_one), ManagerText.age(ReviewAge(ReviewAge.Unit.DAYS, 1)))
-        assertEquals(Words(R.string.mgr_age_days, listOf(13L)), ManagerText.age(ReviewAge(ReviewAge.Unit.DAYS, 13)))
-        assertEquals(Words(R.string.mgr_age_weeks_one), ManagerText.age(ReviewAge(ReviewAge.Unit.WEEKS, 1)))
-        assertEquals(Words(R.string.mgr_age_weeks, listOf(8L)), ManagerText.age(ReviewAge(ReviewAge.Unit.WEEKS, 8)))
-        assertEquals(Words(R.string.mgr_age_months_one), ManagerText.age(ReviewAge(ReviewAge.Unit.MONTHS, 1)))
-        assertEquals(Words(R.string.mgr_age_months, listOf(4L)), ManagerText.age(ReviewAge(ReviewAge.Unit.MONTHS, 4)))
+        assertEquals(Words(R.string.mgr_age_days_one), ageWords(ReviewAge(ReviewAge.Unit.DAYS, 1)))
+        assertEquals(Words(R.string.mgr_age_days, listOf(13L)), ageWords(ReviewAge(ReviewAge.Unit.DAYS, 13)))
+        assertEquals(Words(R.string.mgr_age_weeks_one), ageWords(ReviewAge(ReviewAge.Unit.WEEKS, 1)))
+        assertEquals(Words(R.string.mgr_age_weeks, listOf(8L)), ageWords(ReviewAge(ReviewAge.Unit.WEEKS, 8)))
+        assertEquals(Words(R.string.mgr_age_months_one), ageWords(ReviewAge(ReviewAge.Unit.MONTHS, 1)))
+        assertEquals(Words(R.string.mgr_age_months, listOf(4L)), ageWords(ReviewAge(ReviewAge.Unit.MONTHS, 4)))
     }
 
     /** `saveDays`: set.saved, or set.save_failed with the reason (set.online_only without a connection). */
