@@ -5,10 +5,12 @@ import android.app.AlertDialog
 import android.app.Application
 import android.content.DialogInterface
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.TextView
 import kotlinx.coroutines.flow.first
@@ -101,6 +103,7 @@ class VoiceInAppTest {
         val before = titles().size
         assertTrue("room for a finger", touchSize(mic) >= 48f)
         speak()
+        assertTrue("the screen behind the dialog goes dark", dialog()!!.window!!.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND != 0)
         stop()
         assertEquals("Add these tasks?", title())
         assertEquals(listOf("audio/mp4 sound"), server.sounds)
@@ -215,6 +218,16 @@ class VoiceInAppTest {
         tap(DialogInterface.BUTTON_POSITIVE)
         until("the tasks") { "Call Sam" in titles() }
         assertEquals("Work", listFor("Call Sam"))
+    }
+
+    @Test fun `the dialog has the look the app has now, also after a tap on the theme button`() = app {
+        fun night() = dialog()!!.context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        speak()
+        assertEquals(Configuration.UI_MODE_NIGHT_NO, night())
+        tap(DialogInterface.BUTTON_NEGATIVE)
+        click("Dark screen")
+        speak()
+        assertEquals(Configuration.UI_MODE_NIGHT_YES, night())
     }
 
     @Test fun `the phone going to its dark look keeps what was said, and what was being checked`() = app {

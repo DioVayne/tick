@@ -189,11 +189,51 @@ class TopCardTest {
         assertTrue("the cursor is back in the field", text(field).endsWith("x", ignoreCase = true))
     }
 
+    @Test fun `the week grid lies over the card, and the card has its text and picks after a pick, a close and a turn`() {
+        val grid = s(R.string.apick_other)
+        for (width in listOf(411, 1000)) {
+            val tick = SampleTick("en")
+            app(tick = tick, width = width) { stack ->
+                click(bar)
+                // Nothing typed yet: the empty card does not fold up behind the grid.
+                click("Remind me…")
+                assertTrue(all().toString(), canClick(grid))
+                assertFalse("the list and the card are out of reach: ${all()}", has(first) || has(field))
+                click(s(R.string.apick_close))
+                assertEquals(listOf<Screen>(list, card), stack.screens)
+                assertFalse(has(grid))
+                click("Remind me…")
+                click("tomorrow 12:00")
+                assertEquals(listOf<Screen>(list, card), stack.screens)
+                val set = all().first { it.startsWith("Remind me Thu 10 Jan, 12:00") }
+                type(field, "Sort the shed")
+                click(all().first { it.startsWith("In Inbox") })
+                click("Work")
+                // Again, and closed without a pick, after the phone was turned with the grid open.
+                click(set)
+                assertTrue(canClick(grid))
+                turn(if (width == 411) 891 else 700)
+                assertTrue("the grid is still there: ${all()}", canClick(grid))
+                turn(width)
+                back()
+                assertFalse(has(grid))
+                assertEquals("Sort the shed", text(field))
+                assertTrue("the picks are there: ${all()}", has(set) && all().any { it.startsWith("In Work") })
+                // On its side a phone is only as high as the card with its lines.
+                if (width == 411) assertTrue("the list is under it: ${all()}", has(first))
+                click("Save")
+                assertEquals(listOf<Screen>(list), stack.screens)
+            }
+            val made = tick.made("Sort the shed").single()
+            assertEquals(listOf("Work", "2030-01-10T11:00:00Z"), listOf(made.list, made.remindAt.toString()))
+        }
+    }
+
     @Test fun `with large text on a small phone all of it can be reached`() = app(width = 320, fontScale = 2f) { _ ->
         click(field)
         type(field, "Sort the shed and bring what is broken to the yard")
         assertTrue(all().toString(), has("Remind me…") && has("Save") && has("Cancel"))
-        assertTrue(touchSize("Save") >= 48f && touchSize("Cancel") >= 48f)
+        assertTrue("Save ${touchSize("Save")}, Cancel ${touchSize("Cancel")}", touchSize("Save") >= 48f && touchSize("Cancel") >= 48f)
         assertEquals("nothing cut", emptyList<String>(), cut())
     }
 }

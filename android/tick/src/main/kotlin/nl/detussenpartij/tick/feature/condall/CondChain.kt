@@ -89,7 +89,7 @@ internal fun condChain(task: Task, readOnly: Boolean): TimelineChain? {
 
     val config = LocalConfiguration.current
     val text = remember(context, config) { CondText(context) }
-    val formats = rememberTimelineFormats()
+    val formats = rememberTimelineFormats(during = false)
     val zone = rememberTickZone()
     val now = Instant.ofEpochMilli(LocalClock.current())
     val place = remember(task.raw) { PlaceRules.of(task) }

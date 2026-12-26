@@ -57,14 +57,15 @@ internal object VoiceInApp {
         var list by rememberSaveable { mutableStateOf(Task.INBOX) }
         val host = remember(activity, repo) {
             object : QuickAddActivity.VoiceHost {
-                var dark = false
+                // Not called as the value outside, which would be the one of the moment this was made.
+                var night = false
                 var ask: () -> Unit = {}
 
                 override fun status(text: String, error: Boolean) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
                 override fun fallbackList(): String = list
                 override fun added(text: String) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
                 override fun askMicrophone(): Boolean = true.also { ask() }
-                override fun look(): Context = dialogs(activity, dark)
+                override fun look(): Context = dialogs(activity, night)
 
                 // The server has just said no: its settings are fetched again, and the microphone goes with them.
                 override fun off() {
@@ -86,7 +87,7 @@ internal object VoiceInApp {
             voice.onMicrophone(activity, given[microphone] == true)
         }
         SideEffect {
-            host.dark = dark
+            host.night = dark
             host.ask = { if (microphone != null) question.launch(arrayOf(microphone)) }
         }
         LifecycleResumeEffect(voice, activity, host) {
@@ -96,7 +97,7 @@ internal object VoiceInApp {
     }
 
     /** [activity] with the look of Quick add's dialogs, light or dark as the app is now and in the language of the app. */
-    private fun dialogs(activity: Activity, dark: Boolean): Context = ContextThemeWrapper(activity, R.style.QuickAddTheme).apply {
+    private fun dialogs(activity: Activity, dark: Boolean): Context = ContextThemeWrapper(activity, R.style.VoiceInAppTheme).apply {
         applyOverrideConfiguration(
             Configuration().apply {
                 uiMode = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO

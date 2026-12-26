@@ -61,10 +61,9 @@ class TaskEditTest {
             assertTrue(has("Remind me…") && has("Repeat") && has("List") && has("Description or subtasks"))
             type("New task", "Water the garden")
             assertTrue("the sentences: ${all()}", has("Remind me…") && has("Repeat") && has("In Inbox"))
-            // The picker opens on the next whole hour (11:15 now: 12:00); Tomorrow keeps that time.
+            // The week grid: one tap picks (AgendaFlowTest has the rest of it).
             click("Remind me…")
-            click("Tomorrow")
-            click("Done")
+            click("tomorrow 12:00")
             assertTrue(all().toString(), has("Remind me Thu 10 Jan, 12:00"))
             click("Repeat")
             click("Every day")
@@ -89,8 +88,7 @@ class TaskEditTest {
             type("Nieuwe taak", "Tuin sproeien")
             assertTrue(all().toString(), has("Herinner me…") && has("Herhalen") && has("In Thuis"))
             click("Herinner me…")
-            click(s(R.string.dp_tomorrow))
-            click(s(R.string.dp_done))
+            click("morgen 12:00")
             assertTrue(all().toString(), has("Herinner me do 10 jan, 12:00"))
             click("Herhalen")
             click(s(R.string.rep_daily_one))
@@ -237,10 +235,9 @@ class TaskEditTest {
             assertEquals(title, text(s(R.string.detail_title)))
             assertTrue(all().toString(), has(s(R.string.add_when)) && has(s(R.string.add_repeat)) && has(s(R.string.add_in) + " " + tick.stored("shopping")!!.list))
 
-            // The time: tomorrow, at the hour the picker opens on (the next whole hour, as in the web app).
+            // The time: tomorrow at noon, one tap in the week grid.
             click(s(R.string.add_when))
-            click(s(R.string.dp_tomorrow))
-            click(s(R.string.dp_done))
+            click(if (lang == "nl") "morgen 12:00" else "tomorrow 12:00")
             val at = Instant.parse("2030-01-10T11:00:00Z")
             assertEquals(at, tick.stored("shopping")!!.remindAt)
             assertTrue(all().toString(), has(s(R.string.add_when_set) + " " + times.full(at)))
@@ -366,8 +363,8 @@ class TaskEditTest {
             assertNull(OpenRequests.task.value)
             OpenRequests.accept(Intent().putExtra(Notices.EXTRA_TASK, "passport").putExtra(Notices.EXTRA_WHEN, true))
             settle()
-            assertTrue("the reminder picker is open: ${all()}", has("Tomorrow"))
-            click("Cancel")
+            assertTrue("the reminder picker is open: ${all()}", canClick(s(R.string.apick_other)))
+            click(s(R.string.apick_close))
             assertEquals("Renew the passport", text("Title"))
             back()
             assertEquals("back to the task that was open", "Pay the energy bill", text("Title"))

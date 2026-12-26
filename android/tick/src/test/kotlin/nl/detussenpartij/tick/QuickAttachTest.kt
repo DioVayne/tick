@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Recomposer
@@ -193,6 +194,28 @@ class QuickAttachTest {
         assertEquals(listOf("back.jpg", "manual.pdf"), sent().sorted())
         w.until("giving them back") { kept() == 0 }
         assertEquals("", Prefs.quickDraft(app))
+    }
+
+    /**
+     * On a phone only the first thumbnail was drawn when the window asked its list, on every pass, how large it would be
+     * without a width: every photo was then as wide as nothing for a moment. The drawing itself is not to be seen here.
+     */
+    @Test fun `the place of the photos is always measured with the width it has`() {
+        val w = open()
+        val without = mutableListOf<String>()
+        val body = w.step.findViewById<ViewGroup>(R.id.step_body)
+        w.more()
+        body.addView(object : View(w.activity) {
+            override fun onMeasure(width: Int, height: Int) {
+                if (MeasureSpec.getMode(width) == MeasureSpec.UNSPECIFIED) without += MeasureSpec.toString(width)
+                setMeasuredDimension(MeasureSpec.getSize(width), 1)
+            }
+        })
+        w.choose(R.string.nat_att_photos)
+        w.gives(photo("front.jpg"), photo("back.jpg", 1))
+        assertEquals("Attachments · 2", w.line())
+        assertTrue("measured at all", body.getChildAt(body.childCount - 1).width > 0)
+        assertEquals(emptyList<String>(), without)
     }
 
     @Test fun `what was picked is in the draft, and discarding it lets go of the files`() {

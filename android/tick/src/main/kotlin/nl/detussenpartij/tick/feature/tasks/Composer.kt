@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -260,6 +261,21 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
             }
         }
         val open = draft.open || unfolded
+        val buttons: @Composable () -> Unit = {
+            // Another way to say what there is to do: the microphone.
+            for (button in addButtons) button(state.list)
+            // In the list there is nothing to save or throw away yet: a tap next to the card or back folds it up.
+            if (top == null || open) {
+                IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
+                    state.reset()
+                    ComposerDrafts.clear()
+                    closing()
+                }
+                SaveButton(enabled = draft.title.isNotBlank()) { save() }
+            }
+        }
+        // Very large text on a narrow screen: the buttons go under what is typed, or neither has room.
+        val tight = open && LocalConfiguration.current.let { it.screenWidthDp / it.fontScale < TIGHT_DP }
         Row(verticalAlignment = Alignment.CenterVertically) {
             // As wide as the dots of the timeline under it; in the list as large as the plus of the bar.
             Box(Modifier.size(28.dp).padding(if (top == null) 0.dp else 2.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
@@ -293,23 +309,14 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                     decorationBox = { inner -> Box(Modifier.heightIn(min = 48.dp).padding(vertical = 6.dp), contentAlignment = Alignment.CenterStart) { inner() } },
                 )
             }
-            // Another way to say what there is to do: the microphone.
-            for (button in addButtons) button(state.list)
-            // In the list there is nothing to save or throw away yet: a tap next to the card or back folds it up.
-            if (top == null || open) {
-                IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
-                    state.reset()
-                    ComposerDrafts.clear()
-                    closing()
-                }
-                SaveButton(enabled = draft.title.isNotBlank()) { save() }
-            }
+            if (!tight) buttons()
         }
+        if (tight) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { buttons() }
 
         if (!open) {
             // Nothing typed yet: the lines as a row of icons (`.add-peek`).
-            // The first dot stands under the plus.
-            if (peek) Row(Modifier.fillMaxWidth().then(if (top == null) Modifier.padding(top = 6.dp) else Modifier.offset(x = (-10).dp).padding(bottom = 4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            // In the list the dots stand a little further in than the plus, as in the web app, here and in the timeline.
+            if (peek) Row(Modifier.fillMaxWidth().then(if (top == null) Modifier.padding(top = 6.dp) else Modifier.offset(x = (-2).dp).padding(bottom = 4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(TickIcons.Bell, words.remind, ring = true) { pick = Pick.REMIND }
                 IconButton(TickIcons.Repeat, words.repeat, ring = true) { pick = Pick.REPEAT }
                 for (line in lines.filter { it.icon != null && it.order < TimelineOrder.LIST }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
@@ -322,14 +329,15 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
             val entries = Timelines.merge(steps, lines.filter { draft.more || it.order < TimelineOrder.NOTES })
             val scope = remember(draft.fields, state.list) { TimelineScope(task = null, fields = draft.fields, put = state::put, list = state.list) }
             CompositionLocalProvider(LocalTimelineScope provides scope) {
-                TimelineColumn(TimelineLook.Rail, entries.size, Modifier.padding(top = 8.dp), id = { entries[it].id }) { i ->
+                val inset = if (top == null) 0.dp else 8.dp
+                TimelineColumn(TimelineLook.Rail, entries.size, Modifier.padding(start = inset, top = 8.dp), id = { entries[it].id }) { i ->
                     when (val entry = entries[i]) {
                         is TimelineEntry.Added -> entry.line.content(null)
                         is TimelineEntry.Built -> ComposerStep(entry.step, state, guess = guess, onPick = { pick = it })
                     }
                 }
                 // Not a line yet: a plus that brings the lines for the notes and the subtasks (`.add-more`).
-                if (!draft.more) MoreRow(moreLabel) { state.showMore() }
+                if (!draft.more) MoreRow(moreLabel, Modifier.padding(start = inset)) { state.showMore() }
             }
         }
     }
@@ -399,6 +407,9 @@ private fun ComposerStep(step: Step, state: ComposerState, guess: nl.detussenpar
     )
 }
 
+/** Narrower than this, counted in the size of the text, the row of a new task has no room for its buttons. */
+private const val TIGHT_DP = 200f
+
 /** Save: a pill as the web app has it (`#add-send`), with room for a finger around it. */
 @Composable
 private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
@@ -447,10 +458,10 @@ private fun IconButton(icon: ImageVector, label: String, ring: Boolean = false, 
 
 /** "Description or subtasks": a plus under the timeline, not joined to it. */
 @Composable
-private fun MoreRow(label: String, onClick: () -> Unit) {
+private fun MoreRow(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = TickTheme.colors
     Row(
-        Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp),
+        modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {

@@ -330,13 +330,12 @@ class PlanFlowTest {
             assertTrue(has("Plan Sam's birthday: order the cake, send the invitations and think of a present"))
             assertTrue(has("Not looked at for 4 months"))
 
-            // Schedule: the picker for a day and a time. Cancel leaves the card; Done goes on.
+            // Schedule: the week grid. Closing it leaves the card; a tap on a half hour goes on.
             click("Schedule")
-            click("Cancel")
+            click("Close")
             assertTrue(has("1 of 3"))
             click("Schedule")
-            click("Tomorrow")
-            click("Done")
+            click("tomorrow 12:00")
             assertTrue(has("2 of 3"))
             assertEquals(LocalDate.of(2030, 1, 10), plan.find("birthday")!!.remindAt!!.atZone(zone).toLocalDate())
 
@@ -547,7 +546,7 @@ class PlanFlowTest {
             // The picker of Schedule stays open too.
             click("Schedule")
             turn()
-            click("Cancel")
+            click("Close")
             click("Leave it")
             turn()
             assertTrue(has("3 of 3"))

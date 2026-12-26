@@ -28,7 +28,7 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 import org.xmlpull.v1.XmlPullParser
 
 /**
- * What the widget, Quick add and the agenda picker must keep exactly as the old app had it across the switch-over
+ * What the widget and Quick add must keep exactly as the old app had it across the switch-over
  * ([LegacyInvariants]): the class names the launcher and the system remember, the numbers of their PendingIntents,
  * and the names under which the phone keeps each widget's settings. A test that fails here means an installed app
  * would lose its widgets, their settings or a pinned shortcut.
@@ -146,7 +146,8 @@ class LegacyWidgetInvariantsTest {
         assertTrue(Prefs.setVoiceKept(app, LegacyRig().sessions.current()!!, """{"file":"voice1.m4a","fallback":"Inbox"}"""))
         Prefs.setPending(app, JSONObject().put("a", 5L), "[]")
         Prefs.setQuickDraft(app, """{"title":"Buy bread"}""")
-        Prefs.setAgenda(app, """{"events":[]}""")
+        // Of an older version, which kept the appointments here; the data layer has them now.
+        prefs.edit().putString("agenda", """{"events":[]}""").commit()
         Prefs.setLastSync(app, 5)
         shadowOf(Looper.getMainLooper()).idle()
 

@@ -67,17 +67,19 @@ class AddBarScreenshotTest {
         shot("bar-card-tablet", "nl", false, tasks(), card, width = 1000) { type(s(R.string.ui_new_task), "Fiets nakijken") }
     }
 
-    @Test fun `speaking tasks`() {
-        for (night in listOf(false, true)) {
-            val look = if (night) "dark" else "light"
-            val tick = voice.tick("nl", false)
-            val stack = BackStack(tasks())
-            appStage(tick, "nl", night, content = { Shell(tick.features, stack) }) {
-                click(s(R.string.voice_button))
-                voice.capture(this, File(dir, "voice-recording-nl-$look.png"))
-                voice.stop(this)
-                voice.capture(this, File(dir, "voice-preview-nl-$look.png"))
-            }
+    // One look a test: a recording that waits belongs to the whole phone.
+    @Test fun `speaking tasks, light`() = speaking(night = false)
+    @Test fun `speaking tasks, dark`() = speaking(night = true)
+
+    private fun speaking(night: Boolean) {
+        val look = if (night) "dark" else "light"
+        val tick = voice.tick("nl", false)
+        val stack = BackStack(listOf(tasks()))
+        appStage(tick, "nl", night, content = { Shell(tick.features, stack) }) {
+            click(s(R.string.voice_button))
+            voice.capture(this, File(dir, "voice-recording-nl-$look.png"))
+            voice.stop(this)
+            voice.capture(this, File(dir, "voice-preview-nl-$look.png"))
         }
     }
 }

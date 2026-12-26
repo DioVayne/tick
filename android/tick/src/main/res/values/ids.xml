@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The week grid in Quick add (QuickAgenda): Android keeps what the grid remembers under this name. -->
+    <item name="quick_agenda" type="id" />
+</resources>
