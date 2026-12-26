@@ -9,6 +9,9 @@ import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.net.HttpRequest
+import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.places.PlaceBarRules
 import nl.detussenpartij.tick.feature.places.PlaceTrouble
@@ -26,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.net.URI
 
 /**
  * The drawer, the bottom bar, the menu of a list and the bars above a list in the whole app, held to the web app
@@ -162,6 +166,42 @@ class MenuFlowTest {
         runBlocking { drawer.snapTo(DrawerValue.Open) }
         settle()
         assertTrue(all().toString(), has(newList) && !has(nameField))
+    }
+
+    /** The key of [other] is Alex's, who has one list; every other key is Sam's. */
+    private class TwoPeople(private val inner: HttpTransport) : HttpTransport {
+        override fun send(request: HttpRequest): HttpResponse {
+            if (request.headers["Authorization"]?.endsWith("tick_alex") != true) return inner.send(request)
+            val path = URI(request.url).rawPath
+            return when {
+                path == "/config.js" -> HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u2","userName":"Alex"};""" + "\n")
+                path == "/api/lists" -> HttpResponse(200, """[{"id":"l9","name":"Allotment","open":0}]""")
+                path == "/api/tasks" -> HttpResponse(200, "[]")
+                else -> inner.send(request)
+            }
+        }
+    }
+
+    @Test fun `after somebody else logged in the drawer has nothing of the first person`() {
+        val tick = SampleTick(wrap = ::TwoPeople)
+        appStage(tick, content = { AppRoot(tick.features, tick.repo, tick.actions, tick.look) }) {
+            click(s(R.string.bb_more))
+            // Until it is really open the row stays shut.
+            until("the drawer opens") {
+                click(newList)
+                has(nameField)
+            }
+            type(nameField, "Gard")
+            val name = s(R.string.side_account)
+            assertTrue(all().toString(), has("$name, Sam"))
+            runBlocking { tick.repo.loginWithKey(SampleTick.BASE, "tick_alex") }
+            val seen = ArrayList<String>()
+            until("Alex is there") { seen += all(); has("$name, Alex") }
+            settle()
+            seen += all()
+            for (old in listOf("Sam", "Home", "Work", "Gard")) assertFalse("$old is still there", seen.any { old in it.split(", ", " ") } || seen.any { it == old })
+            assertFalse("the drawer of the other is shut, with an empty row", has(nameField))
+        }
     }
 
     @Test fun `the drawer fits a small phone with large text`() = app(SampleTick(), today, open = true, width = 320, fontScale = 2f) {
