@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The card for a new task in the list, where the bar "New task…" is, with the tasks under it in reach; and what
@@ -229,11 +230,14 @@ class TopCardTest {
         }
     }
 
+    // With real letters: without them a word is only a few pixels wide.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun `with large text on a small phone all of it can be reached`() = app(width = 320, fontScale = 2f) { _ ->
         click(field)
         type(field, "Sort the shed and bring what is broken to the yard")
         assertTrue(all().toString(), has("Remind me…") && has("Save") && has("Cancel"))
         assertTrue("Save ${place("Save")}, Cancel ${place("Cancel")}, ${spot(field)}", touchSize("Save") >= 48f && touchSize("Cancel") >= 48f)
+        assertTrue("room for what is typed: ${spot(field)}", spot(field).width > 200f)
         assertEquals("nothing cut", emptyList<String>(), cut())
     }
 }
