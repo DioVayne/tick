@@ -389,7 +389,7 @@ class AiFlowTest {
     }
 
     @Test fun `Schedule in a round per kind opens the week grid, and a tap goes on to the next card`() {
-        val ai = AiTick(setup = old())
+        val ai = AiTick(setup = old { lengths["shopping"] = 90 to "ai" })
         app(ai, tidy, round(AiSort.Kind.BIG)) {
             click(s(R.string.mgr_plan))
             assertTrue(all().toString(), canClick(s(R.string.apick_other)))
