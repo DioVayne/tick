@@ -92,8 +92,8 @@ internal class RoundPreview(val passed: Int = 0, val tally: ReviewTally = Review
  * The round of Tidy up (`showCard` and `showSummary` in public/manager.js), over the whole app: no bottom bar while it
  * runs. One old task at a time, the one seen longest ago first, with four choices:
  *
- * - **Schedule**: the picker for a day and a time; Done sets the reminder and goes on, Clear takes a reminder away
- *   and the card stays.
+ * - **Schedule**: the week grid with your appointments (see `RemindSheet`); a tap sets the reminder and goes on, Clear
+ *   takes a reminder away and the card stays.
  * - **Move to top**: above the other tasks of its list.
  * - **Leave it**: nothing changes.
  * - **Delete**: to the trash, with Undo (a shared task asks first).
@@ -215,9 +215,8 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
         )
 
         if (r != null && task != null && planning) {
-            val now = remember(task.id) { Instant.ofEpochMilli(clock()) }
             PlanPicker(
-                task, now,
+                task,
                 onPick = { at ->
                     planning = false
                     if (at == null) {

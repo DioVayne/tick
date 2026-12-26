@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.agenda.AgendaTexts
 import nl.detussenpartij.tick.core.pickers.OneOrMany
 import nl.detussenpartij.tick.core.pickers.PickerTexts
 import nl.detussenpartij.tick.core.pickers.RepeatTexts
@@ -9,7 +10,7 @@ import nl.detussenpartij.tick.logic.RepeatUnit
 
 /**
  * The app's texts for what `:core` draws to edit a task (it has no texts of its own): the date, time and repeat
- * pickers and the notes. All of them are the web app's own keys.
+ * pickers, the week grid and the notes. Nearly all of them are the web app's own keys.
  */
 object EditTexts {
     val pickers = PickerTexts(
@@ -36,6 +37,38 @@ object EditTexts {
         timeInvalid = R.string.tp_invalid,
         enterNote = R.string.tp_enter_note,
         onlyThisTime = R.string.dp_only_this_time,
+    )
+
+    val agenda = AgendaTexts(
+        close = R.string.apick_close,
+        prev = R.string.apick_prev,
+        next = R.string.apick_next,
+        today = R.string.apick_today,
+        tomorrow = R.string.apick_tomorrow,
+        allDay = R.string.apick_allday,
+        more = R.string.apick_more,
+        moreSub = R.string.apick_more_sub,
+        free = R.string.apick_free,
+        busy = R.string.apick_busy,
+        tip = R.string.apick_tip,
+        info = R.string.apick_info,
+        taskWord = R.string.apick_task_word,
+        task = R.string.apick_task,
+        other = R.string.apick_other,
+        current = R.string.apick_current,
+        slotBusy = R.string.apick_slot_busy,
+        slotInfo = R.string.apick_slot_info,
+        pickAt = R.string.apick_pick_at,
+        whenToday = R.string.planner_when_today,
+        whenTomorrow = R.string.planner_when_tomorrow,
+        whenDay = R.string.planner_when_day,
+        noTitle = R.string.cal_busy,
+        calendarN = R.string.cal_src_n,
+        infoLabel = R.string.cal_info_label,
+        from = R.string.condall_wait_from,
+        until = R.string.nat_cal_until,
+        asOf = R.string.nat_cal_as_of,
+        during = R.string.when_during,
     )
 
     val repeat = RepeatTexts(

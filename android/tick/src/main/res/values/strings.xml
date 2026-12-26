@@ -525,6 +525,24 @@
     <string name="apick_tip">Suggestion</string>
     <string name="apick_today">today</string>
     <string name="apick_tomorrow">tomorrow</string>
+    <string name="apick_next">Next week</string>
+    <!-- {time} -->
+    <string name="apick_pick_at">Pick %1$s</string>
+    <string name="apick_prev">Previous week</string>
+    <!-- {when}, {title} -->
+    <string name="apick_slot_busy">%1$s, during %2$s</string>
+    <!-- {title} -->
+    <string name="apick_slot_info">for info: %1$s</string>
+    <string name="apick_task">in Tick</string>
+    <string name="apick_task_word">task</string>
+    <!-- {day}, {time} -->
+    <string name="planner_when_day">%1$s %2$s</string>
+    <!-- {time} -->
+    <string name="planner_when_today">today %1$s</string>
+    <!-- {time} -->
+    <string name="planner_when_tomorrow">tomorrow %1$s</string>
+    <!-- {title} -->
+    <string name="when_during">during %1$s</string>
     <string name="render_check">Complete</string>
     <string name="render_ha_wait">Waits for a Home Assistant trigger</string>
     <!-- {names} -->
@@ -676,11 +694,6 @@
     <string name="nat_quick_place_search_failed">Search failed (%1$s).</string>
     <string name="nat_quick_place_search_hint">Address or name of a place</string>
     <string name="nat_quick_place_searching">Searching…</string>
-    <string name="nat_agenda_prev">Previous days</string>
-    <string name="nat_agenda_next">Next days</string>
-    <!-- {n} -->
-    <string name="nat_agenda_src_n">Calendar %1$s</string>
-    <string name="nat_agenda_task">· task in Tick</string>
     <string name="ui_task">Task</string>
     <string name="when_title">Remind me</string>
     <string name="quickdate_note">from your text</string>

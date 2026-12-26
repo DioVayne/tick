@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.agenda.SourceColors
 import nl.detussenpartij.tick.core.calendar.CalendarLoad
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.logic.BusyChoice
@@ -46,14 +47,6 @@ internal object CalendarText {
     /** Did fetching the appointments fail, so that what is on the screen may be old? */
     fun old(load: CalendarLoad): Boolean = load == CalendarLoad.OFFLINE || load == CalendarLoad.FAILED
 
-    /** The fixed colours of calendars (`--src-1` … in public/style.css); the first is the app's own accent colour. */
-    private val SOURCE = longArrayOf(0, 0xFF2F9E44, 0xFFAE3EC9, 0xFFE8590C, 0xFF0C8599, 0xFFE64980, 0xFFC08A00, 0xFF5C7CFA)
-
-    /** The colour of a calendar: one of the fixed ones, or the person's own; [accent] for the first, [plain] with one calendar. */
-    fun color(source: CalendarSource?, accent: Color, plain: Color): Color {
-        if (source == null) return plain
-        source.hex?.let { hex -> hex.drop(1).toLongOrNull(16)?.let { return Color(0xFF000000 or it) } }
-        val n = source.number ?: return plain
-        return if (n <= 0 || n >= SOURCE.size) accent else Color(SOURCE[n])
-    }
+    /** The colour of a calendar, the same as in the week grid: see [SourceColors]. */
+    fun color(source: CalendarSource?, accent: Color, plain: Color): Color = SourceColors.of(source, accent, plain)
 }

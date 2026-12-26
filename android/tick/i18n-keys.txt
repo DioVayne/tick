@@ -448,7 +448,7 @@ store.list_changed
 nat.list_changed_title
 nat.list_changed_stay
 nat.ok
-# Milestone 4A: the widget, Quick add and the agenda picker (copied from the old app). First the web app's own
+# Milestone 4A: the widget and Quick add (copied from the old app), and the week grid. First the web app's own
 # texts they reuse, then the texts only the Android app has (nat.*).
 apick.allday
 apick.busy
@@ -465,6 +465,17 @@ apick.other
 apick.tip
 apick.today
 apick.tomorrow
+apick.next
+apick.pick_at
+apick.prev
+apick.slot_busy
+apick.slot_info
+apick.task
+apick.task_word
+planner.when_day
+planner.when_today
+planner.when_tomorrow
+when.during
 render.check
 render.ha_wait
 share.with
@@ -580,10 +591,6 @@ nat.quick_place_search
 nat.quick_place_search_failed
 nat.quick_place_search_hint
 nat.quick_place_searching
-nat.agenda_prev
-nat.agenda_next
-nat.agenda_src_n
-nat.agenda_task
 # The composer and the detail panel (core/taskedit, the composer in feature/tasks, feature/detail): the timeline of
 # sentences of a task, its notes and subtasks, duplicate and delete (texts of public/composer.js and public/detail.js)
 ui.task

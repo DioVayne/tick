@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 
 /**
- * What the widget, Quick add and the agenda picker get from the data layer through the adapter ([LegacyTasks]): the
+ * What the widget and Quick add get from the data layer through the adapter ([LegacyTasks]): the
  * state for the status line, the lists, a new task, the refresh button and plain requests.
  */
 @RunWith(RobolectricTestRunner::class)

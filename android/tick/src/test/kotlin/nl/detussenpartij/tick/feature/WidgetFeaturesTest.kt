@@ -75,18 +75,14 @@ class WidgetFeaturesTest {
         assertTrue("switched off they can be switched on again", off.switchable().map { it.id }.containsAll(listOf("widget", "quickadd")))
     }
 
-    @Test fun `the agenda picker only exists on a Tick that offers calendars`() {
-        assertEquals("calendarFeeds", AgendaPickFeature.SERVER_FLAG)
-        assertFalse(registry().isEnabled("agendapick"))
-        assertFalse("no switch for what is not there", "agendapick" in registry().switchable().map { it.id })
-        val with = registry(server = calendars)
-        assertTrue(with.isEnabled("agendapick"))
-        assertTrue("agendapick" in with.switchable().map { it.id })
-        assertFalse(registry(server = calendars, off = setOf("agendapick")).isEnabled("agendapick"))
-        assertTrue("also in the Google Play build", registry(playStore = true, server = calendars).isEnabled("agendapick"))
+    @Test fun `the week grid is on every Tick, also without calendars, with a switch`() {
+        for (server in listOf(ServerConfig.NONE, calendars)) for (play in listOf(false, true)) {
+            val r = registry(playStore = play, server = server)
+            assertTrue(r.isEnabled("agendapick"))
+            assertTrue("agendapick" in r.switchable().map { it.id })
+            assertFalse(registry(playStore = play, server = server, off = setOf("agendapick")).isEnabled("agendapick"))
+        }
         assertTrue("the calendars are linked by others: nothing of its own in Settings", AgendaPickFeature.settings(calendars).isEmpty())
-        with.setServerConfig(ServerConfig.NONE)
-        assertFalse("the server stopped offering calendars", with.isEnabled("agendapick"))
     }
 
     // ---------- the switches, as Settings → Features turns them ----------

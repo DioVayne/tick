@@ -44,10 +44,7 @@ import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
-import nl.detussenpartij.tick.core.pickers.PickerFrame
-import nl.detussenpartij.tick.core.pickers.WhenPicker
-import nl.detussenpartij.tick.core.taskedit.rememberPickerSettings
-import nl.detussenpartij.tick.core.pickers.rememberWhenPickerState
+import nl.detussenpartij.tick.core.taskedit.RemindSheet
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.logic.ReviewAge
 import java.time.Instant
@@ -130,16 +127,10 @@ internal fun RoundButton(label: String, modifier: Modifier = Modifier, danger: B
     }
 }
 
-/** "Schedule": the picker for a day and a time. [onPick] gets null for Clear. */
+/** "Schedule": the week grid with your appointments, for both rounds (see [RemindSheet]). [onPick] gets null for Clear. */
 @Composable
-internal fun PlanPicker(task: Task, now: Instant, onPick: (Instant?) -> Unit, onDismiss: () -> Unit) {
-    val settings = rememberPickerSettings()
-    PickerFrame(title = stringResource(R.string.mgr_plan), onDismiss = onDismiss) {
-        if (settings == null) return@PickerFrame
-        val state = rememberWhenPickerState(task.remindAt, now, settings.zone, settings.days.weekStart, settings.days.defaultTime)
-        WhenPicker(state = state, onPick = onPick, onCancel = onDismiss)
-    }
-}
+internal fun PlanPicker(task: Task, onPick: (Instant?) -> Unit, onDismiss: () -> Unit) =
+    RemindSheet(current = task.remindAt, title = stringResource(R.string.mgr_plan), onPick = onPick, onDismiss = onDismiss)
 
 /** A task that others have too is only deleted after this question. */
 @Composable

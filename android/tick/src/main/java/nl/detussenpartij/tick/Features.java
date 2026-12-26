@@ -19,9 +19,9 @@ final class Features {
     static final String WIDGET = "widget";
     /** Snel toevoegen (feature/quickadd): de popup, de snelkoppelingen van het icoon en delen naar Tick. */
     static final String QUICKADD = "quickadd";
-    /** Kies in je agenda (feature/agendapick): het rooster met afspraken bij "Herinner me…" in snel toevoegen. */
+    /** Het weekrooster (feature/agendapick) bij "Herinner me…"; uit: de gewone datum- en tijdkiezer. */
     static final String AGENDAPICK = "agendapick";
-    /** De instelling van de server die zegt dat deze Tick agenda's kan koppelen (AgendaPickFeature.SERVER_FLAG). */
+    /** De instelling van de server die zegt dat deze Tick agenda's kan koppelen. */
     static final String CALENDARS = "calendarFeeds";
 
     /** Agenda's van deze telefoon (feature/phonecal): uit wordt er niets gelezen of verstuurd. */

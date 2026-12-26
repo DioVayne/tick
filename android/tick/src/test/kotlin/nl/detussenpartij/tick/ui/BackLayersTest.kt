@@ -274,6 +274,6 @@ class BackLayersTest {
                 assertTrue("$name in ${file.name} draws a veil without a BackHandler", "BackHandler(" in body)
             }
         }
-        assertEquals("the three frames of the app", setOf("PickerFrame", "TickDialogInScreen", "TickSheet"), drawing)
+        assertEquals("the four frames of the app", setOf("AgendaFrame", "PickerFrame", "TickDialogInScreen", "TickSheet"), drawing)
     }
 }
