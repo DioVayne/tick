@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.voice
 
+import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -21,13 +22,16 @@ import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.VoiceInApp
+import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.phoneNeeds
 
 /**
@@ -45,7 +49,7 @@ import nl.detussenpartij.tick.phoneNeeds
  * the registry of features having started anything, so it reads the layers itself (VoiceAdd.available: the build,
  * the user's switch and the server's setting); this object gives the feature its switch and its block in Settings.
  */
-object VoiceFeature : Feature {
+object VoiceFeature : Feature, KeepsUnsent {
     override val id = "voice"
     override val name: (@Composable () -> String) = { stringResource(R.string.voice_button) }
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_voice) }
@@ -64,6 +68,9 @@ object VoiceFeature : Feature {
 
     /** Nothing to see: it holds the dialogs of a recording ([VoiceInApp.Window]). */
     override val appLayer: (@Composable (lastTap: () -> Offset?) -> Unit) = { VoiceInApp.Window() }
+
+    /** A recording, or the tasks made of it, that was not added yet. */
+    override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = if (LegacyPhone.spokenWaits(context)) Unsent(1, R.string.nat_unsent_spoken) else null
 
     override fun settings(server: ServerConfig) = listOf(
         SettingsSection(

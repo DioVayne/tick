@@ -28,6 +28,7 @@ import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.core.sync.SyncResult
+import nl.detussenpartij.tick.core.tasklist.ListFollow
 import org.json.JSONObject
 
 /**
@@ -225,6 +226,9 @@ class LegacyTasks(
      */
     fun lists(): List<String> = taskLists().map { it.name }
 
+    /** Has the server said which lists there are ([ListFollow.read])? Then a name that is not in [lists] is of no list any more. */
+    fun listsRead(): Boolean = ListFollow.read(taskLists())
+
     /** The same lists with the fixed id the server gave them (null for a list it has not said yet). */
     internal fun taskLists(): List<TaskList> = try {
         ours(emptyList()) { repo.lists.first() }
@@ -306,12 +310,12 @@ class LegacyTasks(
     /**
      * Trades the pairing [code] of a link for a key at the Tick [base], as `Api.redeem` and what followed it in the
      * old PairActivity: the same account keeps the phone's data, another account or another Tick starts clean
-     * (`TickRepository.loginWithPairCode`), asked first when that loses changes. Blocks; never throws.
+     * (`TickRepository.loginWithPairCode`), asked first when that loses something. Blocks; never throws.
      */
     fun pair(base: String, code: String): Paired = paired { repo.loginWithPairCode(base, code) }
 
-    /** The person agreed to losing [agreed] changes (`TickRepository.loginAnyway`). Blocks; never throws. */
-    fun pairAnyway(agreed: Int): Paired = paired { repo.loginAnyway(agreed) }
+    /** The person agreed to losing what [asked] says (`TickRepository.loginAnyway`). Blocks; never throws. */
+    fun pairAnyway(asked: LoginResult.WouldLose): Paired = paired { repo.loginAnyway(asked.unsent, asked.others) }
 
     /** The person went back (`TickRepository.loginCancel`). Blocks; never throws. */
     fun pairCancel() {
@@ -325,7 +329,7 @@ class LegacyTasks(
     private fun paired(how: suspend () -> LoginResult): Paired = try {
         when (val result = mine { how() }) {
             is LoginResult.Ok -> Paired(true)
-            is LoginResult.WouldLose -> Paired(false, result.unsent, result.sure)
+            is LoginResult.WouldLose -> Paired(false, result)
             else -> Paired(false)
         }
     } catch (e: Exception) {

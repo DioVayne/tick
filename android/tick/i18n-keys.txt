@@ -100,7 +100,10 @@ dialog.cancel
 nat.logout_confirm
 nat.logout_note
 nat.logout_unsent
-nat.logout_photos
+nat.unsent_changes
+nat.unsent_photos
+nat.unsent_typed
+nat.unsent_spoken
 nat.logout_stopped
 nat.lose_title
 nat.lose_other
@@ -679,7 +682,7 @@ nat.web_only
 # Milestone 4C: calendars on this phone, voice add, the update check, a pairing link and "Tick on this phone".
 # Texts the web app has too (voice add says the same there):
 voice.recording
-voice.hint
+nat.voice_hint
 voice.stop
 voice.working
 voice.working_text

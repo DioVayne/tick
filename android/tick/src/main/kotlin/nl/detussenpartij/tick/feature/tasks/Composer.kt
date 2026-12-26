@@ -23,8 +23,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +59,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -107,6 +109,7 @@ import nl.detussenpartij.tick.core.taskedit.rememberTickZone
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineOverlayHost
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineText
+import nl.detussenpartij.tick.core.tasklist.ListFollow
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
@@ -160,6 +163,13 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
             dayTaken = true
         }
     }
+    // The lists it knows by name are followed by their id: one that was deleted elsewhere is Inbox from then on.
+    val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
+    var ids by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
+    val names = setOfNotNull(state.rules.defaultList, state.draft.list)
+    LaunchedEffect(lists, names) { ids = ids + (names - ids.keys).mapNotNull { name -> lists.firstOrNull { it.name == name }?.id?.let { name to it } } }
+    val nowCalled = remember(lists, ids) { { name: String -> ListFollow.now(lists, name, ids[name]) ?: Task.INBOX } }
+    SideEffect { state.nowCalled = nowCalled }
     val draft = state.draft
     // The title with its cursor. A title that was kept is there with the cursor behind it: with only the text the
     // field starts in front of it, and going on typing put the rest of the title before the beginning.
@@ -181,9 +191,10 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     }
 
     // However the composer leaves the screen (back, a tap next to it, a task that opens over it from a notification):
-    // what was typed is kept for the next time. After Save and after the cross there is nothing left to keep.
+    // what was typed is kept for the next time. After Save and after the cross there is nothing left to keep. Also when
+    // another window comes over the app: somebody who logs in there is asked about it (KeepsUnsent).
     val leaving by rememberUpdatedState(state)
-    DisposableEffect(Unit) { onDispose { ComposerDrafts.keep(mark, leaving.draft) } }
+    LifecycleStartEffect(Unit) { onStopOrDispose { ComposerDrafts.keep(mark, leaving.draft) } }
 
     fun now() = Instant.ofEpochMilli(clock())
     fun close() {
@@ -286,7 +297,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                     IconButton(TickIcons.Plus, moreLabel) { state.showMore() }
                 }
             } else {
-                val steps = Timelines.composer(draft, guess, state.rules.defaultList, now(), words, formats)
+                val steps = Timelines.composer(draft.copy(list = draft.list?.let(state.nowCalled)), guess, state.defaultList, now(), words, formats)
                 val entries = Timelines.merge(steps, lines.filter { draft.more || it.order < TimelineOrder.NOTES })
                 val scope = remember(draft.fields, state.list) { TimelineScope(task = null, fields = draft.fields, put = state::put, list = state.list) }
                 CompositionLocalProvider(LocalTimelineScope provides scope) {
@@ -304,7 +315,12 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         when (pick) {
             Pick.REMIND -> RemindSheet(draft.remind, onPick = { state.remind(it); pick = null }, onDismiss = { pick = null })
             Pick.REPEAT -> RepeatSheet(draft.repeat, start = draft.remind, onPick = { state.repeat(it); pick = null }, onDismiss = { pick = null })
-            Pick.LIST -> ListChooser(state.list, onPick = { state.pickList(it); pick = null }, onDismiss = { pick = null })
+            Pick.LIST -> ListChooser(state.list, onPick = {
+                // This list, also when it has the name another one had.
+                ids = ids - it
+                state.pickList(it)
+                pick = null
+            }, onDismiss = { pick = null })
             null -> Unit
         }
         overlays.Draw()

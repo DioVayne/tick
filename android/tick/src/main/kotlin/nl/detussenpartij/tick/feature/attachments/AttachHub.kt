@@ -172,7 +172,7 @@ internal class AttachHub private constructor(context: Context, val repo: TickRep
         @Synchronized
         fun wipe(context: Context, mayReturn: Boolean = false) {
             hubs.values.forEach { it.images.clear() }
-            AttachPaths.wipe(context.applicationContext.cacheDir)
+            AttachPaths.wipe(context.applicationContext.cacheDir, butCamera = mayReturn)
             if (mayReturn) return
             File(context.applicationContext.filesDir, KeptPhotos.FOLDER).deleteRecursively()
             UriReader(context).giveBackOld(before = Long.MAX_VALUE)

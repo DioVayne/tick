@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.PrefsAccountStore
 import nl.detussenpartij.tick.core.account.Sessions
+import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.news.NewsSeenSync
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
@@ -83,6 +84,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
             SyncHooks.runKeyReplaced(app)
         },
         onEntered = { SyncHooks.runLoggedIn(app) },
+        besides = { repo -> KeepsUnsent.all(setup.keeps(), app, repo) },
     )
 
     /** "What's new" seen, on the account too: the dot is gone on every device once the news was read on one. */
@@ -181,11 +183,14 @@ class TickCore private constructor(context: Context, setup: Setup) {
      * @property deviceSuffix what comes after the phone's model in the name of the key, as shown under Devices.
      * @property repeatEngine the repeat rules: `:logic`'s port of public/repeat.js. Null switches them off on the phone (a
      *   ticked repeating task then waits for the server to move on).
+     * @property keeps the features that keep something on the phone that the server does not have: what a login of
+     *   somebody else asks about first, besides the changes in the outbox.
      */
     data class Setup(
         val defaultBase: String = "",
         val deviceSuffix: String = " (Tick Next)",
         val repeatEngine: RepeatEngine? = LogicRepeatEngine,
+        val keeps: () -> List<KeepsUnsent> = { emptyList() },
     )
 
     companion object {

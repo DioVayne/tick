@@ -6,7 +6,10 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.net.HttpRequest
+import nl.detussenpartij.tick.core.taskedit.ComposerDraft
+import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.screenshots.SampleServer
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,6 +116,73 @@ class SeenListsTest {
             back()
             assertEquals(listOf<Screen>(Screen.Destination(Dest.TASKS, TaskView.OneList("House").arg)), stack.screens)
             assertTrue(all().toString(), has("House") && has("Water the plants") && !has("Home"))
+        }
+    }
+
+    private val home = Screen.Destination(Dest.TASKS, TaskView.OneList("Home").arg)
+    private val all = Screen.Destination(Dest.TASKS, TaskView.All.arg)
+
+    private fun SampleTick.elsewhere(change: SampleServer.() -> Unit) {
+        server.change()
+        runBlocking { repo.refresh() }
+    }
+
+    private fun SampleTick.listOf(title: String): String = runBlocking { repo.openTasks.first() }.single { it.title == title }.list
+    private fun SampleTick.lists(): List<String> = runBlocking { repo.lists.first() }.map { it.name }
+
+    /** The screen would stay under the old name, and a task that is added there would make the list again. */
+    @Test fun `a list on the screen that is deleted elsewhere leaves the screen, and does not come back`() {
+        val tick = tick()
+        val stack = BackStack(home)
+        appStage(tick, content = { Shell(tick.features, stack) }) {
+            tick.elsewhere { deleteList("Home") }
+            settle()
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Buy a lamp")
+            click(s(R.string.ui_add))
+            assertEquals(Task.INBOX, tick.listOf("Buy a lamp"))
+            runBlocking { tick.repo.refresh() }
+            assertFalse("the list did not come back: ${tick.lists()}", "Home" in tick.lists())
+            assertEquals(all, stack.screens.first())
+        }
+    }
+
+    /** Somebody is typing a task for the list when that happens: the text stays, and the task goes to Inbox. */
+    @Test fun `a list that is deleted elsewhere while a task for it is typed`() {
+        for (picked in listOf(false, true)) {
+            val tick = tick()
+            val stack = BackStack(if (picked) all else home)
+            appStage(tick, content = { Shell(tick.features, stack) }) {
+                if (picked) ComposerDrafts.keep(tick.repo.sessions.peek(), ComposerDraft(list = "Home"))
+                click(s(R.string.ui_new_task))
+                type(s(R.string.ui_new_task), "Buy a lamp")
+                assertTrue("${all()}", has(s(R.string.add_in) + " Home"))
+                tick.elsewhere { deleteList("Home") }
+                settle()
+                assertEquals("Buy a lamp", text(s(R.string.ui_new_task)))
+                assertTrue("said before it is saved: ${all()}", has(s(R.string.add_in) + " Inbox"))
+                turn(891)
+                assertEquals("Buy a lamp", text(s(R.string.ui_new_task)))
+                click(s(R.string.ui_add))
+                assertEquals(Task.INBOX, tick.listOf("Buy a lamp"))
+                assertFalse("${tick.lists()}", "Home" in tick.lists())
+                type(s(R.string.ui_new_task), "And a bulb")
+                click(s(R.string.ui_add))
+                assertEquals("the next one too", Task.INBOX, tick.listOf("And a bulb"))
+            }
+        }
+    }
+
+    @Test fun `a task that is typed for a list that gets another name elsewhere goes to that list`() {
+        val tick = tick()
+        val stack = BackStack(listOf<Screen>(home, Screen.Destination(Dest.ADD, home.arg)))
+        appStage(tick, content = { Shell(tick.features, stack) }) {
+            type(s(R.string.ui_new_task), "Buy a lamp")
+            tick.elsewhere { renameList("Home", "House") }
+            settle()
+            click(s(R.string.ui_add))
+            assertEquals("House", tick.listOf("Buy a lamp"))
+            assertFalse("${tick.lists()}", "Home" in tick.lists())
         }
     }
 

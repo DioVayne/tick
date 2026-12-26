@@ -1,15 +1,19 @@
 package nl.detussenpartij.tick.feature.quickadd
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.core.feature.Unsent
 
 /**
  * Quick add: the small window for a new task that opens without the app, from the plus of the widget, from the app
@@ -19,7 +23,7 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
  * Switched off (Settings → Features) the share sheet no longer lists Tick and the shortcut "New task" is gone
  * (`LegacyWidget.quickAdd`); the plus of a widget then opens the app on that widget's list.
  */
-object QuickAddFeature : Feature {
+object QuickAddFeature : Feature, KeepsUnsent {
     override val id = "quickadd"
     override val name: (@Composable () -> String) = { stringResource(R.string.nat_quick_title) }
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_quickadd) }
@@ -39,6 +43,9 @@ object QuickAddFeature : Feature {
             content = { QuickAddSettings() },
         ),
     )
+
+    /** The task that was typed in the window and not added yet. */
+    override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = if (LegacyWidget.draftWaits(context)) Unsent(1, R.string.nat_unsent_typed) else null
 
     const val KEEP_OPEN = "quickadd.keepopen"
 

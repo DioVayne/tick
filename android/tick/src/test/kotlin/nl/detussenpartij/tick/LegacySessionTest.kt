@@ -139,7 +139,7 @@ class LegacySessionTest {
             rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u2\",\"userName\":\"Alex\",\"calendarFeeds\":true};\n")
             rig.server.answers["GET /api/lists"] = HttpResponse(200, """[{"id":"l9","name":"Home"}]""")
             // A change of Sam that is still on its way: asked about, and Alex goes on.
-            val login = runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex").let { if (it is LoginResult.WouldLose) rig.repo.loginAnyway(it.unsent) else it } }
+            val login = runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex").let { if (it is LoginResult.WouldLose) rig.repo.loginAnyway(it.unsent, it.others) else it } }
             check(login is LoginResult.Ok) { "$name: $login" }
             SyncHooks.runAccountWiped(app, false)
             prefs.edit().putString("token", "tick_alex").putString("quickDraft", "of Alex").putString("voiceKept", "of Alex").putString("widget_7_view", "Home").putString("widget_7_list", "of Alex").putString("agenda", "of Alex").putString("phoneCals", "2").putBoolean("phoneCalsDirty", true)

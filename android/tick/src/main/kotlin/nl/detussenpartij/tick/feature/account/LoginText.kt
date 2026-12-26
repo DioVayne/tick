@@ -28,13 +28,9 @@ internal object LoginText {
         LoginResult.Offline -> Message(R.string.nat_login_offline)
         is LoginResult.Refused -> known(result.error) ?: Message(if (withKey) R.string.nat_key_wrong else R.string.nat_login_error)
         is LoginResult.Failed -> Message(R.string.nat_login_error)
-        // Not a failure: the screen asks ([lose]).
+        // Not a failure: the screen asks (UnsentText.lose).
         is LoginResult.WouldLose -> null
     }
-
-    /** What is asked before a login of somebody else throws away changes that were not sent. */
-    fun lose(result: LoginResult.WouldLose): Message =
-        Message(if (result.sure) R.string.nat_lose_other else R.string.nat_lose_unknown, listOf(result.unsent.toString()))
 
     /** The app's text for the server's error key, or null when it has none for it. */
     fun known(error: ServerError): Message? = when (error.key) {

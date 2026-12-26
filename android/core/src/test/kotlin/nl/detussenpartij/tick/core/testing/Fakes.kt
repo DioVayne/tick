@@ -18,6 +18,7 @@ import nl.detussenpartij.tick.core.account.MemoryAccountStore
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.Api
@@ -379,12 +380,19 @@ class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, io: Corouti
 
     /** How many logins went through. */
     @Volatile var entered = 0
+
+    /** What features keep on this phone that the server does not have, until the data of the account goes. */
+    @Volatile var keeps: List<Unsent> = emptyList()
     val repo = TickRepository(
         sessions, storage, engine, Login(api, "Test phone (Tick Next)"),
         scope = CoroutineScope(SupervisorJob() + io), io = io, clock = { now }, newId = newId,
         onAccount = { accountEvents += it },
-        onWiped = { wiped += it },
+        onWiped = {
+            wiped += it
+            if (!it) keeps = emptyList()
+        },
         onEntered = { entered++ },
+        besides = { keeps },
     )
 
     suspend fun open(): List<Task> = repo.openTasks.first()

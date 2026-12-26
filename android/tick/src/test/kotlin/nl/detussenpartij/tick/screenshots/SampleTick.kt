@@ -22,6 +22,7 @@ import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.MemoryLookStore
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
+import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
@@ -90,7 +91,7 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val engine = SyncEngine(api, sessions, store, clock = { NOW }, io = io, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
 
-    val repo = TickRepository(sessions, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = io, clock = { NOW }, newId = newId)
+    val repo = TickRepository(sessions, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = io, clock = { NOW }, newId = newId, besides = { KeepsUnsent.all(FeatureList.keeps, RuntimeEnvironment.getApplication(), it) })
     val actions = TaskActions(repo, scope, clock = { NOW }, autoExpire = false)
     val listActions = ListActions(repo, scope, clock = { NOW }, autoExpire = false)
     val features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
@@ -266,6 +267,13 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
     fun renameList(from: String, to: String) {
         listIds[to] = listIds.remove(from) ?: "list-$from"
         for (t in tasks.values.filter { it.text("list") == from }) set(t, "list" to JsonPrimitive(to))
+    }
+
+    /** Another device deletes the list [name], its tasks go to Inbox. */
+    @Synchronized
+    fun deleteList(name: String) {
+        listIds.remove(name)
+        for (t in tasks.values.filter { it.text("list") == name }) set(t, "list" to JsonPrimitive(Task.INBOX))
     }
 
     /** The requests that change something, as "POST /api/lists/clear-done {…}". */

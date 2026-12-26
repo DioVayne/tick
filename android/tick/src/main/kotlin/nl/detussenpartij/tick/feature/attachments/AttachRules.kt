@@ -202,6 +202,8 @@ internal object AttachPaths {
     /** What follows the application id in the authority of the file provider; also in the manifest. */
     const val AUTHORITY_SUFFIX = ".files"
 
+    private const val CAMERA = "camera"
+
     private const val MAX_NAME = 120
 
     /**
@@ -219,7 +221,7 @@ internal object AttachPaths {
     fun outgoing(root: File, key: String, extension: String = ""): File = inside(root, "out", plain(key) + extension)
 
     /** Where the camera puts the photo with this key. */
-    fun camera(root: File, key: String): File = inside(root, "camera", plain(key) + ".jpg")
+    fun camera(root: File, key: String): File = inside(root, CAMERA, plain(key) + ".jpg")
 
     /**
      * A name that is safe as the name of one file: no folders, no control characters, no leading dots (so never `.`
@@ -261,8 +263,9 @@ internal object AttachPaths {
         return false
     }
 
-    /** Removes everything the app kept of attachments. */
-    fun wipe(cacheDir: File) {
-        root(cacheDir).deleteRecursively()
+    /** Removes everything the app kept of attachments. With [butCamera] not the photos of the camera that nobody took from there yet. */
+    fun wipe(cacheDir: File, butCamera: Boolean = false) {
+        if (butCamera) root(cacheDir).listFiles().orEmpty().filter { it.name != CAMERA }.forEach { it.deleteRecursively() }
+        else root(cacheDir).deleteRecursively()
     }
 }

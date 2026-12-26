@@ -98,22 +98,28 @@
     <string name="dialog_cancel">Cancel</string>
     <string name="nat_logout_confirm">Log out on this phone?</string>
     <string name="nat_logout_note">Your tasks stay on your Tick. You can sign in again at any time.</string>
+    <!-- {what} -->
+    <string name="nat_logout_unsent">Not sent yet, so it will be lost: %1$s.</string>
     <!-- {n} -->
-    <string name="nat_logout_unsent">Changes that have not been sent yet will be lost: %1$s.</string>
+    <string name="nat_unsent_changes">changes (%1$s)</string>
     <!-- {n} -->
-    <string name="nat_logout_photos">Photos that have not been sent yet will be lost: %1$s.</string>
+    <string name="nat_unsent_photos">photos (%1$s)</string>
+    <!-- {n} -->
+    <string name="nat_unsent_typed">tasks not added yet (%1$s)</string>
+    <!-- {n} -->
+    <string name="nat_unsent_spoken">recordings (%1$s)</string>
     <string name="nat_logout_stopped">You are still logged in: not everything was sent yet.</string>
     <string name="nat_lose_title">Not everything was sent yet</string>
-    <!-- {n} -->
-    <string name="nat_lose_other">This phone still has changes that were not sent yet: %1$s. They belong to another account. If you go on, they are lost. To keep them, go back and log in with that account.</string>
-    <!-- {n} -->
-    <string name="nat_lose_unknown">This phone still has changes that were not sent yet: %1$s. Tick cannot tell whether they belong to this account. If you go on, they are lost.</string>
-    <string name="nat_lose_ok">Go on without them</string>
-    <string name="nat_lose_kept">Not connected. Your changes are still on this phone.</string>
+    <!-- {what} -->
+    <string name="nat_lose_other">This phone still has something that was not sent yet: %1$s. It belongs to another account. If you go on, it is lost. To keep it, go back and log in with that account.</string>
+    <!-- {what} -->
+    <string name="nat_lose_unknown">This phone still has something that was not sent yet: %1$s. Tick cannot tell whether it belongs to this account. If you go on, it is lost.</string>
+    <string name="nat_lose_ok">Go on and lose this</string>
+    <string name="nat_lose_kept">Not connected. What was not sent yet is still on this phone.</string>
     <string name="nat_leaving">Logging out…</string>
     <string name="nat_key_left">You are logged out here, but your Tick could not be told. It may still list this phone. You can remove it there: Settings, Devices.</string>
-    <!-- {n} -->
-    <string name="nat_kept_note">Your Tick ended the login on this phone. Changes that were not sent yet are kept here: %1$s. Log in with the same account and they are sent.</string>
+    <!-- {what} -->
+    <string name="nat_kept_note">Your Tick ended the login on this phone. What was not sent yet is kept here: %1$s. Log in with the same account to go on with it.</string>
     <string name="set_display">Display</string>
     <string name="set_theme">Theme</string>
     <string name="set_theme_auto">Automatic</string>
@@ -786,7 +792,7 @@
     <string name="err_invalid_review_days">The number of days must be a whole number from 1 to 365</string>
     <string name="nat_web_only">For now this can only be changed in Tick in your browser.</string>
     <string name="voice_recording">Listening…</string>
-    <string name="voice_hint">Say one or more tasks, in Dutch or English. Tap Stop when you are done (at most one minute).</string>
+    <string name="nat_voice_hint">Say one or more tasks, in Dutch or English. Tap Done when you are finished (at most one minute).</string>
     <string name="voice_stop">Done</string>
     <string name="voice_working">Making tasks…</string>
     <string name="voice_working_text">One moment, Tick is listening back to your recording.</string>

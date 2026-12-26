@@ -837,9 +837,11 @@ public class QuickAddActivity extends ComponentActivity {
                 String tasks = data.cache();
                 Collection<String> names = new ArrayList<>(WidgetFilter.listNames(new JSONArray(tasks)));
                 for (String name : data.lists()) names.add(WidgetFilter.normName(name));
+                boolean read = data.listsRead();
                 runOnUiThread(() -> {
                     cache = tasks;
                     lists.addAll(names);
+                    if (read) leaveGoneList(names);
                     refreshList(); // de kleur hangt af van alle namen
                 });
                 if (Features.on(this, Features.ATTACHMENTS) && data.serverFlag(Features.ATTACHMENTS)) runOnUiThread(() -> {
@@ -851,6 +853,24 @@ public class QuickAddActivity extends ComponentActivity {
                 // Dan heeft de kiezer alleen Inbox en de lijst van de widget.
             }
         })).start();
+    }
+
+    /**
+     * Niet in de oude app: de lijst van de widget of van het concept bestaat niet meer (elders verwijderd of hernoemd).
+     * Dan gaat de taak naar Inbox; onder de oude naam zou hij die lijst opnieuw maken.
+     */
+    private void leaveGoneList(Collection<String> names) {
+        TreeSet<String> there = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        there.addAll(names);
+        there.add(WidgetFilter.INBOX);
+        if (!there.contains(openedList)) {
+            lists.remove(openedList);
+            openedList = WidgetFilter.INBOX;
+        }
+        if (!there.contains(list)) {
+            lists.remove(list);
+            list = openedList;
+        }
     }
 
     /**
