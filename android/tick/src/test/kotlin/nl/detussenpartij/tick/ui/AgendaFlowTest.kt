@@ -1,10 +1,16 @@
 package nl.detussenpartij.tick.ui
 
 import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.agenda.AgendaPicker
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.model.Task
@@ -23,7 +29,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.time.Instant
 
 /**
  * "Remind me…" opens the week grid with the appointments of the linked calendars, at once and everywhere (the web app's
@@ -349,6 +354,15 @@ class AgendaFlowTest {
             assertEquals("Remind me", panes().last())
             assertTrue(isHeading("Wednesday 9 January 2030, All day: Working from home"))
             assertTrue(isButton("tomorrow 12:00"))
+        }
+    }
+
+    @Test fun `in a narrow part of a wide window there are three days, not seven that nobody can tap`() {
+        val tick = tick()
+        appStage(tick, "en", width = 1280, height = 800, content = { Box(Modifier.width(440.dp)) { AgendaPicker("Remind me", null, {}, {}) } }) {
+            settle()
+            val day = place("tomorrow 12:00")
+            assertTrue("a day is ${day.width} wide", day.width >= 95f)
         }
     }
 }

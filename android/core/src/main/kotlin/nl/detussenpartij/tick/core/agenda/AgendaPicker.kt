@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -114,6 +113,7 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.PickerIcons
 import nl.detussenpartij.tick.core.pickers.WIDE_WINDOW
+import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.taskedit.PlainRemindSheet
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
@@ -183,8 +183,12 @@ fun AgendaPicker(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= WIDE_WINDOW
+    // The window at first, and what it really gets once that is known (not `BoxWithConstraints`: that puts off drawing
+    // the grid until it is measured, and then it sometimes did not come at all).
+    var narrow by remember { mutableStateOf(false) }
+    val least = with(LocalDensity.current) { WIDE_WINDOW.roundToPx() }
+    Box(Modifier.fillMaxSize().onSizeChanged { narrow = it.width < least }) {
+        val wide = isWideWindow() && !narrow
         AgendaFrame(title, wide, onDismiss) {
             val picked = current?.toEpochMilli()
             AgendaBody(title, note, picked, input, now, wide, onPick = { onPick(it?.let(Instant::ofEpochMilli)) }, onOther = { other = true }, onDismiss = onDismiss)
