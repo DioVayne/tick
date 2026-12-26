@@ -143,8 +143,11 @@ internal fun CalendarScreen(open: LocalDate? = null) {
     // "A new task on this day" is the work of whoever draws the sheet for a new task: see AddOnDay.
     val canAdd = remember(enabled) { features?.destination(AddOnDay.DEST) != null }
 
-    // The appointments: asked of the server only when this Tick has linked calendars at all.
     val server by repo.serverConfig.collectAsStateWithLifecycle(ServerConfig.NONE)
+    // A Tick from before the app's own login has nothing in that group of Settings: then its start screen.
+    val hasSettings = remember(enabled, server) { enabled.orEmpty().any { feature -> feature.settings(server).any { it.group == SettingsGroup.Time } } }
+
+    // The appointments: asked of the server only when this Tick has linked calendars at all.
     val calendarOn = server.flag(CalendarData.CALENDAR_FLAG)
     // Did the last fetch fail? Then what is shown may be old, and a line under the buttons says of when it is.
     val lastLoad by repo.calendars.lastLoad.collectAsStateWithLifecycle()
@@ -220,7 +223,7 @@ internal fun CalendarScreen(open: LocalDate? = null) {
             }
             if (tip) {
                 item(key = "tip", contentType = "tip") {
-                    LinkTip(Modifier.padding(top = 10.dp, bottom = 14.dp), onOpen = { nav.open(Dest.SETTINGS, CALENDAR_SETTINGS) }) {
+                    LinkTip(Modifier.padding(top = 10.dp, bottom = 14.dp), onOpen = { nav.open(Dest.SETTINGS, CALENDAR_SETTINGS.takeIf { hasSettings }) }) {
                         tipHidden = true
                         CalendarKept.hideTip(context)
                     }

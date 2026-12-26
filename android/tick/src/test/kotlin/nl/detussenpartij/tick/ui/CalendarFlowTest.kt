@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.ui
 import android.content.Context
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.AddOnDay
 import nl.detussenpartij.tick.core.nav.Dest
@@ -236,16 +237,22 @@ class CalendarFlowTest {
             assertTrue("nothing is asked of a server without calendars", none.plan.asked.none { "calendar" in it })
             assertFalse("not on a Tick that has no calendars", has("Link your calendar (Google, Outlook, iCloud)"))
         }
-        val unlinked = { PlanTick(setup = { linked = false }) }
+        val unlinked = { PlanTick(setup = { linked = false }).also { it.tick.features.setServerConfig(ServerConfig(flags = mapOf("webLogin" to true, "appSettings" to true, "calendarFeeds" to true))) } }
         calendar(unlinked()) { stack ->
             click("Link your calendar (Google, Outlook, iCloud)")
-            assertEquals("${stack.screens} ${all()}", Dest.SETTINGS to "group-time", stack.top)
+            assertEquals(Dest.SETTINGS to "group-time", stack.top)
             assertTrue(all().toString(), isHeading("Calendars"))
             back()
             click("Hide this tip")
             assertFalse(has("Link your calendar (Google, Outlook, iCloud)"))
         }
         calendar(unlinked()) { assertFalse("hidden for good", has("Link your calendar (Google, Outlook, iCloud)")) }
+        // An older Tick has no settings of calendars for the app: the start of Settings, not a screen that closes at once.
+        fresh()
+        calendar(PlanTick(setup = { linked = false })) { stack ->
+            click("Link your calendar (Google, Outlook, iCloud)")
+            assertEquals(Dest.SETTINGS to null, stack.top)
+        }
     }
 
     @Test fun `without a connection the appointments of last time, with a line that says so`() {
@@ -302,8 +309,8 @@ class CalendarFlowTest {
         for (scale in listOf(1f, 1.5f, 2f)) calendar(fontScale = scale) {
             for (name in listOf("Previous month", "Next month", "Today", "Month", "Agenda")) {
                 // The two words stand in one frame of 44 dp, as in the web app (less a part of a pixel).
-                assertTrue("$name at $scale: ${touchSize(name)}", touchSize(name) >= if (name == "Month" || name == "Agenda") 35.5f else 43.5f)
-                assertTrue("$name at $scale stays on the screen", place(name).right <= 411f)
+                assertTrue("$name at $scale: ${place(name)}", place(name).height >= if (name == "Month" || name == "Agenda") 35.5f else 43.5f)
+                assertTrue("$name at $scale stays on the screen: ${place(name)}", place(name).right <= 411f)
             }
         }
     }
