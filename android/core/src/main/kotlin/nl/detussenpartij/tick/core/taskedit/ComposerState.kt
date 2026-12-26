@@ -21,6 +21,7 @@ import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.tasklist.ListFollow
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.logic.QuickDate
 import nl.detussenpartij.tick.logic.TextCut
@@ -192,7 +193,13 @@ class ComposerRules(val today: Boolean, val defaultList: String) {
 class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDraft()) {
     var draft: ComposerDraft by mutableStateOf(draft)
 
-    val list: String get() = rules.listOf(draft)
+    /** How a list the composer knows by its name is called now: it can get another name, or go, while a task for it is typed ([ListFollow]). */
+    var nowCalled: (String) -> String by mutableStateOf({ it })
+
+    /** The list of the screen the composer was opened from, or Inbox. */
+    val defaultList: String get() = nowCalled(rules.defaultList)
+
+    val list: String get() = nowCalled(rules.listOf(draft))
 
     fun type(title: String) {
         draft = draft.copy(title = TextCut.to(title.replace('\n', ' '), ComposerRules.MAX_TITLE))
@@ -207,7 +214,7 @@ class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDra
     }
 
     fun pickList(name: String?) {
-        draft = if (name == null) draft.copy(list = null) else rules.pickList(draft, name)
+        draft = if (name == null) draft.copy(list = null) else draft.copy(list = name.takeIf { it != defaultList })
     }
 
     /** Ignore on a suggested time. */
@@ -265,7 +272,7 @@ class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDra
      * Save: the task to make, or null when there is no title. The composer is empty after it, and stays open for the
      * next task (`submit` and `reset`).
      */
-    fun save(now: Instant, zone: ZoneId, prefs: DayPrefs): NewTask? = rules.newTask(draft, now, zone, prefs)?.also { reset() }
+    fun save(now: Instant, zone: ZoneId, prefs: DayPrefs): NewTask? = rules.newTask(draft, now, zone, prefs)?.copy(list = list)?.also { reset() }
 
     /** The cross: everything gone. */
     fun reset() {
@@ -305,6 +312,9 @@ object ComposerDrafts {
         if (mark == null || !mark.keeps) return
         kept = if (draft.empty) null else mark to draft.copy(editing = null)
     }
+
+    /** Is a draft kept, for whoever is logged in now or may come back? */
+    val waits: Boolean @Synchronized get() = kept?.first?.keeps == true
 
     @Synchronized
     fun clear() {

@@ -294,7 +294,7 @@ final class VoiceAdd {
         clock.setGravity(Gravity.CENTER);
         LinearLayout box = column();
         box.addView(clock);
-        TextView hint = text(a.getString(R.string.voice_hint), 15, false);
+        TextView hint = text(a.getString(R.string.nat_voice_hint), 15, false);
         hint.setPadding(0, dp(12), 0, 0);
         box.addView(hint);
         dialog = new AlertDialog.Builder(a)

@@ -5,6 +5,7 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.tasklist.ListFollow
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.logic.Slot
 import nl.detussenpartij.tick.logic.Today
@@ -102,26 +103,37 @@ object ShellNav {
     }
 
     /**
-     * Follows the lists on the screen by their id: a list that got another name elsewhere (the web app, another phone)
-     * keeps its screens in [stack], under its present name. Otherwise the old name stays on the screen, empty, and a
-     * task added there makes a new list of that name. The rename on this phone does this itself (`ListMenu`).
+     * Follows the lists on the screen by their id ([ListFollow]): a list that got another name elsewhere (the web app,
+     * another phone) keeps its screens in [stack], under its present name, and the screen of a list that was deleted
+     * there becomes all tasks. Otherwise the old name stays on the screen, empty, and a task added there makes a new
+     * list of that name. A search stays open, with what is typed in it: nothing is added there.
+     *
+     * What this phone does to a list itself, its menu tells the stack ([LIST_SHEETS]): while one is open, no screen goes.
      * [known] is what this gave the last time (id to name, of the lists on the screen); pass what it gives now the next time.
      */
     fun followLists(stack: BackStack, lists: List<TaskList>, known: Map<String, String>): Map<String, String> {
-        // Not read yet.
-        if (lists.isEmpty()) return known
+        if (!ListFollow.read(lists)) return known
         val names = lists.mapNotNull { list -> list.id?.let { it to list.name } }.toMap()
+        val busy = stack.screens.any { it is Screen.Destination && it.id in LIST_SHEETS }
+        val later = HashMap<String, String>()
         for ((id, was) in known) {
-            val now = names[id] ?: continue
-            if (now == was) continue
-            for (screen in LIST_SCREENS) stack.replace(screen, TaskView.OneList(was).arg, TaskView.OneList(now).arg)
+            val now = ListFollow.now(lists, was, id)
+            when {
+                now == was -> Unit
+                now != null -> for (screen in LIST_SCREENS) stack.replace(screen, TaskView.OneList(was).arg, TaskView.OneList(now).arg)
+                busy -> later[id] = was
+                else -> stack.replace(Dest.TASKS, TaskView.OneList(was).arg, TaskView.All.arg)
+            }
         }
         val shown = stack.screens.filterIsInstance<Screen.Destination>().filter { it.id in LIST_SCREENS }.mapNotNull { (TaskView.parse(it.arg) as? TaskView.OneList)?.name }.toSet()
-        return names.filterValues { it in shown }
+        return names.filterValues { it in shown } + later
     }
 
     /** The screens whose argument is a view, so possibly a list by its name. */
     private val LIST_SCREENS = listOf(Dest.TASKS, Dest.SEARCH)
+
+    /** The sheets that rename, delete or leave a list and then say themselves where its screens go. */
+    private val LIST_SHEETS = listOf(Dest.LIST_MENU, Dest.LIST_SHARE, Dest.REPORT)
 
     /** The screen of a view, for the stack. */
     fun screen(view: TaskView): Screen.Destination =
