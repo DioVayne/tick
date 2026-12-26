@@ -66,10 +66,7 @@ import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.rememberClose
-import nl.detussenpartij.tick.core.pickers.PickerFrame
-import nl.detussenpartij.tick.core.pickers.WhenPicker
-import nl.detussenpartij.tick.core.pickers.rememberWhenPickerState
-import nl.detussenpartij.tick.core.taskedit.rememberPickerSettings
+import nl.detussenpartij.tick.core.taskedit.RemindSheet
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
@@ -105,8 +102,8 @@ private fun CoroutineScope.write(block: suspend () -> Unit) = launch(start = Cor
  * The round of Tidy up (`showCard` and `showSummary` in public/manager.js), over the whole app: no bottom bar while it
  * runs. One old task at a time, the one seen longest ago first, with four choices:
  *
- * - **Schedule**: the picker for a day and a time; Done sets the reminder and goes on, Clear takes a reminder away
- *   and the card stays.
+ * - **Schedule**: the week grid with your appointments (see `RemindSheet`); a tap sets the reminder and goes on, Clear
+ *   takes a reminder away and the card stays.
  * - **Move to top**: above the other tasks of its list.
  * - **Leave it**: nothing changes.
  * - **Delete**: to the trash, with Undo (a shared task asks first).
@@ -228,29 +225,24 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
         )
 
         if (r != null && task != null && planning) {
-            val now = remember(task.id) { Instant.ofEpochMilli(clock()) }
-            val settings = rememberPickerSettings()
-            PickerFrame(title = stringResource(R.string.mgr_plan), onDismiss = { planning = false }) {
-                if (settings == null) return@PickerFrame
-                val state = rememberWhenPickerState(task.remindAt, now, settings.zone, settings.days.weekStart, settings.days.defaultTime)
-                WhenPicker(
-                    state = state,
-                    onPick = { at ->
-                        planning = false
-                        if (at == null) {
-                            // Clear: the reminder goes, the card stays.
-                            scope.write { repo.editTask(task.id) { put("remind_at", JsonNull) } }
-                        } else {
-                            scope.write {
-                                repo.editTask(task.id) { put("remind_at", IsoTime.format(at)) }
-                                repo.review.markReviewed(task.id)
-                            }
-                            round = r.chose(ReviewChoice.PLANNED)
+            RemindSheet(
+                current = task.remindAt,
+                title = stringResource(R.string.mgr_plan),
+                onPick = { at ->
+                    planning = false
+                    if (at == null) {
+                        // Clear: the reminder goes, the card stays.
+                        scope.write { repo.editTask(task.id) { put("remind_at", JsonNull) } }
+                    } else {
+                        scope.write {
+                            repo.editTask(task.id) { put("remind_at", IsoTime.format(at)) }
+                            repo.review.markReviewed(task.id)
                         }
-                    },
-                    onCancel = { planning = false },
-                )
-            }
+                        round = r.chose(ReviewChoice.PLANNED)
+                    }
+                },
+                onDismiss = { planning = false },
+            )
         }
         if (r != null && task != null && confirmDelete) {
             TickDialogInScreen(

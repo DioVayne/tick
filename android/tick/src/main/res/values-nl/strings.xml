@@ -523,6 +523,24 @@
     <string name="apick_tip">Suggestie</string>
     <string name="apick_today">vandaag</string>
     <string name="apick_tomorrow">morgen</string>
+    <string name="apick_next">Volgende week</string>
+    <!-- {time} -->
+    <string name="apick_pick_at">Kies %1$s</string>
+    <string name="apick_prev">Vorige week</string>
+    <!-- {when}, {title} -->
+    <string name="apick_slot_busy">%1$s, tijdens %2$s</string>
+    <!-- {title} -->
+    <string name="apick_slot_info">ter info: %1$s</string>
+    <string name="apick_task">in Tick</string>
+    <string name="apick_task_word">taak</string>
+    <!-- {day}, {time} -->
+    <string name="planner_when_day">%1$s %2$s</string>
+    <!-- {time} -->
+    <string name="planner_when_today">vandaag %1$s</string>
+    <!-- {time} -->
+    <string name="planner_when_tomorrow">morgen %1$s</string>
+    <!-- {title} -->
+    <string name="when_during">tijdens %1$s</string>
     <string name="render_check">Afvinken</string>
     <string name="render_ha_wait">Wacht op een Home Assistant-trigger</string>
     <!-- {names} -->
@@ -674,11 +692,6 @@
     <string name="nat_quick_place_search_failed">Zoeken mislukt (%1$s).</string>
     <string name="nat_quick_place_search_hint">Adres of naam van een plek</string>
     <string name="nat_quick_place_searching">Zoeken…</string>
-    <string name="nat_agenda_prev">Vorige dagen</string>
-    <string name="nat_agenda_next">Volgende dagen</string>
-    <!-- {n} -->
-    <string name="nat_agenda_src_n">Agenda %1$s</string>
-    <string name="nat_agenda_task">· taak in Tick</string>
     <string name="ui_task">Taak</string>
     <string name="when_title">Herinner me</string>
     <string name="quickdate_note">uit je tekst</string>

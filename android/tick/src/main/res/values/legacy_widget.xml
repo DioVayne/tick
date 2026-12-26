@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the widget, Quick add and the agenda picker of the old app draw with (milestone 4A; their layouts and
+<!-- What the widget and Quick add of the old app draw with (milestone 4A; their layouts and
      drawables are copied as they were, so the names are the old ones). Night values: values-night/legacy_widget.xml. -->
 <resources>
     <color name="accent">#1F6FEB</color>
@@ -17,8 +17,6 @@
     <color name="widget_tag">#EEF1F5</color>
     <color name="widget_rule">#E3E7EC</color>
     <color name="widget_accent">#1F6FEB</color>
-    <!-- Pick in your agenda (AgendaPickView): the yellow suggestions of the planner. -->
-    <color name="agenda_tip">#B45309</color>
 
     <!-- SettingsActivity (one widget's settings): the phone's own look with a title bar, as in the old app. -->
     <style name="LegacyTheme" parent="@android:style/Theme.DeviceDefault.DayNight" />

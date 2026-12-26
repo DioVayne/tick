@@ -91,6 +91,8 @@ class TimelineFormats(
     val time: (Instant) -> String,
     /** A repeat rule that started at [Instant] in words ("Every week on Fri"), or null for a rule Tick does not know. */
     val rhythm: (rule: String, start: Instant) -> String?,
+    /** "during Dentist" for a moment that falls in an appointment of a linked calendar, else null (`duringNote` in steps.js). */
+    val during: (Instant) -> String? = { null },
 )
 
 /** A line of the timeline that is drawn: a built-in [Step], or the [TimelineLine] of a feature. */
@@ -133,6 +135,7 @@ object Timelines {
             val at = draft.remind
             Step(
                 Step.WHEN, TimelineOrder.WHEN, on = at != null, lead = if (at != null) words.remindSet else words.remind, value = at?.let(formats.time),
+                note = at?.let(formats.during),
                 actions = if (at != null) listOf(StepAction(StepAction.CLEAR, words.clear, words.removeReminder)) else emptyList(),
             )
         }
@@ -178,6 +181,7 @@ object Timelines {
         if (!(closed && at == null)) {
             steps += Step(
                 Step.WHEN, TimelineOrder.WHEN, on = at != null, lead = if (at != null) words.remindSet else words.remind, value = at?.let(formats.time),
+                note = at?.takeIf { !closed && !past }?.let(formats.during),
                 // A task that waits for its place too (cond_wait) is not late.
                 past = past && !task.condWait, opens = !closed,
                 actions = if (closed || at == null) emptyList() else listOf(StepAction(StepAction.CLEAR, words.clear, words.removeReminder)),

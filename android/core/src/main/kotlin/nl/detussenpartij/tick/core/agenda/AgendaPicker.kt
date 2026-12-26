@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.core.calendar.CalendarState
@@ -106,6 +107,7 @@ import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.logic.WeekGrid
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 /**
@@ -135,6 +137,7 @@ private const val LARGE = 1.3f
  * @param current the reminder there is now.
  * @param onPick the moment that was picked, or null for Clear; the caller closes the picker.
  * @param note a short line under the title (a repeating task: this only moves this one time).
+ * @param zone the time zone the grid is drawn in; null for Tick's own setting.
  */
 @Composable
 fun AgendaPicker(
@@ -143,12 +146,13 @@ fun AgendaPicker(
     onPick: (Instant?) -> Unit,
     onDismiss: () -> Unit,
     note: String? = null,
+    zone: ZoneId? = null,
     wide: Boolean = isWideWindow(),
 ) {
     // "Other date…" does not lead back to the grid.
     var other by rememberSaveable { mutableStateOf(false) }
     if (other) {
-        PlainRemindSheet(title, current, onPick, onDismiss, note, quick = false)
+        PlainRemindSheet(title, current, onPick, onDismiss, note, quick = false, zone = zone)
         return
     }
     val repo = LocalRepository.current
@@ -156,9 +160,8 @@ fun AgendaPicker(
     val work = LocalWorkDispatcher.current
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { keyboard?.hide() }
-    BackHandler(onBack = onDismiss)
 
-    val input by remember(repo, work) { AgendaData.input(repo).flowOn(work) }.collectAsStateWithLifecycle(null)
+    val input by remember(repo, work, zone) { AgendaData.input(repo).map { if (zone == null) it else it.copy(zone = zone) }.flowOn(work) }.collectAsStateWithLifecycle(null)
     val opened = remember { clock() }
     val now = remember(clock) { AgendaData.minutes(clock) }.collectAsStateWithLifecycle(opened)
     val owner = LocalLifecycleOwner.current
@@ -185,6 +188,7 @@ private fun AgendaFrame(title: String, wide: Boolean, onDismiss: () -> Unit, con
     val insets = WindowInsets.safeDrawing
     val shown = remember { MutableTransitionState(!motion).apply { targetState = true } }
     val shape = RoundedCornerShape(if (wide) 12.dp else 0.dp)
+    BackHandler(onBack = onDismiss)
     val low = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 600.dp
     Box(Modifier.fillMaxSize()) {
         if (wide) {

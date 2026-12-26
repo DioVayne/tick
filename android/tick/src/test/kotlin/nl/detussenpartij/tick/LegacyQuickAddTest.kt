@@ -11,9 +11,17 @@ import android.content.pm.ActivityInfo
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.core.account.LoginResult
@@ -41,15 +49,17 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 
 /**
  * Quick add on the data layer of `:core`: the window of the old app, opened as the widget, the app shortcut and
- * "Share" open it, puts its task in the data layer (which sends it, now or later) and asks the server for the agenda
- * only where the feature exists.
+ * "Share" open it, puts its task in the data layer (which sends it, now or later) and asks the server for the
+ * appointments only where they can be.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
@@ -325,8 +335,9 @@ class LegacyQuickAddTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    /** The reminder through the plain pickers: 7 January 2031, 14:30. */
+    /** The reminder through the plain pickers (with the week grid switched off): 7 January 2031, 14:30. */
     private fun QuickAddActivity.remind() {
+        app.getSharedPreferences("tick_features_user", Context.MODE_PRIVATE).edit().putBoolean(Features.AGENDAPICK, false).commit()
         step(R.id.step_when)
         val day = ShadowDialog.getLatestDialog() as DatePickerDialog
         day.updateDate(2031, 0, 7)
@@ -469,32 +480,121 @@ class LegacyQuickAddTest {
         assertEquals(listOf("Buy bread"), titles())
     }
 
-    // ---------- the agenda picker ----------
+    // ---------- the week grid ("Remind me…") ----------
 
     private fun agendaAsked() = rig.server.lines().count { it == "POST /api/calendar/refresh" }
 
+    /** The appointment of these tests: tomorrow from 10:00 to 11:00, on the phone's clock. */
+    private val meeting: LocalDateTime = LocalDate.now().plusDays(1).atTime(10, 0)
+
+    private fun utc(at: LocalDateTime): String = at.atZone(ZoneId.systemDefault()).toInstant().toString()
+
     private fun withCalendars() {
         rig.server.calendars = true
-        rig.server.answers["POST /api/calendar/refresh"] = HttpResponse(200, """{"events":[],"sources":[]}""")
+        rig.server.answers["POST /api/calendar/refresh"] = HttpResponse(
+            200,
+            """{"feeds":[{"id":"work","name":"Work","color":null,"info":false}],"events":[{"feed":"work","title":"Project review","start":"${utc(meeting)}","end":"${utc(meeting.plusHours(1))}","allDay":false,"free":false}],"freeTitles":[]}""",
+        )
         runBlocking { rig.repo.refresh() }
         rig.server.requests.clear()
     }
 
-    @Test fun `on a Tick with calendars the window asks for the appointments and keeps them`() {
-        withCalendars()
-        open()
-        await("the agenda") { agendaAsked() == 1 && Prefs.agenda(app).isNotEmpty() }
-        assertEquals("""{"events":[],"sources":[]}""", Prefs.agenda(app))
+    private fun composed(view: View): List<RootForTest> =
+        (if (view is RootForTest) listOf(view) else emptyList()) + ((view as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { composed(g.getChildAt(it)) } } ?: emptyList())
+
+    /** What the grid says, by what can be tapped; empty while it is closed. The clock moves a frame on, or nothing new is drawn. */
+    private fun grid(): Map<String, SemanticsNode> = WindowInspector.getGlobalWindowViews().also { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }.flatMap(::composed)
+        .onEach { it.measureAndLayoutForTest() }
+        .flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }
+        .filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+        .associateBy { node -> node.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty() }
+
+    private val gridOpen: Boolean get() = "Other date…" in grid()
+
+    private fun tapInGrid(name: String) {
+        await("\"$name\" in the grid") { name in grid() }
+        checkNotNull(grid().getValue(name).config[SemanticsActions.OnClick].action).invoke()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
-    @Test fun `on a Tick without calendars the server is not asked`() {
-        open()
+    @Test fun `Remind me opens the week grid with the appointments, and a tap in it is the reminder of the task`() {
+        withCalendars()
+        val window = open()
+        await("the appointments") { agendaAsked() == 1 }
+        window.type("Buy bread")
+        window.findViewById<View>(R.id.more_toggle).performClick()
+        window.step(R.id.step_when)
+        await("the appointment in the grid") { "tomorrow 10:30, during Project review" in grid() }
+        tapInGrid("tomorrow 12:30")
+        await("the grid to close") { !gridOpen }
+        window.send()
+        await("the task") { creations() == 1 }
+        assertEquals(meeting.toLocalDate().atTime(12, 30).atZone(ZoneId.systemDefault()).toInstant(), Instant.parse(posted().text("remind_at")!!))
+    }
+
+    @Test fun `the grid opens at the reminder there is, and Clear takes it away`() {
+        val window = open(Intent().putExtra(QuickAddActivity.EXTRA_VIEW, WidgetFilter.TODAY))
+        window.type("Call Sam")
+        window.findViewById<View>(R.id.remind_text).performClick()
+        tapInGrid("Clear")
+        await("the grid to close") { !gridOpen }
+        window.send()
+        await("the task") { creations() == 1 }
+        assertNull(posted().text("remind_at"))
+    }
+
+    @Test fun `the grid stays open when Android makes the window again`() {
+        withCalendars()
+        val controller = build()
+        controller.get().type("Buy bread")
+        controller.get().step(R.id.step_when)
+        await("the grid") { gridOpen }
+        controller.recreate()
+        await("the grid again") { gridOpen }
+        tapInGrid("tomorrow 12:30")
+        controller.get().send()
+        await("the task") { creations() == 1 }
+        assertEquals(meeting.toLocalDate().atTime(12, 30).atZone(ZoneId.systemDefault()).toInstant(), Instant.parse(posted().text("remind_at")!!))
+    }
+
+    @Test fun `the grid closes with its window, and when somebody else logs in`() {
+        withCalendars()
+        val first = build()
+        first.get().step(R.id.step_when)
+        await("the grid") { gridOpen }
+        first.pause().stop().destroy()
+        await("the grid to go with its window") { !gridOpen }
+
+        val window = open()
+        window.step(R.id.step_when)
+        await("the grid") { gridOpen }
+        rig.server.key = "tick_alex"
+        assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
+        await("the grid of the one before to close") { !gridOpen }
+    }
+
+    @Test fun `on a Tick without calendars the server is not asked, and the grid is there`() {
+        val window = open()
+        window.step(R.id.step_when)
+        await("the grid") { gridOpen }
         Thread.sleep(150)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0, agendaAsked())
     }
 
-    @Test fun `an agenda that comes after somebody else logged in is not kept`() {
+    @Test fun `with the week grid switched off the server is not asked and the phone's own pickers open`() {
+        withCalendars()
+        app.getSharedPreferences("tick_features_user", Context.MODE_PRIVATE).edit().putBoolean(Features.AGENDAPICK, false).commit()
+        val window = open()
+        window.step(R.id.step_when)
+        Thread.sleep(150)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, agendaAsked())
+        assertFalse(gridOpen)
+        assertTrue(ShadowDialog.getLatestDialog() is DatePickerDialog)
+    }
+
+    @Test fun `appointments that come after somebody else logged in are not kept`() {
         withCalendars()
         val hold = CountDownLatch(1)
         rig.server.hold = hold
@@ -504,38 +604,19 @@ class LegacyQuickAddTest {
         rig.server.key = "tick_alex"
         rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"u2\",\"userName\":\"Alex\",\"calendarFeeds\":true};\n")
         assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
-        Prefs.wipeAccountData(app, false)
         hold.countDown()
         Thread.sleep(200)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("", Prefs.agenda(app))
+        assertTrue(runBlocking { rig.repo.calendars.state.first() }.events.isNullOrEmpty())
     }
 
-    @Test fun `with the agenda picker switched off the server is not asked`() {
+    @Test fun `without a connection the appointments the phone has are in the grid`() {
         withCalendars()
-        app.getSharedPreferences("tick_features_user", Context.MODE_PRIVATE).edit().putBoolean(Features.AGENDAPICK, false).commit()
-        open()
-        Thread.sleep(150)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(0, agendaAsked())
-    }
-
-    @Test fun `when the server says there are no calendars any more what was kept goes`() {
-        withCalendars()
-        Prefs.setAgenda(app, """{"events":[{"id":"x"}]}""")
-        rig.server.answers["POST /api/calendar/refresh"] = HttpResponse(403, """{"error":"no","key":"err.forbidden","vars":{}}""")
-        open()
-        await("the refusal") { agendaAsked() == 1 && Prefs.agenda(app).isEmpty() }
-    }
-
-    @Test fun `without a connection the appointments that were kept stay`() {
-        withCalendars()
-        Prefs.setAgenda(app, """{"events":[{"id":"x"}]}""")
+        runBlocking { rig.repo.calendars.refresh() }
         rig.server.offline = true
-        open()
-        await("the attempt") { agendaAsked() == 1 }
-        Thread.sleep(50)
-        assertEquals("""{"events":[{"id":"x"}]}""", Prefs.agenda(app))
+        val window = open()
+        window.step(R.id.step_when)
+        await("the appointment in the grid") { "tomorrow 10:30, during Project review" in grid() }
     }
 
     // ---------- the hook for speaking tasks ----------

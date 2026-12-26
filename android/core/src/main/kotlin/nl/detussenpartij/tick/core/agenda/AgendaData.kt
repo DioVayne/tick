@@ -45,18 +45,18 @@ internal class AgendaModel(val input: AgendaInput, val days: List<AgendaDay>, va
 }
 
 /** Where the grid gets its data: all of it from the phone, so it is there at once; the server is asked next to it. */
-internal object AgendaData {
+object AgendaData {
     /** The server's switch for linked calendars (`calendarFeeds` in `/config.js`). */
-    const val CALENDAR_FLAG = "calendarFeeds"
+    internal const val CALENDAR_FLAG = "calendarFeeds"
 
     /**
      * The appointments the phone kept; none while this Tick does not have linked calendars (`calendarOn` in
      * public/agenda.js).
      */
-    fun calendar(repo: TickRepository): Flow<CalendarState> =
+    internal fun calendar(repo: TickRepository): Flow<CalendarState> =
         combine(repo.calendars.state, repo.serverConfig) { kept, config -> if (config.flag(CALENDAR_FLAG)) kept else CalendarState.NONE }.distinctUntilChanged()
 
-    fun input(repo: TickRepository): Flow<AgendaInput> = combine(repo.timeZone, calendar(repo), repo.openTasks) { zone, calendar, open ->
+    internal fun input(repo: TickRepository): Flow<AgendaInput> = combine(repo.timeZone, calendar(repo), repo.openTasks) { zone, calendar, open ->
         AgendaInput(zone, calendar, open.mapNotNull { t -> t.remindAt?.takeIf { !t.done && !t.deleted }?.let { WeekGrid.TaskAt(it.toEpochMilli(), t.title) } })
     }.distinctUntilChanged()
 
@@ -68,10 +68,10 @@ internal object AgendaData {
     }
 
     /** Did fetching fail, so that what is shown may be old? */
-    fun old(load: CalendarLoad?): Boolean = load == CalendarLoad.OFFLINE || load == CalendarLoad.FAILED
+    internal fun old(load: CalendarLoad?): Boolean = load == CalendarLoad.OFFLINE || load == CalendarLoad.FAILED
 
     /** Now, and again on every whole minute. */
-    fun minutes(clock: () -> Long): Flow<Long> = flow {
+    internal fun minutes(clock: () -> Long): Flow<Long> = flow {
         while (true) {
             val now = clock()
             emit(now)

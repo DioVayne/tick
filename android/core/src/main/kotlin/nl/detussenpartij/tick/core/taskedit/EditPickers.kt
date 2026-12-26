@@ -13,6 +13,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.combine
 import nl.detussenpartij.tick.core.agenda.AgendaPicker
 import nl.detussenpartij.tick.core.agenda.PicksInAgenda
+import nl.detussenpartij.tick.core.agenda.rememberDuring
 import nl.detussenpartij.tick.core.data.DayPrefs
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -69,14 +70,19 @@ fun rememberTimelineText(): TimelineText {
     }
 }
 
-/** How the timeline writes a moment (as a task row does, in Tick's time zone) and a rhythm. */
+/**
+ * How the timeline writes a moment (as a task row does, in Tick's time zone) and a rhythm.
+ *
+ * @param during also say in which appointment a reminder falls; not needed where no reminder is drawn.
+ */
 @Composable
-fun rememberTimelineFormats(zone: ZoneId = rememberTickZone()): TimelineFormats {
+fun rememberTimelineFormats(zone: ZoneId = rememberTickZone(), during: Boolean = true): TimelineFormats {
     val language = LocalConfiguration.current.locales[0].language
     val rhythm = rememberRepeatText()
-    return remember(zone, language, rhythm) {
+    val says = if (during) rememberDuring() else null
+    return remember(zone, language, rhythm, says) {
         val times = TaskTimes(zone, language)
-        TimelineFormats(time = times::full, rhythm = { rule, start -> rhythm.describe(rule, start, zone) })
+        TimelineFormats(time = times::full, rhythm = { rule, start -> rhythm.describe(rule, start, zone) }, during = says ?: { null })
     }
 }
 
@@ -107,15 +113,24 @@ fun RemindSheet(
  *
  * @param quick with the quick days (today, tomorrow, next week) on top; not behind "Other date…", where you came from
  *   the days themselves.
+ * @param zone the time zone of the wall clock; null for Tick's own setting.
  */
 @Composable
-internal fun PlainRemindSheet(title: String, current: Instant?, onPick: (Instant?) -> Unit, onDismiss: () -> Unit, note: String? = null, quick: Boolean = true) {
+internal fun PlainRemindSheet(
+    title: String,
+    current: Instant?,
+    onPick: (Instant?) -> Unit,
+    onDismiss: () -> Unit,
+    note: String? = null,
+    quick: Boolean = true,
+    zone: ZoneId? = null,
+) {
     val clock = LocalClock.current
     val settings = rememberPickerSettings()
     val now = remember { Instant.ofEpochMilli(clock()) }
     PickerFrame(title = title, onDismiss = onDismiss) {
         if (settings == null) return@PickerFrame
-        val state = rememberWhenPickerState(current, now, settings.zone, settings.days.weekStart, settings.days.defaultTime)
+        val state = rememberWhenPickerState(current, now, zone ?: settings.zone, settings.days.weekStart, settings.days.defaultTime)
         WhenPicker(state, onPick = onPick, onCancel = onDismiss, note = note, quick = quick)
     }
 }

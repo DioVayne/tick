@@ -69,7 +69,8 @@ final class Prefs {
                 .remove("roadMode").remove("roadModeAt").remove("roadRadii")
                 .remove("geoLog").remove("netOutside").remove("geoFullAt")
                 .remove("deviceStatus").remove("deviceStatusAt")
-                // Widget en snel toevoegen: wat net is afgevinkt, het concept en de agenda zijn van het account. Het
+                // Widget en snel toevoegen: wat net is afgevinkt, het concept en (van een
+                // oudere versie) de agenda zijn van het account. Het
                 // uiterlijk van de widgets en "hierna nog een" horen bij het toestel en blijven.
                 .remove("pending").remove("pendingRemind").remove("pendingShown").remove("agenda")
                 .remove("lastSync")
@@ -261,19 +262,6 @@ final class Prefs {
     /** De map van de opnames. Niet de cache: die mag Android legen terwijl er nog een opname ligt. */
     static File voiceDir(Context c) {
         return new File(c.getFilesDir(), "voice");
-    }
-
-    /**
-     * De afspraken uit gekoppelde agenda's (het antwoord van POST /api/calendar/refresh), voor "Kies in je agenda" bij
-     * snel toevoegen; leeg zonder agenda of als de server ze (nog) niet geeft.
-     */
-    static String agenda(Context c) {
-        return sp(c).getString("agenda", "");
-    }
-
-    /** False: de login van de vraag is er niet meer, en er is niets veranderd. */
-    static boolean setAgenda(Context c, String json) {
-        return json == null || json.isEmpty() ? mine(sp(c).edit().remove("agenda")) : mine(sp(c).edit().putString("agenda", json));
     }
 
     /**
