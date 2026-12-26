@@ -2,6 +2,7 @@ package nl.detussenpartij.tick
 
 import android.Manifest
 import android.app.Application
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -174,6 +175,33 @@ class GeneralPartsTest {
         Updates.checkIfDue(app, release)
         assertEquals(2, asked.get())
         assertEquals(0, notices.allNotifications.size)
+    }
+
+    @Test fun `with notifications off a newer version counts as not told, and comes once they are on again`() {
+        fun nextDay() {
+            prefs.edit().putLong("updateCheckedAt", System.currentTimeMillis() - UpdateCheck.INTERVAL_MS).commit()
+            Updates.checkIfDue(app, release)
+        }
+        notices.setNotificationsEnabled(false)
+        Updates.checkIfDue(app, release)
+        assertEquals("not told", "", Prefs.updateNotified(app))
+
+        // On again for the app, but this channel is off.
+        notices.setNotificationsEnabled(true)
+        val manager = app.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(Updates.CHANNEL, "Updates", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.getNotificationChannel(Updates.CHANNEL).importance = NotificationManager.IMPORTANCE_NONE
+        nextDay()
+        assertEquals("the channel is off", "", Prefs.updateNotified(app))
+
+        manager.getNotificationChannel(Updates.CHANNEL).importance = NotificationManager.IMPORTANCE_DEFAULT
+        manager.cancelAll()
+        nextDay()
+        assertNotNull(notices.getNotification(Updates.NOTIFICATION_ID))
+        assertEquals("99.0.0", Prefs.updateNotified(app))
+        manager.cancelAll()
+        nextDay()
+        assertEquals("told once", 0, notices.allNotifications.size)
     }
 
     @Test fun `no newer version, a tag that is not an app release, or GitHub out of reach tell nothing`() {
