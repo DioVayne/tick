@@ -876,7 +876,7 @@ public class QuickAddActivity extends Activity {
      */
     private void submit() {
         String text = title.getText().toString().trim();
-        if (text.isEmpty()) return;
+        if (text.isEmpty() || finished) return; // finished: een tweede tik terwijl de popup al dichtgaat
         if (Prefs.token(this).isEmpty()) {
             // Zonder sleutel kan het nooit aankomen: zeggen, en de tekst laten staan.
             showStatus(getString(R.string.quick_failed, getString(R.string.error_no_key)), R.color.overdue);
