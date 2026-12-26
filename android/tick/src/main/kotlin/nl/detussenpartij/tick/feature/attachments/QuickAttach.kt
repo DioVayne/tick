@@ -37,8 +37,8 @@ internal object QuickAttach : QuickAddActivity.Files {
     // An upload goes on after the window closed, as the ones of the composer do.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    override fun open(popup: QuickAddActivity, slot: ViewGroup, changed: Runnable): QuickAddActivity.Picked {
-        val held = Held(changed)
+    override fun open(popup: QuickAddActivity, slot: ViewGroup, before: String?, changed: Runnable): QuickAddActivity.Picked {
+        val held = Held(Pick.list(parse(before)), changed)
         val repo = LegacyTasks.of(popup).repo
         slot.addView(
             ComposeView(popup).apply {
@@ -57,8 +57,8 @@ internal object QuickAttach : QuickAddActivity.Files {
         return held
     }
 
-    private class Held(private val changed: Runnable) : QuickAddActivity.Picked {
-        var picks by mutableStateOf(emptyList<Pick>())
+    private class Held(before: List<Pick>, private val changed: Runnable) : QuickAddActivity.Picked {
+        var picks by mutableStateOf(before)
         var picking: Picking? = null
 
         fun put(next: List<Pick>) {

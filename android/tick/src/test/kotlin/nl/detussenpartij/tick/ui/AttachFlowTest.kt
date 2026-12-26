@@ -23,8 +23,10 @@ import nl.detussenpartij.tick.feature.attachments.AttachChooser
 import nl.detussenpartij.tick.feature.attachments.AttachHub
 import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.attachments.AttachWork
+import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
 import nl.detussenpartij.tick.feature.attachments.photoName
 import nl.detussenpartij.tick.feature.attachments.rememberPickers
+import nl.detussenpartij.tick.feature.tasks.TasksFeature
 import nl.detussenpartij.tick.screenshots.AttachServer
 import nl.detussenpartij.tick.screenshots.FakePickers
 import nl.detussenpartij.tick.screenshots.NOW
@@ -659,6 +661,29 @@ class AttachFlowTest {
             click("Add photo or file")
             assertEquals("A task can have at most 20 attachments.", toast())
             assertFalse(has("Choose files"))
+        }
+    }
+
+    @Test fun `what was picked in the card counts as something that would be lost, also while the card is open`() {
+        val rig = Rig("en")
+        val pickers = FakePickers(context)
+        fun typed() = runBlocking { TasksFeature.unsent(context, rig.tick.repo)?.count ?: 0 }
+        fun photos() = runBlocking { AttachmentsFeature.unsent(context, rig.tick.repo)?.count ?: 0 }
+        app(rig, "en", pickers, stack(Screen.Destination(Dest.ADD))) {
+            assertEquals(0, typed())
+            click(s(R.string.add_more))
+            click(s(R.string.add_attach))
+            pickers.next = listOf(Picked.file(context, "front.jpg", SamplePictures.jpeg(400, 300)))
+            click("Choose photos")
+            assertTrue(all().toString(), has("front.jpg"))
+            // Somebody else's pairing link opens over the app.
+            covered { assertEquals("a picked photo alone is enough", 1, typed()) }
+            assertTrue("and it is still in the card", has("front.jpg"))
+            assertEquals(0, photos())
+            click("Add photo or file")
+            pickers.photo = SamplePictures.jpeg(400, 300, 1)
+            click("Take a photo")
+            assertEquals("a photo of the camera at once: it is nowhere else", 1, photos())
         }
     }
 

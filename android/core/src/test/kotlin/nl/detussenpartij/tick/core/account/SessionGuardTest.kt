@@ -95,6 +95,7 @@ class SessionGuardTest {
             known("follows the store, which is emptied with the login; what it starts is pinned", "LegacyLocation.watching", "LegacyWidget.watching", "WebPagesFeature.watching")
             known("by the mark they are of, see Errand.Mine and TriggerWishes", "Errand.running", "Errand.shown", "HaTriggerLine.wishes", "PhoneCalSettings.counts")
             known("pinned to its login, and only taken over by a popup that kept its key for the same person", "QuickAddActivity.lastAdding")
+            known("per window of the app: the list for spoken tasks goes to that window, whose recorder takes the mark at the tap", "VoiceInApp.windows")
             known("the refresh button: a round carries its mark, and only that login's next tap joins it", "WidgetRefresh.running", "WidgetRefresh.forJob")
             known("the id of a task or a screen to open: a task the phone does not have opens nothing", "OpenRequests.pending", "OpenRequests.waiting")
             known("where this phone is and whether it is driving, nothing of an account", "DriveState.detector", "DriveState.snoozed", "DriveState.shown", "DriveState.where",
@@ -111,7 +112,7 @@ class SessionGuardTest {
                 "LegacyWidget.source", "LegacyWidget.debounceMs", "LegacyWidget.redraw", "LegacyWidget.worker", "LegacyWidget.application", "LegacyWidget.installed",
                 "LegacyPhone.worker", "LegacyPhone.application", "LegacyPhone.installed",
                 "NewsBlock.reader", "AttachUploads.io", "PlaceChooser.locate", "DriveState.clock", "DriveState.locations",
-                "QuickAddActivity.voice", "Geo.testClient", "Road.testClient", "Road.testLocation", "WidgetRefresh.waitMs", "Updates.fetcher", "TickPushService.onPayload", "TickPushService.onAddress")
+                "QuickAddActivity.voice", "QuickAddActivity.files", "Geo.testClient", "Road.testClient", "Road.testLocation", "WidgetRefresh.waitMs", "Updates.fetcher", "TickPushService.onPayload", "TickPushService.onAddress")
         }
     }
 }

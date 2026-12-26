@@ -87,6 +87,11 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
         repo.attachments.batch { mine -> AttachHub.of(context, repo).kept.keep(mine, Pick.list(value), taskId) }
     }
 
+    /** Files that are elsewhere on the phone are added again later, from the task: the app need not read these any more. */
+    override suspend fun missed(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
+        AttachHub.of(context, repo).uris.let { uris -> Pick.list(value).forEach(uris::giveBack) }
+    }
+
     /** The photos that wait on the phone ([KeptPhotos]). */
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? {
         val kept = AttachHub.of(context, repo).kept

@@ -9,6 +9,7 @@ import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.ui.FeatureList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

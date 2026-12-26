@@ -359,7 +359,8 @@ private fun ThumbGrid(hub: AttachHub, images: List<Attachment>, readOnly: Boolea
 @Composable
 internal fun <T> SquareGrid(items: List<T>, key: (T) -> Any, modifier: Modifier = Modifier, cell: @Composable (T, Modifier) -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columns = ((maxWidth + 6.dp) / (88.dp + 6.dp)).toInt().coerceAtLeast(1)
+        // Without a width of its own (a window that is still asking how large everything would like to be): one row.
+        val columns = if (constraints.hasBoundedWidth) ((maxWidth + 6.dp) / (88.dp + 6.dp)).toInt().coerceAtLeast(1) else items.size.coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (row in items.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

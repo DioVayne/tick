@@ -265,8 +265,8 @@ public class QuickAddActivity extends ComponentActivity {
      * invoerkaart van de app. Zonder haak, of op een Tick zonder bijlagen, is de stap er niet.
      */
     public interface Files {
-        /** Tekent de lijst in slot (leeg zolang er niets gekozen is); changed na elke verandering. */
-        Picked open(QuickAddActivity popup, ViewGroup slot, Runnable changed);
+        /** Tekent de lijst in slot, met before (null: niets) er al in; changed na elke verandering. */
+        Picked open(QuickAddActivity popup, ViewGroup slot, String before, Runnable changed);
 
         /** De taak staat in de gegevenslaag: wat er gekozen was gaat erheen, voor de login van de popup. */
         void send(android.content.Context app, SessionMark who, String taskId, String picked);
@@ -552,10 +552,10 @@ public class QuickAddActivity extends ComponentActivity {
         stepFiles.root.setVisibility(View.VISIBLE);
         stepNotes.lineBottom.setVisibility(View.VISIBLE);
         stepFiles.open(true);
-        picked = f.open(this, stepFiles.body, this::refreshFiles);
-        String before = pickedBefore;
+        // Meteen met wat er al was: het antwoord van een kiezer die nog openstond kan er direct bij komen.
+        picked = f.open(this, stepFiles.body, pickedBefore, this::refreshFiles);
         pickedBefore = null;
-        picked.set(before);
+        refreshFiles();
     }
 
     /** Wat er gekozen is, ook als de lijst er nog niet staat. */

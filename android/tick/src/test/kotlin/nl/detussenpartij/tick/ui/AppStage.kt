@@ -183,6 +183,14 @@ internal class AppStage(
         settle()
     }
 
+    /** Another window comes over the app while [then] runs; after it the app is back. */
+    fun covered(then: () -> Unit) {
+        controller.pause().stop()
+        then()
+        controller.start().resume()
+        settle()
+    }
+
     /** Lets the screen go on until [ok]: for an answer that comes from another thread (`SampleTick.slow`). */
     fun until(what: String, ok: () -> Boolean) {
         repeat(200) {
@@ -276,7 +284,8 @@ internal class AppStage(
      */
     fun pixels(name: String): IntArray {
         settle()
-        val node = named(name).filter { it.clickable() }.minByOrNull { it.says().size } ?: error("nothing to tap that says \"$name\"; on the screen: ${all()}")
+        val found = named(name)
+        val node = found.filter { it.clickable() }.ifEmpty { found }.minByOrNull { it.says().size } ?: error("nothing that says \"$name\"; on the screen: ${all()}")
         val file = File.createTempFile("tick-stage", ".png")
         try {
             activity.window.decorView.captureRoboImage(file)

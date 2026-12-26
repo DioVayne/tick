@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -132,13 +131,15 @@ internal fun rememberPicking(picks: List<Pick>, put: (List<Pick>) -> Unit, over:
     val dropping = rememberSaveable { mutableStateOf<String?>(null) }
     val picking = remember(hub) { Picking(hub, context, choosing, dropping) }
     picking.picks = picks
-    picking.put = put
-    val now by rememberUpdatedState(picks)
-    val keep by rememberUpdatedState(put)
+    // What there is now, also between two frames: the answers of two choosers can come right after each other.
+    picking.put = { next ->
+        picking.picks = next
+        put(next)
+    }
     // What is picked is kept with the new task at once, so it goes with this task however soon that is saved.
     val pickers = rememberPickers(task = null) { _, added ->
-        val (all, left) = PickRules.add(now, added)
-        keep(all)
+        val (all, left) = PickRules.add(picking.picks, added)
+        picking.put(all)
         if (left.isNotEmpty()) {
             left.forEach { hub.uris.giveBack(it) }
             context.say(PickRules.full)
@@ -147,7 +148,7 @@ internal fun rememberPicking(picks: List<Pick>, put: (List<Pick>) -> Unit, over:
     // What can no longer be read (the photo was deleted, the system took back what it lent) goes, quietly.
     LaunchedEffect(hub) {
         val gone = picks.filterNot { hub.reader.readable(it) }
-        if (gone.isNotEmpty()) keep(now - gone.toSet())
+        if (gone.isNotEmpty()) picking.put(picking.picks - gone.toSet())
     }
     // Names, sizes and which are photos: asked off the main thread. What is certainly too big is said now, not after
     // the task was saved.
@@ -161,7 +162,7 @@ internal fun rememberPicking(picks: List<Pick>, put: (List<Pick>) -> Unit, over:
                 context.say(AttachText.failed(found.name, AttachText.tooBig(maxMb)))
                 picking.about.remove(pick.uri)
                 hub.uris.giveBack(pick)
-                keep(now - pick)
+                picking.put(picking.picks - pick)
             }
         }
     }

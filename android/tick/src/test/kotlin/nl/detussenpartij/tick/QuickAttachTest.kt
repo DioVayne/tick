@@ -6,14 +6,24 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.MediaStore
 import android.view.View
 import android.widget.EditText
 import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Recomposer
+import androidx.compose.ui.platform.compositionContext
+import java.io.File
+import java.net.URI
+import java.net.URLDecoder
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
+import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.feature.attachments.AttachWork
 import nl.detussenpartij.tick.feature.attachments.QuickAttach
 import nl.detussenpartij.tick.screenshots.Picked
@@ -34,9 +44,6 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
-import java.io.File
-import java.net.URI
-import java.net.URLDecoder
 
 /**
  * Photos and files in the window of Quick add: the same list as in the app's own card for a new task. The window is
@@ -54,6 +61,8 @@ class QuickAttachTest {
     @Before fun setUp() {
         AttachWork.io = Dispatchers.Unconfined
         Picked.reset()
+        composing.launch { recomposer.runRecomposeAndApplyChanges() }
+        app.registerActivityLifecycleCallbacks(windows)
         ShadowToast.reset()
         rig = LegacyRig()
         LegacyTasks.override = rig.tasks
@@ -66,7 +75,30 @@ class QuickAttachTest {
             HttpResponse(201, """{"id":"att-$n","name":"x","mime":"text/plain","size":1,"width":null,"height":null,"created_at":"2030-01-07T09:00:00Z","user_id":"u1"}""")
     }
 
+    /**
+     * The window's Compose list gets its frames from the test, as in [AppStage]: the phone's own source of frames is
+     * kept over the tests of one run, and stands still after the first.
+     */
+    private val frames = BroadcastFrameClock()
+    private val composing = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
+    private val recomposer = Recomposer(composing.coroutineContext)
+    private val windows = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+            activity.window.decorView.compositionContext = recomposer
+        }
+
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
     @After fun tearDown() {
+        app.unregisterActivityLifecycleCallbacks(windows)
+        recomposer.cancel()
+        composing.cancel()
         rig.end()
         AttachWork.io = Dispatchers.IO
         LegacyTasks.override = null
@@ -80,9 +112,9 @@ class QuickAttachTest {
         rig.server.requests.clear()
     }
 
-    private class Window(val controller: ActivityController<QuickAddActivity>) {
+    private inner class Window(val controller: ActivityController<QuickAddActivity>) {
         val activity: QuickAddActivity get() = controller.get()
-        val stage = AppStage(controller, BroadcastFrameClock(), dialogs = true)
+        val stage = AppStage(controller, frames, dialogs = true)
         fun <T : View> view(id: Int): T = activity.findViewById(id)
         val step: View get() = view(R.id.step_files)
 
@@ -192,6 +224,7 @@ class QuickAttachTest {
         w.controller.recreate()
         shadowOf(w.activity).let { shadow ->
             // The question was asked by the window of before; the answer comes to this one.
+            @Suppress("DEPRECATION")
             w.activity.startActivityForResult(asked.intent, asked.requestCode)
             shadow.receiveResult(asked.intent, Activity.RESULT_OK, Intent().setData(text("two.txt")))
         }

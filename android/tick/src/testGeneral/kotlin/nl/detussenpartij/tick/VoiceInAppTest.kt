@@ -3,11 +3,8 @@ package nl.detussenpartij.tick
 import android.Manifest
 import android.app.AlertDialog
 import android.app.Application
-import android.content.Context
 import android.content.DialogInterface
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
@@ -17,11 +14,8 @@ import android.widget.TextView
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.nav.Dest
-import nl.detussenpartij.tick.core.net.HttpRequest
-import nl.detussenpartij.tick.core.net.HttpResponse
-import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.tasklist.TaskView
-import nl.detussenpartij.tick.screenshots.SampleServer
+import nl.detussenpartij.tick.feature.voice.VoiceFeature
 import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.ui.AppStage
 import nl.detussenpartij.tick.ui.BackStack
@@ -41,12 +35,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
-import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowToast
 import java.io.File
-import java.io.IOException
-import java.net.URI
 
 /**
  * Speaking tasks in the app itself: the microphone in the bar "New task…" and in the card for a new task, on the real
@@ -59,56 +49,16 @@ import java.net.URI
 class VoiceInAppTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
 
-    /** The sample Tick, whose owner turned speaking tasks on. */
-    private inner class Voiced(private val inner: SampleServer) : HttpTransport {
-        var on = true
-        var status = 200
-        var body = """{"transcript":"bread and call Sam","tasks":[{"title":"Buy bread","list":"Home","subtasks":["Brown"]},{"title":"Call Sam"}],"left":900,"budget":10000}"""
-        val sounds = ArrayList<String>()
-        var offline = false
-
-        override fun send(request: HttpRequest): HttpResponse {
-            val path = URI(request.url).rawPath
-            if (path == "/api/config") return HttpResponse(200, """{"testFeatures":["voicetasks"],"voiceTasks":$on}""")
-            if (path != "/api/voice/tasks") return inner.send(request)
-            if (offline) throw IOException("no network")
-            sounds += "${request.headers["Content-Type"]} ${request.bytes?.decodeToString()}"
-            return HttpResponse(status, body)
-        }
-    }
-
-    private lateinit var server: Voiced
+    private lateinit var voice: VoiceStage
     private lateinit var tick: SampleTick
+    private val server get() = voice.server
 
     @Before fun setUp() {
-        ShadowToast.reset()
-        ShadowDialog.reset()
-        app.getSharedPreferences("tick", Context.MODE_PRIVATE).edit().putString("token", "tick_sample").commit()
-        QuickAddActivity.voice = VoiceAdd.Hook()
-        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        connected(true)
-        tick = SampleTick("en", wrap = { inner -> Voiced(inner).also { server = it } })
-        LegacyTasks.override = tick.legacy
-        hear()
+        voice = VoiceStage()
+        tick = voice.tick()
     }
 
-    @After fun tearDown() {
-        LegacyTasks.override = null
-        QuickAddActivity.voice = null
-    }
-
-    /** As the app does when the server's settings arrive. */
-    private fun hear() = runBlocking {
-        tick.repo.refresh()
-        tick.features.setServerConfig(tick.repo.serverConfig.first())
-    }
-
-    private fun connected(yes: Boolean) {
-        val connection = app.getSystemService(ConnectivityManager::class.java)
-        val caps = ShadowNetworkCapabilities.newInstance()
-        if (yes) shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        shadowOf(connection).setNetworkCapabilities(connection.activeNetwork, caps)
-    }
+    @After fun tearDown() = voice.end()
 
     private fun app(view: TaskView = TaskView.All, vararg over: Screen, act: AppStage.() -> Unit) = appStage(
         tick,
@@ -118,8 +68,8 @@ class VoiceInAppTest {
 
     private val mic get() = app.getString(R.string.voice_button)
     private fun toast(): String? = ShadowToast.getTextOfLatestToast()
-    private fun dialog(): AlertDialog? = (ShadowDialog.getLatestDialog() as? AlertDialog)?.takeIf { it.isShowing }
-    private fun title(): String? = dialog()?.let { shadowOf(it).title?.toString() }
+    private fun dialog(): AlertDialog? = voice.dialog()
+    private fun title(): String? = voice.title()
     private fun AppStage.tap(button: Int) {
         dialog()!!.getButton(button).performClick()
         settle()
@@ -132,7 +82,7 @@ class VoiceInAppTest {
     }
 
     private fun says(): List<String> = views(TextView::class.java).map { it.text.toString() }
-    private fun recordings(): List<File> = Prefs.voiceDir(app).listFiles().orEmpty().filter { it.name.endsWith(".m4a") }
+    private fun recordings(): List<File> = voice.recordings()
     private fun titles(): List<String> = runBlocking { tick.repo.openTasks.first().map { it.title } }
     private fun listFor(title: String): String = runBlocking { tick.repo.openTasks.first().first { it.title == title }.list }
 
@@ -143,10 +93,7 @@ class VoiceInAppTest {
         recordings().single().writeText(sound)
     }
 
-    private fun AppStage.stop() {
-        tap(DialogInterface.BUTTON_POSITIVE)
-        until("the answer") { title() != "Making tasks…" }
-    }
+    private fun AppStage.stop() = voice.stop(this, sound = null)
 
     // ---------- from the bar and from the card ----------
 
@@ -210,7 +157,7 @@ class VoiceInAppTest {
     }
 
     @Test fun `without a connection it says so before you speak`() = app {
-        connected(false)
+        voice.connected(false)
         click(mic)
         assertNull(dialog())
         assertEquals("Speaking tasks needs a connection.", toast())
@@ -235,6 +182,7 @@ class VoiceInAppTest {
         speak("bread")
         turn(891)
         assertEquals("Recording kept", title())
+        assertEquals("asked about before somebody else logs in", 1, runBlocking { VoiceFeature.unsent(app, tick.repo) }?.count)
         assertEquals("bread", recordings().single().readText())
         tap(DialogInterface.BUTTON_POSITIVE)
         until("the list") { title() == "Add these tasks?" }
@@ -283,6 +231,7 @@ class VoiceInAppTest {
     }
 
     private fun AppStage.answerMicrophone(answer: Int, code: Int = shadowOf(activity).lastRequestedPermission.requestCode) {
+        @Suppress("DEPRECATION")
         activity.onRequestPermissionsResult(code, arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(answer))
         shadowOf(Looper.getMainLooper()).idle()
         settle()
@@ -301,7 +250,7 @@ class VoiceInAppTest {
             assertTrue(has(mic))
         }
         server.on = false
-        hear()
+        voice.hear(tick)
         app(TaskView.All, Screen.Destination(Dest.ADD)) { assertFalse(all().toString(), has(mic)) }
     }
 

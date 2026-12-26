@@ -1,0 +1,75 @@
+package nl.detussenpartij.tick.screenshots
+
+import android.app.Application
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.VoiceStage
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.ui.AppStage
+import nl.detussenpartij.tick.ui.BackStack
+import nl.detussenpartij.tick.ui.Screen
+import nl.detussenpartij.tick.ui.Shell
+import nl.detussenpartij.tick.ui.appStage
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * The bar "New task…" with its microphone, the card for a new task, and the dialogs of speaking tasks. Only in the
+ * general build: the Google Play app has no microphone.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class)
+class AddBarScreenshotTest {
+    private val dir = File(System.getProperty("tick.screenshots.dir") ?: error("run through Gradle: tick.screenshots.dir is not set"))
+    private lateinit var voice: VoiceStage
+
+    @Before fun setUp() {
+        voice = VoiceStage()
+    }
+
+    @After fun tearDown() = voice.end()
+
+    private fun tasks(view: TaskView = TaskView.All) = Screen.Destination(Dest.TASKS, view.arg)
+    private fun s(id: Int) = RuntimeEnvironment.getApplication().getString(id)
+
+    private fun shot(name: String, lang: String, night: Boolean, vararg stack: Screen, width: Int = 411, fontScale: Float = 1f, empty: Boolean = false, act: AppStage.() -> Unit = {}) {
+        val tick = voice.tick(lang, empty)
+        appStage(tick, lang, night, fontScale, width, content = { Shell(tick.features, BackStack(stack.toList())) }) {
+            act()
+            capture(File(dir, "$name-$lang-${if (night) "dark" else "light"}${if (fontScale > 1f) "-font150" else ""}.png"))
+        }
+    }
+
+    @Test fun `the bar above the tasks`() {
+        for (lang in listOf("en", "nl")) for (night in listOf(false, true)) shot("bar-all", lang, night, tasks())
+        shot("bar-all", "nl", false, tasks(), fontScale = 1.5f)
+        shot("bar-today", "nl", false, Screen.Destination(Dest.TODAY))
+        shot("bar-list", "nl", false, tasks(TaskView.OneList("Werk")))
+        shot("bar-empty", "nl", false, tasks(), empty = true)
+        shot("bar-tablet", "nl", false, tasks(), width = 1000)
+    }
+
+    @Test fun `the card for a new task`() {
+        for (night in listOf(false, true)) shot("bar-card", "nl", night, tasks(), Screen.Destination(Dest.ADD, TaskView.All.arg)) { type(s(R.string.ui_new_task), "Fiets nakijken") }
+    }
+
+    @Test fun `speaking tasks`() {
+        for (night in listOf(false, true)) {
+            val look = if (night) "dark" else "light"
+            shot("voice-screen", "nl", night, tasks()) {
+                click(s(R.string.voice_button))
+                voice.capture(File(dir, "voice-recording-nl-$look.png"))
+                voice.stop(this)
+                voice.capture(File(dir, "voice-preview-nl-$look.png"))
+            }
+        }
+    }
+}
