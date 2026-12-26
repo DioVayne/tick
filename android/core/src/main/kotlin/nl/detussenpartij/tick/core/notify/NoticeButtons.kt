@@ -11,6 +11,7 @@ import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.sync.SyncJobs
+import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.logic.ReminderTask
 import java.time.Instant
 import java.time.ZoneId
@@ -131,14 +132,15 @@ class NoticeButtons(
         /** "In 1 hour". */
         const val SNOOZE_MINUTES = 60
 
-        /** The new time as the web app writes it ("Tue 5 Mar, 14:30"), in the language and zone the server gave. */
+        /** The new time as the web app writes it ("Tue, 5 Mar, 14:30"), in the language and zone the server gave. */
         fun whenText(at: Instant, moved: Moved): String {
             val zone = try {
                 ZoneId.of(moved.timeZone)
             } catch (_: Exception) {
                 ZoneId.systemDefault()
             }
-            return DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.forLanguageTag(moved.locale)).withZone(zone).format(at)
+            val locale = Locale.forLanguageTag(moved.locale)
+            return DateTimeFormatter.ofPattern(TaskTimes.shortDay(locale) + ", HH:mm", locale).withZone(zone).format(at)
         }
     }
 }

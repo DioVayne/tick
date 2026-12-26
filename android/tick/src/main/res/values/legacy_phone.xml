@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the classes of milestone 4C draw with (voice add and the pairing link of the old app; the names are the old
-     ones). Night values: values-night/legacy_phone.xml. -->
+<!-- What the classes of milestone 4C draw with (the pairing link of the old app; the names are the old ones). -->
 <resources>
-    <!-- VoiceAdd: the green "Done" button while recording. -->
-    <color name="voice_done">#1A7F37</color>
-
     <!-- PairActivity: invisible while the app trades the code for a key; only its questions show. -->
     <style name="TranslucentTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>

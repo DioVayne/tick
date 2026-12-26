@@ -57,7 +57,7 @@ class RowPlacesTest {
         app(tasks(TaskView.All)) {
             assertTrue("${all()}", has("The passports are in the drawer") && has("About the weekend"))
             assertFalse("one line", all().any { "Tickets on the phone" in it })
-            val row = listOf("Wed 9 Jan, 09:30", "Takes ±15 min · estimated", "About the weekend").map { spot(it) }
+            val row = listOf("Wed, 9 Jan, 09:30", "Takes ±15 min · estimated", "About the weekend").map { spot(it) }
             for ((a, b) in row.zipWithNext()) {
                 assertEquals("on one line", a.center.y, b.center.y, 0.6f)
                 assertTrue("the time, how long it takes, the notes", a.right < b.left)

@@ -2323,6 +2323,7 @@ export const STRINGS = {
     'nat.invites_title': 'Invitations',
     'nat.invites_none': 'No invitations are waiting.',
     'nat.share_declined': 'Invitation declined.',
+    'nat.share_who_first': 'Choose someone first, or type a name or email address.',
     // Tick Next, milestone 5C: place, Home Assistant trigger, combining conditions, driving mode
     'nat.place_map_offline': "The map only works online. The places you already have work without it.",
     'nat.place_map_failed': "The map could not load. The places you already have work without it.",
@@ -4837,6 +4838,7 @@ export const STRINGS = {
     'nat.invites_title': 'Uitnodigingen',
     'nat.invites_none': 'Er wachten geen uitnodigingen.',
     'nat.share_declined': 'Uitnodiging geweigerd.',
+    'nat.share_who_first': 'Kies eerst iemand, of typ een naam of e-mailadres.',
     // Tick Next, milestone 5C: place, Home Assistant trigger, combining conditions, driving mode
     'nat.place_map_offline': "De kaart werkt alleen online. De plekken die je al hebt, werken ook zonder.",
     'nat.place_map_failed': "De kaart kon niet laden. De plekken die je al hebt, werken ook zonder.",

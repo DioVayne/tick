@@ -77,18 +77,18 @@ object ShareIcons {
     }
 }
 
-/** A button of the blocks below: at least 48 dp high, filled for what is expected, red for what takes something away. */
+/** A button of the blocks below: at least 48 dp high, filled for what is expected, red letters for what takes something away. */
 @Composable
 fun ShareButton(label: String, modifier: Modifier = Modifier, primary: Boolean = false, danger: Boolean = false, enabled: Boolean = true, says: String = label, onClick: () -> Unit) {
     val colors = TickTheme.colors
-    val fill = if (danger) colors.danger else if (primary) colors.accent else Color.Transparent
-    val ink = if (danger) Color.White else if (primary) colors.accentText else colors.text
+    val fill = if (primary) colors.accent else Color.Transparent
+    val ink = if (danger) colors.danger else if (primary) colors.accentText else colors.text
     val shape = TickTheme.shapes.control
     Box(
         modifier = modifier
             .clip(shape)
             .background(if (enabled) fill else fill.copy(alpha = fill.alpha * 0.4f))
-            .then(if (primary || danger) Modifier else Modifier.border(1.dp, colors.line, shape))
+            .then(if (primary) Modifier else Modifier.border(1.dp, colors.line, shape))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .then(if (says != label) Modifier.semantics { contentDescription = says } else Modifier)
             .heightIn(min = 48.dp)

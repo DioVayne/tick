@@ -44,7 +44,7 @@ internal object TestWords {
 
     val words = TimelineText(texts) { id, args -> String.format(strings[id], *args) }
 
-    private val full = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH).withZone(AMSTERDAM)
+    private val full = DateTimeFormatter.ofPattern("EEE, d MMM, HH:mm", Locale.ENGLISH).withZone(AMSTERDAM)
 
     /** Moments as the app writes them; a rhythm as its rule in brackets, and a rule with `X-` is one Tick does not know. */
     val formats = TimelineFormats(time = { full.format(it) }, rhythm = { rule, _ -> if (rule.startsWith("X-")) null else "[$rule]" })

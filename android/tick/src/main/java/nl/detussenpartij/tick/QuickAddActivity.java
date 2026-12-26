@@ -39,6 +39,7 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 
 import nl.detussenpartij.tick.core.account.SessionMark;
+import nl.detussenpartij.tick.core.tasklist.TaskTimes;
 import nl.detussenpartij.tick.logic.TextCut;
 
 import org.json.JSONArray;
@@ -66,7 +67,7 @@ public class QuickAddActivity extends ComponentActivity {
     private static final int MAX_LIST = 100;
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault());
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault());
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern(TaskTimes.Companion.shortDay(Locale.getDefault()), Locale.getDefault());
 
     private EditText title;
     private EditText notes;
@@ -246,8 +247,8 @@ public class QuickAddActivity extends ComponentActivity {
             return false;
         }
 
-        /** Waar de dialogen hun kleuren van krijgen; null: het venster zelf. */
-        default android.content.Context look() {
+        /** Hoe de dialogen eruitzien; null: zoals de app ingesteld staat (VoiceLook.of). */
+        default VoiceLook look() {
             return null;
         }
 

@@ -147,7 +147,7 @@ class DriveAccountTest {
                 settle()
                 assertTrue("it says so: ${all()}", has(s(R.string.nat_drive_no_fix)) && has(s(R.string.set_drive)))
                 val ok = s(R.string.drive_no_fix_ok)
-                assertTrue("$ok is ${touchSize(ok)} dp", touchSize(ok) >= 48f)
+                assertTrue("$ok is ${fingerRoom(ok)} dp", fingerRoom(ok) >= 48f)
                 click(ok)
                 assertFalse(has(s(R.string.nat_drive_no_fix)))
                 // Told once: the next quarter of a minute says nothing.

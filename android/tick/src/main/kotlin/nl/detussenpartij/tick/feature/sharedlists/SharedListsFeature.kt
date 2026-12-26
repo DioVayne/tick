@@ -25,7 +25,7 @@ import nl.detussenpartij.tick.core.sharing.Sharing
 /**
  * Lists you keep together with others (public/sharedlist.js): who is in a list and inviting, removing and leaving
  * (from the menu of the list), the invitations to lists on top of the task screens, who takes a task on ("Take it",
- * on the row and in the task), a notification for one task, and under a shared list what was ticked off and by whom.
+ * on its row), a notification for one task, and under a shared list what was ticked off and by whom.
  *
  * Only there when this Tick has someone to share with (`Sharing.possible`). Taking a task on and "notify me" show at
  * once and wait for a connection like every change of a task; the rest needs the server, as in the web app.
@@ -47,14 +47,6 @@ object SharedListsFeature : Feature {
     override val taskRowSlot = TaskRowSlot(shows = Claims::onRow, order = TaskRowSlot.CLAIM, content = { ClaimMark(it) })
 
     override fun timelineLines() = listOf(
-        TimelineLine(
-            id = "sharedlists.claim",
-            order = TimelineOrder.WATCH - 10,
-            icon = TickIcons.User,
-            label = { stringResource(R.string.slist_i_take) },
-            shows = { task, _ -> task != null && Claims.onRow(task) },
-            content = { ClaimLine() },
-        ),
         TimelineLine(
             id = "sharedlists.watch",
             order = TimelineOrder.WATCH,

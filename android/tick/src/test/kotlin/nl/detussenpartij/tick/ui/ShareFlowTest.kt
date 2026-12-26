@@ -67,7 +67,8 @@ class ShareFlowTest {
             // Nobody yet: the line asks, and a tap opens the window with the people of this Tick and a field.
             click(s(R.string.add_share))
             assertTrue("the window: ${all()}", has(s(R.string.share_title, title)))
-            assertFalse("nobody is chosen yet", canClick(s(R.string.share_send)))
+            click(s(R.string.share_send))
+            assertTrue("nobody is chosen yet: ${all()}", has(s(R.string.nat_share_who_first)))
             assertTrue("the people: ${all()}", has("Alex") && has("Sanne") && has(s(R.string.share_to_placeholder_other)))
             click("Alex")
             assertEquals("choosing is not sending", emptyList<String>(), share.share.asked)
@@ -230,17 +231,23 @@ class ShareFlowTest {
             // On Alex's name: only he ticks it.
             val charcoal = share.open().first { it.id == "charcoal" }.title
             assertFalse(canClick(s(R.string.render_check_named, charcoal)))
+            assertTrue("a button of its own in the row: ${all()}", isButton(s(R.string.slist_i_take)) && fingerRoom(s(R.string.slist_i_take)) >= 47.9f)
             click(s(R.string.slist_i_take))
             assertEquals(Claim.Mine, claim("shopping"))
             assertEquals("PATCH /api/tasks/shopping", share.share.asked.last())
             assertEquals("u1", share.share.claimed["shopping"]?.id)
             assertFalse(has(s(R.string.slist_i_take)))
 
-            // In the task itself: the same on a line of its own, and "notify me" for this one task.
+            // Letting go is on the row as well: a button of its own there, next to the one that opens the task.
+            assertTrue("a screen reader has a stop at it: ${all()}", isButton(s(R.string.slist_you_take)))
+            assertTrue("room for a finger", fingerRoom(s(R.string.slist_you_take)) >= 47.9f)
+            click(s(R.string.slist_you_take))
+            val mine = listOf("shopping", "cake").single { claim(it) == Claim.Free }
+            assertNull(share.share.claimed[mine])
+
+            // The task itself has no line for it, as in the web app; it has "notify me", for this one task.
             click(share.open().first { it.id == "shopping" }.title)
-            click(s(R.string.slist_you_take) + " · " + s(R.string.slist_release))
-            assertEquals(Claim.Free, claim("shopping"))
-            assertNull(share.share.claimed["shopping"])
+            for (text in listOf(R.string.slist_i_take, R.string.slist_you_take, R.string.slist_release)) assertFalse("${s(text)}: ${all()}", has(s(text)))
             click(s(R.string.slist_watch))
             assertTrue(ShareRules.watched(runBlocking { share.tick.repo.task("shopping")!! }))
 
@@ -250,6 +257,33 @@ class ShareFlowTest {
             assertTrue("the box: ${all()}", has(s(R.string.slist_claimed_by, "Alex")))
             assertFalse(canClick(s(R.string.slist_claimed_by, "Alex")))
             assertFalse(has(s(R.string.render_check_named, charcoal)))
+        }
+    }
+
+    @Test fun `a task in a shared list says whose it is too, without the people under it`() = both { lang ->
+        val share = ShareTick(lang)
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "charcoal")) {
+            assertTrue("with whom: ${all()}", has(s(R.string.add_share_set) + " Alex"))
+            assertFalse("asks nothing: ${all()}", has(s(R.string.share_with_someone)))
+            // The people with their states are with the list; here only a copy can be sent, to someone outside it.
+            for (text in listOf(R.string.share_hint, R.string.share_accepted, R.string.share_pending)) assertFalse("${s(text)}: ${all()}", has(s(text)))
+            assertFalse(canClick("Alex: " + s(R.string.share_remove)))
+            click(s(R.string.add_share_set) + " Alex")
+            assertTrue("the window: ${all()}", has(s(R.string.share_mode_copy)) && !has(s(R.string.share_mode_shared)))
+        }
+    }
+
+    @Test fun `a task in a list nobody joined yet asks to share, and a member of the list has no line`() = both { lang ->
+        val alone = ShareTick(lang) { lists.values.single().members.removeAll { it.status == "accepted" } }
+        app(alone, lang, tasks(), Screen.Destination(Dest.TASK, "cake")) {
+            assertTrue("nobody to name: ${all()}", has(s(R.string.share_with_someone)))
+        }
+        val share = ShareTick(lang) {
+            val mine = lists.values.single()
+            lists[mine.name] = ShareServer.SharedList(mine.id, mine.name, mine = false, owner = alex, members = mutableListOf(ShareServer.Member("", sam, "accepted")))
+        }
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "cake")) {
+            assertFalse("the list of someone else: ${all()}", has(s(R.string.share_with_someone)) || all().any { it.startsWith(s(R.string.add_share_set)) })
         }
     }
 

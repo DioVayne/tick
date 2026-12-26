@@ -54,7 +54,9 @@ private fun me(): String? {
 
 /**
  * On the row, in the line under the title: "Take it" (a pill that asks for something), "You're on it" (tap to let
- * go) or "Alex is on it". Taking on and letting go show at once and are sent like every change of a task.
+ * go) or "Alex is on it". Taking on and letting go show at once and are sent like every change of a task. Only here,
+ * as in the web app: the task itself has no line for it. The two that can be tapped are buttons of their own inside
+ * the row, so a screen reader stops at them, and a finger has 48 dp (Compose widens what is smaller).
  */
 @Composable
 internal fun ClaimMark(task: Task) {
@@ -94,30 +96,6 @@ internal fun ClaimMark(task: Task) {
             RowIcon(TickIcons.User, ink)
             Text(stringResource(R.string.slist_takes, claim.name), style = meta, color = ink)
         }
-    }
-}
-
-/** The same in the task itself, as a line of its own with room for a finger. */
-@Composable
-internal fun ClaimLine() {
-    val scope = LocalTimelineScope.current
-    val task = scope.task ?: return
-    val me = me()
-    val claim = remember(task.raw, me) { ShareRules.claim(task, me) } ?: return
-    val repo = LocalRepository.current
-    val work = LocalEditScope.current
-    val tint = TickTheme.colors.link
-    when (claim) {
-        Claim.Free -> TimelineRow(
-            icon = TickIcons.User, tint = tint, lead = stringResource(R.string.slist_i_take),
-            onClick = { work.launch { repo.sharing.claim(task.id, true) }; Unit }.takeIf { !scope.readOnly },
-        )
-        Claim.Mine -> TimelineRow(
-            icon = TickIcons.User, tint = tint, lead = "", value = stringResource(R.string.slist_you_take), note = stringResource(R.string.slist_release).takeIf { !scope.readOnly }, on = true,
-            onClick = { work.launch { repo.sharing.claim(task.id, false) }; Unit }.takeIf { !scope.readOnly },
-            onClickLabel = stringResource(R.string.slist_release),
-        )
-        is Claim.Other -> TimelineRow(icon = TickIcons.User, tint = tint, lead = "", value = stringResource(R.string.slist_claimed_by, claim.name), on = true, plain = true)
     }
 }
 

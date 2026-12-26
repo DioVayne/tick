@@ -114,7 +114,7 @@ internal fun DriveWatch() {
     val noFix by DriveState.noFix.collectAsState()
     if (noFix) {
         TickDialog(onDismiss = DriveState::noFixSeen, title = stringResource(R.string.set_drive), text = stringResource(R.string.nat_drive_no_fix)) {
-            DialogButton(stringResource(R.string.drive_no_fix_ok), Modifier.fillMaxWidth(), onClick = DriveState::noFixSeen)
+            DialogButton(stringResource(R.string.drive_no_fix_ok), onClick = DriveState::noFixSeen)
         }
     }
 }

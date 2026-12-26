@@ -953,6 +953,7 @@
     <string name="nat_invites_title">Uitnodigingen</string>
     <string name="nat_share_declined">Uitnodiging geweigerd.</string>
     <string name="nat_share_switch">Taken delen</string>
+    <string name="nat_share_who_first">Kies eerst iemand, of typ een naam of e-mailadres.</string>
     <string name="nat_sharedlists_switch">Gedeelde lijsten</string>
     <string name="share_accept">Accepteren</string>
     <string name="share_accepted">doet mee</string>

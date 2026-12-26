@@ -70,7 +70,7 @@ class TaskRowsTest {
 
     @Test fun `the time is written as the web app does, per language`() {
         val open = listOf(t("a", at("2030-01-11T13:30:00.000Z")))
-        assertEquals("Fri 11 Jan, 14:30", list(TaskView.All, open).rows[0].time)
+        assertEquals("Fri, 11 Jan, 14:30", list(TaskView.All, open).rows[0].time)
         assertEquals("vr 11 jan, 14:30", list(TaskView.All, open, c = context("nl")).rows[0].time)
     }
 
@@ -183,7 +183,7 @@ class TaskRowsTest {
         assertEquals(listOf("older", "old"), m.late.map { it.id })
         assertEquals(listOf("morning", "kid", "evening"), m.today.map { it.id })
         assertEquals(2 to 2, m.lateCount to m.todayCount)
-        assertEquals("Mon 7 Jan, 09:00", m.late[1].time)
+        assertEquals("Mon, 7 Jan, 09:00", m.late[1].time)
         assertEquals("09:00", m.today[0].time)
         assertTrue("in Today the heading says overdue, not the row", m.late.none { it.late })
         assertTrue(m.late.all { it.timePast })

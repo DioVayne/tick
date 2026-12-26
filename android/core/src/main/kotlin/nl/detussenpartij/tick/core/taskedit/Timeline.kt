@@ -17,7 +17,7 @@ data class StepAction(val id: String, val label: String, val says: String = labe
 
 /**
  * One line of the timeline of a task, as `step()` in public/steps.js draws it: an icon, and a sentence of a quiet
- * [lead] ("Remind me"), a [value] that stands out ("Fri 11 Jan, 15:00") and a small [note] ("from your text").
+ * [lead] ("Remind me"), a [value] that stands out ("Fri, 11 Jan, 15:00") and a small [note] ("from your text").
  *
  * @property kind which line: one of the names below, the `kind` of steps.js. It decides the icon and the colour.
  * @property order the place in the timeline, see [TimelineOrder].
@@ -87,7 +87,7 @@ class TimelineText(private val texts: TaskEditTexts, private val string: (id: In
 
 /** How the timeline writes a moment and a rhythm; the screens pass the app's own formats in. */
 class TimelineFormats(
-    /** A moment in full ("Fri 11 Jan, 15:00"). */
+    /** A moment in full ("Fri, 11 Jan, 15:00"). */
     val time: (Instant) -> String,
     /** "during Dentist" for a moment that falls in an appointment of a linked calendar, else null (`duringNote` in steps.js). */
     val during: (Instant) -> String? = { null },

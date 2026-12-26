@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.core.pickers
 
+import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -19,7 +20,7 @@ class PickerFormats(language: String) {
     val locale: Locale = if (language == "nl") Locale.forLanguageTag("nl-NL") else Locale.UK
     private val month = DateTimeFormatter.ofPattern("MMMM yyyy", locale)
     private val day = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", locale)
-    private val summary = DateTimeFormatter.ofPattern("EEE d MMM", locale)
+    private val summary = DateTimeFormatter.ofPattern(TaskTimes.shortDay(locale), locale)
     private val date = DateTimeFormatter.ofPattern("d MMM yyyy", locale)
 
     /** "January 2030" / "Januari 2030": the title above a month. */
@@ -31,7 +32,7 @@ class PickerFormats(language: String) {
     /** "Wednesday 9 January 2030" / "woensdag 9 januari 2030": what a screen reader says for a day. */
     fun day(day: LocalDate): String = this.day.format(day)
 
-    /** "Wed 9 Jan" / "wo 9 jan": the day in the line that sums up what is picked. */
+    /** "Wed, 9 Jan" / "wo 9 jan": the day in the line that sums up what is picked. */
     fun summary(day: LocalDate): String = summary.format(day).replace(".", "")
 
     /** "9 Jan 2030" / "9 jan 2030": a day with its year (the end of a repeat). */

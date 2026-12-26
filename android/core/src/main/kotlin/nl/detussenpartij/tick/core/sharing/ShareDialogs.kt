@@ -43,6 +43,7 @@ import nl.detussenpartij.tick.core.design.BoxKind
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.largeText
 
 /*
  * The parts of the two share windows of the web app (`openShareDialog` in public/share.js, `openListShareDialog` in
@@ -269,7 +270,11 @@ fun MemberLine(name: String, state: String, action: String? = null, actionSays: 
     val colors = TickTheme.colors
     val type = TickTheme.type
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
+        // With large text the state would take all the room and the name would be gone: it goes under the name then.
+        if (largeText()) Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
+            Text(name, style = type.row, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(state, style = type.meta, color = colors.muted)
+        } else Row(
             Modifier.weight(1f).semantics(mergeDescendants = true) { },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),

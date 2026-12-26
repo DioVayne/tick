@@ -37,9 +37,9 @@ import org.robolectric.annotation.Config
 class PlaceMapTest {
     private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
 
-    private fun app(lines: LinesTick, lang: String = "en", over: Screen = Screen.Destination(Dest.TASK, "passport"), act: AppStage.() -> Unit) {
+    private fun app(lines: LinesTick, lang: String = "en", over: Screen = Screen.Destination(Dest.TASK, "passport"), height: Int = 891, act: AppStage.() -> Unit) {
         val stack = BackStack(listOf(Screen.Destination(Dest.TASKS, TaskView.All.arg), over))
-        appStage(lines.tick, lang, content = { Shell(lines.tick.features, stack) }, act = act)
+        appStage(lines.tick, lang, height = height, content = { Shell(lines.tick.features, stack) }, act = act)
     }
 
     private fun place(lines: LinesTick, id: String = "passport"): TaskPlace? = PlaceRules.of(runBlocking { lines.tick.repo.task(id) }!!)
@@ -63,6 +63,23 @@ class PlaceMapTest {
                         click(s(R.string.map_use_place))
                         assertEquals(Spot(s(R.string.map_pinned_place), 52.3, 5.4, 500), place(lines)!!.first)
                     }
+                }
+            }
+        }
+    }
+
+    @Test fun `the radius is in view at once, with the places used last under it`() {
+        val lines = LinesTick("en")
+        FakeMap().run {
+            use {
+                // The heights of a small and of a larger phone.
+                for (height in listOf(731, 891)) app(lines, height = height) {
+                    click(s(R.string.add_place))
+                    val slider = spot(s(R.string.map_radius), last = true)
+                    assertTrue("$height: the whole slider: $slider", slider.height >= 17f)
+                    val use = place(s(R.string.map_use_place))
+                    assertTrue("$height: above the buttons: $slider, $use", slider.bottom + 10 <= use.top)
+                    assertTrue("the places used last are there: ${all()}", has(s(R.string.nat_place_recent)))
                 }
             }
         }
