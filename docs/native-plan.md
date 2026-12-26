@@ -213,21 +213,21 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 | Retried completion, list ids, emptying the trash, owner's time zone, clock set back, notes in the web app | R2.12, 1, 2, 14, 11, 9 | in (Q-102) |
 | Password step in the app's web pages; a key can end itself; who you share with after revoking a key | R5.3 | in (Q-102) |
 | Log in again keeps unsent changes; logging out ends the key and finishes when the screen goes | R2.3, R5.3 (app), E4 | in |
-| One session mark for every write, request and cache | R2.4 to 7, R5.2, 5, 6, R3.11 | being built |
+| One session mark for every write, request and cache | R2.4 to 7, R5.2, 5, 6, R3.11 | in (after 2.0.0-m6b) |
 | Login screen another app could open | R5.1 | in |
 | Calls Android 12 does not have | the URL fault | in |
 | Transfer rules; widget refresh; long pictures and names | R5.4, 7, R1.8, 11 (= E9), 13 | in (after 2.0.0-m6b) |
 | Photo viewer; back closes one layer | R4.1, 4 | in |
 | Switching a feature off after a restore on Settings | R4.2 | in |
-| Other screen faults | R4.3, 5 to 12, 14, E11 | in (after 2.0.0-m6b); R4.8 for the login and Settings screens comes with the session mark |
+| Other screen faults | R4.3, 5 to 12, 14, E11 | in (after 2.0.0-m6b) |
 | Notifications: late reminder, place alert that returns, old alert ticks the next turn, geofences after a restart or location off, retry after a server error, exact alarm withdrawn, clock set back | R3.3, 1, 2, 6, 4, 5, 9, 10, with R2.13 | in (after 2.0.0-m6b) |
 | Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | in (after 2.0.0-m6b) |
 | Quick add, voice and widget: crash on rotation, lost recording, draft or choices, renamed list, sent task kept as draft, update message | E1, 2, 3, 6, 7, 8, 10, 12 | in (after 2.0.0-m6b) |
-| App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 12, 14 | to do |
+| App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 12, 14 | being built |
 | A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | in (after 2.0.0-m6b) |
 | "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5, and Q-96: weekly repeats before 2009 or after 2048, "1:5" is 01:05 | in (after 2.0.0-m6b), golden files renewed from `main` at `41d2064` |
 | Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | in (after 2.0.0-m6b; R1.4 comes with the place alert ids of 1.15.24) |
-| Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | to do, measured before and after |
+| Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | being built, measured before and after |
 
 The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, web pages, back, the language of the widget, sending again after the server was away.
 
