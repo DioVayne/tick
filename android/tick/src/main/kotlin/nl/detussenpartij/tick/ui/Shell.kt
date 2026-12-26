@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -429,7 +430,11 @@ fun Shell(
                             title = byId.getValue(named.id).let { it.title?.invoke(named.arg) ?: it.label() },
                             onBack = if (at > 0 && !screen.alone && shown.id != Dest.SEARCH) ({ backStack.popTo(below[at - 1]) }) else null,
                             onMenu = if (screen.alone) ({ scope.launch { drawer.open() }; Unit }) else null,
-                            field = titleBar.content.takeIf { shown.id == Dest.SEARCH },
+                            // While a sheet or the menu lies over it the field cannot be typed in: being the first of the screen it
+                            // would else get the typing back as soon as it lost it.
+                            field = titleBar.content.takeIf { shown.id == Dest.SEARCH }?.let { inBar ->
+                                { Box(Modifier.focusProperties { canFocus = overlay == null && drawer.targetValue == DrawerValue.Closed }) { inBar() } }
+                            },
                             mark = { roomFor -> SyncMarkView(sync, roomFor, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) }) },
                             buttons = buildList {
                                 // Searching starts from a screen with tasks; a list of your own has its menu behind the dots.

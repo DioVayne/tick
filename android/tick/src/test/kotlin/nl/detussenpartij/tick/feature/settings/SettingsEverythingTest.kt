@@ -70,7 +70,7 @@ class SettingsEverythingTest {
         Setting("notifications", SettingsGroup.Notify, "counter", R.string.set_badge) { listOf(s(R.string.set_badge)) },
         // Places, on the road, battery, test notification
         Setting("places", SettingsGroup.Notify, "places", R.string.nat_loc_channel) { listOf(s(R.string.nat_loc_button)) },
-        Setting("places", SettingsGroup.Notify, "placelist", R.string.set_places) { listOf(s(R.string.set_places)) },
+        Setting("places", SettingsGroup.Notify, "placelist", R.string.set_places) { listOf(s(R.string.set_place_add)) },
         Setting("places", SettingsGroup.Advanced, "geolog", R.string.nat_geolog_title, page = true) { listOf(s(R.string.nat_geolog_copy), s(R.string.nat_geolog_help)) },
         Setting("road", SettingsGroup.Notify, "road", R.string.nat_road_dialog_title) { listOf(s(R.string.nat_road_dialog_title)) },
         Setting("battery", SettingsGroup.Advanced, "battery", R.string.nat_battery_title, page = true) { listOf(s(R.string.nat_battery_button), s(R.string.nat_battery_open_settings)) },

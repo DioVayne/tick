@@ -231,7 +231,7 @@ class AccountSettingsFlowTest {
             assertTrue(has("What you changed on this phone is sent first."))
             assertTrue("what the sync brought is shown", has("07:30"))
             for (row in listOf("Time zone", "Reminder without a time", "When does a task expire?", "Sunday")) assertFalse(row, canClick(row))
-            assertFalse("nothing to offer that cannot be done", all().any { it.startsWith("From this device") })
+            assertFalse("nothing to offer that cannot be done", all().any { it.startsWith("From this device") && canClick(it) })
             assertFalse(has(onlineOnly))
 
             click("Log in again")

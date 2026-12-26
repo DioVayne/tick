@@ -325,7 +325,7 @@ class TaskEditTest {
             assertEquals("Bread", text("Title"))
             assertTrue("the list of a subtask is its parent's", has("In Groceries Follows the parent task"))
             assertFalse("a subtask does not repeat", has("Repeat"))
-            click("Weekly shopping")
+            click("\u2039 Weekly shopping")
             assertEquals("Weekly shopping", text("Title"))
             back()
             assertFalse(has("Title"))

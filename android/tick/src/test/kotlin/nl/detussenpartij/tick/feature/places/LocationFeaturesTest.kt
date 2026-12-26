@@ -65,14 +65,14 @@ class LocationFeaturesTest {
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idle()
 
-    @Test fun `the four features are in the app's list, each with its settings and no screen`() {
+    @Test fun `the four features are in the app's list, each with its settings, and only the map of a favourite place as a screen`() {
         val all = FeatureList.all.associateBy { it.id }
         assertTrue(all.keys.containsAll(ids))
         // What a person sets with the notifications; what is only to look into a problem under Advanced.
         val settings = ids.map { all.getValue(it).settings(ServerConfig.NONE) }
-        assertEquals(listOf(listOf("places", "geolog"), listOf("road"), listOf("battery"), listOf("placecheck")), settings.map { list -> list.map { it.id } })
-        assertEquals(mapOf(SettingsGroup.Notify to listOf("places", "road"), SettingsGroup.Advanced to listOf("geolog", "battery", "placecheck")), settings.flatten().groupBy({ it.group }, { it.id }))
-        for (id in ids) assertEquals(id, emptyList<String>(), all.getValue(id).destinations().map { it.id })
+        assertEquals(listOf(listOf("places", "placelist", "geolog"), listOf("road"), listOf("battery"), listOf("placecheck")), settings.map { list -> list.map { it.id } })
+        assertEquals(mapOf(SettingsGroup.Notify to listOf("places", "placelist", "road"), SettingsGroup.Advanced to listOf("geolog", "battery", "placecheck")), settings.flatten().groupBy({ it.group }, { it.id }))
+        for (id in ids) assertEquals(id, if (id == "places") listOf(PlacesFeature.EDIT) else emptyList(), all.getValue(id).destinations().map { it.id })
         // Only place alerts has a switch under Features; the road has its own (off until you turn it on).
         assertEquals(listOf(true, false, false, false), ids.map { all.getValue(it).userSwitchable })
     }

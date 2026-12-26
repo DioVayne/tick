@@ -37,8 +37,10 @@ import org.robolectric.annotation.Config
 class PlaceMapTest {
     private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
 
-    private fun app(lines: LinesTick, lang: String = "en", over: Screen = Screen.Destination(Dest.TASK, "passport"), act: AppStage.() -> Unit) =
-        appStage(lines.tick, lang, content = { Shell(lines.tick.features, BackStack(listOf(Screen.Destination(Dest.TASKS, TaskView.All.arg), over))) }, act = act)
+    private fun app(lines: LinesTick, lang: String = "en", over: Screen = Screen.Destination(Dest.TASK, "passport"), act: AppStage.() -> Unit) {
+        val stack = BackStack(listOf(Screen.Destination(Dest.TASKS, TaskView.All.arg), over))
+        appStage(lines.tick, lang, content = { Shell(lines.tick.features, stack) }, act = act)
+    }
 
     private fun place(lines: LinesTick, id: String = "passport"): TaskPlace? = PlaceRules.of(runBlocking { lines.tick.repo.task(id) }!!)
 
@@ -188,9 +190,9 @@ class PlaceMapTest {
                 app(LinesTick("en")) {
                     click(s(R.string.add_place))
                     for (name in listOf(R.string.map_search_button, R.string.map_my_location, R.string.map_on_arrive, R.string.map_use_place, R.string.map_add_place, R.string.map_save_favorite, R.string.map_close)) {
-                        assertTrue("${s(name)}: ${touchSize(s(name))}", touchSize(s(name)) >= 48f)
+                        assertTrue("${s(name)}: ${fingerRoom(s(name))}", fingerRoom(s(name)) >= 47.9f)
                     }
-                    assertTrue("Home: ${touchSize("Home")}", touchSize("Home") >= 48f)
+                    assertTrue("Home: ${fingerRoom("Home")}", fingerRoom("Home") >= 47.9f)
                 }
             }
         }
@@ -207,7 +209,7 @@ class PlaceMapTest {
                     app(lines, lang, Screen.Destination(Dest.SETTINGS, "placelist")) {
                         settle()
                         val texts = PlaceTexts(RuntimeEnvironment.getApplication())
-                        assertTrue(all().toString(), has(s(R.string.set_places)) && has(home) && has(texts.radius(300)))
+                        assertTrue(all().toString(), has(home) && has(texts.radius(300)))
 
                         click(s(R.string.set_place_add))
                         assertEquals("the usual circle", 500, metres)

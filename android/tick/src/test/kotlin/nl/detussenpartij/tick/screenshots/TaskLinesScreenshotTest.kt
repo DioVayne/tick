@@ -206,7 +206,10 @@ class TaskLinesScreenshotTest {
                     click(s(R.string.add_place))
                     click(if (nl(lang)) "Thuis" else "Home")
                 }
-                shot("settings-places", lang, night, tasks(), Screen.Destination(Dest.SETTINGS, "placelist"))
+                shot("settings-places", lang, night, tasks(), Screen.Destination(Dest.SETTINGS, "placelist")) {
+                    // Without the colour that points out where Settings opened: it lies over the lines between the places.
+                    rest(2_500)
+                }
             }
         }
     }

@@ -99,6 +99,7 @@ class RowAction(val label: String, val says: String = label, val icon: ImageVect
  * @param body what stands under the line while it is being filled in (the field for the notes).
  * @param chain the id of the line for "combining conditions" (`place`, `hatrigger`): when the conditions of the
  *   task are tied together and this line follows another one, the connecting word stands above it ([LocalChainWord]).
+ * @param band colours the line itself, with [body] under it over the whole width ("Together with" in the panel); null for none.
  */
 @Composable
 fun TimelineRow(

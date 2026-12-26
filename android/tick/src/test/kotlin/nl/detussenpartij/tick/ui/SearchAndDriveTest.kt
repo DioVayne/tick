@@ -1,11 +1,16 @@
 package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.drive.DriveFix
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.drive.DriveFeature
+import nl.detussenpartij.tick.feature.drive.DriveState
 import nl.detussenpartij.tick.feature.settings.OwnSettings
+import nl.detussenpartij.tick.screenshots.LinesTick
+import nl.detussenpartij.tick.screenshots.NOW
 import nl.detussenpartij.tick.screenshots.SampleTick
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,6 +36,19 @@ class SearchAndDriveTest {
     private fun app(lang: String, vararg screens: Screen, tick: SampleTick = SampleTick(lang), width: Int = 411, act: AppStage.(BackStack) -> Unit) {
         val stack = BackStack(screens.toList())
         appStage(tick, lang, width = width, content = { Shell(tick.features, stack) }) { act(stack) }
+    }
+
+    @After fun forgetDrive() {
+        DriveState.reset()
+        RuntimeEnvironment.getApplication().getSharedPreferences("tick-drive", 0).edit().clear().commit()
+    }
+
+    /** Fast for over half a minute: a drive. */
+    private fun driving() {
+        val app = RuntimeEnvironment.getApplication()
+        DriveState.clock = { NOW }
+        DriveState.fix(app, DriveFix(52.0907, 5.1214, 12.0, 14.0, NOW - 31_000))
+        DriveState.fix(app, DriveFix(52.0931, 5.1214, 12.0, 14.0, NOW))
     }
 
     private fun both(flow: (lang: String) -> Unit) = listOf("en", "nl").forEach(flow)
@@ -62,8 +80,13 @@ class SearchAndDriveTest {
     }
 
     @Test fun `driving mode has no bottom bar, keeps its own bar, and a new task starts at the top`() = both { lang ->
-        app(lang, tasks, drive) { stack ->
-            assertFalse("no bottom bar: ${all()}", has(s(R.string.bb_nav)) || has(s(R.string.bb_more)))
+        forgetDrive()
+        // A Tick that has driving mode.
+        app(lang, tasks, tick = LinesTick(lang).tick) { stack ->
+            driving()
+            settle()
+            assertEquals(drive, stack.current)
+            assertFalse("no bottom bar: ${all()}", has(s(R.string.bb_nav)) || canTap(s(R.string.bb_more)))
             assertTrue("the bar of the list under it: ${all()}", isHeading(s(R.string.ui_all)) && canTap(s(R.string.ui_menu)) && canTap(s(R.string.ui_search)))
             assertFalse(has(s(R.string.nat_back)))
             val at = place(s(R.string.drive_detected))
@@ -80,14 +103,14 @@ class SearchAndDriveTest {
     @Test fun `the counter that is switched off takes the number at Today away`() = both { lang ->
         val tick = SampleTick(lang)
         app(lang, tasks, tick = tick) { stack ->
-            assertFalse("a number: ${all()}", has(s(R.string.bb_today)))
+            assertTrue("a number: ${all()}", inView("5"))
             stack.push(Screen.Destination(Dest.SETTINGS, OwnSettings.COUNTER))
             settle()
             assertEquals(true, switchedOn(s(R.string.set_badge)))
             click(s(R.string.set_badge))
             assertFalse(tick.look.look.value.counter)
             back()
-            assertTrue("only its name: ${all()}", has(s(R.string.bb_today)))
+            assertTrue("only its name: ${all()}", canTap(s(R.string.bb_today)) && !inView("5"))
         }
     }
 }
