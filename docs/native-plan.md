@@ -223,14 +223,16 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 | Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | being built |
 | Quick add, voice and widget: crash on rotation, lost recording, draft or choices, renamed list, sent task kept as draft, update message | E1, 2, 3, 6, 7, 8, 10, 12 | being built |
 | App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 12, 14 | to do |
-| A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | to do |
-| "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5 | to do, after the web app (Q-100): it sets the rule |
+| A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | being built |
+| "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5 | being built, with the rule of the web app (Q-100); once that is on `main`, renew the golden files |
 | Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | to do |
 | Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | to do, measured before and after |
 
 The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, web pages, back, the language of the widget, sending again after the server was away.
 
 **What the app has to send for the server points** (all optional; `GET /api/config` says `listIds` and `seenIds`): `list_id` next to `list` on a task, `id` next to the name on list calls, and an id of its own (12 characters `0-9a-f`) for a list made offline; on 409 `err.list_changed` the new task goes to Inbox and the app says so. `ids` (at most 1000) when emptying the trash or clearing completed tasks: only what was on the screen, also on the phone itself. A repeat without a time on your own task sends its start as `remind_at`; somebody else's repeating task is computed in `repeat.zone`.
+
+**At the switch-over, the user guide** (`docs/android.md`, `docs/places.md`) gets the new names and places of Settings: "Tick on this phone" is now "What the phone must allow", the log and the test notification are under Advanced, and there is a search field.
 
 Decided: a reminder the phone hears about late is shown up to 24 hours after its time, rather twice than never, but not in the first sync after logging in (R3.3). The ids of place alerts take the form 1.15.24 gives them, so alerts keep working when the new app replaces the current one.
 
