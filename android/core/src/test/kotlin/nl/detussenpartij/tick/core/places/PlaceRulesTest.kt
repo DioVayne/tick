@@ -166,4 +166,41 @@ class PlaceRulesTest {
         assertEquals(kept, PlacePick.decode(kept.encode()))
         assertEquals(PlacePick(), PlacePick.decode("not json"))
     }
+
+    // ---------- the pin of the map ----------
+
+    private val pinned = "Pinned place"
+
+    @Test fun `a map that only shows the place in hand changes nothing about it`() {
+        val pick = PlacePick().here("Home", 52.1, 5.3)
+        // The middle of a map is never quite where it was put.
+        assertEquals(pick, pick.under(MapPin(52.100001, 5.299999, moved = false), pinned))
+        assertEquals(pick, pick.under(MapPin(52.100001, 5.299999, moved = false), pinned, asked = true))
+    }
+
+    @Test fun `a pushed map takes the place along, with the name of the address that was searched for`() {
+        val found = PlacePick().found(Found("38, Mill Lane, Lindenfield", 52.1, 5.3)).copy(favourite = "p1")
+        val moved = found.under(MapPin(52.2, 5.4, moved = true), pinned)
+        assertEquals(Spot("Mill Lane 38", 52.2, 5.4, found.radius), moved.current)
+        assertNull("it is not that favourite any more", moved.favourite)
+        val here = PlacePick().here("My location 1 Jan 12:00", 52.1, 5.3).under(MapPin(52.2, 5.4, moved = true), pinned)
+        assertEquals(pinned, here.current!!.name)
+    }
+
+    @Test fun `without a place in hand the map gives one when it is pushed or asked for`() {
+        val still = MapPin(52.2, 5.4, moved = false)
+        assertNull(PlacePick().under(still, pinned).spot)
+        assertEquals(Spot(pinned, 52.2, 5.4, PlaceRules.RADIUS_ENTER), PlacePick().under(still, pinned, asked = true).current)
+        assertEquals(pinned, PlacePick().under(still.copy(moved = true), pinned).current!!.name)
+    }
+
+    @Test fun `after Another place the pin counts again once it is somewhere else`() {
+        val more = PlacePick().here("Home", 52.1, 5.3).addAnother()
+        assertNull("still at Home", more.under(MapPin(52.10001, 5.3, moved = true), pinned, asked = true).spot)
+        val next = more.under(MapPin(52.2, 5.4, moved = true), pinned)
+        assertEquals(listOf(pinned, "Home"), next.result()!!.spots.map { it.name })
+        // Also when the system stopped the app in between.
+        assertEquals(more, PlacePick.decode(more.encode()))
+        assertNull(PlacePick.decode(more.encode()).under(MapPin(52.1, 5.3, moved = true), pinned).spot)
+    }
 }

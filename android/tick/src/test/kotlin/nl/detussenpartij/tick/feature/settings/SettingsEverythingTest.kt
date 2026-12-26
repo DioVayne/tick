@@ -66,8 +66,11 @@ class SettingsEverythingTest {
         Setting("reminders", SettingsGroup.Notify, "reminders", R.string.set_notifications) { listOf(s(R.string.set_push_on_and_test), s(R.string.reminders_exact_open)) },
         Setting("reminders", SettingsGroup.Notify, "overdue", R.string.set_overdue) { listOf(s(R.string.set_overdue)) },
         Setting("reminders", SettingsGroup.Notify, "overdue.time", R.string.set_overdue_time) { listOf(s(R.string.set_overdue_time)) },
+        // The number at Today in the bottom bar.
+        Setting("notifications", SettingsGroup.Notify, "counter", R.string.set_badge) { listOf(s(R.string.set_badge)) },
         // Places, on the road, battery, test notification
         Setting("places", SettingsGroup.Notify, "places", R.string.nat_loc_channel) { listOf(s(R.string.nat_loc_button)) },
+        Setting("places", SettingsGroup.Notify, "placelist", R.string.set_places) { listOf(s(R.string.set_place_add)) },
         Setting("places", SettingsGroup.Advanced, "geolog", R.string.nat_geolog_title, page = true) { listOf(s(R.string.nat_geolog_copy), s(R.string.nat_geolog_help)) },
         Setting("road", SettingsGroup.Notify, "road", R.string.nat_road_dialog_title) { listOf(s(R.string.nat_road_dialog_title)) },
         Setting("battery", SettingsGroup.Advanced, "battery", R.string.nat_battery_title, page = true) { listOf(s(R.string.nat_battery_button), s(R.string.nat_battery_open_settings)) },
@@ -90,6 +93,7 @@ class SettingsEverythingTest {
         // More settings: the pages of the web app
         Setting("webpages", SettingsGroup.Account, "web.account", R.string.nat_web_account, screen = WebPagesFeature.WEB) { emptyList() },
         Setting("webpages", SettingsGroup.Account, "web.data", R.string.nat_web_data, screen = WebPagesFeature.WEB) { emptyList() },
+        Setting("webpages", SettingsGroup.Time, "web.calendars", R.string.nat_web_calendars, screen = WebPagesFeature.WEB) { emptyList() },
         Setting("webpages", SettingsGroup.Time, "web.calendar", R.string.nat_web_calendar, screen = WebPagesFeature.WEB) { emptyList() },
         Setting("webpages", SettingsGroup.Advanced, "web.hatrigger", R.string.nat_web_hatrigger, screen = WebPagesFeature.WEB) { emptyList() },
         Setting("webpages", SettingsGroup.Advanced, "web.advanced", R.string.nat_web_advanced, screen = WebPagesFeature.WEB) { emptyList() },

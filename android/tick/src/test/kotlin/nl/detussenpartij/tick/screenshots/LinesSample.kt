@@ -140,7 +140,7 @@ internal class LinesServer(private val inner: SampleServer, lang: String = "en")
                     "PATCH" -> {
                         val name = body.text("name").orEmpty().trim()
                         if (favourites.values.any { it !== old && it.text("name").equals(name, ignoreCase = true) }) return refuse(409, "err.place_exists", "A place with this name already exists")
-                        favourites[id] = JsonObject(old + ("name" to JsonPrimitive(name)))
+                        favourites[id] = JsonObject(old + body)
                     }
                     "DELETE" -> favourites.remove(id)
                     else -> return refuse(404, "err.not_found", "Not found")

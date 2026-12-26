@@ -6,6 +6,7 @@ import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
@@ -48,6 +49,16 @@ object PlacesFeature : Feature {
             content = { PlacesSettings() },
         ),
         SettingsSection(
+            id = "placelist",
+            title = R.string.set_places,
+            group = SettingsGroup.Notify,
+            order = 45,
+            words = R.string.nat_find_place_list,
+            heading = SettingsHeading.Places,
+            everyDevice = true,
+            content = { PlaceList() },
+        ),
+        SettingsSection(
             id = "geolog",
             title = R.string.nat_geolog_title,
             group = SettingsGroup.Advanced,
@@ -60,6 +71,20 @@ object PlacesFeature : Feature {
             content = { PlacesLog() },
         ),
     )
+
+    /** Making or changing a favourite on the map, from the list in Settings; the argument is its id, or none for a new one. */
+    override fun destinations() = listOf(
+        Destination(
+            id = EDIT,
+            label = { stringResource(R.string.set_places) },
+            title = { arg -> stringResource(if (arg == null) R.string.map_new_place else R.string.map_edit_place) },
+            overlay = true,
+            fresh = true,
+            content = { arg -> PlaceEditor(arg) },
+        ),
+    )
+
+    internal const val EDIT = "places.edit"
 
     /** "Remind me at a place" in the composer and the detail panel (PlaceLine.kt). */
     override fun timelineLines(): List<TimelineLine> = listOf(PlaceTimelineLine)

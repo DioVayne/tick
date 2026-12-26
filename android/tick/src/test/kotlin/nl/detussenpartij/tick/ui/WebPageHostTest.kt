@@ -27,11 +27,10 @@ import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
-import nl.detussenpartij.tick.core.places.PlaceMapRequest
+import nl.detussenpartij.tick.core.web.WebPage
 import nl.detussenpartij.tick.core.web.WebPageFrame
 import nl.detussenpartij.tick.core.web.WebPhase
 import nl.detussenpartij.tick.feature.places.PlaceChooser
-import nl.detussenpartij.tick.feature.webpages.WebMapScreen
 import nl.detussenpartij.tick.feature.webpages.WebPageTexts
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertArrayEquals
@@ -75,9 +74,9 @@ class WebPageHostTest {
         assertArrayEquals(closeButton(far = 0f), closeButton(far = 2000f))
     }
 
-    @Test fun `a page gets a room with a height, so the map keeps its panel and its button`() {
+    @Test fun `a page gets a room with a height, so what it measures by the window is right`() {
         val tick = SampleTick("en")
-        appStage(tick, content = { WebMapScreen(PlaceMapRequest(null, exit = false, others = emptyList())) {} }) {
+        appStage(tick, content = { WebPage("/?settings=data", "Page", WebPageTexts, onDone = {  }, onLogin = {}) }) {
             val params = checkNotNull(view(WebView::class.java)) { "no page host on the screen: ${all()}" }.layoutParams
             assertEquals("WRAP_CONTENT makes vh 0 in the page", ViewGroup.LayoutParams.MATCH_PARENT, params.height)
             assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, params.width)
@@ -127,7 +126,7 @@ class WebPageHostTest {
 
     // ---------- back while the page asks something ----------
 
-    /** The map as a page that is on the screen, with what the page answers when the app asks for an open question. */
+    /** A page that is on the screen, with what the page answers when the app asks for an open question. */
     private fun page(palette: TickPalette = TickPalettes.Standard, act: AppStage.(web: WebView, answer: (Boolean) -> Unit, closed: () -> Boolean) -> Unit) {
         var closed = false
         val link = "/app-login/" + "a".repeat(43)
@@ -135,11 +134,11 @@ class WebPageHostTest {
             HttpTransport { request -> if (request.url.endsWith("/api/app/weblogin")) HttpResponse(201, """{"link":"$link"}""") else inner.send(request) }
         })
         appStage(tick, content = {
-            TickTheme(ThemeMode.Light, palette) { WebMapScreen(PlaceMapRequest(null, exit = false, others = emptyList())) { closed = true } }
+            TickTheme(ThemeMode.Light, palette) { WebPage("/?settings=data", "Page", WebPageTexts, onDone = { closed = true }, onLogin = {}) }
         }) {
             val web = checkNotNull(view(WebView::class.java)) { "no page host on the screen: ${all()}" }
             assertEquals("the link was opened", SampleTick.BASE + link, shadowOf(web).lastLoadedUrl)
-            shadowOf(web).webViewClient.onPageCommitVisible(web, SampleTick.BASE + "/?map=1")
+            shadowOf(web).webViewClient.onPageCommitVisible(web, SampleTick.BASE + "/?settings=data")
             settle()
             act(web, { yes -> shadowOf(web).lastEvaluatedJavascriptCallback.onReceiveValue(yes.toString()); settle() }, { closed })
         }
@@ -170,8 +169,8 @@ class WebPageHostTest {
     }
 
     @Test fun `without a question back goes back inside the page first`() = page { web, answer, closed ->
-        shadowOf(web).pushEntryToHistory(SampleTick.BASE + "/?map=1")
-        shadowOf(web).pushEntryToHistory(SampleTick.BASE + "/?map=1#further")
+        shadowOf(web).pushEntryToHistory(SampleTick.BASE + "/?settings=data")
+        shadowOf(web).pushEntryToHistory(SampleTick.BASE + "/?settings=data#further")
         assertTrue(web.canGoBack())
         back()
         answer(false)

@@ -73,6 +73,12 @@ class SavedPlacesTest {
         assertTrue(rig.repo.places.rename("p1", "House") is Online.Ok)
         assertEquals("House", rig.repo.places.saved.first()[0].name)
 
+        // From the map in Settings: the name, the point and the radius together (`updatePlace`).
+        rig.transport.clear()
+        assertTrue(rig.repo.places.update("p1", Spot("House", 3.0, 4.0, 400)) is Online.Ok)
+        val patch = rig.transport.requests.first { it.method == "PATCH" }.json()
+        assertEquals(listOf("House", 3.0, 4.0, 400.0), listOf(patch.text("name"), patch.number("lat"), patch.number("lng"), patch.number("radius")))
+
         // Gone on the phone at once, whatever the list says after it.
         assertTrue(rig.repo.places.delete("p2") is Online.Ok)
         assertTrue(rig.transport.lines().contains("DELETE /api/places/p2"))

@@ -50,16 +50,21 @@ class SavedPlaces internal constructor(store: LocalStore, private val online: On
     }
 
     /** A new favourite (`savePlace`). A name that exists is refused with `err.place_exists`. */
-    suspend fun save(spot: Spot): Online = thenLoad("POST", "/api/places", buildJsonObject {
+    suspend fun save(spot: Spot): Online = thenLoad("POST", "/api/places", body(spot))
+
+    private fun body(spot: Spot) = buildJsonObject {
         put("name", spot.name)
         put("lat", spot.lat)
         put("lng", spot.lng)
         put("radius", spot.radius)
-    })
+    }
 
     /** Another name for a favourite (`renamePlace`). Tasks that use the place keep their copy. */
     suspend fun rename(id: String, name: String): Online =
         thenLoad("PATCH", "/api/places/" + enc(id), buildJsonObject { put("name", name) })
+
+    /** Another name, point and radius for a favourite (`updatePlace`), from the place itself on the map. */
+    suspend fun update(id: String, spot: Spot): Online = thenLoad("PATCH", "/api/places/" + enc(id), body(spot))
 
     /** Removes a favourite (`deletePlace`). */
     suspend fun delete(id: String): Online = thenLoad("DELETE", "/api/places/" + enc(id), null) { mark ->

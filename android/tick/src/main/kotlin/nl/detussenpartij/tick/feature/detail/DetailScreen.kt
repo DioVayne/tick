@@ -226,10 +226,14 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
     val steps = Timelines.detail(task, now, words, formats, closed = readOnly).let { chain?.steps(it) ?: it }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().covered(pick != null || overlays.open).windowInsetsPadding(WindowInsets.safeDrawing)) {
-            DetailTop(model.parent?.title ?: task.parentId?.let { stringResource(R.string.detail_parent_task) }, onBack = close, onParent = {
-                val parent = task.parentId ?: return@DetailTop
+            // Back leads to the screen under the panel; for a subtask opened in its task that is the task itself.
+            val under = place?.under
+            val toParent = under?.id == Dest.TASK && task.parentId != null && TaskArg.parse(under.arg)?.id == task.parentId
+            val parent = task.parentId?.let { model.parent?.title ?: stringResource(R.string.detail_parent_task) }
+            DetailTop(back = if (toParent) parent else under?.title, parent = parent.takeIf { !toParent }, onBack = close, onParent = {
+                val to = task.parentId ?: return@DetailTop
                 close()
-                nav.open(Dest.TASK, parent)
+                nav.open(Dest.TASK, to)
             })
             Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

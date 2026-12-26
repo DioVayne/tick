@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -122,7 +124,10 @@ import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.LocalPlace
+import nl.detussenpartij.tick.core.nav.LocalTitleBar
 import nl.detussenpartij.tick.core.nav.Place
+import nl.detussenpartij.tick.core.nav.TitleBar
+import nl.detussenpartij.tick.core.nav.Under
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.LocalRepeatTexts
 import nl.detussenpartij.tick.core.sharing.ShareIcons
@@ -304,6 +309,7 @@ fun Shell(
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
     val scope = rememberCoroutineScope()
     val holder = rememberSaveableStateHolder()
+    val titleBar = remember { TitleBar() }
 
     // The screens that exist now, the start screen first. When the start screen's feature is off: the tasks.
     val stack = backStack.screens.map { it.destination() }.filter { it.id in byId }
@@ -416,37 +422,52 @@ fun Shell(
             Box(Modifier.fillMaxSize().background(TickTheme.colors.bg).pointerInput(tap) { tap.follow(this) }) {
                 // Under a sheet or a panel the screen is not there for a screen reader, as it is not for a finger.
                 Column(Modifier.fillMaxSize().then(if (overlay != null) Modifier.clearAndSetSemantics { } else Modifier)) {
-                    TopBar(
-                        title = screen.title?.invoke(shown.arg) ?: screen.label(),
-                        onBack = if (at > 0) ({ backStack.popTo(below[at - 1]) }) else null,
-                        mark = { roomFor -> SyncMarkView(sync, roomFor, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) }) },
-                        buttons = buildList {
-                            // Searching starts from a screen with tasks; a list of your own has its menu behind the dots.
-                            val searchFrom = view?.let(ShellNav::searchFrom)?.takeIf { Dest.SEARCH in byId }
-                            if (searchFrom != null) add(BarButton(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(Dest.SEARCH, searchFrom.arg) })
-                            val menuOf = view?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }
-                            if (menuOf != null) add(BarButton(TickIcons.More, stringResource(R.string.lists_menu_named, menuOf), listMenu = true) { backStack.open(Dest.LIST_MENU, menuOf) })
-                            // Settings in one tap, as `#btn-gear` of the web app: directly left of light/dark, blue while
-                            // Settings is open, with the dot of "What's new".
-                            val settings = byId[Dest.SETTINGS]
-                            if (settings != null && ShellNav.hasGear(shown)) {
-                                val news = settings.mark?.invoke()?.takeIf { it.dot }
-                                add(BarButton(TickIcons.Settings, news?.description ?: settings.label(), selected = shown.id == Dest.SETTINGS, dot = news != null) { ShellNav.openSettings(backStack) })
-                            }
-                            // Light or dark in one tap, as the web app has it at the right end of its top bar: always the
-                            // last one, so it stands in the same place on every screen. It changes the same choice as
-                            // Settings → Display (the look kept on this phone), so the whole app follows at once.
-                            val look = LocalLookStore.current
-                            ShellNav.themeSwitch(shown, dark = TickTheme.colors.isDark)?.let { switch ->
-                                add(BarButton(switch.icon, stringResource(switch.label)) { look.setMode(switch.to) })
-                            }
-                        },
-                    )
+                    // The search lies in the list it looks in: its field is in the place of the title, and the bars stay as they were.
+                    val places = below.filter { it.id != Dest.SEARCH }.ifEmpty { below }
+                    // A screen without the bottom bar (driving mode) stands in the task screen under it: its name, its search,
+                    // and the menu instead of the way back.
+                    val named = below.lastOrNull(ShellNav::isTaskScreen)?.takeIf { screen.alone } ?: shown
+                    val own = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides if (screen.alone) Density(own.density, own.fontScale * ALONE_TEXT) else own) {
+                        TopBar(
+                            title = byId.getValue(named.id).let { it.title?.invoke(named.arg) ?: it.label() },
+                            onBack = if (at > 0 && !screen.alone && shown.id != Dest.SEARCH) ({ backStack.popTo(below[at - 1]) }) else null,
+                            onMenu = if (screen.alone) ({ scope.launch { drawer.open() }; Unit }) else null,
+                            // While a sheet or the menu lies over it the field cannot be typed in: being the first of the screen it
+                            // would else get the typing back as soon as it lost it.
+                            field = titleBar.content.takeIf { shown.id == Dest.SEARCH }?.let { inBar ->
+                                { Box(Modifier.focusProperties { canFocus = overlay == null && drawer.targetValue == DrawerValue.Closed }) { inBar() } }
+                            },
+                            mark = { roomFor -> SyncMarkView(sync, roomFor, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) }) },
+                            buttons = buildList {
+                                // Searching starts from a screen with tasks; a list of your own has its menu behind the dots.
+                                val searchFrom = ShellNav.view(named)?.let(ShellNav::searchFrom)?.takeIf { Dest.SEARCH in byId }
+                                if (searchFrom != null) add(BarButton(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(Dest.SEARCH, searchFrom.arg) })
+                                else if (shown.id == Dest.SEARCH) add(BarButton(TickIcons.Search, stringResource(R.string.nat_search_close)) { backStack.pop() })
+                                val menuOf = view?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }
+                                if (menuOf != null) add(BarButton(TickIcons.More, stringResource(R.string.lists_menu_named, menuOf), listMenu = true) { backStack.open(Dest.LIST_MENU, menuOf) })
+                                // Settings in one tap, as `#btn-gear` of the web app: directly left of light/dark, blue while
+                                // Settings is open, with the dot of "What's new".
+                                val settings = byId[Dest.SETTINGS]
+                                if (settings != null && ShellNav.hasGear(shown)) {
+                                    val news = settings.mark?.invoke()?.takeIf { it.dot }
+                                    add(BarButton(TickIcons.Settings, news?.description ?: settings.label(), selected = shown.id == Dest.SETTINGS, dot = news != null) { ShellNav.openSettings(backStack) })
+                                }
+                                // Light or dark in one tap, as the web app has it at the right end of its top bar: always the
+                                // last one, so it stands in the same place on every screen. It changes the same choice as
+                                // Settings → Display (the look kept on this phone), so the whole app follows at once.
+                                val look = LocalLookStore.current
+                                ShellNav.themeSwitch(shown, dark = TickTheme.colors.isDark)?.let { switch ->
+                                    add(BarButton(switch.icon, stringResource(switch.label)) { look.setMode(switch.to) })
+                                }
+                            },
+                        )
+                    }
                     Box(
                         Modifier.weight(1f).fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)),
+                            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(if (screen.alone) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal)),
                     ) {
-                        holder.SaveableStateProvider(shown.key()) { InPlace(shown) { screen.content(shown.arg) } }
+                        holder.SaveableStateProvider(shown.key()) { CompositionLocalProvider(LocalTitleBar provides titleBar) { InPlace(shown) { screen.content(shown.arg) } } }
                         // A task that was opened over a screen without task rows (from a notification) and deleted there.
                         val listActions = LocalListActions.current
                         if (!screen.undoBar && listActions != null) {
@@ -454,8 +475,8 @@ fun Shell(
                             UndoTray(emptyList(), onUndo = {}, Modifier.align(Alignment.BottomCenter), notices) { listActions.undo(it) }
                         }
                     }
-                    val slot = ShellNav.slot(below)
-                    BottomBar(
+                    val slot = ShellNav.slot(places)
+                    if (!screen.alone) BottomBar(
                         slot = when {
                             hasToday && hasTasks -> slot.target
                             hasToday -> Slot.TODAY
@@ -463,11 +484,11 @@ fun Shell(
                             else -> null
                         },
                         // With both task screens the slot points at the other one and is never "here"; with one it is a plain entry.
-                        slotSelected = !(hasToday && hasTasks) && ShellNav.isTaskScreen(shown),
+                        slotSelected = !(hasToday && hasTasks) && ShellNav.isTaskScreen(places.last()),
                         counts = counts,
                         entries = pages,
-                        current = shown.id,
-                        moreSelected = ShellNav.moreSelected(shown, pages.map { it.id }),
+                        current = places.last().id,
+                        moreSelected = ShellNav.moreSelected(places.last(), pages.map { it.id }),
                         moreMark = menuMark,
                         onSlot = {
                             val back = slot.back
@@ -486,7 +507,9 @@ fun Shell(
                 }
                 // After the screen under it: what that does with back (Settings ends its search) waits until the sheet is gone.
                 if (overlay != null) BackHandler { backStack.pop() }
-                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { InPlace(overlay) { byId.getValue(overlay.id).content(overlay.arg) } }
+                // Where back leads from it, by name: a task says so on its back button.
+                val under = stack.getOrNull(stack.lastIndex - 1)?.takeIf { overlay != null }?.let { s -> byId.getValue(s.id).let { Under(s.id, s.arg, it.title?.invoke(s.arg) ?: it.label()) } }
+                if (overlay != null) holder.SaveableStateProvider(overlay.key()) { InPlace(overlay, under) { byId.getValue(overlay.id).content(overlay.arg) } }
                 for (feature in enabled) feature.appLayer?.let { layer -> key(feature.id) { layer(tap::recent) } }
             }
         }
@@ -543,8 +566,8 @@ private fun Screen.destination(): Screen.Destination = when (this) {
 
 /** Tells [content] which screen it is, so it can close itself and nothing else (`rememberClose`). */
 @Composable
-private fun InPlace(screen: Screen.Destination, content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalPlace provides remember(screen) { Place(screen.id, screen.arg) }, content = content)
+private fun InPlace(screen: Screen.Destination, under: Under? = null, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalPlace provides remember(screen, under) { Place(screen.id, screen.arg, under) }, content = content)
 
 /** The name a screen's own state is kept under. */
 private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()
@@ -570,10 +593,11 @@ private class BarButton(
  * The top bar: the way back, the title, the mark of the sync and the [buttons], each 48 dp. What gives way when it is
  * narrow or the text is large, in this order: the title (…), the words of the mark ([ShellNav.titleFits]), and then
  * the dots of the list: its name opens the menu instead, as the title of a list does in the web app
- * ([ShellNav.menuInTitle]). The other buttons always stay.
+ * ([ShellNav.menuInTitle]). The other buttons always stay. [field] takes the place of the title (the search), and
+ * [onMenu] that of the way back.
  */
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable (roomFor: (String) -> Boolean) -> Unit, buttons: List<BarButton>) {
+private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, field: (@Composable () -> Unit)?, mark: @Composable (roomFor: (String) -> Boolean) -> Unit, buttons: List<BarButton>) {
     val sp = TickTheme.spacing
     val type = TickTheme.type
     val measurer = rememberTextMeasurer()
@@ -586,21 +610,22 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable (room
         val density = LocalDensity.current
         val em = with(density) { type.title.fontSize.toPx() }
         val titleWidth = measurer.measure(title, type.title, maxLines = 1).size.width
-        val room = constraints.maxWidth - with(density) { ((if (onBack != null) BAR_BUTTON else sp.page) + sp.hair + BAR_BUTTON * buttons.size).roundToPx() }
+        val room = constraints.maxWidth - with(density) { ((if (onBack != null || onMenu != null) BAR_BUTTON else sp.page) + sp.hair + BAR_BUTTON * buttons.size).roundToPx() }
         val inTitle = buttons.firstOrNull { it.listMenu }?.takeIf { ShellNav.menuInTitle(titleWidth, room, em) }
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                val back = stringResource(R.string.nat_back)
+            val start = onBack ?: onMenu
+            if (start != null) {
+                val says = stringResource(if (onBack != null) R.string.nat_back else R.string.ui_menu)
                 Box(
-                    Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = back },
+                    Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = start).semantics { contentDescription = says },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(TickIcons.Back, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+                    Icon(if (onBack != null) TickIcons.Back else TickIcons.Menu, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
                 }
             } else {
-                Spacer(Modifier.width(sp.page))
+                Spacer(Modifier.width(if (field != null) sp.pad else sp.page))
             }
-            BoxWithConstraints(Modifier.weight(1f)) {
+            if (field != null) Box(Modifier.weight(1f)) { field() } else BoxWithConstraints(Modifier.weight(1f)) {
                 // The words of the mark stand beside the title as long as they leave it enough room; else only its dot does.
                 val roomFor: (String) -> Boolean = { words ->
                     val left = constraints.maxWidth - measurer.measure(words, type.small, maxLines = 1).size.width - with(density) { (sp.block * 2 + MARK_DOT + sp.gap).roundToPx() }
@@ -640,6 +665,9 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, mark: @Composable (room
         }
     }
 }
+
+/** How much larger the letters are on a screen that stands alone: 21 px where the web app has 16 (`html[data-drive]`). */
+internal const val ALONE_TEXT = 1.3125f
 
 /** A button of the top bar, to touch. */
 private val BAR_BUTTON = 48.dp
@@ -794,10 +822,13 @@ private fun BottomBar(
         ) {
             when (slot) {
                 Slot.TODAY -> {
-                    val description = if (counts.late > 0) stringResource(R.string.today_open_count_late, counts.due, counts.late) else stringResource(R.string.today_open_count, counts.due)
+                    // The number can be switched off (Settings, "Counter on the icon"), as in public/bottombar.js.
+                    val look by LocalLookStore.current.look.collectAsState()
+                    val due = if (look.counter) counts.due else 0
+                    val description = if (due == 0) stringResource(R.string.bb_today) else if (counts.late > 0) stringResource(R.string.today_open_count_late, counts.due, counts.late) else stringResource(R.string.today_open_count, counts.due)
                     BarItem(
                         label = stringResource(R.string.bb_today), icon = TickIcons.Sun, selected = slotSelected, onClick = onSlot, modifier = Modifier.weight(1f),
-                        badge = ShellNav.badge(counts.due), badgeColor = if (counts.late > 0) colors.danger else colors.accent, description = description,
+                        badge = ShellNav.badge(due), badgeColor = if (counts.late > 0) colors.danger else colors.accent, description = description,
                     )
                 }
                 Slot.TASKS -> BarItem(

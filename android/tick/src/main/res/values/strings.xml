@@ -500,6 +500,7 @@
     <string name="nat_clear_done_failed">The completed tasks could not be loaded.</string>
     <string name="nat_clear_done_none">There are no completed tasks in this list.</string>
     <string name="nat_search_clear">Clear the search</string>
+    <string name="nat_search_close">Close search</string>
     <string name="nat_trash_failed">The trash could not be loaded.</string>
     <string name="nat_trash_more">There were older tasks in the trash too. They are shown now.</string>
     <string name="nat_change_waits">Not done: a change on this phone has to be sent first. Try again in a moment.</string>
@@ -1157,7 +1158,18 @@
     <!-- {title} -->
     <string name="drive_check">Check off: %1$s</string>
     <string name="set_drive">Driving mode</string>
-    <string name="nat_place_map">Pick on the map</string>
+    <string name="nat_place_map_offline">The map only works online. The places you already have work without it.</string>
+    <string name="nat_place_map_failed">The map could not load. The places you already have work without it.</string>
+    <string name="map_search_button">Search</string>
+    <string name="map_close">Close</string>
+    <string name="map_move_first">Move the map to the next place first</string>
+    <string name="map_add_place_hint">Added. Move the map to the next place, or tap Use these places.</string>
+    <string name="map_new_place">New place</string>
+    <string name="map_edit_place">Edit place</string>
+    <string name="set_places">Places</string>
+    <string name="set_no_places">No places yet. Add one to pick it quickly for a task.</string>
+    <string name="set_place_edit">Edit</string>
+    <string name="set_place_add">+ Add place</string>
     <string name="nat_place_recent">Recently used</string>
     <string name="nat_place_added">Added. Choose the next place, or tap Use these places.</string>
     <string name="att_title">Attachments</string>
@@ -1378,6 +1390,12 @@
     <string name="nat_line_timeprefs">Time zone, the time of a reminder without a time, and the first day of the week.</string>
     <string name="nat_line_devices">The phones and browsers of your account.</string>
     <string name="hatrigger_settings">Home Assistant</string>
+    <string name="nat_web_calendars">Colors, and Blocking or Info</string>
+    <string name="nat_web_calendars_note">For each calendar you linked</string>
+    <string name="nat_find_web_calendars">calendar calendars color colour blocking info busy free partner name</string>
+    <string name="nat_counter_note">The number at Today in the bottom bar: tasks due today, overdue included; red when something is overdue. On this device.</string>
+    <string name="nat_find_counter">number badge counter today red icon bar</string>
+    <string name="set_badge">Counter on the icon</string>
     <string name="nat_web_calendar">Link a calendar with its address</string>
     <string name="nat_web_calendar_note">So your appointments show up in Tick</string>
     <string name="nat_web_hatrigger">Home Assistant</string>
@@ -1444,6 +1462,17 @@
     <!-- {name}, {title} -->
     <string name="share_to_copy_confirm">%1$s gets their own copy of “%2$s”, as it is now, in the same place. From then on you each tick off your own and changes no longer sync.</string>
     <string name="share_to_copy_button">Make a copy</string>
+    <!-- {title} -->
+    <string name="share_title">Share “%1$s”</string>
+    <string name="share_change">Change</string>
+    <!-- {name} -->
+    <string name="share_now_shared">%1$s is already on this task (shared). Choose Copy to give them their own copy instead.</string>
+    <!-- {name} -->
+    <string name="share_now_shared_pending">%1$s has an open invitation (shared). Choose Copy to change it into a copy.</string>
+    <!-- {name} -->
+    <string name="share_now_copy">%1$s already has their own copy. To share the task instead, they delete their copy first.</string>
+    <!-- {name} -->
+    <string name="share_now_copy_pending">%1$s has an open invitation for a copy. Choose Shared to change it.</string>
     <string name="share_with_someone">Share with someone</string>
     <string name="copy_heading">Copies</string>
     <!-- {when} -->
@@ -1556,6 +1585,7 @@
     <string name="nat_find_reminder_time">default time date only day hour</string>
     <string name="nat_find_overdue">late missed every day forgotten morning</string>
     <string name="nat_find_places">place arrive leave location gps home shop near</string>
+    <string name="nat_find_place_list">place favorite address map radius home shop add change</string>
     <string name="nat_find_road">car bike driving cycling travel</string>
     <string name="nat_find_drive">car driving big screen navigation</string>
     <string name="nat_find_no_notice">problem trouble missing late does not work broken</string>
