@@ -255,6 +255,15 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
     /** The name of a list that belongs to somebody else's shared list now: a task that names another list by it is refused. */
     @Volatile var taken: String? = null
 
+    private val listIds = HashMap<String, String>()
+
+    /** Another device gives the list [from] the name [to]: it keeps its id. */
+    @Synchronized
+    fun renameList(from: String, to: String) {
+        listIds[to] = listIds.remove(from) ?: "list-$from"
+        for (t in tasks.values.filter { it.text("list") == from }) set(t, "list" to JsonPrimitive(to))
+    }
+
     /** The requests that change something, as "POST /api/lists/clear-done {…}". */
     val changes: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
 
@@ -291,7 +300,7 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
             }
             request.method == "GET" && path == "/api/lists" -> HttpResponse(
                 200,
-                JsonArray(tasks.values.filter { !it.deleted() }.map { it.text("list")!! }.distinct().map { name -> buildJsonObject { put("name", name); put("id", "list-$name"); put("open", 0) } }).toString(),
+                JsonArray(tasks.values.filter { !it.deleted() }.map { it.text("list")!! }.distinct().map { name -> buildJsonObject { put("name", name); put("id", listIds[name] ?: "list-$name"); put("open", 0) } }).toString(),
             )
             request.method == "GET" && path == "/api/config" -> HttpResponse(200, """{"vapidPublicKey":"x","testFeatures":[],"listIds":$points,"seenIds":$points}""")
             request.method == "GET" && path == "/config.js" -> HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam"};""" + "\n")
