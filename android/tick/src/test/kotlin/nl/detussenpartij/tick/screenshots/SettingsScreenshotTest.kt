@@ -106,6 +106,10 @@ class SettingsScreenshotTest {
 
     @Test fun `the search`() {
         for ((lang, word) in listOf("en" to "loc", "nl" to "agenda")) for (night in listOf(false, true)) shot("set-search", lang, night, today, settings()) { type(s(R.string.nat_set_search), word) }
+        for ((lang, word) in listOf("en" to "gps", "nl" to "locatie")) shot("set-search-off", lang, lang == "nl", today, settings(), sample = { full(it).also { tick -> tick.features.context.user.set("places", false) } }) {
+            type(s(R.string.nat_set_search), word)
+        }
+        shot("set-feature-at", "nl", false, today, settings(), settings("feature-widget"), sample = { full(it).also { tick -> tick.features.context.user.set("widget", false) } })
         shot("set-search-none", "nl", false, today, settings()) { type(s(R.string.nat_set_search), "xyzzy") }
         shot("set-search", "nl", false, today, settings(), fontScale = 1.5f) { type(s(R.string.nat_set_search), "melding") }
     }

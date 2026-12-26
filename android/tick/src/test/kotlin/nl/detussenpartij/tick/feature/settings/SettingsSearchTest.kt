@@ -30,7 +30,7 @@ class SettingsSearchTest {
         val context = RuntimeEnvironment.getApplication()
         val registry = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore), MemoryUserSwitches(off)).also { it.setServerConfig(server) }
         val features = registry.enabled() + listOfNotNull(UpdatesFeature.takeIf { !playStore })
-        return SettingsSearch.entries(SettingsBlocks.of(features, server), context::getString, SettingsSearch.everyLanguage(context))
+        return SettingsSearch.entries(SettingsBlocks.of(features, server), emptyList(), context::getString, SettingsSearch.everyLanguage(context))
     }
 
     private fun List<SettingsEntry>.ids(query: String) = SettingsSearch.find(query, this).map { it.id }
@@ -98,7 +98,7 @@ class SettingsSearchTest {
         assertEquals("group-advanced", entries.ids("geavanceerd").first())
     }
 
-    @Test fun `what is not on this Tick, or was switched off, is not found`() {
+    @Test fun `a setting that is not on this Tick, or was switched off, is not found`() {
         val plain = entries("nl", ServerConfig(flags = mapOf("webLogin" to true)))
         for (query in listOf("beheerder", "tegoed", "outlook", "proef", "zondag", "tablet")) assertEquals(query, emptyList<String>(), plain.ids(query).filterNot { it == "help" })
         assertFalse("places" in entries("nl", off = setOf("places")).ids("gps"))

@@ -759,6 +759,7 @@ nat.phone_build_play
 nat.phone_missing_one
 nat.phone_missing_many
 nat.phone_open
+nat.phone_leave
 # Q-95: web pages in the app (feature webpages, core/web)
 nat.web_section
 nat.web_account

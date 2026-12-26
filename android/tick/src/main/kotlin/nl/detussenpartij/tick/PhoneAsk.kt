@@ -83,6 +83,7 @@ internal fun rememberPhoneAsk(enabled: Set<String>): PhoneAsk {
     fun changed() {
         val before = facts
         facts = PhoneChecks.read(context)
+        BatteryChoice.saw(context, facts.battery)
         if ("places" in on && PhoneChecks.gainedLocation(before, facts)) LegacyLocation.permissionsChanged(context)
         LegacyPhone.reportStatus()
     }

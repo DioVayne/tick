@@ -247,12 +247,13 @@ private fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Uni
     }
 }
 
-/** What the search finds: the setting, with the group it is in. A tap opens the screen at that setting. */
+/** What the search finds: the setting, with the group it is in, or the switch of a feature that is off. A tap opens the screen at it. */
 @Composable
 private fun Results(query: String, sections: List<SettingsSection>, onOpen: (String, String?) -> Unit) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val entries = remember(sections, configuration) { SettingsSearch.entries(sections, context::getString, SettingsSearch.everyLanguage(context)) }
+    val off = switchedOff()
+    val entries = remember(sections, off, configuration) { SettingsSearch.entries(sections, off, context::getString, SettingsSearch.everyLanguage(context)) }
     val found = remember(entries, query) { SettingsSearch.find(query, entries) }
     if (found.isEmpty()) {
         Text(
@@ -263,7 +264,6 @@ private fun Results(query: String, sections: List<SettingsSection>, onOpen: (Str
         )
         return
     }
-    val settings = stringResource(R.string.set_title)
     val focus = LocalFocusManager.current
     RowCard {
         found.forEachIndexed { at, entry ->
@@ -272,7 +272,7 @@ private fun Results(query: String, sections: List<SettingsSection>, onOpen: (Str
                 CardRow(
                     title = entry.name,
                     icon = SettingsBlocks.icon(entry.group),
-                    subtitle = if (entry.section == null) settings else stringResource(SettingsBlocks.title(entry.group)),
+                    subtitle = stringResource(entry.under),
                     onClick = {
                         focus.clearFocus()
                         // A row that opens a screen of its own: that screen. Anything else opens where it stands.

@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -116,9 +117,9 @@ internal fun StatusLine(ok: Boolean, title: String, note: String?, action: Pair<
     }
 }
 
-/** A card that asks for attention (what the phone does not allow yet): a [title], what it is about, and a button. */
+/** A card that asks for attention (what the phone does not allow yet): a [title], what it is about, a button, and with [other] a quieter second one. */
 @Composable
-internal fun NoticeCard(title: String, text: String, button: String, onClick: () -> Unit) {
+internal fun NoticeCard(title: String, text: String, button: String, other: Pair<String, () -> Unit>? = null, onClick: () -> Unit) {
     val colors = TickTheme.colors
     val shape = TickTheme.shapes.card
     Column(
@@ -127,8 +128,11 @@ internal fun NoticeCard(title: String, text: String, button: String, onClick: ()
     ) {
         Text(title, style = TickTheme.type.body, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
         BlockText(text, quiet = true)
-        OutlinedButton(onClick = onClick, shape = TickTheme.shapes.control, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(button, style = TickTheme.type.label, color = colors.link)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.hair)) {
+            OutlinedButton(onClick = onClick, shape = TickTheme.shapes.control, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(button, style = TickTheme.type.label, color = colors.link)
+            }
+            if (other != null) TextButton(onClick = other.second, modifier = Modifier.heightIn(min = 48.dp)) { Text(other.first, style = TickTheme.type.label, color = colors.link) }
         }
     }
 }

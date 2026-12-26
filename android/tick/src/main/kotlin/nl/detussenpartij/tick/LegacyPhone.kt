@@ -82,6 +82,7 @@ object LegacyPhone {
         if (!installed.compareAndSet(false, true)) return
         GeneralParts.installVoice()
         SyncHooks.afterSync += { context, round ->
+            BatteryChoice.saw(context, Battery.unrestricted(context))
             if (round.result == SyncResult.Ok) withContext(Dispatchers.IO) { PhoneCal.sync(context.applicationContext) }
         }
         SyncHooks.afterPeriodic += { context -> withContext(Dispatchers.IO) { GeneralParts.updateCheckIfDue(context.applicationContext) } }

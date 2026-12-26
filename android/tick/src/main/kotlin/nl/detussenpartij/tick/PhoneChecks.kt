@@ -132,10 +132,17 @@ object PhoneChecks {
     /**
      * What of [rows] the phone does not allow while it is needed now: Settings warns about these. The calendar only
      * counts when a calendar of this phone is ticked ([calendars]): until then nothing reads it. The microphone never
-     * does: the phone asks for it at the first tap on the button that records.
+     * does: the phone asks for it at the first tap on the button that records. The battery does not when the person
+     * chose to leave it ([batteryLeft], see [BatteryChoice]).
      */
-    fun needed(rows: List<PhoneCheckRow>, calendars: Boolean): List<PhoneCheck> =
-        rows.filter { !it.ok && it.check != PhoneCheck.MICROPHONE && (calendars || it.check != PhoneCheck.CALENDAR) }.map { it.check }
+    fun needed(rows: List<PhoneCheckRow>, calendars: Boolean, batteryLeft: Boolean): List<PhoneCheck> = rows.filter { !it.ok }.map { it.check }.filter {
+        when (it) {
+            PhoneCheck.MICROPHONE -> false
+            PhoneCheck.CALENDAR -> calendars
+            PhoneCheck.BATTERY -> !batteryLeft
+            else -> true
+        }
+    }
 
     /** Reads how the phone stands. Cheap (no database, no network): fine on the main thread. */
     fun read(context: Context): PhoneFacts {

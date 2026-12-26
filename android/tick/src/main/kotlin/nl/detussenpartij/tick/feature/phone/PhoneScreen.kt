@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import nl.detussenpartij.tick.BatteryChoice
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.BuildConfig
@@ -115,7 +116,7 @@ private data class Missing(
 
 private fun missing(context: Context, enabled: Set<String>, facts: PhoneFacts): Missing {
     val rows = PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts)
-    return Missing(PhoneChecks.needed(rows, calendars = LegacyPhone.tickedCalendars(context) > 0), rows.filter { !it.ok }.map { it.check })
+    return Missing(PhoneChecks.needed(rows, calendars = LegacyPhone.tickedCalendars(context) > 0, batteryLeft = BatteryChoice.left(context)), rows.filter { !it.ok }.map { it.check })
 }
 
 /** The second line of the row in Settings: what the phone does not allow yet, or that everything is fine. */
@@ -126,12 +127,13 @@ internal fun phoneSubtitle(): String {
     var facts by remember { mutableStateOf(PhoneChecks.read(context)) }
     LifecycleResumeEffect(Unit) {
         facts = PhoneChecks.read(context)
+        BatteryChoice.saw(context, facts.battery)
         onPauseOrDispose {}
     }
     val missing = missing(context, enabled, facts)
     return when {
         missing.needed.isNotEmpty() -> missingTitle(missing.needed.size)
-        // Not used yet, so nothing is wrong: named all the same.
+        // Not used yet or left as it is on purpose, so nothing is wrong: named all the same.
         missing.all.isNotEmpty() -> stringResource(R.string.nat_feature_needs, names(missing.all))
         else -> stringResource(R.string.nat_phone_perms_all)
     }
@@ -145,7 +147,8 @@ private fun names(checks: List<PhoneCheck>): String = checks.map { stringResourc
 
 /**
  * The warning on top of Settings while the phone does not allow something that is switched on and used: one thing with
- * what it is for and the button that asks for it, more things with their names and the way to the list.
+ * what it is for and the button that asks for it, more things with their names and the way to the list. The battery
+ * alone can also be left as it is ([BatteryChoice]).
  */
 @Composable
 internal fun PhoneNotice() {
@@ -153,17 +156,18 @@ internal fun PhoneNotice() {
     val nav = LocalNavigator.current
     val enabled = enabledIds()
     val ask = rememberPhoneAsk(enabled)
-    PhoneNoticeContent(missing(context, enabled, ask.facts).needed, onAllow = ask.go) { nav.open(LegacyPhone.SCREEN) }
+    PhoneNoticeContent(missing(context, enabled, ask.facts).needed, onAllow = ask.go, onLeave = { BatteryChoice.leave(context) }) { nav.open(LegacyPhone.SCREEN) }
 }
 
 /** The warning without its wiring; nothing when nothing is [missing]. */
 @Composable
-internal fun PhoneNoticeContent(missing: List<PhoneCheck>, onAllow: (PhoneCheck) -> Unit, onOpen: () -> Unit) {
+internal fun PhoneNoticeContent(missing: List<PhoneCheck>, onAllow: (PhoneCheck) -> Unit, onLeave: () -> Unit, onOpen: () -> Unit) {
     val one = missing.singleOrNull()
     if (one != null) {
         val (name, why) = checkTexts(one)
-        NoticeCard(missingTitle(1), stringResource(name) + ". " + stringResource(why), stringResource(R.string.nat_phone_perm_allow)) { onAllow(one) }
+        val leave = if (one == PhoneCheck.BATTERY) stringResource(R.string.nat_phone_leave) to onLeave else null
+        NoticeCard(missingTitle(1), stringResource(name) + ". " + stringResource(why), stringResource(R.string.nat_phone_perm_allow), other = leave) { onAllow(one) }
     } else if (missing.isNotEmpty()) {
-        NoticeCard(missingTitle(missing.size), names(missing), stringResource(R.string.nat_phone_open), onOpen)
+        NoticeCard(missingTitle(missing.size), names(missing), stringResource(R.string.nat_phone_open), onClick = onOpen)
     }
 }

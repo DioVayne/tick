@@ -877,6 +877,7 @@
     <!-- {n} -->
     <string name="nat_phone_missing_many">The phone does not allow %1$s things yet</string>
     <string name="nat_phone_open">Show</string>
+    <string name="nat_phone_leave">Leave it</string>
     <string name="nat_web_section">More settings</string>
     <string name="nat_web_account">Name, email and password</string>
     <string name="nat_web_account_note">Also log out elsewhere and delete your account</string>
