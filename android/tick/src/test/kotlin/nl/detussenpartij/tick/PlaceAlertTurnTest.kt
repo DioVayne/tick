@@ -57,10 +57,7 @@ class PlaceAlertTurnTest {
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun sync() {
-        runBlocking { rig.repo.refresh() }
-        settle()
-    }
+    private fun sync() = offMain { runBlocking { rig.repo.refresh() } }
 
     private fun at(minutes: Long) = IsoTime.format(rig.now + minutes * 60_000L)
 

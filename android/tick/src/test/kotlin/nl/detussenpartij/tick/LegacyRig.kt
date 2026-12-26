@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick
 
 import android.app.PendingIntent
+import android.os.Looper
 import com.google.android.gms.location.ActivityRecognitionClient
 import com.google.android.gms.location.GeofencingClient
 import com.google.android.gms.location.GeofencingRequest
@@ -10,6 +11,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.job
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -30,10 +32,13 @@ import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import org.robolectric.Shadows.shadowOf
 import java.io.IOException
 import java.lang.reflect.Proxy
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ExecutorService
+import kotlin.concurrent.thread
 
 /** A task as the server presents it, with a place when [lat] is given. */
 fun serverTask(
@@ -172,9 +177,51 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
     var flushes = 0
     val tasks = LegacyTasks(repo, engine, scope) { flushes++ }
 
+    /**
+     * Ends what the test left running, and waits for it. A tick on the phone (`tasks.done`) syncs by itself, and what
+     * follows that round (`LocationSync`) runs on a thread of its own: it can still be busy when the test is over, and
+     * would then ask the fakes of the next test (they are found through static fields).
+     */
+    fun end() {
+        val work = scope.coroutineContext.job
+        work.cancel()
+        waitFor { work.isCompleted }
+    }
+
     companion object {
         val ACCOUNT = Account("https://tick.test", "tick_test", "u1")
     }
+}
+
+/** Waits until work on another thread is [over], while the main thread takes Android's answers. */
+fun waitFor(over: () -> Boolean) {
+    val until = System.currentTimeMillis() + 10_000
+    while (!over()) {
+        check(System.currentTimeMillis() < until) { "work on another thread does not end" }
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(1)
+    }
+}
+
+/**
+ * Runs [work] as the app does: off the main thread, while the main thread takes Android's answers (they arrive there,
+ * and `Geo` waits for them).
+ */
+fun offMain(work: () -> Unit) {
+    var failed: Throwable? = null
+    val worker = thread {
+        try {
+            work()
+        } catch (e: Throwable) {
+            failed = e
+        }
+    }
+    while (worker.isAlive) {
+        shadowOf(Looper.getMainLooper()).idle()
+        worker.join(5)
+    }
+    shadowOf(Looper.getMainLooper()).idle()
+    failed?.let { throw it }
 }
 
 /** What the copied classes asked Android about geofences, in order: `add <id>,<id>` (with `!` for "also when already there"), `remove <id>,…`, `remove all`. */
@@ -254,10 +301,20 @@ object InlineWorker : java.util.concurrent.AbstractExecutorService() {
  * takes them out again. For tests outside this package.
  */
 object LegacyFakes {
+    private val rigs = LinkedHashSet<LegacyRig>()
+
+    /** What a test with the real app (`TickApp`) still had in line runs before the fakes are there. */
+    private fun finish(worker: ExecutorService) {
+        val last = worker.submit {}
+        waitFor { last.isDone }
+    }
+
     fun install(context: android.content.Context, rig: LegacyRig, geofences: FakeGeofences, activities: FakeActivities) {
+        rigs += rig
         LegacyTasks.override = rig.tasks
         Geo.testClient = geofences.client
         Road.testClient = activities.client
+        finish(LegacyLocation.worker)
         LegacyLocation.worker = InlineWorker
         LegacyLocation.application = { context }
         LegacyLocation.install()
@@ -265,13 +322,17 @@ object LegacyFakes {
 
     /** As [install], for the classes of milestone 4C (calendars on this phone, pairing, the state of the phone). */
     fun installPhone(context: android.content.Context, rig: LegacyRig) {
+        rigs += rig
         LegacyTasks.override = rig.tasks
+        finish(LegacyPhone.worker)
         LegacyPhone.worker = InlineWorker
         LegacyPhone.application = { context }
         LegacyPhone.install()
     }
 
     fun reset() {
+        rigs.forEach { it.end() }
+        rigs.clear()
         LegacyPhone.application = { null }
         LegacyTasks.override = null
         Geo.testClient = null

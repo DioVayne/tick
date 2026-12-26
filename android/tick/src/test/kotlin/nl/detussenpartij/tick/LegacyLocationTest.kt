@@ -12,6 +12,8 @@ import android.os.SystemClock
 import android.location.Location
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.location.FusedLocationProviderClient
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.Account
@@ -73,20 +75,10 @@ class LegacyLocationTest {
     /** Lets Android's answers (which arrive on the main thread) come in. */
     private fun settle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun sync() {
-        runBlocking { rig.repo.refresh() }
-        settle()
-    }
+    private fun sync() = offMain { runBlocking { rig.repo.refresh() } }
 
-    /** As [BootReceiver] does it: on a thread of its own, which waits for Android's answers (they come in on the main thread). */
-    private fun restart(refresh: Boolean) {
-        val work = kotlin.concurrent.thread { BootReceiver.restart(app, refresh) }
-        while (work.isAlive) {
-            settle()
-            work.join(5)
-        }
-        settle()
-    }
+    /** As [BootReceiver] does it: on a thread of its own. */
+    private fun restart(refresh: Boolean) = offMain { BootReceiver.restart(app, refresh) }
 
     private fun place(id: String, lat: Double = 52.0, trigger: String = "enter") = serverTask(id, lat = lat, trigger = trigger)
 
@@ -128,6 +120,38 @@ class LegacyLocationTest {
         sync()
         assertEquals(emptyList<String>(), geofences.calls)
         assertEquals("", Prefs.geoSig(app))
+
+        // Nor does it take away what was registered before.
+        rig.server.offline = false
+        sync()
+        val before = Prefs.geoSig(app)
+        geofences.calls.clear()
+        rig.server.offline = true
+        sync()
+        assertEquals(emptyList<String>(), geofences.calls)
+        assertEquals(setOf(rid("a")), geofences.registered)
+        assertEquals(before, Prefs.geoSig(app))
+    }
+
+    @Test fun `what a test left running is over before the next one gets its fakes`() {
+        rig.server.put(place("a"))
+        sync()
+        val go = CompletableDeferred<Unit>()
+        var begun = false
+        var after = false
+        rig.engine.onRound = {
+            begun = true
+            go.await()
+            after = true
+        }
+        // A tick syncs by itself; what follows that round is not waited for.
+        rig.tasks.done("a")
+        val work = rig.scope.coroutineContext.job
+        waitFor { begun }
+        LegacyFakes.reset()
+        assertTrue(work.isCompleted)
+        go.complete(Unit)
+        assertFalse(after)
     }
 
     @Test fun `once a day everything is registered again`() {
@@ -235,8 +259,9 @@ class LegacyLocationTest {
         sync()
         assertTrue(rig.server.writes().toString(), rig.server.writes().any { it.startsWith("""PATCH /api/tasks/a {"location_notified":true""") })
         assertEquals(true, rig.server.task("a")!!.flagOf("location_notified"))
-        // A task that is gone needs no memory; the one that was just handed on is tidied by the round that sent it.
-        assertEquals(0, Prefs.locFired(app).length())
+        // A task that is gone needs no memory; the one that was just handed on is tidied by the round that sent it,
+        // which goes by itself.
+        waitFor { Prefs.locFired(app).length() == 0 }
     }
 
     @Test fun `a place that was set again on the server may go off again`() {
