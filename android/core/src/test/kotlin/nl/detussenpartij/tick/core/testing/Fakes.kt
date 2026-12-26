@@ -15,6 +15,8 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
@@ -278,13 +280,23 @@ class Gate(rig: Rig, private val holds: (HttpRequest) -> Boolean) {
     fun open() = go.countDown()
 }
 
+/** Somebody who is always there: whom a test writes for when it only fills a store. */
+val ANYBODY: SessionMark = Sessions(MemoryAccountStore(Rig.ACCOUNT)).current()!!
+
+/** Fills the store as [ANYBODY], whoever is logged in. */
+suspend fun <T> LocalStore.write(block: (StoreTx) -> T): T {
+    var done: Result<T>? = null
+    write(ANYBODY) { tx -> done = Result.success(block(tx)) }
+    return done!!.getOrThrow()
+}
+
 /** A store whose "disk" can fail: every write throws while [broken]. */
 class FlakyStore(private val inner: LocalStore) : LocalStore by inner {
     @Volatile var broken = false
 
-    override suspend fun <T> write(block: (StoreTx) -> T): T {
+    override suspend fun <T> write(mark: SessionMark, block: (StoreTx) -> T): T? {
         check(!broken) { "disk full" }
-        return inner.write(block)
+        return inner.write(mark, block)
     }
 }
 
@@ -294,12 +306,13 @@ class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, io: Corouti
     val server = MiniTick { now }
     val transport = FakeTransport(server)
     val accounts = MemoryAccountStore(account)
+    val sessions = Sessions(accounts)
     val store = MemoryStore()
     private val storage = wrap(store)
     val api = Api(transport)
     private var ids = 0
     private val newId = { uuid(++ids) }
-    val engine = SyncEngine(api, accounts, storage, clock = { now }, io = io, newId = newId).also { it.repeatEngine = repeat }
+    val engine = SyncEngine(api, sessions, storage, clock = { now }, io = io, newId = newId).also { it.repeatEngine = repeat }
     val accountEvents = ArrayList<Boolean>()
 
     /** Every time the data of an account went, with whether the same person may come back. */
@@ -308,7 +321,7 @@ class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, io: Corouti
     /** How many logins went through. */
     @Volatile var entered = 0
     val repo = TickRepository(
-        accounts, storage, engine, Login(api, "Test phone (Tick Next)"),
+        sessions, storage, engine, Login(api, "Test phone (Tick Next)"),
         scope = CoroutineScope(SupervisorJob() + io), io = io, clock = { now }, newId = newId,
         onAccount = { accountEvents += it },
         onWiped = { wiped += it },

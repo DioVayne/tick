@@ -36,11 +36,16 @@ object AfterCreates {
      * As `afterCreate` in composer.js: first a round with the server, so the task is there. Without a connection (or
      * when the task still waits to be sent) nothing is done and [onOffline] says to do it from the task later.
      *
+     * All of it is work for the login that made the task: when that ends meanwhile, nothing more is asked or sent.
+     *
      * @param later the `@` fields of the draft ([NewTask.later]).
      */
     suspend fun run(context: Context, repo: TickRepository, taskId: String, later: Map<String, JsonElement>, features: List<AfterCreate>, onOffline: () -> Unit) {
         val work = features.mapNotNull { f -> later[f.draftField]?.let { f to it } }
-        if (work.isEmpty()) return
+        if (work.isNotEmpty()) repo.sessions.work { run(context, repo, taskId, work, onOffline) }
+    }
+
+    private suspend fun run(context: Context, repo: TickRepository, taskId: String, work: List<Pair<AfterCreate, JsonElement>>, onOffline: () -> Unit) {
         val round = repo.refresh()
         if (round != SyncResult.Ok || repo.syncState.first().waiting > 0) {
             onOffline()

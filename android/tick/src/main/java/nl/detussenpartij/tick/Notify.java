@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
+import nl.detussenpartij.tick.core.account.SessionMark;
 
 /** Meldingen op het toestel; nu alleen voor locatiereminders. */
 final class Notify {
@@ -33,14 +34,15 @@ final class Notify {
     /**
      * Melding voor een taak bij aankomst of vertrek. Tik opent de app (met het id van de taak erbij), "Afvinken" rondt hem af,
      * wegvegen zet de herinnering weer klaar voor de volgende keer. key: GeoPlan.key van de plek.
-     * Geeft false als meldingen (of het kanaal "locatie") uit staan en er dus niets te zien is.
+     * Geeft false als meldingen (of het kanaal "locatie") uit staan en er dus niets te zien is, en ook als het account
+     * van deze taak intussen van de telefoon is (SessionMark): dan komt er geen melding meer van.
      */
     static boolean location(Context c, String id, String key, String title, String text) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (channelBlocked(c) || !nm.areNotificationsEnabled()) return false;
         try {
-            nm.notify(id.hashCode(), build(c, id, key, title, text));
-            return true;
+            Notification notification = build(c, id, key, title, text);
+            return SessionMark.guarded(() -> nm.notify(id.hashCode(), notification));
         } catch (SecurityException e) {
             return false; // geen toestemming voor meldingen (meer)
         }

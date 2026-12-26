@@ -20,7 +20,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (!plan.handled) return;
         // De taken komen uit de database en het verversen wacht op het netwerk: op de achtergrond.
         final PendingResult result = goAsync();
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(app, () -> {
             try {
                 restart(app, plan.refresh);
             } catch (Throwable t) {
@@ -28,7 +28,7 @@ public class BootReceiver extends BroadcastReceiver {
             } finally {
                 result.finish();
             }
-        }).start();
+        })).start();
     }
 
     /** Wat er na een herstart of update gebeurt. Blokkeert (database, en met refresh het netwerk). */

@@ -15,7 +15,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.text
@@ -146,20 +148,19 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
  * A push of the server ([onPush]) shows through the same board and the same list of shown reminders, so a reminder
  * that comes both ways shows once.
  *
- * @param ready reads the login when needed and says whether someone is logged in.
+ * @param session reads the login when needed and gives who is logged in, or null. All work here is pinned to that
+ *   login: what was worked out for somebody who has gone meanwhile is not shown, kept or set as an alarm.
  * @param lookup the task with this id as the phone has it, also when it is done or in the trash.
  * @param sync fetches the tasks from the server; false when that did not work.
- * @param me the id of the account that is logged in, or null.
  * @param strings a text of the app by its resource id, with the value of its one variable when it has one.
  */
 class Reminders(
     private val openTasks: Flow<List<Task>>,
     private val lastSync: Flow<Long?>,
-    private val ready: suspend () -> Boolean,
+    private val session: suspend () -> SessionMark?,
     private val lookup: suspend (String) -> Task?,
     private val sync: suspend () -> Boolean,
-    private val me: () -> String?,
-    val board: NoticeBoard,
+    board: NoticeBoard,
     private val ledger: ReminderLedger,
     private val alarm: ReminderAlarm,
     backend: NoticeBackend,
@@ -168,11 +169,13 @@ class Reminders(
     private val clock: () -> Long = System::currentTimeMillis,
     private val debounceMs: Long = DEBOUNCE_MS,
 ) {
+    val board: NoticeBoard = SessionBoard(board)
+
     private val mutex = Mutex()
     private val started = AtomicBoolean()
 
     /** What the buttons of a notification do. */
-    val buttons = NoticeButtons(backend, board) { kind, status ->
+    val buttons = NoticeButtons(backend, this.board) { kind, status ->
         val texts = Notices.texts
         when (kind) {
             "offline" -> texts?.failedOffline?.let { strings(it, null) }
@@ -224,12 +227,19 @@ class Reminders(
             alarm.set(null)
             return@withLock
         }
-        if (!ready()) {
+        val mark = session()
+        if (mark == null) {
+            // Late work of a login that is over: the alarm and the notifications are somebody else's by now.
+            if (SessionMark.pinned() != null) return@withLock
             // Nobody is logged in: nothing may ring, and what is on the screen belongs to an account that is gone.
             alarm.set(null)
             board.cancelAll()
             return@withLock
         }
+        withContext(mark) { plan(mark) }
+    }
+
+    private suspend fun plan(mark: SessionMark) {
         val open = openTasks.first()
         val now = Instant.ofEpochMilli(clock())
         val items = open.map { it.asReminderTask() }
@@ -243,9 +253,11 @@ class Reminders(
             // Not allowed to notify: not marked as shown, so it shows when notifications are turned on (within the hour).
             if (board.show(reminder(task))) added[ReminderPlan.key(due.id, at)] = at.toEpochMilli()
         }
-        ledger.replace(ReminderPlan.prune(shown + added, items, now))
-        alarm.set(plan.next?.toEpochMilli())
-        sweep(byId)
+        val here = mark.ifLive {
+            ledger.replace(ReminderPlan.prune(shown + added, items, now))
+            alarm.set(plan.next?.toEpochMilli())
+        }
+        if (here) sweep(byId)
     }
 
     /** Takes away notifications of tasks that were ticked, deleted or moved (here or elsewhere): `closeStaleNotes` of the web app. */
@@ -283,9 +295,13 @@ class Reminders(
      */
     suspend fun onPush(payload: String?): Notice? {
         val notice = Notice.fromPayload(payload) ?: return null
-        if (!ledger.enabled || !ready()) return null
-        val mine = me()
-        if (notice.to != null && !mine.isNullOrEmpty() && notice.to != mine) return null
+        if (!ledger.enabled) return null
+        val mark = session() ?: return null
+        if (notice.to != null && mark.userId.isNotEmpty() && notice.to != mark.userId) return null
+        return withContext(mark) { arrived(mark, notice) }
+    }
+
+    private suspend fun arrived(mark: SessionMark, notice: Notice): Notice? {
         val at = notice.remindInstant
         val key = if (notice.isTimeReminder && at != null) ReminderPlan.key(notice.taskId!!, at) else null
         if (key != null && key in ledger.all()) {
@@ -301,7 +317,7 @@ class Reminders(
         return mutex.withLock {
             if (key != null && key in ledger.all()) return@withLock null // the alarm showed it while we fetched
             if (!board.show(notice)) return@withLock null
-            if (key != null && at != null) ledger.add(key, at.toEpochMilli())
+            if (key != null && at != null) mark.ifLive { ledger.add(key, at.toEpochMilli()) }
             notice
         }
     }

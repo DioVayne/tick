@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 
@@ -41,7 +42,12 @@ class MemoryStore : LocalStore {
 
     override suspend fun <T> read(block: (StoreTx) -> T): T = block(Tx(state.value))
 
-    override suspend fun <T> write(block: (StoreTx) -> T): T = synchronized(writeLock) {
+    /** Called at the start of every write, before the mark is looked at: a test makes a login end right there. */
+    @Volatile var beforeWrite: () -> Unit = {}
+
+    override suspend fun <T> write(mark: SessionMark, block: (StoreTx) -> T): T? = synchronized(writeLock) {
+        beforeWrite()
+        if (!mark.live) return@synchronized null
         val before = state.value
         val tx = Tx(before)
         val result = block(tx)
@@ -53,11 +59,15 @@ class MemoryStore : LocalStore {
         result
     }
 
-    override suspend fun wipe(atMost: Int): Boolean = synchronized(writeLock) {
+    override suspend fun ifUnsentAtMost(unsent: Int, then: () -> Unit): Boolean = synchronized(writeLock) {
+        (state.value.ops.size <= unsent).also { if (it) then() }
+    }
+
+    override suspend fun wipe(atMost: Int, owner: String?): Boolean = synchronized(writeLock) {
         if (state.value.ops.size > atMost) return@synchronized false
         // Like a deleted database file: the numbering starts again (the device id is new too, see Meta.DEVICE).
         lastSeq = 0
-        state.value = State()
+        state.value = State(meta = if (owner == null) emptyMap() else mapOf(Meta.OWNER to owner))
         true
     }
 

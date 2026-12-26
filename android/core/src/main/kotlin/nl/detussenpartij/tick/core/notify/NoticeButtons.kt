@@ -151,7 +151,7 @@ class NoticeButtonReceiver : BroadcastReceiver() {
         val pending = goAsync()
         // A receiver gets about ten seconds; a button that asks the server may take longer. So the work runs on its
         // own and the receiver only waits for it as long as it may: what is not done by then goes on in the app.
-        val work = core.scope.launch { core.reminders.buttons.press(notice, kind) }
+        val work = core.scope.launch { core.repository.forLogin { core.reminders.buttons.press(notice, kind) } }
         core.scope.launch {
             try {
                 withTimeoutOrNull(BUDGET_MS) { work.join() }

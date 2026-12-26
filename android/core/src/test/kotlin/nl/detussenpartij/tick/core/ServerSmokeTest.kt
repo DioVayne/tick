@@ -17,6 +17,7 @@ import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.DoneSearch
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.data.Positions
@@ -80,10 +81,11 @@ class ServerSmokeTest {
     // The app's transport; only PATCH takes a detour, because a desktop Java cannot send it (see JvmTransport).
     private val api = Api(JvmTransport())
     private val accounts = MemoryAccountStore()
+    private val sessions = Sessions(accounts)
     private val store = MemoryStore()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val engine = SyncEngine(api, accounts, store)
-    private val repo = TickRepository(accounts, store, engine, Login(api, Login.deviceName("Smoke test")), scope)
+    private val engine = SyncEngine(api, sessions, store)
+    private val repo = TickRepository(sessions, store, engine, Login(api, Login.deviceName("Smoke test")), scope)
 
     /** What the server itself says, asked with the key the login gave. */
     private fun server(path: String): List<JsonObject> {
@@ -352,8 +354,9 @@ class ServerSmokeTest {
         // An own name for the key, so this run finds it back under Devices.
         val device = Login.deviceName("Smoke web ${System.currentTimeMillis()}")
         val accounts = MemoryAccountStore()
+        val sessions = Sessions(accounts)
         val store = MemoryStore()
-        val repo = TickRepository(accounts, store, SyncEngine(api, accounts, store), Login(api, device), scope)
+        val repo = TickRepository(sessions, store, SyncEngine(api, sessions, store), Login(api, device), scope)
         try {
             val origin = (repo.checkAddress(base) as AddressCheck.Ok).base
             val login = repo.loginWithPassword(origin, email, password)
@@ -445,8 +448,9 @@ class ServerSmokeTest {
         assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
         val device = Login.deviceName("Smoke settings ${System.currentTimeMillis()}")
         val accounts = MemoryAccountStore()
+        val sessions = Sessions(accounts)
         val store = MemoryStore()
-        val repo = TickRepository(accounts, store, SyncEngine(api, accounts, store), Login(api, device), scope)
+        val repo = TickRepository(sessions, store, SyncEngine(api, sessions, store), Login(api, device), scope)
         try {
             val origin = (repo.checkAddress(base) as AddressCheck.Ok).base
             val login = repo.loginWithPassword(origin, email, password)
@@ -577,8 +581,9 @@ class ServerSmokeTest {
         assumeTrue("set TICK_SMOKE_BASE to run this against a local server", base.isNotEmpty())
         val device = Login.deviceName("Smoke signup ${System.currentTimeMillis()}")
         val accounts = MemoryAccountStore()
+        val sessions = Sessions(accounts)
         val store = MemoryStore()
-        val repo = TickRepository(accounts, store, SyncEngine(api, accounts, store), Login(api, device), scope)
+        val repo = TickRepository(sessions, store, SyncEngine(api, sessions, store), Login(api, device), scope)
         try {
             val found = repo.checkAddress(base) as AddressCheck.Ok
             val origin = found.base
@@ -643,8 +648,9 @@ class ServerSmokeTest {
         assumeTrue("set TICK_SMOKE_BASE (and _EMAIL, _PASSWORD) to run this against a local server", base.isNotEmpty())
         val device = Login.deviceName("Smoke look ${System.currentTimeMillis()}")
         val accounts = MemoryAccountStore()
+        val sessions = Sessions(accounts)
         val store = MemoryStore()
-        val repo = TickRepository(accounts, store, SyncEngine(api, accounts, store), Login(api, device), scope)
+        val repo = TickRepository(sessions, store, SyncEngine(api, sessions, store), Login(api, device), scope)
         val folder = Files.createTempDirectory("tick-smoke-feest").toFile()
         try {
             val origin = (repo.checkAddress(base) as AddressCheck.Ok).base

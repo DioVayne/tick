@@ -74,6 +74,8 @@ interface PushSource {
  *
  * @param register tells the server (`TickRepository.registerPush`).
  * @param unregister takes this phone's address off the server (`TickRepository.unregisterPush`).
+ * @param session runs a piece of work for the login that is there now (`TickRepository.forLogin`): what was read for one
+ *   account is never registered for the next.
  * @param tick anything that changes when it is worth trying again after a failure (the moment of the last sync).
  * @param appPackage the application id of this app, looked up in [PushConfig.apps].
  * @param locale the language of the app, `en` or `nl`: pushes arrive in it.
@@ -87,6 +89,7 @@ class PushRegistrar(
     private val appPackage: String,
     private val locale: () -> String?,
     private val scope: CoroutineScope,
+    private val session: suspend (suspend () -> Unit) -> Unit = { it() },
 ) {
     private val current = MutableStateFlow(PushState.NOT_IN_BUILD)
     private val mutex = Mutex()
@@ -108,7 +111,7 @@ class PushRegistrar(
         attach(source)
         if (watching?.isActive == true) return
         watching = scope.launch {
-            combine(account, config, tick) { a, c, _ -> a to c }.collectLatest { (a, c) -> apply(a, c) }
+            combine(account, config, tick) { a, c, _ -> a to c }.collectLatest { (a, _) -> if (a !is AccountState.Loading) apply() }
         }
     }
 
@@ -121,19 +124,23 @@ class PushRegistrar(
 
     /** Looks again now: Firebase gave a new address, or the user asked. Works without [start] (a background start). */
     fun retry() {
-        scope.launch { apply(account.first { it !is AccountState.Loading }, config.first()) }
+        scope.launch { apply() }
     }
 
-    private suspend fun apply(account: AccountState, config: PushConfig?) = mutex.withLock {
-        val source = source ?: return@withLock
-        if (account is AccountState.Loading) return@withLock
+    private suspend fun apply() = mutex.withLock { session { tell() } }
+
+    // The login and the config are read here, for the login this work is for, and not taken along from before.
+    private suspend fun tell() {
+        val source = source ?: return
+        val account = account.first { it !is AccountState.Loading }
+        val config = config.first()
         try {
             val appId = config?.apps?.get(appPackage)
             if (account !is AccountState.LoggedIn || config == null || appId == null) {
                 current.value = PushState.NOT_CONFIGURED
                 if (account is AccountState.LoggedIn) unregister()
                 source.forget()
-                return@withLock
+                return
             }
             if (current.value != PushState.ON) current.value = PushState.BUSY
             val address = source.address(config, appId)

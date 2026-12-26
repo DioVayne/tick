@@ -6,9 +6,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import nl.detussenpartij.tick.core.account.Account
-import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.store.Meta
@@ -19,6 +19,7 @@ import nl.detussenpartij.tick.core.testing.asTask
 import nl.detussenpartij.tick.core.testing.bool
 import nl.detussenpartij.tick.core.testing.str
 import nl.detussenpartij.tick.core.testing.task
+import nl.detussenpartij.tick.core.testing.write
 import nl.detussenpartij.tick.logic.ReminderPlan
 import nl.detussenpartij.tick.logic.ReminderTask
 import org.junit.After
@@ -45,13 +46,12 @@ class RemindersTest {
         val reminders = Reminders(
             openTasks = rig.repo.openTasks,
             lastSync = rig.store.meta(Meta.LAST_SYNC).map { it?.toLongOrNull() },
-            ready = {
+            session = {
                 rig.repo.load()
-                rig.repo.account.value is AccountState.LoggedIn
+                rig.sessions.mark()
             },
             lookup = rig.repo::task,
             sync = { rig.engine.sync(Parts.TASKS) is SyncResult.Ok },
-            me = { (rig.repo.account.value as? AccountState.LoggedIn)?.userId },
             board = board,
             ledger = ledger,
             alarm = alarm,
@@ -106,6 +106,23 @@ class RemindersTest {
         b.reminders.replan()
         assertEquals(1, b.board.shown.size)
         assertEquals(setOf(ReminderPlan.key("a", Instant.ofEpochMilli(b.rig.now - minute))), b.ledger.entries.keys)
+    }
+
+    @Test fun `somebody else logs in between working a reminder out and showing it - nothing shows, no alarm, nothing remembered`() = runBlocking {
+        val b = Bench()
+        b.rig.server.put(b.reminder("a", -1, "title" to str("Call Sam")), b.reminder("b", 30))
+        val mark = b.rig.sessions.current()!!
+        b.rig.store.write { tx -> b.rig.server.tasks.values.forEach { tx.putTask(it.asTask()) }; tx.setMeta(Meta.LAST_SYNC, b.rig.now.toString()) }
+        b.alarm.set(12345)
+        b.board.show(Notice(tag = "of-alex", title = "Of Alex"))
+        val alarms = b.alarm.asked.size
+        // The work goes on for the login it began for, and that one is over by now.
+        b.rig.sessions.end(mayReturn = false)
+        b.rig.sessions.begin(Account("https://tick.test", "tick_alex", "u2"))
+        withContext(mark) { b.reminders.replan() }
+        assertEquals("nothing came, and what is there stays", listOf("of-alex"), b.board.on.keys.toList())
+        assertEquals("the alarm of the new login stays", alarms, b.alarm.asked.size)
+        assertEquals(emptySet<String>(), b.ledger.entries.keys)
     }
 
     @Test fun `one alarm, for the earliest reminder still to come, and none when nothing is planned`() = runBlocking {

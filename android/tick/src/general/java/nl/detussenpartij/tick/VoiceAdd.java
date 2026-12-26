@@ -34,6 +34,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import nl.detussenpartij.tick.core.account.SessionMark;
 
 /**
  * Testfeature "voicetasks" (Q-83): taken inspreken vanuit de snelle-taak-popup (QuickAddActivity, de + van de widget).
@@ -75,12 +76,12 @@ final class VoiceAdd {
             // De knop staat verborgen tot zeker is dat inspreken hier kan (de instelling van de server staat in de
             // database: niet op de hoofdthread lezen).
             Context app = popup.getApplicationContext();
-            new Thread(() -> {
+            new Thread(LegacyTasks.pin(app, () -> {
                 boolean can = available(app);
                 popup.runOnUiThread(() -> {
                     if (!popup.isDestroyed()) button.setVisibility(can ? View.VISIBLE : View.GONE);
                 });
-            }).start();
+            })).start();
         }
 
         @Override
@@ -124,6 +125,8 @@ final class VoiceAdd {
     private long began;
     /** Het lopende verzoek: na annuleren of sluiten telt zijn antwoord niet meer. */
     private int attempt;
+    /** De login van de opname: wat er ingesproken is gaat nooit naar wie daarna inlogt (SessionMark). */
+    private SessionMark mark = SessionMark.NOBODY;
 
     VoiceAdd(Activity a, QuickAddActivity.VoiceHost host, View button) {
         this.a = a;
@@ -141,6 +144,7 @@ final class VoiceAdd {
 
     /** Tik op de microfoon: verbinding, toestemming, dan opnemen. */
     void start() {
+        mark = LegacyTasks.mark(a);
         if (!online()) {
             host.status(a.getString(R.string.voice_offline), true);
             return;
@@ -314,7 +318,7 @@ final class VoiceAdd {
         dialog.show();
         File f = file;
         Context app = a.getApplicationContext();
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(mark, () -> {
             LegacyTasks.Reply res = null;
             try {
                 byte[] data = Files.readAllBytes(f.toPath());
@@ -337,7 +341,7 @@ final class VoiceAdd {
                 if (answer.getOk()) preview(VoicePlan.parse(answer.body));
                 else failed(answer);
             });
-        }).start();
+        })).start();
     }
 
     /** Een foutantwoord van de server in woorden, in de taal van de app (op de sleutel, niet op de servertekst). */
@@ -478,7 +482,7 @@ final class VoiceAdd {
         }
         final String fallback = host.fallbackList();
         final Context app = a.getApplicationContext();
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(mark, () -> {
             int n = -1;
             try {
                 n = store(LegacyTasks.of(app), VoicePlan.creates(choices, fallback, () -> UUID.randomUUID().toString()));
@@ -492,7 +496,7 @@ final class VoiceAdd {
                 if (added > 0) host.added(a.getString(R.string.voice_added, String.valueOf(added)));
                 else host.status(a.getString(R.string.nat_quick_failed, a.getString(R.string.nat_error_no_key)), true);
             });
-        }).start();
+        })).start();
     }
 
     /**

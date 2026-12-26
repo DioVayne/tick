@@ -30,15 +30,18 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.AccountState
-import nl.detussenpartij.tick.core.account.AccountStore
 import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginOffers
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.Owner
+import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.account.SessionValue
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.account.TickAddress
 import nl.detussenpartij.tick.core.attachments.Attachments
 import nl.detussenpartij.tick.core.calendar.Calendars
+import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.conditions.Conditions
 import nl.detussenpartij.tick.core.places.SavedPlaces
 import nl.detussenpartij.tick.core.triggers.Triggers
@@ -46,9 +49,7 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
-import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
-import nl.detussenpartij.tick.core.net.Auth
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.WebConfig
@@ -96,7 +97,8 @@ import java.util.concurrent.ConcurrentHashMap
  * Get it with `TickCore.get(context).repository`.
  */
 class TickRepository(
-    private val accounts: AccountStore,
+    /** Who is logged in; everything done here is done for one login, see [SessionMark]. */
+    val sessions: Sessions,
     private val store: LocalStore,
     private val engine: SyncEngine,
     private val login: Login,
@@ -126,10 +128,9 @@ class TickRepository(
     private val ticks = ConcurrentHashMap<String, String>()
 
     init {
-        engine.onUnauthorized = { account -> revoked(account) }
-        engine.onUserKnown = { known ->
-            accountState.update { if (it is AccountState.LoggedIn && it.base == known.base) AccountState.LoggedIn(known.base, known.userId) else it }
-        }
+        sessions.onEnd(ticks::clear)
+        engine.onUnauthorized = { mark, token -> revoked(mark, token) }
+        engine.onUserKnown = { mark -> mark.ifLive { mark.account?.let { accountState.value = AccountState.LoggedIn(it.base, it.userId) } } }
     }
 
     // ---------- reading ----------
@@ -184,9 +185,9 @@ class TickRepository(
         loading.withLock {
             if (loaded) return
             withContext(io) {
-                val stored = accounts.load()
+                val stored = sessions.current()?.account
                 appKey.value = stored?.opensWebPages == true
-                accountState.value = stored?.let { AccountState.LoggedIn(it.base, it.userId) } ?: AccountState.LoggedOut(accounts.base())
+                accountState.value = stored?.let { AccountState.LoggedIn(it.base, it.userId) } ?: AccountState.LoggedOut(sessions.base())
                 try {
                     engine.loadSettings()
                 } catch (e: CancellationException) {
@@ -204,8 +205,8 @@ class TickRepository(
     suspend fun checkAddress(input: String): AddressCheck = withContext(io) {
         load()
         login.checkAddress(input).also {
-            if (it is AddressCheck.Ok && accounts.load() == null) {
-                accounts.setBase(it.base)
+            if (it is AddressCheck.Ok && sessions.current() == null) {
+                sessions.setBase(it.base)
                 accountState.value = AccountState.LoggedOut(it.base)
             }
         }
@@ -267,7 +268,7 @@ class TickRepository(
     suspend fun loginCancel() = finish {
         switching.withLock { drop() }
         // A pairing code may have ended the key this phone had: find that out now, not in a quarter of an hour.
-        if (accounts.load() != null) scope.launch { engine.sync(Parts.TASKS, byUser = true) }
+        if (sessions.current() != null) scope.launch { engine.sync(Parts.TASKS, byUser = true) }
         Unit
     }
 
@@ -311,7 +312,7 @@ class TickRepository(
 
     private suspend fun holder(): Holder {
         val (kept, unsent) = store.read { it.meta(Meta.OWNER) to it.ops().size }
-        val stored = accounts.load()
+        val stored = sessions.current()?.account
         val known = when {
             stored == null -> kept
             kept == null || Owner.whose(kept, stored.copy(userId = "")) != Owner.Whose.OTHER && kept.endsWith("|") -> Owner.of(stored)
@@ -327,12 +328,13 @@ class TickRepository(
             load()
             switching.withLock {
                 drop()
-                val before = accounts.load()?.takeIf { (TickAddress.normalize(it.base) ?: it.base) == origin }
+                val mark = sessions.current()
+                val before = mark?.account?.takeIf { (TickAddress.normalize(it.base) ?: it.base) == origin }
                 // A login from before the server said whose it is: ask that now, while its key still works. Without an
                 // answer nothing changes; then it is not known whether this is the same person.
                 if (before != null && before.userId.isEmpty()) {
                     val known = (login.whose(origin, before.token) as? LoginResult.Ok)?.account?.takeIf { it.userId.isNotEmpty() }
-                    if (known != null) store.write { it.setMeta(Meta.OWNER, Owner.of(known)) }
+                    if (known != null) store.write(mark) { it.setMeta(Meta.OWNER, Owner.of(known)) }
                 }
                 // The screen went while the server was answering: nobody is there for the question any more.
                 how(origin, before?.token).also { if (asker?.isActive == false) drop() }
@@ -370,15 +372,17 @@ class TickRepository(
      * @param made the key was made for this login (and ends again when the login is called off).
      */
     private suspend fun accept(result: LoginResult, agreed: Int = 0, replaced: String? = null, made: Boolean = false): LoginResult {
-        val before = accounts.load()
+        val old = sessions.current()
+        val before = old?.account
         var account = (result as? LoginResult.Ok)?.account ?: return result
         // An older server does not say with the key whose it is.
         if (account.userId.isEmpty()) (login.whose(account.base, account.token) as? LoginResult.Ok)?.let { account = account.copy(userId = it.account.userId) }
         val holder = holder()
         val whose = holder.whose(account)
         if (whose == Owner.Whose.SAME) {
-            accounts.save(account)
-            store.write {
+            // The mark stays when the login was still there: work under way goes on, with the new key.
+            val mark = if (old != null && sessions.renew(old, account)) old else sessions.begin(account)
+            store.write(mark) {
                 it.setMeta(Meta.OWNER, Owner.of(account))
                 // The server dropped the push address together with the old key: say it again with the new one.
                 it.setMeta(Meta.PUSH, null)
@@ -386,19 +390,13 @@ class TickRepository(
             onRenewed()
         } else {
             if (holder.unsent > agreed) return wouldLose(Pending.Key(account, replaced, made), holder, whose)
-            // In this order: first nothing of the old account may be written any more, then its data goes.
-            engine.reset()
-            // Something was added in this very moment: nothing goes, and the question comes.
-            if (!store.wipe(agreed)) {
-                engine.loadSettings()
-                return wouldLose(Pending.Key(account, replaced, made), holder(), whose)
-            }
-            ticks.clear()
+            // In this order: first nothing of the old login may be written any more, then its data goes, then the new one begins.
+            if (!ends(agreed, mayReturn = false)) return wouldLose(Pending.Key(account, replaced, made), holder(), whose)
+            store.wipe(owner = Owner.of(account))
             onWiped(false)
-            accounts.save(account)
-            store.write { it.setMeta(Meta.OWNER, Owner.of(account)) }
-            settings.reset()
+            sessions.begin(account)
         }
+        engine.loadSettings()
         appKey.value = account.opensWebPages
         accountState.value = AccountState.LoggedIn(account.base, account.userId)
         onAccount(true)
@@ -408,6 +406,12 @@ class TickRepository(
         scope.launch { engine.sync(Parts.ALL, byUser = true) }
         return LoginResult.Ok(account)
     }
+
+    /**
+     * Ends the login that is there: nothing starts, is sent or written for it any more. False when the phone holds more
+     * changes that were not sent than somebody [agreed] to lose (one was added in this very moment): then it goes on.
+     */
+    private suspend fun ends(agreed: Int, mayReturn: Boolean): Boolean = store.ifUnsentAtMost(agreed) { sessions.end(mayReturn) }
 
     /**
      * Logs out on this phone: the key, the tasks, the outbox and the stored settings of the server go; the address and
@@ -424,22 +428,18 @@ class TickRepository(
         leavingState.value = true
         try {
             load()
-            if (accounts.load() != null && store.read { tx -> tx.ops().any { it.waiting } }) atMost(SEND_FIRST_MS) { engine.sync(Parts.NONE, byUser = true) }
+            if (sessions.current() != null && store.read { tx -> tx.ops().any { it.waiting } }) atMost(SEND_FIRST_MS) { engine.sync(Parts.NONE, byUser = true) }
             switching.withLock {
                 drop()
                 // The server took the key back in this very moment: the phone is logged out, what was not sent is kept.
-                val account = accounts.load() ?: return@withLock true
-                if (store.read { it.ops().size } > agreed) return@withLock false
-                engine.reset()
-                val ending = scope.async(io) { endKey(account) }
+                val account = sessions.current()?.account ?: return@withLock true
+                val push = pushToken()
+                if (!ends(agreed, mayReturn = false)) return@withLock false
+                val ending = scope.async(io) { endKey(account, push) }
                 val ended = withTimeoutOrNull(END_KEY_MS) { ending.await() } ?: Login.Ended.UNKNOWN
-                accounts.clearLogin()
-                if (store.wipe(agreed)) loggedOut(mayReturn = false, keyLeft = ended != Login.Ended.YES)
-                else {
-                    // Something was added in this very moment, and the key is gone: it waits for the same person.
-                    store.wipeButUnsent()
-                    loggedOut(mayReturn = true, keyLeft = ended != Login.Ended.YES)
-                }
+                sessions.forget()
+                store.wipe()
+                loggedOut(mayReturn = false, keyLeft = ended != Login.Ended.YES)
                 // The answer may still come: then there is nothing left to say.
                 if (ended == Login.Ended.UNKNOWN) scope.launch {
                     if (ending.await() == Login.Ended.YES) accountState.update { if (it is AccountState.LoggedOut) it.copy(keyLeft = false) else it }
@@ -457,8 +457,8 @@ class TickRepository(
     val leaving: StateFlow<Boolean> = leavingState
 
     /** Ends the key of [account] on its server; a server that cannot do that at least forgets the push address. */
-    private suspend fun endKey(account: Account): Login.Ended =
-        login.end(account).also { if (it == Login.Ended.NO) dropPush(account, Login.END_TIMEOUT_MS) }
+    private fun endKey(account: Account, push: String?): Login.Ended =
+        login.end(account).also { if (it == Login.Ended.NO && push != null) login.dropPush(account, push) }
 
     /** Waits for [work] no longer than [ms]; it goes on by itself after that. */
     private suspend fun atMost(ms: Long, work: suspend () -> Unit) {
@@ -467,24 +467,22 @@ class TickRepository(
     }
 
     /**
-     * The server no longer takes the key of [account]: nobody chose to log out. The login and the tasks go from the
-     * phone; what was not sent stays in the outbox for when the same person logs in again ([LocalStore.wipeButUnsent]).
-     * When another login took its place meanwhile, nothing happens.
+     * The server no longer takes the key [token] of [mark]: nobody chose to log out. The login and the tasks go from
+     * the phone; what was not sent stays in the outbox for when the same person logs in again
+     * ([LocalStore.wipeButUnsent]). When another login or another key took its place meanwhile, nothing happens.
      */
-    private suspend fun revoked(account: Account) = switching.withLock {
-        if (accounts.load()?.token != account.token) return@withLock
-        engine.reset()
-        accounts.clearLogin()
+    private suspend fun revoked(mark: SessionMark, token: String) = switching.withLock {
+        if (mark.account?.token != token) return@withLock
+        sessions.end(mayReturn = true)
+        sessions.forget()
         store.wipeButUnsent()
         loggedOut(mayReturn = true)
     }
 
     private fun loggedOut(mayReturn: Boolean, keyLeft: Boolean = false) {
-        ticks.clear()
         onWiped(mayReturn)
-        settings.reset()
         appKey.value = false
-        accountState.value = AccountState.LoggedOut(accounts.base(), keyLeft)
+        accountState.value = AccountState.LoggedOut(sessions.base(), keyLeft)
         onAccount(false)
     }
 
@@ -501,10 +499,11 @@ class TickRepository(
      */
     suspend fun webLink(path: String): WebLink = withContext(io) {
         load()
-        val account = accounts.load() ?: return@withContext WebLink.Failed
+        val mark = sessions.mark() ?: return@withContext WebLink.Failed
+        val account = mark.account ?: return@withContext WebLink.Failed
         if (!WebAddress.isOwnPath(path)) return@withContext WebLink.Failed
         if (!account.opensWebPages) return@withContext WebLink.NeedsLogin
-        when (val res = engine.api.call(account.base, "POST", "/api/app/weblogin", buildJsonObject { put("path", path) }, Auth.Key(account.token))) {
+        when (val res = engine.api.call(mark, "POST", "/api/app/weblogin", buildJsonObject { put("path", path) })) {
             // The server answers the link as a path; the app puts it behind the address it is logged in to itself, so
             // where the page host goes never depends on an address in an answer. And only a link as the server makes them.
             is ApiResult.Ok -> res.obj?.text("link")?.takeIf { it.startsWith(WebAddress.LINK_PATH) }?.let { account.base + it }
@@ -766,24 +765,23 @@ class TickRepository(
     suspend fun clearDone(name: String): Online = online("POST", "/api/lists/clear-done", buildJsonObject { put("name", name) }) { res ->
         val n = res.obj?.get("deleted")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() } ?: 0
         if (n > 0) engine.sync(Parts.CHANGED, byUser = true)
-        sharing.cleared(name)
+        sharing.cleared(this, name)
         n
     }
 
-    private val trashState = MutableStateFlow(TrashState())
+    private val trashState = SessionValue(sessions, TrashState())
 
     /** The trash as it was fetched last ([loadTrash]); kept while the app runs, so opening it again shows it at once. */
-    val trash: StateFlow<TrashState> = trashState
+    val trash: StateFlow<TrashState> = trashState.flow
 
     /** Fetches the trash (`loadTrash` in store.js: the newest 200 deleted tasks, subtasks included). */
     suspend fun loadTrash(): TrashState = withContext(io) {
         load()
-        val account = accounts.load() ?: return@withContext TrashState()
-        trashState.update { it.copy(status = TrashState.Status.LOADING) }
-        val res = engine.api.call(account.base, "GET", "/api/tasks?deleted=1&limit=$TRASH_LIMIT", auth = Auth.Key(account.token))
-        if (accounts.load() != account) return@withContext TrashState()
+        val mark = sessions.mark() ?: return@withContext TrashState()
+        trashState.update(mark) { it.copy(status = TrashState.Status.LOADING) }
+        val res = engine.api.call(mark, "GET", "/api/tasks?deleted=1&limit=$TRASH_LIMIT")
         val tasks = (res as? ApiResult.Ok)?.array?.mapNotNull { (it as? JsonObject)?.let(Task::fromJson) }
-        trashState.update {
+        trashState.update(mark) {
             when {
                 tasks != null -> TrashState(TrashState.Status.OK, tasks)
                 res == ApiResult.Offline -> it.copy(status = TrashState.Status.OFFLINE)
@@ -797,14 +795,14 @@ class TickRepository(
      * Puts a task from the trash back (with what went along). A task this phone deleted itself goes back through the
      * queue, after its delete, and so also works without a connection; any other one needs the server now.
      */
-    suspend fun restoreFromTrash(id: String): Online {
+    suspend fun restoreFromTrash(id: String): Online = sessions.work { mark ->
         if (store.read { it.task(id)?.deleted } == true) {
             restoreTask(id)
-            trashState.update { it.without(id) }
-            return Online.Ok()
+            trashState.update(mark) { it.without(id) }
+            return@work Online.Ok()
         }
-        return online("POST", "/api/tasks/" + URLEncoder.encode(id, "UTF-8") + "/restore", JsonObject(emptyMap())) {
-            trashState.update { it.without(id) }
+        online("POST", "/api/tasks/" + URLEncoder.encode(id, "UTF-8") + "/restore", JsonObject(emptyMap())) {
+            trashState.update(this) { it.without(id) }
             engine.sync(Parts.CHANGED, byUser = true)
             1
         }
@@ -812,14 +810,14 @@ class TickRepository(
 
     /** Deletes a task in the trash for good (`purgeTask` in store.js). */
     suspend fun purgeTask(id: String): Online = online("DELETE", "/api/tasks/" + URLEncoder.encode(id, "UTF-8") + "?purge=1", null) {
-        trashState.update { it.without(id) }
-        store.write { tx -> (listOfNotNull(tx.task(id)?.takeIf { it.deleted }) + tx.kids(id).filter { it.deleted }).forEach { tx.removeTask(it.id) } }
+        trashState.update(this) { it.without(id) }
+        store.write(this) { tx -> (listOfNotNull(tx.task(id)?.takeIf { it.deleted }) + tx.kids(id).filter { it.deleted }).forEach { tx.removeTask(it.id) } }
         1
     }
 
     /** Deletes everything of yours in the trash for good (`emptyTrash` in store.js); then fetches what is left (tasks of others). */
     suspend fun emptyTrash(): Online = online("POST", "/api/trash/empty", JsonObject(emptyMap())) { res ->
-        store.write { tx -> tx.allTasks().filter { it.deleted }.forEach { tx.removeTask(it.id) } }
+        store.write(this) { tx -> tx.allTasks().filter { it.deleted }.forEach { tx.removeTask(it.id) } }
         loadTrash()
         res.obj?.get("deleted")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() } ?: 0
     }
@@ -831,22 +829,43 @@ class TickRepository(
      */
     suspend fun searchDone(query: String, list: String? = null, offset: Int = 0): DoneSearch = withContext(io) {
         load()
-        val account = accounts.load() ?: return@withContext DoneSearch.Failed
+        val mark = sessions.mark() ?: return@withContext DoneSearch.Failed
         val path = "/api/tasks?done=1&limit=$DONE_PAGE&offset=$offset&q=" + URLEncoder.encode(query, "UTF-8").replace("+", "%20") +
             (list?.let { "&list=" + URLEncoder.encode(it, "UTF-8").replace("+", "%20") } ?: "")
-        when (val res = engine.api.call(account.base, "GET", path, auth = Auth.Key(account.token))) {
+        when (val res = engine.api.call(mark, "GET", path)) {
             is ApiResult.Ok -> res.array?.mapNotNull { (it as? JsonObject)?.let(Task::fromJson) }?.let { DoneSearch.Page(it, more = it.size == DONE_PAGE) } ?: DoneSearch.Failed
             ApiResult.Offline -> DoneSearch.Offline
             else -> DoneSearch.Failed
         }
     }
 
-    // One request the server has to answer now. Refused or failed: [Online.Refused] with the server's reason.
-    private suspend fun online(method: String, path: String, body: JsonObject?, done: suspend (ApiResult.Ok) -> Int): Online = withContext(io) {
+    /**
+     * Runs [work] for the login that is there now, for a piece of work of several steps outside the repository (a
+     * button of a notification, a batch of uploads): once that login ends the steps that are left do nothing, whoever
+     * logs in next.
+     */
+    suspend fun forLogin(work: suspend () -> Unit) {
         load()
-        val account = accounts.load() ?: return@withContext Online.Refused(null, null)
-        when (val res = engine.api.call(account.base, method, path, body, Auth.Key(account.token))) {
-            is ApiResult.Ok -> Online.Ok(done(res))
+        sessions.work { work() }
+    }
+
+    // One request the server has to answer now. Refused or failed: [Online.Refused] with the server's reason.
+    // What follows on the answer ([done]) is work of the same login, also when it asks the server something again.
+    private val online: OnlineCall = object : OnlineCall {
+        override suspend fun invoke(method: String, path: String, body: JsonObject?, done: suspend SessionMark.(ApiResult.Ok) -> Int): Online = work { mark ->
+            withContext(io) { ask(mark, method, path, body, done) }
+        }
+
+        override suspend fun <T> work(block: suspend (SessionMark) -> T): T {
+            load()
+            return sessions.work(block)
+        }
+    }
+
+    private suspend fun ask(mark: SessionMark, method: String, path: String, body: JsonObject?, done: suspend SessionMark.(ApiResult.Ok) -> Int): Online {
+        if (!mark.live) return Online.Refused(null, null)
+        return when (val res = engine.api.call(mark, method, path, body)) {
+            is ApiResult.Ok -> Online.Ok(mark.done(res))
             ApiResult.Offline -> Online.Offline
             is ApiResult.Refused -> Online.Refused(res.error.key, res.error.message)
             is ApiResult.Failed -> Online.Refused(res.error.key, res.error.message)
@@ -859,16 +878,16 @@ class TickRepository(
     // ---------- the Calendar and Tidy up (features `calendar` and `manager`) ----------
 
     /** The appointments of the linked calendars: the server's last answer, kept on the phone, and fetching it again. */
-    val calendars = Calendars(store, io, clock, ::online)
+    val calendars = Calendars(store, io, clock, online, sessions)
 
     /** What Tidy up needs besides the tasks: its settings and its own changes ("looked at", which lists it skips). */
-    val review = ReviewData(store, clock, ::change, ::online, renew = { engine.sync(Parts(lists = true, config = true), byUser = true) })
+    val review = ReviewData(store, clock, ::change, online, renew = { engine.sync(Parts(lists = true, config = true), byUser = true) })
 
     // ---------- sharing (features `share`, `sharedlists` and `celebrate`) ----------
 
     /** Shared tasks and shared lists: the invitations, the people to pick from, and every change to who shares what. */
     val sharing = Sharing(
-        store, io, clock, ::online,
+        store, io, clock, online,
         edit = { id, fields -> editTask(id, fields) },
         renew = { changedOnly -> engine.sync(if (changedOnly) Parts.NONE else Parts.CHANGED, byUser = true) },
         me = { (accountState.value as? AccountState.LoggedIn)?.userId },
@@ -884,24 +903,25 @@ class TickRepository(
      */
     suspend fun fetchFile(path: String, into: File, timeoutMs: Int): Boolean = withContext(io) {
         if (!path.startsWith("/") || path.startsWith("//") || ".." in path) return@withContext false
-        val account = accounts.load() ?: return@withContext false
-        engine.api.download(account.base, path, into, Auth.Key(account.token), connectTimeoutMs = timeoutMs, readTimeoutMs = timeoutMs) is ApiResult.Ok
+        val mark = sessions.mark() ?: return@withContext false
+        engine.api.download(mark, path, into, connectTimeoutMs = timeoutMs, readTimeoutMs = timeoutMs) is ApiResult.Ok
     }
+
     // ---------- the lines of a task that are calls of their own (features `places`, `hatrigger`, `condall`) ----------
 
     /** The favourite places and the address search (public/places.js). */
-    val places = SavedPlaces(store, ::online)
+    val places = SavedPlaces(store, online)
 
     /** Home Assistant triggers and which a task waits for (public/hatrigger.js). */
-    val triggers = Triggers(store, ::online)
+    val triggers = Triggers(store, online)
 
     /** "Each separately" or "all at once" per task (public/condall.js). */
-    val conditions = Conditions(store, ::online, renew = { engine.sync(Parts(tasks = true), byUser = true) })
+    val conditions = Conditions(store, online, renew = { engine.sync(Parts(tasks = true), byUser = true) })
 
     // ---------- attachments (feature `attachments`) ----------
 
     /** Photos and files on a task: adding, deleting and fetching them, with a connection only. */
-    val attachments = Attachments(store, accounts, engine, io)
+    val attachments = Attachments(store, sessions, engine, io)
 
     // ---------- the settings of the account (features `timeprefs`, `devices`, and the overdue reminder) ----------
 
@@ -911,13 +931,14 @@ class TickRepository(
      * After a change the settings are fetched again, and after another time zone the tasks too (the server moved them).
      */
     val settings = AccountSettings(
-        store, io, clock, ::online, appKey,
+        store, io, clock, online, appKey,
         adopted = { engine.loadSettings() },
         renew = { tasks -> engine.sync(if (tasks) Parts.ALL else Parts(config = true), byUser = true) },
+        sessions,
     )
 
     /** The browsers and phones of the account, for the screen "Devices". */
-    val devices = Devices(::online)
+    val devices = Devices(online)
 
     // ---------- notifications ----------
 
@@ -937,8 +958,8 @@ class TickRepository(
      */
     suspend fun post(path: String): ApiResult = withContext(io) {
         load()
-        val account = accounts.load() ?: return@withContext ApiResult.Unauthorized(ServerError.NONE)
-        engine.api.call(account.base, "POST", path, JsonObject(emptyMap()), Auth.Key(account.token))
+        val mark = sessions.mark() ?: return@withContext ApiResult.Unauthorized(ServerError.NONE)
+        engine.api.call(mark, "POST", path, JsonObject(emptyMap()))
     }
 
     /**
@@ -949,7 +970,7 @@ class TickRepository(
      */
     suspend fun registerPush(address: PushAddress, app: String, locale: String?): ApiResult = withContext(io) {
         load()
-        val account = accounts.load() ?: return@withContext ApiResult.Unauthorized(ServerError.NONE)
+        val session = sessions.mark() ?: return@withContext ApiResult.Unauthorized(ServerError.NONE)
         val day = IsoTime.format(clock()).take(10)
         val mark = listOf(address.value, address.kind, app, locale.orEmpty(), day).joinToString("\n")
         if (store.read { it.meta(Meta.PUSH) } == mark) return@withContext ApiResult.Ok(200, "{}")
@@ -959,32 +980,31 @@ class TickRepository(
             put("app", app)
             if (locale != null) put("locale", locale)
         }
-        val res = engine.api.call(account.base, "POST", "/api/push/fcm", body, Auth.Key(account.token))
-        // Only for the account that asked: a login that changed meanwhile has its own store.
-        if (res is ApiResult.Ok && accounts.load() == account) store.write { it.setMeta(Meta.PUSH, mark) }
+        val res = engine.api.call(session, "POST", "/api/push/fcm", body)
+        if (res is ApiResult.Ok) store.write(session) { it.setMeta(Meta.PUSH, mark) }
         res
     }
 
     /** Takes this phone's push address off the server, when one was registered (the server stopped offering push). */
     suspend fun unregisterPush() = withContext(io) {
         load()
-        accounts.load()?.let { dropPush(it, Api.CONNECT_TIMEOUT_MS) }
+        val mark = sessions.mark()
+        val token = pushToken()
+        if (mark != null && token != null) {
+            val res = engine.api.call(mark, "DELETE", "/api/push/fcm", buildJsonObject { put("token", token) })
+            // Said by the server, so also when nobody waits for it any more: otherwise the phone goes on thinking it is registered.
+            if (res is ApiResult.Ok || res is ApiResult.Refused) withContext(NonCancellable) { store.write(mark) { it.setMeta(Meta.PUSH, null) } }
+        }
+        Unit
     }
 
-    private suspend fun dropPush(account: Account, timeoutMs: Int) {
-        try {
-            val token = store.read { it.meta(Meta.PUSH) }?.substringBefore('\n')?.takeIf { it.isNotEmpty() } ?: return
-            val res = engine.api.call(
-                account.base, "DELETE", "/api/push/fcm", buildJsonObject { put("token", token) }, Auth.Key(account.token),
-                connectTimeoutMs = timeoutMs, readTimeoutMs = timeoutMs,
-            )
-            // Said by the server, so also when nobody waits for it any more: otherwise the phone goes on thinking it is registered.
-            if (res is ApiResult.Ok || res is ApiResult.Refused) withContext(NonCancellable) { store.write { it.setMeta(Meta.PUSH, null) } }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // The store does not open: logging out goes on.
-        }
+    /** The push address the server knows of this phone, or null. A store that does not open does not hold up a logout. */
+    private suspend fun pushToken(): String? = try {
+        store.read { it.meta(Meta.PUSH) }?.substringBefore('\n')?.takeIf { it.isNotEmpty() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     // A subtask of a repeating task: the occurrence of the parent goes along. When the tick arrives after the parent
@@ -1002,9 +1022,9 @@ class TickRepository(
     /** Applies a change on the phone, queues it and starts sending it. Null when [build] found nothing to do. */
     private suspend fun change(build: (StoreTx) -> OutboxOp?): OutboxOp? {
         load()
-        if (accountState.value !is AccountState.LoggedIn) return null
+        val mark = sessions.mark() ?: return null
         var known: List<String> = emptyList()
-        val op = engine.change { tx ->
+        val op = engine.change(mark) { tx ->
             known = tx.lists().map { it.name }
             build(tx)
         } ?: return null

@@ -19,14 +19,14 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.Account
-import nl.detussenpartij.tick.core.account.AccountStore
 import nl.detussenpartij.tick.core.account.Owner
+import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
-import nl.detussenpartij.tick.core.net.Auth
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.net.flag
@@ -67,7 +67,8 @@ import java.util.UUID
 class SyncEngine(
     /** Also for the few calls the repository makes outside a round (a button of a notification, the push address). */
     internal val api: Api,
-    private val accounts: AccountStore,
+    /** Who is logged in: every round takes the mark once, at its start, and works for that login only. */
+    private val sessions: Sessions,
     private val store: LocalStore,
     private val clock: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -76,18 +77,19 @@ class SyncEngine(
     /** The port of the PWA's repeat rules, when the app has one (see [RepeatEngine]). */
     @Volatile var repeatEngine: RepeatEngine? = null
 
-    /** Called (inside a round) when the server answers 401 to the key of this account. */
-    @Volatile var onUnauthorized: suspend (Account) -> Unit = {}
+    /** Called (inside a round) when the server answers 401 to the key [token][Account.token] of this login. */
+    @Volatile var onUnauthorized: suspend (mark: SessionMark, token: String) -> Unit = { _, _ -> }
 
     /** Called when the server told whose key this is, for a stored login that did not say. */
-    @Volatile var onUserKnown: (Account) -> Unit = {}
+    @Volatile var onUserKnown: (SessionMark) -> Unit = {}
 
     /** Called when a round ends while changes still wait for a connection or the server. */
     @Volatile var onWaiting: () -> Unit = {}
 
     /**
      * Called after every round that ran, with how it ended ([SyncRound]), before [sync] returns to the caller that ran
-     * it. Outside the lock: another round may start meanwhile. `TickCore` hands it to [SyncHooks.afterSync].
+     * it. Outside the lock: another round may start meanwhile. What is done in it is pinned to the login of the round.
+     * `TickCore` hands it to [SyncHooks.afterSync].
      */
     @Volatile var onRound: suspend (SyncRound) -> Unit = {}
 
@@ -100,19 +102,27 @@ class SyncEngine(
     private data class Status(val syncing: Boolean = false, val offline: Boolean = false, val errorKey: String? = null, val errorMessage: String? = null)
 
     private val status = MutableStateFlow(Status())
-    private val mutex = Mutex()
     private val lock = Any()
-    private var wanted: Parts? = null
-    private var wantedByUser = false
-    private var last: SyncResult = SyncResult.Skipped
 
-    // Raised when the account changes: a round that started for the old account stops writing.
-    @Volatile private var epoch = 0
+    /** The rounds of one login: one at a time. Another login does not wait for the last request of the one before it. */
+    private class Line(val mark: SessionMark?) {
+        val mutex = Mutex()
+        var wanted: Parts? = null
+        var wantedByUser = false
+        var last: SyncResult = SyncResult.Skipped
+    }
+
+    private var line = Line(null)
+
     @Volatile private var retryAt = 0L
     @Volatile private var failures = 0
 
     // When the server last answered a request properly (see SET_ASIDE_ATTEMPTS).
     @Volatile private var serverOkAt = 0L
+
+    init {
+        sessions.onEnd(::reset)
+    }
 
     /** The state for the screens; see [SyncState]. */
     val state: Flow<SyncState> = combine(status, store.outbox(), store.meta(Meta.LAST_SYNC)) { s, ops, lastSync ->
@@ -144,39 +154,44 @@ class SyncEngine(
      *   server's settings even when they were fetched a moment ago.
      */
     suspend fun sync(parts: Parts = Parts.ALL, byUser: Boolean = false): SyncResult {
-        synchronized(lock) {
-            wanted = (wanted ?: Parts.NONE) + parts
-            wantedByUser = wantedByUser || byUser
+        // Always who is there now, whatever the caller is pinned to: a round is nobody's work in particular.
+        val mark = withContext(io) { sessions.current() }
+        val line = synchronized(lock) {
+            if (line.mark !== mark) line = Line(mark)
+            line.also {
+                it.wanted = (it.wanted ?: Parts.NONE) + parts
+                it.wantedByUser = it.wantedByUser || byUser
+            }
         }
         var ran: SyncRound? = null
-        val result = mutex.withLock {
+        val result = line.mutex.withLock {
             val todo: Parts
             val user: Boolean
             synchronized(lock) {
                 // Null: a round that started after this request took it along.
-                todo = wanted ?: return@withLock last
-                user = wantedByUser
-                wanted = null
-                wantedByUser = false
+                todo = line.wanted ?: return@withLock line.last
+                user = line.wantedByUser
+                line.wanted = null
+                line.wantedByUser = false
             }
             val startedAt = clock()
             val result = try {
-                withContext(io) { round(todo, user) }
+                if (mark == null) SyncResult.NoAccount else withContext(io + mark) { round(mark, todo, user) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                broken(e)
+                broken(mark, e)
             } finally {
-                status.update { it.copy(syncing = false) }
+                mark?.ifLive { status.update { it.copy(syncing = false) } }
             }
-            last = result
+            line.last = result
             ran = SyncRound(result, todo, startedAt)
             result
         }
         // What follows a round (place alerts, …) runs for the caller whose request started it, not for those it took along.
         ran?.let { round ->
             try {
-                onRound(round)
+                withContext(mark ?: SessionMark.NOBODY) { onRound(round) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -192,8 +207,7 @@ class SyncEngine(
      * is logged in.
      */
     suspend fun call(method: String, path: String, body: JsonElement? = null): ApiResult? = withContext(io) {
-        val account = accounts.load() ?: return@withContext null
-        api.call(account.base, method, path, body, Auth.Key(account.token))
+        sessions.mark()?.let { api.call(it, method, path, body) }
     }
 
     /**
@@ -201,8 +215,7 @@ class SyncEngine(
      * Null when nobody is logged in.
      */
     suspend fun upload(path: String, contentType: String, data: ByteArray, connectTimeoutMs: Int, readTimeoutMs: Int): ApiResult? = withContext(io) {
-        val account = accounts.load() ?: return@withContext null
-        api.upload(account.base, path, contentType, data, Auth.Key(account.token), connectTimeoutMs, readTimeoutMs)
+        sessions.mark()?.let { api.upload(it, path, contentType, data, connectTimeoutMs, readTimeoutMs) }
     }
 
     /** The network is back: a round that was waiting after "offline" may go at once. */
@@ -213,9 +226,8 @@ class SyncEngine(
         }
     }
 
-    /** The account changed (login, logout, key revoked): forget everything that belonged to the old one. */
-    fun reset() {
-        epoch++
+    // A login ends: everything in memory that belonged to it goes, in the same step.
+    private fun reset() {
         failures = 0
         retryAt = 0
         serverOkAt = 0
@@ -227,9 +239,9 @@ class SyncEngine(
 
     /** Reads the stored time zone and user into memory; before the first round, so local changes count in the right zone. */
     suspend fun loadSettings() {
-        val account = accounts.load()
+        val mark = sessions.mark() ?: return
         val (zoneId, web) = store.read { it.meta(Meta.ZONE) to it.meta(Meta.WEB_CONFIG) }
-        settings(account?.userId, zoneId, web)
+        mark.ifLive { settings(mark.userId, zoneId, web) }
     }
 
     private fun settings(userId: String?, zoneId: String?, web: String?) {
@@ -242,7 +254,7 @@ class SyncEngine(
      * applied to the phone's tasks and put in the outbox, all in one transaction. Returns once it is safely stored;
      * sending is the next round's work.
      */
-    suspend fun change(build: (StoreTx) -> OutboxOp?): OutboxOp? = store.write { tx ->
+    suspend fun change(mark: SessionMark, build: (StoreTx) -> OutboxOp?): OutboxOp? = store.write(mark) { tx ->
         val op = build(tx) ?: return@write null
         applyLocal(tx, op)
         tx.addOp(op)
@@ -258,7 +270,9 @@ class SyncEngine(
      * Puts a change that was set aside back in line (as a new change at the end: its old number may have been passed
      * by newer changes to the same task). With a new task come the changes to that task that were set aside after it.
      */
-    suspend fun retryAside(seq: Long): Boolean = store.write { tx ->
+    suspend fun retryAside(seq: Long): Boolean = sessions.mark()?.let { retryAside(it, seq) } == true
+
+    private suspend fun retryAside(mark: SessionMark, seq: Long): Boolean? = store.write(mark) { tx ->
         val group = asideGroup(tx, seq)
         for (old in group) {
             tx.removeOp(old.seq)
@@ -270,7 +284,9 @@ class SyncEngine(
     }
 
     /** Drops a change that was set aside for good (with a new task: also the changes to that task). */
-    suspend fun dropAside(seq: Long): Boolean = store.write { tx ->
+    suspend fun dropAside(seq: Long): Boolean = sessions.mark()?.let { dropAside(it, seq) } == true
+
+    private suspend fun dropAside(mark: SessionMark, seq: Long): Boolean? = store.write(mark) { tx ->
         val group = asideGroup(tx, seq)
         group.forEach { tx.removeOp(it.seq) }
         group.isNotEmpty()
@@ -285,42 +301,42 @@ class SyncEngine(
 
     // ---------- one round ----------
 
-    private suspend fun round(parts: Parts, byUser: Boolean): SyncResult {
-        val account = accounts.load() ?: return SyncResult.NoAccount
+    private suspend fun round(mark: SessionMark, parts: Parts, byUser: Boolean): SyncResult {
+        val account = mark.account ?: return SyncResult.NoAccount
         if (!byUser && clock() < retryAt) {
             // Held back, but not forgotten: a change that waits is sent by the flush job, also when nothing else happens.
-            if (store.read { tx -> tx.ops().any { it.waiting } }) onWaiting()
+            if (store.read { tx -> tx.ops().any { it.waiting } }) mark.ifLive(onWaiting)
             return SyncResult.Skipped
         }
-        val mine = epoch
-        status.update { it.copy(syncing = true) }
-        claim(account, mine)
+        mark.ifLive { status.update { it.copy(syncing = true) } }
+        claim(mark, account)
 
-        val flush = flush(account, mine)
-        if (epoch != mine) return SyncResult.Skipped // the account changed meanwhile: this round is nobody's any more
+        val flush = flush(mark)
+        if (!mark.live) return SyncResult.NoAccount // the login ended meanwhile: this round is nobody's any more
         when (flush.stopped) {
-            is ApiResult.Unauthorized -> return unauthorized(account, mine)
-            ApiResult.Offline -> return failed(ApiResult.Offline, mine)
+            is ApiResult.Unauthorized -> return unauthorized(mark, account)
+            ApiResult.Offline -> return failed(mark, ApiResult.Offline)
             else -> Unit
         }
         // Only light changes, and all of them arrived: the server's answers are enough, no new list of tasks needed.
         val light = !parts.tasks && flush.stopped == null && !flush.trouble && flush.answers.all { lightOp(it.first) }
         // Something went wrong with a change (or it touches more than its own task): fetch all it may have touched.
         val want = if (light || parts.tasks) parts else parts + Parts.CHANGED
-        val result = fetch(account, mine, want, byUser, if (light) flush.answers else emptyList())
+        val result = fetch(mark, account, want, byUser, if (light) flush.answers else emptyList())
         if (result != SyncResult.Ok) return result
         // A change the server keeps failing on still waits: say so, and do not hammer.
-        flush.stopped?.let { return failed(it, mine) }
-        failures = 0
-        retryAt = 0
-        status.update { it.copy(offline = false, errorKey = null, errorMessage = null) }
-        return SyncResult.Ok
+        flush.stopped?.let { return failed(mark, it) }
+        val ended = !mark.ifLive {
+            failures = 0
+            retryAt = 0
+            status.update { it.copy(offline = false, errorKey = null, errorMessage = null) }
+        }
+        return if (ended) SyncResult.NoAccount else SyncResult.Ok
     }
 
     /** The database belongs to one account: empty it when it holds another's, and say whose it is now. */
-    private suspend fun claim(account: Account, mine: Int) {
-        val (zoneId, web) = store.write { tx ->
-            if (epoch != mine) return@write null to null
+    private suspend fun claim(mark: SessionMark, account: Account) {
+        val (zoneId, web) = store.write(mark) { tx ->
             val was = tx.meta(Meta.OWNER)
             if (was != null && Owner.whose(was, account) == Owner.Whose.OTHER) {
                 // Should not happen (login and logout empty the store); never show one account the other's tasks.
@@ -333,30 +349,29 @@ class SyncEngine(
             val owner = if (was != null && Owner.whose(was, account) == Owner.Whose.UNKNOWN && account.userId.isEmpty()) Owner.normal(was) else owner(account)
             if (was != owner) tx.setMeta(Meta.OWNER, owner)
             tx.meta(Meta.ZONE) to tx.meta(Meta.WEB_CONFIG)
-        }
-        if (epoch == mine) settings(account.userId, zoneId, web)
+        } ?: return
+        mark.ifLive { settings(account.userId, zoneId, web) }
     }
 
     private class Flush(val answers: List<Pair<OutboxOp, JsonObject?>>, val trouble: Boolean, val stopped: ApiResult?)
 
     /** Sends the outbox in order (`drainOutbox` in store.js). [Flush.stopped]: why it stopped before the end, or null. */
-    private suspend fun flush(account: Account, mine: Int): Flush {
-        val key = Auth.Key(account.token)
+    private suspend fun flush(mark: SessionMark): Flush {
         val answers = ArrayList<Pair<OutboxOp, JsonObject?>>()
         var trouble = false
         var device: String? = null
         while (true) {
             val ops = store.read { it.ops() }
+            // After reading: a change read after the login ended is somebody else's (and sending looks again).
+            if (!mark.live) return Flush(answers, true, null)
             val op = ops.firstOrNull { it.waiting } ?: break
-            // After reading: a change read after the account changed is the new account's, and not for this key.
-            if (epoch != mine) return Flush(answers, true, null)
-            val id = device ?: deviceId().also { device = it }
-            val res = send(account.base, key, id, op)
+            val id = device ?: deviceId(mark)?.also { device = it } ?: return Flush(answers, true, null)
+            val res = send(mark, id, op)
             when {
                 res is ApiResult.Ok -> {
-                    serverOkAt = clock()
+                    mark.ifLive { serverOkAt = clock() }
                     answers += op to res.obj
-                    store.write { it.removeOp(op.seq) }
+                    store.write(mark) { it.removeOp(op.seq) }
                 }
                 res is ApiResult.Offline || res is ApiResult.Unauthorized -> return Flush(answers, true, res)
                 res is ApiResult.Failed || (res is ApiResult.Refused && (res.status == 408 || res.status == 429)) -> {
@@ -366,10 +381,10 @@ class SyncEngine(
                     val failed = op.copy(attempts = op.attempts + 1, firstFailAt = firstFailAt)
                     val serverWorks = serverOkAt > firstFailAt
                     if (failed.attempts < SET_ASIDE_ATTEMPTS || now - firstFailAt < SET_ASIDE_AFTER_MS || !serverWorks) {
-                        store.write { it.updateOp(failed) }
+                        store.write(mark) { it.updateOp(failed) }
                         return Flush(answers, true, res) // again later
                     }
-                    store.write { it.updateOp(failed.copy(aside = aside(res, now))) }
+                    store.write(mark) { it.updateOp(failed.copy(aside = aside(res, now))) }
                 }
                 else -> {
                     trouble = true
@@ -378,7 +393,7 @@ class SyncEngine(
                     val orphan = ops.any { !it.waiting && it.type == OpType.CREATE && it.taskId == op.taskId }
                     val gone = res is ApiResult.Refused && res.status == 404 && op.type != OpType.CREATE && !orphan
                     val set = op.copy(aside = aside(res, clock()))
-                    store.write { tx ->
+                    store.write(mark) { tx ->
                         if (gone) tx.removeOp(op.seq) else tx.updateOp(set)
                         Unit
                     }
@@ -395,16 +410,16 @@ class SyncEngine(
     }
 
     /** The request for a change (`toHttp` and `sendOp` in store.js). */
-    private suspend fun send(base: String, key: Auth.Key, device: String, op: OutboxOp): ApiResult = withContext(io) {
+    private suspend fun send(mark: SessionMark, device: String, op: OutboxOp): ApiResult = withContext(io) {
         val path = "/api/tasks/" + URLEncoder.encode(op.taskId, "UTF-8")
         when (op.type) {
-            OpType.CREATE -> api.call(base, "POST", "/api/tasks", op.bodyJson, key)
-            OpType.DELETE -> api.call(base, "DELETE", path, auth = key)
-            OpType.RESTORE -> api.call(base, "POST", "$path/restore", JsonObject(emptyMap()), key)
-            OpType.REVIEWED -> api.call(base, "POST", "$path/reviewed", JsonObject(emptyMap()), key)
-            OpType.LIST_CREATE -> api.call(base, "POST", "/api/lists", op.bodyJson, key)
-            OpType.LIST_RENAME -> api.call(base, "POST", "/api/lists/rename", op.bodyJson, key)
-            OpType.LIST_DELETE -> api.call(base, "POST", "/api/lists/delete", op.bodyJson, key)
+            OpType.CREATE -> api.call(mark, "POST", "/api/tasks", op.bodyJson)
+            OpType.DELETE -> api.call(mark, "DELETE", path)
+            OpType.RESTORE -> api.call(mark, "POST", "$path/restore", JsonObject(emptyMap()))
+            OpType.REVIEWED -> api.call(mark, "POST", "$path/reviewed", JsonObject(emptyMap()))
+            OpType.LIST_CREATE -> api.call(mark, "POST", "/api/lists", op.bodyJson)
+            OpType.LIST_RENAME -> api.call(mark, "POST", "/api/lists/rename", op.bodyJson)
+            OpType.LIST_DELETE -> api.call(mark, "POST", "/api/lists/delete", op.bodyJson)
             OpType.UPDATE -> {
                 // `at`: when the change was made here; arriving later (offline), the server skips the fields that
                 // changed elsewhere after that moment. A tick carries its own `at`. `sent`: this phone's clock now, so
@@ -413,7 +428,7 @@ class SyncEngine(
                     "at" to (op.bodyJson["at"] ?: JsonPrimitive(IsoTime.format(op.at))),
                     "sent" to JsonPrimitive(IsoTime.format(clock())),
                 )
-                api.call(base, "PATCH", path, JsonObject(body), key, headers = mapOf("x-tick-op" to "$device:${op.seq}"))
+                api.call(mark, "PATCH", path, JsonObject(body), headers = mapOf("x-tick-op" to "$device:${op.seq}"))
             }
         }
     }
@@ -422,16 +437,15 @@ class SyncEngine(
      * The id of this database for `x-tick-op`: the outbox numbers count up per database. It lives in the database, so
      * an emptied one (another account, logged out) gets a new id and its numbers may start again.
      */
-    private suspend fun deviceId(): String = store.write { tx ->
+    private suspend fun deviceId(mark: SessionMark): String? = store.write(mark) { tx ->
         tx.meta(Meta.DEVICE) ?: newId().also { tx.setMeta(Meta.DEVICE, it) }
     }
 
     /** Fetches [want] and writes it, with [answers] (the server's answers to light changes), in one transaction. */
-    private suspend fun fetch(account: Account, mine: Int, want: Parts, byUser: Boolean, answers: List<Pair<OutboxOp, JsonObject?>>): SyncResult {
-        val key = Auth.Key(account.token)
+    private suspend fun fetch(mark: SessionMark, account: Account, want: Parts, byUser: Boolean, answers: List<Pair<OutboxOp, JsonObject?>>): SyncResult {
         val now = clock()
         val configDue = want.config && (byUser || now - (store.read { it.meta(Meta.CONFIG_AT) }?.toLongOrNull() ?: 0L) >= CONFIG_EVERY_MS)
-        fun get(path: String) = api.call(account.base, "GET", path, auth = key)
+        fun get(path: String) = api.call(mark, "GET", path)
         // All at once: every request is a trip over the network.
         val results = coroutineScope {
             listOf(
@@ -443,20 +457,19 @@ class SyncEngine(
             ).map { it?.await() }
         }
         val (openRes, doneRes, listsRes, configRes, webRes) = results
-        if (results.any { it is ApiResult.Unauthorized }) return unauthorized(account, mine)
+        if (results.any { it is ApiResult.Unauthorized }) return unauthorized(mark, account)
 
         val open = (openRes as? ApiResult.Ok)?.array?.let(::tasks)
         // The tasks decide whether the round worked; a failure of the rest leaves what was there.
-        if (openRes != null && open == null) return failed(openRes, mine)
-        if (openRes != null) serverOkAt = clock()
+        if (openRes != null && open == null) return failed(mark, openRes)
+        if (openRes != null) mark.ifLive { serverOkAt = clock() }
         val done = (doneRes as? ApiResult.Ok)?.array?.let(::tasks)
         val lists = (listsRes as? ApiResult.Ok)?.array?.mapNotNull { (it as? JsonObject)?.let(TaskList::fromJson) }
         val config = (configRes as? ApiResult.Ok)?.obj
         val web = (webRes as? ApiResult.Ok)?.let { WebConfig.parse(it.body) }
         val userId = account.userId.ifEmpty { web?.text("userId").orEmpty() }
 
-        val written = store.write { tx ->
-            if (epoch != mine) return@write false
+        val written = store.write(mark) { tx ->
             if (open != null || done != null) merge(tx, open, done, now)
             applyAnswers(tx, answers)
             if (lists != null) {
@@ -475,16 +488,13 @@ class SyncEngine(
             if (open != null) tx.setMeta(Meta.LAST_SYNC, clock().toString())
             true
         }
-        if (!written) return SyncResult.Skipped
-        if (userId != account.userId && accounts.load() == account) {
-            // A key from before user ids (a login taken over from the current app): now the server said whose it is.
-            val known = account.copy(userId = userId)
-            accounts.save(known)
-            onUserKnown(known)
-        }
-        if (web != null) settings(userId, WebConfig.zone(web)?.id, web.toString())
+        if (written == null) return SyncResult.NoAccount
+        // A key from before user ids (a login taken over from the current app): now the server said whose it is.
+        val newest = mark.account
+        if (userId != account.userId && newest != null && newest.userId.isEmpty() && sessions.renew(mark, newest.copy(userId = userId))) onUserKnown(mark)
+        if (web != null) mark.ifLive { settings(userId, WebConfig.zone(web)?.id, web.toString()) }
         // Without the tasks (a light round) the other answers say whether there is a connection.
-        if (openRes == null && results.any { it == ApiResult.Offline }) return failed(ApiResult.Offline, mine)
+        if (openRes == null && results.any { it == ApiResult.Offline }) return failed(mark, ApiResult.Offline)
         return SyncResult.Ok
     }
 
@@ -543,26 +553,29 @@ class SyncEngine(
         }
     }
 
-    private suspend fun unauthorized(account: Account, mine: Int): SyncResult {
-        if (epoch == mine) onUnauthorized(account)
+    // [account] as the round began: a key that was replaced meanwhile is not the one the server refused.
+    private suspend fun unauthorized(mark: SessionMark, account: Account): SyncResult {
+        if (mark.live) onUnauthorized(mark, account.token)
         return SyncResult.Unauthorized
     }
 
     /** A round that did not work: remember why and hold back the rounds nobody asked for. */
-    private suspend fun failed(res: ApiResult, mine: Int): SyncResult {
-        if (epoch != mine) return SyncResult.Skipped
+    private suspend fun failed(mark: SessionMark, res: ApiResult): SyncResult {
         val offline = res == ApiResult.Offline
         val error = when (res) {
             is ApiResult.Failed -> res.error
             is ApiResult.Refused -> res.error
             else -> ServerError.NONE
         }
-        failures++
-        val wait = (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(if (offline) MAX_OFFLINE_BACKOFF_MS else MAX_SERVER_BACKOFF_MS)
-        retryAt = clock() + wait
         val key = if (offline) null else error.key ?: SyncState.LOAD_FAILED
-        status.update { it.copy(offline = offline, errorKey = key, errorMessage = if (offline) null else error.message) }
-        if (store.read { tx -> tx.ops().any { it.waiting } }) onWaiting()
+        val here = mark.ifLive {
+            failures++
+            val wait = (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(if (offline) MAX_OFFLINE_BACKOFF_MS else MAX_SERVER_BACKOFF_MS)
+            retryAt = clock() + wait
+            status.update { it.copy(offline = offline, errorKey = key, errorMessage = if (offline) null else error.message) }
+        }
+        if (!here) return SyncResult.NoAccount
+        if (store.read { tx -> tx.ops().any { it.waiting } }) mark.ifLive(onWaiting)
         return if (offline) SyncResult.Offline else SyncResult.Failed(key ?: SyncState.LOAD_FAILED)
     }
 
@@ -570,10 +583,12 @@ class SyncEngine(
      * The phone's own storage failed in the middle of a round (full, damaged): say so and hold back like after any
      * failed round, instead of taking the app down. Only the kind of error is kept, never what was being stored.
      */
-    private fun broken(e: Exception): SyncResult {
-        failures++
-        retryAt = clock() + (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(MAX_SERVER_BACKOFF_MS)
-        status.update { it.copy(errorKey = SyncState.LOAD_FAILED, errorMessage = e.javaClass.simpleName) }
+    private fun broken(mark: SessionMark?, e: Exception): SyncResult {
+        mark?.ifLive {
+            failures++
+            retryAt = clock() + (BACKOFF_MS shl (failures - 1).coerceIn(0, 16)).coerceAtMost(MAX_SERVER_BACKOFF_MS)
+            status.update { it.copy(errorKey = SyncState.LOAD_FAILED, errorMessage = e.javaClass.simpleName) }
+        }
         return SyncResult.Failed(SyncState.LOAD_FAILED)
     }
 

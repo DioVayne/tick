@@ -138,7 +138,9 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     val prefs = rememberDayPrefs()
     val words = rememberTimelineText()
     val formats = rememberTimelineFormats(zone)
-    val state = rememberComposerState(view)
+    // Whose draft this is: whoever is logged in when the composer opens, also when it leaves the screen after a logout.
+    val mark = remember { repo.sessions.peek() }
+    val state = rememberComposerState(view, mark)
     // Opened from a day of the Calendar: that day at the usual reminder time, once, and only when no time was kept.
     var dayTaken by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(day) {
@@ -170,11 +172,11 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     // However the composer leaves the screen (back, a tap next to it, a task that opens over it from a notification):
     // what was typed is kept for the next time. After Save and after the cross there is nothing left to keep.
     val leaving by rememberUpdatedState(state)
-    DisposableEffect(Unit) { onDispose { ComposerDrafts.keep(leaving.draft) } }
+    DisposableEffect(Unit) { onDispose { ComposerDrafts.keep(mark, leaving.draft) } }
 
     fun now() = Instant.ofEpochMilli(clock())
     fun close() {
-        ComposerDrafts.keep(state.draft)
+        ComposerDrafts.keep(mark, state.draft)
         nav.back()
     }
     fun save(open: Boolean = false) {

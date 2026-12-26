@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.HttpResponse
@@ -27,6 +28,7 @@ import nl.detussenpartij.tick.core.testing.refusal
 import nl.detussenpartij.tick.core.testing.str
 import nl.detussenpartij.tick.core.testing.task
 import nl.detussenpartij.tick.core.testing.uuid
+import nl.detussenpartij.tick.core.testing.write
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -564,6 +566,7 @@ class SyncEngineTest {
     @Test fun `never two rounds at once, and those who ask meanwhile share one round after`() = runBlocking {
         val store = MemoryStore()
         val accounts = MemoryAccountStore(Rig.ACCOUNT)
+        val sessions = Sessions(accounts)
         val running = AtomicInteger()
         val most = AtomicInteger()
         val firstStarted = CountDownLatch(1)
@@ -577,7 +580,7 @@ class SyncEngineTest {
             }
             json("[]")
         }
-        val engine = SyncEngine(Api(transport), accounts, store)
+        val engine = SyncEngine(Api(transport), sessions, store)
         val first = async(Dispatchers.IO) { engine.sync(Parts.TASKS) }
         assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
         val others = (1..5).map { async(Dispatchers.IO) { engine.sync(Parts.TASKS) } }
@@ -600,7 +603,7 @@ class SyncEngineTest {
             }
             json("[]")
         }
-        val engine = SyncEngine(Api(transport), MemoryAccountStore(Rig.ACCOUNT), MemoryStore())
+        val engine = SyncEngine(Api(transport), Sessions(MemoryAccountStore(Rig.ACCOUNT)), MemoryStore())
         assertEquals(SyncResult.Ok, engine.sync(Parts.CHANGED))
     }
 

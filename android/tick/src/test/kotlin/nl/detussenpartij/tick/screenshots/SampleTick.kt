@@ -16,6 +16,7 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.MemoryLookStore
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
@@ -73,14 +74,15 @@ internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
 internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "") {
     val server = SampleServer(if (empty) emptyList() else SampleData.tasks(lang))
     private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1", kind) else null, base = "")
+    private val sessions = Sessions(accounts)
     private val store = MemoryStore()
     private val api = Api(wrap(server))
     private var ids = 0
     private val newId = { "00000000-0000-4000-8000-%012d".format(++ids) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private val engine = SyncEngine(api, accounts, store, clock = { NOW }, io = Dispatchers.Unconfined, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
+    private val engine = SyncEngine(api, sessions, store, clock = { NOW }, io = Dispatchers.Unconfined, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
 
-    val repo = TickRepository(accounts, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = Dispatchers.Unconfined, clock = { NOW }, newId = newId)
+    val repo = TickRepository(sessions, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = Dispatchers.Unconfined, clock = { NOW }, newId = newId)
     val actions = TaskActions(repo, scope, clock = { NOW }, autoExpire = false)
     val listActions = ListActions(repo, scope, clock = { NOW }, autoExpire = false)
     val features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())

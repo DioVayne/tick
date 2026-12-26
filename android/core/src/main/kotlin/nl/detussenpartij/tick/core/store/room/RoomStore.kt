@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.net.TickJson
@@ -46,15 +47,21 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
 
     override suspend fun <T> read(block: (StoreTx) -> T): T = withContext(io) { db.runInTransaction(Callable { block(tx) }) }
 
-    override suspend fun <T> write(block: (StoreTx) -> T): T = withContext(io) { db.runInTransaction(Callable { block(tx) }) }
+    override suspend fun <T> write(mark: SessionMark, block: (StoreTx) -> T): T? =
+        withContext(io) { db.runInTransaction(Callable { if (mark.live) block(tx) else null }) }
 
-    override suspend fun wipe(atMost: Int): Boolean = withContext(io) {
+    // A transaction of the kind that writes, although nothing changes: it waits its turn behind the writes under way.
+    override suspend fun ifUnsentAtMost(unsent: Int, then: () -> Unit): Boolean =
+        withContext(io) { db.runInTransaction(Callable { (db.outbox().count() <= unsent).also { if (it) then() } }) }
+
+    override suspend fun wipe(atMost: Int, owner: String?): Boolean = withContext(io) {
         db.runInTransaction(Callable {
             if (db.outbox().count() > atMost) return@Callable false
             db.tasks().clear()
             db.lists().clear()
             db.outbox().clear()
             db.meta().clear()
+            if (owner != null) db.meta().put(MetaRow(Meta.OWNER, owner))
             true
         })
     }

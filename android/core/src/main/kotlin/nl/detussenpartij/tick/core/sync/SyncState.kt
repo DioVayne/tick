@@ -82,7 +82,7 @@ data class Parts(
 sealed interface SyncResult {
     data object Ok : SyncResult
 
-    /** Nobody is logged in. */
+    /** Nobody is logged in, or the login this round was for ended meanwhile. */
     data object NoAccount : SyncResult
 
     /** Not tried: an earlier round failed a moment ago and this one was not asked for by the user. */

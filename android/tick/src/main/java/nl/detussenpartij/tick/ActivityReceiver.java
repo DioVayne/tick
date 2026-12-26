@@ -26,7 +26,7 @@ public class ActivityReceiver extends BroadcastReceiver {
 
         // Op de achtergrond: bij het begin wacht Road.enter op een verse locatie.
         final PendingResult pending = goAsync();
-        new Thread(() -> {
+        new Thread(LegacyTasks.pin(app, () -> {
             try {
                 long now = System.currentTimeMillis();
                 long nowNanos = SystemClock.elapsedRealtimeNanos();
@@ -44,6 +44,6 @@ public class ActivityReceiver extends BroadcastReceiver {
             } finally {
                 pending.finish();
             }
-        }).start();
+        })).start();
     }
 }

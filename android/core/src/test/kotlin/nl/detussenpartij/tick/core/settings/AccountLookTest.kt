@@ -218,7 +218,7 @@ class AccountLookTest {
     @Test fun `the hook of What's new tells the account, and only where the app may change settings`() = runBlocking {
         val server = Server()
         val rig = rig(server)
-        val news = AccountNews(rig.repo.settings, CoroutineScope(Dispatchers.Unconfined))
+        val news = AccountNews(rig.repo.settings, rig.sessions, CoroutineScope(Dispatchers.Unconfined))
         assertEquals("2026-10-01", news.seen.first())
         news.mark("2026-12-24")
         assertEquals("2026-12-24", server.newsSeen)
@@ -226,18 +226,18 @@ class AccountLookTest {
 
         // An older login (a pasted key): the server would refuse, so it is not asked.
         val old = rig(Server(), account = Rig.ACCOUNT)
-        AccountNews(old.repo.settings, CoroutineScope(Dispatchers.Unconfined)).mark("2026-12-24")
+        AccountNews(old.repo.settings, old.sessions, CoroutineScope(Dispatchers.Unconfined)).mark("2026-12-24")
         assertEquals(emptyList<String?>(), old.patches())
         // A Tick that takes settings from the browser only: the same.
         val web = rig(Server(), flag = false)
-        AccountNews(web.repo.settings, CoroutineScope(Dispatchers.Unconfined)).mark("2026-12-24")
+        AccountNews(web.repo.settings, web.sessions, CoroutineScope(Dispatchers.Unconfined)).mark("2026-12-24")
         assertEquals(emptyList<String?>(), web.patches())
     }
 
     @Test fun `without a connection the day waits and goes with the next round - a refusal is not tried again`() = runBlocking {
         val server = Server()
         val rig = rig(server)
-        val news = AccountNews(rig.repo.settings, CoroutineScope(Dispatchers.Unconfined))
+        val news = AccountNews(rig.repo.settings, rig.sessions, CoroutineScope(Dispatchers.Unconfined))
         rig.server.offline = true
         news.mark("2026-12-20")
         news.mark("2026-12-24")

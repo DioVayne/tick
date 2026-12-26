@@ -19,6 +19,7 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.HttpRequest
@@ -95,6 +96,9 @@ class FakeTick : HttpTransport {
     /** While set, every request waits on it (to see what happens when the server is slow). */
     @Volatile var hold: java.util.concurrent.CountDownLatch? = null
 
+    /** Called when the server has its answer ready, just before the phone gets it. */
+    @Volatile var during: () -> Unit = {}
+
     fun put(vararg task: JsonObject) = synchronized(this) { task.forEach { tasks[it.text("id")!!] = it } }
 
     fun task(id: String): JsonObject? = synchronized(this) { tasks[id] }
@@ -109,7 +113,9 @@ class FakeTick : HttpTransport {
         requests += request
         hold?.await()
         if (offline) throw IOException("no network")
-        return synchronized(this) { answer(request) }
+        val answer = synchronized(this) { answer(request) }
+        during()
+        return answer
     }
 
     private fun answer(r: HttpRequest): HttpResponse {
@@ -154,15 +160,16 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
     var now: Long = java.time.Instant.parse("2030-01-07T09:00:00Z").toEpochMilli()
     val server = FakeTick()
     val accounts = MemoryAccountStore(account)
+    val sessions = Sessions(accounts)
     val store = MemoryStore()
     private val api = Api(server)
     private var ids = 0
     private val newId = { "00000000-0000-4000-8000-%012d".format(++ids) }
-    val engine = SyncEngine(api, accounts, store, clock = { now }, io = dispatcher, newId = newId)
+    val engine = SyncEngine(api, sessions, store, clock = { now }, io = dispatcher, newId = newId)
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     var wiped = 0
     val repo = TickRepository(
-        accounts, store, engine, Login(api, "Test phone (Tick Next)"),
+        sessions, store, engine, Login(api, "Test phone (Tick Next)"),
         scope = scope, io = dispatcher, clock = { now }, newId = newId,
         onWiped = { wiped++ },
     )

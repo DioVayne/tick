@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.LocalStore
@@ -23,12 +24,12 @@ internal class KeptAnswer(private val store: LocalStore, private val key: String
     val flow: Flow<JsonElement?> =
         combine(store.meta(key), store.meta(Meta.OWNER)) { kept, owner -> read(kept, owner) }.distinctUntilChanged()
 
-    /** Keeps [answer] as the newest. */
-    suspend fun keep(answer: JsonElement) = change { answer }
+    /** Keeps [answer] as the newest, for the login it was asked with. */
+    suspend fun keep(mark: SessionMark, answer: JsonElement) = change(mark) { answer }
 
     /** Changes what is kept in one step; [update] gets what there is now (null: nothing) and gives what to keep. */
-    suspend fun change(update: (JsonElement?) -> JsonElement?) {
-        store.write { tx ->
+    suspend fun change(mark: SessionMark, update: (JsonElement?) -> JsonElement?) {
+        store.write(mark) { tx ->
             val owner = tx.meta(Meta.OWNER) ?: return@write
             val before = read(tx.meta(key), owner)
             val after = update(before)

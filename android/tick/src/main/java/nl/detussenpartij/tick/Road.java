@@ -20,6 +20,7 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 import com.google.android.gms.tasks.Tasks;
 
+import nl.detussenpartij.tick.core.account.SessionMark;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -86,8 +87,9 @@ final class Road {
                     .setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build());
         }
         try {
-            client(app).requestActivityTransitionUpdates(new ActivityTransitionRequest(list), intent(app))
-                    .addOnFailureListener(e -> Log.w("Tick", "Onderweg: abonneren mislukt", e));
+            // Niet meer voor een account dat intussen van de telefoon is (SessionMark): end heeft het dan opgezegd.
+            SessionMark.guarded(() -> client(app).requestActivityTransitionUpdates(new ActivityTransitionRequest(list), intent(app))
+                    .addOnFailureListener(e -> Log.w("Tick", "Onderweg: abonneren mislukt", e)));
         } catch (SecurityException e) {
             Log.w("Tick", "Onderweg: geen toestemming voor Fysieke activiteit", e);
         }

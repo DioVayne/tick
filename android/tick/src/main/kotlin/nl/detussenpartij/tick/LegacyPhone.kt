@@ -64,13 +64,16 @@ object LegacyPhone {
 
     private fun background(what: String, work: (Context) -> Unit) {
         val app = application()?.applicationContext ?: return
-        worker.execute {
-            try {
-                work(app)
-            } catch (t: Throwable) {
-                Log.w(TAG, "$what mislukt", t)
-            }
-        }
+        // For the login of the moment it is asked: work that waits here does nothing any more once that login is over.
+        worker.execute(
+            LegacyTasks.pin(app) {
+                try {
+                    work(app)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "$what mislukt", t)
+                }
+            },
+        )
     }
 
     /**
@@ -111,10 +114,16 @@ object LegacyPhone {
 
     /** Ticks or unticks the calendar [id]. False when it may not: [MAX_PHONE_CALS] are ticked already. */
     suspend fun togglePhoneCal(context: Context, id: String, checked: Boolean): Boolean =
-        withContext(Dispatchers.IO) { PhoneCalView.toggle(context.applicationContext, id, checked) }
+        ours(context) { PhoneCalView.toggle(it, id, checked) }
 
     /** Sends the ticked calendars now when there is something to send (after a tick). Waits for the server. */
-    suspend fun sendPhoneCals(context: Context) = withContext(Dispatchers.IO) { PhoneCal.sync(context.applicationContext) }
+    suspend fun sendPhoneCals(context: Context) = ours(context) { PhoneCal.sync(it) }
+
+    // For the login of this moment, off the main thread.
+    private suspend fun <T> ours(context: Context, work: (Context) -> T): T = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        withContext(LegacyTasks.mark(app)) { work(app) }
+    }
 
     /** The phone answered the question for the calendar: an old "may not read" message is wiped when it may now. */
     fun phoneCalPermissionAnswered(context: Context) = PhoneCalView.permissionAnswered(context.applicationContext)

@@ -11,6 +11,7 @@ import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.Task
@@ -52,10 +53,11 @@ class ShareSmokeTest {
     private class Phone(device: String) {
         private val api = Api(JvmTransport())
         private val accounts = MemoryAccountStore()
+        private val sessions = Sessions(accounts)
         private val store = MemoryStore()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private val engine = SyncEngine(api, accounts, store)
-        val repo = TickRepository(accounts, store, engine, Login(api, Login.deviceName(device)), scope)
+        private val engine = SyncEngine(api, sessions, store)
+        val repo = TickRepository(sessions, store, engine, Login(api, Login.deviceName(device)), scope)
         val sharing get() = repo.sharing
 
         // As the app wires it (TickCore): what sharing keeps is fetched again after a round of the sync.

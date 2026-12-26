@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import nl.detussenpartij.tick.core.account.SessionMark
 import java.io.File
 import java.io.IOException
 
@@ -82,8 +83,53 @@ sealed interface Auth {
 /**
  * The Tick API: JSON in, a typed [ApiResult] out. Blocking: call it from a background thread. Never logs, so a key or
  * cookie cannot end up in a log.
+ *
+ * Everything the app asks as somebody goes through the functions that take a [SessionMark]: they send to the address
+ * and with the newest key of that login, and nothing any more once it is over ([ApiResult.Offline], also when it ended
+ * while the server was answering: the answer is not for whoever is there now). The functions that take an address and an
+ * [Auth] are for logging in and for ending a key, where there is no login (yet, or any more).
  */
 class Api(private val transport: HttpTransport) {
+    /** [method] [path] as the login of [mark]; see [call] with an address for the rest. */
+    fun call(
+        mark: SessionMark,
+        method: String,
+        path: String,
+        body: JsonElement? = null,
+        headers: Map<String, String> = emptyMap(),
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): ApiResult = asked(mark) { base, key -> call(base, method, path, body, key, headers, connectTimeoutMs, readTimeoutMs) }
+
+    /** Sends [data] as the login of [mark]; see [upload] with an address. */
+    fun upload(
+        mark: SessionMark,
+        path: String,
+        contentType: String,
+        data: ByteArray,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): ApiResult = asked(mark) { base, key -> upload(base, path, contentType, data, key, connectTimeoutMs, readTimeoutMs) }
+
+    /** Sends [file] as the login of [mark]; see [uploadFile] with an address. */
+    fun uploadFile(mark: SessionMark, path: String, contentType: String, file: File, onSent: ((sent: Long, total: Long) -> Unit)? = null): ApiResult =
+        asked(mark) { base, key -> uploadFile(base, path, contentType, file, key, onSent = onSent) }
+
+    /** Fetches a file as the login of [mark]; see [download] with an address. When the login ended meanwhile no file is left. */
+    fun download(mark: SessionMark, path: String, into: File, connectTimeoutMs: Int = CONNECT_TIMEOUT_MS, readTimeoutMs: Int = TRANSFER_TIMEOUT_MS): ApiResult {
+        val res = asked(mark) { base, key -> download(base, path, into, key, connectTimeoutMs, readTimeoutMs) }
+        if (res == ApiResult.Offline) into.delete()
+        return res
+    }
+
+    private inline fun asked(mark: SessionMark, send: (base: String, key: Auth.Key) -> ApiResult): ApiResult {
+        val account = mark.account ?: return ApiResult.Offline
+        var res = send(account.base, Auth.Key(account.token))
+        // The same person logged in again while this was under way: the old key ended, the new one is right there.
+        if (res is ApiResult.Unauthorized) mark.account?.takeIf { it.token != account.token }?.let { res = send(it.base, Auth.Key(it.token)) }
+        return if (mark.live) res else ApiResult.Offline
+    }
+
     /**
      * [method] [path] on the Tick at [base] (`https://host`, no trailing slash); [path] starts with `/`.
      * [body] is sent as JSON; [headers] are added as they are.

@@ -79,13 +79,16 @@ object LegacyWidget {
 
     private fun background(what: String, work: (Context) -> Unit) {
         val app = application() ?: return
-        worker.execute {
-            try {
-                work(app)
-            } catch (t: Throwable) {
-                Log.w(TAG, "$what mislukt", t)
-            }
-        }
+        // For the login of the moment it is asked: work that waits here does nothing any more once that login is over.
+        worker.execute(
+            LegacyTasks.pin(app) {
+                try {
+                    work(app)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "$what mislukt", t)
+                }
+            },
+        )
     }
 
     /** Is the feature `widget` on (the user's switch)? */

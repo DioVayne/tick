@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.data.KeptAnswer
 import nl.detussenpartij.tick.core.data.Online
@@ -44,28 +45,35 @@ class SavedPlaces internal constructor(store: LocalStore, private val online: On
 
     /** Fetches the favourites again (`GET /api/places`); a failure leaves what the phone had. */
     suspend fun load(): Online = online("GET", "/api/places", null) { res ->
-        res.array?.let { kept.keep(it) }
+        res.array?.let { kept.keep(this, it) }
         res.array?.size ?: 0
     }
 
     /** A new favourite (`savePlace`). A name that exists is refused with `err.place_exists`. */
-    suspend fun save(spot: Spot): Online = online("POST", "/api/places", buildJsonObject {
+    suspend fun save(spot: Spot): Online = thenLoad("POST", "/api/places", buildJsonObject {
         put("name", spot.name)
         put("lat", spot.lat)
         put("lng", spot.lng)
         put("radius", spot.radius)
-    }) { 1 }.also { if (it is Online.Ok) load() }
+    })
 
     /** Another name for a favourite (`renamePlace`). Tasks that use the place keep their copy. */
     suspend fun rename(id: String, name: String): Online =
-        online("PATCH", "/api/places/" + enc(id), buildJsonObject { put("name", name) }) { 1 }.also { if (it is Online.Ok) load() }
+        thenLoad("PATCH", "/api/places/" + enc(id), buildJsonObject { put("name", name) })
 
     /** Removes a favourite (`deletePlace`). */
-    suspend fun delete(id: String): Online = online("DELETE", "/api/places/" + enc(id), null) { 1 }.also { res ->
-        if (res is Online.Ok) {
-            // Gone on the phone at once, also when fetching the list again fails.
-            kept.change { before -> (before as? JsonArray)?.let { arr -> JsonArray(arr.filter { (it as? JsonObject)?.text("id") != id }) } }
-            load()
+    suspend fun delete(id: String): Online = thenLoad("DELETE", "/api/places/" + enc(id), null) { mark ->
+        // Gone on the phone at once, also when fetching the list again fails.
+        kept.change(mark) { before -> (before as? JsonArray)?.let { arr -> JsonArray(arr.filter { (it as? JsonObject)?.text("id") != id }) } }
+    }
+
+    // A change of the favourites, and then the list again, both for the login that asked.
+    private suspend fun thenLoad(method: String, path: String, body: JsonObject?, first: suspend (SessionMark) -> Unit = {}): Online = online.work { mark ->
+        online(method, path, body) { 1 }.also {
+            if (it is Online.Ok) {
+                first(mark)
+                load()
+            }
         }
     }
 

@@ -15,6 +15,8 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 
+import java.util.function.Supplier;
+import nl.detussenpartij.tick.core.account.SessionMark;
 import org.json.JSONArray;
 
 import java.util.ArrayList;
@@ -41,6 +43,24 @@ final class Geo {
     private static GeofencingClient client(Context app) {
         GeofencingClient test = testClient;
         return test != null ? test : LocationServices.getGeofencingClient(app);
+    }
+
+    /**
+     * Een vraag aan Play-diensten, alleen als de login waar dit werk voor is er nog is (mark; null: werk dat aan geen
+     * login vastzit, zoals het opruimen na uitloggen): laat werk van het vorige account mag de plekken van het volgende
+     * niet weghalen of vervangen. Kort: de vraag gaat uit, op het antwoord wordt hier niet gewacht.
+     */
+    private static Task<Void> ours(SessionMark mark, Supplier<Task<Void>> ask) {
+        if (mark == null) return ask.get();
+        final List<Task<Void>> asked = new ArrayList<>();
+        mark.ifLive(() -> asked.add(ask.get()));
+        return asked.isEmpty() ? Tasks.forException(new IllegalStateException("login voorbij")) : asked.get(0);
+    }
+
+    /** Wat er na het antwoord gebeurt (op een thread van Android), hoort bij dezelfde login als de vraag. */
+    private static void back(SessionMark mark, Runnable then) {
+        if (mark == null) then.run();
+        else SessionMark.runOn(mark, then);
     }
 
     /** Eén PendingIntent voor alle geofences; mutable, want Play-diensten vullen er de gebeurtenis in. */
@@ -72,8 +92,9 @@ final class Geo {
         final Context app = c.getApplicationContext();
         final GeofencingClient client = client(app);
         final PendingIntent pi = intent(app);
+        final SessionMark mark = SessionMark.pinned();
         if (!active(app)) {
-            client.removeGeofences(pi);
+            ours(mark, () -> client.removeGeofences(pi));
             Prefs.setGeoSig(app, null);
             CondAllAlarm.schedule(app, new JSONArray()); // geen taken: de wekker gaat weg
             return;
@@ -93,8 +114,8 @@ final class Geo {
         final Set<String> registered = Prefs.geoIds(app);
         if (!force && !Prefs.geoSig(app).isEmpty() && registered != null) {
             final GeoPlan.Diff d = GeoPlan.diff(registered, fences);
-            Task<Void> removed = d.remove.isEmpty() ? Tasks.forResult(null) : client.removeGeofences(d.remove);
-            removed.addOnCompleteListener(r -> add(app, client, pi, d.add, d.addArrived, sig, ids, null, tasks));
+            Task<Void> removed = d.remove.isEmpty() ? Tasks.forResult(null) : ours(mark, () -> client.removeGeofences(d.remove));
+            removed.addOnCompleteListener(r -> back(mark, () -> add(app, client, pi, d.add, d.addArrived, sig, ids, null, tasks)));
             return;
         }
         final String reason = force ? why : GeoLog.Why.START;
@@ -102,7 +123,8 @@ final class Geo {
         final List<GeoPlan.Fence> plain = new ArrayList<>();
         final List<GeoPlan.Fence> initial = new ArrayList<>();
         for (GeoPlan.Fence f : fences) (f.initial ? initial : plain).add(f);
-        client.removeGeofences(pi).addOnCompleteListener(r -> add(app, client, pi, plain, initial, sig, ids, reason, tasks));
+        ours(mark, () -> client.removeGeofences(pi))
+                .addOnCompleteListener(r -> back(mark, () -> add(app, client, pi, plain, initial, sig, ids, reason, tasks)));
     }
 
     /**
@@ -113,11 +135,12 @@ final class Geo {
      */
     private static void add(Context app, GeofencingClient client, PendingIntent pi, List<GeoPlan.Fence> fresh,
                             List<GeoPlan.Fence> arrived, String sig, List<String> ids, String fullWhy, JSONArray tasks) {
+        final SessionMark mark = SessionMark.pinned();
         try {
-            Task<Void> first = fresh.isEmpty() ? Tasks.forResult(null) : client.addGeofences(request(fresh, 0), pi);
+            Task<Void> first = fresh.isEmpty() ? Tasks.forResult(null) : ours(mark, () -> client.addGeofences(request(fresh, 0), pi));
             first.onSuccessTask(v -> arrived.isEmpty() ? Tasks.forResult(null)
-                            : client.addGeofences(request(arrived, GeofencingRequest.INITIAL_TRIGGER_ENTER), pi))
-                    .addOnSuccessListener(v -> {
+                            : ours(mark, () -> client.addGeofences(request(arrived, GeofencingRequest.INITIAL_TRIGGER_ENTER), pi)))
+                    .addOnSuccessListener(v -> back(mark, () -> {
                         int added = fresh.size() + arrived.size();
                         Log.i("Tick", "Geofences: " + ids.size() + " (nieuw " + added + ")");
                         Prefs.setGeo(app, sig, ids);
@@ -128,12 +151,12 @@ final class Geo {
                         // Per aangemelde plek de straal die Android kreeg (en of die onderweg vergroot was).
                         Prefs.log(app, GeoLog.reg(now, ids.size(), added, fullWhy != null,
                                 fullWhy == null ? GeoLog.Why.CHANGED : fullWhy, fresh, arrived));
-                    })
-                    .addOnFailureListener(e -> {
+                    }))
+                    .addOnFailureListener(e -> back(mark, () -> {
                         Log.w("Tick", "Geofences zetten mislukt", e);
                         Prefs.setGeoSig(app, null);
                         Prefs.log(app, GeoLog.regFailed(System.currentTimeMillis(), failure(e)));
-                    });
+                    }));
         } catch (SecurityException e) {
             Log.w("Tick", "Geen locatietoestemming voor geofences", e);
             Prefs.setGeoSig(app, null);
@@ -163,6 +186,16 @@ final class Geo {
     }
 
     /**
+     * Uitgelogd, of iemand anders logt in: alle geofences en de wekker van condall weg. Zonder iets te bewaren als het
+     * antwoord komt: wat Prefs van de plekken weet is al gewist, en kan dan al van het volgende account zijn.
+     */
+    static void forget(Context c) {
+        final Context app = c.getApplicationContext();
+        client(app).removeGeofences(intent(app));
+        CondAllAlarm.schedule(app, new JSONArray());
+    }
+
+    /**
      * Haalt alleen de geofences weg die net afgingen (request-ids), zonder de rest opnieuw te registreren:
      * opnieuw registreren kan een aankomst wissen die Play-diensten nog niet afgeleverd hebben.
      */
@@ -171,12 +204,13 @@ final class Geo {
         final Context app = c.getApplicationContext();
         final Set<String> taskIds = new HashSet<>();
         for (String rid : requestIds) taskIds.add(GeoPlan.taskId(rid));
-        client(app).removeGeofences(requestIds)
-                .addOnSuccessListener(v -> {
+        final SessionMark mark = SessionMark.pinned();
+        ours(mark, () -> client(app).removeGeofences(requestIds))
+                .addOnSuccessListener(v -> back(mark, () -> {
                     Log.i("Tick", "Geofences weggehaald: " + requestIds.size());
                     Prefs.setGeoSig(app, GeoPlan.signatureWithout(Prefs.geoSig(app), taskIds));
                     Prefs.removeGeoIds(app, requestIds);
-                })
+                }))
                 // Blijft de signature staan, dan registreert de volgende refresh alles opnieuw; locFired
                 // voorkomt intussen een tweede melding.
                 .addOnFailureListener(e -> Log.w("Tick", "Geofences weghalen mislukt", e));

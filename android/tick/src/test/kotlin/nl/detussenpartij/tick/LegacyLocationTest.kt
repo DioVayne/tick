@@ -442,7 +442,7 @@ class LegacyLocationTest {
         // As TickCore wires it: the repository tells when it removed an account's data.
         val hooked = LegacyRig().also { it.server.put(place("a")) }
         val repo = nl.detussenpartij.tick.core.data.TickRepository(
-            hooked.accounts, hooked.store, hooked.engine, nl.detussenpartij.tick.core.account.Login(nl.detussenpartij.tick.core.net.Api(hooked.server), "Test"),
+            hooked.sessions, hooked.store, hooked.engine, nl.detussenpartij.tick.core.account.Login(nl.detussenpartij.tick.core.net.Api(hooked.server), "Test"),
             scope = hooked.scope, io = kotlinx.coroutines.Dispatchers.Unconfined, onWiped = { SyncHooks.runAccountWiped(app) },
         )
         runBlocking {
@@ -454,12 +454,12 @@ class LegacyLocationTest {
         assertEquals("""[{"at":1}]""", prefs.getString("arrivals", null))
         assertTrue(prefs.getBoolean("roadOn", false))
         assertEquals("the login is of the data layer, not of this code", "tick_test", prefs.getString("token", null))
-        // And Android is told: no places any more. (That leaves one line in the fresh log: nothing registered.)
+        // And Android is told: no places any more. Its answer leaves nothing behind: by then somebody else may be logged in.
         settle()
         assertEquals(listOf("remove all"), geofences.calls)
         assertEquals(emptySet<String>(), geofences.registered)
-        assertEquals(GeoPlan.signature(emptyList()), Prefs.geoSig(app))
-        assertEquals(0, log().single().getInt("n"))
+        assertEquals("", Prefs.geoSig(app))
+        assertEquals(0, log().size)
     }
 
     @Test fun `the login the data layer keeps is the one the copied classes read`() {

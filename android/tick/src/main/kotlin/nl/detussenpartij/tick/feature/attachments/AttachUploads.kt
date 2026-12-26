@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.attachments.Attachments
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
@@ -114,9 +115,16 @@ internal class AttachUploads(
     /**
      * Sends [picks] to the task, one after the other (`addFiles`). A failure is a message with the name of the file
      * and the reason, and the next file goes on. Afterwards the tasks are fetched again.
+     *
+     * The whole batch is for the login it began under: when that ends the files that wait are not sent any more, and
+     * nothing is said about them (the person who picked them is gone).
      */
     suspend fun add(taskId: String, picks: List<Pick>) {
-        if (picks.isEmpty()) return
+        if (picks.isNotEmpty()) data.batch { mine -> all(taskId, picks, mine) }
+    }
+
+    private suspend fun all(taskId: String, picks: List<Pick>, mine: SessionMark) {
+        val say: (Say) -> Unit = { if (mine.live) this.say(it) }
         // Only online, like sharing: also for a task the server does not have yet.
         if (offline() || !data.ready(taskId)) {
             picks.forEach { reader.done(it, null) }
