@@ -22,6 +22,7 @@ import nl.detussenpartij.tick.core.design.PrefsLookStore
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.perf.StartTimer
+import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 import java.io.File
@@ -83,6 +84,7 @@ class TickApp : Application() {
             build = FeatureList.buildFlags(playStore = BuildConfig.PLAY_STORE),
             user = PrefsUserSwitches(this),
         )
+        SyncHooks.accountWiped += { context -> if (!mayReturn) BigState.wipe(context) }
         core.start()
         core.scope.launch { core.repository.serverConfig.collect(features::setServerConfig) }
         // Before Android 13 the app changes its language itself: what shows texts outside a screen (the names of
