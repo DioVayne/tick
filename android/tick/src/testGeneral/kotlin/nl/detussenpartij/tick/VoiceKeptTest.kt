@@ -17,6 +17,7 @@ import android.widget.TextView
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.ui.FeatureList
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -47,6 +48,8 @@ import java.util.concurrent.CountDownLatch
 class VoiceKeptTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
     private val draw = LegacyWidget.redraw
+    /** The hook of the app itself, put in place once by its list of features; other tests go on with it. */
+    private val hook = FeatureList.all.let { QuickAddActivity.voice }
     private lateinit var rig: LegacyRig
 
     @Before fun setUp() {
@@ -69,7 +72,7 @@ class VoiceKeptTest {
         rig.server.hold?.countDown()
         LegacyTasks.override = null
         LegacyWidget.redraw = draw
-        QuickAddActivity.voice = null
+        QuickAddActivity.voice = hook
     }
 
     private fun answer(body: String, status: Int = 200) {
@@ -160,6 +163,20 @@ class VoiceKeptTest {
         await("the preview of the second") { shows(R.string.voice_preview) }
         assertEquals(2, uploads())
         assertEquals("nothing stays behind", emptyList<File>(), recordings())
+    }
+
+    /** It said "Tap Stop", and there is no such button. */
+    @Test fun `what to tap when you are finished is what the button says`() {
+        for (language in listOf("en", "nl")) {
+            org.robolectric.RuntimeEnvironment.setQualifiers(language)
+            val window = open()
+            speak(window)
+            val button = dialog()!!.getButton(DialogInterface.BUTTON_POSITIVE).text.toString()
+            val said = all(android.widget.TextView::class.java).map { it.text.toString() }
+            assertTrue("$button: $said", said.any { it.contains(if (language == "nl") "Tik op $button " else "Tap $button ") })
+            tap(DialogInterface.BUTTON_NEGATIVE)
+            killed(window)
+        }
     }
 
     @Test fun `cancelling while listening throws the recording away`() {
@@ -354,7 +371,9 @@ class VoiceKeptTest {
     private fun logIn(key: String, userId: String) {
         rig.server.key = key
         rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"$userId\",\"userName\":\"Somebody\"};\n")
-        assertTrue(runBlocking { rig.repo.loginWithKey("https://tick.test", key) } is LoginResult.Ok)
+        // Somebody else is asked about what was spoken here (UnsentTest), and goes on.
+        val login = runBlocking { rig.repo.loginWithKey("https://tick.test", key).let { if (it is LoginResult.WouldLose) rig.repo.loginAnyway(it.unsent, it.others) else it } }
+        assertTrue("$login", login is LoginResult.Ok)
     }
 
     @Test fun `an answer that comes when somebody else logged in is for nobody`() {

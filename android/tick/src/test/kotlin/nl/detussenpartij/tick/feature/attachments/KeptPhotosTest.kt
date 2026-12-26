@@ -203,6 +203,24 @@ class KeptPhotosTest {
         assertFalse(photos.exists())
     }
 
+    /** The server ended the login while the camera was open: its photo is still in the camera's folder. */
+    @Test fun `what waits is counted with nobody logged in, with a photo the camera never told about`() = runBlocking {
+        val rig = Rig()
+        assertEquals(0, rig.kept.waiting())
+        rig.take("shot", "passport")
+        rig.kept.expect(rig.mark, "open", "passport")
+        assertEquals("the camera has none yet", 1, rig.kept.waiting())
+        rig.shoot("open")
+        rig.take("loose", null)
+        AttachHub.wipe(context, mayReturn = true)
+        rig.restart()
+        assertEquals(3, rig.kept.waiting())
+        rig.now += KeptPhotos.LOOSE_MS + 1
+        assertEquals("a task that was never made is not waited for any more", 2, rig.kept.waiting())
+        AttachHub.wipe(context, mayReturn = false)
+        assertEquals(0, rig.kept.waiting())
+    }
+
     @Test fun `logging out empties what is shown of it at once`() = runBlocking {
         val rig = Rig()
         rig.take("shot", "passport")

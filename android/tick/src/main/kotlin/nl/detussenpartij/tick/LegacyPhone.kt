@@ -5,9 +5,13 @@ import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncResult
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -16,11 +20,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * How trading a pairing code went.
  *
  * @property ok this phone is logged in with it now.
- * @property lose above 0: nothing happened yet. The code is of somebody else, and this many changes that were not sent
- *   would be lost; ask, then `LegacyPhone.pairAnyway` or `pairCancel`.
- * @property sure it is another account; false when the phone does not know whose the changes are.
+ * @property lose not null: nothing happened yet. The code is of somebody else, and this was not sent and would be
+ *   lost; ask (`UnsentText.lose`), then `LegacyPhone.pairAnyway` or `pairCancel`.
  */
-class Paired(@JvmField val ok: Boolean, @JvmField val lose: Int = 0, @JvmField val sure: Boolean = true)
+class Paired(@JvmField val ok: Boolean, @JvmField val lose: LoginResult.WouldLose? = null)
 
 /**
  * The door between the features of milestone 4C (`feature/phonecal`, `voice`, `updates`, `phone`) and the classes
@@ -192,6 +195,18 @@ object LegacyPhone {
     /** Is voice add in this build? Not in the Google Play build (no recorder class, no microphone permission). */
     fun voiceInBuild(): Boolean = GeneralParts.PRESENT && !BuildConfig.PLAY_STORE
 
+    /** Is there a recording, or a list of tasks made of one, that was not added yet? Reads: not on the main thread. */
+    fun spokenWaits(context: Context): Boolean {
+        val kept = Prefs.voiceKept(context.applicationContext)
+        if (kept.isEmpty()) return false
+        return try {
+            val o = JSONObject(kept)
+            o.has("preview") || File(Prefs.voiceDir(context.applicationContext), o.getString("file")).length() > 0
+        } catch (_: JSONException) {
+            false // VoiceAdd throws away what it cannot read
+        }
+    }
+
     // ---------- the state of this phone (feature/phone) ----------
 
     /** Tells the server how this phone stands when that changed (a permission was given or taken). Does not wait. */
@@ -207,9 +222,9 @@ object LegacyPhone {
     @JvmStatic
     fun pair(context: Context, base: String, code: String): Paired = paired(context) { it.pair(base, code) }
 
-    /** After [Paired.lose]: the person agreed to losing that many changes. Blocks. */
+    /** After [Paired.lose]: the person agreed to losing that. Blocks. */
     @JvmStatic
-    fun pairAnyway(context: Context, agreed: Int): Paired = paired(context) { it.pairAnyway(agreed) }
+    fun pairAnyway(context: Context, asked: LoginResult.WouldLose): Paired = paired(context) { it.pairAnyway(asked) }
 
     /** After [Paired.lose]: the person went back; everything on the phone stays. Blocks. */
     @JvmStatic

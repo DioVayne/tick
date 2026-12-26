@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.Auth
@@ -59,12 +60,16 @@ sealed interface LoginResult {
 
     /**
      * The login is right, but it is not (or not surely) the person whose data is on the phone, and that person still
-     * has [unsent] changes here that the server does not have. Nothing changed; ask first. Then either
-     * `TickRepository.loginAnyway` (the changes are lost) or `TickRepository.loginCancel` (they stay).
+     * has something here that the server does not have: [unsent] changes, and what features keep ([besides]: photos).
+     * Nothing changed; ask first. Then either `TickRepository.loginAnyway` (it is lost) or
+     * `TickRepository.loginCancel` (it stays).
      *
-     * @property sure it is another account; false when the phone was never told whose the changes are.
+     * @property sure it is another account; false when the phone was never told whose it is.
      */
-    data class WouldLose(val unsent: Int, val sure: Boolean) : LoginResult
+    data class WouldLose(val unsent: Int, val sure: Boolean, val besides: List<Unsent> = emptyList()) : LoginResult {
+        /** How many things there are in [besides]. */
+        val others: Int get() = besides.sumOf { it.count }
+    }
 }
 
 /**

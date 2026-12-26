@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.ui
 
 import nl.detussenpartij.tick.core.feature.BuildFlags
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.feature.account.AccountFeature
 import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
@@ -47,6 +48,9 @@ import nl.detussenpartij.tick.feature.welcome.WelcomeFeature
  * features are started in; the order of the switches is `FeatureOrder` in feature/settings.
  */
 object FeatureList {
+    /** The features that keep something on the phone that the server does not have: asked before anything throws it away. */
+    val keeps: List<KeepsUnsent> get() = all.filterIsInstance<KeepsUnsent>()
+
     val all: List<Feature> = listOf(
         AccountFeature,
         TodayFeature,

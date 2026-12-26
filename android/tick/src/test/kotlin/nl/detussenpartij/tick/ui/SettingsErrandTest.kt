@@ -177,7 +177,7 @@ class SettingsErrandTest {
             runBlocking { tick.repo.addTask("Buy stamps for the cards") }
             settle()
             click(s(R.string.ui_logout))
-            assertTrue("one change: ${all()}", has(s(R.string.nat_logout_unsent, "1")))
+            assertTrue("one change: ${all()}", has(s(R.string.nat_logout_unsent, s(R.string.nat_unsent_changes, "1"))))
             val gate = tick.slow { it.method == "POST" && it.url.endsWith("/api/tasks") }
             click(s(R.string.ui_logout), last = true)
             gate.arrived()
@@ -200,16 +200,16 @@ class SettingsErrandTest {
             until("the question") { has(s(R.string.nat_logout_confirm)) }
             look()
         }
-        ask { assertFalse(all().toString(), all().any { it.startsWith("Photos") }) }
+        ask { assertFalse(all().toString(), all().any { "photos (" in it }) }
         kept.expect(mark, "shot", "passport")
         AttachPaths.camera(AttachPaths.root(context.cacheDir), "shot").also { it.parentFile!!.mkdirs() }.writeBytes(ByteArray(9))
         assertNotNull(kept.arrived(mark, "shot"))
-        ask { until("the photo") { has(s(R.string.nat_logout_photos, "1")) } }
+        ask { until("the photo") { has(s(R.string.nat_logout_unsent, s(R.string.nat_unsent_photos, "1"))) } }
     }
 
     @Test fun `logging out that would lose more asks again, on the turned screen too`() {
         logsOut({ turn(891) }) {
-            until("asked again, with the right number") { has(s(R.string.nat_logout_unsent, "2")) }
+            until("asked again, with the right number") { has(s(R.string.nat_logout_unsent, s(R.string.nat_unsent_changes, "2"))) }
             assertNull(toast())
         }
     }
