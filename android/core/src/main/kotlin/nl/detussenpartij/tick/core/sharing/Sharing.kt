@@ -99,7 +99,17 @@ class Sharing internal constructor(
 ) {
     /** What the phone has; a new value only when it really changed. */
     val state: Flow<SharingState> =
-        combine(store.meta(KEY), store.meta(DONE_KEY), store.meta(Meta.OWNER)) { kept, done, owner -> read(kept, done, owner) }.distinctUntilChanged().flowOn(io)
+        combine(store.meta(KEY), store.meta(DONE_KEY), store.meta(Meta.OWNER)) { kept, done, owner -> latest(kept, done, owner) }.distinctUntilChanged().flowOn(io)
+
+    private class Reading(val kept: String?, val done: String?, val owner: String?, val state: SharingState)
+
+    @Volatile private var reading: Reading? = null
+
+    /** [read], once for all who follow [state]: every screen and row that does has a flow of its own, and this can be a lot of text. */
+    private fun latest(kept: String?, done: String?, owner: String?): SharingState = synchronized(this) {
+        reading?.takeIf { it.owner == owner && it.kept == kept && it.done == done }?.state
+            ?: read(kept, done, owner).also { reading = Reading(kept, done, owner, it) }
+    }
 
     private val fetching = Mutex()
 

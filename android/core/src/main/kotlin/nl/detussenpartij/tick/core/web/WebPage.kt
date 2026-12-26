@@ -1,12 +1,16 @@
 package nl.detussenpartij.tick.core.web
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
+import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -96,6 +100,8 @@ class WebTexts(
     @param:StringRes val relogin: Int,
     @param:StringRes val reloginNote: Int,
     @param:StringRes val reloginButton: Int,
+    /** "The page was opened again while you were choosing. Choose the file once more." (nat.web_file_again). */
+    @param:StringRes val fileAgain: Int,
 )
 
 /** What the page host shows. */
@@ -139,8 +145,18 @@ class WebPageState(private val autoRetries: Int = 1) : WebEvents {
     var generation by mutableIntStateOf(0)
         private set
 
+    /** There is no page host at all: this phone could not make one. */
+    var hostless = false
+        private set
+
     private var retried = 0
     private var errored = false
+
+    /** The phone has no WebView at the moment (switched off, or the store is replacing it). Try again tries to make one. */
+    fun noHost() {
+        hostless = true
+        failed(offline = false)
+    }
 
     /** The answer to asking a link. Returns the address to open, or null when there is nothing to open. */
     fun link(result: WebLink): String? {
@@ -194,6 +210,8 @@ class WebPageState(private val autoRetries: Int = 1) : WebEvents {
     fun retry() {
         retried = 0
         errored = false
+        if (hostless) generation++
+        hostless = false
         phase = WebPhase.LOADING
         attempt++
     }
@@ -266,8 +284,13 @@ fun WebPage(
         onDoneNow(reason)
     }
 
+    val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        keep.answerFiles(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+        val files = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        // The screen was made again meanwhile (a rotation, or Android stopped the app): the page that asked is gone,
+        // and the one that took its place cannot be given a file it did not ask for.
+        if (files != null && keep.files == null) Toast.makeText(context, texts.fileAgain, Toast.LENGTH_LONG).show()
+        keep.answerFiles(files)
     }
 
     // The page said it is finished: close, once.
@@ -276,7 +299,7 @@ fun WebPage(
 
     // A fresh link: at the start (unless the page continues from what was kept) and on every retry.
     LaunchedEffect(state.attempt) {
-        if (state.attempt == 0 && keep.restored) return@LaunchedEffect
+        if (state.hostless || state.attempt == 0 && keep.restored) return@LaunchedEffect
         val url = state.link(if (base.isEmpty()) WebLink.Failed else repo.webLink(WebAddress.landing(path, dark))) ?: return@LaunchedEffect
         val view = keep.view ?: return@LaunchedEffect
         view.loadUrl(url, WebHost.linkHeaders)
@@ -325,8 +348,7 @@ fun WebPage(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    WebHost.opened(ctx)
-                    WebView(ctx).apply {
+                    pageHost(ctx, keep, state::noHost) {
                         WebHost.configure(this)
                         setBackgroundColor(colors.bg.toArgb())
                         webViewClient = TickWebClient(base, state, if (takesPlace) ({ place -> onPlaceNow?.invoke(place) }) else null) { url -> WebHost.openInBrowser(ctx, url) }
@@ -349,11 +371,7 @@ fun WebPage(
                     // The screen is gone (or this page host died): the page stops and its process is given back.
                     // Nothing keeps the view after this: no leak.
                     keep.answerFiles(null)
-                    if (keep.view === view) keep.view = null
-                    view.setDownloadListener(null)
-                    view.webChromeClient = null
-                    view.destroy()
-                    WebHost.closed()
+                    release(view, keep)
                 },
             )
         }
@@ -394,7 +412,16 @@ class PublicPageState : PublicWebEvents {
     var generation by mutableIntStateOf(0)
         private set
 
+    /** As [WebPageState.hostless]. */
+    var hostless = false
+        private set
+
     private var errored = false
+
+    fun noHost() {
+        hostless = true
+        failed(offline = false)
+    }
 
     override fun shown() {
         if (phase == WebPhase.LOADING && !errored) phase = WebPhase.SHOWN
@@ -423,6 +450,8 @@ class PublicPageState : PublicWebEvents {
 
     fun retry() {
         errored = false
+        if (hostless) generation++
+        hostless = false
         phase = WebPhase.LOADING
         attempt++
     }
@@ -469,7 +498,7 @@ fun PublicWebPage(base: String, path: String, title: String, texts: WebTexts, on
     }
     // First everything of earlier pages goes, then the page opens; again on every retry.
     LaunchedEffect(state.attempt) {
-        if (state.attempt == 0 && keep.restored) return@LaunchedEffect
+        if (state.hostless || state.attempt == 0 && keep.restored) return@LaunchedEffect
         val url = WebAddress.publicLanding(base, path, dark)
         if (url == null) {
             state.failed(offline = false)
@@ -504,8 +533,7 @@ fun PublicWebPage(base: String, path: String, title: String, texts: WebTexts, on
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    WebHost.opened(ctx)
-                    WebView(ctx).apply {
+                    pageHost(ctx, keep, state::noHost) {
                         WebHost.configure(this)
                         setBackgroundColor(colors.bg.toArgb())
                         webViewClient = PublicWebClient(base, state) { url -> WebHost.openInBrowser(ctx, url) }
@@ -517,13 +545,40 @@ fun PublicWebPage(base: String, path: String, title: String, texts: WebTexts, on
                     }
                 },
                 onRelease = { view ->
-                    if (keep.view === view) keep.view = null
-                    view.destroy()
-                    WebHost.closed()
+                    release(view, keep)
                 },
             )
         }
     }
+}
+
+/**
+ * A page host, set up by [configure]; or an empty view when the phone has no WebView to give at the moment (it is
+ * switched off, or the store is replacing it): making one then throws. [none] hears about that.
+ */
+private fun pageHost(context: Context, keep: WebKeep, none: () -> Unit, configure: WebView.() -> Unit): View {
+    WebHost.opened(context)
+    var made: WebView? = null
+    return try {
+        WebView(context).also { made = it }.apply(configure)
+    } catch (e: RuntimeException) {
+        Log.w("Tick", "no page host", e)
+        keep.view = null
+        made?.destroy()
+        WebHost.closed()
+        none()
+        View(context)
+    }
+}
+
+/** The end of what [pageHost] gave. */
+private fun release(view: View, keep: WebKeep) {
+    if (view !is WebView) return
+    if (keep.view === view) keep.view = null
+    view.setDownloadListener(null)
+    view.webChromeClient = null
+    view.destroy()
+    WebHost.closed()
 }
 
 /** The system's file picker for an upload of the page (the backup to restore, a file to import). No storage permission. */

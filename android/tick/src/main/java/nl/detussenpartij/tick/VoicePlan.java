@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick;
 
+import nl.detussenpartij.tick.core.model.IsoTime;
 import nl.detussenpartij.tick.logic.TextCut;
 
 import org.json.JSONException;
@@ -83,16 +84,9 @@ final class VoicePlan {
 
     /** Een geldig tijdstip (ISO-8601 met zone, zoals de server het geeft), genormaliseerd; anders null. */
     static String instant(Object v) {
-        if (!(v instanceof String)) return null;
-        try {
-            return Instant.parse((String) v).toString();
-        } catch (Exception e) {
-            try {
-                return java.time.OffsetDateTime.parse((String) v).toInstant().toString();
-            } catch (Exception e2) {
-                return null;
-            }
-        }
+        // IsoTime weigert ook een tijdstip buiten de kalender: rekenen met zo'n tijdstip liep anders later vast.
+        Instant at = v instanceof String ? IsoTime.INSTANCE.parse((String) v) : null;
+        return at == null ? null : at.toString();
     }
 
     /** Leest het antwoord van POST /api/voice/tasks. Kapotte of ontbrekende delen vallen weg; nooit een fout. */

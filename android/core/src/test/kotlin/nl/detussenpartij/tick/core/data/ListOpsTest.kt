@@ -250,6 +250,24 @@ class ListOpsTest {
         assertEquals(DoneSearch.Offline, rig.repo.searchDone("rent"))
     }
 
+    /** Not the web app's: `render` there draws the same task twice, a list on the phone may hold a row once. */
+    @Test fun `an answer with a task in it twice gives it once`() = runBlocking {
+        val rig = rig()
+        val page = (1..50).map { done("d%02d".format(it), more = arrayOf("title" to str("Rent $it"))) }.toMutableList()
+        page[1] = page[0]
+        rig.server.intercept = { r ->
+            when {
+                "done=1" in r.url && "q=" in r.url -> json(page.toString())
+                "deleted=1" in r.url -> json("[${page[0]},${page[0]},${page[2]}]")
+                else -> null
+            }
+        }
+        val found = rig.repo.searchDone("rent") as DoneSearch.Page
+        assertEquals(listOf("d01") + (3..50).map { "d%02d".format(it) }, found.tasks.map { it.id })
+        assertTrue("the page the server sent was full", found.more)
+        assertEquals(listOf("d01", "d03"), rig.repo.loadTrash().tasks.map { it.id })
+    }
+
     @Test fun `logged out, nothing of this does anything`() = runBlocking {
         val rig = Rig(account = null)
         assertNull(rig.repo.createList("Tuin"))

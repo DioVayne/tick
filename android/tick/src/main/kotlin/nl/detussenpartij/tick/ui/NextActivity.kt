@@ -30,12 +30,14 @@ import nl.detussenpartij.tick.core.perf.StartTimer
  * `reportFullyDrawn()` and the [StartTimer] for the About block in Settings.
  */
 class NextActivity : ComponentActivity() {
+    private val big by lazy { BigState(applicationContext) }
+
     /** Before Android 13 the screen gets the language of the app here; from 13 on the phone gives it. */
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
-        super.onCreate(savedInstanceState)
+        super.onCreate(big.restore(savedInstanceState))
         measureStart()
         holdFirstFrame((application as TickApp).look)
         // A tap on the widget, an app shortcut or a notification names a screen or a task (OpenRequests); a rotation
@@ -61,6 +63,16 @@ class NextActivity : ComponentActivity() {
             }
             AppRoot(app.features, app.data.repository, app.actions, app.look, fixedBase = BuildConfig.TICK_BASE, lists = app.listActions, crashes = app.crashes)
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        big.save(outState)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) big.end()
     }
 
     /** A tap on the widget, an app shortcut or a notification while the app was open. */

@@ -113,6 +113,7 @@ private val PublicPageTexts = WebTexts(
     relogin = R.string.nat_web_relogin,
     reloginNote = R.string.nat_web_relogin_note,
     reloginButton = R.string.nat_web_relogin_button,
+    fileAgain = R.string.nat_web_file_again,
 )
 
 /**
