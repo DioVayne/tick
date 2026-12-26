@@ -757,9 +757,8 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
                 Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = start).semantics { contentDescription = says },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(BAR_SQUARE).buttonOnPhoto(), contentAlignment = Alignment.Center) {
-                    Icon(if (onBack != null) TickIcons.Back else TickIcons.Menu, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
-                }
+                Box(Modifier.size(BAR_SQUARE).buttonOnPhoto())
+                Icon(if (onBack != null) TickIcons.Back else TickIcons.Menu, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
                 if (news != null) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(TickTheme.colors.accent))
             }
         } else {
