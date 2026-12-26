@@ -126,7 +126,7 @@ class IntentDoorTest {
         start.newIntent(intent(TickLinks.PHONE, null))
         val phone = s(R.string.nat_phone_perms_title)
         val all = screen(start.get()) { phone in it }
-        assertTrue("Tick on this phone opens: $all", phone in all)
+        assertTrue("What the phone must allow opens: $all", phone in all)
         assertNoLogin(all)
     }
 }

@@ -223,8 +223,8 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 | Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | being built |
 | Quick add, voice and widget: crash on rotation, lost recording, draft or choices, renamed list, sent task kept as draft, update message | E1, 2, 3, 6, 7, 8, 10, 12 | being built |
 | App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 12, 14 | to do |
-| A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | to do |
-| "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5 | to do, after the web app (Q-100): it sets the rule |
+| A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | being built |
+| "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5 | being built, with the rule of the web app (Q-100); once that is on `main`, renew the golden files |
 | Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | to do |
 | Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | to do, measured before and after |
 
