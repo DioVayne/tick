@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -95,15 +96,15 @@ internal fun rememberSplit(help: AiHelp, taskId: String): Split? {
 
 /**
  * The steps to choose from (`.smaller-list`, `.aim-steps`): each can be changed or left out. The first is the smallest
- * and stands out; [first] is what is said under it.
+ * and stands out; [first] is what is said under it. [tick]: the colour of the ticked boxes.
  */
 @Composable
-internal fun StepRows(split: Split, first: String? = null, onChange: (Split) -> Unit) {
+internal fun StepRows(split: Split, first: String? = null, tick: Color = TickTheme.colors.accent, onChange: (Split) -> Unit) {
     val colors = TickTheme.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         split.steps.forEachIndexed { i, step ->
             key(split.nr, i) {
-                StepRow(i, step, first.takeIf { i == 0 }, border = if (i == 0) lerp(colors.line, colors.ok, 0.55f) else colors.line) { changed ->
+                StepRow(i, step, first.takeIf { i == 0 }, tick, border = if (i == 0) lerp(colors.line, colors.ok, 0.55f) else colors.line) { changed ->
                     onChange(split.copy(steps = split.steps.mapIndexed { at, old -> if (at == i) changed else old }))
                 }
             }
@@ -112,7 +113,7 @@ internal fun StepRows(split: Split, first: String? = null, onChange: (Split) -> 
 }
 
 @Composable
-private fun StepRow(i: Int, step: SplitStep, under: String?, border: Color, onChange: (SplitStep) -> Unit) {
+private fun StepRow(i: Int, step: SplitStep, under: String?, tick: Color, border: Color, onChange: (SplitStep) -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val keep = stringResource(R.string.smaller_keep)
@@ -124,7 +125,7 @@ private fun StepRow(i: Int, step: SplitStep, under: String?, border: Color, onCh
             Modifier.size(48.dp).toggleable(value = step.on, role = Role.Checkbox) { onChange(SplitStep(text, it)) }.semantics { contentDescription = "$keep: $label" },
             contentAlignment = Alignment.Center,
         ) {
-            Checkbox(step.on, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = colors.ok, checkmarkColor = colors.bg, uncheckedColor = colors.muted))
+            Checkbox(step.on, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = tick, checkmarkColor = colors.accentText.takeIf { tick == colors.accent } ?: colors.bg, uncheckedColor = colors.muted))
         }
         Column(
             Modifier.weight(1f).clip(TickTheme.shapes.control).background(colors.bg).border(if (i == 0) 1.5.dp else 1.dp, border, TickTheme.shapes.control).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -152,12 +153,14 @@ internal fun PillButton(label: String, ink: Color, modifier: Modifier = Modifier
     val shape = TickTheme.shapes.pill
     val fade = if (enabled) 1f else 0.5f
     Box(
+        // Looks 40 dp high as in the web app; a finger has the 48 dp around it.
         modifier
+            .minimumInteractiveComponentSize()
             .clip(shape)
             .then(if (fill != null) Modifier.background(fill.copy(alpha = fade)) else Modifier.border(1.dp, ink.copy(alpha = 0.45f), shape))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = ink, textAlign = TextAlign.Center)

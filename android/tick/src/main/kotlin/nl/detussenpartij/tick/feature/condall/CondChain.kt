@@ -195,8 +195,8 @@ private fun ModeDialog(view: CondView, sentence: (all: Boolean) -> String, notes
             ) { all = true }
         }
         if (view.blocked) Text(stringResource(R.string.condall_need_app), style = TickTheme.type.meta, color = TickTheme.colors.muted)
-        DialogButton(stringResource(R.string.condall_done)) { onDone(all) }
         DialogButton(stringResource(R.string.condall_cancel), kind = ButtonKind.Ghost) { onDone(null) }
+        DialogButton(stringResource(R.string.condall_done)) { onDone(all) }
     }
 }
 

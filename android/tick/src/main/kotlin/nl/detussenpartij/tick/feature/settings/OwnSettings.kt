@@ -4,10 +4,8 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,17 +26,20 @@ import nl.detussenpartij.tick.UnsentText
 import nl.detussenpartij.tick.ValueLine
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.TextSize
 import nl.detussenpartij.tick.core.design.ThemeMode
+import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsHeading
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
+import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.perf.StartTimer
 import nl.detussenpartij.tick.core.sync.SyncState
@@ -232,30 +233,20 @@ private fun LogoutBlock() {
     if (confirm) {
         val besides by produceState(emptyList<Unsent>(), repo) { value = repo.unsentBesides() }
         val lost = UnsentText.what(context, sync.unsent, besides)
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.nat_logout_confirm), style = type.heading) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(sp.pad)) {
-                    Text(stringResource(R.string.nat_logout_note), style = type.body)
-                    if (lost.isNotEmpty()) Text(stringResource(R.string.nat_logout_unsent, lost), style = type.body, color = colors.danger)
+        TickDialog(onDismiss = { confirm = false }, title = stringResource(R.string.nat_logout_confirm), text = stringResource(R.string.nat_logout_note)) {
+            if (lost.isNotEmpty()) Text(stringResource(R.string.nat_logout_unsent, lost), style = type.body, color = colors.danger)
+            DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { confirm = false }
+            DialogButton(stringResource(R.string.ui_logout), kind = ButtonKind.Danger) {
+                confirm = false
+                val agreed = sync.unsent
+                errand.run({ repo.logout(agreed) }) { out, asking, shown ->
+                    // More that was not sent than the question said: ask again, with the right number. Who left
+                    // Settings hears that nothing happened.
+                    if (!out && shown) asking.value = true
+                    else if (!out) Toast.makeText(context.applicationContext, R.string.nat_logout_stopped, Toast.LENGTH_LONG).show()
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirm = false
-                    val agreed = sync.unsent
-                    errand.run({ repo.logout(agreed) }) { out, asking, shown ->
-                        // More that was not sent than the question said: ask again, with the right number. Who left
-                        // Settings hears that nothing happened.
-                        if (!out && shown) asking.value = true
-                        else if (!out) Toast.makeText(context.applicationContext, R.string.nat_logout_stopped, Toast.LENGTH_LONG).show()
-                    }
-                }) { Text(stringResource(R.string.ui_logout), color = colors.danger) }
-            },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.dialog_cancel)) } },
-            containerColor = colors.card,
-        )
+            }
+        }
     }
 }
 

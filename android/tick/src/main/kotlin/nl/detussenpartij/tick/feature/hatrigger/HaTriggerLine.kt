@@ -170,7 +170,7 @@ private fun TriggerLine() {
             RowAction(stringResource(R.string.detail_clear), stringResource(R.string.detail_clear) + ": " + stringResource(R.string.hatrigger_menu)) { save(emptyList()) },
         ),
         body = when {
-            // "Notified Wed 25 Nov 18:42 · Sam comes home · Notify again": the same triggers saved again set it ready.
+            // "Notified Wed, 25 Nov 18:42 · Sam comes home · Notify again": the same triggers saved again set it ready.
             fired && !scope.readOnly -> ({ FiredLine(firedText(link, state, formats.time), stringResource(R.string.detail_rearm_location)) { save(ids) } })
             failed != null && !choosing -> ({ Text(failed.orEmpty(), style = TickTheme.type.meta, color = TickTheme.colors.danger, modifier = Modifier.padding(start = 46.dp).semantics { liveRegion = LiveRegionMode.Polite }) })
             else -> null
@@ -216,7 +216,7 @@ internal object TriggerWishes {
     }
 }
 
-/** `firedText`: "Notified Wed 25 Nov 18:42 · Sam comes home"; without a time "Already notified". */
+/** `firedText`: "Notified Wed, 25 Nov 18:42 · Sam comes home"; without a time "Already notified". */
 @Composable
 private fun firedText(link: TriggerLink?, state: TriggerState, time: (Instant) -> String): String {
     val at = link?.fired ?: return stringResource(R.string.detail_already_notified)

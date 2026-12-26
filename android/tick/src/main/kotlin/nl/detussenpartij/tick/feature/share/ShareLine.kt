@@ -200,8 +200,9 @@ private data class Asked(val who: Invitee, val mode: ShareMode)
  * In a task (`fillShareBox` in public/share.js): who is on it and how it stands with each, as a block of its own. A
  * tap on the line opens the share window ([ShareWindow]), where the owner invites people and chooses per invitation:
  * one task together or a copy of their own. Someone it is shared with sees the others and can stop sharing. In a
- * shared list the task is everyone's already: only a copy can be sent, to someone outside it. Every change needs the
- * server; what went wrong is said in the server's words.
+ * shared list the line says whose task it is too, but the people with their states are with the list; the task is
+ * everyone's already, so only a copy can be sent, to someone outside it. Every change needs the server; what went
+ * wrong is said in the server's words.
  */
 @Composable
 private fun TaskShareLine(task: Task, readOnly: Boolean) {
@@ -212,12 +213,14 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
     val account by repo.account.collectAsStateWithLifecycle()
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
     val me = (account as? AccountState.LoggedIn)?.userId
-    // In a shared list the people are with the list (`fillShareBox`): no names here, and only a copy can be sent.
+    // The names always come from the task itself (`shareNames`). In a shared list only the block with the people is
+    // left out, as they are with the list (`fillShareBox`), and only a copy can be sent.
     val inList = ShareRules.inSharedList(task)
     val listShare = remember(lists, task.list, inList) { if (inList) ListShare.of(lists.firstOrNull { it.shared && it.name == task.list }) else null }
-    val share = remember(task.raw, inList) { if (inList) null else TaskShare.of(task) }
-    val owner = share?.mine ?: true
-    val names = remember(share, me) { share?.let { ShareRules.names(it, me) }.orEmpty() }
+    val with = remember(task.raw) { TaskShare.of(task) }
+    val share = with.takeIf { !inList }
+    val owner = with?.mine ?: true
+    val names = remember(with, me) { with?.let { ShareRules.names(it, me) }.orEmpty() }
     val modes = if (inList) listOf(ShareMode.COPY) else ShareMode.entries
     val desk = rememberSaveable(task.id, saver = ShareDesk.Saver) { ShareDesk() }
     // The share whose end is being asked about.
@@ -270,16 +273,17 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
         else -> R.string.add_share
     }
     // The head of the block, with what ticking means: light blue, right to the edges of the card.
+    val on = share != null || names.isNotEmpty()
     val band = colors.accent.copy(alpha = 0.08f).compositeOver(colors.card)
     TimelineRow(
         icon = ShareIcons.Users,
         tint = StepColors.share,
         lead = stringResource(lead),
         value = names.joinToString(", ").ifEmpty { null },
-        on = share != null,
+        on = on,
         onClick = if (editable) desk::open else null,
         onClickLabel = stringResource(R.string.share_to_label),
-        band = band.takeIf { share != null },
+        band = band.takeIf { on },
         body = if (share == null) null else ({
             Column(Modifier.fillMaxWidth()) {
                 Text(

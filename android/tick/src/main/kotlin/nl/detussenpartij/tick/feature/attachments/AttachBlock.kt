@@ -203,7 +203,7 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     if (list.files.isNotEmpty()) {
         AttachCard(first = list.images.isEmpty()) {
             list.files.forEachIndexed { i, a ->
-                if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 46.dp).height(1.dp).background(TickTheme.colors.line))
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TickTheme.colors.line))
                 key(a.id) { FileRow(a, readOnly, loading = opening == a.id, onOpen = { open(a) }, onDelete = { remove(a) }, onReport = onReport(a)) }
             }
         }
@@ -319,8 +319,8 @@ private fun reportable(task: Task, all: List<Attachment>): Set<String> {
 @Composable
 internal fun ConfirmRemove(name: String, onCancel: () -> Unit, onDelete: () -> Unit) {
     TickDialogInScreen(onDismiss = onCancel, title = stringResource(R.string.att_delete_title), text = stringResource(R.string.att_delete_confirm, name)) {
-        DialogButton(stringResource(R.string.detail_delete), kind = ButtonKind.Danger, onClick = onDelete)
         DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost, onClick = onCancel)
+        DialogButton(stringResource(R.string.detail_delete), kind = ButtonKind.Danger, onClick = onDelete)
     }
 }
 

@@ -86,7 +86,14 @@ internal fun ShareWindow(
         val now = desk.who.who(people)?.let { CopyRules.current(task, it.id, it.name) }
         CopyRules.other(now)?.takeIf { it in modes }?.let { desk.mode = it }
     }
-    val send = { if (chosen != null && !busy) onSend(chosen, mode, current) }
+    val nobody = stringResource(R.string.nat_share_who_first)
+    val send = {
+        when {
+            busy -> Unit
+            chosen == null -> desk.who.error = nobody
+            else -> onSend(chosen, mode, current)
+        }
+    }
     TickDialogInScreen(onDismiss = onDismiss, title = stringResource(R.string.share_title, task.title)) {
         WhoPick(
             desk.who,
@@ -121,7 +128,7 @@ internal fun ShareWindow(
                 stringResource(if (current != null && current.mode != mode) R.string.share_change else R.string.share_send),
                 send,
                 kind = BoxKind.Primary,
-                enabled = chosen != null && !busy,
+                enabled = !busy,
             )
         }
     }

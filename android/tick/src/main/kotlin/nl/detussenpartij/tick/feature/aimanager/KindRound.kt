@@ -402,7 +402,7 @@ private fun StepsToAdd(task: Task, split: Split, state: MutableState<KindOfRound
     val ready = split.chosen.isNotEmpty() && !adding.busy
     Text(task.title, style = TickTheme.type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
     Lead(stringResource(R.string.aim_split_ask))
-    StepRows(split, first = stringResource(R.string.aim_first_step)) { repo.ai.keepSplit(task.id, it) }
+    StepRows(split, first = stringResource(R.string.aim_first_step), tick = TickTheme.colors.ok) { repo.ai.keepSplit(task.id, it) }
     MainButton(stringResource(R.string.aim_add_do), enabled = ready) {
         val names = split.chosen
         adding.run({

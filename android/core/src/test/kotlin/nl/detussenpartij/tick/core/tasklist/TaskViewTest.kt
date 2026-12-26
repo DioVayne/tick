@@ -31,11 +31,11 @@ class TaskViewTest {
         val nl = TaskTimes(ZoneId.of("Europe/Amsterdam"), "nl")
         val en = TaskTimes(ZoneId.of("Europe/Amsterdam"), "en")
         assertEquals("wo 4 dec, 14:05", nl.full(at))
-        assertEquals("Wed 4 Dec, 14:05", en.full(at))
+        assertEquals("Wed, 4 Dec, 14:05", en.full(at))
         assertEquals("14:05", nl.time(at))
         assertEquals("Woensdag 4 december", nl.day(at))
         assertEquals("Wednesday 4 December", en.day(at))
-        assertEquals("another language reads English dates", "Wed 4 Dec, 14:05", TaskTimes(ZoneId.of("Europe/Amsterdam"), "de").full(at))
+        assertEquals("another language reads English dates", "Wed, 4 Dec, 14:05", TaskTimes(ZoneId.of("Europe/Amsterdam"), "de").full(at))
         assertEquals("08:05", TaskTimes(ZoneId.of("America/New_York"), "en").time(at))
         assertEquals(nl, TaskTimes(ZoneId.of("Europe/Amsterdam"), "nl"))
     }

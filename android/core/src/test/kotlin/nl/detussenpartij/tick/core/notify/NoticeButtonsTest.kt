@@ -143,7 +143,7 @@ class NoticeButtonsTest {
         press(clash, Notice.FREE)
         assertEquals(listOf("POST /api/tasks/t1/free", "refresh"), backend.log)
         val note = board.on.getValue("clash-t1").notice
-        assertEquals("Moved to Tue 8 Jan, 14:30", note.body)
+        assertEquals("Moved to Tue, 8 Jan, 14:30", note.body)
         assertEquals("Call Sam clashes with Dentist", note.title)
         assertTrue(note.silent)
         assertEquals(emptyList<NoticeAction>(), note.actions)
@@ -153,7 +153,7 @@ class NoticeButtonsTest {
     @Test fun `the new time is written in the language the server gave`() {
         val at = Instant.parse("2030-01-08T13:30:00Z")
         assertEquals("di 8 jan, 14:30", NoticeButtons.whenText(at, Moved("x", "nl", "Europe/Amsterdam")).replace(".", ""))
-        assertEquals("Tue 8 Jan, 13:30", NoticeButtons.whenText(at, Moved("x", "en", "UTC")))
+        assertEquals("Tue, 8 Jan, 13:30", NoticeButtons.whenText(at, Moved("x", "en", "UTC")))
     }
 
     @Test fun `no free moment leaves a notification that opens the time picker`() {

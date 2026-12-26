@@ -132,7 +132,8 @@ internal fun PlaceFrame(
         Column(modifier.background(colors.card)) {
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                // What can be tapped has room around it already.
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (map !is MapPart.Shown) NoMap(title, map as? MapPart.Gone, spot, locating, on::here)
                 body()
@@ -171,7 +172,7 @@ internal fun PlaceFrame(
                     if (shown != null) {
                         MapView(shown, spot, locating, on::here, Modifier.weight(1f).fillMaxWidth())
                         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
-                        Panel(Modifier.fillMaxWidth().heightIn(max = room * 0.55f))
+                        Panel(Modifier.fillMaxWidth().heightIn(max = maxOf(room * 0.55f, minOf(PANEL, room - MAP_LEAST))))
                     } else {
                         Panel(Modifier.weight(1f).fillMaxWidth())
                     }
@@ -183,6 +184,12 @@ internal fun PlaceFrame(
 
 /** From this width on, in a window wider than it is high, the map stands next to the panel. */
 private val SIDE_BY_SIDE = 640.dp
+
+/** So high may the panel be on a phone that is not tall: down to the radius it all fits. */
+private val PANEL = 440.dp
+
+/** What the search bar and the map keep of it then. */
+private val MAP_LEAST = 224.dp
 
 /** In a window lower than this the buttons scroll along with the rest of the panel, or nothing would be left of it. */
 private val LOW = 700.dp
@@ -200,7 +207,7 @@ private fun SearchBar(query: TextFieldValue, search: SearchView, on: PlaceFrameE
                 maxLength = 200,
                 action = ImeAction.Search,
                 onDone = on::find,
-                modifier = Modifier.weight(1f).border(1.dp, colors.line, TickTheme.shapes.control),
+                modifier = Modifier.weight(1f),
             )
             BoxButton(stringResource(R.string.map_search_button), on::find, kind = BoxKind.Primary)
         }
@@ -332,7 +339,7 @@ private fun SearchList(search: SearchView, onFound: (Found) -> Unit) {
 /** A part of the panel under its small heading (`.mapsec`), with [value] at the end of that line. */
 @Composable
 internal fun PlacePart(title: String, value: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = TickTheme.type.small, fontWeight = FontWeight.SemiBold, color = TickTheme.colors.muted, modifier = Modifier.weight(1f).semantics { heading() })
             if (value != null) Text(value, style = TickTheme.type.label, fontWeight = FontWeight.Bold, color = TickTheme.colors.text)

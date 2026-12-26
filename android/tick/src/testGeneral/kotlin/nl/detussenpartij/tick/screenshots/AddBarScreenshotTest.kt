@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.screenshots
 
 import android.app.Application
+import android.content.DialogInterface
 import androidx.compose.runtime.CompositionLocalProvider
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.VoiceStage
@@ -105,15 +106,24 @@ class AddBarScreenshotTest {
     @Test fun `speaking tasks, light`() = speaking(night = false)
     @Test fun `speaking tasks, dark`() = speaking(night = true)
 
-    private fun speaking(night: Boolean) {
-        val look = if (night) "dark" else "light"
-        val tick = voice.tick("nl", false)
+    @Test fun `speaking tasks, in English`() = speaking(night = false, lang = "en")
+    @Test fun `speaking tasks, large text`() = speaking(night = false, fontScale = 1.5f)
+
+    private fun speaking(night: Boolean, lang: String = "nl", fontScale: Float = 1f) {
+        val look = "$lang-${if (night) "dark" else "light"}${if (fontScale > 1f) "-font150" else ""}"
+        val tick = voice.tick(lang, false)
         val stack = BackStack(listOf(tasks()))
-        appStage(tick, "nl", night, content = { CompositionLocalProvider(LocalListActions provides tick.listActions) { Shell(tick.features, stack) } }) {
+        appStage(tick, lang, night, fontScale, content = { CompositionLocalProvider(LocalListActions provides tick.listActions) { Shell(tick.features, stack) } }) {
             click(s(R.string.voice_button))
-            voice.capture(this, File(dir, "voice-recording-nl-$look.png"))
+            voice.capture(this, File(dir, "voice-recording-$look.png"))
+            // The server cannot make anything of it: what was said is kept, and can be sent again.
+            voice.server.status = 500
             voice.stop(this)
-            voice.capture(this, File(dir, "voice-preview-nl-$look.png"))
+            voice.capture(this, File(dir, "voice-failed-$look.png"))
+            voice.server.status = 200
+            voice.dialog()!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            until("the tasks") { voice.title() == s(R.string.voice_preview) }
+            voice.capture(this, File(dir, "voice-preview-$look.png"))
         }
     }
 }

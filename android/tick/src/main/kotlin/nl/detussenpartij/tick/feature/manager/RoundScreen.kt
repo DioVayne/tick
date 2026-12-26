@@ -84,7 +84,7 @@ private val RoundSaver: Saver<ReviewRound?, Any> = Saver(
  * @property passed how many cards are behind it; [finished]: all of them, the summary.
  * @property planning the picker of Schedule is open.
  */
-internal class RoundPreview(val passed: Int = 0, val tally: ReviewTally = ReviewTally(), val finished: Boolean = false, val planning: Boolean = false)
+internal class RoundPreview(val passed: Int = 0, val tally: ReviewTally = ReviewTally(), val finished: Boolean = false, val planning: Boolean = false, val deleting: Boolean = false)
 
 /**
  * The round of Tidy up (`showCard` and `showSummary` in public/manager.js), under the title bar of the page: no bottom
@@ -136,7 +136,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
 
     val title = stringResource(R.string.mgr_round)
     var planning by rememberSaveable { mutableStateOf(preview?.planning == true) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(preview?.deleting == true) }
 
     Box(
         modifier = Modifier

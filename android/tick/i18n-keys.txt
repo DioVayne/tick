@@ -822,6 +822,7 @@ nat.invites_none
 nat.invites_title
 nat.share_declined
 nat.share_switch
+nat.share_who_first
 nat.sharedlists_switch
 share.accept
 share.accepted

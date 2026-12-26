@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -205,7 +206,7 @@ internal fun DetailHead(
 
 /** A tick box with room for a finger around it. */
 @Composable
-internal fun DetailCheck(checked: Boolean, label: String, onClick: () -> Unit, box: Dp = 22.dp, enabled: Boolean = true) {
+internal fun DetailCheck(checked: Boolean, label: String, onClick: () -> Unit, box: Dp = 18.dp, enabled: Boolean = true) {
     val colors = TickTheme.colors
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick).semantics { contentDescription = label },
@@ -213,20 +214,20 @@ internal fun DetailCheck(checked: Boolean, label: String, onClick: () -> Unit, b
     ) {
         // The shape of the colour theme: round in Retro.
         val shape = TickTheme.shapes.checkLarge
-        val line = maxOf(1.8.dp, TickTheme.shapes.checkBorder)
+        val line = maxOf(1.5.dp, TickTheme.shapes.checkBorder)
         val edge = if (enabled) colors.muted else colors.muted.copy(alpha = 0.4f)
         Box(
             Modifier.size(box).clip(shape).background(if (checked) colors.accent else Color.Transparent).border(line, if (checked) colors.accent else edge, shape),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Icon(TickIcons.Check, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(box - 7.dp))
+            if (checked) Icon(TickIcons.Check, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(box - 5.dp))
         }
     }
 }
 
 @Composable
-internal fun Hairline(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(1.dp).background(TickTheme.colors.line))
+internal fun Hairline() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(TickTheme.colors.line))
 }
 
 /** "You can use Markdown. How it works", under the notes. */
@@ -242,7 +243,8 @@ internal fun MarkdownHint() {
             stringResource(R.string.detail_markdown_link),
             style = type.small,
             color = colors.link,
-            modifier = Modifier.clip(TickTheme.shapes.small).clickable(role = Role.Button) { open(MARKDOWN_HELP) }.heightIn(min = 48.dp).padding(vertical = 15.dp),
+            textDecoration = TextDecoration.Underline,
+            modifier = Modifier.clip(TickTheme.shapes.small).clickable(role = Role.Button) { open(MARKDOWN_HELP) }.heightIn(min = 48.dp).wrapContentHeight(),
         )
     }
 }
@@ -264,12 +266,12 @@ internal fun Subtasks(
     val colors = TickTheme.colors
     val type = TickTheme.type
     kids.forEachIndexed { i, kid ->
-        if (i > 0) Hairline(Modifier.padding(start = 50.dp))
+        if (i > 0) Hairline()
         val done = ticked(kid)
         val label = if (lockedBy != null) stringResource(R.string.slist_claimed_by, lockedBy) + ": " + kid.title
         else stringResource(if (done) R.string.render_undo_named else R.string.render_check_named, kid.title)
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            DetailCheck(done, label, { onTick(kid) }, box = 20.dp, enabled = lockedBy == null)
+            DetailCheck(done, label, { onTick(kid) }, box = 16.dp, enabled = lockedBy == null)
             Text(
                 kid.title,
                 style = type.row,
@@ -280,7 +282,7 @@ internal fun Subtasks(
         }
     }
     if (!canAdd) return
-    if (kids.isNotEmpty()) Hairline(Modifier.padding(start = 50.dp))
+    if (kids.isNotEmpty()) Hairline()
     var typed by rememberSaveable { mutableStateOf("") }
     val label = stringResource(R.string.detail_add_subtask)
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 14.dp), contentAlignment = Alignment.CenterStart) {

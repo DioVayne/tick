@@ -31,7 +31,7 @@ class DevicesTextTest {
         val line = DevicesText.phone(context(), mine, now, times)
         assertEquals("Pixel 9 (Tick Next) (Pixel 9)", line.name)
         assertEquals(true, line.current)
-        assertEquals("last seen Wed 9 Jan, 11:10 · notifications on · location: always · app 2.0.0", line.details)
+        assertEquals("last seen Wed, 9 Jan, 11:10 · notifications on · location: always · app 2.0.0", line.details)
         assertEquals(emptyList<String>(), line.problems)
     }
 
