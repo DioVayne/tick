@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.DoneSearch
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.logic.Markdown
 
 /** Searching in the tasks on the phone, as `matches` and `render` in public/render.js do it. */
 object TaskSearch {
@@ -23,6 +24,29 @@ object TaskSearch {
         if (needle.none { it == '"' || it == '\\' || it < ' ' } && !t.raw.lowercase().contains(needle)) return false
         return t.description.lowercase().contains(needle)
     }
+
+    /**
+     * What a row shows of the notes in a search (`snippet` in public/render.js): the piece around the first hit, with
+     * "…" where text was left out, or the first line when the hit is elsewhere. Null without notes.
+     */
+    fun note(t: Task, needle: String): String? {
+        val first = t.note ?: return null
+        val plain = Markdown.plainText(t.description)
+        val at = plain.lowercase().indexOf(needle)
+        if (at < 0) return first
+        val start = (at - 20).coerceIn(0, plain.length)
+        val end = (start + Task.NOTE_MAX).coerceAtMost(plain.length)
+        return (if (start > 0) "…" else "") + plain.substring(start, end).replace(SPACES, " ") + (if (end < plain.length) "…" else "")
+    }
+
+    /** Where [needle] stands in [text], to mark it (`highlight`). None when small letters take another number of characters. */
+    fun hits(text: String, needle: String): List<IntRange> {
+        val lower = text.lowercase()
+        if (needle.isEmpty() || lower.length != text.length) return emptyList()
+        return generateSequence(lower.indexOf(needle)) { lower.indexOf(needle, it + needle.length) }.takeWhile { it >= 0 }.map { it until it + needle.length }.toList()
+    }
+
+    private val SPACES = Regex("\\s+")
 
     /** The tasks among [tasks] that match; a subtask that matches brings its parent along. All of them without a needle. */
     fun open(tasks: List<Task>, needle: String): List<Task> {

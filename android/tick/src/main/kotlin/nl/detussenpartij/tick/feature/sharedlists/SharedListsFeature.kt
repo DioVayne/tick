@@ -44,7 +44,7 @@ object SharedListsFeature : Feature {
         Destination(id = Dest.LIST_INVITES, label = { stringResource(R.string.nat_invites_title) }, overlay = true, content = { ListInvitesSheet() }),
     )
 
-    override val taskRowSlot = TaskRowSlot(shows = Claims::onRow, content = { ClaimMark(it) })
+    override val taskRowSlot = TaskRowSlot(shows = Claims::onRow, order = TaskRowSlot.CLAIM, content = { ClaimMark(it) })
 
     override fun timelineLines() = listOf(
         TimelineLine(

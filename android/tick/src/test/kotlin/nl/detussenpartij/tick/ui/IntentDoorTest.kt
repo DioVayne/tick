@@ -15,8 +15,10 @@ import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.account.LoginResult
+import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.notify.Notices
+import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
 import nl.detussenpartij.tick.feature.welcome.Welcome
 import nl.detussenpartij.tick.feature.welcome.WelcomeStore
 import org.junit.After
@@ -32,6 +34,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketException
@@ -87,6 +90,7 @@ class IntentDoorTest {
     private val scope = CoroutineScope(SupervisorJob() + Handler(Looper.getMainLooper()).asCoroutineDispatcher() + frames)
 
     @Before fun logIn() = runBlocking {
+        newProcess()
         val result = app.data.repository.loginWithKey(own.base, "tick_test")
         assertTrue("$result", result is LoginResult.Ok)
         // The walk past the permissions after a login was done before.
@@ -102,6 +106,17 @@ class IntentDoorTest {
         OpenRequests.task.value?.let { OpenRequests.opened(it) }
         own.stop()
         other.stop()
+        ReflectionHelpers.setStaticField(TickCore::class.java, "instance", null)
+    }
+
+    /**
+     * The core of the app and the draft of the composer are there once per process, and all tests of a run share one:
+     * what an earlier test typed and did not send would make the login ask about it first.
+     */
+    private fun newProcess() {
+        ComposerDrafts.clear()
+        ReflectionHelpers.setStaticField(TickCore::class.java, "instance", null)
+        app.onCreate()
     }
 
     private fun s(id: Int): String = app.getString(id)

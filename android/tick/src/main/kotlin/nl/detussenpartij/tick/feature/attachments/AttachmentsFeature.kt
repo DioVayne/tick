@@ -57,6 +57,7 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
     /** The clip with the number in a task row (`.att` in public/render.js). */
     override val taskRowSlot = TaskRowSlot(
         shows = { Attachment.count(it) > 0 },
+        order = TaskRowSlot.FILES,
         content = { task ->
             val count = remember(task.raw) { Attachment.count(task) }
             if (count > 0) RowMark(EditIcons.Clip, says = stringResource(R.string.att_count, count), text = count.toString())

@@ -1,10 +1,12 @@
 package nl.detussenpartij.tick.ui
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertEquals
@@ -25,7 +27,7 @@ class AddBarTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
     private fun app(tick: SampleTick, screen: Screen, lang: String = "en", width: Int = 411, act: AppStage.() -> Unit) =
-        appStage(tick, lang, width = width, content = { Shell(tick.features, BackStack(listOf(screen))) }, act = act)
+        appStage(tick, lang, width = width, content = { CompositionLocalProvider(LocalListActions provides tick.listActions) { Shell(tick.features, BackStack(listOf(screen))) } }, act = act)
 
     private fun tasks(view: TaskView) = Screen.Destination(Dest.TASKS, view.arg)
 
@@ -86,5 +88,56 @@ class AddBarTest {
         val says = context.getString(R.string.ui_new_task_placeholder)
         app(SampleTick("en", empty = true), tasks(TaskView.All)) { assertTrue(all().toString(), inView(says)) }
         app(SampleTick("en"), tasks(TaskView.All), width = 1000) { assertTrue(all().toString(), inView(says)) }
+    }
+
+    @Test fun `it is as wide as the rows, right above the first one`() = app(SampleTick("en"), tasks(TaskView.OneList("Home"))) {
+        val bar = place(context.getString(R.string.sidebar_add_to_list, "Home"))
+        assertEquals("8 dp beside the screen, as a row", listOf(8f, 403f), listOf(bar.left, bar.right).map { kotlin.math.round(it) })
+        assertTrue("$bar, ${spot(CALL)}", spot(CALL).top > bar.bottom && spot(CALL).top - bar.bottom < 40f)
+    }
+
+    @Test fun `dragging by the dots goes on with the bar, and with the open card, above the rows`() {
+        for (card in listOf(false, true)) {
+            val tick = SampleTick("en")
+            fun order() = runBlocking { tick.repo.openTasks.first() }.filter { it.list == "Home" && it.parentId == null }.sortedBy { it.position }.map { it.id }
+            app(tick, tasks(TaskView.OneList("Home"))) {
+                assertEquals(listOf("call", "vitamins", "plants", "birthday"), order())
+                if (card) {
+                    click(context.getString(R.string.sidebar_add_to_list, "Home"))
+                    type("New task", "Sort the shed")
+                }
+                move(DOTS, spot(CALL).center.y, DOTS, spot(PLANTS).center.y + 6f)
+                assertEquals("card open: $card", listOf("vitamins", "plants", "call", "birthday"), order())
+                // To the top: under the bar, which stays the first.
+                move(DOTS, spot(CALL).center.y, DOTS, spot("Take the vitamins").center.y - 12f)
+                assertEquals("card open: $card", listOf("call", "vitamins", "plants", "birthday"), order())
+                if (card) assertEquals("Sort the shed", text("New task"))
+            }
+        }
+    }
+
+    @Test fun `the tip for a new account points at it`() {
+        val says = context.getString(R.string.ui_new_task_placeholder)
+        val tick = SampleTick("en", empty = true)
+        app(tick, tasks(TaskView.All)) {
+            val tip = context.getString(R.string.render_first_task)
+            assertTrue("$tip ${all()}", tip.contains("above") && inView(tip))
+            assertTrue("the bar is above it", inView(says) && place(says).bottom <= spot(tip).top)
+            click(says)
+            assertTrue("and so is the card", spot("New task").bottom <= spot(tip).top)
+            type("New task", "Sort the shed")
+            click("Save")
+            until("the task") { has("Sort the shed") }
+            assertFalse(has(tip))
+            assertTrue("the next tip: ${all()}", has(context.getString(R.string.render_tip_open_task)))
+        }
+    }
+
+    private companion object {
+        const val CALL = "Call Sanne about the weekend"
+        const val PLANTS = "Water the plants"
+
+        /** The middle of the dots: 8 dp beside the list and 13 in the card. */
+        const val DOTS = 21f
     }
 }

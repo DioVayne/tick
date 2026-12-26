@@ -117,7 +117,10 @@ fun rememberRowActions(data: TaskData, view: TaskView, sortable: Boolean = view 
                     else -> actions.tick(row.task, data.openKids(row.id))
                 }
             },
-            onOpen = if (opensTask) ({ row -> nav.open(Dest.TASK, row.id) }) else null,
+            onOpen = if (opensTask) ({ row ->
+                actions.opened()
+                nav.open(Dest.TASK, row.id)
+            }) else null,
             onList = if (view is TaskView.OneList) null else ({ name -> nav.open(Dest.TASKS, TaskView.OneList(name).arg) }),
             more = if (more == null || view == TaskView.Done) null else MoreActions(
                 onDelete = { row -> more.delete(row.task) },
@@ -130,12 +133,12 @@ fun rememberRowActions(data: TaskData, view: TaskView, sortable: Boolean = view 
     }
 }
 
-/** The marks the enabled features draw on a task row. */
+/** The marks the enabled features draw on a task row, in the order of the line under the title. */
 @Composable
 fun rememberRowSlots(): RowSlots {
     val features = LocalFeatures.current ?: return RowSlots.None
     val enabled by features.enabledFlow.collectAsState()
-    return remember(enabled) { enabled.mapNotNull { it.taskRowSlot }.let { if (it.isEmpty()) RowSlots.None else RowSlots(it) } }
+    return remember(enabled) { enabled.mapNotNull { it.taskRowSlot }.sortedBy { it.order }.let { if (it.isEmpty()) RowSlots.None else RowSlots(it) } }
 }
 
 /** The buttons of the enabled features where a new task starts (`Feature.addButton`). */

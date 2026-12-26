@@ -233,7 +233,7 @@ class TopCardTest {
         click(field)
         type(field, "Sort the shed and bring what is broken to the yard")
         assertTrue(all().toString(), has("Remind me…") && has("Save") && has("Cancel"))
-        assertTrue("Save ${touchSize("Save")}, Cancel ${touchSize("Cancel")}", touchSize("Save") >= 48f && touchSize("Cancel") >= 48f)
+        assertTrue("Save ${place("Save")}, Cancel ${place("Cancel")}, ${spot(field)}", touchSize("Save") >= 48f && touchSize("Cancel") >= 48f)
         assertEquals("nothing cut", emptyList<String>(), cut())
     }
 }

@@ -47,6 +47,8 @@ today.hint
 # feature/tasks: the lists, Completed and the sheet for a new task
 render.nothing_to_do
 render.list_empty
+render.first_task
+render.tip_open_task
 render.nothing_done
 render.done_offline
 render.loading

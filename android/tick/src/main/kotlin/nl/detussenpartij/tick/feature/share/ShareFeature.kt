@@ -65,6 +65,7 @@ object ShareFeature : Feature, AfterCreate {
 
     override val taskRowSlot = TaskRowSlot(
         shows = { ShareMarks.of(it) != null || Copies.of(it) != null },
+        order = TaskRowSlot.SHARED,
         content = {
             ShareMarkView(it)
             CopyMarkView(it)

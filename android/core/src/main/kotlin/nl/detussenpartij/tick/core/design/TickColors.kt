@@ -127,3 +127,7 @@ object TickPalettes {
 
 /** Light, dark, or whatever the phone says (`data-theme` in the PWA). */
 enum class ThemeMode { Auto, Light, Dark }
+
+/** [a] with [part] (0..1) of [b] in it, as `color-mix(in srgb, …)` in style.css mixes (Compose's `lerp` takes another road). */
+fun mix(a: Color, b: Color, part: Float): Color =
+    Color(a.red + (b.red - a.red) * part, a.green + (b.green - a.green) * part, a.blue + (b.blue - a.blue) * part, a.alpha + (b.alpha - a.alpha) * part)

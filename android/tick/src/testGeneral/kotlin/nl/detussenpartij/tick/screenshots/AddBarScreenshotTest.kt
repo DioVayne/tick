@@ -1,9 +1,11 @@
 package nl.detussenpartij.tick.screenshots
 
 import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.VoiceStage
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.LocalListActions
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.ui.AppStage
 import nl.detussenpartij.tick.ui.BackStack
@@ -42,7 +44,7 @@ class AddBarScreenshotTest {
 
     private fun shot(name: String, lang: String, night: Boolean, vararg stack: Screen, width: Int = 411, fontScale: Float = 1f, empty: Boolean = false, act: AppStage.() -> Unit = {}) {
         val tick = voice.tick(lang, empty)
-        appStage(tick, lang, night, fontScale, width, content = { Shell(tick.features, BackStack(stack.toList())) }) {
+        appStage(tick, lang, night, fontScale, width, content = { CompositionLocalProvider(LocalListActions provides tick.listActions) { Shell(tick.features, BackStack(stack.toList())) } }) {
             act()
             capture(File(dir, "$name-$lang-${if (night) "dark" else "light"}${if (fontScale > 1f) "-font150" else ""}.png"))
         }
@@ -75,7 +77,7 @@ class AddBarScreenshotTest {
         val look = if (night) "dark" else "light"
         val tick = voice.tick("nl", false)
         val stack = BackStack(listOf(tasks()))
-        appStage(tick, "nl", night, content = { Shell(tick.features, stack) }) {
+        appStage(tick, "nl", night, content = { CompositionLocalProvider(LocalListActions provides tick.listActions) { Shell(tick.features, stack) } }) {
             click(s(R.string.voice_button))
             voice.capture(this, File(dir, "voice-recording-nl-$look.png"))
             voice.stop(this)

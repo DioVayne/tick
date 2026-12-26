@@ -100,6 +100,20 @@ class SearchTest {
 
     private fun searcher(server: Server, pauseMs: Long = 0) = DoneSearcher(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), server.fetch, pauseMs)
 
+    /** `snippet` and `highlight` in public/render.js. */
+    @Test fun `a row shows the notes around the hit, and where the text stands`() {
+        fun note(text: String, q: String) = TaskSearch.note(task("a", "description" to str(text)).asTask(), q)
+        assertEquals("the hit is in the title", "Bring the slip", note("Bring the slip\nand a pen", "parcel"))
+        assertEquals("Bring it and a pen", note("Bring it\nand a pen", "pen"))
+        assertEquals("20 letters before the hit", "…ring the slip and a pen", note("Bring the slip\nand a pen", "pen"))
+        val long = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"
+        val at = long.indexOf("eight")
+        assertEquals("…" + long.substring(at - 20, at + 40) + "…", note(long, "eight"))
+        assertEquals(null, note("", "x"))
+        assertEquals(listOf(0..1, 5..6), TaskSearch.hits("Over over", "ov"))
+        assertEquals(emptyList<IntRange>(), TaskSearch.hits("Over", ""))
+    }
+
     /** Mirrors 'één gericht verzoek, met de gekozen lijst; geen hele laadronde'. */
     @Test fun `one question per search text and list`() {
         val server = Server().apply { answer = { q, _, _ -> DoneSearch.Page(listOf(done("x", "$q paid")), false) } }

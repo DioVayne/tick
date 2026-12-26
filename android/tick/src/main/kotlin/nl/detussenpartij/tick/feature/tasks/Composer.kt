@@ -48,6 +48,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -275,7 +276,8 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
             }
         }
         // Very large text on a narrow screen: the buttons go under what is typed, or neither has room.
-        val tight = open && LocalConfiguration.current.let { it.screenWidthDp / it.fontScale < TIGHT_DP }
+        val textSize = type.body.fontSize.value / 16f * LocalDensity.current.fontScale
+        val tight = open && LocalConfiguration.current.screenWidthDp / textSize < TIGHT_DP
         Row(verticalAlignment = Alignment.CenterVertically) {
             // As wide as the dots of the timeline under it; in the list as large as the plus of the bar.
             Box(Modifier.size(28.dp).padding(if (top == null) 0.dp else 2.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
