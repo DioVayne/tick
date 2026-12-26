@@ -612,6 +612,8 @@
     <string name="nat_quick_added_named">Added: %1$s</string>
     <!-- {reason} -->
     <string name="nat_quick_failed">Not added (%1$s). Your text is still here, so you can try again.</string>
+    <!-- {n} -->
+    <string name="nat_text_cut">At most %1$s characters fit here. The rest was left out.</string>
     <string name="nat_quick_keep_open">Add another one after this</string>
     <string name="nat_quick_more">More options</string>
     <string name="nat_quick_less">Fewer options</string>
@@ -810,6 +812,7 @@
     <string name="nat_phonecal_error_permission">Tick may not read your calendar anymore. Tap the button to allow it again.</string>
     <!-- {reason} -->
     <string name="nat_phonecal_error_send">Sending did not work: %1$s. Tick tries again at the next refresh.</string>
+    <string name="nat_phonecal_error_read">Your phone\'s calendars could not be read just now. Nothing changes in Tick; it tries again at the next refresh.</string>
     <string name="nat_phonecal_settings_hint">Allow “Calendar” under Permissions</string>
     <!-- {text} -->
     <string name="nat_voice_heard">Heard: “%1$s”</string>
@@ -895,6 +898,7 @@
     <string name="nat_web_relogin">Log in again to open this page.</string>
     <string name="nat_web_relogin_note">What you changed on this phone is sent first.</string>
     <string name="nat_web_relogin_button">Log in again</string>
+    <string name="nat_web_file_again">The page was opened again while you were choosing. Choose the file once more.</string>
     <string name="add_later_offline">Task added. Sharing, Home Assistant triggers and attachments need a connection: add them from the task once you are online.</string>
     <string name="add_share">Do it together with…</string>
     <string name="add_share_set">Together with</string>
@@ -1166,6 +1170,8 @@
     <string name="nat_att_no_camera">This phone has no camera app.</string>
     <string name="nat_set_relogin">Log in again to change this.</string>
     <string name="nat_set_unknown">Not known yet</string>
+    <!-- {zone} -->
+    <string name="nat_timezone_unknown">This phone does not know this time zone. Until you choose another one, the app uses the time of the phone (%1$s).</string>
     <string name="nat_tz_search">Search for a place</string>
     <string name="nat_tz_none">No time zone found.</string>
     <string name="nat_dev_this_phone">This phone</string>

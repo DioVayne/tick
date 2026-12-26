@@ -51,6 +51,7 @@ import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
+import nl.detussenpartij.tick.core.tasklist.rowKey
 import java.time.ZoneId
 
 /**
@@ -116,7 +117,7 @@ internal fun TrashScreen() {
                     Text(stringResource(instead), style = type.body, color = colors.muted, textAlign = TextAlign.Center)
                 }
             }
-            items(rows, key = { it.id }, contentType = { "row" }) { row ->
+            items(rows, key = { rowKey(it.id) }, contentType = { "row" }) { row ->
                 TrashCard(
                     row = row,
                     modifier = if (motion) Modifier.animateItem() else Modifier,

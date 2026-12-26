@@ -1657,6 +1657,7 @@ export const STRINGS = {
     'nat.quick_hint': 'New task…',
     'nat.quick_added': 'Added',
     'nat.quick_added_named': 'Added: {title}',
+    'nat.text_cut': "At most {n} characters fit here. The rest was left out.",
     'nat.quick_failed': 'Not added ({reason}). Your text is still here, so you can try again.',
     'nat.quick_keep_open': 'Add another one after this',
     'nat.quick_more': 'More options',
@@ -2201,6 +2202,7 @@ export const STRINGS = {
     'nat.phonecal_status_on_many': "{n} calendars in Tick · last sent {when}",
     'nat.phonecal_error_permission': "Tick may not read your calendar anymore. Tap the button to allow it again.",
     'nat.phonecal_error_send': "Sending did not work: {reason}. Tick tries again at the next refresh.",
+    'nat.phonecal_error_read': "Your phone's calendars could not be read just now. Nothing changes in Tick; it tries again at the next refresh.",
     'nat.phonecal_settings_hint': "Allow “Calendar” under Permissions",
     // Voice add in Quick add (VoiceAdd; where the web app says the same, its voice.* and err.voice_* keys are used)
     'nat.voice_heard': "Heard: “{text}”",
@@ -2300,6 +2302,7 @@ export const STRINGS = {
     'nat.web_relogin': 'Log in again to open this page.',
     'nat.web_relogin_note': 'What you changed on this phone is sent first.',
     'nat.web_relogin_button': 'Log in again',
+    'nat.web_file_again': 'The page was opened again while you were choosing. Choose the file once more.',
     // Native app, sharing (milestone 5): what only the Android app says.
     'nat.share_switch': 'Sharing tasks',
     'nat.sharedlists_switch': 'Shared lists',
@@ -2325,6 +2328,7 @@ export const STRINGS = {
     'nat.att_no_camera': "This phone has no camera app.",
     // Q-95: the settings of the account in the native app (features timeprefs and devices, the overdue reminder)
     'nat.set_relogin': 'Log in again to change this.',
+    'nat.timezone_unknown': "This phone does not know this time zone. Until you choose another one, the app uses the time of the phone ({zone}).",
     'nat.set_unknown': 'Not known yet',
     // Settings of the native app: seven groups on one start screen (android/tick, feature/settings)
     // The start screen: its search, the groups and the headings in them
@@ -4146,6 +4150,7 @@ export const STRINGS = {
     'nat.quick_hint': 'Nieuwe taak...',
     'nat.quick_added': 'Toegevoegd',
     'nat.quick_added_named': 'Toegevoegd: {title}',
+    'nat.text_cut': "Hier passen hooguit {n} tekens. De rest is weggelaten.",
     'nat.quick_failed': 'Niet toegevoegd ({reason}). Je tekst staat er nog, dus je kunt het opnieuw proberen.',
     'nat.quick_keep_open': 'Hierna nog een toevoegen',
     'nat.quick_more': 'Meer opties',
@@ -4690,6 +4695,7 @@ export const STRINGS = {
     'nat.phonecal_status_on_many': "{n} agenda's in Tick · laatst gestuurd {when}",
     'nat.phonecal_error_permission': "Tick mag je agenda niet meer lezen. Tik op de knop om het weer toe te staan.",
     'nat.phonecal_error_send': "Sturen lukte niet: {reason}. Tick probeert het bij de volgende verversing opnieuw.",
+    'nat.phonecal_error_read': "De agenda's op je telefoon waren net niet te lezen. In Tick verandert niets; bij de volgende verversing probeert Tick het opnieuw.",
     'nat.phonecal_settings_hint': "Sta “Agenda” toe bij Rechten",
     // Voice add in Quick add (VoiceAdd; where the web app says the same, its voice.* and err.voice_* keys are used)
     'nat.voice_heard': "Gehoord: “{text}”",
@@ -4789,6 +4795,7 @@ export const STRINGS = {
     'nat.web_relogin': 'Log opnieuw in om deze pagina te openen.',
     'nat.web_relogin_note': 'Wat je op deze telefoon gewijzigd hebt, wordt eerst verstuurd.',
     'nat.web_relogin_button': 'Opnieuw inloggen',
+    'nat.web_file_again': 'De pagina is opnieuw geopend terwijl je koos. Kies het bestand nog een keer.',
     // Native app, delen (mijlpaal 5): wat alleen de Android-app zegt.
     'nat.share_switch': 'Taken delen',
     'nat.sharedlists_switch': 'Gedeelde lijsten',
@@ -4814,6 +4821,7 @@ export const STRINGS = {
     'nat.att_no_camera': "Deze telefoon heeft geen camera-app.",
     // Q-95: de instellingen van het account in de native app (functies timeprefs en devices, de melding van verlopen taken)
     'nat.set_relogin': 'Log opnieuw in om dit te wijzigen.',
+    'nat.timezone_unknown': "Deze telefoon kent deze tijdzone niet. Tot je een andere kiest, gebruikt de app de tijd van de telefoon ({zone}).",
     'nat.set_unknown': 'Nog niet bekend',
     // Settings of the native app: seven groups on one start screen (android/tick, feature/settings)
     // The start screen: its search, the groups and the headings in them

@@ -78,6 +78,13 @@ interface TaskDao {
     @Query("SELECT raw FROM tasks WHERE done = 1 AND deleted = 0")
     fun done(): Flow<List<String>>
 
+    /** [open] and [done], once. */
+    @Query("SELECT raw FROM tasks WHERE done = 0 AND deleted = 0")
+    fun openNow(): List<String>
+
+    @Query("SELECT raw FROM tasks WHERE done = 1 AND deleted = 0")
+    fun doneNow(): List<String>
+
     @Query("SELECT raw FROM tasks WHERE id = :id")
     fun raw(id: String): String?
 
@@ -119,6 +126,16 @@ interface OutboxDao {
 
     @Query("SELECT * FROM outbox ORDER BY seq")
     fun all(): List<OpRow>
+
+    /** The changes of at most [chars] characters; the larger ones without their texts (see `BigRows`). */
+    @Query("SELECT * FROM outbox WHERE length(body) + length(title) + ifnull(length(task), 0) + ifnull(length(asideMessage), 0) <= :chars")
+    fun upTo(chars: Int): List<OpRow>
+
+    @Query(
+        "SELECT seq, type, taskId, '' AS body, at, '' AS title, NULL AS task, attempts, firstFailAt, asideStatus, asideKey, NULL AS asideMessage, asideAt " +
+            "FROM outbox WHERE length(body) + length(title) + ifnull(length(task), 0) + ifnull(length(asideMessage), 0) > :chars",
+    )
+    fun shellsAbove(chars: Int): List<OpRow>
 
     @androidx.room.Insert
     fun add(row: OpRow): Long

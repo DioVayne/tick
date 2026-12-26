@@ -6,6 +6,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.CursorWrapper
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.CalendarContract
@@ -48,9 +49,31 @@ class FakeCalendars : ContentProvider() {
     fun event(cal: Long, title: String?, begin: Long, end: Long, allDay: Boolean = false, availability: Int? = 0, status: Int? = 1, self: Int? = 0) =
         apply { events += Event(cal, title, begin, end, allDay, availability, status, self) }
 
+    /** How reading fails: `calendars` or `events`, and what the provider does then. Null: it works. */
+    enum class Fails { NO_ANSWER, AT_ONCE, HALFWAY, SHORT }
+
+    var fails: Pair<String, Fails>? = null
+
     override fun onCreate() = true
 
-    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
+        val what = if (uri.path.orEmpty().startsWith("/instances")) "events" else "calendars"
+        val rows = answer(uri, projection, selectionArgs)
+        return when (fails?.takeIf { it.first == what }?.second) {
+            null -> rows
+            Fails.NO_ANSWER -> null
+            Fails.AT_ONCE -> error("the calendar app is being updated")
+            Fails.HALFWAY -> object : CursorWrapper(rows) {
+                override fun moveToNext() = if (position >= 0) error("the calendar app went away") else super.moveToNext()
+            }
+            // A provider that dies while its rows are read: Android then just says that there are no more.
+            Fails.SHORT -> object : CursorWrapper(rows) {
+                override fun getCount() = super.getCount() + 1
+            }
+        }
+    }
+
+    private fun answer(uri: Uri, projection: Array<out String>?, selectionArgs: Array<out String>?): Cursor {
         val out = MatrixCursor(projection)
         if (uri.path.orEmpty().startsWith("/instances")) {
             val ids = selectionArgs.orEmpty().toSet()
@@ -317,6 +340,56 @@ class LegacyPhoneCalTest {
         val body = sent().single()
         assertEquals(1, body.getJSONArray("calendars").length())
         assertEquals("1", Prefs.phoneCals(app))
+    }
+
+    @Test fun `a calendar that cannot be read just now is not a calendar that went away`() {
+        sync()
+        tick("1")
+        tick("2")
+        val before = sent().size
+        for (what in listOf("calendars", "events")) for (how in FakeCalendars.Fails.entries) {
+            phone.fails = what to how
+            ago(20)
+            sync()
+            assertEquals("$what $how: nothing is sent", before, sent().size)
+            assertEquals("$what $how: the ticks stay", "1,2", Prefs.phoneCals(app))
+            assertEquals("$what $how: the block says so", app.getString(R.string.nat_phonecal_error_read), state().status)
+            assertEquals("not \"no calendars on this phone\"", what == "calendars", state().unread)
+        }
+        // The next round that can read sends everything as before.
+        phone.fails = null
+        sync()
+        assertEquals(before + 1, sent().size)
+        assertFalse("not as a choice of fewer calendars", sent().last().getBoolean("select"))
+        assertEquals(2, sent().last().getJSONArray("calendars").length())
+        assertEquals("", Prefs.phoneCalsError(app))
+    }
+
+    @Test fun `an answer that names no calendars at all does not take the ticks away`() {
+        sync()
+        tick("1")
+        for (answer in listOf("{}", """{"feeds":null}""", """{"feeds":[{"id":"f1"}]}""", "[]", "<html>")) {
+            rig.server.answers["PUT /api/calendar/phone"] = HttpResponse(200, answer)
+            ago(20)
+            sync()
+            assertEquals(answer, "1", Prefs.phoneCals(app))
+            assertTrue(answer, Prefs.phoneCalsError(app).isNotEmpty())
+        }
+        // An empty list is an answer: all of them were unlinked on the computer.
+        answer()
+        ago(20)
+        sync()
+        assertEquals("", Prefs.phoneCals(app))
+    }
+
+    @Test fun `all ticks taken away goes to the server also when the calendar cannot be read`() {
+        sync()
+        tick("1")
+        phone.fails = "calendars" to FakeCalendars.Fails.AT_ONCE
+        answer()
+        tick("1", on = false)
+        assertEquals(0, sent().last().getJSONArray("calendars").length())
+        assertTrue(sent().last().getBoolean("select"))
     }
 
     @Test fun `when sending fails the block says why, and the next round tries again`() {

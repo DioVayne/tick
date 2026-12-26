@@ -141,7 +141,7 @@ class DoneSearcher(
     private fun answer(mine: Int, asked: DoneHits, kept: List<Task>, more: Boolean, res: DoneSearch) {
         if (mine != seq) return // a slow answer to an old question
         state.value = when (res) {
-            is DoneSearch.Page -> DoneHits(asked.query, asked.list, DoneHits.Status.OK, kept + res.tasks.filter { t -> kept.none { it.id == t.id } }, res.more)
+            is DoneSearch.Page -> DoneHits(asked.query, asked.list, DoneHits.Status.OK, (kept + res.tasks).distinctBy { it.id }, res.more)
             DoneSearch.Offline -> DoneHits(asked.query, asked.list, DoneHits.Status.OFFLINE, kept, more = more && asked.more)
             DoneSearch.Failed -> DoneHits(asked.query, asked.list, DoneHits.Status.ERROR, kept, more = more && asked.more, loadingMore = more)
         }

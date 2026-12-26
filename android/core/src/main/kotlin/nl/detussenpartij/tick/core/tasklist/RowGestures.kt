@@ -350,13 +350,13 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
         return rows.firstOrNull { it.id == id }?.sub == false
     }
 
-    private fun slot(id: Any): Int? = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.offset
+    private fun slot(id: String): Int? = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == rowKey(id) }?.offset
 
     private fun translation(id: String): Float = slot(id)?.let { startTop + finger - it } ?: 0f
 
     private fun height(rows: List<RowModel>, id: String): Int {
         val items = list.layoutInfo.visibleItemsInfo
-        return Reorder.block(rows, id)?.sumOf { i -> items.firstOrNull { it.key == rows[i].id }?.size ?: 0 } ?: 0
+        return Reorder.block(rows, id)?.sumOf { i -> items.firstOrNull { it.key == rowKey(rows[i].id) }?.size ?: 0 } ?: 0
     }
 
     // Past the middle of the next block of its part (going down) or of the previous one (going up): change places.
@@ -367,9 +367,9 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
         val other = peers.getOrNull(peers.indexOf(id) + if (down) 1 else -1) ?: return
         val items = list.layoutInfo.visibleItemsInfo
         val theirs = Reorder.block(rows, other) ?: return
-        val first = items.firstOrNull { it.key == rows[theirs.first].id } ?: return
+        val first = items.firstOrNull { it.key == rowKey(rows[theirs.first].id) } ?: return
         var end = first.offset + first.size
-        for (i in theirs.first + 1..theirs.last) items.firstOrNull { it.key == rows[i].id }?.let { end = it.offset + it.size }
+        for (i in theirs.first + 1..theirs.last) items.firstOrNull { it.key == rowKey(rows[i].id) }?.let { end = it.offset + it.size }
         val middle = (first.offset + end) / 2f
         val top = startTop + finger
         val past = if (down) top + height(rows, id) > middle else top < middle

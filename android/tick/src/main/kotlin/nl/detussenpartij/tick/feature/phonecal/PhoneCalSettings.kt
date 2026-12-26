@@ -117,6 +117,7 @@ internal fun PhoneCalSettingsContent(state: PhoneCalState, sending: Boolean, onA
         BlockText(stringResource(R.string.nat_phonecal_help), quiet = true)
         when {
             !state.permitted -> BlockButton(stringResource(R.string.nat_phonecal_button), onAllow)
+            state.unread -> Unit // the line under it says so
             state.rows.isEmpty() -> BlockText(stringResource(R.string.nat_phonecal_none))
             else -> Column(Modifier.fillMaxWidth()) {
                 for (row in state.rows) CalendarRow(row) { onToggle(row.id, it) }

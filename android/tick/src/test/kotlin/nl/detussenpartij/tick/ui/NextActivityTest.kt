@@ -8,6 +8,7 @@ import android.content.pm.ShortcutManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Parcel
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot
@@ -93,6 +94,7 @@ class NextActivityTest {
 
     /** What the app keeps in memory is gone; what it stored is not. */
     private fun newProcess() {
+        BigState.forget()
         ReflectionHelpers.setStaticField(TickCore::class.java, "instance", null)
         for (mark in listOf("processStart", "firstFrame", "fullyDrawn")) ReflectionHelpers.setStaticField(StartTimer::class.java, mark, 0L)
         app.getSystemService(ShortcutManager::class.java).removeAllDynamicShortcuts()
@@ -154,6 +156,43 @@ class NextActivityTest {
     }
 
     @Test fun `back on the Calendar the background work starts`() = comeBackOn("calendar")
+
+    // ---------- what the screens leave behind ----------
+
+    private fun size(state: Bundle): Int = Parcel.obtain().run {
+        try {
+            writeBundle(state)
+            dataSize()
+        } finally {
+            recycle()
+        }
+    }
+
+    /** The app is stopped with [chars] characters of something on its screens; what Android is given to keep. */
+    private fun leaveWith(chars: Int): Bundle {
+        val state = Bundle()
+        val controller = activity()
+        val text = "x".repeat(chars)
+        controller.get().savedStateRegistry.registerSavedStateProvider("test") { Bundle().apply { putString("text", text) } }
+        controller.saveInstanceState(state).pause().stop().destroy()
+        return state
+    }
+
+    /** What a screen of the app that comes back with [state] finds again. */
+    private fun found(state: Bundle): String? {
+        val controller = activity(state = state)
+        open += controller
+        return controller.get().savedStateRegistry.consumeRestoredStateForKey("test")?.getString("text")
+    }
+
+    @Test fun `however much the screens keep, Android is handed little, and it all comes back`() {
+        val state = leaveWith(2_000_000)
+        assertTrue("Android stops an app that hands it too much: ${size(state)} bytes", size(state) < 300_000)
+        assertEquals("the screen was turned", 2_000_000, found(state)?.length)
+        val again = leaveWith(2_000_000)
+        newProcess()
+        assertEquals("Android stopped the app meanwhile", 2_000_000, found(again)?.length)
+    }
 
     @Test fun `what was switched off before the work started is stopped, and a phone where that went wrong is repaired`() {
         assertEquals(Reminders.FEATURE, RemindersFeature.id)

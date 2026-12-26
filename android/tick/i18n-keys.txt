@@ -536,6 +536,7 @@ nat.quick_hint
 nat.quick_added
 nat.quick_added_named
 nat.quick_failed
+nat.text_cut
 nat.quick_keep_open
 nat.quick_more
 nat.quick_less
@@ -702,6 +703,7 @@ nat.phonecal_status_on_one
 nat.phonecal_status_on_many
 nat.phonecal_error_permission
 nat.phonecal_error_send
+nat.phonecal_error_read
 nat.phonecal_settings_hint
 nat.voice_heard
 nat.voice_add
@@ -778,6 +780,7 @@ nat.web_failed
 nat.web_relogin
 nat.web_relogin_note
 nat.web_relogin_button
+nat.web_file_again
 
 # Milestone 5: sharing (feature/share, feature/sharedlists, feature/celebrate, core/sharing)
 add.later_offline
@@ -983,6 +986,7 @@ nat.att_no_camera
 # Q-95: the settings of the account (features timeprefs and devices, the overdue rows of reminders)
 nat.set_relogin
 nat.set_unknown
+nat.timezone_unknown
 nat.tz_search
 nat.tz_none
 nat.dev_this_phone

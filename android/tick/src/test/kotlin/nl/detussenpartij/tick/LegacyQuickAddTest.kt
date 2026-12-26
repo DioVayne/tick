@@ -145,6 +145,29 @@ class LegacyQuickAddTest {
         assertEquals("https://example.com/apple-pie", posted().text("description"))
     }
 
+    @Test fun `a document pasted in the window is cut to what the server takes, and the window says so`() {
+        rig.server.offline = true
+        val window = open()
+        val notes = window.findViewById<EditText>(R.id.notes)
+        window.type("Read this")
+        notes.setText("語".repeat(400_000))
+        assertEquals(10_000, notes.text.length)
+        assertEquals("At most 10000 characters fit here. The rest was left out.", window.statusText())
+        // Typing on at the end changes nothing; what is there already can be changed.
+        notes.text.append("more")
+        assertEquals(10_000, notes.text.length)
+        notes.text.replace(0, 1, "b")
+        assertEquals("b", notes.text.substring(0, 1))
+        window.type("t".repeat(600))
+        assertEquals(500, window.findViewById<EditText>(R.id.title).text.length)
+        window.send()
+        await("the window to close") { window.isFinishing }
+        rig.server.offline = false
+        assertTrue(rig.tasks.sync())
+        assertEquals(500, posted().text("title")!!.length)
+        assertEquals(10_000, posted().text("description")!!.length)
+    }
+
     @Test fun `a list name no server takes, from another app, counts as none`() {
         val popup = open(Intent().putExtra(QuickAddActivity.EXTRA_VIEW, "a".repeat(101)))
         popup.type("Milk")

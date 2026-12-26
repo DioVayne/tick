@@ -119,6 +119,7 @@ class LegacyWidgetTest {
         place()
         LegacyWidget.watch(app)
         assertDraws(1)
+        LegacyWidget.debounceMs = 500 // well over what the pauses below take on a busy machine
         tasks.value = listOf(task("a"))
         Thread.sleep(15)
         tasks.value = listOf(task("a"), task("b"))

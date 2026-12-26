@@ -44,6 +44,7 @@ import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.settings.AccountPrefs
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
@@ -161,10 +162,12 @@ internal fun TimePrefsContent(part: TimePrefsPart, view: TimePrefsView, actions:
                     ) { asking = Asking.RESET }
                 }
                 SettingSpot(TimePrefsFeature.TIMEZONE) {
+                    // A zone this phone has never heard of (a new one, or a phone that is behind): the app then goes by its own.
+                    val foreign = remember(prefs.timeZone) { prefs.timeZone != null && WebConfig.zone(prefs.timeZone) == null }
                     SettingRow(
                         label = stringResource(R.string.set_timezone),
                         value = prefs.timeZone ?: stringResource(R.string.nat_set_unknown),
-                        note = gateNote(view.gate, null),
+                        note = gateNote(view.gate, if (foreign) stringResource(R.string.nat_timezone_unknown, view.phoneZone) else null),
                         enabled = open,
                         stacked = true,
                     ) { asking = Asking.ZONE }
