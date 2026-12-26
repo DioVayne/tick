@@ -10,6 +10,7 @@ import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -99,6 +100,8 @@ class WebTexts(
     @param:StringRes val relogin: Int,
     @param:StringRes val reloginNote: Int,
     @param:StringRes val reloginButton: Int,
+    /** "The page was opened again while you were choosing. Choose the file once more." (nat.web_file_again). */
+    @param:StringRes val fileAgain: Int,
 )
 
 /** What the page host shows. */
@@ -281,8 +284,13 @@ fun WebPage(
         onDoneNow(reason)
     }
 
+    val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        keep.answerFiles(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+        val files = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        // The screen was made again meanwhile (a rotation, or Android stopped the app): the page that asked is gone,
+        // and the one that took its place cannot be given a file it did not ask for.
+        if (files != null && keep.files == null) Toast.makeText(context, texts.fileAgain, Toast.LENGTH_LONG).show()
+        keep.answerFiles(files)
     }
 
     // The page said it is finished: close, once.

@@ -892,6 +892,7 @@
     <string name="nat_web_relogin">Log in again to open this page.</string>
     <string name="nat_web_relogin_note">What you changed on this phone is sent first.</string>
     <string name="nat_web_relogin_button">Log in again</string>
+    <string name="nat_web_file_again">The page was opened again while you were choosing. Choose the file once more.</string>
     <string name="add_later_offline">Task added. Sharing, Home Assistant triggers and attachments need a connection: add them from the task once you are online.</string>
     <string name="add_share">Do it together with…</string>
     <string name="add_share_set">Together with</string>

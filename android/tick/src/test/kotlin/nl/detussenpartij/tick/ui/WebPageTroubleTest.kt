@@ -140,4 +140,86 @@ class WebPageTroubleTest {
         assertEquals(PublicEnd.Closed, end)
         assertFalse(counted())
     }
+
+    // ---------- a file the page asked for ----------
+
+    private class Files : ActivityResultRegistry(), ActivityResultRegistryOwner {
+        var asked = 0
+        override val activityResultRegistry: ActivityResultRegistry get() = this
+        override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+            asked = requestCode
+        }
+
+        fun choose(file: String?) = dispatchResult(asked, if (file == null) Activity.RESULT_CANCELED else Activity.RESULT_OK, file?.let { Intent().setData(Uri.parse(it)) })
+    }
+
+    private class Answer : ValueCallback<Array<Uri>> {
+        val got = ArrayList<List<String>?>()
+        override fun onReceiveValue(value: Array<Uri>?) {
+            got += value?.map { it.toString() }
+        }
+    }
+
+    private object Params : WebChromeClient.FileChooserParams() {
+        override fun getMode() = MODE_OPEN
+        override fun getAcceptTypes() = arrayOf("application/json")
+        override fun isCaptureEnabled() = false
+        override fun getTitle(): CharSequence? = null
+        override fun getFilenameHint(): String? = null
+        override fun createIntent() = Intent(Intent.ACTION_GET_CONTENT)
+    }
+
+    /** The map as any page that asks for a file; [turn] makes the screen again, as a rotation does. */
+    private fun asking(act: AppStage.(files: Files, answer: Answer, turn: () -> Unit) -> Unit) {
+        ShadowToast.reset()
+        val files = Files()
+        var shown by mutableStateOf(true)
+        appStage(tick(), content = {
+            val holder = rememberSaveableStateHolder()
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides files) {
+                if (shown) holder.SaveableStateProvider("page") { WebMapScreen(PlaceMapRequest(null, exit = false, others = emptyList())) { } }
+            }
+        }) {
+            val answer = Answer()
+            val web = checkNotNull(view(WebView::class.java))
+            assertTrue(checkNotNull(shadowOf(web).webChromeClient).onShowFileChooser(web, answer, Params))
+            act(files, answer) {
+                shown = false
+                settle()
+                shown = true
+                settle()
+            }
+        }
+    }
+
+    @Test fun `the page gets the file that was chosen, or hears that none was`() {
+        asking { files, answer, _ ->
+            files.choose("content://files/backup.json")
+            assertEquals(listOf(listOf("content://files/backup.json")), answer.got)
+            assertEquals(0, ShadowToast.shownToastCount())
+        }
+        asking { files, answer, _ ->
+            files.choose(null)
+            assertEquals(listOf<List<String>?>(null), answer.got)
+            assertEquals(0, ShadowToast.shownToastCount())
+        }
+    }
+
+    @Test fun `a file for a page that is gone does not vanish without a word`() {
+        asking { files, answer, turn ->
+            turn()
+            assertEquals("the page that asked is told that nothing comes", listOf<List<String>?>(null), answer.got)
+            files.choose("content://files/backup.json")
+            settle()
+            assertEquals("The page was opened again while you were choosing. Choose the file once more.", ShadowToast.getTextOfLatestToast())
+            assertEquals("the old page hears nothing twice", 1, answer.got.size)
+        }
+        // Nothing chosen: nothing to say either.
+        asking { files, _, turn ->
+            turn()
+            files.choose(null)
+            settle()
+            assertEquals(0, ShadowToast.shownToastCount())
+        }
+    }
 }

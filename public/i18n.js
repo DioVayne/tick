@@ -2296,6 +2296,7 @@ export const STRINGS = {
     'nat.web_relogin': 'Log in again to open this page.',
     'nat.web_relogin_note': 'What you changed on this phone is sent first.',
     'nat.web_relogin_button': 'Log in again',
+    'nat.web_file_again': 'The page was opened again while you were choosing. Choose the file once more.',
     // Native app, sharing (milestone 5): what only the Android app says.
     'nat.share_switch': 'Sharing tasks',
     'nat.sharedlists_switch': 'Shared lists',
@@ -4782,6 +4783,7 @@ export const STRINGS = {
     'nat.web_relogin': 'Log opnieuw in om deze pagina te openen.',
     'nat.web_relogin_note': 'Wat je op deze telefoon gewijzigd hebt, wordt eerst verstuurd.',
     'nat.web_relogin_button': 'Opnieuw inloggen',
+    'nat.web_file_again': 'De pagina is opnieuw geopend terwijl je koos. Kies het bestand nog een keer.',
     // Native app, delen (mijlpaal 5): wat alleen de Android-app zegt.
     'nat.share_switch': 'Taken delen',
     'nat.sharedlists_switch': 'Gedeelde lijsten',

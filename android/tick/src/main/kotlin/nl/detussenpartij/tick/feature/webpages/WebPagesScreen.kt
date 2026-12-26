@@ -37,6 +37,7 @@ internal val WebPageTexts = WebTexts(
     relogin = R.string.nat_web_relogin,
     reloginNote = R.string.nat_web_relogin_note,
     reloginButton = R.string.nat_web_relogin_button,
+    fileAgain = R.string.nat_web_file_again,
 )
 
 /** The screen of the destination: the page [entry], or nothing (and closed at once) for an id that is not a page. */

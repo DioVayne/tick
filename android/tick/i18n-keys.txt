@@ -774,6 +774,7 @@ nat.web_failed
 nat.web_relogin
 nat.web_relogin_note
 nat.web_relogin_button
+nat.web_file_again
 
 # Milestone 5: sharing (feature/share, feature/sharedlists, feature/celebrate, core/sharing)
 add.later_offline
