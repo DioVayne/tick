@@ -117,7 +117,6 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.backdrop
 import nl.detussenpartij.tick.core.design.barOnPhoto
 import nl.detussenpartij.tick.core.design.mix
-import nl.detussenpartij.tick.core.design.onPhoto
 import nl.detussenpartij.tick.core.design.photoCard
 import nl.detussenpartij.tick.core.design.titleOnPhoto
 import nl.detussenpartij.tick.core.feature.BarMark
@@ -1005,7 +1004,7 @@ private fun Drawer(
     ModalDrawerSheet(
         drawerState = drawer,
         modifier = Modifier.widthIn(max = 320.dp).semantics { contentDescription = menu },
-        drawerContainerColor = onPhoto(colors.side),
+        drawerContainerColor = colors.side,
         drawerContentColor = colors.text,
     ) {
         LazyColumn(Modifier.weight(1f).padding(horizontal = sp.pad), contentPadding = PaddingValues(vertical = sp.pad)) {

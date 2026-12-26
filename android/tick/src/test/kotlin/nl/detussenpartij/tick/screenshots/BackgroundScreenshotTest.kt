@@ -7,6 +7,7 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.background.BackgroundFeature
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
+import nl.detussenpartij.tick.feature.help.HelpFeature
 import nl.detussenpartij.tick.feature.settings.SettingsBlocks
 import nl.detussenpartij.tick.ui.Screen
 import org.junit.Before
@@ -63,7 +64,7 @@ class BackgroundScreenshotTest {
 
     @Test fun `an open task, Help and a search`() {
         looks("detail", today, Screen.Destination(Dest.TASK, "meeting"))
-        shots.shell("bg-help", "nl", false, today, Screen.Destination(Dest.HELP), sample = sample(false))
+        shots.shell("bg-help", "nl", false, today, Screen.Destination(HelpFeature.HELP), sample = sample(false))
         shots.shell("bg-search", "nl", true, tasks(), Screen.Destination(Dest.SEARCH, TaskView.All.arg + "\nov"), sample = sample(false))
     }
 

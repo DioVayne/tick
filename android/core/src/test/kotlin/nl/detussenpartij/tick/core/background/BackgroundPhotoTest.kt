@@ -44,7 +44,7 @@ class BackgroundPhotoTest {
 
     /** What the server has: the version in the settings, and what it says to somebody who asks for the photo. */
     private var version: String? = "1700000000001"
-    private var photo: () -> HttpResponse = { HttpResponse(200, "", bytes = PICTURE) }
+    private var photo: () -> HttpResponse = { HttpResponse(200, "", mapOf("etag" to listOf("\"a1\""), "content-type" to listOf("image/png"), "cache-control" to listOf("private, no-cache")), PICTURE) }
 
     @After fun clean() {
         watching.forEach { it.cancel() }
@@ -83,6 +83,17 @@ class BackgroundPhotoTest {
         assertEquals("once, whatever number of rounds", 1, rig.asked().size)
         assertEquals("the settings too", 1, rig.asked("/api/settings").size)
         assertEquals(listOf("1700000000001"), files())
+    }
+
+    /** test/background.test.ts: an ETag, and 304 for who sends it back. The app has the version for that and never does. */
+    @Test fun `the photo is asked for whole, with the key of the app and nothing else`() {
+        val rig = rig()
+        rig.look()
+        rig.sync()
+        val asked = rig.transport.requests.single { "/api/background" in it.url }
+        assertEquals("Bearer tick_test", asked.headers["Authorization"])
+        assertTrue(asked.headers.keys.toString(), asked.headers.keys.none { it.equals("if-none-match", true) || it.equals("cookie", true) })
+        assertTrue("the app never changes it", rig.transport.requests.none { "/api/background" in it.url && it.method != "GET" })
     }
 
     @Test fun `without a connection it is there from the phone`() {

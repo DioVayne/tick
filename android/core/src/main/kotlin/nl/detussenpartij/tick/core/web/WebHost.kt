@@ -320,7 +320,7 @@ object WebHost {
             "p.querySelectorAll('.set-only').forEach(function(e){e.classList.remove('set-only')});" +
             "p.querySelectorAll('.set-only-group').forEach(function(e){e.classList.remove('set-only-group')});" +
             "b.classList.add('set-only');b.closest('.set-group').classList.add('set-only-group');b.open=true;" +
-            "try{var s=new CSSStyleSheet();s.replaceSync('.set-only .set-body>:not(:has(input[type=file])){display:none!important}');" +
+            "try{var s=new CSSStyleSheet();s.replaceSync('.set-only .set-body>:not(:has(input[type=file])){display:none!important}.set-only .set-body>*{border-top:0!important}');" +
             "document.adoptedStyleSheets=document.adoptedStyleSheets.concat(s)}catch(e){}return true})()"
 
     /**

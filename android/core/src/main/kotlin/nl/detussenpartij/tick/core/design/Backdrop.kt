@@ -7,27 +7,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -57,11 +47,7 @@ private val VEIL = Color.Black.copy(alpha = 0.45f)
 private val EDGE = 12.dp
 private val ROUND = 18.dp
 
-/** [color] as a surface that lies on the photo; without a photo [color] itself. */
-@Composable @ReadOnlyComposable
-fun onPhoto(color: Color): Color = if (LocalBackdrop.current == null) color else color.copy(alpha = SURFACE)
-
-/** As [onPhoto], for the bar at the top. */
+/** [color] as the bar at the top; without a photo [color] itself. */
 @Composable @ReadOnlyComposable
 fun barOnPhoto(color: Color): Color = if (LocalBackdrop.current == null) color else color.copy(alpha = BAR)
 
@@ -74,7 +60,7 @@ val TickTheme.page: Color
 fun Modifier.backdrop(): Modifier {
     val photo = LocalBackdrop.current
     val colors = TickTheme.colors
-    return if (photo?.image == null) background(colors.bg) else drawBehind { photo(photo.image, colors, size, Offset.Zero) }
+    return if (photo?.image == null) background(colors.bg) else drawBehind { photo(photo.image, colors) }
 }
 
 /** The card a screen lies in, with the photo beside it (`#main`). Its foot goes under the bar at the bottom, so only the top is round. */
@@ -85,44 +71,30 @@ fun Modifier.photoCard(): Modifier {
     return padding(horizontal = EDGE).clip(shape).background(TickTheme.colors.bg.copy(alpha = SURFACE))
 }
 
-/** A panel that covers the screen under it: [color], and with a photo the page with the photo shining through, never what it covers. */
+/** A screen that covers the whole app (a round of the Tickmanager): with a photo the photo and the card's colour on it, never what it covers. */
 @Composable
-fun Modifier.photoPanel(color: Color): Modifier {
-    val photo = LocalBackdrop.current
-    val image = photo?.image
-    val colors = TickTheme.colors
-    if (photo == null) return background(color)
-    if (image == null) return background(colors.bg)
-    // Its place in the window: the photo lies still, whatever part of it the panel shows.
-    var place by remember { mutableStateOf(Offset.Zero to Size.Zero) }
-    return onPlaced { at ->
-        val root = at.findRootCoordinates()
-        place = root.localPositionOf(at, Offset.Zero) to root.size.toSize()
-    }.drawBehind {
-        val (at, window) = place
-        clipRect { photo(image, colors, if (window == Size.Zero) size else window, -at) }
-        drawRect(colors.bg.copy(alpha = SURFACE))
-    }
-}
+fun Modifier.photoScreen(): Modifier =
+    if (LocalBackdrop.current == null) background(TickTheme.colors.bg) else backdrop().background(TickTheme.colors.bg.copy(alpha = SURFACE))
 
-/** The name of the screen in the top bar (`#title`): its text stands a little further in. */
+/** What a panel that lies over a list paints behind itself (`#detail`): [color], and the page with a photo. Never see-through: the web app blurs what is under it, here its text would shine through. */
 @Composable @ReadOnlyComposable
-fun Modifier.titleOnPhoto(): Modifier = if (LocalBackdrop.current == null) this else padding(horizontal = 14.dp, vertical = 3.dp)
+fun panelOnPhoto(color: Color): Color = if (LocalBackdrop.current == null) color else TickTheme.colors.bg
+
+/** The name of the screen in the top bar (`#title`): on a round surface of its own. */
+@Composable @ReadOnlyComposable
+fun Modifier.titleOnPhoto(): Modifier =
+    if (LocalBackdrop.current == null) this else clip(RoundedCornerShape(ROUND)).background(TickTheme.colors.bg.copy(alpha = SURFACE)).padding(horizontal = 14.dp, vertical = 3.dp)
 
 /** A heading that stands on the page by itself (`.set-group-h`): a round label on the photo. */
 @Composable @ReadOnlyComposable
 fun Modifier.headingOnPhoto(shape: Shape = RoundedCornerShape(percent = 50)): Modifier =
     if (LocalBackdrop.current == null) this else clip(shape).background(TickTheme.colors.bg.copy(alpha = SURFACE)).padding(horizontal = 10.dp, vertical = 2.dp)
 
-/** `background: var(--bg) url(…) center / cover` in a window of [window], its corner at [at], with the veil of the dark. */
-private fun DrawScope.photo(image: ImageBitmap, colors: TickColors, window: Size, at: Offset) {
+/** `background: var(--bg) url(…) center / cover`, with the veil of the dark. */
+private fun DrawScope.photo(image: ImageBitmap, colors: TickColors) {
     drawRect(colors.bg)
-    val by = max(window.width / image.width, window.height / image.height)
+    val by = max(size.width / image.width, size.height / image.height)
     val wide = IntSize((image.width * by).roundToInt(), (image.height * by).roundToInt())
-    drawImage(
-        image,
-        dstOffset = IntOffset((at.x + (window.width - wide.width) / 2).roundToInt(), (at.y + (window.height - wide.height) / 2).roundToInt()),
-        dstSize = wide,
-    )
+    drawImage(image, dstOffset = IntOffset(((size.width - wide.width) / 2).roundToInt(), ((size.height - wide.height) / 2).roundToInt()), dstSize = wide)
     if (colors.isDark) drawRect(VEIL)
 }

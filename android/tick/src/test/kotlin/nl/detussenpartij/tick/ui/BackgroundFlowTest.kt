@@ -186,13 +186,14 @@ class BackgroundFlowTest {
         }
     }
 
-    @Test fun `an open task covers the list under it, with the photo and not with the list`() {
+    @Test fun `an open task covers the list under it, and neither it nor the photo shines through`() {
         val (tick) = BackgroundSample.tick("en", red)
         tick.look.change { it.copy(mode = ThemeMode.Light) }
         appStage(tick, content = { App(tick, all, Screen.Destination(Dest.TASK, "meeting")) }) {
             val on = shot()
-            // One even colour where the list has its card and where it has not.
-            near("the panel at the edge and in the middle", on.at(3f, -40f), on.at(3f, 400f))
+            // One even colour at the edge, where the photo lies bare, and further in, where the list has its card.
+            near("the panel over the photo and over the card", on.at(3f, 380f), on.at(16f, 380f))
+            assertNotEquals(Color.RED, on.at(3f, 380f))
         }
     }
 }
