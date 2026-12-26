@@ -42,11 +42,23 @@ class RepeatTest {
 
     @Test fun `errors have their own types`() {
         assertThrows(InvalidRepeatRule::class.java) { Repeat.nextOccurrence("onzin", sunday, sunday, ams) }
-        // The weekly rule from before April 2009 that the JavaScript cannot follow either (see Repeat.nextOccurrence).
+        // Only a rule built by hand can step over everything the engine looks at; a text goes to 99 at most.
         val e: IllegalStateException = assertThrows(NoOccurrenceException::class.java) {
-            Repeat.nextOccurrence("FREQ=WEEKLY;BYDAY=SU", Instant.parse("2008-01-06T09:00:00Z"), sunday, WallClock.UTC)
+            Repeat.nextOccurrence(RepeatRule(Freq.DAILY, interval = 2_000), sunday, sunday, ams)
         }
-        assertEquals("no next occurrence found for rule: FREQ=WEEKLY;BYDAY=SU", e.message)
+        assertEquals("no next occurrence found for rule: FREQ=DAILY;INTERVAL=2000", e.message)
+    }
+
+    /** test/herhalen.test.ts (Q-96): the week numbers were fractions, which rounded differently past week 2048 and 4096 since 1970. */
+    @Test fun `every week also works for a series from before April 2009 or past July 2048`() {
+        for ((rule, start, after, next) in listOf(
+            listOf("FREQ=WEEKLY", "2009-03-02T09:00:00Z", "2026-12-26T12:00:00Z", "2026-12-28T09:00:00Z"),
+            listOf("FREQ=WEEKLY;INTERVAL=2", "2009-03-30T09:00:00Z", "2009-03-31T00:00:00Z", "2009-04-13T09:00:00Z"),
+            listOf("FREQ=WEEKLY;BYDAY=TU,SU", "2026-12-22T09:00:00Z", "2048-07-08T00:00:00Z", "2048-07-12T08:00:00Z"),
+            listOf("FREQ=WEEKLY;INTERVAL=3", "2026-12-22T09:00:00Z", "2050-01-01T00:00:00Z", "2050-01-11T09:00:00Z"),
+        )) assertEquals(rule, Instant.parse(next), Repeat.nextOccurrence(rule, Instant.parse(start), Instant.parse(after), ams))
+        // And from before 1970, where the numbers are negative.
+        assertEquals(Instant.parse("1969-12-01T09:00:00Z"), Repeat.nextOccurrence("FREQ=WEEKLY;BYDAY=MO", Instant.parse("1969-11-26T09:00:00Z"), Instant.parse("1969-11-26T09:00:00Z"), WallClock.UTC))
     }
 
     @Test fun `the times in a window, at most 400 unless asked`() {

@@ -303,6 +303,7 @@ object QuickDate {
         Rule("$AT(\\d{1,2})\\.(\\d{2})") { g -> clock(g.int(2), g.int(3), weak = g[1] == null) },
         Rule("$AT(\\d{2})(\\d{2})") { g -> clock(g.int(2), g.int(3), weak = g[1] == null) },
         Rule("$AT(\\d{1,2})\\s*(?:uur|u)") { g -> clock(g.int(2), 0, weak = g[1] == null, pm = true) },
-        Rule("${AT}half\\s+(\\d{1,2})") { g -> clock(g.int(2) - 1, 30, weak = g[1] == null, pm = true) },
+        // "half 1" is 12:30, not 00:30; "half 0" is no time.
+        Rule("${AT}half\\s+(\\d{1,2})") { g -> clock(if (g.int(2) == 1) 12 else g.int(2) - 1, 30, weak = g[1] == null, pm = true) },
     )
 }

@@ -101,7 +101,7 @@ class TickRepositoryTest {
             // This phone has a push address, so that logging out has something to ask the server too.
             rig.store.write { it.setMeta(Meta.PUSH, "x") }
             val screen = Job()
-            rig.server.intercept = { screen.cancel(); HttpResponse(401, "") }
+            rig.server.intercept = { screen.cancel(); refusal(401, "err.unauthorized") }
             CoroutineScope(screen + Dispatchers.Unconfined).launch { leave(rig) }.join()
             assertTrue(screen.isCancelled)
             assertEquals(AccountState.LoggedOut("https://tick.test"), rig.repo.account.value)

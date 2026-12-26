@@ -33,7 +33,7 @@ Shown when linked calendars are switched on for your Tick. See [Linking your cal
 - **Week starts on** Monday or Sunday (you).
 
 ## Account
-Your name and email address, change your **Password**, **Log out on all other devices** (logs out your other browsers; you stay logged in here; phones and links with a key keep working until you revoke their key under [Advanced](#advanced)) and **Log out here only** (that login ends on the server too, so it can't come back; your other devices stay logged in).
+Your name and email address, change your **Password**, **Log out on all other devices** (logs out your other browsers; you stay logged in here; phones and links with a key keep working until you revoke their key under [Advanced](#advanced)) and **Log out here only** (that login ends on the server too, so it can't come back; your other devices stay logged in). Logging out here first sends the changes that are still waiting; if some can't be sent, Tick asks before it logs out, because they would be lost. Without a connection you stay logged in and your reminders keep coming. Other tabs with Tick open follow when you log out or switch accounts.
 
 - **Changing your email address** also stops any unused link to choose a new password or to confirm your address: it was for the old address. It asks for your current password: when you type a different address, a password field appears under it. Only the name, or the same address in other capitals, needs no password. The administrator of a Tick without a password of their own uses the login password from the setup.
 - **Changing your password** and **Log out on all other devices** also stop what is still open outside a login: a [moving code](moving.md) you made, and any unused link to choose a new password. The same happens when you choose a new password through such a link (**Forgot password?** or a link from the administrator). Your keys and linked phones keep working until you revoke them.
@@ -54,7 +54,7 @@ How many accounts this Tick has and how many were active this week, with **All a
 
 ## Data
 - **Backup of all your tasks** (**Download**): a file with your own tasks and places (completed tasks included). Not included: settings, keys, tasks others shared with you, and the files of attachments.
-- **Restore a backup** (**Choose file**): shows what is in the file first, then merges by task: tasks in the file overwrite the same task here and deleted ones come back. Nothing is deleted.
+- **Restore a backup** (**Choose file**): shows what is in the file first, then merges by task: tasks in the file overwrite the same task here and deleted ones come back. Nothing is deleted. Sharing doesn't change: a task from a shared list you deleted comes back for you only, and a task that is in a shared list now stays in that list.
 - **Get tasks from TickTick** (**Import .csv**): upload the CSV of a TickTick backup. Importing the same file again skips what is already there and keeps your changes. A row with a date Tick can't read is still imported, without that date.
 - **Get tasks from another app** (**TickTick** or **Todoist**): pick the export of your old app. You see a preview of what comes in first, and **Undo last import** moves the whole import to the trash again. Repeats, notes and priority come along where Tick can. See [Moving from another app](importing.md).
 - **Storage** (only when attachments are set up): how much room your photos and files take, and the limit if your Tick sets one (`MAX_ACCOUNT_MB`). When it is full, delete some attachments to make room.

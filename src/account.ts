@@ -33,14 +33,16 @@ export function revokeAccessStmts(db: D1Database, userId: string): D1PreparedSta
 /**
  * Na een herstel via de mail van een nog onbevestigd adres: iemand anders kan dit account met dat adres gemaakt hebben.
  * Dan vervalt ook wat zonder wachtwoord of sessie blijft werken: sleutels (met de status van gekoppelde telefoons),
- * pushabonnementen en koppelcodes. Alleen als het adres nog onbevestigd is en nog `email` is; vóór het bevestigen in
+ * pushabonnementen en koppelcodes. Ook wat gegevens naar buiten stuurt of van buiten haalt: de webhook, het delen van
+ * Home Assistant-triggers en de gekoppelde agenda's (ook die van de telefoon). Alleen als het adres nog onbevestigd is en nog `email` is; vóór het bevestigen in
  * dezelfde batch zetten.
  */
 export function revokeDevicesIfUnverifiedStmts(db: D1Database, userId: string, email: string | null): D1PreparedStatement[] {
   const unverified = 'EXISTS (SELECT 1 FROM users WHERE id = ?1 AND email_verified_at IS NULL AND (?2 IS NULL OR email = ?2))';
   return [
     db.prepare(`DELETE FROM devices WHERE key_id IN (SELECT id FROM api_keys WHERE user_id = ?1) AND ${unverified}`).bind(userId, email),
-    ...['api_keys', 'push_subscriptions', 'fcm_tokens', 'pair_codes'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND ${unverified}`).bind(userId, email)),
+    db.prepare(`DELETE FROM user_settings WHERE user_id = ?1 AND key IN ('fallback_webhook', 'hatrigger:share') AND ${unverified}`).bind(userId, email),
+    ...['api_keys', 'push_subscriptions', 'fcm_tokens', 'pair_codes', 'calendar_events', 'calendar_feeds'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND ${unverified}`).bind(userId, email)),
   ];
 }
 

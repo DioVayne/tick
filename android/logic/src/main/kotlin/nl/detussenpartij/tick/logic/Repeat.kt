@@ -26,12 +26,8 @@ object Repeat {
      * minute the steps are fixed in real time from the start; per day, week, month and year the wall-clock time of the
      * start is kept. The 31st, and 29 February, take the last day of a shorter month.
      *
-     * Throws [InvalidRepeatRule] when [rule] is not a rule, and [NoOccurrenceException] in the case below.
-     *
-     * Copied from the JavaScript on purpose: a week is counted as a fraction (days / 7) in a floating-point number,
-     * which loses its last bits where the week number passes a power of two: 2048 (April 2009) and 4096 (July
-     * 2048). A weekly rule whose start lies before such a point finds no next time after it and throws. The same
-     * numbers are used here, so the app and the server stop at the same rule; the fixtures hold these cases.
+     * Throws [InvalidRepeatRule] when [rule] is not a rule. [NoOccurrenceException] is for a rule built by hand only:
+     * one that [RepeatRule.parse] accepts always has a next time.
      */
     fun nextOccurrence(rule: String, start: Instant, after: Instant, zone: ZoneId): Instant? =
         next(RepeatRule.parse(rule), rule, start.toEpochMilli(), after.toEpochMilli(), zone)?.let(Instant::ofEpochMilli)
@@ -142,10 +138,7 @@ object Repeat {
 
     // ── The engine, in the numbers of the JavaScript: moments in milliseconds, days as day numbers since 1970. ──
 
-    /**
-     * `nextOccurrence`. Period indexes and day numbers are [Double]s, as every number is in JavaScript: for a week the
-     * index is a fraction (see [nextOccurrence]), and the arithmetic has to round the same way.
-     */
+    /** `nextOccurrence`. */
     private fun next(r: RepeatRule, text: String, startAt: Long, afterMs: Long, zone: ZoneId): Long? {
         // To the whole minute: a start with seconds (through the API, say) would otherwise skip its first time.
         val startMs = Math.floorDiv(startAt, Js.MINUTE_MS) * Js.MINUTE_MS
@@ -166,13 +159,13 @@ object Repeat {
         val s = parts(startMs, zone)
         val startIdx = periodIndex(r.freq, s)
         val first = periodIndex(r.freq, parts(maxOf(startMs, afterMs), zone))
-        val last = if (until != null) dayNum(until).toDouble() else Double.POSITIVE_INFINITY
+        val last = if (until != null) dayNum(until) else Long.MAX_VALUE
         for (i in 0 until 1000) {
             val idx = first + i
-            if ((idx - startIdx) % r.interval != 0.0) continue
+            if ((idx - startIdx) % r.interval != 0L) continue
             for (dn in candidates(r, idx, s).sorted()) {
                 if (dn > last) return null
-                val c = Js.date((dn * Js.DAY_MS).toLong())
+                val c = Js.date(dn * Js.DAY_MS)
                 val ms = WallClock.fromGuess(Js.utc(c.year, c.monthValue, c.dayOfMonth, s.hour, s.minute), zone)
                 if (until != null && ms > untilMs(until, zone)) return null
                 if (ms >= startMs && ms > afterMs) return ms
@@ -195,38 +188,37 @@ object Repeat {
     }
 
     /** The index of the period (day, week from Monday, month, year) a wall-clock date falls in (`periodIndex`). */
-    private fun periodIndex(freq: Freq, p: LocalDateTime): Double {
+    private fun periodIndex(freq: Freq, p: LocalDateTime): Long {
         val day = Js.dayNum(p.year, p.monthValue, p.dayOfMonth)
         return when (freq) {
-            Freq.DAILY -> day.toDouble()
-            Freq.WEEKLY -> (day - wd(p.dayOfWeek)) / 7.0 // a fraction: day 0 was a Thursday, so a Monday is never a multiple of 7
-            Freq.MONTHLY -> (p.year * 12 + p.monthValue - 1).toDouble()
-            else -> p.year.toDouble()
+            Freq.DAILY -> day
+            Freq.WEEKLY -> Math.floorDiv(day - wd(p.dayOfWeek) + 3, 7L) // + 3: day 0 was a Thursday; this way every Monday is a multiple of 7
+            Freq.MONTHLY -> (p.year * 12 + p.monthValue - 1).toLong()
+            else -> p.year.toLong()
         }
     }
 
     /** The candidate days (day numbers) of a period (`candidates`); [s] is the wall clock of the start. */
-    private fun candidates(rule: RepeatRule, idx: Double, s: LocalDateTime): List<Double> = when (rule.freq) {
+    private fun candidates(rule: RepeatRule, idx: Long, s: LocalDateTime): List<Long> = when (rule.freq) {
         Freq.DAILY -> listOf(idx)
-        Freq.WEEKLY -> rule.byDay.map { wd(it.weekday) }.ifEmpty { listOf(wd(s.dayOfWeek)) }.map { idx * 7 + it }
+        Freq.WEEKLY -> rule.byDay.map { wd(it.weekday) }.ifEmpty { listOf(wd(s.dayOfWeek)) }.map { idx * 7 - 3 + it }
         Freq.MONTHLY -> {
-            val month = idx.toLong()
-            val y = Math.floorDiv(month, 12L).toInt()
-            val m = (month % 12).toInt() + 1
+            val y = Math.floorDiv(idx, 12L).toInt()
+            val m = (idx % 12).toInt() + 1
             val dim = Js.daysIn(y, m)
             val by = rule.byDay.firstOrNull()
             if (by != null) {
                 val first = 1 + (wd(by.weekday) - Js.weekday(Js.dayNum(y, m, 1)) + 7) % 7
                 // Without a number (only in a rule built by hand) JavaScript counts null as 0.
                 val d = if (by.nth == -1) first + 7 * ((dim - first) / 7) else first + 7 * ((by.nth ?: 0) - 1)
-                if (d <= dim) listOf(Js.dayNum(y, m, d).toDouble()) else emptyList()
+                if (d <= dim) listOf(Js.dayNum(y, m, d)) else emptyList()
             } else {
-                listOf(Js.dayNum(y, m, minOf(rule.byMonthDay ?: s.dayOfMonth, dim)).toDouble())
+                listOf(Js.dayNum(y, m, minOf(rule.byMonthDay ?: s.dayOfMonth, dim)))
             }
         }
         else -> {
             val y = idx.toInt()
-            listOf(Js.dayNum(y, s.monthValue, minOf(s.dayOfMonth, Js.daysIn(y, s.monthValue))).toDouble())
+            listOf(Js.dayNum(y, s.monthValue, minOf(s.dayOfMonth, Js.daysIn(y, s.monthValue))))
         }
     }
 }

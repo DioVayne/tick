@@ -55,16 +55,19 @@ sealed interface ApiResult {
         override fun toString(): String = "Ok($status)"
     }
 
-    /** 401: the key (or the login) is not accepted. With a key that means it was revoked: the app forgets the account. */
+    /** 401 of Tick itself: the key (or the login) is not accepted. With a key that means it was revoked: the app forgets the account. */
     data class Unauthorized(val error: ServerError) : ApiResult
 
     /** No answer: no connection, a time-out, an address that does not resolve. Try again later. */
     data object Offline : ApiResult
 
-    /** The server said no (another 4xx): trying the same thing again will not help. [error] says why. */
+    /** Tick said no (another 4xx, with its reason): trying the same thing again will not help. [error] says why. */
     data class Refused(val status: Int, val error: ServerError) : ApiResult
 
-    /** Anything else: a server error (5xx) or an answer that makes no sense. May work later. */
+    /**
+     * Anything else: a server error (5xx), or an answer that is not Tick's own (the page of a hotel's wifi, a proxy or
+     * a firewall that says 403 or 404 for itself). Says nothing about what was asked: may work later.
+     */
     data class Failed(val status: Int, val error: ServerError) : ApiResult
 }
 
@@ -160,7 +163,8 @@ class Api(private val transport: HttpTransport) {
 
     /**
      * `GET` [path] and saves the body of the answer as [into] (a file of the server, not JSON): [ApiResult.Ok] with
-     * an empty body when the file is there, complete. Any other outcome leaves no file behind.
+     * an empty body when the file is there, complete. Any other outcome leaves no file behind. When it is this phone
+     * that could not keep the file, that is [ApiResult.Failed] with the key [NOT_SAVED], not [ApiResult.Offline].
      */
     fun download(
         base: String,
@@ -174,12 +178,22 @@ class Api(private val transport: HttpTransport) {
         val all = LinkedHashMap<String, String>()
         authorize(all, auth)
         // First under another name: a download that stops half-way never looks like the file.
-        val part = File(into.parentFile, into.name + ".part")
+        // That name is short whatever the file is called: a name may be as long as the disk takes.
+        val part = File(into.parentFile, Integer.toHexString(into.name.hashCode()) + ".part")
         val res = try {
             part.parentFile?.mkdirs()
             val answer = transport.send(HttpRequest("GET", base + path, all, null, connectTimeoutMs, readTimeoutMs, into = part))
-            if (answer.status in 200..299 && answer.bytes != null) part.writeBytes(answer.bytes)
+            if (answer.status in 200..299 && answer.bytes != null) {
+                try {
+                    part.writeBytes(answer.bytes)
+                } catch (e: IOException) {
+                    throw NotSavedException(e)
+                }
+            }
             answer
+        } catch (_: NotSavedException) {
+            part.delete()
+            return ApiResult.Failed(0, ServerError(NOT_SAVED))
         } catch (_: IOException) {
             part.delete()
             return ApiResult.Offline
@@ -188,9 +202,11 @@ class Api(private val transport: HttpTransport) {
             return ApiResult.Offline
         }
         val result = result(res)
-        if (result is ApiResult.Ok && part.isFile && part.renameTo(into)) return result
+        // An answer that says yes and has no file in it.
+        val empty = result is ApiResult.Ok && !part.isFile
+        if (result is ApiResult.Ok && !empty && part.renameTo(into)) return result
         part.delete()
-        return if (result is ApiResult.Ok) ApiResult.Failed(res.status, ServerError.NONE) else result
+        return if (result is ApiResult.Ok) ApiResult.Failed(res.status, if (empty) ServerError.NONE else ServerError(NOT_SAVED)) else result
     }
 
     private fun authorize(headers: MutableMap<String, String>, auth: Auth) {
@@ -214,15 +230,21 @@ class Api(private val transport: HttpTransport) {
     }
 
     private fun result(res: HttpResponse): ApiResult {
+        // The API answers in JSON and /config.js is a script: a web page comes from something in between.
+        if (res.status in 200..299) return if (res.body.trimStart().startsWith("<")) ApiResult.Failed(res.status, ServerError.NONE) else ApiResult.Ok(res.status, res.body, res.headers)
+        val error = ServerError.parse(res.body)
         return when {
-            res.status in 200..299 -> ApiResult.Ok(res.status, res.body, res.headers)
-            res.status == 401 -> ApiResult.Unauthorized(ServerError.parse(res.body))
-            res.status in 400..499 -> ApiResult.Refused(res.status, ServerError.parse(res.body))
-            else -> ApiResult.Failed(res.status, ServerError.parse(res.body))
+            // Every refusal of Tick carries its key (`errorBody` in src/errors.ts). Without one it is not Tick's word.
+            res.status !in 400..499 || error.key?.startsWith("err.") != true -> ApiResult.Failed(res.status, error)
+            res.status == 401 -> ApiResult.Unauthorized(error)
+            else -> ApiResult.Refused(res.status, error)
         }
     }
 
     companion object {
+        /** The key of a [download] that this phone could not save; the app's own, no server sends it. */
+        const val NOT_SAVED = "app.not_saved"
+
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 15_000
 

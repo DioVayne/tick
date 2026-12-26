@@ -26,6 +26,7 @@
     <application
         android:name=".ui.TickApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
@@ -72,8 +73,10 @@
 
         <!-- The widget, Quick add and the agenda picker (milestone 4A; the classes in src/main/java, copied from the
              current app). The names are the ones the current app uses: at the switch-over the widgets on the home
-             screen, their settings and pinned shortcuts keep working (LegacyInvariants). -->
-        <receiver android:name=".TaskWidgetProvider" android:exported="true">
+             screen, their settings and pinned shortcuts keep working (LegacyInvariants).
+             The receiver is not exported (it was in the current app): the updates come from the system, the button and
+             the alarm are PendingIntents of Tick itself, and both reach it. Another app cannot ask it to refresh. -->
+        <receiver android:name=".TaskWidgetProvider" android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -83,6 +86,11 @@
             android:name=".TaskListService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <!-- Job 103: a refresh with the button that takes longer than a broadcast may last (WidgetRefresh). -->
+        <service
+            android:name=".WidgetRefreshJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- The settings of one widget; also what the launcher opens for a widget (long-press → settings). -->
         <activity
             android:name=".SettingsActivity"

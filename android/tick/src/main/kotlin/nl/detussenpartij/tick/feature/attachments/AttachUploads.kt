@@ -68,6 +68,9 @@ internal sealed interface Read {
 
     /** Gone, or not to be read (the app was stopped since it was picked). */
     data object Unreadable : Read
+
+    /** A picture that cannot be saved again here, so the place it was taken could still be in it: not sent. */
+    data object NotCleaned : Read
 }
 
 /** Turns what was picked into a file to send; the Android part is [UriReader]. */
@@ -147,6 +150,7 @@ internal class AttachUploads(
             return when (val read = reader.read(pick, item.key, maxMb * 1024L * 1024L)) {
                 Read.TooBig -> AttachText.tooBig(maxMb)
                 Read.Unreadable -> Say(R.string.nat_att_unreadable)
+                Read.NotCleaned -> Say(R.string.nat_att_not_cleaned)
                 is Read.Ready -> {
                     out = read.out
                     // After making it ready, as the web app: a large photo that was made smaller may fit.

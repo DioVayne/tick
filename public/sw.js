@@ -1,10 +1,12 @@
 'use strict';
 
-// App-shell voor offline gebruik. Network-first: online krijg je altijd de nieuwste versie (geen mix van oude en
-// nieuwe modules na een deploy), offline de laatst bewaarde. Verhoog de versie als de lijst hieronder verandert.
-const CACHE = 'tick-shell-v169';
+// App-shell voor offline gebruik. Network-first: online krijg je altijd de nieuwste versie, offline de laatst bewaarde,
+// en nooit een mix van oude en nieuwe modules in één pagina (zie openPage). Verhoog de versie bij elke wijziging in
+// public/, hier én in index.html (<meta name="tick-shell">, test/sw-versie.test.ts): daaraan ziet de worker of de server al
+// een andere versie heeft dan deze cache.
+const CACHE = 'tick-shell-v170';
 const SHELL = [
-  '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/style.css', '/sortable.min.js',
+  '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/logout.js', '/style.css', '/sortable.min.js',
   '/markdown.js', '/lists.js', '/editor.js', '/sidebar.js', '/detail.js', '/listpicker.js', '/listmenu.js', '/dialog.js',
   '/repeat.js', '/i18n.js', '/config.js', '/settings.js', '/repeatpicker.js', '/places.js', '/map.js', '/leaflet.js', '/leaflet.css',
   '/theme.js', '/settingsview.js', '/accounts.js', '/accountsview.js', '/androidapp.js', '/applink.js', '/swclick.js', '/swcheck.js', '/next.js', '/native.js', '/trash.js', '/share.js', '/sharedlist.js', '/copies.js', '/confetti.js', '/celebrate.js', '/attachments.js', '/calendar.js', '/calendarview.js', '/calhelp.js', '/calurl.js', '/calreturn.js', '/qr.js', '/help.js', '/datepicker.js', '/timepicker.js', '/icons.js', '/popover.js', '/swipe.js', '/badge.js', '/today.js', '/todayagenda.js', '/clock.js', '/route.js', '/drive.js', '/driveview.js', '/composer.js', '/sharein.js', '/quickdate.js', '/hatrigger.js', '/hatriggersettings.js', '/condall.js', '/condwait.js', '/voicetasks.js', '/voicetasks.css', '/makesmaller.js', '/makesmaller.css', '/aiduration.js', '/aiduration.css', '/aifeatures.js', '/aifeatures.css', '/aimanager.js', '/aimanager.css', '/aisort.js', '/update.js', '/lapse.js', '/bottombar.js', '/bottombar.css', '/steps.js', '/verifybar.js', '/demobar.js', '/demoadmin.js', '/nudge.js', '/pushnudge.js', '/news.js', '/whatsnew.js', '/report.js', '/importview.js', '/importkit.js', '/ticktick.js', '/todoist.js', '/unzip.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/badge-pin-96.png',
@@ -53,10 +55,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   // API-data regelt de app zelf (IndexedDB); inlog en de worker zelf altijd via het netwerk.
   if (req.mode === 'navigate') {
-    if (url.pathname === '/') event.respondWith(networkFirst(req, '/'));
+    if (url.pathname === '/') event.respondWith(openPage(req, event.resultingClientId));
     return;
   }
-  if (SHELL.includes(url.pathname)) event.respondWith(networkFirst(req, url.pathname));
+  if (SHELL.includes(url.pathname)) event.respondWith(shellFile(req, url, event.clientId));
   else if (url.pathname.startsWith('/feest/')) event.respondWith(cacheFirst(url.pathname));
 });
 
@@ -70,20 +72,72 @@ async function cacheFirst(path) {
   return res;
 }
 
-async function networkFirst(req, key) {
+// Waar de bestanden van een open pagina vandaan komen (client-id -> stand). Een deploy kan een export toevoegen die een andere
+// module meteen gebruikt; komt de ene van het netwerk en de andere uit de cache, dan start de app niet.
+//   'same':  van het netwerk, dezelfde versie als deze cache: een traag of mislukt bestand mag uit de cache;
+//   'newer': van het netwerk, een andere versie: elke module van het netwerk, hoe traag ook;
+//   'cache': uit de cache (traag of offline): alles uit de cache, ook als de verbinding intussen terug is.
+// Onbekend (de worker was herstart, of een browser zonder resultingClientId): zoals 'same'.
+const pages = new Map();
+const VERSION = `<meta name="tick-shell" content="${CACHE.slice(PREFIX.length)}">`;
+
+/** Het antwoord van het netwerk als dat op tijd is, anders 'timeout' of 'failed'. */
+const inTime = (network) => Promise.race([
+  network.catch(() => 'failed'),
+  new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT_MS, 'timeout')),
+]);
+
+/** De pagina zelf: die bepaalt voor alle bestanden erna uit welke versie ze komen. */
+async function openPage(req, id) {
   const cache = await caches.open(CACHE);
+  const network = fetch(req).then(async (res) => {
+    if (!cacheable(res)) return { res };
+    const same = (await res.clone().text()).includes(VERSION);
+    if (same) await cache.put('/', res.clone()).catch(() => {}); // zelfde versie, maar misschien een andere taal
+    return { res, from: same ? 'same' : 'newer' };
+  });
+  let first = await inTime(network);
+  if (typeof first === 'string') {
+    const hit = await cache.match('/');
+    if (hit) first = { res: hit, from: 'cache' };
+    // Niets in de cache: bij een trage verbinding toch op het netwerk wachten.
+    else if (first === 'timeout') first = await network;
+    else return Response.error();
+  }
+  if (id && first.from) {
+    pages.set(id, first.from);
+    if (pages.size > 50) pages.delete(pages.keys().next().value);
+  }
+  return first.res;
+}
+
+/** Een bestand uit de schil. Modules komen alleen bij de installatie in de cache, dus die blijft altijd één versie. */
+async function shellFile(req, url, id) {
+  const cache = await caches.open(CACHE);
+  const key = url.pathname;
+  const from = pages.get(id);
+  // config.js is geen code maar de gegevens van wie er is ingelogd: altijd het nieuwste, en dat ook bewaren.
+  const isConfig = key === '/config.js';
+  const isModule = key.endsWith('.js') && !isConfig;
+  // Met een query (news.js?fresh=…, Controleer op updates) is het juist om de versie op de server te doen.
+  if (from === 'cache' && !isConfig && !url.search) {
+    const hit = await cache.match(key);
+    if (hit) return hit;
+  }
+  if (from === 'newer' && isModule) return fetch(req).catch(() => fetch(req));
   const network = fetch(req).then((res) => {
-    if (cacheable(res)) cache.put(key, res.clone());
+    if (cacheable(res) && (isConfig || (from === 'same' && !isModule))) cache.put(key, res.clone());
     return res;
   });
-  const timeout = new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT_MS, 'timeout'));
-  const first = await Promise.race([network.catch(() => 'failed'), timeout]);
+  const first = await inTime(network);
   if (first instanceof Response) return first;
   const hit = await cache.match(key);
   if (hit) return hit;
-  // Niets in de cache: bij een trage verbinding toch op het netwerk wachten.
   return first === 'timeout' ? network : Response.error();
 }
+
+/** Safari, en elke browser op de iPhone of iPad (allemaal WebKit; Chromium noemt zich ook AppleWebKit). */
+const needsNotice = () => /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent);
 
 self.addEventListener('push', (event) => {
   let data = { title: 'Tick', body: '' };
@@ -113,7 +167,16 @@ self.addEventListener('push', (event) => {
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const state = (id) => self.tickTaskState(id);
-  const show = data.check && data.taskId ? self.tickReminder(data, { state, sleep, show: display, close }) : display();
+  // Safari (elke browser op de iPhone) trekt het abonnement in na een paar pushes zonder zichtbare melding: dan komen er
+  // nooit meer herinneringen. Dus kort en zonder geluid laten zien waarom hij vervalt: afgevinkt (✓) of verzet (→).
+  const quiet = async (now) => {
+    const at = now.open && now.remind_at
+      ? '→ ' + new Date(now.remind_at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '✓';
+    await self.registration.showNotification(data.title, { body: at, icon: '/icon-192.png', tag, silent: true, data: { taskId: data.taskId } });
+    await sleep(4000);
+    await close();
+  };
+  const show = data.check && data.taskId ? self.tickReminder(data, { state, sleep, show: display, close, ...(needsNotice() ? { quiet } : {}) }) : display();
   // Andere herinneringen die hier nog staan maar intussen elders zijn afgevinkt of verzet: weghalen.
   const sweep = self.registration.getNotifications()
     .then((notes) => self.tickSweep(notes.filter((n) => n.tag !== tag), state))

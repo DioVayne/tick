@@ -10,10 +10,24 @@ import { transferListsStmts } from './sharedlists';
 /**
  * Wist een account met alles erop en eraan: de enige wisroute, voor de beheerder en voor jezelf. Gedeelde lijsten gaan
  * eerst over naar een lid, dan alle rijen, dan de achtergrondfoto in R2. Bijlagen in R2 ruimt `sweepAttachments` op.
+ *
+ * `only` (opruimrondes): een SQL-voorwaarde op `users` met haar binds (?1, …). Geldt die niet meer als de batch draait
+ * (net bevestigd, demo gehouden), dan gebeurt er niets en komt er false terug.
  */
-export async function deleteAccount(env: Env, id: string): Promise<void> {
-  await env.DB.batch([...transferListsStmts(env.DB, id), ...deleteUserStmts(env.DB, id)]);
+export async function deleteAccount(env: Env, id: string, only?: { where: string; binds: unknown[] }): Promise<boolean> {
+  const db = env.DB;
+  // De batch is alles of niets: dit eerste statement voegt de rij nog eens toe als de voorwaarde niet meer geldt, en die
+  // dubbele id laat dan de hele batch mislukken.
+  const guard = only ? [db.prepare(`INSERT INTO users (id, name, role, created_at) SELECT id, name, role, created_at FROM users WHERE id = ?${only.binds.length + 1} AND (${only.where}) IS NOT 1`)
+    .bind(...only.binds, id)] : [];
+  try {
+    await db.batch([...guard, ...transferListsStmts(db, id), ...deleteUserStmts(db, id)]);
+  } catch (e) {
+    if (only && await db.prepare(`SELECT 1 FROM users WHERE id = ?${only.binds.length + 1} AND (${only.where}) IS NOT 1`).bind(...only.binds, id).first()) return false;
+    throw e;
+  }
   await env.FILES?.delete(backgroundKey(id));
+  return true;
 }
 
 /** Accountbeheer, alleen voor de beheerder. */

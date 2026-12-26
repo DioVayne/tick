@@ -59,6 +59,12 @@ class TaskCalendarTest {
         assertNull(TaskCalendar.parseTime(null))
     }
 
+    /** test/calendar.test.ts (Q-96). */
+    @Test fun `with a sign between them they are hours and minutes, also with one digit`() {
+        val times = mapOf("1:5" to "01:05", "1.05" to "01:05", "10:5" to "10:05", "9 30" to "09:30", "12:60" to null, "25:1" to null, "7:5:1" to null, "7:" to null, ":7" to null)
+        for ((text, time) in times) assertEquals(text, time?.let(LocalTime::parse), TaskCalendar.parseTime(text))
+    }
+
     @Test fun `the agenda gives the tasks themselves back, per day`() {
         val old = Task("oud", at("2026-10-10T08:00:00Z"))
         val now = Task("nu", at("2026-10-19T12:00:00Z"))
@@ -106,5 +112,13 @@ class TaskCalendarTest {
         // And the agenda of today, with what is overdue, goes on as well.
         val agenda = TaskCalendar.agenda(odd.take(8), at("2030-01-09T09:00:00Z"), 7, ams)
         assertEquals(8, agenda.overdue.size + agenda.days.sumOf { d -> d.items.count { it.at == own } })
+    }
+
+    /** test/calendar.test.ts, Q-100: 28 March 2027 has no midnight on the Azores. */
+    @Test fun `a task of every hour stands on every day, also after a day without midnight`() {
+        val azores = ZoneId.of("Atlantic/Azores")
+        val hourly = Task("u", at("2027-03-26T12:00:00Z"), repeat = TaskRepeat("FREQ=HOURLY", at("2027-03-26T12:00:00Z"), at("2027-03-26T12:00:00Z")))
+        val moments = TaskCalendar.taskMoments(hourly, WallClock.startOfDay(LocalDate.of(2027, 3, 26), azores), WallClock.startOfDay(LocalDate.of(2027, 3, 31), azores), azores)
+        assertEquals(listOf("2027-03-26", "2027-03-27", "2027-03-28", "2027-03-29", "2027-03-30"), moments.map { TaskCalendar.dayKey(it, azores) })
     }
 }
