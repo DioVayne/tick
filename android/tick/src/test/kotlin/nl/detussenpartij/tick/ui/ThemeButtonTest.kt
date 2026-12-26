@@ -260,7 +260,7 @@ class ThemeButtonTest {
         val drive = Screen.Destination(DriveFeature.DEST)
         app(LinesTick(lang).tick, lang, today, drive) { stack ->
             assertEquals("the driving screen", drive, stack.current)
-            assertTrue("its bar: ${all()}", isHeading(s(R.string.set_drive)))
+            assertTrue("its bar is that of the screen under it: ${all()}", isHeading(s(R.string.today_title)))
             assertFalse(has(toDark) || has(toLight))
             back()
             assertTrue("back on Today it is there again: ${all()}", has(toDark))

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -114,6 +115,15 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
         here.close()
     }
 
+    // The notifications of a shared list, for yourself (`toggleNotify`): a message for every task someone ticks off.
+    fun notify(share: ListShare) {
+        val on = !share.notifyDone
+        errand.run({ repo.sharing.setNotify(share.id, on) }) { res, here, _ ->
+            context.say(OnlineText.failure(res, Say(R.string.share_online_only)) ?: Say(if (on) R.string.slist_notify_on else R.string.slist_notify_off))
+            here.close()
+        }
+    }
+
     val open = list?.open ?: 0
     val cancel = stringResource(R.string.dialog_cancel)
     when (step) {
@@ -124,6 +134,7 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
                 ListMenuRules.Item.SHARE -> MenuRow(stringResource(R.string.slist_share_menu), ShareIcons.Users) { share(false) }
                 ListMenuRules.Item.MEMBERS -> MenuRow(stringResource(R.string.slist_shared_list), ShareIcons.Users) { share(false) }
                 ListMenuRules.Item.LEAVE -> MenuRow(stringResource(R.string.slist_leave), TickIcons.Close, danger = true) { share(true) }
+                ListMenuRules.Item.NOTIFY -> ListShare.of(list)?.let { MenuRow(stringResource(R.string.slist_notify), TickIcons.Bell, checked = it.notifyDone) { if (!busy) notify(it) } }
                 ListMenuRules.Item.RENAME -> MenuRow(stringResource(R.string.lists_rename), TickIcons.Edit) { step = MenuStep.RENAME }
                 ListMenuRules.Item.MOVE -> MenuRow(stringResource(R.string.lists_move_tasks) + "…", TickIcons.Folder) { step = MenuStep.TARGETS }
                 ListMenuRules.Item.CLEAR -> MenuRow(stringResource(R.string.nat_clear_done), TickIcons.Done) { step = MenuStep.CLEAR }
@@ -234,14 +245,16 @@ private fun MenuSheet(name: String, names: List<String>, onDismiss: () -> Unit, 
     }
 }
 
-/** A row of the menu: at least 48 dp high, the whole width. */
+/** A row of the menu: at least 48 dp high, the whole width. With [checked] it is a choice that is on or off. */
 @Composable
-private fun MenuRow(label: String, icon: ImageVector?, danger: Boolean = false, muted: Boolean = false, dot: Color? = null, onClick: () -> Unit) {
+private fun MenuRow(label: String, icon: ImageVector?, danger: Boolean = false, muted: Boolean = false, dot: Color? = null, checked: Boolean? = null, onClick: () -> Unit) {
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
     val ink = if (danger) colors.danger else if (muted) colors.muted else colors.text
     Row(
-        modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = sp.block, vertical = sp.gap),
+        modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.control)
+            .then(if (checked != null) Modifier.toggleable(value = checked, role = Role.Checkbox) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick))
+            .heightIn(min = 48.dp).padding(horizontal = sp.block, vertical = sp.gap),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(sp.block),
     ) {
@@ -252,5 +265,6 @@ private fun MenuRow(label: String, icon: ImageVector?, danger: Boolean = false, 
             }
         }
         Text(label, style = TickTheme.type.row, color = ink, modifier = Modifier.weight(1f))
+        if (checked == true) Icon(TickIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
     }
 }

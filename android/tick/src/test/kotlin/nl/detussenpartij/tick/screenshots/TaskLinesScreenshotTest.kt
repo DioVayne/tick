@@ -12,7 +12,6 @@ import nl.detussenpartij.tick.core.places.TaskPlace
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.drive.DriveState
 import nl.detussenpartij.tick.feature.places.PlaceTexts
-import nl.detussenpartij.tick.feature.places.SEARCH_DELAY_MS
 import nl.detussenpartij.tick.ui.AppStage
 import nl.detussenpartij.tick.ui.BackStack
 import nl.detussenpartij.tick.ui.Screen
@@ -199,24 +198,37 @@ class TaskLinesScreenshotTest {
         }
     }
 
+    /** With a drawn field in the place of the map page, that comes from the Tick in the app. */
+    @Test fun `the map with everything around it, and the list of places in Settings`() {
+        for ((lang, night) in listOf("nl" to false, "en" to true)) FakeMap().run {
+            use {
+                detail("place-map", lang, night, id = "passport") {
+                    click(s(R.string.add_place))
+                    click(if (nl(lang)) "Thuis" else "Home")
+                }
+                shot("settings-places", lang, night, tasks(), Screen.Destination(Dest.SETTINGS, "placelist"))
+            }
+        }
+    }
+
     @Test fun `searching an address - results, nothing found, no connection`() {
         for ((lang, night) in listOf("en" to false, "nl" to true)) {
             detail("place-search", lang, night, id = "passport") {
                 click(s(R.string.add_place))
                 type(s(R.string.map_search_label), if (nl(lang)) "molenweg" else "mill lane")
-                rest(SEARCH_DELAY_MS + 300)
+                click(s(R.string.map_search_button))
             }
         }
         detail("place-search-none", "nl", night = false, id = "passport") {
             click(s(R.string.add_place))
             type(s(R.string.map_search_label), "Korenbloemstraat 999")
-            rest(SEARCH_DELAY_MS + 300)
+            click(s(R.string.map_search_button))
         }
         detail("place-search-offline", "en", night = true, id = "passport") { lines ->
             click(s(R.string.add_place))
             lines.tick.server.offline = true
             type(s(R.string.map_search_label), "mill lane")
-            rest(SEARCH_DELAY_MS + 300)
+            click(s(R.string.map_search_button))
         }
     }
 

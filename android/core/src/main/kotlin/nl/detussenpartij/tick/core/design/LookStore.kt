@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * @property palette the id of a [TickPalette]; a name this version does not know draws as the standard one.
  * @property language the language of the app, or [AppLanguage.Auto]: the phone's.
+ * @property counter the number at Today in the bottom bar is there (`tick.badgeOff` in public/badge.js).
  */
 data class Look(
     val mode: ThemeMode = ThemeMode.Auto,
@@ -22,6 +23,7 @@ data class Look(
     val textSize: TextSize = TextSize.M,
     val density: RowDensity = RowDensity.Normal,
     val language: AppLanguage = AppLanguage.Auto,
+    val counter: Boolean = true,
 )
 
 /** The language of the app: the phone's, or one of the two the app has texts in. */
@@ -122,7 +124,7 @@ class PrefsLookStore(context: Context, private val scope: CoroutineScope, privat
         scope.launch {
             try {
                 val stored = parse(prefs.getString(THEME, null), prefs.getString(PALETTE, null), prefs.getString(FONT, null), prefs.getString(DENSITY, null), prefs.getString(LANGUAGE, null))
-                val read = stored.copy(language = host.language(stored.language))
+                val read = stored.copy(language = host.language(stored.language), counter = !prefs.getBoolean(COUNTER_OFF, false))
                 // A change made before the file was read (it cannot be by hand: the screen waits) is the newer one.
                 if (!changed.get()) {
                     state.value = read
@@ -156,6 +158,7 @@ class PrefsLookStore(context: Context, private val scope: CoroutineScope, privat
                 .putString(FONT, after.textSize.name.lowercase())
                 .putString(DENSITY, after.density.name.lowercase())
                 .putString(LANGUAGE, after.language.tag)
+                .putBoolean(COUNTER_OFF, !after.counter)
             if (told != null) edit.putString(NIGHT_TOLD, told.name.lowercase())
             edit.apply()
         }
@@ -176,6 +179,9 @@ class PrefsLookStore(context: Context, private val scope: CoroutineScope, privat
         const val FONT = "font"
         const val DENSITY = "density"
         const val LANGUAGE = "lang"
+
+        /** Kept as what it is not, as the web app does (`tick.badgeOff`): without it the number is there. */
+        const val COUNTER_OFF = "badge_off"
 
         /** The theme the phone was told last (`UiModeManager.setApplicationNightMode`). */
         const val NIGHT_TOLD = "night_told"

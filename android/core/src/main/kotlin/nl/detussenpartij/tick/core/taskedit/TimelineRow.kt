@@ -116,6 +116,7 @@ fun TimelineRow(
     pills: List<RowAction> = emptyList(),
     body: (@Composable () -> Unit)? = null,
     chain: String? = null,
+    band: Color? = null,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
@@ -145,6 +146,7 @@ fun TimelineRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
+                .then(if (band != null) Modifier.background(band) else Modifier)
                 .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier)
                 .heightIn(min = if (rail) 48.dp else 50.dp)
                 .padding(start = if (rail) 0.dp else 12.dp),
@@ -168,7 +170,7 @@ fun TimelineRow(
                 for (pill in pills) Pill(pill, tint)
             }
         }
-        if (body != null) Box(Modifier.fillMaxWidth().padding(start = if (rail) 38.dp else 12.dp, end = if (rail) 0.dp else 12.dp, bottom = 8.dp)) { body() }
+        if (body != null) Box(if (band != null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(start = if (rail) 38.dp else 12.dp, end = if (rail) 0.dp else 12.dp, bottom = 8.dp)) { body() }
     }
 }
 

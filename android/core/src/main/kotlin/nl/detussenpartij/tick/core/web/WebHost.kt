@@ -25,11 +25,13 @@ import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import kotlinx.coroutines.suspendCancellableCoroutine
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.design.TickPalette
 import nl.detussenpartij.tick.core.design.TickPalettes
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
 
 /** What the page host tells the screen around it. Always called on the main thread. */
 interface WebEvents {
@@ -63,21 +65,15 @@ interface WebEvents {
  * picture, while the same site as a page or in a frame is refused like every other site.
  *
  * @param openExternal opens a plain web address of another site in the phone's browser.
- * @param onPlace only for the map of the place chooser: called with the place the page chose, just before
- *   [WebEvents.done]. Without it the host never reads anything but the reason from a finished page.
  */
 class TickWebClient(
     private val base: String,
     private val events: WebEvents,
-    private val onPlace: ((PickedPlace) -> Unit)? = null,
     private val openExternal: (String) -> Unit,
 ) : WebViewClient() {
 
-    // The page is finished: for the map first what it chose (once), then that it is done.
-    private fun finished(url: String) {
-        if (onPlace != null) WebAddress.placeResult(base, url)?.let(onPlace)
-        events.done(WebAddress.doneReason(url))
-    }
+    // The page is finished. The host reads nothing from its address but the reason.
+    private fun finished(url: String) = events.done(WebAddress.doneReason(url))
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val url = request.url?.toString().orEmpty()
@@ -296,6 +292,17 @@ object WebHost {
     internal const val CLOSE_DIALOG =
         "(function(){var d=Array.prototype.slice.call(document.querySelectorAll('dialog[open]')).pop();if(!d)return false;" +
             "if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close();return true})()"
+
+    /** Is [question] true in the page? A fixed text of the app, never anything from outside; only yes or no comes back. */
+    internal suspend fun holds(view: WebView, question: String): Boolean = ask(view, question) == "true"
+
+    /** What the page answers to [script], as JSON. It never comes when the page does not answer any more: put a time on it. */
+    internal suspend fun ask(view: WebView, script: String): String? = suspendCancellableCoroutine { cont ->
+        view.evaluateJavascript(script) { if (cont.isActive) cont.resume(it) }
+    }
+
+    /** The one block of the web app's Settings a page was opened for is there (`single` in public/settingsview.js). */
+    const val SETTINGS_READY = "!!document.querySelector('.set-single .set-only[open]')"
 
     /**
      * Opens [url] in the phone's browser. Only a plain web address ([WebTarget.EXTERNAL]); the intent names no app and

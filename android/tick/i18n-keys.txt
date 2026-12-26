@@ -439,6 +439,7 @@ nat.clear_done_text_one
 nat.clear_done_failed
 nat.clear_done_none
 nat.search_clear
+nat.search_close
 nat.trash_failed
 nat.trash_more
 nat.change_waits
@@ -958,7 +959,18 @@ drive.rest
 drive.add
 drive.check
 set.drive
-nat.place_map
+nat.place_map_offline
+nat.place_map_failed
+map.search_button
+map.close
+map.move_first
+map.add_place_hint
+map.new_place
+map.edit_place
+set.places
+set.no_places
+set.place_edit
+set.place_add
 nat.place_recent
 nat.place_added
 # attachments (milestone 5C)
@@ -1162,6 +1174,12 @@ nat.line_devices
 hatrigger.settings
 
 # Q-95, milestone 6 part C: more web page rows, the login screen (signup, forgot, demo), the map and report/block
+nat.web_calendars
+nat.web_calendars_note
+nat.find_web_calendars
+nat.counter_note
+nat.find_counter
+set.badge
 nat.web_calendar
 nat.web_calendar_note
 nat.web_hatrigger
@@ -1222,6 +1240,12 @@ share.converted
 share.to_copy_title
 share.to_copy_confirm
 share.to_copy_button
+share.title
+share.change
+share.now_shared
+share.now_shared_pending
+share.now_copy
+share.now_copy_pending
 share.with_someone
 copy.heading
 copy.done_at
@@ -1328,6 +1352,7 @@ nat.find_notify
 nat.find_reminder_time
 nat.find_overdue
 nat.find_places
+nat.find_place_list
 nat.find_road
 nat.find_drive
 nat.find_no_notice
