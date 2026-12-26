@@ -222,7 +222,7 @@ fun AppRoot(
                         }
                         Leaving(repo)
                         ListTakenNote(repo)
-                        TellNote(R.string.nat_ok)
+                        TellNote(R.string.nat_ok, repo.sessions.peek())
                     }
                 }
             }

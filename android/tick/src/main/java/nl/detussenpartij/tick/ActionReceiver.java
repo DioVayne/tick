@@ -73,6 +73,7 @@ public class ActionReceiver extends BroadcastReceiver {
         if (!tick(app, id, now, occurrence)) return;
         if (!LegacyWidget.on(app)) return; // geen widget die iets vasthoudt
         TaskWidgetProvider.updateAll(app); // direct zichtbaar, zonder netwerk
+        drawAfterHold(app, now);
         try {
             // Na het venster de rij weghalen: TaskListService laat hem pas vallen als de lijst opnieuw gebouwd wordt.
             long wait = now + UndoPlan.UNDO_WINDOW_MS - System.currentTimeMillis();
@@ -139,7 +140,26 @@ public class ActionReceiver extends BroadcastReceiver {
         data.undo(id);
         TaskWidgetProvider.updateAll(app); // direct weer open, zonder netwerk
         data.sync();
+        drawAfterHold(app, now);
     }
+
+    /**
+     * Android's eigen beginscherm houdt na een tik in een widget nieuwe tekeningen een seconde vast (het verwacht dat er
+     * een scherm opengaat) en toont de vastgehouden tekening soms pas bij de volgende. Dus na die seconde nog een keer,
+     * anders stond de doorgestreepte rij met Ongedaan maken er niet. Blokkeert.
+     */
+    private static void drawAfterHold(Context app, long tapped) {
+        try {
+            long wait = tapped + HOLD_MS - System.currentTimeMillis();
+            if (wait > 0) Thread.sleep(Math.min(wait, HOLD_MS));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        TaskWidgetProvider.updateAll(app);
+    }
+
+    private static final long HOLD_MS = 1_100;
 
     private static void toast(Context app, String msg) {
         new Handler(Looper.getMainLooper()).post(() -> Tell.show(app, msg));

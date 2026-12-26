@@ -104,6 +104,8 @@ class SessionGuardTest {
             known("goes when the login may not return (SyncHooks.accountWiped); what is in it is only given back to the screens of the same person (Shell, whose)", "BigState.waiting")
             known("the last news this phone showed; what goes to the account is bound in AccountNews", "NewsBlock.held")
             known("of this installation of the app, for one Firebase project", "FirebasePush.known", "FirebasePush.waiters")
+            known("a message on the screen: of the login it was first shown to, and it goes with that (Tell.Note.isFor)", "Tell.said")
+            known("only that a drawing was asked for: it draws for who is there by then", "WidgetDraw.asked")
             known("of this start of the app", "StartTimer.processStart", "StartTimer.firstFrame", "StartTimer.fullyDrawn", "AppLocale.chosen", "AppLocale.told", "WebHost.live")
             known("wiring: the one instance, hooks, threads, and what a test puts in the place of the phone",
                 "TickCore.setup", "TickCore.instance", "NoticeBoard.texts", "NewsSeen.account", "PlaceMap.screen",
@@ -113,7 +115,7 @@ class SessionGuardTest {
                 "LegacyWidget.source", "LegacyWidget.debounceMs", "LegacyWidget.redraw", "LegacyWidget.worker", "LegacyWidget.application", "LegacyWidget.installed",
                 "LegacyPhone.worker", "LegacyPhone.application", "LegacyPhone.installed",
                 "NewsBlock.reader", "AttachUploads.io", "PlaceScreen.locate", "PlaceBar.read", "DriveState.clock", "DriveState.locations",
-                "QuickAddActivity.voice", "QuickAddActivity.files", "Geo.testClient", "Road.testClient", "Road.testLocation", "WidgetRefresh.waitMs", "Updates.fetcher", "TickPushService.onPayload", "TickPushService.onAddress")
+                "QuickAddActivity.voice", "QuickAddActivity.files", "Geo.testClient", "Road.testClient", "Road.testLocation", "WidgetRefresh.waitMs", "WidgetDraw.thread", "Tell.hosts", "Updates.fetcher", "TickPushService.onPayload", "TickPushService.onAddress")
         }
     }
 }

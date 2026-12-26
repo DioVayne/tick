@@ -90,12 +90,12 @@ class LongMessageTest {
             runBlocking { tick.repo.logout(agreed = 99) }
             settle()
             assertFalse("logged out: ${all()}", has(s(R.string.add_later_offline)))
-            Tell.show(activity, s(R.string.nat_lose_kept))
+            Tell.show(activity, s(R.string.nat_quick_place_no_permission))
             settle()
-            assertTrue("said on the login screen: ${all()}", has(s(R.string.nat_lose_kept)))
+            assertTrue("said on the login screen: ${all()}", has(s(R.string.nat_quick_place_no_permission)))
             runBlocking { tick.repo.loginWithKey("https://tick.example.com", "tick_alex") }
             settle()
-            assertTrue("and still there after logging in: ${all()}", has(s(R.string.nat_lose_kept)))
+            assertTrue("and still there after logging in: ${all()}", has(s(R.string.nat_quick_place_no_permission)))
         }
     }
 }

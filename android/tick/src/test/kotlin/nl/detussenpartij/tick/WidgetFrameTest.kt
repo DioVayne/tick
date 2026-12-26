@@ -23,6 +23,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
 
 /**
@@ -121,5 +122,24 @@ class WidgetFrameTest {
         val rows = shown()
         assertTrue("${rows.size} rows", rows.size in 30..200)
         assertEquals(app.getString(R.string.nat_widget_more, many - (rows.size - 1)), rows.last())
+    }
+
+    /** What a home screen that holds back what comes in the second after a tap on a widget has by then: Android's own does. */
+    private fun heldAfter(work: () -> Unit): List<Long> {
+        val start = System.nanoTime()
+        val drawn = CopyOnWriteArrayList<Long>()
+        WidgetDraw.thread = Executor { it.run(); drawn += (System.nanoTime() - start) / 1_000_000 }
+        val receiver = Thread(work).apply { start() }
+        Thread.sleep(2_500)
+        receiver.interrupt() // not the whole time in which Undo stands there
+        receiver.join(5_000)
+        return drawn.filter { it in 1_050L..2_500L }
+    }
+
+    @Test fun `a home screen that holds back a drawing right after the tap still shows the tick and the undo`() {
+        with("Water the plants", "Call Alex")
+        assertTrue("the tick", heldAfter { ActionReceiver.done(app, "t0", null) }.isNotEmpty())
+        ActionReceiver.tick(app, "t1", System.currentTimeMillis(), null)
+        assertTrue("the undo", heldAfter { ActionReceiver.undo(app, "t1", 0) }.isNotEmpty())
     }
 }

@@ -87,6 +87,11 @@ class RoundFrameTest {
         app(width = 1280, height = 800) {
             assertTrue(isHeading(s(R.string.mgr_title)) && canTap(s(R.string.set_title)))
             assertTrue("the menu beside it stays", canTap(s(R.string.ui_new_list_button)))
+            // The week grid is the wide dialog in the middle of the window, over the menu too: not one of the room beside it.
+            click(s(R.string.mgr_plan))
+            val close = place(s(R.string.apick_close))
+            assertTrue("960 dp in the middle: $close", close.right in 1280 / 2f + 480 - 24..1280 / 2f + 480)
+            assertFalse("the menu is under it", canTap(s(R.string.ui_new_list_button)))
         }
     }
 }

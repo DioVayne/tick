@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import nl.detussenpartij.tick.core.account.SessionMark
 
 /**
  * What the app says in passing ("Task added."), in full. A toast is cut by Android after two lines, and how much fits
@@ -64,7 +66,20 @@ object Tell {
     private const val LINES = 2
 
     /** A message in the app, and when it was said ([SystemClock.elapsedRealtime]). */
-    class Note internal constructor(val text: String, val at: Long)
+    class Note internal constructor(val text: String, val at: Long) {
+        private var shown = false
+        private var of: SessionMark? = null
+
+        /**
+         * May it (still) be shown to [who]? It is of the login that is there when it is first drawn, and goes with that.
+         * What is said while nobody is logged in (by the login screen) stays when somebody then logs in.
+         */
+        internal fun isFor(who: SessionMark?): Boolean {
+            if (!shown) of = who
+            shown = true
+            return of?.live != false
+        }
+    }
 
     private val said = MutableStateFlow<Note?>(null)
     internal val note: StateFlow<Note?> = said
@@ -113,15 +128,20 @@ object Tell {
  * whatever is open. Draw it once, as the last child of the app's root.
  *
  * @param ok the word on its button.
+ * @param who who is logged in: a message goes with the login it was said to.
  */
 @Composable
-fun TellNote(@StringRes ok: Int) {
+fun TellNote(@StringRes ok: Int, who: SessionMark?) {
     LifecycleResumeEffect(Unit) {
         Tell.hosts++
         onPauseOrDispose { Tell.hosts-- }
     }
     val said by Tell.note.collectAsStateWithLifecycle()
     val note = said ?: return
+    if (!note.isFor(who)) {
+        SideEffect { Tell.done(note) }
+        return
+    }
     val patience = LocalAccessibilityManager.current
     LaunchedEffect(note) {
         val stays = patience?.calculateRecommendedTimeoutMillis(Tell.STAYS_MS, containsIcons = false, containsText = true, containsControls = true) ?: Tell.STAYS_MS
