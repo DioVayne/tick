@@ -195,6 +195,7 @@ class TurnTest {
         app(faraway(), add) {
             type(s(R.string.ui_new_task), "Water the garden")
             click("Remind me…")
+            click(s(R.string.apick_other))
             click(fifteenth())
             turned { how -> assertTrue("$how: ${all()}", isSelected(fifteenth())) }
             click(s(R.string.dp_done))
@@ -209,6 +210,7 @@ class TurnTest {
     @Test fun `a day picked in a round of Tidy up stays`() {
         app(faraway({ PlanServer(it) }), Screen.Destination(ManagerFeature.DEST), Screen.Destination(ManagerFeature.ROUND)) {
             click("Schedule")
+            click(s(R.string.apick_other))
             click(fifteenth())
             turned { how -> assertTrue("$how: ${all()}", isSelected(fifteenth())) }
         }

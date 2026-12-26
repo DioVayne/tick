@@ -88,6 +88,9 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
     /** The appointment titles that do not count as busy. */
     val freeTitles: MutableSet<String> = LinkedHashSet(listOf(t("Working from home", "Thuiswerken")))
 
+    /** Tomorrow afternoon there is an appointment for information only, with a time. */
+    var market = false
+
     /** What the app asked of this server, as "PUT /api/calendar/free". */
     val asked: MutableList<String> = ArrayList()
 
@@ -120,6 +123,7 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
                 add(event("work", t("Project review", "Projectoverleg"), "2030-01-09T14:00:00.000Z", "2030-01-09T15:00:00.000Z"))
                 add(event("family", t("Choir rehearsal", "Koorrepetitie"), "2030-01-09T18:30:00.000Z", "2030-01-09T20:00:00.000Z"))
                 add(event("family", t("Dentist", "Tandarts"), "2030-01-10T08:00:00.000Z", "2030-01-10T08:45:00.000Z"))
+                if (market) add(event("days", t("Street market", "Braderie"), "2030-01-10T12:00:00.000Z", "2030-01-10T14:30:00.000Z", info = true))
                 add(event("work", t("Lunch with Alex", "Lunch met Alex"), "2030-01-11T11:30:00.000Z", "2030-01-11T12:30:00.000Z"))
                 add(event("work", t("Conference", "Congres"), "2030-01-15T23:00:00.000Z", "2030-01-17T23:00:00.000Z", allDay = true))
                 add(event("family", t("Sanne's birthday", "Verjaardag van Sanne"), "2030-01-20T23:00:00.000Z", "2030-01-21T23:00:00.000Z", allDay = true))

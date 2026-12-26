@@ -240,9 +240,8 @@ internal fun KindRound(kind: AiSort.Kind) {
         )
 
         if (task != null && r.view == View.CARD && planning) {
-            val now = remember(task.id) { Instant.ofEpochMilli(clock()) }
             PlanPicker(
-                task, now,
+                task,
                 onPick = { at ->
                     planning = false
                     if (at == null) {

@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.agenda.SourceColors
 import nl.detussenpartij.tick.core.calendar.CalendarLoad
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.logic.BusyChoice
@@ -54,16 +55,8 @@ internal object CalendarText {
     @Composable
     fun name(source: CalendarSource, number: Int): String = source.name.ifEmpty { stringResource(R.string.cal_src_n, number) }
 
-    /** The fixed colours of calendars (`--src-1` … in public/style.css); the first is the app's own accent colour. */
-    private val SOURCE = longArrayOf(0, 0xFF2F9E44, 0xFFAE3EC9, 0xFFE8590C, 0xFF0C8599, 0xFFE64980, 0xFFC08A00, 0xFF5C7CFA)
-
-    /** The colour of a calendar: one of the fixed ones, or the person's own; [accent] for the first, [plain] with one calendar. */
-    fun color(source: CalendarSource?, accent: Color, plain: Color): Color {
-        if (source == null) return plain
-        source.hex?.let { hex -> hex.drop(1).toLongOrNull(16)?.let { return Color(0xFF000000 or it) } }
-        val n = source.number ?: return plain
-        return if (n <= 0 || n >= SOURCE.size) accent else Color(SOURCE[n])
-    }
+    /** The colour of a calendar, the same as in the week grid: see [SourceColors]. */
+    fun color(source: CalendarSource?, accent: Color, plain: Color): Color = SourceColors.of(source, accent, plain)
 }
 
 /** A line of text as high as in the web app (1.4 times the letters), above the first and under the last line too: Android leaves that out. */

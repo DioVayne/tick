@@ -28,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.time.Instant
 
 /**
  * Split with AI (`makesmaller`), Tidy up with AI (`aimanager`) and the page "AI features", in the whole app against a
@@ -384,6 +385,18 @@ class AiFlowTest {
             click(s(R.string.aim_split))
             assertEquals(s(R.string.aim_offline), toast())
             assertTrue(canClick(s(R.string.aim_split)))
+        }
+    }
+
+    @Test fun `Schedule in a round per kind opens the week grid, and a tap goes on to the next card`() {
+        val ai = AiTick(setup = old { lengths["shopping"] = 90 to "ai" })
+        app(ai, tidy, round(AiSort.Kind.BIG)) {
+            click(s(R.string.mgr_plan))
+            assertTrue(all().toString(), canClick(s(R.string.apick_other)))
+            click("tomorrow 12:00")
+            assertFalse(canClick(s(R.string.apick_other)))
+            assertEquals(Instant.parse("2030-01-10T11:00:00Z"), ai.find("birthday")!!.remindAt)
+            assertTrue(all().toString(), has("Weekly shopping"))
         }
     }
 

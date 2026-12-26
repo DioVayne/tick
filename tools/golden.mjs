@@ -24,6 +24,7 @@ import { applyListOp, findList, listColor, mergeLists, normName, pillTarget, sam
 import { countTasks, parseMarkdown, plainText, safeHref, toggleTask } from '../public/markdown.js';
 import { createClock, msToNextMinute } from '../public/clock.js';
 import { findDate } from '../public/quickdate.js';
+import { MAX_DAYS, PAGE_DAYS, allDayTitles, dayEvents, daySlots, gridDays, openHour, tipSet } from '../public/agendagrid.js';
 import { EVENT_MS, eventMs, googleCalendarUrl } from '../public/ics.js';
 import { DAY as REVIEW_DAY, isStale, nextIndex, reviewPrefsOf, staleDays, staleTasks, topOf } from '../public/review.js';
 import {
@@ -1993,6 +1994,71 @@ function ics() {
   return { eventMinutes: EVENT_MS / 60_000, events };
 }
 
+// ── agendagrid.js and the part of planner.js it uses → nl.detussenpartij.tick.logic.WeekGrid ─────────────────────────
+
+/**
+ * Days on which the clock changes are left out, except a spring night in Amsterdam for the half hours: the app puts an
+ * appointment at its time on the clock there and takes the first of an hour that comes twice (see WeekGrid.kt).
+ */
+function weekgrid() {
+  const dice = chance(5407);
+  const between = (from, to) => from + dice.below(to - from + 1);
+  const HALF = 30 * 60_000;
+  const TITLES = ['Dentist', 'Standup', 'Lunch with Alex', 'Workshop', 'Call Sam', ''];
+
+  /** Appointments around `now`: short and long ones, over midnight, whole days, free and for information. */
+  const someEvents = (now, n) => Array.from({ length: n }, () => {
+    const start = now + between(-2 * 48, 16 * 48) * HALF + (between(0, 3) ? 0 : between(-14, 14) * 60_000);
+    const allDay = between(0, 9) === 0;
+    const end = start + (allDay ? 86_400_000 : dice.pick([15, 30, 30, 45, 60, 60, 90, 120, 480, 1500, 0]) * 60_000);
+    const info = between(0, 6) === 0;
+    return { title: dice.pick(TITLES), start, end, allDay, free: info || between(0, 7) === 0, info };
+  });
+  const text = (e) => ({ title: e.title, start: iso(e.start), end: iso(e.end), allDay: e.allDay, free: e.free, info: e.info });
+  const block = (e) => [e.title, Math.round(e.top * HALF), Math.round(e.len * HALF), e.lane, e.lanes, !!e.info];
+
+  const days = [];
+  const grids = [];
+  const opens = [];
+  const nows = ['2026-01-12T09:07:00Z', '2026-01-16T17:50:00Z', '2025-06-14T21:59:30Z', '2025-06-10T03:30:00Z', '2025-12-31T23:20:00Z'];
+  for (const zone of CAL_ZONES) {
+    for (const at of nows) {
+      const now = Date.parse(at);
+      inZone(zone, () => {
+        days.push({ zone, now: at, count: 3, expect: gridDays(now, 3).map((d) => [d.key, d.wd >= 5, iso(d.start), iso(d.end)]) });
+        for (const picked of [null, now + 5 * HALF, now + 13 * 48 * HALF, now + 20 * 48 * HALF, now + 80 * 48 * HALF, now - 48 * HALF]) {
+          let count = PAGE_DAYS;
+          if (picked != null) while (count < MAX_DAYS && picked >= gridDays(now, count).at(-1).end) count += PAGE_DAYS;
+          opens.push({ zone, now: at, picked: picked == null ? null : iso(picked), expect: { hour: openHour(picked, now), count } });
+        }
+        const busy = someEvents(now, dice.pick([0, 6, 40, 90]));
+        const tasks = Array.from({ length: 12 }, (_, i) => ({ at: now + between(0, 5 * 48) * HALF + between(0, 29) * 60_000, title: `task ${i}` }));
+        const tips = tipSet(busy, now);
+        grids.push({
+          zone, now: at, events: busy.map(text), tasks: tasks.map((x) => ({ at: iso(x.at), title: x.title })),
+          expect: {
+            tips: [...tips].map(iso),
+            days: gridDays(now, 5).map((day) => {
+              const slots = daySlots(day, { busy, tasks, now, tips });
+              return {
+                past: slots.filter((s) => s.past).length,
+                from: iso(slots[0].at),
+                slots: slots.map((s, i) => [i, s.busy ? s.busy.title : null, s.tip, s.task]).filter(([, b, tip, x]) => b !== null || tip || x !== null),
+                events: dayEvents(day, busy).map(block),
+                above: allDayTitles(day, busy),
+              };
+            }),
+          },
+        });
+      });
+    }
+  }
+  // The night the clock goes forward: 02:00 and 02:30 are 03:00 and 03:30.
+  const spring = [{ zone: AMS, now: '2026-03-28T09:00:00Z', expect: inZone(AMS, () => gridDays(Date.parse('2026-03-28T09:00:00Z'), 3).map((d) => daySlots(d, { now: 0 }).map((s) => iso(s.at)))) }];
+  const none = [{ zone: AMS, now: '2026-01-12T09:07:00Z', expect: [...tipSet(null, Date.parse('2026-01-12T09:07:00Z'))] }];
+  return { days, opens, grids, spring, none };
+}
+
 // ── public/aisort.js → nl.detussenpartij.tick.logic.AiSort ─────────────────────────────────────────────────────────
 // kindOf, kindsPresent and countKinds, for every length around the limits, every source, and with and without "unclear".
 function aisort() {
@@ -2025,6 +2091,7 @@ const MODULES = {
   clock: { source: 'public/clock.js', build: clock, compact: true },
   calendar: { source: 'public/calendar.js', build: calendar, compact: true },
   agenda: { source: 'public/calendar.js', build: agendas, compact: true },
+  weekgrid: { source: 'public/agendagrid.js and public/planner.js', build: weekgrid, compact: true },
   ics: { source: 'public/ics.js', build: ics, compact: true },
   aisort: { source: 'public/aisort.js', build: aisort, compact: true },
   collation: { source: 'Intl.Collator and localeCompare, as public/lists.js and public/calendar.js use them', build: collation, compact: true },
