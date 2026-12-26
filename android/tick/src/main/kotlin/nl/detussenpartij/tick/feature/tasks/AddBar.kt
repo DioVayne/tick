@@ -133,7 +133,7 @@ internal fun TopCardLook(top: TopCard, open: Boolean, onCursor: (inside: Boolean
                 // The window that is taken down (the phone is turned) takes the cursor along: nobody left the card.
                 if (life.currentState.isAtLeast(Lifecycle.State.STARTED)) onCursor(inside)
             }
-            .padding(start = 8.dp, end = 8.dp, bottom = if (open) 6.dp else 0.dp),
+            .padding(start = 6.dp, end = 8.dp, bottom = if (open) 6.dp else 0.dp),
     ) { content() }
 }
 

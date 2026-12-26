@@ -5,9 +5,12 @@ import android.app.AlertDialog
 import android.app.Application
 import android.content.Context
 import android.content.DialogInterface
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import com.github.takahirom.roborazzi.captureRoboImage
+import android.view.View
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.net.HttpRequest
@@ -95,7 +98,19 @@ internal class VoiceStage {
         stage.until("the answer") { title() != app.getString(R.string.voice_working) }
     }
 
-    fun capture(file: File) = dialog()!!.window!!.decorView.captureRoboImage(file)
+    /** The screen of [stage] with the dialog over it, as the phone shows it: two windows, so drawn one after the other. */
+    fun capture(stage: AppStage, file: File) {
+        val screen = stage.view(View::class.java)!!
+        val over = dialog()!!.window!!.decorView
+        val picture = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(picture)
+        screen.draw(canvas)
+        canvas.drawColor(Color.argb(153, 0, 0, 0))
+        canvas.translate((screen.width - over.width) / 2f, (screen.height - over.height) / 2f)
+        over.draw(canvas)
+        file.parentFile?.mkdirs()
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 
     fun end() {
         LegacyTasks.override = null

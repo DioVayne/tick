@@ -7,11 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -73,7 +73,6 @@ import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
-import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.model.Task
@@ -262,11 +261,11 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         }
         val open = draft.open || unfolded
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(28.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
-                Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(16.dp))
+            // As wide as the dots of the timeline under it; in the list as large as the plus of the bar.
+            Box(Modifier.size(28.dp).padding(if (top == null) 0.dp else 2.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
+                Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(if (top == null) 16.dp else 14.dp))
             }
-            // A hint of more lines keeps its room while something is typed: the title then stands in the middle of it.
-            Box(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp), contentAlignment = if (largeText()) Alignment.CenterStart else Alignment.TopStart) {
+            Box(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp), contentAlignment = Alignment.CenterStart) {
                 FieldHint(placeholder, typed = draft.title.isNotEmpty(), style = type.body)
                 BasicTextField(
                     value = title,
@@ -277,7 +276,6 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 28.dp)
                         .focusRequester(focus)
                         .onPreviewKeyEvent { e ->
                             // A keyboard with real keys: Enter saves and stays for the next one, with Shift it opens the task.
@@ -291,6 +289,8 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { save(stay = true) }),
                     maxLines = 4,
+                    // The whole height of the row can be tapped, with the words in the middle of it.
+                    decorationBox = { inner -> Box(Modifier.heightIn(min = 48.dp).padding(vertical = 6.dp), contentAlignment = Alignment.CenterStart) { inner() } },
                 )
             }
             // Another way to say what there is to do: the microphone.
@@ -302,21 +302,14 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                     ComposerDrafts.clear()
                     closing()
                 }
-                Button(
-                    onClick = { save() },
-                    enabled = draft.title.isNotBlank(),
-                    shape = TickTheme.shapes.pill,
-                    contentPadding = PaddingValues(horizontal = 18.dp),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.ui_add), style = type.label, maxLines = 1, softWrap = false)
-                }
+                SaveButton(enabled = draft.title.isNotBlank()) { save() }
             }
         }
 
         if (!open) {
             // Nothing typed yet: the lines as a row of icons (`.add-peek`).
-            if (peek) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            // The first dot stands under the plus.
+            if (peek) Row(Modifier.fillMaxWidth().then(if (top == null) Modifier.padding(top = 6.dp) else Modifier.offset(x = (-10).dp).padding(bottom = 4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(TickIcons.Bell, words.remind, ring = true) { pick = Pick.REMIND }
                 IconButton(TickIcons.Repeat, words.repeat, ring = true) { pick = Pick.REPEAT }
                 for (line in lines.filter { it.icon != null && it.order < TimelineOrder.LIST }.sortedBy { it.order }) PeekOf(line) { unfolded = true }
@@ -404,6 +397,24 @@ private fun ComposerStep(step: Step, state: ComposerState, guess: nl.detussenpar
             else -> null
         },
     )
+}
+
+/** Save: a pill as the web app has it (`#add-send`), with room for a finger around it. */
+@Composable
+private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
+    val colors = TickTheme.colors
+    val pill = TickTheme.shapes.pill
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(pill).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.heightIn(min = 36.dp).clip(pill).background(if (enabled) colors.accent else colors.fill).padding(horizontal = 16.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(stringResource(R.string.ui_add), style = TickTheme.type.label, color = if (enabled) colors.accentText else colors.muted, maxLines = 1, softWrap = false)
+        }
+    }
 }
 
 /** The icon of a feature's line in the row of icons. */

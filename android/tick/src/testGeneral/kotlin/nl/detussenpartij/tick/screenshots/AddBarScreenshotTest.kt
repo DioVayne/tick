@@ -70,11 +70,13 @@ class AddBarScreenshotTest {
     @Test fun `speaking tasks`() {
         for (night in listOf(false, true)) {
             val look = if (night) "dark" else "light"
-            shot("voice-screen", "nl", night, tasks()) {
+            val tick = voice.tick("nl", false)
+            val stack = BackStack(tasks())
+            appStage(tick, "nl", night, content = { Shell(tick.features, stack) }) {
                 click(s(R.string.voice_button))
-                voice.capture(File(dir, "voice-recording-nl-$look.png"))
+                voice.capture(this, File(dir, "voice-recording-nl-$look.png"))
                 voice.stop(this)
-                voice.capture(File(dir, "voice-preview-nl-$look.png"))
+                voice.capture(this, File(dir, "voice-preview-nl-$look.png"))
             }
         }
     }
