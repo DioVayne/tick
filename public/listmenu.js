@@ -174,7 +174,9 @@ async function confirmLeave(name, shared) {
   });
   if (answer !== 'ok') { focusList(name); return; }
   if (state.offline) { toast(t('share.online_only')); return; }
-  if (await leaveList(shared.id) && state.list === name) {
+  const here = state.list === name;
+  // Alle (null): het laden na het verlaten zag al dat de lijst weg is (followLists in store.js).
+  if (await leaveList(shared.id) && here && (state.list === name || state.list === null)) {
     state.list = 'Inbox';
     render();
   }

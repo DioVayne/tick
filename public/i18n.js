@@ -825,7 +825,7 @@ export const STRINGS = {
     // voicetasks (testfeature, public/voicetasks.js)
     'voice.button': 'Speak tasks',
     'voice.recording': 'Listening…',
-    'voice.hint': 'Say one or more tasks, in Dutch or English. Tap Stop when you are done (at most one minute).',
+    'voice.hint': 'Say one or more tasks, in Dutch or English. Tap Done when you are finished (at most one minute).',
     'voice.stop': 'Done',
     'voice.working': 'Making tasks…',
     'voice.working_text': 'One moment, Tick is listening back to your recording.',
@@ -2726,7 +2726,7 @@ export const STRINGS = {
     // voicetasks (testfeature, public/voicetasks.js)
     'voice.button': 'Taken inspreken',
     'voice.recording': 'Ik luister…',
-    'voice.hint': 'Zeg een of meer taken, in het Nederlands of Engels. Tik op Stop als je klaar bent (hooguit een minuut).',
+    'voice.hint': 'Zeg een of meer taken, in het Nederlands of Engels. Tik op Klaar als je klaar bent (hooguit een minuut).',
     'voice.stop': 'Klaar',
     'voice.working': 'Taken maken…',
     'voice.working_text': 'Even geduld, Tick luistert je opname terug.',

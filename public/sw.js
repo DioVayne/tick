@@ -4,7 +4,7 @@
 // en nooit een mix van oude en nieuwe modules in één pagina (zie openPage). Verhoog de versie bij elke wijziging in
 // public/, hier én in index.html (<meta name="tick-shell">, test/sw-versie.test.ts): daaraan ziet de worker of de server al
 // een andere versie heeft dan deze cache.
-const CACHE = 'tick-shell-v171';
+const CACHE = 'tick-shell-v172';
 const SHELL = [
   '/', '/app.js', '/api.js', '/db.js', '/store.js', '/render.js', '/review.js', '/planner.js', '/agenda.js', '/agendagrid.js', '/agendapick.js', '/ics.js', '/manager.js', '/push.js', '/logout.js', '/style.css', '/sortable.min.js',
   '/markdown.js', '/lists.js', '/editor.js', '/sidebar.js', '/detail.js', '/listpicker.js', '/listmenu.js', '/dialog.js',
