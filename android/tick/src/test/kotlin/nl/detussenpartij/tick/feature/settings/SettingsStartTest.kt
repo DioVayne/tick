@@ -141,6 +141,10 @@ class SettingsStartTest {
             assertTrue("the warning: ${all()}", title != null)
             assertTrue("with names: ${all()}", all().any { s(R.string.nat_phone_perm_notifications) + ", " in it })
             assertFalse("not for a calendar nobody ticked", all().any { it.startsWith(s(R.string.nat_phone_perm_notifications)) && it.endsWith(s(R.string.nat_phone_perm_calendar)) })
+            // Location is not given at all: named once, not once more for "all the time", and counted once.
+            val names = all().first { it.startsWith(s(R.string.nat_phone_perm_notifications) + ", ") }
+            assertEquals(names, 1, names.split(s(R.string.nat_phone_perm_location)).size - 1)
+            assertEquals("as many things as names", s(R.string.nat_phone_missing_many, names.split(", ").size.toString()), title)
             click(s(R.string.nat_phone_open))
             assertEquals(Screen.Destination(LegacyPhone.SCREEN), stack.current)
         }
