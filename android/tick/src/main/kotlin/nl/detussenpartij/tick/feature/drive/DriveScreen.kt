@@ -82,6 +82,7 @@ import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
 import java.time.Instant
 
 /**
@@ -256,7 +257,9 @@ internal fun DriveContent(
                     Icon(TickIcons.Plus, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.ui_new_task) + "…", fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = colors.link)
+                Text(stringResource(R.string.ui_new_task) + "…", fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = colors.link, modifier = Modifier.weight(1f))
+                // The microphone, as in the bar above every list.
+                for (button in rememberAddButtons()) button(Task.INBOX)
             }
 
             if (tasks.near.isNotEmpty() && position != null) {

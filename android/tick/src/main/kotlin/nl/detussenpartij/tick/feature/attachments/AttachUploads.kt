@@ -132,6 +132,7 @@ internal class AttachUploads(
         // Only online, like sharing: also for a task the server does not have yet.
         if (offline() || !data.ready(taskId)) {
             kept.look(mine)
+            picks.filterNot { it.camera }.forEach { reader.done(it, null) }
             if (picks.any { !it.camera }) say(Say(R.string.att_offline))
             if (picks.any { it.camera }) say(Say(R.string.nat_att_photo_kept))
             return

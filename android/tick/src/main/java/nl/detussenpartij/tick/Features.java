@@ -33,6 +33,9 @@ final class Features {
     /** De instelling van de server die zegt dat inspreken op deze Tick aan staat (de testfunctie voicetasks). */
     static final String VOICE_TASKS = "voiceTasks";
 
+    /** Foto's en bestanden bij een taak (feature/attachments); de instelling van de server heet hetzelfde. */
+    static final String ATTACHMENTS = "attachments";
+
     /** Heeft de gebruiker deze functie aan laten staan? Zonder keuze: aan. */
     static boolean on(Context c, String name) {
         return c.getSharedPreferences(PrefsUserSwitches.FILE, Context.MODE_PRIVATE).getBoolean(name, true);

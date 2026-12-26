@@ -166,6 +166,7 @@ class SeenListsTest {
                 click(s(R.string.ui_add))
                 assertEquals(Task.INBOX, tick.listOf("Buy a lamp"))
                 assertFalse("${tick.lists()}", "Home" in tick.lists())
+                click(s(R.string.ui_new_task))
                 type(s(R.string.ui_new_task), "And a bulb")
                 click(s(R.string.ui_add))
                 assertEquals("the next one too", Task.INBOX, tick.listOf("And a bulb"))

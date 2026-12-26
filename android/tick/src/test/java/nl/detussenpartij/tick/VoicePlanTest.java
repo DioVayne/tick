@@ -35,7 +35,7 @@ public class VoicePlanTest {
         assertEquals("2026-12-19T08:00:00Z", a.tasks.get(1).remindAt);
         assertEquals("Werk", a.tasks.get(1).list);
         assertEquals(4, a.left);
-        assertTrue(a.warnLeft());
+        assertEquals("without the size of the budget there is nothing to say", -1, a.leftPct());
     }
 
     @Test
@@ -51,7 +51,16 @@ public class VoicePlanTest {
         assertNull(a.tasks.get(0).list);
         assertEquals(Collections.singletonList("Echt"), a.tasks.get(0).subtasks);
         assertEquals(-1, a.left);
-        assertFalse(a.warnLeft());
+        assertEquals(-1, a.leftPct());
+    }
+
+    @Test
+    public void saysWhatIsLeftOfTheDayBudgetBelowAQuarter() throws Exception { // zoals aiLeftText op het web
+        assertEquals(12, VoicePlan.parse("{\"tasks\":[{\"title\":\"a\"}],\"left\":1250,\"budget\":10000}").leftPct());
+        assertEquals(0, VoicePlan.parse("{\"left\":0,\"budget\":10000}").leftPct());
+        assertEquals(-1, VoicePlan.parse("{\"left\":2500,\"budget\":10000}").leftPct());
+        VoicePlan.Preview p = VoicePlan.Preview.of(VoicePlan.parse("{\"tasks\":[{\"title\":\"a\"}],\"left\":1250,\"budget\":10000}"), "Inbox");
+        assertEquals("bewaard met de lijst", 12, VoicePlan.Preview.fromJson(p.toJson()).leftPct);
     }
 
     @Test
