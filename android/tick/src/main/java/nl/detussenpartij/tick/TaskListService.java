@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * De rijen van een widget (Factory). Sinds 2.0.0-m6e gaan ze mee met de widget zelf (Factory.items, in
+ * De rijen van een widget (Factory). Sinds 2.0.0-m6d gaan ze mee met de widget zelf (Factory.items, in
  * TaskWidgetProvider.build) en haalt het startscherm ze niet meer op bij deze dienst: brak die verbinding, dan bleven de
  * oude rijen staan, ook na uitloggen en bij wie daarna inlogde. De dienst zelf blijft alleen voor een widget die een
  * vorige versie tekende, tot de eerste keer opnieuw tekenen (meteen na de update).
