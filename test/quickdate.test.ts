@@ -53,6 +53,9 @@ describe('quickdate: datum uit de titel', () => {
     expect(find('bellen 9:00')).toMatchObject({ value: '2026-11-19T09:00' });
     expect(find('koffie om 3 uur')).toMatchObject({ value: '2026-11-18T15:00', title: 'koffie' });
     expect(find('koffie om half 4')).toMatchObject({ value: '2026-11-18T15:30' });
+    expect(find('lunch morgen half 1')).toMatchObject({ value: '2026-11-19T12:30', title: 'lunch' }); // niet 00:30
+    expect(find('lunch om half 1')).toMatchObject({ value: '2026-11-18T12:30' });
+    expect(find('lunch morgen half 2')).toMatchObject({ value: '2026-11-19T13:30' });
     expect(find('film vanavond')).toMatchObject({ value: '2026-11-18T20:00', title: 'film' });
     expect(find('film vanavond om 9 uur')).toMatchObject({ value: '2026-11-18T21:00' });
     expect(find('duurt 2 uur')).toBeNull(); // zonder "om" en zonder datum geen tijd

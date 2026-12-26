@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.core.design
 import android.app.LocaleManager
 import android.app.UiModeManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
@@ -104,7 +105,17 @@ object AppLocale {
     fun wrap(base: Context): Context {
         if (byPhone) return base
         val tag = chosen?.tag ?: return base
-        return inLanguage(base, tag)
+        return InLanguage(inLanguage(base, tag), tag)
+    }
+
+    /** What [wrap] makes: [fits] sees by it which language was laid over a screen, if any. */
+    private class InLanguage(base: Context, val tag: String) : ContextWrapper(base)
+
+    /** The language [wrap] laid over [context], or null when it was left as the phone gives it. */
+    private tailrec fun laidOver(context: Context?): String? = when (context) {
+        is InLanguage -> context.tag
+        is ContextWrapper -> laidOver(context.baseContext)
+        else -> null
     }
 
     /**
@@ -133,35 +144,55 @@ object AppLocale {
         return wrap(base)
     }
 
-    /** Does [context] (a screen) speak the language of the app? False: the screen must be made again. */
+    /**
+     * Does [context] (a screen) speak the language of the app? False: the screen must be made again. A screen that was
+     * just made through [wrap] always fits, so that happens once.
+     *
+     * With [AppLanguage.Auto] a screen fits when nothing was laid over it. Its language is not compared with the
+     * phone's: of the languages a phone is set to, Android gives the app the first that the app or one of its libraries
+     * has texts in, and the system the first that the system has. On a phone whose maker added Frisian, set to Frisian
+     * and then Dutch, that is Dutch and Frisian: those two never become equal.
+     */
     fun fits(context: Context): Boolean {
         if (byPhone) return true
         val want = chosen ?: return true
-        val has = context.resources.configuration.locales[0].language
-        return has == languageFor(want, Resources.getSystem().configuration.locales[0].language)
+        val laid = laidOver(context)
+        // Also when the phone happens to speak the chosen language: nothing to make again.
+        return laid == want.tag || (want.tag != null && context.resources.configuration.locales[0].language == want.tag)
     }
 
     /**
      * Sets the application's own resources (a notification, the widget) and the default locale (dates, the language
      * pushes are asked in) to the language of the app. Before Android 13 only; cheap when nothing changed.
      */
-    @Suppress("DEPRECATION") // Before Android 13 there is no other way to give the application's resources a language.
     fun applyToApp(app: Context) {
         if (byPhone) return
         val want = chosen ?: return
-        val system = Resources.getSystem().configuration.locales
-        val locales = if (want.tag == null) system else LocaleList.forLanguageTags(want.tag)
         val resources = app.resources
-        if (resources.configuration.locales != locales) {
-            val config = Configuration(resources.configuration)
-            config.setLocales(locales)
-            resources.updateConfiguration(config, resources.displayMetrics)
+        if (want.tag == null) {
+            // Never told otherwise: Android already chose, from the languages of the phone, the first there are texts in.
+            if (!told) return
+            told = false
+            update(resources, Resources.getSystem().configuration.locales)
+            // What Android made of them for the app: the dates in the same language as the texts.
+            LocaleList.setDefault(resources.configuration.locales)
+            return
         }
+        told = true
+        val locales = LocaleList.forLanguageTags(want.tag)
+        if (resources.configuration.locales != locales) update(resources, locales)
         if (LocaleList.getDefault() != locales) LocaleList.setDefault(locales)
     }
 
-    /** The language a screen must have: the chosen one, or the phone's ([system]) for [AppLanguage.Auto]. */
-    fun languageFor(chosen: AppLanguage, system: String): String = chosen.tag ?: system
+    /** Did [applyToApp] give the application another language than the phone does? */
+    @Volatile private var told = false
+
+    @Suppress("DEPRECATION") // Before Android 13 there is no other way to give the application's resources a language.
+    private fun update(resources: Resources, locales: LocaleList) {
+        val config = Configuration(resources.configuration)
+        config.setLocales(locales)
+        resources.updateConfiguration(config, resources.displayMetrics)
+    }
 
     private const val WAIT_MS = 150L
 }

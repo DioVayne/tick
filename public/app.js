@@ -10,7 +10,7 @@ import { closeCalendar, hideCalendar, isCalendarOpen, onLinkCalendar, openCalend
 import { closeSettings, hideSettings, isSettingsOpen, openSettings, paintMe, paintThemeBtn, toggleTheme } from './settingsview.js';
 import { closeHelp, hideHelp, isHelpOpen, openHelp } from './help.js';
 import { closeManager, hideManager, isManagerOpen, openManager, refreshManager } from './manager.js';
-import { startPushNudge } from './pushnudge.js';
+import { checkPush, startPushNudge } from './pushnudge.js';
 import { closeDrawer, jumps, onListContext, selectDone, selectList, selectToday, selectTrash, setupSidebar } from './sidebar.js';
 import { init, lists, load, on, refreshInvites, state } from './store.js';
 import { firstRoute, parseHash } from './route.js';
@@ -247,6 +247,7 @@ if (nativeMap) {
 // Herladen op de instellingen (bijvoorbeeld na een taalwissel): daar weer verder.
 if (history.state?.settings) openSettings({ push: false, view: history.state.accounts ? 'accounts' : 'main' });
 init(CONFIG.userId, CONFIG.userName).then(() => {
+  if (!isNative()) checkPush();
   detailReady();
   ready = true;
   if (pendingList) goTo({ page: 'list', id: pendingList });

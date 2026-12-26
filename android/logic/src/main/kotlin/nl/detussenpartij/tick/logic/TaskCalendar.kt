@@ -133,13 +133,12 @@ object TaskCalendar {
      * A typed time (`parseTime`), or null when it is not a time. Generous: "7" is 07:00, "715" and "7.15" are 07:15,
      * "1915" and "19:15" are 19:15.
      *
-     * As in the JavaScript only the first colon, full stop or space is taken out, and the digits are then read by
-     * their number: "1:5" is 15:00 and "7:5" (75) is no time.
+     * With a colon, full stop or space between them they are hours and minutes, also with one digit: "1:5" is 01:05.
      */
     fun parseTime(text: String?): LocalTime? {
         val trimmed = Js.trim(text ?: return null)
         val cut = trimmed.indexOfFirst { it == ':' || it == '.' || Js.isSpace(it) }
-        val s = if (cut < 0) trimmed else trimmed.removeRange(cut, cut + 1)
+        val s = if (cut in 1..2 && trimmed.length - cut in 2..3) trimmed.take(cut) + trimmed.drop(cut + 1).padStart(2, '0') else trimmed
         if (s.length !in 1..4 || !s.all { it in '0'..'9' }) return null
         val h = (if (s.length <= 2) s else s.dropLast(2)).toInt()
         val m = if (s.length <= 2) 0 else s.takeLast(2).toInt()

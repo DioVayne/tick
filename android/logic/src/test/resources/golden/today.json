@@ -1003,14 +1003,14 @@
       ],
       "expect": {
         "late": [
-          "22:59 yesterday"
+          "22:59 yesterday",
+          "23:00 yesterday"
         ],
         "today": [
-          "23:00 yesterday",
           "01:00 summer time",
           "23:59 today"
         ],
-        "dayStart": "2025-03-09T04:00:00.000Z"
+        "dayStart": "2025-03-09T05:00:00.000Z"
       }
     },
     {

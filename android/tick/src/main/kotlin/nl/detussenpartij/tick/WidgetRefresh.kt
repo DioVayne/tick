@@ -1,0 +1,180 @@
+package nl.detussenpartij.tick
+
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * The refreshing that the widget's receiver ([TaskWidgetProvider]) asks for. Nothing here waits on the main thread: the
+ * receiver keeps its broadcast open (`goAsync`) and gets it back within [waitMs], well inside the ten seconds Android
+ * gives it.
+ *
+ * - **The button** ([byUser]) says "Refreshing…" at once and how it went when it is over, as toasts: Android 16 holds
+ *   back a widget update of an app in the background, so a turning wheel in the widget could stay there. Takes the
+ *   server longer than [waitMs], then the round goes on and [WidgetRefreshJob] keeps the process awake until its toast.
+ * - **The alarm** ([quietly]) says nothing. A round that takes longer goes on for as long as the process lives; the
+ *   periodic job of `:core` comes by anyway.
+ *
+ * The toast belongs to the round itself, so it comes once, whoever waited for it.
+ */
+internal object WidgetRefresh {
+    const val WAIT_MS = 6_000L
+    private const val TAG = "Tick"
+
+    /** How long a broadcast stays open for a refresh; a test makes it short. */
+    @Volatile var waitMs: Long = WAIT_MS
+
+    private val pool: ExecutorService = Executors.newCachedThreadPool { r -> Thread(r, "tick-widget-refresh").apply { isDaemon = true } }
+
+    /** One refresh asked by the user. [over] opens when its outcome was shown. */
+    class Round {
+        val over = CountDownLatch(1)
+        val handedOver = AtomicBoolean()
+        @Volatile var toast: Toast? = null
+    }
+
+    private val lock = Any()
+    private var running: Round? = null
+    private var forJob: Round? = null
+
+    /** Is a refresh of the user going on? */
+    val busy: Boolean get() = synchronized(lock) { running != null }
+
+    /** The refresh button. On the main thread; returns at once. [end] is called once, when the broadcast may end. */
+    @JvmStatic
+    fun byUser(app: Context, end: Runnable) {
+        val toast = Toast.makeText(app, R.string.nat_widget_refreshing, Toast.LENGTH_SHORT)
+        toast.show()
+        val round = start(app)
+        round.toast = toast
+        work(end) {
+            if (!round.over.await(waitMs, TimeUnit.MILLISECONDS) && round.handedOver.compareAndSet(false, true)) {
+                synchronized(lock) { forJob = round }
+                // Refused by the system (too many of these jobs): the round still goes on and tells its outcome itself.
+                WidgetRefreshJob.schedule(app)
+            }
+        }
+    }
+
+    /** The widget's alarm, or a widget that was just placed: a round without a word. [end] as in [byUser]. */
+    @JvmStatic
+    fun quietly(app: Context, end: Runnable) {
+        val over = CountDownLatch(1)
+        // After the round LegacyWidget draws the widgets again (SyncHooks.afterSync), also when it failed.
+        work(over::countDown) { LegacyTasks.of(app).sync() }
+        work(end) { over.await(waitMs, TimeUnit.MILLISECONDS) }
+    }
+
+    /**
+     * What [WidgetRefreshJob] has to wait for: the round that was handed over, or a new one when this process knows of
+     * none (Android stopped the app in between). Null when the widget was switched off meanwhile.
+     */
+    fun forJob(app: Context): Round? {
+        val waiting = synchronized(lock) { forJob.also { forJob = null } }
+        return waiting ?: if (LegacyWidget.on(app)) start(app).also { it.handedOver.set(true) } else null
+    }
+
+    /** The round that is going on, or a new one: a second tap does not start a second. */
+    private fun start(app: Context): Round {
+        val round = synchronized(lock) {
+            running?.let { return it }
+            Round().also { running = it }
+        }
+        work({
+            synchronized(lock) { if (running === round) running = null }
+            round.over.countDown()
+        }) {
+            val data = LegacyTasks.of(app)
+            data.refresh()
+            val text = TaskWidgetProvider.refreshOutcome(app, data)
+            TaskWidgetProvider.updateAll(app)
+            tell(app, round, text)
+        }
+        return round
+    }
+
+    /** Shows the outcome in place of "Refreshing…", and waits until it is on its way: after that Android may freeze the app. */
+    private fun tell(app: Context, round: Round, text: String) {
+        val shown = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            try {
+                round.toast?.cancel()
+                Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
+            } finally {
+                shown.countDown()
+            }
+        }
+        shown.await(2, TimeUnit.SECONDS)
+    }
+
+    /** [block] on a thread of its own, and then always [end]. A fault here never stops the app. */
+    private fun work(end: Runnable, block: () -> Unit) = pool.execute {
+        try {
+            block()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Verversen mislukt", t)
+        } finally {
+            end.run()
+        }
+    }
+
+    /** For a job: [end] once [round] is over. */
+    fun whenOver(round: Round, end: Runnable) = work(end) { round.over.await() }
+
+    /** After a test. */
+    fun reset() {
+        waitMs = WAIT_MS
+        synchronized(lock) {
+            running = null
+            forJob = null
+        }
+    }
+}
+
+/**
+ * Keeps the app awake for a refresh that takes longer than a broadcast may last (as job 3 of the old app): asked for by
+ * the user, so expedited, and without a condition on the network, so "no connection" is told at once too. Not exported.
+ */
+class WidgetRefreshJob : JobService() {
+    @Volatile private var current: JobParameters? = null
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        val round = WidgetRefresh.forJob(applicationContext) ?: return false
+        current = params
+        WidgetRefresh.whenOver(round) { if (current === params) jobFinished(params, false) }
+        return true // still working, on another thread
+    }
+
+    /** The system wants it back: the round goes on for as long as the process lives. Not again: the tap was long ago. */
+    override fun onStopJob(params: JobParameters): Boolean {
+        current = null
+        return false
+    }
+
+    companion object {
+        /** Next to 101 and 102 of `:core` (SyncJobs); the old app had 1 to 4. */
+        const val ID = 103
+
+        /** Not on the main thread. */
+        fun schedule(context: Context) {
+            val job = JobInfo.Builder(ID, ComponentName(context, WidgetRefreshJob::class.java)).setExpedited(true).build()
+            try {
+                context.getSystemService(JobScheduler::class.java)?.schedule(job)
+            } catch (e: RuntimeException) {
+                Log.w("Tick", "Verversen overgeven mislukt", e)
+            }
+        }
+    }
+}

@@ -135,17 +135,18 @@ class UrlConnectionTransportTest {
         }
     }
 
-    @Test fun `the server's refusal of a file comes back with its key, and a 401 as not logged in`() {
+    @Test fun `the server's refusal of a file comes back with its key, and a 401 without`() {
         val file = File.createTempFile("tick-up", ".txt").also { it.writeText("hello") }
         try {
             answer = { Answer(413, """{"error":"Too big","key":"err.file_too_big","vars":{"max":2}}""") }
             val refused = api.uploadFile(base, "/api/tasks/a/attachments?name=n.txt", "text/plain", file) as ApiResult.Refused
             assertEquals(413, refused.status)
             assertEquals(ServerError("err.file_too_big", mapOf("max" to "2"), "Too big"), refused.error)
-            // A streamed body cannot be sent again, so Java gives no answer to read on a 401: the status is what is left.
+            // A streamed body cannot be sent again, so Java gives no answer to read on a 401: the status is what is left,
+            // and without a key it is not known to be Tick's (Attachments says it is about the login all the same).
             answer = { Answer(401, """{"error":"No","key":"err.unauthorized","vars":{}}""") }
             val res = api.uploadFile(base, "/api/tasks/a/attachments?name=n.txt", "text/plain", file, Auth.Key("tick_old"))
-            assertTrue(res.toString(), res is ApiResult.Unauthorized)
+            assertEquals(ApiResult.Failed(401, ServerError.NONE), res)
         } finally {
             file.delete()
         }
@@ -182,5 +183,19 @@ class UrlConnectionTransportTest {
         // Wait until the server thread has left accept(): while it is still in there the port can take one more connection.
         server.join(5000)
         assertEquals(ApiResult.Offline, api.call(base, "GET", "/api/tasks", connectTimeoutMs = 2000, readTimeoutMs = 2000))
+    }
+
+    @Test fun `a download this phone cannot save says so, and one the server breaks off is the connection`() {
+        val dir = java.nio.file.Files.createTempDirectory("tick-transport").toFile()
+        try {
+            answer = { Answer(200, "the file") }
+            val inTheWay = File(dir, "in-the-way").apply { writeText("x") }
+            assertEquals(ApiResult.Failed(0, ServerError(Api.NOT_SAVED)), api.download(base, "/api/attachments/att-1", File(inTheWay, "photo.png")))
+            // A piece of 64 bytes is announced and four come: the line broke.
+            answer = { Answer(200, "40\r\nhalf", listOf("Transfer-Encoding: chunked")) }
+            assertEquals(ApiResult.Offline, api.download(base, "/api/attachments/att-1", File(dir, "photo.png")))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

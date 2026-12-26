@@ -300,4 +300,16 @@ public class AgendaGridTest {
         assertEquals(Long.valueOf(at(2026, 12, 28, 23, 30)), AgendaGrid.ahead(at(2026, 12, 28, 23, 30), NOW, days));
         assertNull(AgendaGrid.ahead(at(2026, 12, 29, 0, 0), NOW, days));
     }
+
+    /** Azoren, 28 maart 2027: de dag begint om 01:00. Een afspraak van 27 maart 23:00 staat alleen op de 27e (Q-100). */
+    @Test
+    public void aDayWithoutMidnightStartsAtOne() {
+        List<AgendaGrid.Day> days = AgendaGrid.days(java.time.Instant.parse("2027-03-27T12:00:00Z").toEpochMilli(), 3, ZoneId.of("Atlantic/Azores"));
+        assertEquals("2027-03-28T01:00:00Z", java.time.Instant.ofEpochMilli(days.get(1).start).toString());
+        long start = java.time.Instant.parse("2027-03-28T00:00:00Z").toEpochMilli();
+        List<AgendaGrid.Busy> late = Collections.singletonList(busy("x", start, start + 30 * 60_000));
+        assertEquals(1, AgendaGrid.events(days.get(0), late).size());
+        assertEquals(0, AgendaGrid.events(days.get(1), late).size());
+        assertEquals(0, AgendaGrid.events(days.get(2), late).size());
+    }
 }

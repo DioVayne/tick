@@ -45,8 +45,8 @@ class AttachRulesTest {
 
     // ---------- prepare ----------
 
-    /** `prepare`: `RECODE.has(type) && (type === 'image/jpeg' || size > KEEP_BELOW || scale < 1)`. */
-    @Test fun `a JPEG is always saved again, a PNG or WebP only when it is large, the rest never`() {
+    /** `prepare`, and stricter: whatever can hold the place it was taken is saved again. */
+    @Test fun `a photo is always saved again, a PNG or WebP only when it is large or carries notes, a GIF never`() {
         val small = 10_000L
         val large = Prepare.KEEP_BELOW + 1
         assertTrue("a JPEG always: its EXIF data must go", Prepare.plan("image/jpeg", small, 800, 600).recode)
@@ -56,10 +56,14 @@ class AttachRulesTest {
         assertTrue(Prepare.plan("image/webp", large, 800, 600).recode)
         assertTrue("a small file with many pixels", Prepare.plan("image/png", small, 3000, 10).recode)
         assertFalse("exactly 2560 is not too wide", Prepare.plan("image/webp", small, 2560, 2560).recode)
-        for (type in listOf("image/gif", "image/heic", "image/avif", "image/bmp")) assertFalse(type, Prepare.plan(type, large, 5000, 5000).recode)
-        assertFalse("an SVG is text: not even measured", Prepare.measured("image/svg+xml"))
-        assertFalse(Prepare.measured("application/pdf"))
-        assertTrue(Prepare.measured("image/heic"))
+        for (type in listOf("image/png", "image/webp", "image/gif")) assertTrue(type, Prepare.plan(type, small, 800, 600, notes = true).recode)
+        for (type in listOf("image/heic", "image/heif", "image/avif", "image/x-adobe-dng", "image/tiff", "image/bmp", "image/of-tomorrow")) {
+            assertTrue(type, Prepare.plan(type, small, 800, 600).recode)
+            assertFalse(type, Prepare.keepOriginal(type, 1.0, savedSize = 500_000, originalSize = 400_000))
+        }
+        assertFalse("it would stop moving", Prepare.plan("image/gif", large, 5000, 5000).recode)
+        assertTrue("an SVG is text", Prepare.drawing("image/svg+xml"))
+        assertFalse(Prepare.drawing("image/heic"))
     }
 
     /** `scale = Math.min(1, MAX_SIDE / Math.max(w, h))`, `Math.max(1, Math.round(w * scale))`. */
@@ -79,6 +83,7 @@ class AttachRulesTest {
         assertTrue(Prepare.keepOriginal("image/webp", 1.0, savedSize = 400_000, originalSize = 400_000))
         assertFalse(Prepare.keepOriginal("image/png", 1.0, savedSize = 300_000, originalSize = 400_000))
         assertFalse("made smaller in pixels: the new one goes", Prepare.keepOriginal("image/png", 0.5, savedSize = 500_000, originalSize = 400_000))
+        assertFalse("nor a PNG with notes", Prepare.keepOriginal("image/png", 1.0, savedSize = 500_000, originalSize = 400_000, notes = true))
         assertFalse("a JPEG is never sent with its EXIF data", Prepare.keepOriginal("image/jpeg", 1.0, savedSize = 500_000, originalSize = 400_000))
     }
 
@@ -97,6 +102,19 @@ class AttachRulesTest {
         assertEquals(8, Prepare.sample(4000, 3000, 364, 364))
         assertEquals(1, Prepare.sample(200, 100, 364, 364))
         assertEquals("a thin strip keeps its short side", 1, Prepare.sample(5000, 400, 364, 364))
+    }
+
+    /** Whatever its shape, a picture that is drawn stays within what a screen takes; an ordinary one is not touched. */
+    @Test fun `a very long picture is read more coarsely, until it can be drawn`() {
+        assertEquals("an ordinary thumbnail", 8, Prepare.drawable(4000, 3000, 8))
+        assertEquals("a long screenshot keeps what fits", 2, Prepare.drawable(1080, 8000, 2))
+        for ((w, h) in listOf(400 to 50_000, 50_000 to 400, 1 to 1_000_000, 65_500 to 65_500, 4095 to 4095, 12_000 to 9_000)) {
+            for (side in listOf(364, 2048)) for (n in listOf(Prepare.sample(w, h, side, side), Prepare.sample(maxOf(w, h), maxOf(w, h), side, side))) {
+                val m = Prepare.drawable(w, h, n)
+                assertTrue("$w x $h at $m: too long", maxOf(w, h) / m <= 4096)
+                assertTrue("$w x $h at $m: too large", (w / m).toLong() * (h / m) * 4 <= 32L * 1024 * 1024)
+            }
+        }
     }
 
     // ---------- the block and the large view ----------
@@ -152,6 +170,7 @@ class AttachRulesTest {
     @Test fun `the messages of the web app`() {
         assertEquals(null, AttachText.reason(AttachResult.Ok()))
         assertEquals(Say(R.string.att_offline), AttachText.reason(AttachResult.Offline))
+        assertEquals("a full phone is not a lost connection", Say(R.string.nat_att_not_saved), AttachText.reason(AttachResult.NotSaved))
         assertEquals(Say(R.string.err_storage_full, listOf("3")), AttachText.reason(AttachResult.Refused(413, ServerError("err.storage_full", mapOf("max" to "3")))))
         assertEquals(Say(R.string.err_file_too_big, listOf("10")), AttachText.tooBig(10))
         assertEquals(Say(R.string.att_failed, listOf("plan.pdf", Say(R.string.err_file_too_big, listOf("10")))), AttachText.failed("plan.pdf", AttachText.tooBig(10)))
@@ -172,6 +191,15 @@ class AttachRulesTest {
         val long = AttachPaths.fileName("x".repeat(300) + ".jpeg")
         assertEquals(120, long.length)
         assertTrue(long.endsWith(".jpeg"))
+        // The disk counts bytes: 200 letters that the server takes are up to 800 of them.
+        val family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+        for (letter in listOf("\u0436", "\u4E2D", "\uD83D\uDE00", family, "e\u0301")) {
+            val name = AttachPaths.fileName(letter.repeat(200 / letter.length) + ".jpeg")
+            assertTrue("$name: ${name.toByteArray().size} bytes", name.toByteArray().size <= AttachPaths.MAX_NAME_BYTES)
+            assertTrue(name, name.endsWith(".jpeg"))
+            assertEquals("whole characters only", "", name.removeSuffix(".jpeg").replace(letter, ""))
+        }
+        assertEquals("\u4E2D".repeat(40) + ".pdf", AttachPaths.fileName("\u4E2D".repeat(40) + ".pdf"))
         assertEquals("abc-DEF_123", AttachPaths.plain("abc-DEF_123"))
         assertEquals("etc", AttachPaths.plain("../etc/"))
         assertEquals("x", AttachPaths.plain("../.."))

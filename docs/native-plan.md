@@ -198,7 +198,7 @@ Milestones 2 and 3, and the features inside 4 and 5, can be built in parallel by
   - **The owner on 2.0.0-m6 (2026-12-25)**: the calendar no longer crashes. Decisions: "Clear completed" on every list and the reminder that opens the picker stay; delete from the detail panel no longer asks but shows Undo, as a swipe (merged, `05fe50e`; a task really shared with others still asks, as the swipe does). He missed the Settings button: the gear now stands left of light/dark on every screen but driving mode (merged, `05fe50e`). He found Settings unclear: seven groups, a search field and "Advanced" at the bottom (design 1 of the pictures in `/srv/dev/tick-play-upload/ontwerp-instellingen/`), being built.
   - Being done: that Settings screen; a web session of the app needs the password for a new key or a move code and cannot pair (for a lost phone); a round on the emulator past what never ran on Android (map, web pages in the app, signup, widget, reminders with the app closed, Quick add, attachments, process death, the update path) with the start time measured. After it a new test app.
   - Still to do: reporting a task someone else added to a shared list (web only for now); the background photo of the web app (a choice for the owner); milestone 7, only on the owner's word.
-  - Found on the way, not changed: in `public/repeat.js` the week arithmetic fails for weekly rules that started before April 2009 and for all weekly rules from July 2048; `parseTime` in `public/quickdate.js` reads "1:5" as 15:00. The Kotlin ports copy both on purpose.
+  - Found on the way, not changed: in `public/repeat.js` the week arithmetic fails for weekly rules that started before April 2009 and for all weekly rules from July 2048; `parseTime` in `public/quickdate.js` reads "1:5" as 15:00. Repaired in the web app (Q-96) and in the Kotlin ports since.
 
 ### Outside review before the switch-over (2026-12-25)
 
@@ -215,7 +215,7 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 | One session mark for every write, request and cache | R2.4 to 7, R5.2, 5, 6, R3.11 | being built |
 | Login screen another app could open | R5.1 | in |
 | Calls Android 12 does not have | the URL fault | in |
-| Transfer rules; widget refresh; long pictures and names | R5.4, 7, R1.8, 11 (= E9), 13 | being built |
+| Transfer rules; widget refresh; long pictures and names | R5.4, 7, R1.8, 11 (= E9), 13 | in (after 2.0.0-m6b) |
 | Photo viewer; back closes one layer | R4.1, 4 | in |
 | Switching a feature off after a restore on Settings | R4.2 | in |
 | Other screen faults | R4.3, 5 to 12, 14, E11 | being built |
@@ -223,9 +223,9 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 | Battery: GPS on trips without places, full sync at every background start | R3.7, 8 | being built |
 | Quick add, voice and widget: crash on rotation, lost recording, draft or choices, renamed list, sent task kept as draft, update message | E1, 2, 3, 6, 7, 8, 10, 12 | being built |
 | App side of the server points; notes, camera photo | R2.1, 2, 8, 9, 12, 14 | to do |
-| A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | being built |
-| "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5 | being built, with the rule of the web app (Q-100); once that is on `main`, renew the golden files |
-| Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | to do |
+| A strange 403 or 404 on the way must not set aside or drop a change; HEIC photos keep their place | W3, W9 | in (after 2.0.0-m6b) |
+| "half 1" is 12:30; the calendar in zones where the clock jumps at midnight | W10, W5, and Q-96: weekly repeats before 2009 or after 2048, "1:5" is 01:05 | in (after 2.0.0-m6b), golden files renewed from `main` at `41d2064` |
+| Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | being built (R1.4 comes with the place alert ids of 1.15.24) |
 | Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | to do, measured before and after |
 
 The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, web pages, back, the language of the widget, sending again after the server was away.

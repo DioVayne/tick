@@ -71,23 +71,27 @@ const topSql = (who: string, step: string) => {
 /**
  * Maakt een eigen hoofdtaak (met subtaken) deel van de lijst: van de eigenaar, in diens naam van de lijst, met een
  * deelrij voor elk ander geaccepteerd lid. De aanvrager krijgt `actorPosition`, de anderen komen bovenaan. De leden
- * leest de batch zelf, zodat wie intussen vertrok of accepteerde goed meetelt.
+ * leest de batch zelf, zodat wie intussen vertrok of accepteerde goed meetelt. Is de lijst intussen opgeheven, of hoort
+ * de aanvrager er niet meer bij, dan doet geen van de statements iets: de taak blijft gewoon van hem.
  */
 export async function attachStmts(db: D1Database, task: Pick<TaskRow, 'id'>, list: ListRef, actorId: string, actorPosition: number): Promise<D1PreparedStatement[]> {
   const ts = now();
   const ownerPosition = list.owner_id === actorId ? actorPosition : ((await topMin(db, list.owner_id)) ?? 0) - STEP;
+  const member = (listId: string, actor: string) =>
+    `EXISTS (SELECT 1 FROM shared_lists l JOIN list_members a ON a.list_id = l.id AND a.user_id = ${actor} AND a.status = 'accepted' WHERE l.id = ${listId})`;
   return [
     db.prepare('UPDATE tasks SET user_id = ?1, list = COALESCE((SELECT name FROM list_members WHERE list_id = ?2 AND user_id = ?1), ?3), updated_at = ?4 ' +
-      'WHERE id = ?5 OR parent_id = ?5').bind(list.owner_id, list.id, list.name, ts, task.id),
+      `WHERE (id = ?5 OR parent_id = ?5) AND ${member('?2', '?6')}`).bind(list.owner_id, list.id, list.name, ts, task.id, actorId),
     // added_by: wie hem in de lijst zette (voor melden; de taak zelf staat op naam van de eigenaar).
-    db.prepare('UPDATE tasks SET shared_list = ?, position = ?, added_by = ? WHERE id = ?').bind(list.id, ownerPosition, actorId, task.id),
+    db.prepare(`UPDATE tasks SET shared_list = ?1, position = ?2, added_by = ?3 WHERE id = ?4 AND ${member('?1', '?3')}`).bind(list.id, ownerPosition, actorId, task.id),
     // De eigenaar heeft de taak nu zelf; een deelrij voor hem zou hem dubbel geven. Een open uitnodiging van de vorige
     // eigenaar geldt niet voor de nieuwe (een lid van de lijst krijgt hieronder gewoon zijn deelrij).
-    db.prepare("DELETE FROM task_shares WHERE task_id = ?1 AND (to_user = ?2 OR (status = 'pending' AND from_user != ?2))").bind(task.id, list.owner_id),
+    db.prepare(`DELETE FROM task_shares WHERE task_id = ?1 AND (to_user = ?2 OR (status = 'pending' AND from_user != ?2)) AND ${member('?3', '?4')}`)
+      .bind(task.id, list.owner_id, list.id, actorId),
     db.prepare(
       'INSERT INTO task_shares (id, task_id, from_user, to_user, mode, status, list, position, created_at, responded_at) ' +
       `SELECT lower(hex(randomblob(16))), ?1, ?2, m.user_id, 'shared', 'accepted', m.name, CASE WHEN m.user_id = ?4 THEN ?5 ELSE ${topSql('m.user_id', '?6')} END, ?7, ?7 ` +
-      "FROM list_members m WHERE m.list_id = ?3 AND m.status = 'accepted' AND m.user_id != ?2 " +
+      `FROM list_members m WHERE m.list_id = ?3 AND m.status = 'accepted' AND m.user_id != ?2 AND ${member('?3', '?4')} ` +
       "ON CONFLICT (task_id, to_user) DO UPDATE SET mode = 'shared', status = 'accepted', list = excluded.list, position = excluded.position, responded_at = excluded.responded_at",
     ).bind(task.id, list.owner_id, list.id, actorId, actorPosition, STEP, ts),
   ];

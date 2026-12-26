@@ -970,6 +970,8 @@ nat.att_loading
 nat.att_fetch_failed
 nat.att_saved
 nat.att_unreadable
+nat.att_not_cleaned
+nat.att_not_saved
 nat.att_no_app
 nat.att_no_camera
 # Q-95: the settings of the account (features timeprefs and devices, the overdue rows of reminders)

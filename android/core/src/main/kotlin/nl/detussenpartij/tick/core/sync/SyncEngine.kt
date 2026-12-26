@@ -53,12 +53,15 @@ import java.util.UUID
  *   asked meanwhile.
  * - **A plain round only reads.** The server is written to only when the outbox holds a change.
  * - **No answer** (offline): everything waits; nothing is counted against a change.
- * - **5xx, 408, 429**: the change stays first in line and is tried again later. Only after [SET_ASIDE_ATTEMPTS] tries,
+ * - **408, 425, 429** (too slow, too early, too busy; from whoever it comes): nothing is wrong with the change. It
+ *   waits, first in line, and nothing is counted against it.
+ * - **5xx, and every other answer that is not Tick's own** (no JSON, or a 4xx without a Tick error key: a wifi's
+ *   login page, a proxy, a firewall; see [ApiResult.Failed]): the change stays first in line and is tried again later. Only after [SET_ASIDE_ATTEMPTS] tries,
  *   [SET_ASIDE_AFTER_MS] since its first failure, and when the server did answer something else properly since, it is
  *   set aside so the rest can go on.
- * - **Another 4xx**: the server will never take it: set aside at once (kept, see [SyncState.aside]). Except a 404 on a
+ * - **Another 4xx of Tick**: the server will never take it: set aside at once (kept, see [SyncState.aside]). Except a 404 on a
  *   change to a task: that task was deleted elsewhere and the change is dropped without a word.
- * - **401**: the key is gone: everything stops and [onUnauthorized] forgets the account.
+ * - **401 of Tick**: the key is gone: everything stops and [onUnauthorized] forgets the account.
  * - After a failed round the rounds nobody asked for (app start, timer, network) wait: 30 s, doubling, to at most
  *   5 minutes without a connection and an hour with a failing server. A refresh by the user always goes through.
  *
@@ -354,7 +357,8 @@ class SyncEngine(
             // After reading: a change read after the account changed is the new account's, and not for this key.
             if (epoch != mine) return Flush(answers, true, null)
             val id = device ?: deviceId().also { device = it }
-            val res = send(account.base, key, id, op)
+            // Tick answers every change with a JSON object; anything else that says "yes" did not come from Tick.
+            val res = send(account.base, key, id, op).let { if (it is ApiResult.Ok && it.obj == null) ApiResult.Failed(it.status, ServerError.NONE) else it }
             when {
                 res is ApiResult.Ok -> {
                     serverOkAt = clock()
@@ -362,7 +366,8 @@ class SyncEngine(
                     store.write { it.removeOp(op.seq) }
                 }
                 res is ApiResult.Offline || res is ApiResult.Unauthorized -> return Flush(answers, true, res)
-                res is ApiResult.Failed || (res is ApiResult.Refused && (res.status == 408 || res.status == 429)) -> {
+                (res is ApiResult.Failed && res.status in NOT_NOW) || (res is ApiResult.Refused && res.status in NOT_NOW) -> return Flush(answers, true, res)
+                res is ApiResult.Failed -> {
                     trouble = true
                     val now = clock()
                     val firstFailAt = op.firstFailAt ?: now
@@ -589,6 +594,9 @@ class SyncEngine(
     }
 
     companion object {
+        /** "Not now": the change is fine and nothing counts against it (`drainOutbox` in store.js has the same three). */
+        private val NOT_NOW = setOf(408, 425, 429)
+
         /** A change that got this many errors from the server … */
         const val SET_ASIDE_ATTEMPTS = 5
 

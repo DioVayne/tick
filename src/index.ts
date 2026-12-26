@@ -47,7 +47,7 @@ import { mcpApi } from './mcp';
 import { calendarApi, calendarOn, refreshStaleFeeds } from './calendar';
 import { firstFree, futureBusy } from './clash';
 import { testFeatures } from './features';
-import { demoAllowed, demoApi, demoGate, demoPages, demoSettings, purgeDemos } from './demo';
+import { demoAllowed, demoApi, demoEnded, demoGate, demoPages, demoSettings, purgeDemos } from './demo';
 import { haTriggerApi } from './hatrigger';
 import { mayUseVoice, voiceAvailable, voiceApi } from './voicetasks'; // voicetasks
 import { makeSmallerApi, mayMakeSmaller } from './makesmaller'; // makesmaller
@@ -333,7 +333,9 @@ app.use('*', async (c, next) => {
   const prefetch = guess ? userSettingRows(c.env.DB, guess) : null;
   prefetch?.catch(() => {}); // niet gebruikt of mislukt: geen onafgehandelde rejection
   const found = await authorize(c.req.raw, c.env, c.get('install'));
-  if (found) {
+  // Een verlopen demo die nog niet is opgeruimd, is uitgelogd: een pagina gaat dan naar inloggen.
+  const ended = !!found?.user && demoEnded(found.user);
+  if (found && !ended) {
     const { user: known, ...auth } = found;
     // Een sleutel van een verwijderd account (of een cookie van een verdwenen gebruiker) geeft geen toegang.
     const user = known ?? await getUser(c.env.DB, auth.userId);
@@ -368,6 +370,7 @@ app.use('*', async (c, next) => {
   }
   const wantsPage = c.req.method === 'GET' && !c.req.path.startsWith('/api/') && c.req.header('accept')?.includes('text/html');
   if (!wantsPage) throw new HttpError(401, 'err.unauthorized');
+  if (ended) c.header('Set-Cookie', clearCookie);
   // Na het inloggen terug naar de opgevraagde pagina, met query (de Android-app opent /?app=android&pair=1).
   const target = new URL(c.req.url);
   const back = target.pathname + target.search;
@@ -1906,9 +1909,9 @@ export function cronSteps(env: Env, install: InstallPrefs, at: number): [string,
   }
   // Demo's zonder account: elke 10 minuten de verlopen weg (src/demo.ts).
   if (new Date(at).getUTCMinutes() % 10 === 0) steps.push(['demo', () => purgeDemos(env, Date.now())]);
-  // Gekoppelde agenda's: elke 5 minuten een paar feeds die langer dan een uur niet opgehaald zijn. Als laatste: een
+  // Gekoppelde agenda's: elke minuut een paar feeds die langer dan een uur niet opgehaald zijn. Als laatste: een
   // agenda komt van buiten, dus een zware feed mag de stappen hierboven niet ophouden.
-  if (calendarOn(env) && new Date(at).getUTCMinutes() % 5 === 0) steps.push(['agenda', () => refreshStaleFeeds(env, Date.now())]);
+  if (calendarOn(env)) steps.push(['agenda', () => refreshStaleFeeds(env, Date.now())]);
   return steps;
 }
 

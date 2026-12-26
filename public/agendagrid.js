@@ -1,6 +1,7 @@
 // Het rekenwerk van de agenda-kiezer (agendapick.js), zonder DOM: welke dagen, welke halve uren per dag, welke
 // afspraken waar staan en welke halve uren de planner voorstelt. Alles in de ingestelde zone (repeat.js). Een afspraak
 // blokkeert niets: je mag ook tijdens een afspraak iets plannen; de kiezer laat alleen zien wat er staat.
+import { startOfDay } from './calendar.js';
 import { BLOCK_MS, busyAt, calendarSlots } from './planner.js';
 import { zonedParts, zonedToUtc } from './repeat.js';
 
@@ -34,7 +35,7 @@ export function gridDays(now, count) {
   for (let i = 0; i < count; i++) {
     const c = new Date(Date.UTC(p.y, p.m - 1, p.d + i));
     const y = c.getUTCFullYear(), m = c.getUTCMonth() + 1, d = c.getUTCDate();
-    out.push({ key: `${y}-${p2(m)}-${p2(d)}`, y, m, d, wd: (c.getUTCDay() + 6) % 7, start: zonedToUtc(y, m, d, 0, 0), end: zonedToUtc(y, m, d + 1, 0, 0) });
+    out.push({ key: `${y}-${p2(m)}-${p2(d)}`, y, m, d, wd: (c.getUTCDay() + 6) % 7, start: startOfDay(y, m, d), end: startOfDay(y, m, d + 1) });
   }
   return out;
 }

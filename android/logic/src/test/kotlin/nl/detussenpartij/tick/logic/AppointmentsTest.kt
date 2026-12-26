@@ -156,4 +156,18 @@ class AppointmentsTest {
         // Marked in Tick only counts for a calendar that makes busy.
         assertEquals(listOf(true, false, false), got.map { it.marked })
     }
+
+    // ── een zone waar de klok om middernacht verspringt (Q-100): 28 maart 2027 begint op de Azoren om 01:00 (= 01:00Z) ──
+
+    private val azores = ZoneId.of("Atlantic/Azores")
+    private fun march(events: List<Appointment>) = Appointments.byDay(events, WallClock.startOfDay(LocalDate.of(2027, 3, 1), azores), WallClock.startOfDay(LocalDate.of(2027, 4, 1), azores), azores)
+
+    @Test fun `an appointment over a midnight that does not exist stands on exactly two days`() {
+        val got = march(listOf(ev(Instant.parse("2027-03-27T23:00:00Z"), Instant.parse("2027-03-28T02:00:00Z"))))
+        assertEquals(listOf("2027-03-27" to 1, "2027-03-28" to 1), got.map { it.key.toString() to it.value.size })
+    }
+
+    @Test fun `an appointment at 23 00 the evening before stands on its own day only`() {
+        assertEquals(listOf("2027-03-27"), days(march(listOf(ev(Instant.parse("2027-03-28T00:00:00Z"), Instant.parse("2027-03-28T00:30:00Z"))))))
+    }
 }

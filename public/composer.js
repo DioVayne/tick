@@ -5,6 +5,7 @@ import { openRepeatPicker } from './repeatpicker.js';
 import { openListPicker } from './listpicker.js';
 import { openMap } from './map.js';
 import { placeShort, watchedPlaces } from './places.js';
+import { outboxAll } from './db.js';
 import { describeRule } from './repeat.js';
 import { closeStepMenu, duringNote, menuOpen, openMenu, openWhenMenu, step as railStep } from './steps.js';
 import { addFiles, attachmentsOn } from './attachments.js';
@@ -327,7 +328,9 @@ function submit(open) {
 /** Delen, Home Assistant-triggers en bijlagen: pas als de taak op de server staat. Lukt dat nu niet (offline), dan een melding: doe het later in de taak. */
 async function afterCreate(id, card) {
   await load();
-  if (state.offline || state.pending) { toast(t('add.later_offline')); return; }
+  // Alleen deze taak telt: een andere wijziging die nog wacht, houdt het delen of de bestanden niet tegen.
+  const waiting = (await outboxAll().catch(() => [])).some((op) => op.type === 'create' && op.task.id === id);
+  if (state.offline || waiting) { toast(t('add.later_offline')); return; }
   if (card.share) await inviteToTask(id, card.share.who);
   if (card.ha.length) await linkTriggers(id, card.ha);
   if (card.files.length) await addFiles(id, card.files);
