@@ -193,7 +193,8 @@ private suspend fun PointerInputScope.swipe(
 
 /**
  * Holding a row: it comes loose (a tick in the fingers), and then either it is dragged to another place among the
- * rows of its part of the list, or the finger lets go without moving and the row's menu opens. One per list.
+ * rows of its part of the list, or the finger lets go without moving and the row's menu opens. By its handle it comes
+ * loose at once ([grab]). One per list.
  *
  * While a row is dragged the list shows [order]: the rows in the order of the drag. After the drop that order stays
  * until the data layer brings the new rows, so nothing jumps back for a moment.
@@ -221,6 +222,7 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
     private var onPlace: ((String, Double?, Double?) -> Unit)? = null
     private var finger by mutableFloatStateOf(0f)
     private var travelled = 0f
+    private var grabbed = false
     private var startTop = 0
 
     /** A finger is on the list ([followHeldRow] says so): a row that is "held" without one was held by a screen reader. */
@@ -251,12 +253,27 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
             return
         }
         lifted = row.id
+        grabbed = false
         sortable = onPlace != null && Reorder.part(row) != null
         finger = 0f
         travelled = 0f
         startTop = slot(row.id) ?: 0
         // A row that cannot be dragged here: its menu at once.
         if (!sortable) menu = row.id
+    }
+
+    /** A finger came down on the handle of a row: it is loose at once, and follows from the first move. Letting go without moving does nothing. */
+    fun grab(id: String) {
+        if (lifted != null || onPlace == null) return
+        val row = base.firstOrNull { it.id == id } ?: return
+        if (Reorder.part(row) == null) return
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        lifted = id
+        grabbed = true
+        sortable = true
+        finger = 0f
+        travelled = 0f
+        startTop = slot(id) ?: 0
     }
 
     /** The finger moved by [dy] while a row is held. */
@@ -266,7 +283,7 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
         travelled += abs(dy)
         finger += dy
         if (order == null) {
-            if (travelled < slop) return
+            if (!grabbed && travelled < slop) return
             order = base
         }
         check(id, down = dy > 0)
@@ -278,7 +295,7 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
         val rows = order
         lifted = null
         if (rows == null) {
-            if (sortable) menu = id
+            if (sortable && !grabbed) menu = id
             return
         }
         val from = translation(id)
@@ -379,6 +396,24 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
         list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
         order = next
         haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+    }
+}
+
+/**
+ * The handle of the row of task [id] (`.grip`): a finger that comes down here drags at once, where holding the rest of
+ * the row first lifts it. The handle takes every move, so nothing else does: no swipe, no scrolling, no tap on the row.
+ */
+internal fun Modifier.gripOf(id: String, gestures: RowGestures): Modifier = pointerInput(id, gestures) {
+    awaitEachGesture {
+        // Not a finger that stops a list on the move, and not a second one.
+        val down = awaitFirstDown()
+        if (currentEvent.changes.count { it.pressed } > 1) return@awaitEachGesture
+        down.consume()
+        gestures.grab(id)
+        do {
+            val event = awaitPointerEvent()
+            event.changes.forEach { it.consume() }
+        } while (event.changes.any { it.pressed })
     }
 }
 

@@ -10,6 +10,7 @@ import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.logic.Markdown
 import nl.detussenpartij.tick.logic.TodayTask
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -72,6 +73,17 @@ data class Task(
     /** The notes (markdown); read from [json], so not for use in a long list. */
     val description: String get() = json.text("description").orEmpty()
 
+    /**
+     * The first line of the notes without the markdown marks, at most 60 characters: what a row shows under the title
+     * (`snippet` in public/render.js). Null without notes. Worked out once, by whoever makes the rows (not while
+     * drawing), and without keeping the JSON of a long list of tasks in memory.
+     */
+    val note: String? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (NO_NOTES in raw || NOTES !in raw) return@lazy null
+        val notes = (TickJson.parseToJsonElement(raw) as? JsonObject)?.text("description")?.takeIf { it.isNotBlank() } ?: return@lazy null
+        Markdown.plainText(notes).substringBefore('\n').take(NOTE_MAX).trimEnd().dropLastWhile { it.isHighSurrogate() }.ifBlank { null }
+    }
+
     /** This task with [change] applied to its JSON; the modelled fields follow. */
     fun edit(change: MutableMap<String, JsonElement>.() -> Unit): Task {
         val map = LinkedHashMap(json)
@@ -124,6 +136,11 @@ data class Task(
         }
 
         const val INBOX = "Inbox"
+
+        /** How much of the notes a row shows. */
+        const val NOTE_MAX = 60
+        private const val NOTES = "\"description\":\""
+        private const val NO_NOTES = "\"description\":\"\""
     }
 }
 

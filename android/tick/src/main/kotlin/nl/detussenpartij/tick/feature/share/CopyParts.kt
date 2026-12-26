@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -50,6 +49,9 @@ import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.rememberTimelineFormats
+import nl.detussenpartij.tick.core.tasklist.RowIcon
+import nl.detussenpartij.tick.core.tasklist.rowInk
+import nl.detussenpartij.tick.core.tasklist.rowMetaStyle
 import nl.detussenpartij.tick.core.tasklist.touchOfRow
 
 /*
@@ -118,12 +120,13 @@ private fun CopyBar(progress: Double, width: Dp, height: Dp) {
 internal fun CopyMarkView(task: Task) {
     val copies = remember(task.raw) { Copies.of(task) } ?: return
     val colors = TickTheme.colors
-    val type = TickTheme.type
+    val meta = rowMetaStyle()
+    val ink = rowInk()
     val label = copyLabel(CopyRules.mark(copies))
-    Row(Modifier.touchOfRow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.touchOfRow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         // With labels behind it the icon carries the sentence; without them the sentence stands there as text.
-        Icon(CopyIcons.Copy, contentDescription = label.takeIf { copies.members.isNotEmpty() }, tint = colors.muted, modifier = Modifier.size(13.dp))
-        if (copies.members.isEmpty()) Text(label, style = type.meta, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        RowIcon(CopyIcons.Copy, ink, says = label.takeIf { copies.members.isNotEmpty() })
+        if (copies.members.isEmpty()) Text(label, style = meta, color = ink)
     }
     for (member in copies.members) {
         val says = copySays(member)
@@ -138,7 +141,7 @@ internal fun CopyMarkView(task: Task) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Text(if (done) member.name + " ✓" else member.name, style = type.meta, color = if (done) colors.ok else colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (done) member.name + " ✓" else member.name, style = meta, color = if (done) colors.ok else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!done) member.progress?.let { CopyBar(it, 28.dp, 4.dp) }
         }
     }

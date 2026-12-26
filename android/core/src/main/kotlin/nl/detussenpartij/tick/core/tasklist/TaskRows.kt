@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.core.tasklist
 
 import androidx.compose.runtime.Immutable
+import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.child
@@ -8,7 +9,6 @@ import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.logic.CondWait
 import nl.detussenpartij.tick.logic.Today
 import nl.detussenpartij.tick.logic.WallClock
-import java.time.Instant
 
 /** Where a row stands in its card: a task and its subtasks share one card. */
 enum class Edge { Only, First, Middle, Last }
@@ -24,6 +24,7 @@ enum class Edge { Only, First, Middle, Last }
  * @property time the reminder as text, or null; [timePast] when that moment has passed, [late] when it was before
  *   today (the row then says so after the time, outside Today).
  * @property subDone and [subTotal]: the counter "1/3" of a task with subtasks; no counter when [subTotal] is 0.
+ * @property pinned stands on top of its list; the pin behind the title lets go of it.
  * @property star due today or overdue (in the lists; Today itself shows nothing else).
  * @property list the name on the list pill, or null when the screen is that list; [listColor] its colour
  *   (0xAARRGGBB) or null for grey.
@@ -53,15 +54,22 @@ data class RowModel(
     val star: Boolean,
     val list: String?,
     val listColor: Long?,
+    /** The first line of the notes, or around what is searched for; null for none. */
+    val note: String? = null,
+    /** What is searched for, in small letters: marked in the title and the [note]. Empty: no search. */
+    val needle: String = "",
+    /** [pending]: when it was ticked, and how long Undo stays (the line that runs out). */
+    val tickedAt: Long = 0,
+    val undoStays: Long = Ticks.UNDO_MS,
 )
 
 /** A ticked task in the tray: Undo is offered until [at] + [stays]. */
 @Immutable
 data class TrayItem(val id: String, val title: String, val at: Long, val stays: Long = Ticks.UNDO_MS)
 
-/** A block of rows with an optional heading ("Overdue 2"). */
+/** A block of rows with an optional heading ("Overdue 2"); [quiet]: a small grey one ("Completed" under what a search found). */
 @Immutable
-data class RowSection(val key: String, val rows: List<RowModel>, val title: String? = null, val count: Int = 0, val danger: Boolean = false)
+data class RowSection(val key: String, val rows: List<RowModel>, val title: String? = null, val count: Int = 0, val danger: Boolean = false, val quiet: Boolean = false)
 
 /** A list screen: its rows, top to bottom, and the tray. */
 @Immutable
@@ -122,25 +130,25 @@ object TaskRows {
         val inView = TaskSearch.open(if (name == null) shown.tasks else shown.tasks.filter { it.list == name }, needle)
         val ids = inView.mapTo(HashSet()) { it.id }
         val (tops, kids) = inView.partition { it.parentId == null || it.parentId !in ids }
-        val build = Build(c, open, done, shown.pending, kids.groupBy { it.parentId!! }, todayView = false, pill = name == null, star = due(shown, c))
+        val build = Build(c, open, done, shown.pending, kids.groupBy { it.parentId!! }, todayView = false, pill = name == null, star = due(shown, c), ticks = ticks, needle = needle)
         val tray = shown.tray.filter { name == null || it.task.list == name }
         return ListModel(build.rows(tops.sortedWith(TOP_ORDER)), tray.map(::trayItem))
     }
 
-    /** The Today screen (`renderToday`): overdue and today from every list, the earliest first. */
-    fun today(open: List<Task>, done: List<Task>, ticks: Map<String, Tick>, c: RowContext): TodayModel {
+    /** The Today screen (`renderToday`): overdue and today from every list, the earliest first. A [needle] is only marked here. */
+    fun today(open: List<Task>, done: List<Task>, ticks: Map<String, Tick>, c: RowContext, needle: String = ""): TodayModel {
         val shown = Ticks.apply(open, ticks)
         val s = Today.sections(shown.tasks, shown.pending, c.moment, c.times.zone)
         val kids = shown.tasks.filter { it.parentId != null }.groupBy { it.parentId!! }
-        val build = Build(c, open, done, shown.pending, kids, todayView = true, pill = true, star = emptySet())
+        val build = Build(c, open, done, shown.pending, kids, todayView = true, pill = true, star = emptySet(), ticks = ticks, needle = needle)
         return TodayModel(c.times.day(c.moment), build.rows(s.late), build.rows(s.today), s.late.size, s.today.size, shown.tray.map(::trayItem))
     }
 
     /** What was done recently, the newest first; a done subtask stands under its parent when that is done too. */
-    fun done(done: List<Task>, c: RowContext): List<RowModel> {
+    fun done(done: List<Task>, c: RowContext, needle: String = ""): List<RowModel> {
         val ids = done.mapTo(HashSet()) { it.id }
         val (tops, kids) = done.partition { it.parentId == null || it.parentId !in ids }
-        val build = Build(c, emptyList(), emptyList(), emptySet(), kids.groupBy { it.parentId!! }, todayView = false, pill = true, star = emptySet())
+        val build = Build(c, emptyList(), emptyList(), emptySet(), kids.groupBy { it.parentId!! }, todayView = false, pill = true, star = emptySet(), needle = needle)
         return build.rows(tops)
     }
 
@@ -151,7 +159,7 @@ object TaskRows {
      */
     fun search(view: TaskView, open: List<Task>, done: List<Task>, ticks: Map<String, Tick>, hits: DoneHits, needle: String, c: RowContext): SearchModel {
         if (view == TaskView.Today) {
-            val m = today(open, done, ticks, c)
+            val m = today(open, done, ticks, c, needle)
             var keep = false
             val rows = (m.late + m.today).filter { row ->
                 if (!row.sub) keep = needle.isEmpty() || TaskSearch.matches(row.task, needle)
@@ -164,7 +172,7 @@ object TaskRows {
         val shown = m.rows.mapTo(HashSet()) { it.id }.apply { addAll(ticks.keys) }
         val mine = needle.isNotEmpty() && TaskSearch.needle(hits.query) == needle
         val found = if (mine) TaskSearch.done(hits.tasks, shown, (scope as? TaskView.OneList)?.name) else emptyList()
-        return SearchModel(m.rows, done(found, c), m.tray)
+        return SearchModel(m.rows, done(found, c, needle), m.tray)
     }
 
     /** The numbers behind the bottom bar and the drawer (`dueCount` in public/badge.js). */
@@ -189,6 +197,8 @@ object TaskRows {
         val todayView: Boolean,
         val pill: Boolean,
         val star: Set<String>,
+        val ticks: Map<String, Tick> = emptyMap(),
+        val needle: String = "",
     ) {
         // The counter "1/3" counts what the database has: its open subtasks, and the done ones the server counted
         // (`sub_done`) or that are among the recently done, whichever is more (a tick made offline is in the second).
@@ -229,6 +239,7 @@ object TaskRows {
                 subTotal = base + stillOpen.size
                 subDone = base + stillOpen.count { it.id in pending }
             }
+            val tick = if (isPending) ticks[t.id] else null
             return RowModel(
                 id = t.id, task = t, title = t.title, sub = sub, edge = edge,
                 checked = done, pending = isPending, locked = locked(t),
@@ -239,6 +250,8 @@ object TaskRows {
                 pinned = t.pinned && top && !t.done, star = t.id in star,
                 list = if (pill && !sub) t.list else null,
                 listColor = if (pill && !sub) c.colors[t.list] ?: ListColors.of(t.list, c.names) else null,
+                note = if (needle.isEmpty()) t.note else TaskSearch.note(t, needle), needle = needle,
+                tickedAt = tick?.at ?: 0, undoStays = tick?.stays ?: Ticks.UNDO_MS,
             )
         }
 

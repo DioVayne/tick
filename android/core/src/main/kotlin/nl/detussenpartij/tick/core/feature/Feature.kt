@@ -162,14 +162,28 @@ class BarMark(val count: Int = 0, val description: String? = null, val tint: Col
 enum class NavPlace { BottomBar, Sidebar, None }
 
 /**
- * A feature's marks on a task row, in the line under the title (after the time, the place and the list), as the web
- * app draws "Shared with Alex" and "Take it" there.
+ * A feature's marks on a task row, in the line under the title, as the web app draws "Shared with Alex" and "Take it"
+ * there. That line has one order, whatever feature is on (`taskItem` in public/render.js): who takes it, the time, the
+ * place, the trigger, shared with, how long it takes, the files, and the first line of the notes at the end.
  *
  * @property shows has this feature anything to draw for the task? Asked for every row that is drawn, on the main
  *   thread: only look at the task itself. A row without a mark then keeps its height.
- * @property content draws the marks: small, one line high (a text in the `meta` style, an icon of 13 dp, a pill).
+ * @property order where in that line: one of the numbers below. A feature that does not say stands behind who it is
+ *   shared with and before the files: the place of the duration.
+ * @property content draws the marks: small, one line high (`RowMark`, or a text in the style of `rowMetaStyle`).
  */
-class TaskRowSlot(val shows: (task: Task) -> Boolean, val content: @Composable (task: Task) -> Unit)
+class TaskRowSlot(val shows: (task: Task) -> Boolean, val order: Int = DURATION, val content: @Composable (task: Task) -> Unit) {
+    companion object {
+        /** Before the time: who takes the task on. */
+        const val CLAIM = 0
+
+        /** From here on behind the time and the place. */
+        const val TRIGGER = 10
+        const val SHARED = 20
+        const val DURATION = 30
+        const val FILES = 40
+    }
+}
 
 /**
  * A block a feature draws in the task screens, scrolling with the rows.

@@ -149,7 +149,7 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
             }
         })
         TaskList(
-            sections = remember(m.open, m.done, completed) { listOf(RowSection("open", m.open), RowSection("done", m.done, title = completed)) },
+            sections = remember(m.open, m.done, completed) { listOf(RowSection("open", m.open), RowSection("done", m.done, title = completed, quiet = true)) },
             tray = m.tray,
             actions = rememberRowActions(data, view, sortable = false),
             onUndo = remember(actions) { { id: String -> actions.undo(id); Unit } },

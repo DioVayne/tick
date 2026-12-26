@@ -199,6 +199,7 @@ class ScreenshotTest {
      * The shell on the screens of [stack] (the last one on top), on a sample Tick in the language of the screenshot.
      *
      * @param width the width of the window in dp: from 600 the app has its wide layout.
+     * @param height its height: more than a phone has, to see a long list in one picture.
      * @param peek rows drawn as in the middle of a swipe or a drag.
      * @param over drawn over the shell: a screen in a state that only a tap reaches (a question of a menu).
      */
@@ -210,13 +211,14 @@ class ScreenshotTest {
         drawer: DrawerValue = DrawerValue.Closed,
         fontScale: Float = 1f,
         width: Int = 411,
+        height: Int = 891,
         sample: (lang: String) -> SampleTick = { SampleTick(it) },
         peek: RowPeek? = null,
         over: (@Composable () -> Unit)? = null,
         then: (SampleTick) -> Unit = {},
     ) {
         val tick = sample(lang)
-        shot(name, lang, night, tick, fontScale, width, then = { then(tick) }) {
+        shot(name, lang, night, tick, fontScale, width, height, then = { then(tick) }) {
             val backStack = remember { BackStack(stack.first()).also { s -> stack.drop(1).forEach { s.push(it) } } }
             CompositionLocalProvider(LocalRowPeek provides peek) {
                 Shell(tick.features, backStack, remember { DrawerState(drawer) })
@@ -226,7 +228,7 @@ class ScreenshotTest {
     }
 
     /**
-     * [content] in a phone-sized window (411 × 891 dp), in the Tick theme and with what the shell provides around
+     * [content] in a phone-sized window (411 × 891 dp unless said otherwise), in the Tick theme and with what the shell provides around
      * it, drawn once everything that arrives a moment later has arrived (the flows of the data layer), and after [then].
      * Nothing moves: sheets and marks stand in their final place, and the clock stands still at [NOW].
      *
@@ -241,6 +243,7 @@ class ScreenshotTest {
         tick: SampleTick,
         fontScale: Float = 1f,
         width: Int = 411,
+        height: Int = 891,
         then: () -> Unit = {},
         content: @Composable () -> Unit,
     ) {
@@ -249,7 +252,7 @@ class ScreenshotTest {
         val dir = LargeText.dir(dir)
         val fontScale = LargeText.fontScale(fontScale)
         if (large) tick.look.change { it.copy(textSize = LargeText.size) }
-        RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h891dp-${if (night) "night" else "notnight"}-420dpi")
+        RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h${height}dp-${if (night) "night" else "notnight"}-420dpi")
         RuntimeEnvironment.setFontScale(fontScale)
         seeNews(tick)
         val frames = BroadcastFrameClock()

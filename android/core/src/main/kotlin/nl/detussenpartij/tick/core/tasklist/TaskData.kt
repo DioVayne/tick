@@ -130,12 +130,12 @@ fun rememberRowActions(data: TaskData, view: TaskView, sortable: Boolean = view 
     }
 }
 
-/** The marks the enabled features draw on a task row. */
+/** The marks the enabled features draw on a task row, in the order of the line under the title. */
 @Composable
 fun rememberRowSlots(): RowSlots {
     val features = LocalFeatures.current ?: return RowSlots.None
     val enabled by features.enabledFlow.collectAsState()
-    return remember(enabled) { enabled.mapNotNull { it.taskRowSlot }.let { if (it.isEmpty()) RowSlots.None else RowSlots(it) } }
+    return remember(enabled) { enabled.mapNotNull { it.taskRowSlot }.sortedBy { it.order }.let { if (it.isEmpty()) RowSlots.None else RowSlots(it) } }
 }
 
 /** What the enabled features draw above and under the rows of the task screen [view]. */

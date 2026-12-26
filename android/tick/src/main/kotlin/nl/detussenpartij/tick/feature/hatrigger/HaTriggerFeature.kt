@@ -35,7 +35,7 @@ object HaTriggerFeature : Feature, AfterCreate {
 
     override fun timelineLines(): List<TimelineLine> = listOf(HaTriggerTimelineLine)
 
-    override val taskRowSlot = TaskRowSlot(shows = ::waitsForTrigger, content = { TriggerMark() })
+    override val taskRowSlot = TaskRowSlot(shows = ::waitsForTrigger, order = TaskRowSlot.TRIGGER, content = { TriggerMark() })
 
     // ---------- a new task (AfterCreate) ----------
 

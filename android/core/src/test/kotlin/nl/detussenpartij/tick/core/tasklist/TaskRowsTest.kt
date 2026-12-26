@@ -144,6 +144,24 @@ class TaskRowsTest {
         assertTrue(list(TaskView.All, listOf(h), ticks = ticks).rows.isEmpty())
     }
 
+    /** `snippet(plainText(t.description))` in public/render.js. */
+    @Test fun `the first line of the notes stands in the row, without the marks, at most 60 characters`() {
+        fun note(text: String) = list(TaskView.All, listOf(t("a", "description" to str(text)))).rows[0].note
+        assertEquals(null, note(""))
+        assertEquals(null, note("  \n "))
+        assertEquals("Passports", note("**Passports**\nand the tickets"))
+        assertEquals("Milk", note("- [ ] Milk\n- [x] Bread"))
+        assertEquals("a \"quoted\" word", note("a \"quoted\" word"))
+        assertEquals("x".repeat(60), note("x".repeat(80)))
+        assertEquals("no half character at the end", "x".repeat(59), note("x".repeat(59) + "\uD83D\uDE00"))
+    }
+
+    @Test fun `a row says when it was ticked and how long Undo stays`() {
+        val k = t("k", "parent_id" to str("a"))
+        val row = list(TaskView.All, listOf(t("a"), k), ticks = mapOf("k" to Tick(k, emptyList(), now - 1_000, Ticks.kindOf(k), stays = 9_000))).rows.first { it.pending }
+        assertEquals(now - 1_000 to 9_000L, row.tickedAt to row.undoStays)
+    }
+
     @Test fun `a task on someone else's name cannot be ticked here`() {
         val mine = t("mine", "claimed_by" to buildJsonObject { put("id", "u1"); put("name", "Sam") }, "position" to num(1))
         val theirs = t("theirs", "claimed_by" to buildJsonObject { put("id", "u2"); put("name", "Alex") }, "position" to num(2))
