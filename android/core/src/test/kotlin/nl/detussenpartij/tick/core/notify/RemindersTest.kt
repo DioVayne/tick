@@ -1,12 +1,17 @@
 package nl.detussenpartij.tick.core.notify
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.model.IsoTime
@@ -37,10 +42,14 @@ import java.time.Instant
 class RemindersTest {
     private val minute = 60_000L
 
-    private class Bench(account: Account? = Rig.ACCOUNT) {
-        val rig = Rig(account)
-        val board = FakeBoard()
-        val ledger = MemoryLedger()
+    /** [before]: the app starts anew on the same phone: its data, its notifications and its list of shown reminders are still there. */
+    private class Bench(account: Account? = Rig.ACCOUNT, before: Bench? = null) {
+        val rig: Rig = before?.rig ?: Rig(account)
+        val board: FakeBoard = before?.board ?: FakeBoard()
+        val ledger: MemoryLedger = before?.ledger ?: MemoryLedger()
+
+        /** Holds up the sync a push starts. */
+        var slow: CompletableDeferred<Unit>? = null
         val alarm = FakeAlarm()
         val reminders = Reminders(
             openTasks = rig.repo.openTasks,
@@ -50,7 +59,10 @@ class RemindersTest {
                 rig.repo.account.value is AccountState.LoggedIn
             },
             lookup = rig.repo::task,
-            sync = { rig.engine.sync(Parts.TASKS) is SyncResult.Ok },
+            sync = {
+                slow?.await()
+                rig.engine.sync(Parts.TASKS) is SyncResult.Ok
+            },
             me = { (rig.repo.account.value as? AccountState.LoggedIn)?.userId },
             firstSync = { rig.store.read { it.meta(Meta.FIRST_SYNC) }?.toLongOrNull() },
             board = board,
@@ -430,6 +442,70 @@ class RemindersTest {
         c.reminders.replan()
         assertNull(c.reminders.onPush(c.push("a", 0)))
         assertEquals(1, c.board.shown.size)
+    }
+
+    @Test fun `a late push and the same push twice are silent, also after a swipe or a tick`() = runBlocking {
+        // The server pushes up to 4 minutes late, and in rare cases twice; the phone rang on time by itself.
+        for (after in listOf("nothing", "swipe", "tick", "tick offline")) for (daily in listOf(false, true)) {
+            val b = Bench()
+            val repeat = if (daily) arrayOf("repeat" to buildJsonObject {
+                put("rule", "FREQ=DAILY")
+                put("start", b.at(0))
+                put("at", b.at(0))
+            }) else emptyArray<Pair<String, JsonElement>>()
+            b.given(b.reminder("a", 0, *repeat))
+            b.reminders.replan()
+            assertEquals(1, b.board.shown.size)
+            val push = b.push("a", 0)
+            b.rig.now += minute
+            if (after == "tick offline") b.rig.server.offline = true
+            if (after == "swipe") b.board.swipe("a")
+            if (after.startsWith("tick")) b.rig.repo.setDone("a")
+            b.rig.now += 3 * minute
+            val case = "$after, daily: $daily"
+            assertNull(case, b.reminders.onPush(push))
+            assertNull(case, b.reminders.onPush(push))
+            // What the push woke the app for: the sync it starts plans anew. And an app that was closed meanwhile.
+            b.reminders.replan()
+            val fresh = Bench(before = b)
+            assertNull(case, fresh.reminders.onPush(push))
+            fresh.reminders.replan(fresh = true)
+            assertEquals(case, 1, b.board.shown.size)
+        }
+    }
+
+    @Test fun `the same push twice at the same moment shows once`() = runBlocking {
+        val b = Bench()
+        b.given(b.reminder("a", 0))
+        val gate = CompletableDeferred<Unit>()
+        b.slow = gate
+        val both = List(2) { async(Dispatchers.Unconfined) { b.reminders.onPush(b.push("a", 0)) } }
+        assertTrue("both wait for fresh tasks", b.board.shown.isEmpty())
+        gate.complete(Unit)
+        assertEquals(1, both.awaitAll().count { it != null })
+        b.reminders.replan()
+        assertEquals(1, b.board.shown.size)
+    }
+
+    @Test fun `a snoozed or changed time is a new reminder, by push and by the phone itself`() = runBlocking {
+        for (pushFirst in listOf(false, true)) {
+            val b = Bench()
+            b.given(b.reminder("snoozed", 0), b.reminder("moved", 0))
+            b.reminders.replan()
+            val late = listOf(b.push("snoozed", 0), b.push("moved", 0))
+            b.rig.repo.snooze("snoozed", 60)
+            b.rig.repo.editTask("moved") { put("remind_at", b.at(60)) }
+            assertEquals("the late push of the old time stays silent", listOf(null, null), late.map { b.reminders.onPush(it) })
+            b.reminders.replan()
+            assertEquals(2, b.board.shown.size)
+
+            b.rig.now += 60 * minute
+            if (pushFirst) for (id in listOf("snoozed", "moved")) assertNotNull(id, b.reminders.onPush(b.push(id, 0)))
+            b.reminders.replan()
+            assertEquals("push first: $pushFirst", listOf("moved", "moved", "snoozed", "snoozed"), b.board.shown.map { it.tag }.sorted())
+            for (id in listOf("snoozed", "moved")) assertNull(id, b.reminders.onPush(b.push(id, 0)))
+            assertEquals(4, b.board.shown.size)
+        }
     }
 
     @Test fun `a push for another account is not shown`() = runBlocking {
