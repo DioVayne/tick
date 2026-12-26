@@ -4,8 +4,11 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import androidx.activity.BackEventCompat
@@ -348,6 +351,45 @@ internal class AppStage(
         touch(MotionEvent.ACTION_DOWN, 0)
         for (step in 1..DRAG_STEPS) touch(MotionEvent.ACTION_MOVE, step)
         touch(MotionEvent.ACTION_UP, DRAG_STEPS)
+    }
+
+    /**
+     * A finger on the screen at ([x], [y]) in dp: a tap, or with [hold] kept down until the app takes it as holding. It
+     * goes to what the app finds under the finger, as on a phone; [click] taps what says something, wherever it is.
+     */
+    fun tap(x: Float, y: Float, hold: Boolean = false) {
+        val dp = activity.resources.displayMetrics.density
+        val start = SystemClock.uptimeMillis()
+        val finger = MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER }
+        val at = MotionEvent.PointerCoords().apply {
+            this.x = x * dp
+            this.y = y * dp
+            pressure = 1f
+            size = 1f
+        }
+        fun touch(action: Int) {
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, 1, arrayOf(finger), arrayOf(at), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            activity.window.decorView.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        touch(MotionEvent.ACTION_DOWN)
+        // In real time: that is how the app waits for it here.
+        if (hold) rest(ViewConfiguration.getLongPressTimeout() + 150L)
+        touch(MotionEvent.ACTION_UP)
+        settle()
+    }
+
+    /** Where what says [name] stands by itself, in dp: also a word in a row that is one button (see [place]). */
+    fun spot(name: String): Rect {
+        val node = roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.firstOrNull { name in it.says() } ?: error("nothing says \"$name\"; on the screen: ${all()}")
+        val density = activity.resources.displayMetrics.density
+        return node.boundsInWindow.let { Rect(it.left / density, it.top / density, it.right / density, it.bottom / density) }
+    }
+
+    /** The letter of a key such as [KeyEvent.KEYCODE_X] is typed, wherever the cursor is: also in a field nobody sees. */
+    fun key(code: Int) {
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) activity.dispatchKeyEvent(KeyEvent(action, code))
+        settle()
     }
 
     /** The back button or gesture of the phone. */

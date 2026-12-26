@@ -2,7 +2,6 @@ package nl.detussenpartij.tick.core.tasklist
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -12,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -32,7 +32,14 @@ val LocalRowTask = compositionLocalOf<Task?> { null }
 val LocalRowWaits = compositionLocalOf { false }
 
 /**
- * A mark of a feature at the end of a task row, as the small marks in the row of the web app (`.att`, `.ha` in
+ * A finger on this part of a row is for the row itself: a tap opens the task, holding lifts it. Without it, a small
+ * button next to it (the list, "Take it") would get the touch: Compose gives a button smaller than 48 dp the room
+ * around it, except where something else takes touches (or is nearer). This does take them, and leaves them to the row.
+ */
+fun Modifier.touchOfRow(): Modifier = pointerInput(Unit) { }
+
+/**
+ * A mark of a feature in the line under the title of a task row, as the small marks in the row of the web app (`.att`, `.ha` in
  * public/render.js): a small icon, and a short [text] behind it (a number) when there is one.
  *
  * @param says what a screen reader says for the mark ("2 attachments").
@@ -41,7 +48,7 @@ val LocalRowWaits = compositionLocalOf { false }
 fun RowMark(icon: ImageVector, says: String, modifier: Modifier = Modifier, text: String? = null, tint: Color = TickTheme.colors.muted) {
     val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
     Row(
-        modifier = modifier.padding(start = TickTheme.spacing.tight).clearAndSetSemantics { contentDescription = says },
+        modifier = modifier.touchOfRow().clearAndSetSemantics { contentDescription = says },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
