@@ -144,19 +144,96 @@ class AttachFilesTest {
         assertEquals(2560 to 9, bitmap.width to bitmap.height)
     }
 
-    /** `!file.type.startsWith('image/') || file.type === 'image/svg+xml'`, and types outside `RECODE`: unchanged. */
-    @Test fun `other files and pictures of other kinds go as they are`() {
+    /** `!file.type.startsWith('image/') || file.type === 'image/svg+xml'`: unchanged. */
+    @Test fun `other files go as they are`() {
         val text = "Bring the green folder.".toByteArray()
         val note = ready("note.txt", text)
         assertEquals(Triple("note.txt", "text/plain", null), Triple(note.name, note.mime, note.width))
         assertTrue(text.contentEquals(note.file.readBytes()))
         val svg = ready("logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".toByteArray())
         assertEquals(Triple("logo.svg", "image/svg+xml", null), Triple(svg.name, svg.mime, svg.width))
-        // Not a picture this phone can measure: as it is, like a HEIC in a browser that cannot draw it.
-        val heic = ready("scan.heic", ByteArray(64) { it.toByte() })
-        assertEquals(Triple("scan.heic", "image/heic", null), Triple(heic.name, heic.mime, heic.width))
         val unknown = ready("data.q9z", ByteArray(5))
         assertEquals("application/octet-stream", unknown.mime)
+    }
+
+    // ---------- the place a photo was taken ----------
+
+    private fun ascii(text: String) = text.toByteArray(Charsets.ISO_8859_1)
+    private fun int(n: Int) = byteArrayOf((n ushr 24).toByte(), (n ushr 16).toByte(), (n ushr 8).toByte(), n.toByte())
+    private fun box(name: String, data: ByteArray) = int(data.size + 8) + ascii(name) + data
+
+    /** EXIF data with a position: 52° 22' N. */
+    private val gps = ascii("MM\u0000*") + int(8) + byteArrayOf(0, 1, 0x88.toByte(), 0x25, 0, 4) + int(1) + int(26) + int(0) +
+        byteArrayOf(0, 2, 0, 1, 0, 2) + int(2) + ascii("N\u0000\u0000\u0000") + byteArrayOf(0, 2, 0, 5) + int(3) + int(56) + int(0) +
+        int(52) + int(1) + int(22) + int(1) + int(0) + int(1)
+
+    /** Named and served as HEIC, whatever is in it: the kind the phone finds in the file decides. */
+    @Test fun `a photo that is called HEIC, or no picture at all, is saved again without its EXIF data`() {
+        for (name in listOf("IMG_0412.heic", "IMG_0412.heif", "IMG_0412.q9z")) {
+            val out = ready(name, jpegWithExif(6))
+            assertEquals(name, Triple("IMG_0412.jpg", "image/jpeg", 20), Triple(out.name, out.mime, out.width))
+            val saved = out.file.readBytes()
+            assertFalse(name, contains(saved, "Exif") || contains(saved, "taken at home"))
+        }
+    }
+
+    /** This test's Android has no HEVC, as some phones: what it cannot read it cannot clean. The words say what to do. */
+    @Test fun `a picture the phone cannot read is not sent, whatever it is called`() {
+        val heic = box("ftyp", ascii("heic") + int(0) + ascii("mif1heic")) + box("meta", int(0) + gps) + box("mdat", ByteArray(64))
+        val tiff = ascii("II*\u0000") + ByteArray(40)
+        for ((name, bytes) in listOf("a.heic" to heic, "a.q9z" to heic, "raw.dng" to tiff, "raw.q9z" to tiff, "odd.jpg" to ascii("not a photo"))) {
+            assertEquals(name, Read.NotCleaned, read(name, bytes))
+        }
+        assertNull("nothing was made for it", File(root, "out").list()?.toList()?.takeIf { it.isNotEmpty() })
+    }
+
+    /** The way of HEIC, AVIF and the raw files of a camera, with a kind this test's Android can read. */
+    @Test fun `a picture of another kind becomes a JPEG`() {
+        // A BMP of 4000 x 2 pixels, blue on the left and red on the right.
+        val row = ByteArray(4000 * 3) { i -> if (i % 3 == (if (i < 6000) 0 else 2)) -1 else 0 }
+        fun le(n: Int) = int(n).reversedArray()
+        val bmp = ascii("BM") + le(54 + 2 * row.size) + int(0) + le(54) + le(40) + le(4000) + le(2) + byteArrayOf(1, 0, 24, 0) + ByteArray(24) + row + row
+        val out = ready("scan.bmp", bmp)
+        assertEquals(Triple("scan.jpg", "image/jpeg", 2560 to 1), Triple(out.name, out.mime, out.width to out.height))
+        val bitmap = decoded(out.file)
+        assertEquals(2560 to 1, bitmap.width to bitmap.height)
+        assertTrue(isBlue(bitmap.getPixel(100, 0)) && isRed(bitmap.getPixel(2400, 0)))
+    }
+
+    @Test fun `a small PNG or WebP with notes is saved again, also when that makes it larger`() {
+        val png = SamplePictures.png(120, 80)
+        fun chunk(name: String, data: ByteArray) = int(data.size) + ascii(name) + data + int(java.util.zip.CRC32().apply { update(ascii(name) + data) }.value.toInt())
+        // Right after the header (8 bytes and the block of 25).
+        for (note in listOf(chunk("eXIf", gps), chunk("tEXt", ascii("Comment\u0000taken at home")))) {
+            val out = ready("shot.png", png.copyOfRange(0, 33) + note + png.copyOfRange(33, png.size))
+            assertEquals(Triple("shot.jpg", "image/jpeg", 120 to 80), Triple(out.name, out.mime, out.width to out.height))
+            assertFalse(contains(out.file.readBytes(), "home") || contains(out.file.readBytes(), "Exif"))
+        }
+        @Suppress("DEPRECATION")
+        val webp = SamplePictures.encoded(Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888), Bitmap.CompressFormat.WEBP, 80)
+        assertEquals("without notes as it is", "image/webp", ready("shot.webp", webp).mime)
+        val more = webp + ascii("EXIF") + int(gps.size).reversedArray() + gps
+        val noted = more.copyOfRange(0, 4) + int(more.size - 8).reversedArray() + more.copyOfRange(8, more.size)
+        assertEquals("image/jpeg", ready("shot.webp", noted).mime)
+    }
+
+    @Test fun `a video goes without the place it was taken, and is otherwise the same`() {
+        fun film(udta: ByteArray, meta: ByteArray, xmp: ByteArray): ByteArray {
+            val track = box("trak", box("tkhd", ByteArray(20) { 7 }) + udta)
+            return box("ftyp", ascii("isom") + int(0)) + box("moov", box("mvhd", ByteArray(30) { 5 }) + track + udta + meta) + xmp + box("mdat", ByteArray(500) { it.toByte() })
+        }
+        val place = ascii("+52.3676+004.9041/")
+        val video = film(box("udta", box("\u00A9xyz", byteArrayOf(0, 18, 0, 0) + place)), box("meta", place), box("uuid", ByteArray(16) + place))
+        fun empty(size: Int) = box("free", ByteArray(size))
+        for (name in listOf("walk.mp4", "walk.mov", "walk.q9z")) {
+            val out = ready(name, video)
+            assertEquals(name, out.name)
+            assertFalse(contains(out.file.readBytes(), "52.36"))
+            assertTrue("only that is gone", film(empty(30), empty(18), empty(34)).contentEquals(out.file.readBytes()))
+        }
+        // Cut short, or lengths that make no sense: sent as it is, no crash.
+        val cut = video.copyOf(60)
+        assertTrue(cut.contentEquals(ready("cut.mp4", cut).file.readBytes()))
     }
 
     /** Before anything is read into memory: the size the system gives is enough to say no. */
@@ -178,10 +255,6 @@ class AttachFilesTest {
         assertTrue(reader.readable(there))
         assertEquals("list.txt", reader.name(there))
         assertEquals("a name that was found before is kept", "Shopping.txt", reader.name(there.copy(name = "Shopping.txt")))
-        // `catch { return { blob: file, name: file.name } }`: called a photo but not one the phone can read: as it is.
-        val odd = (reader.read(pick("odd.jpg", "not a photo".toByteArray()), "key2", 10 * mb) as Read.Ready).out
-        assertEquals(Triple("odd.jpg", "image/jpeg", null), Triple(odd.name, odd.mime, odd.width))
-        assertEquals("not a photo", odd.file.readText())
     }
 
     @Test fun `what was made for an upload, and a photo of the camera, are removed when it ends`() = runBlocking {

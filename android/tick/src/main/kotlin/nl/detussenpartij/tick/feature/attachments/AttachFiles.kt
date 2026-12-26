@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.media.ExifInterface
@@ -123,32 +124,68 @@ internal class UriReader(context: Context) : PickReader {
     private fun readNow(pick: Pick, key: String, maxBytes: Long): Read {
         val uri = Uri.parse(pick.uri)
         val meta = meta(pick)
-        if (!Prepare.measured(meta.mime)) return asItIs(uri, meta, key, maxBytes, null, null)
-        // Only the header is read here: how large the picture is.
+        if (Prepare.drawing(meta.mime)) return asItIs(uri, meta, key, maxBytes, null, null)
+        // Only the header is read here: what kind of picture it is and how large. Also of a file that does not say it
+        // is a picture: some apps hand over a photo as "a file".
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         open(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
-        // Not a picture this phone can read: as it is (the web app does the same with a HEIC outside Safari).
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return asItIs(uri, meta, key, maxBytes, null, null)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            // A picture this phone cannot read cannot be saved again either, and would go with the place in it.
+            if (meta.mime.startsWith("image/") || open(uri).use { Notes.photo(Notes.head(it)) }) return Read.NotCleaned
+            return asItIs(uri, meta, key, maxBytes, null, null)
+        }
+        val kind = bounds.outMimeType?.lowercase() ?: meta.mime
+        if (kind !in BY_FACTORY) return other(uri, meta, key, maxBytes)
+        if (kind == "image/gif" && meta.size != null && meta.size > maxBytes) return Read.TooBig
         val turn = open(uri).use { Turn.of(it) }
         val width = if (turn.swaps) bounds.outHeight else bounds.outWidth
         val height = if (turn.swaps) bounds.outWidth else bounds.outHeight
         val size = meta.size ?: count(uri, Prepare.KEEP_BELOW + 1)
-        val plan = Prepare.plan(meta.mime, size, width, height)
+        val notes = open(uri).use { Notes.inPicture(kind, it) }
+        val plan = Prepare.plan(kind, size, width, height, notes)
         if (!plan.recode) return asItIs(uri, meta, key, maxBytes, width, height)
         val saved = recode(uri, bounds, turn, plan, key)
         if (saved == null) {
-            // A JPEG that cannot be saved again would go with its EXIF data (where it was taken): rather not at all.
-            return if (meta.mime == "image/jpeg") Read.Unreadable else asItIs(uri, meta, key, maxBytes, width, height)
+            // What cannot be saved again would go with its notes (where it was taken): rather not at all.
+            return if (kind == "image/jpeg" || notes) Read.NotCleaned else asItIs(uri, meta, key, maxBytes, width, height)
         }
-        if (Prepare.keepOriginal(meta.mime, plan.scale, saved.length(), size)) {
+        if (Prepare.keepOriginal(kind, plan.scale, saved.length(), size, notes)) {
             saved.delete()
             return asItIs(uri, meta, key, maxBytes, width, height)
         }
+        return photo(saved, meta, plan, maxBytes)
+    }
+
+    private fun photo(saved: File, meta: Meta, plan: Prepare.Plan, maxBytes: Long): Read {
         if (saved.length() > maxBytes) {
             saved.delete()
             return Read.TooBig
         }
         return Read.Ready(Outgoing(saved, Prepare.jpgName(meta.name), "image/jpeg", plan.width, plan.height, temp = true))
+    }
+
+    /**
+     * A picture of another kind (HEIC, AVIF, the raw file of a camera, BMP): always saved again. [ImageDecoder] turns
+     * it upright itself; for these kinds the turn is not only in the EXIF data, which is all [Turn] reads.
+     */
+    private fun other(uri: Uri, meta: Meta, key: String, maxBytes: Long): Read {
+        var plan: Prepare.Plan? = null
+        val raw = try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(app.contentResolver, uri)) { decoder, info, _ ->
+                val to = Prepare.plan(info.mimeType, 0, info.size.width, info.size.height, notes = true).also { plan = it }
+                decoder.setTargetSize(to.width, to.height)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        } catch (_: java.io.IOException) {
+            return Read.NotCleaned
+        }
+        val to = plan ?: return Read.NotCleaned
+        val saved = try {
+            save(raw, Matrix(), to.width, to.height, key)
+        } finally {
+            raw.recycle()
+        }
+        return if (saved == null) Read.NotCleaned else photo(saved, meta, to, maxBytes)
     }
 
     /** The picture read coarsely, drawn upright and at its new size on white, saved as a JPEG; null when that fails. */
@@ -158,14 +195,23 @@ internal class UriReader(context: Context) : PickReader {
         val wantH = if (turn.swaps) plan.width else plan.height
         val options = BitmapFactory.Options().apply { inSampleSize = Prepare.sample(bounds.outWidth, bounds.outHeight, wantW, wantH) }
         val raw = open(uri).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-        val out = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
+        try {
+            val m = Matrix()
+            m.setScale(wantW / raw.width.toFloat(), wantH / raw.height.toFloat())
+            turn.apply(m, wantW.toFloat(), wantH.toFloat())
+            return save(raw, m, plan.width, plan.height, key)
+        } finally {
+            raw.recycle()
+        }
+    }
+
+    /** [raw], placed by [m] in [width] × [height] pixels, as a JPEG in the app's own folder; null when that fails. */
+    private fun save(raw: Bitmap, m: Matrix, width: Int, height: Int, key: String): File? {
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(out)
             // A JPEG has no transparency: a see-through PNG gets a white ground, as in the web app.
             canvas.drawColor(Color.WHITE)
-            val m = Matrix()
-            m.setScale(wantW / raw.width.toFloat(), wantH / raw.height.toFloat())
-            turn.apply(m, wantW.toFloat(), wantH.toFloat())
             canvas.drawBitmap(raw, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
             val file = AttachPaths.outgoing(root, key, ".jpg")
             file.parentFile?.mkdirs()
@@ -173,14 +219,14 @@ internal class UriReader(context: Context) : PickReader {
             if (!ok) file.delete()
             return file.takeIf { ok && it.length() > 0 }
         } finally {
-            raw.recycle()
             out.recycle()
         }
     }
 
     /**
      * The file as it is, copied into the app's folder so its size is certain. Too big is found before anything is
-     * read (the size the system gives), or else while copying: the copy stops one byte past the limit.
+     * read (the size the system gives), or else while copying: the copy stops one byte past the limit. A video goes
+     * without its notes.
      */
     private fun asItIs(uri: Uri, meta: Meta, key: String, maxBytes: Long, width: Int?, height: Int?): Read {
         if (meta.size != null && meta.size > maxBytes) return Read.TooBig
@@ -202,6 +248,7 @@ internal class UriReader(context: Context) : PickReader {
             file.delete()
             return Read.TooBig
         }
+        Notes.blankVideo(file)
         return Read.Ready(Outgoing(file, meta.name, meta.mime, width, height, temp = true))
     }
 
@@ -233,6 +280,9 @@ internal class UriReader(context: Context) : PickReader {
     }
 
     companion object {
+        /** The kinds [BitmapFactory] reads and [Turn] puts upright; every other kind goes through [other]. */
+        private val BY_FACTORY = setOf("image/jpeg", "image/png", "image/webp", "image/gif", "image/x-ico", "image/vnd.wap.wbmp")
+
         /** Removes what an upload or the camera left behind long ago (the app was stopped half-way). */
         fun sweep(cacheDir: File, now: Long, olderThanMs: Long = 24 * 60 * 60_000L) {
             val root = AttachPaths.root(cacheDir)

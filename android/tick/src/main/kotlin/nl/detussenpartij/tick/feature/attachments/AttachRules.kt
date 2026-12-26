@@ -34,9 +34,11 @@ internal object Sizes {
 }
 
 /**
- * What happens to a file before it is sent (`prepare` in public/attachments.js): a JPEG is always decoded and saved
- * again (which drops its EXIF data, the place it was taken included), a PNG or WebP only when it is large, and
- * everything else goes as it is.
+ * What happens to a file before it is sent (`prepare` in public/attachments.js). A picture is decoded and saved again
+ * as a JPEG, which drops its EXIF data, the place it was taken included: a JPEG, a HEIC and every other kind a camera
+ * makes always, a PNG or WebP only when it is large or carries notes. A GIF, an icon and an SVG go as they are, and so
+ * does what is no picture, except that the notes of a video are blanked ([Notes]). A picture this phone cannot read
+ * does not go at all. (The web app still sends a HEIC as it is.)
  */
 internal object Prepare {
     /** The longest side of a photo that is saved again, and the JPEG quality (0.85 in the web app). */
@@ -46,11 +48,14 @@ internal object Prepare {
     /** Smaller PNGs and WebPs stay as they are. */
     const val KEEP_BELOW = 300L * 1024
 
-    /** The types that are saved again as JPEG (`RECODE`). */
-    val RECODE: Set<String> = setOf("image/jpeg", "image/png", "image/webp")
+    /** These may go as they are, however large: no camera makes them, and a GIF would stop moving. */
+    private val STAY: Set<String> = setOf("image/gif", "image/x-ico", "image/vnd.wap.wbmp")
 
-    /** Is this a picture whose size in pixels is worth measuring? An SVG is a text file: it goes as it is. */
-    fun measured(mime: String): Boolean = mime.startsWith("image/") && mime != "image/svg+xml"
+    /** These may go as they are when they are small and carry no notes. */
+    private val STAY_SMALL: Set<String> = setOf("image/png", "image/webp")
+
+    /** An SVG is a text file: it goes as it is. */
+    fun drawing(mime: String): Boolean = mime == "image/svg+xml"
 
     /**
      * @property recode decode and save again as JPEG, [width] × [height] pixels.
@@ -58,19 +63,23 @@ internal object Prepare {
      */
     data class Plan(val recode: Boolean, val width: Int, val height: Int, val scale: Double)
 
-    /** What to do with a picture of [mime] that is [size] bytes and [width] × [height] pixels (as it is shown: turned upright). */
-    fun plan(mime: String, size: Long, width: Int, height: Int): Plan {
+    /**
+     * What to do with a picture that is [size] bytes and [width] × [height] pixels (as it is shown: turned upright).
+     * [mime] is what the phone found in the file, not what the file is called; [notes]: it carries notes ([Notes.inPicture]).
+     */
+    fun plan(mime: String, size: Long, width: Int, height: Int, notes: Boolean = false): Plan {
         val scale = min(1.0, MAX_SIDE.toDouble() / max(width, height))
-        val recode = mime in RECODE && (mime == "image/jpeg" || size > KEEP_BELOW || scale < 1)
-        if (!recode) return Plan(false, width, height, 1.0)
+        val stays = mime in STAY || (mime in STAY_SMALL && size <= KEEP_BELOW && scale == 1.0)
+        if (stays && !notes) return Plan(false, width, height, 1.0)
         return Plan(true, max(1, Math.round(width * scale).toInt()), max(1, Math.round(height * scale).toInt()), scale)
     }
 
     /**
-     * After saving again: is the original the better one to send? A small PNG that grew as a JPEG, and cannot carry
-     * EXIF data anyway. A JPEG is never sent as it was.
+     * After saving again: is the original the better one to send? A PNG or WebP without [notes] that grew as a JPEG.
+     * Any other kind is never sent as it was.
      */
-    fun keepOriginal(mime: String, scale: Double, savedSize: Long, originalSize: Long): Boolean = mime != "image/jpeg" && scale == 1.0 && savedSize >= originalSize
+    fun keepOriginal(mime: String, scale: Double, savedSize: Long, originalSize: Long, notes: Boolean = false): Boolean =
+        mime in STAY_SMALL && !notes && scale == 1.0 && savedSize >= originalSize
 
     /** The name of a photo that was saved again: its extension becomes `.jpg` (`name.replace(/\.[^.]*$/, '') + '.jpg'`). */
     fun jpgName(name: String): String = name.replace(Regex("\\.[^.]*$"), "") + ".jpg"

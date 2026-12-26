@@ -45,8 +45,8 @@ class AttachRulesTest {
 
     // ---------- prepare ----------
 
-    /** `prepare`: `RECODE.has(type) && (type === 'image/jpeg' || size > KEEP_BELOW || scale < 1)`. */
-    @Test fun `a JPEG is always saved again, a PNG or WebP only when it is large, the rest never`() {
+    /** `prepare`, and stricter: whatever can hold the place it was taken is saved again. */
+    @Test fun `a photo is always saved again, a PNG or WebP only when it is large or carries notes, a GIF never`() {
         val small = 10_000L
         val large = Prepare.KEEP_BELOW + 1
         assertTrue("a JPEG always: its EXIF data must go", Prepare.plan("image/jpeg", small, 800, 600).recode)
@@ -56,10 +56,14 @@ class AttachRulesTest {
         assertTrue(Prepare.plan("image/webp", large, 800, 600).recode)
         assertTrue("a small file with many pixels", Prepare.plan("image/png", small, 3000, 10).recode)
         assertFalse("exactly 2560 is not too wide", Prepare.plan("image/webp", small, 2560, 2560).recode)
-        for (type in listOf("image/gif", "image/heic", "image/avif", "image/bmp")) assertFalse(type, Prepare.plan(type, large, 5000, 5000).recode)
-        assertFalse("an SVG is text: not even measured", Prepare.measured("image/svg+xml"))
-        assertFalse(Prepare.measured("application/pdf"))
-        assertTrue(Prepare.measured("image/heic"))
+        for (type in listOf("image/png", "image/webp", "image/gif")) assertTrue(type, Prepare.plan(type, small, 800, 600, notes = true).recode)
+        for (type in listOf("image/heic", "image/heif", "image/avif", "image/x-adobe-dng", "image/tiff", "image/bmp", "image/of-tomorrow")) {
+            assertTrue(type, Prepare.plan(type, small, 800, 600).recode)
+            assertFalse(type, Prepare.keepOriginal(type, 1.0, savedSize = 500_000, originalSize = 400_000))
+        }
+        assertFalse("it would stop moving", Prepare.plan("image/gif", large, 5000, 5000).recode)
+        assertTrue("an SVG is text", Prepare.drawing("image/svg+xml"))
+        assertFalse(Prepare.drawing("image/heic"))
     }
 
     /** `scale = Math.min(1, MAX_SIDE / Math.max(w, h))`, `Math.max(1, Math.round(w * scale))`. */
@@ -79,6 +83,7 @@ class AttachRulesTest {
         assertTrue(Prepare.keepOriginal("image/webp", 1.0, savedSize = 400_000, originalSize = 400_000))
         assertFalse(Prepare.keepOriginal("image/png", 1.0, savedSize = 300_000, originalSize = 400_000))
         assertFalse("made smaller in pixels: the new one goes", Prepare.keepOriginal("image/png", 0.5, savedSize = 500_000, originalSize = 400_000))
+        assertFalse("nor a PNG with notes", Prepare.keepOriginal("image/png", 1.0, savedSize = 500_000, originalSize = 400_000, notes = true))
         assertFalse("a JPEG is never sent with its EXIF data", Prepare.keepOriginal("image/jpeg", 1.0, savedSize = 500_000, originalSize = 400_000))
     }
 

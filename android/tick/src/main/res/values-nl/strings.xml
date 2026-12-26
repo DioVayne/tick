@@ -1154,6 +1154,7 @@
     <!-- {name} -->
     <string name="nat_att_saved">%1$s is opgeslagen.</string>
     <string name="nat_att_unreadable">Dit bestand kon niet gelezen worden.</string>
+    <string name="nat_att_not_cleaned">Deze telefoon kan dit soort foto niet lezen, dus Tick kan de plek waar hij gemaakt is er niet uithalen. Bewaar hem eerst als JPEG.</string>
     <string name="nat_att_not_saved">Deze telefoon kon het bestand niet bewaren. Is de opslag vol?</string>
     <string name="nat_att_no_app">Deze telefoon heeft hier geen app voor.</string>
     <string name="nat_att_no_camera">Deze telefoon heeft geen camera-app.</string>

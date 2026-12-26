@@ -1154,6 +1154,7 @@
     <!-- {name} -->
     <string name="nat_att_saved">%1$s was saved.</string>
     <string name="nat_att_unreadable">This file could not be read.</string>
+    <string name="nat_att_not_cleaned">This phone cannot read this kind of picture, so Tick cannot take out the place where it was taken. Save it as a JPEG first.</string>
     <string name="nat_att_not_saved">This phone could not save the file. Is its storage full?</string>
     <string name="nat_att_no_app">This phone has no app for this.</string>
     <string name="nat_att_no_camera">This phone has no camera app.</string>
