@@ -245,6 +245,8 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 
 After the trial of 2.0.0-m6d (2026-12-27), three small ones: the widget, toasts and notifications stay in the language of the app when the app is not open; in Quick add the keyboard goes before the week grid comes and no longer stands over it; and with the phone on its side the keyboard of Quick add leaves the window in view, with the field and "Add". How: `ARCHITECTURE.md`.
 
+After the trial of 2.0.0-m6e (2026-12-27): a tap in the widget or on a notification no longer waits for the one before it. Undo came through only when its six seconds were over (Android gives an app its broadcasts one at a time, and that of the tick stayed open); now the row opens at once, and several ticks quickly after each other each show at once. How: `ARCHITECTURE.md`.
+
 The trial of 2.0.0-m6d (2026-12-26), the widget and what stands in too little room: the widget no longer freezes on the tasks of whoever was logged in before (the rows go along with it, no service in between); the map and the week grid from the panel of a task lie over the whole window on a tablet and a phone on its side; a message too long for a toast stands in the app in full; one bad certificate on a map tile no longer takes the map away; the "© OpenStreetMap" line is readable in the dark; the widget chooser shows the widget. How: `ARCHITECTURE.md`.
 
 The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, web pages, back, the language of the widget, sending again after the server was away.

@@ -24,6 +24,7 @@ import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.notify.Notices
+import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
@@ -131,6 +132,8 @@ object LegacyWidget {
         // The account's data is gone (Prefs.wipeAccountData took what was just ticked): the widgets say "log in".
         // On a thread of its own: the logging out does not wait for the home screen.
         SyncHooks.accountWiped += { context -> worker.execute { redraw(context) } }
+        // Android ended the process after a tap in the widget: what was still to follow.
+        Aftermath.resume += WidgetAfter::afterwards
     }
 
     /** What the widget shows besides the tasks: a change of this draws it again. Not the moment of the last sync (that round's own hook draws). */

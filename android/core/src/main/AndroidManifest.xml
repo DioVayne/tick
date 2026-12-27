@@ -20,6 +20,13 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Job 104: keeps the app awake for what goes on after a tap in the widget or on a notification, so that the
+             next tap does not have to wait for it (Aftermath). -->
+        <service
+            android:name="nl.detussenpartij.tick.core.sync.AftermathJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Plans the reminders anew: the alarm of the next reminder (sent by the app itself), and what makes the
              alarm wrong or lost: a restart, an update of the app, the clock, the time zone, the exact-alarm switch.
              Not exported: only the system and the app itself reach it. -->

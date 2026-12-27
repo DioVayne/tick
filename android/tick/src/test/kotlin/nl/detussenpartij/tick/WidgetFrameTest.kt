@@ -48,6 +48,7 @@ class WidgetFrameTest {
     }
 
     @After fun tearDown() {
+        WidgetAfter.reset()
         LegacyTasks.override = null
         WidgetDraw.thread = thread
     }

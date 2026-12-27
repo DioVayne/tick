@@ -12,6 +12,7 @@ import android.util.Log
 import android.widget.Toast
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.design.AppLocale
+import nl.detussenpartij.tick.core.sync.Aftermath
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -19,9 +20,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The refreshing that the widget's receiver ([TaskWidgetProvider]) asks for. Nothing here waits on the main thread: the
- * receiver keeps its broadcast open (`goAsync`) and gets it back within [waitMs], well inside the ten seconds Android
- * gives it.
+ * The refreshing that the widget's receiver ([TaskWidgetProvider]) asks for. Nothing here waits on the main thread, and
+ * no tap waits for it: the receiver gets its broadcast back when the round is over, or after half a second when a job
+ * keeps the app awake for it ([Aftermath]).
  *
  * - **The button** ([byUser]) says "Refreshing…" at once and how it went when it is over, as toasts: Android 16 holds
  *   back a widget update of an app in the background, so a turning wheel in the widget could stay there. Takes the
@@ -36,7 +37,7 @@ internal object WidgetRefresh {
     const val WAIT_MS = 6_000L
     private const val TAG = "Tick"
 
-    /** How long a broadcast stays open for a refresh; a test makes it short. */
+    /** How long [Aftermath] keeps the app awake for a refresh; a test makes it short. */
     @Volatile var waitMs: Long = WAIT_MS
 
     private val pool: ExecutorService = Executors.newCachedThreadPool { r -> Thread(r, "tick-widget-refresh").apply { isDaemon = true } }
@@ -67,7 +68,7 @@ internal object WidgetRefresh {
         toast.show()
         val round = start(app)
         round.toast = toast
-        work(end) {
+        Aftermath.receive(app, end) {
             if (!round.over.await(waitMs, TimeUnit.MILLISECONDS) && round.handedOver.compareAndSet(false, true)) {
                 synchronized(lock) { forJob = round }
                 // Refused by the system (too many of these jobs): the round still goes on and tells its outcome itself.
@@ -85,7 +86,7 @@ internal object WidgetRefresh {
     @JvmStatic
     fun quietly(app: Context, sync: Boolean, end: Runnable) {
         val drawn = WidgetDraw.ask(app)
-        if (!sync) return work(end) { drawn.await(waitMs, TimeUnit.MILLISECONDS) }
+        if (!sync) return Aftermath.receive(app, end) { drawn.await(waitMs, TimeUnit.MILLISECONDS) }
         val over = CountDownLatch(1)
         // After the round LegacyWidget draws the widgets again (SyncHooks.afterSync), also when it failed.
         val round = LegacyTasks.pin(app) { LegacyTasks.of(app).sync() }
@@ -93,7 +94,7 @@ internal object WidgetRefresh {
             round.run()
             drawn.await()
         }
-        work(end) { over.await(waitMs, TimeUnit.MILLISECONDS) }
+        Aftermath.receive(app, end) { over.await(waitMs, TimeUnit.MILLISECONDS) }
     }
 
     /**
@@ -168,7 +169,7 @@ internal object WidgetRefresh {
 }
 
 /**
- * Keeps the app awake for a refresh that takes longer than a broadcast may last (as job 3 of the old app): asked for by
+ * Keeps the app awake for a refresh that takes longer than [WidgetRefresh.waitMs] (as job 3 of the old app): asked for by
  * the user, so expedited, and without a condition on the network, so "no connection" is told at once too. Not exported.
  */
 class WidgetRefreshJob : JobService() {

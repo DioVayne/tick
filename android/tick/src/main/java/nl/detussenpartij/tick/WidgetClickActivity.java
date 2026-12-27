@@ -9,6 +9,9 @@ import android.os.Bundle;
  * net afgevinkte rij), de taak in de app openen (titel), of niets (titel van een net afgevinkte rij). En de
  * melding bovenaan (WidgetStatus): opnieuw proberen, inloggen of een taak toevoegen. Die staat in de lijst, dus gaat
  * zijn tik ook via het sjabloon van de lijst en deze tussenstap.
+ *
+ * Afvinken, ongedaan maken en opnieuw proberen gebeuren hier meteen, niet met een broadcast: Android bezorgt een app er
+ * een tegelijk, en de tik wachtte dan op elke ontvanger die nog bezig was (ActionReceiver).
  */
 public class WidgetClickActivity extends Activity {
     static final String EXTRA_ACTION = "action";
@@ -29,7 +32,7 @@ public class WidgetClickActivity extends Activity {
         String id = in.getStringExtra(ActionReceiver.EXTRA_ID);
         if (ACTION_RETRY.equals(action)) {
             // Zelfde als de knop Verversen: eerst de wachtrij (ook wat nog even zou wachten), dan de lijst.
-            sendBroadcast(TaskWidgetProvider.manualRefresh(this));
+            TaskWidgetProvider.refreshByUser(this, () -> {});
         } else if (ACTION_PAIR.equals(action)) {
             // De app zelf: zonder login toont die het inlogscherm. (Ook de regel "de widget staat uit" komt hier.)
             startActivity(Launch.app(this));
@@ -51,14 +54,12 @@ public class WidgetClickActivity extends Activity {
                 // In de app, in een eigen taak: deze tussenstap wordt hieronder met zijn taak verwijderd.
                 Launch.task(this, id, in.getStringExtra(QuickAddActivity.EXTRA_VIEW));
             } else if (ACTION_UNDO.equals(action)) {
-                sendBroadcast(new Intent(this, ActionReceiver.class)
-                        .setAction(ActionReceiver.ACTION_UNDO)
+                ActionReceiver.tapped(this, new Intent(ActionReceiver.ACTION_UNDO)
                         .putExtra(ActionReceiver.EXTRA_ID, id)
                         .putExtra(ActionReceiver.EXTRA_TICKED_AT, in.getLongExtra(ActionReceiver.EXTRA_TICKED_AT, 0)));
             } else if (!ACTION_NONE.equals(action)) {
                 // Het bolletje: afvinken. Een tweede tik op een net afgevinkte taak negeert de ontvanger.
-                sendBroadcast(new Intent(this, ActionReceiver.class)
-                        .setAction(ActionReceiver.ACTION_DONE)
+                ActionReceiver.tapped(this, new Intent(ActionReceiver.ACTION_DONE)
                         .putExtra(ActionReceiver.EXTRA_ID, id)
                         .putExtra(ActionReceiver.EXTRA_OCCURRENCE, in.getStringExtra(ActionReceiver.EXTRA_OCCURRENCE)));
             }

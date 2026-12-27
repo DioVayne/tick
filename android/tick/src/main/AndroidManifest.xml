@@ -86,7 +86,7 @@
             android:name=".TaskListService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
-        <!-- Job 103: a refresh with the button that takes longer than a broadcast may last (WidgetRefresh). -->
+        <!-- Job 103: a refresh with the button that takes longer than six seconds (WidgetRefresh). -->
         <service
             android:name=".WidgetRefreshJob"
             android:exported="false"

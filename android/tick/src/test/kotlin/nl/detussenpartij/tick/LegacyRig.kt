@@ -194,6 +194,7 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
      * would then ask the fakes of the next test (they are found through static fields).
      */
     fun end() {
+        WidgetAfter.reset() // what still follows a tap in the widget goes on for six seconds
         val work = scope.coroutineContext.job
         work.cancel()
         waitFor { work.isCompleted }

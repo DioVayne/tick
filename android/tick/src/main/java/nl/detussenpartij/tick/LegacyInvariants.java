@@ -85,7 +85,8 @@ package nl.detussenpartij.tick;
  *     oude app er nog (Android bewaart ze per pakket) en na die sync zet LocationSync ze opnieuw.
  * <li>Het bestand {@code tick_features} (testfeatures van de server) wordt niet meer gelezen: dat doet het register
  *     van functies. De schakelaar van de gebruiker staat in {@code tick_features_user} (sleutel {@code places}).
- * <li>De jobs van de oude app hadden id 1 tot en met 4; :core gebruikt 101 en 102, de verversknop van de widget 103 (WidgetRefreshJob). Bij de overstap de oude opzeggen.
+ * <li>De jobs van de oude app hadden id 1 tot en met 4; :core gebruikt 101 en 102, de verversknop van de widget 103 (WidgetRefreshJob)
+ *     en wat er na een tik nog loopt 104 (Aftermath). Bij de overstap de oude opzeggen.
  * <li>De widget las {@code cache}, {@code syncError}, {@code syncOffline} en {@code outboxNote*}; hier komt dat uit de
  *     gegevenslaag (LegacyTasks.widget). {@code pendingRemind} (herinneringen van net afgevinkte taken) wordt niet meer
  *     geschreven, wel opgeruimd; nieuw is {@code pendingShown}: de lijst zoals de widget hem toonde bij de laatste

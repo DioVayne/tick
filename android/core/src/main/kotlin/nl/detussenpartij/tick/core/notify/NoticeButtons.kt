@@ -5,11 +5,13 @@ import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.logic.ReminderTask
@@ -153,16 +155,15 @@ class NoticeButtonReceiver : BroadcastReceiver() {
         val kind = intent.getStringExtra(Notices.EXTRA_KIND) ?: return
         val core = TickCore.get(context)
         val pending = goAsync()
-        // A receiver gets about ten seconds; a button that asks the server may take longer. So the work runs on its
-        // own and the receiver only waits for it as long as it may: what is not done by then goes on in the app.
+        // The work runs on its own; a button that asks the server may take a while. The next button does not wait for
+        // that: the broadcast ends as soon as this one is stored, or a job keeps the app awake for it (Aftermath).
         val work = core.scope.launch { core.repository.forLogin { core.reminders.buttons.press(notice, kind) } }
-        core.scope.launch {
-            try {
+        Aftermath.receive(core.context, { pending?.finish() }) {
+            runBlocking {
                 withTimeoutOrNull(BUDGET_MS) { work.join() }
-                // Done and In 1 hour are stored now, but perhaps not sent yet; after finish() Android may stop the app.
+                // Done and In 1 hour are stored now, but perhaps not sent yet; when this is over Android may stop the app.
                 if (core.repository.syncState.first().waiting > 0) SyncJobs.scheduleFlush(core.context)
-            } finally {
-                pending.finish()
+                work.join()
             }
         }
     }
