@@ -51,8 +51,12 @@ internal object WidgetAfter {
         if (!LegacyWidget.on(app)) return@pin
         val pending = Prefs.pending(app)
         val last = pending.keys().asSequence().map { pending.optLong(it) }.maxOrNull()
+        val now = System.currentTimeMillis()
+        // Nothing is held (any more: it was undone), but the line on top still waits for the end of that time.
+        val tapped = Prefs.pendingLine(app).optLong("at")
+        if (last == null) WidgetDraw.now(app)
         // A clock that was set back must not keep this waiting.
-        if (last != null) clear(app, minOf(last, System.currentTimeMillis())) else WidgetDraw.now(app)
+        if (last != null || now - tapped in 0..UndoPlan.UNDO_WINDOW_MS) clear(app, minOf(maxOf(last ?: 0, tapped), now))
     }.run()
 
     /** Waits until the time for Undo of a tick at [ticked] is over, and draws the widget without what is held no longer. */

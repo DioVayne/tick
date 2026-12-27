@@ -115,7 +115,8 @@ public class ActionReceiver extends BroadcastReceiver {
 
     /**
      * De tik zelf, op moment now (ms): de taak is afgevinkt in de gegevenslaag en de widget weet dat hij de rij nog even
-     * vasthoudt (Prefs.pending: wanneer; Prefs.pendingShown: de lijst zoals hij stond, zie TaskListService.shown).
+     * vasthoudt (Prefs.pending: wanneer; Prefs.pendingShown: de lijst zoals hij stond, zie TaskListService.shown;
+     * Prefs.pendingLine: de melding erboven).
      * Met de functie widget uit alleen afvinken (de knop van een melding). False: er gebeurde niets, omdat deze taak net
      * al is afgevinkt en zijn venster nog loopt, of omdat occurrence voorbij is. Blokkeert (gegevenslaag).
      */
@@ -135,9 +136,11 @@ public class ActionReceiver extends BroadcastReceiver {
             } catch (Exception e) {
                 Log.w("Tick", "Afgevinkte rij vasthouden mislukt", e);
             }
-            Prefs.setPending(app, pending, shown);
+            final JSONObject line = Prefs.pendingLine(app);
+            Prefs.setPending(app, pending, shown, now);
             if (data.done(id, occurrence)) return true;
             Prefs.dropPending(app, id, now); // niets afgevinkt, dus ook niets om doorgestreept te tonen
+            Prefs.untapLine(app, line);
             return false;
         }
     }

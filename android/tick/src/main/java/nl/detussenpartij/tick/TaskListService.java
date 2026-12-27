@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
 
+import nl.detussenpartij.tick.core.account.SessionMark;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -71,6 +72,8 @@ public class TaskListService extends RemoteViewsService {
         private WidgetLook look;
         /** De stand van de gegevenslaag bij de laatste opbouw (login, wachtrij, laatste sync); null: nog niet gelezen. */
         private LegacyTasks.Widget data;
+        /** De login waarvoor data gelezen is. */
+        private SessionMark login;
         /** De functie widget staat uit: geen taken, alleen een regel die dat zegt. */
         private boolean off;
 
@@ -99,7 +102,7 @@ public class TaskListService extends RemoteViewsService {
                 try {
                     decideStatus();
                 } catch (RuntimeException ignored) {
-                    status = WidgetStatus.decide(true, false, 0, false, false, true, 0, 0);
+                    status = WidgetStatus.decide(true, false, 0, false, false, true, 0, 0).with(emptyText());
                 }
             }
         }
@@ -118,6 +121,8 @@ public class TaskListService extends RemoteViewsService {
                 look = WidgetRows.lookOf(ctx, widgetId);
                 return;
             }
+            // De login van voor het lezen: is die straks voorbij, dan onthoudt decideStatus er niets van.
+            login = LegacyTasks.mark(ctx);
             data = LegacyTasks.of(ctx).widget(now);
             if (!data.paired) {
                 // Niemand ingelogd: alleen de regel "Log in", wat er ook nog op de telefoon staat.
@@ -164,12 +169,37 @@ public class TaskListService extends RemoteViewsService {
             long now = System.currentTimeMillis();
             LegacyTasks.Widget d = data;
             if (d == null) { // de gegevenslaag was niet te lezen: alleen "leeg"
-                status = WidgetStatus.decide(true, false, 0, false, false, items.isEmpty(), 0, now);
+                status = WidgetStatus.decide(true, false, 0, false, false, items.isEmpty(), 0, now).with(emptyText());
                 return;
             }
             // Een wijziging die de server afwees: de widget zegt het even (NOTE_MS); hij staat bij Instellingen in de app.
             boolean noteActive = d.noteTitle != null && now - d.noteAt <= WidgetStatus.NOTE_MS;
-            status = WidgetStatus.decide(d.paired, noteActive, d.waiting, d.error, d.offline, items.isEmpty(), d.lastSync, now);
+            WidgetStatus current = WidgetStatus.decide(d.paired, noteActive, d.waiting, d.error, d.offline, items.isEmpty(), d.lastSync, now);
+            status = current.with(text(current.kind, d));
+            if (!d.paired) return;
+            // Net iets afgevinkt: dan blijft staan wat er stond, zodat Ongedaan maken niet onder je vinger wegzakt.
+            WidgetStatus decided = status;
+            LegacyTasks.pin(login, () -> status = Prefs.holdLine(ctx, widgetId, decided, !items.isEmpty(), now)).run();
+        }
+
+        /** De tekst van een melding. */
+        private String text(WidgetStatus.Kind kind, LegacyTasks.Widget d) {
+            switch (kind) {
+                case PAIR: return ctx.getString(R.string.nat_status_pair);
+                case NOTE: return note(d);
+                // Twee teksten in plaats van Android-meervouden: de teksten komen uit public/i18n.js (_one, _many).
+                case WAITING: return ctx.getString(d.waiting == 1 ? R.string.nat_outbox_waiting_one : R.string.nat_outbox_waiting_many, d.waiting);
+                case OFFLINE: return ctx.getString(R.string.nat_status_offline);
+                case SERVER: return syncError(ctx, d);
+                case STALE: return ctx.getString(R.string.nat_widget_synced_at, TaskWidgetProvider.syncTime(ctx, d.lastSync));
+                case EMPTY: return emptyText();
+                default: return "";
+            }
+        }
+
+        private String emptyText() {
+            return ctx.getString(WidgetFilter.TODAY.equals(view) ? R.string.nat_widget_empty_today
+                    : view.isEmpty() ? R.string.nat_widget_empty : R.string.nat_widget_empty_list);
         }
 
         /** Is er iemand ingelogd, voor zover te lezen? Met de functie uit wordt dat niet gelezen: nee. */
@@ -215,37 +245,17 @@ public class TaskListService extends RemoteViewsService {
 
         private RemoteViews statusRow() {
             if (off) return offRow();
-            LegacyTasks.Widget d = data;
             if (status.kind == WidgetStatus.Kind.STALE) {
                 RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_status_hint);
-                rv.setTextViewText(R.id.status_hint, ctx.getString(R.string.nat_widget_synced_at,
-                        TaskWidgetProvider.syncTime(ctx, d == null ? 0 : d.lastSync)));
+                rv.setTextViewText(R.id.status_hint, status.text);
                 return rv;
             }
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_status);
             WidgetLook l = look != null ? look : WidgetRows.lookOf(ctx, widgetId);
             rv.setInt(R.id.status_row, "setBackgroundResource", WidgetRows.statusBackground(l));
-            String text;
-            String action = null;
-            switch (status.kind) {
-                case PAIR: text = ctx.getString(R.string.nat_status_pair); break;
-                case NOTE: text = d == null ? "" : note(d); break;
-                case WAITING: {
-                    int n = d == null ? 0 : d.waiting;
-                    // Twee teksten in plaats van Android-meervouden: de teksten komen uit public/i18n.js (_one, _many).
-                    text = ctx.getString(n == 1 ? R.string.nat_outbox_waiting_one : R.string.nat_outbox_waiting_many, n);
-                    action = ctx.getString(R.string.nat_status_retry);
-                    break;
-                }
-                case OFFLINE: text = ctx.getString(R.string.nat_status_offline); action = ctx.getString(R.string.nat_status_retry); break;
-                case SERVER: text = syncError(ctx, d); action = ctx.getString(R.string.nat_status_retry); break;
-                default: { // EMPTY
-                    int empty = WidgetFilter.TODAY.equals(view) ? R.string.nat_widget_empty_today
-                            : view.isEmpty() ? R.string.nat_widget_empty : R.string.nat_widget_empty_list;
-                    text = ctx.getString(empty);
-                    action = ctx.getString(R.string.nat_status_add);
-                }
-            }
+            String text = status.text;
+            String action = status.action == WidgetStatus.Action.RETRY ? ctx.getString(R.string.nat_status_retry)
+                    : status.action == WidgetStatus.Action.ADD ? ctx.getString(R.string.nat_status_add) : null;
             // Kleuren als resource (setColor), zodat ze meewisselen met licht en donker; de actie staat er rechts naast.
             rv.setTextViewText(R.id.status_text, text);
             rv.setColor(R.id.status_text, "setTextColor", status.alert() ? R.color.overdue

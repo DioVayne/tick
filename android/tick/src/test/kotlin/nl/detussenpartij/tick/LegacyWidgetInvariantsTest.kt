@@ -147,7 +147,7 @@ class LegacyWidgetInvariantsTest {
         Prefs.setWidgetLook(app, widget, 17, 4, WidgetLook.ROOMY)
         Prefs.setQuickKeepOpen(app, true)
         assertTrue(Prefs.setVoiceKept(app, LegacyRig().sessions.current()!!, """{"file":"voice1.m4a","fallback":"Inbox"}"""))
-        Prefs.setPending(app, JSONObject().put("a", 5L), "[]")
+        Prefs.setPending(app, JSONObject().put("a", 5L), "[]", 5L)
         Prefs.setQuickDraft(app, """{"title":"Buy bread"}""")
         // Of an older version, which kept the appointments here; the data layer has them now.
         prefs.edit().putString("agenda", """{"events":[]}""").commit()
@@ -182,7 +182,7 @@ class LegacyWidgetInvariantsTest {
 
     @Test fun `the old note of what was just ticked is cleaned up, not written`() {
         prefs.edit().putString("pendingRemind", """{"a":"2026-11-12T08:00:00Z"}""").commit()
-        Prefs.setPending(app, JSONObject().put("a", 5L), "[]")
+        Prefs.setPending(app, JSONObject().put("a", 5L), "[]", 5L)
         assertFalse(prefs.contains("pendingRemind"))
     }
 

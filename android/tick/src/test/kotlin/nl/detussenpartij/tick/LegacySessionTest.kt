@@ -137,7 +137,7 @@ class LegacySessionTest {
             rig.server.during = {}
             rig.server.key = "tick_alex"
             rig.server.tasks.clear()
-            rig.server.put(serverTask("a", lat = 48.0, more = arrayOf("title" to JsonPrimitive("Of Alex"))))
+            rig.server.put(serverTask("a", lat = 48.0, more = arrayOf("title" to JsonPrimitive("Of Alex"), "list" to JsonPrimitive("Home"))))
             rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u2\",\"userName\":\"Alex\",\"calendarFeeds\":true};\n")
             rig.server.answers["GET /api/lists"] = HttpResponse(200, """[{"id":"l9","name":"Home"}]""")
             // A change of Sam that is still on its way: asked about, and Alex goes on.
@@ -148,6 +148,8 @@ class LegacySessionTest {
             prefs.edit().putString("token", "tick_alex").putString("quickDraft", "of Alex").putString("voiceKept", "of Alex").putString("widget_7_view", "Home").putString("widget_7_list", "l9").putString("agenda", "of Alex").putString("phoneCals", "2").putBoolean("phoneCalsDirty", true)
                 .putString("geoSig", "of Alex").putString("geoIds", """["a#alex"]""").putString("locFired", """{"z":"of Alex"}""").putString("deviceStatus", "of Alex").commit()
             app.getSystemService(NotificationManager::class.java).cancelAll()
+            // Alex's own drawing, with a task: what the line on top was (`pendingLine`) is Alex's from here on. That of Sam says the list is empty.
+            TaskWidgetProvider.updateAll(app)
         }.apply { join(20_000); check(!isAlive) { "$name: the login waits for the work of the login before it" } }
         trouble?.let { throw IllegalStateException(it.toString(), it) }
         val calls = geofences.calls.size

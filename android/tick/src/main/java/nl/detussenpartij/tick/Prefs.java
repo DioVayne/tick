@@ -72,7 +72,7 @@ final class Prefs {
                 // Widget en snel toevoegen: wat net is afgevinkt, het concept en (van een
                 // oudere versie) de agenda zijn van het account. Het
                 // uiterlijk van de widgets en "hierna nog een" horen bij het toestel en blijven.
-                .remove("pending").remove("pendingRemind").remove("pendingShown").remove("agenda")
+                .remove("pending").remove("pendingRemind").remove("pendingShown").remove("pendingLine").remove("agenda")
                 .remove("lastSync")
                 // Agenda's van deze telefoon (PhoneCal): de vinkjes zijn van het account.
                 .remove("phoneCalsSent").remove("phoneCalsError").remove("phoneCalsOffSent");
@@ -190,9 +190,49 @@ final class Prefs {
         return sp(c).getString("pendingShown", "[]");
     }
 
-    /** Een afvinktik: het moment erbij, en de lijst van dat moment als er nog geen vastgehouden rij was. */
-    static synchronized void setPending(Context c, JSONObject pending, String shown) {
+    /** De melding die elke widget het laatst toonde en wanneer er het laatst is afgevinkt: zie WidgetStatus.hold. */
+    static synchronized JSONObject pendingLine(Context c) {
+        try {
+            return new JSONObject(sp(c).getString("pendingLine", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    /** De melding die deze widget nu toont, en onthoudt wat hij toont (WidgetStatus.hold). */
+    static synchronized WidgetStatus holdLine(Context c, int widgetId, WidgetStatus current, boolean rows, long now) {
+        JSONObject line = pendingLine(c);
+        String before = line.toString();
+        try {
+            WidgetStatus shown = WidgetStatus.hold(line, widgetId, current, rows, now);
+            if (!line.toString().equals(before)) mineNow(sp(c).edit().putString("pendingLine", line.toString()));
+            return shown;
+        } catch (Exception e) {
+            return current;
+        }
+    }
+
+    /** De tik ging niet door: het moment van de tik daarvoor (was: pendingLine van toen) geldt weer. */
+    static synchronized void untapLine(Context c, JSONObject was) {
+        JSONObject line = pendingLine(c);
+        try {
+            line.put("at", was.optLong("at")).put("from", was.optLong("from"));
+        } catch (Exception e) {
+            return;
+        }
+        mineNow(sp(c).edit().putString("pendingLine", line.toString()));
+    }
+
+    /** Een afvinktik op moment now: het moment erbij, en de lijst van dat moment als er nog geen vastgehouden rij was. */
+    static synchronized void setPending(Context c, JSONObject pending, String shown, long now) {
         SharedPreferences.Editor e = sp(c).edit().putString("pending", pending.toString());
+        try {
+            JSONObject line = pendingLine(c);
+            WidgetStatus.tapped(line, now);
+            e.putString("pendingLine", line.toString());
+        } catch (Exception ignored) {
+            // dan staat de melding er meteen
+        }
         if (shown != null) e.putString("pendingShown", shown);
         // pendingRemind hield in de oude app bij of de server een herhalende taak had doorgeschoven; dat weet de
         // gegevenslaag nu zelf.
