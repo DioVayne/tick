@@ -4,12 +4,16 @@ import android.app.Application
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Looper
+import android.widget.FrameLayout
+import android.widget.ListView
+import android.widget.TextView
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.HttpResponse
@@ -292,7 +296,7 @@ class WidgetTapTest {
         ended()
         val service = Robolectric.setupService(AftermathJob::class.java)
         service.onStartJob(Shadow.newInstanceOf(JobParameters::class.java))
-        until("over") { shadowOf(service).isJobFinished }
+        until("over, with the line on top", 10_000) { shadowOf(service).isJobFinished }
         rig.server.offline = false
         assertTrue(rig.tasks.refresh())
         assertEquals(setOf("a", "b"), open())
@@ -315,5 +319,53 @@ class WidgetTapTest {
         Thread.sleep(300)
         assertEquals(setOf("b"), open())
         assertEquals(true, rig.server.task("a")!!.flag("done"))
+    }
+
+    /** What the home screen shows as its rows: of a task the title, of the line on top its text. */
+    private fun drawn(): List<String> {
+        val widget = shadowOf(AppWidgetManager.getInstance(app)).getViewFor(7) ?: return emptyList()
+        if (widget.parent == null) AppWidgetHostView(app).addView(widget)
+        val adapter = widget.findViewById<ListView>(R.id.list).adapter ?: return emptyList()
+        return (0 until adapter.count).map { i ->
+            val row = adapter.getView(i, null, FrameLayout(app))
+            (row.findViewById<TextView>(R.id.title) ?: row.findViewById(R.id.status_text)).text.toString()
+        }
+    }
+
+    @Test fun `without a connection the rows do not sink under a tap on Undo, and the line comes when the time is over`() {
+        LegacyWidget.install()
+        TaskWidgetProvider.updateAll(app)
+        until("drawn") { drawn() == listOf("Task a", "Task b") }
+        rig.server.offline = true
+        tap("a")
+        until("ticked") { "a" !in open() }
+        val tapped = Prefs.pending(app).getLong("a")
+        while (System.currentTimeMillis() < tapped + 3_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("Task a", "Task b"), drawn())
+            Thread.sleep(50)
+        }
+        tap("a", WidgetClickActivity.ACTION_UNDO, tapped)
+        until("open again") { "a" in open() }
+        while (System.currentTimeMillis() < tapped + UndoPlan.UNDO_WINDOW_MS - 200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("Task a", "Task b"), drawn())
+            Thread.sleep(50)
+        }
+        until("the line, without anything else that happens") { drawn() == listOf(app.getString(R.string.nat_outbox_waiting_many, "2"), "Task a", "Task b") }
+    }
+
+    @Test fun `the line also comes when Android ends the app after an undo`() {
+        LegacyWidget.install()
+        TaskWidgetProvider.updateAll(app)
+        until("drawn") { drawn() == listOf("Task a", "Task b") }
+        rig.server.offline = true
+        tap("a")
+        until("ticked") { "a" !in open() }
+        tap("a", WidgetClickActivity.ACTION_UNDO, Prefs.pending(app).getLong("a"))
+        until("open again") { "a" in open() && !Prefs.pending(app).has("a") }
+        ended()
+        WidgetAfter.afterwards(app)
+        until("the line") { drawn() == listOf(app.getString(R.string.nat_outbox_waiting_many, "2"), "Task a", "Task b") }
     }
 }

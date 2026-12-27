@@ -91,7 +91,8 @@ package nl.detussenpartij.tick;
  * <li>De widget las {@code cache}, {@code syncError}, {@code syncOffline} en {@code outboxNote*}; hier komt dat uit de
  *     gegevenslaag (LegacyTasks.widget). {@code pendingRemind} (herinneringen van net afgevinkte taken) wordt niet meer
  *     geschreven, wel opgeruimd; nieuw is {@code pendingShown}: de lijst zoals de widget hem toonde bij de laatste
- *     tik, zodat een afgevinkte rij op zijn plek blijft staan terwijl de gegevenslaag de taak al weg heeft.
+ *     tik, zodat een afgevinkte rij op zijn plek blijft staan terwijl de gegevenslaag de taak al weg heeft, en
+ *     {@code pendingLine}: de melding die er toen boven stond, zodat ook die niet verandert.
  * <li>Een tik in de widget opende de web-app op {@code /?app=android&task=<id>} of {@code &list=<naam>} (StartUrl, niet meegekomen); hier
  *     opent hij de app zelf met de extra's {@code tick.open.task} en {@code tick.open.list} (Launch, Notices).
  * </ul>
@@ -118,7 +119,7 @@ final class LegacyInvariants {
     /** Sleutels van de widget en snel toevoegen die bij het toestel horen; {@code %d} is het widget-id. */
     static final String[] WIDGET_KEPT = {"widget_%d_view", "widget_%d_list", "widget_%d_font", "widget_%d_spacing", "widget_%d_mode", "quickKeepOpen"};
     /** Sleutels van de widget en snel toevoegen die bij het account horen en weggaan als dat vergeten wordt. */
-    static final String[] WIDGET_WIPED = {"pending", "pendingShown", "quickDraft", "voiceKept", "agenda", "lastSync"};
+    static final String[] WIDGET_WIPED = {"pending", "pendingShown", "pendingLine", "quickDraft", "voiceKept", "agenda", "lastSync"};
     /** De ids van de snelkoppelingen onder het app-icoon. */
     static final String[] SHORTCUTS = {"quick_add", "phone_settings"};
 

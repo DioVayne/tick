@@ -385,6 +385,140 @@ class LegacyWidgetRowsTest {
         assertEquals(listOf(app.getString(R.string.nat_widget_synced_at, TaskWidgetProvider.syncTime(app, rig.now))), first.texts)
     }
 
+    // ---------- the line on top while a row shows Undo ----------
+
+    private fun words(row: Row): List<String> = row.texts.filter { !it.startsWith("[") }
+
+    /** Two tasks, and a widget that was drawn with them. */
+    private fun two() {
+        rig.server.put(serverTask("a"), serverTask("b", more = arrayOf("position" to JsonPrimitive(1))))
+        runBlocking { rig.repo.refresh() }
+        look(WidgetLook.COMPACT)
+    }
+
+    /** The time for Undo of the last tick goes by. */
+    private fun windowOver(tapped: Long) = Thread.sleep(maxOf(0, tapped + UndoPlan.UNDO_WINDOW_MS + 100 - System.currentTimeMillis()))
+
+    private val waitingOne get() = listOf(app.getString(R.string.nat_outbox_waiting_one, "1"), app.getString(R.string.nat_status_retry))
+
+    @Test fun `without a connection the rows stay where they are after a tick and after Undo, and the line comes when the time is over`() {
+        two()
+        assertEquals(listOf("Task a", "Task b"), rows().map { it.title })
+        rig.server.offline = true
+        val tapped = System.currentTimeMillis() - 4_500
+        assertTrue(ActionReceiver.tick(app, "a", tapped, null))
+        assertEquals("the data layer does say it waits", 1, rig.tasks.widget(rig.now).waiting)
+        assertEquals(listOf("Task a", "Task b"), rows().map { it.title })
+        assertTrue(rows().first().undo)
+        ActionReceiver.undo(app, "a", tapped)
+        assertEquals("nor does Undo bring it", listOf("Task a", "Task b"), rows().map { it.title })
+        windowOver(tapped)
+        assertEquals(listOf(app.getString(R.string.nat_outbox_waiting_many, "2"), app.getString(R.string.nat_status_retry)), words(rows().first()))
+        assertEquals(listOf("", "Task a", "Task b"), rows().map { it.title })
+    }
+
+    @Test fun `a line that stood there stays as it was until the time for Undo is over`() {
+        two()
+        rig.server.offline = true
+        rig.tasks.add("Buy bread", null, null, "{}")
+        assertEquals(waitingOne, words(rows().first()))
+        val tapped = System.currentTimeMillis() - 4_500
+        assertTrue(ActionReceiver.tick(app, "a", tapped, null))
+        assertEquals("the same line, of the same height", waitingOne, words(rows().first()))
+        rig.server.offline = false
+        assertTrue(rig.tasks.refresh())
+        assertEquals("nor does a round that went well take it away", waitingOne, words(rows().first()))
+        windowOver(tapped)
+        assertTrue("all is well", rows().first().title.isNotEmpty())
+    }
+
+    @Test fun `ticking the last row brings no line before the time for Undo is over`() {
+        rig.server.put(serverTask("a"))
+        runBlocking { rig.repo.refresh() }
+        look(WidgetLook.COMPACT)
+        assertEquals(listOf("Task a"), rows().map { it.title })
+        val tapped = System.currentTimeMillis() - 4_500
+        assertTrue(ActionReceiver.tick(app, "a", tapped, null))
+        rig.server.offline = true
+        assertFalse(rig.tasks.refresh())
+        assertEquals(listOf("Task a"), rows().map { it.title })
+        rig.server.offline = false
+        assertTrue(rig.tasks.refresh())
+        windowOver(tapped)
+        assertEquals(listOf(listOf(app.getString(R.string.nat_widget_empty), app.getString(R.string.nat_status_add))), rows().map(::words))
+    }
+
+    @Test fun `an empty widget that gets a task does not go on saying that it is empty`() {
+        rig.server.put(serverTask("a"))
+        runBlocking { rig.repo.refresh() }
+        look(WidgetLook.COMPACT, "Home")
+        assertEquals(app.getString(R.string.nat_widget_empty_list), status().first())
+        assertTrue(ActionReceiver.tick(app, "a", System.currentTimeMillis(), null)) // in another widget
+        rig.tasks.add("Water the plants", "Home", null, "{}")
+        assertEquals(listOf("Water the plants"), rows().map { it.title })
+    }
+
+    @Test fun `who keeps ticking sees the line after half a minute all the same`() {
+        for (i in 0 until 8) rig.server.put(serverTask("t$i", more = arrayOf("position" to JsonPrimitive(i))))
+        runBlocking { rig.repo.refresh() }
+        look(WidgetLook.COMPACT)
+        rows()
+        rig.server.offline = true
+        val now = System.currentTimeMillis()
+        // Every four seconds one, the first 21 seconds ago: still kept back.
+        for (i in 0..5) assertTrue(ActionReceiver.tick(app, "t$i", now - 21_000 + i * 4_000, null))
+        assertEquals("Task t4", rows().first().title)
+        // And with the first 31 seconds ago.
+        prefs().edit().remove("pending").remove("pendingLine").commit()
+        rig.server.offline = false
+        assertTrue(rig.tasks.refresh())
+        assertEquals("Task t6", rows().first().title)
+        for (i in 0..5) rig.server.put(serverTask("t$i", more = arrayOf("position" to JsonPrimitive(i))))
+        runBlocking { rig.repo.refresh() }
+        rig.server.offline = true
+        for (i in 0..5) assertTrue(ActionReceiver.tick(app, "t$i", now - 31_000 + i * 6_000, null))
+        assertEquals(app.getString(R.string.nat_status_retry), words(rows().first()).last())
+    }
+
+    private fun prefs() = app.getSharedPreferences("tick", Context.MODE_PRIVATE)
+
+    @Test fun `a tap that ticks nothing holds no line back`() {
+        rig.server.put(serverTask("r", more = arrayOf("remind_at" to JsonPrimitive("2030-01-08T09:00:00.000Z"), "repeat" to buildJsonObject {
+            put("rule", "FREQ=DAILY")
+            put("start", "2030-01-07T09:00:00.000Z")
+            put("at", "2030-01-08T09:00:00.000Z")
+        })))
+        runBlocking { rig.repo.refresh() }
+        look(WidgetLook.COMPACT)
+        rows()
+        rig.server.offline = true
+        assertFalse(rig.tasks.refresh())
+        assertFalse(ActionReceiver.tick(app, "r", System.currentTimeMillis(), "2030-01-07T09:00:00.000Z"))
+        assertEquals(app.getString(R.string.nat_status_offline), status().first())
+    }
+
+    @Test fun `logged out is said at once, and the next login gets nothing of the line of the last`() {
+        two()
+        rig.server.offline = true
+        assertFalse(rig.tasks.refresh())
+        assertEquals(app.getString(R.string.nat_status_offline), status().first())
+        assertTrue(ActionReceiver.tick(app, "a", System.currentTimeMillis(), null))
+        val sam = LegacyTasks.mark(app)
+        assertTrue(runBlocking { rig.repo.logout(1) })
+        assertEquals(listOf(listOf(app.getString(R.string.nat_status_pair))), rows().map(::words))
+        Prefs.wipeAccountData(app, false) // as the app does when a login ends
+
+        rig = LegacyRig()
+        rig.server.put(serverTask("c"))
+        runBlocking { rig.repo.refresh() }
+        LegacyTasks.override = rig.tasks
+        assertEquals(listOf("Task c"), rows().map { it.title })
+        // A drawing of Sam's that was still going on keeps nothing for who is there now.
+        val before = prefs().getString("pendingLine", null)
+        LegacyTasks.pin(sam) { rows() }.run()
+        assertEquals(before, prefs().getString("pendingLine", null))
+    }
+
     // ---------- switched off ----------
 
     private fun switchOff(feature: String) {
