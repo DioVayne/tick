@@ -1,4 +1,4 @@
-import { Offline, request } from './api.js';
+import { Offline, loginHeld, request } from './api.js';
 import * as db from './db.js';
 import { t as tr } from './i18n.js'; // tr: t is hier meestal een taak
 import { zonedParts, zonedToUtc, getDefaultTime, nextOccurrence, normalizeRule, withZone } from './repeat.js';
@@ -892,7 +892,7 @@ let ownerError = /** @type {Error | null} */ (null);
 async function stillOwner() {
   if (!me.id || !(await ownerReady)) return true; // zonder geslaagde controle leest en schrijft Tick de opslag al niet
   if ((await db.kvGet('owner').catch(() => me.id)) === me.id) return true;
-  location.reload();
+  if (!loginHeld()) location.reload();
   return false;
 }
 

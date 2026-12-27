@@ -228,7 +228,7 @@ describe('het adres na een nieuw venster (draaien van het scherm)', () => {
   });
   it('haalt alles weg in een gewone browser en in de oude app', () => {
     expect(withoutAppParams('https://t.example/?map=1&app=native', false)).toBe('/?map=1');
-    expect(withoutAppParams('https://t.example/?app=android&appv=50&pair=1&pairnonce=x&list=Werk#/list/a', false)).toBe('/?list=Werk#/list/a');
+    expect(withoutAppParams('https://t.example/?app=android&appv=50&pair=1&pairnonce=x&unlink=y&list=Werk#/list/a', false)).toBe('/?list=Werk#/list/a');
     expect(withoutAppParams('https://t.example/?app=android', true)).toBe('/');
     expect(withoutAppParams('https://t.example/?list=Werk', false)).toBeNull();
   });

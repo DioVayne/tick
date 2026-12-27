@@ -43,7 +43,8 @@ public class TickLauncherActivity extends LauncherActivity {
         // Zonder sleutel gaat het koppelgeheim mee: alleen een koppellink die het terugbrengt, koppelt zonder vraag.
         String nonce = needsPair ? Prefs.pairNonceForLaunch(this, System.currentTimeMillis()) : null;
         String url = StartUrl.fromIntent(Prefs.base(this), data, needsPair, nonce);
+        // Q-111: met dit geheim mag "Alleen hier uitloggen" in dit venster ook de widget en de meldingen uitloggen.
+        url = StartUrl.withUnlink(url, Prefs.logoutSecretForLaunch(this));
         return Uri.parse(StartUrl.withVersion(url, BuildConfig.VERSION_CODE)); // Q-67
-
     }
 }

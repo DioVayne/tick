@@ -21,3 +21,14 @@ export async function logoutFlow({ send, confirm, end, cleanup, failed }) {
   await cleanup();
   return true;
 }
+
+/**
+ * Q-111, alleen in de Android-app: na het uitloggen ook de widget en de meldingen van deze telefoon. Chrome opent de app
+ * alleen kort na een tik. Duurde het versturen of uitloggen langer, dan vraagt `again` om nog een tik: Tick meldt het
+ * uitloggen niet als klaar zolang de widget de taken nog toont.
+ * @param {{ fresh: () => boolean, again: () => Promise<boolean>, open: () => void }} io
+ */
+export async function phoneLogout({ fresh, again, open }) {
+  if (!fresh()) while (!(await again()));
+  open();
+}

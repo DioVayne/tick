@@ -18,6 +18,7 @@ import org.json.JSONObject;
  * Job 3: direct (expedited), na een tik op de verversknop van de widget.
  * Job 4: de wachtrij (Outbox) opnieuw versturen zodra er netwerk is en de wachttijd om is; blijft staan na een herstart.
  * Job 5: direct (expedited), houdt de app wakker na afvinken of ongedaan maken in de widget of een melding (AfterTap).
+ * Job 7: na uitloggen op deze telefoon: de laatste wijzigingen versturen en de sleutel intrekken (Farewell).
  * Job 6: tien seconden na die tik; maakt het af als de app onderweg gestopt is.
  */
 public class SyncJob extends JobService {
@@ -27,6 +28,7 @@ public class SyncJob extends JobService {
     static final int FLUSH = 4;
     static final int AFTER_TAP = 5;
     static final int AFTER_TAP_AGAIN = 6;
+    static final int FAREWELL = 7;
     /** Zoveel keer opnieuw (elke 10 s) als de server de wijziging uit de PWA nog niet heeft: samen ongeveer een minuut. */
     private static final int MAX_ATTEMPTS = 5;
 
@@ -122,6 +124,22 @@ public class SyncJob extends JobService {
         c.getSystemService(JobScheduler.class).cancel(AFTER_TAP_AGAIN);
     }
 
+    /** Het afscheid (Farewell) zodra er netwerk is, ook na een herstart; mislukt het, dan met steeds langere pauzes. */
+    static void farewell(Context c) {
+        try {
+            c.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(FAREWELL, new ComponentName(c, SyncJob.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPersisted(true)
+                    .build());
+        } catch (RuntimeException e) {
+            Log.w("Tick", "Uitlog-job plannen mislukt", e); // de periodieke job doet het ook (onStartJob)
+        }
+    }
+
+    static void cancelFarewell(Context c) {
+        c.getSystemService(JobScheduler.class).cancel(FAREWELL);
+    }
+
     /** De wachtrij is leeg: de geplande keer is niet meer nodig. */
     static void cancelFlush(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
@@ -132,6 +150,10 @@ public class SyncJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         if (afterTap(params)) return AfterTap.started(this, params);
         final Context app = getApplicationContext();
+        if (params.getJobId() == FAREWELL) {
+            new Thread(() -> jobFinished(params, !Farewell.run(app))).start();
+            return true;
+        }
         if (params.getJobId() == FLUSH) {
             new Thread(() -> {
                 Log.i("Tick", "SyncJob 4: wachtrij versturen");
@@ -145,6 +167,7 @@ public class SyncJob extends JobService {
         new Thread(() -> {
             Log.i("Tick", "SyncJob " + params.getJobId() + ": verversen");
             if (!Prefs.token(app).isEmpty()) Sync.refresh(app, params.getJobId() == MANUAL, true);
+            if (params.getJobId() == PERIODIC) Farewell.run(app);
             // Het vangnet voor aankomstmeldingen die Android niet gaf (zie SafetyNet); alleen in de periodieke job.
             if (params.getJobId() == PERIODIC && !Prefs.token(app).isEmpty()) SafetyNet.check(app);
             Updates.checkIfDue(app);

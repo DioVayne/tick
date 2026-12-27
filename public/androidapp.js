@@ -2,7 +2,7 @@
 // eenmalige code in een intent-link (ook vanuit de browser op de telefoon), web push aanzetten en dubbele meldingen
 // signaleren.
 import { request } from './api.js';
-import { OFFICIAL_PACKAGE, RELEASES_URL, locationProblems, packageFromReferrer, pairIntent, parseAppVersion, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction, trustedPackage, withoutAppParams } from './applink.js';
+import { OFFICIAL_PACKAGE, RELEASES_URL, locationProblems, logoutIntent, packageFromReferrer, pairIntent, parseAppVersion, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction, trustedPackage, withoutAppParams } from './applink.js';
 import { t } from './i18n.js';
 import { isNative } from './native.js';
 import { enablePush, pushState, pushTurnedOff } from './push.js';
@@ -44,6 +44,11 @@ const appPackage = () => knownAppPackage() ?? OFFICIAL_PACKAGE;
 /** Opent de instellingen van de app (meldingen, locatie). */
 export function openPhoneSettings() {
   location.href = settingsIntent(appPackage());
+}
+
+/** Q-111: laat de app deze telefoon uitloggen (widget, meldingen, sleutel). Kort na een tik, anders houdt Chrome het tegen. */
+export function logoutPhone(secret) {
+  location.href = logoutIntent(appPackage(), secret);
 }
 
 /** Q-67: de versionCode van de app waarin deze pagina draait (?appv=, per sessie onthouden), of 0 bij een oudere app. */

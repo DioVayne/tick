@@ -3,14 +3,14 @@
 // 🏠-delen gelden voor de hele installatie en tonen offline de laatst bekende waarde, uitgeschakeld.
 import { demoAdminRow } from './demoadmin.js';
 import { paintHaSettings } from './hatriggersettings.js';
-import { Offline, request } from './api.js';
-import { appVersion, connectApp, isInApp, openPhoneCalendars, openPhoneSettings } from './androidapp.js';
+import { Offline, holdLogin, request } from './api.js';
+import { appVersion, connectApp, isInApp, logoutPhone, openPhoneCalendars, openPhoneSettings } from './androidapp.js';
 import { finish, isNative } from './native.js';
 import { phoneCalOffer } from './applink.js';
 import { ask, askPassword } from './dialog.js';
 import { icon } from './icons.js';
 import { dateLocale, errorText, t } from './i18n.js';
-import { logoutFlow } from './logout.js';
+import { logoutFlow, phoneLogout } from './logout.js';
 import { disablePush, forgetPush, pushState, resubscribeLocale, turnOnAndTest } from './push.js';
 import { getTimeZone, setDefaultTime, setTimeZone, setWeekStart } from './repeat.js';
 import { DAY_RESET } from './lapse.js';
@@ -21,7 +21,7 @@ import { flushPending } from './detail.js';
 import { SETTINGS_CACHE as CACHE_KEY, load, sendAll, sharedPeople, tellAccountChange } from './store.js';
 import { blockedPeople, reportsOn, unblock } from './report.js';
 import { clearAll } from './db.js';
-import { forgetCachedConfig } from './next.js';
+import { forgetCachedConfig, unlinkSecret } from './next.js';
 import { fmtSize, prepare } from './attachments.js';
 import { formatRadius, loadPlaces } from './places.js';
 import { editPlace } from './map.js';
@@ -1093,6 +1093,7 @@ async function logout() {
     end: async () => {
       const res = await fetch('/logout', { method: 'POST' });
       if (!res.ok) throw new Error(res.statusText);
+      if (unlinkSecret()) holdLogin();
     },
     cleanup: async () => {
       await clearBrowser();
@@ -1103,6 +1104,21 @@ async function logout() {
   if (!out) return;
   // Q-95: als webpagina in de native app is de pagina nu klaar; de app sluit het venster (native.js).
   if (isNative()) { finish('logout'); return; }
+  // Q-111: in de Android-app (vanaf 1.15.26) ook de widget en de meldingen van deze telefoon. De app opent Tick daarna
+  // zelf opnieuw; doet hij dat niet, dan gaat deze pagina naar inloggen.
+  const secret = unlinkSecret();
+  if (secret) {
+    await phoneLogout({
+      fresh: () => navigator.userActivation?.isActive !== false,
+      again: async () => (await ask({
+        title: t('set.logout_phone_title'), text: t('set.logout_phone_text'),
+        buttons: [{ label: t('set.logout_phone_button'), value: 'go', kind: 'primary' }],
+      })) === 'go',
+      open: () => logoutPhone(secret),
+    });
+    setTimeout(() => { location.href = '/login'; }, 3000);
+    return;
+  }
   location.href = '/login';
 }
 
@@ -1204,7 +1220,7 @@ function paintAccount() {
     }, { disabled: off }), t('set.logout_others_note')),
     // Q-95: als webpagina in de native app geen "Hier uitloggen": dat zou alleen deze pagina uitloggen, niet de app
     // (uitloggen staat daar in de instellingen van de app zelf).
-    isNative() ? null : row(t('set.logout_here'), btn(t('ui.logout'), logout)),
+    isNative() ? null : row(t('set.logout_here'), btn(t('ui.logout'), logout), unlinkSecret() ? t('set.logout_here_app') : null),
     row(t('set.delete_account'), btn(t('set.delete_account_button'), deleteAccount, { kind: 'danger', disabled: off }), t('set.delete_account_note')),
     S.blocked.length ? row(t('set.blocked'), null, t('set.blocked_note')) : null,
     ...S.blocked.map((p) => row(p.name, btn(t('set.unblock'), async () => {

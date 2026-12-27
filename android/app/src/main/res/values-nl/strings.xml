@@ -79,6 +79,7 @@
     <string name="open_tick">Open Tick</string>
     <string name="advanced_key">Geavanceerd: sleutel handmatig invullen</string>
     <string name="pair_failed">Koppelen mislukt. Probeer het opnieuw in Tick.</string>
+    <string name="logout_later">Uitgelogd. Tick rondt het af zodra er verbinding is.</string>
     <string name="shortcut_phone_settings">Telefooninstellingen</string>
     <!-- Het adres van je Tick (SetupActivity, koppelen vanuit de browser) -->
     <string name="setup_title">Verbinden met je Tick</string>

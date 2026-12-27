@@ -138,10 +138,12 @@ final class Notify {
         c.getSystemService(NotificationManager.class).cancel(id.hashCode());
     }
 
-    /** Uitgelogd of een ander account: de locatiemeldingen (met taaktitels) van het vorige gaan weg. */
+    /** Uitgelogd of een ander account: de meldingen met taaktitels van het vorige gaan weg. */
     static void cancelPlaces(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        for (StatusBarNotification sbn : nm.getActiveNotifications()) if (isPlace(sbn)) nm.cancel(sbn.getTag(), sbn.getId());
+        for (StatusBarNotification sbn : nm.getActiveNotifications()) {
+            if (isPlace(sbn) || CHANNEL_LOST.equals(sbn.getNotification().getChannelId())) nm.cancel(sbn.getTag(), sbn.getId());
+        }
     }
 
     /**

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { LOC_BAR_SNOOZE_MS, OFFICIAL_PACKAGE, PHONECAL_APP_VERSION, RELEASES_URL, locationProblems, packageFromReferrer, pairIntent, parseAppVersion, phoneCalOffer, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction } from '../public/applink.js';
+import { LOC_BAR_SNOOZE_MS, OFFICIAL_PACKAGE, PHONECAL_APP_VERSION, RELEASES_URL, locationProblems, logoutIntent, packageFromReferrer, pairIntent, parseAppVersion, phoneCalOffer, problemKey, pushAction, settingsIntent, showLocationBar, startPushAction } from '../public/applink.js';
 import { OFFICIAL_APP } from '../src/assetlinks';
 import { call } from './helpers';
 
@@ -21,6 +21,9 @@ describe('intent-links voor de Android-app', () => {
     expect(pairIntent('com.example.tick', 'abc', 'https://t.example', undefined, null)).toBe(
       'intent://pair?code=abc&base=https%3A%2F%2Ft.example#Intent;scheme=tick;package=com.example.tick;end');
   });
+
+  it('bouwt het uitlog-intent met het geheim van de app (Q-111)', () =>
+    expect(logoutIntent('com.example.tick', '0a1b2c3d')).toBe('intent://logout?secret=0a1b2c3d#Intent;scheme=tick;package=com.example.tick;end'));
 
   it('leest het package van de app uit de referrer van een TWA-start', () => {
     expect(packageFromReferrer('android-app://nl.detussenpartij.tick/')).toBe('nl.detussenpartij.tick');

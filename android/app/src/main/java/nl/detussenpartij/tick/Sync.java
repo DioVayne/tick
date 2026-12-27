@@ -107,6 +107,8 @@ final class Sync {
                 if (!Geo.intentAlive(c)) why = GeoLog.Why.LOST;
                 else if (GeoPlan.fullDue(Prefs.geoFullAt(c), System.currentTimeMillis())) why = GeoLog.Why.DAILY;
             }
+            // Intussen uitgelogd: de plekken zijn net weggehaald en mogen niet terugkomen.
+            if (!token.equals(Prefs.token(c))) return;
             Geo.apply(c, arr, !why.isEmpty(), why);
             DeviceStatus.report(c);
             PhoneCal.sync(c); // Q-64: agenda's van deze telefoon naar Tick (slikt zijn eigen fouten)
@@ -248,7 +250,8 @@ final class Sync {
         if (!Outbox.CREATE.equals(op.optString("op")) || res == null) return;
         try {
             JSONObject task = new JSONObject(res);
-            if (op.optString("id").equals(task.optString("id"))) {
+            if (!op.optString("id").equals(task.optString("id"))) return;
+            synchronized (Prefs.class) { // uitloggen heeft hetzelfde slot: de lijst mag daarna niet terugkomen
                 Prefs.setCache(c, Outbox.replace(new JSONArray(Prefs.cache(c)), task).toString());
             }
         } catch (Exception e) {
@@ -267,7 +270,6 @@ final class Sync {
                 : c.getString(R.string.error_server, String.valueOf(code));
         JSONObject pending = Prefs.pending(c);
         Map<String, Long> refused = new HashMap<>();
-        String cache = Prefs.cache(c);
         for (JSONObject op : removed) {
             String id = op.optString("id");
             String kind = op.optString("op");
@@ -276,14 +278,15 @@ final class Sync {
                 Notify.doneFailed(c, id, reason);
             } else if (Outbox.CREATE.equals(kind)) {
                 try {
-                    cache = Outbox.without(new JSONArray(cache), id).toString();
+                    synchronized (Prefs.class) { // als in sent
+                        Prefs.setCache(c, Outbox.without(new JSONArray(Prefs.cache(c)), id).toString());
+                    }
                 } catch (Exception ignored) {
                     // kapotte cache: de volgende verversing zet hem goed
                 }
             }
         }
         if (!refused.isEmpty()) forget(c, refused);
-        Prefs.setCache(c, cache);
         String title = removed.get(0).optString("title");
         String note = c.getString(R.string.outbox_dropped, title, reason);
         Prefs.setOutboxNote(c, note, System.currentTimeMillis());
