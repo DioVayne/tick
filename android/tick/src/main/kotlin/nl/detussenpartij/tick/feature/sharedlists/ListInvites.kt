@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.Reporting
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.data.isOffline
 import nl.detussenpartij.tick.core.data.offered
 import nl.detussenpartij.tick.core.nav.Dest
@@ -45,7 +46,7 @@ internal fun ListInvites(modifier: Modifier = Modifier, offlineToo: Boolean = fa
 
     // Finishes when the screen is left meanwhile: what was accepted is fetched, and the message comes.
     fun answer(errand: Errand<Unit>, invite: ListInvite, accept: Boolean) = errand.run({ if (accept) repo.sharing.acceptList(invite.id) else repo.sharing.declineList(invite.id) }) { res, _, _ ->
-        context.toast(res.trouble(offline) ?: if (accept) context.getString(R.string.slist_accepted_toast, invite.name) else context.getString(R.string.nat_share_declined))
+        context.toast(res.trouble(offline) ?: if (accept) context.getString(R.string.slist_accepted_toast, invite.name) else context.getString(R.string.nat_share_declined), ok = res is Online.Ok)
     }
 
     Column(modifier.fillMaxWidth()) {

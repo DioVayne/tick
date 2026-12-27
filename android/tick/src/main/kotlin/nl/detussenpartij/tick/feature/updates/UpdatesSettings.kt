@@ -45,7 +45,7 @@ internal fun UpdatesSettings(check: suspend (Context) -> UpdateAnswer = LegacyPh
             errand.run({ check(context.applicationContext) }) { answer, here, shown ->
                 here.found.value = answer
                 here.offer.value = (answer as? UpdateAnswer.Newer)?.version
-                if (!shown) Tell.show(context.applicationContext, said(context, answer))
+                if (!shown) Tell.show(context.applicationContext, said(context, answer), ok = answer !is UpdateAnswer.Failed)
             }
         },
     )

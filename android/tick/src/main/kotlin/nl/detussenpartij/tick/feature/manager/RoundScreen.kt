@@ -160,7 +160,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
                 .covered(planning || confirmDelete)
                 .aboveKeyboard()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = sp.page)
+                .padding(horizontal = sp.pad)
                 .padding(top = sp.pad, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(sp.block),
         ) {

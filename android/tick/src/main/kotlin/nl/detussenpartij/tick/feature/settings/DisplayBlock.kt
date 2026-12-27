@@ -50,7 +50,7 @@ import nl.detussenpartij.tick.core.design.TickTheme
 /**
  * Display, as `paintDisplay` of public/settingsview.js: the theme, the colour theme, the text size, the room between
  * tasks and the language, each applied at once and kept on this phone (`LookStore`), with a small example of two
- * tasks on top that shows what a choice does.
+ * tasks under the room between tasks that shows what a choice does.
  */
 @Composable
 internal fun DisplayBlock() {
@@ -63,7 +63,6 @@ internal fun DisplayBlock() {
         onPauseOrDispose {}
     }
     Column(verticalArrangement = Arrangement.spacedBy(sp.page)) {
-        DisplayPreview()
         Choice(
             id = OwnSettings.THEME,
             label = stringResource(R.string.set_theme),
@@ -104,6 +103,7 @@ internal fun DisplayBlock() {
             ),
             selected = look.density,
         ) { density -> store.change { it.copy(density = density) } }
+        DisplayPreview()
         LanguageRow(look.language) { language -> store.change { it.copy(language = language) } }
         BlockText(stringResource(R.string.set_this_device), quiet = true)
     }

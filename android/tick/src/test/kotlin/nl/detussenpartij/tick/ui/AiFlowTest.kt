@@ -27,7 +27,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 import java.time.Instant
 
 /**
@@ -43,9 +42,9 @@ class AiFlowTest {
     private fun detail(id: String) = Screen.Destination(Dest.TASK, id)
     private val tidy = Screen.Destination(ManagerFeature.DEST)
     private fun round(kind: AiSort.Kind) = Screen.Destination(AiManagerFeature.ROUND, kind.name)
-    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+    private fun toast(): String? = saidLast()
 
-    @Before fun fresh() = ShadowToast.reset()
+    @Before fun fresh() = nothingSaid()
 
     private fun app(ai: AiTick, vararg over: Screen, lang: String = "en", features: FeatureRegistry = ai.tick.features, act: AppStage.(BackStack) -> Unit) {
         runBlocking { features.setServerConfig(ai.tick.repo.serverConfig.first()) }

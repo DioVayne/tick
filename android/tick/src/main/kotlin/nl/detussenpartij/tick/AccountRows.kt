@@ -147,7 +147,7 @@ internal fun AccountSwitch(
         saving = saving.busy,
         onChange = { want ->
             saving.run({ save(settings, want) }, about = want) { res, _, _ ->
-                Tell.show(context.applicationContext, context.afterSave(res))
+                Tell.show(context.applicationContext, context.afterSave(res), ok = res is Online.Ok)
                 after(want, res)
             }
         },

@@ -68,7 +68,7 @@ class SearchAndDriveTest {
             for (button in listOf(R.string.set_title, R.string.ui_theme_dark)) assertTrue("${s(button)}: ${all()}", place(s(button)).top < 60f)
             assertEquals("\"More\" is not where you are", false, selected(s(R.string.bb_more)))
 
-            // Words stay over a turn of the phone; the cross takes them away first, and closes the search after that.
+            // Words stay over a turn of the phone; the cross takes them away and is gone then; the magnifier closes the search.
             type(s(R.string.ui_search), "parcel")
             turn(891)
             assertEquals("parcel", text(s(R.string.ui_search)))
@@ -76,6 +76,8 @@ class SearchAndDriveTest {
             assertTrue(touchSize(s(R.string.nat_search_clear)) >= 47.9f)
             click(s(R.string.nat_search_clear))
             assertEquals("", text(s(R.string.ui_search)))
+            assertFalse("no cross in an empty field: ${all()}", has(s(R.string.nat_search_clear)))
+            assertEquals("only the magnifier", 1, tappable(s(R.string.nat_search_close)))
             click(s(R.string.nat_search_close))
             assertEquals(tasks, stack.current)
             assertTrue("the title is back", isHeading(s(R.string.ui_all)))

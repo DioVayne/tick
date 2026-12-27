@@ -21,6 +21,7 @@ import nl.detussenpartij.tick.TimeDialog
 import nl.detussenpartij.tick.afterSave
 import nl.detussenpartij.tick.clock
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -73,7 +74,7 @@ internal fun OverdueSettings() {
         view = OverdueView(if (next != null) next.time else prefs.overdueTime, now, saving = saving.busy),
         onChange = { time ->
             saving.run({ settings.setOverdueTime(time) }, about = Pending(time)) { res, _, _ ->
-                Tell.show(context.applicationContext, context.afterSave(res))
+                Tell.show(context.applicationContext, context.afterSave(res), ok = res is Online.Ok)
             }
         },
     )

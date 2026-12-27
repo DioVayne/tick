@@ -24,8 +24,8 @@ internal data class Say(@param:StringRes val id: Int, val args: List<Any> = empt
 
 internal fun Context.text(say: Say): String = getString(say.id, *say.args.map { if (it is Say) text(it) else it }.toTypedArray())
 
-/** A short message over the screen, as `toast` in the web app. */
-internal fun Context.say(say: Say) = Tell.show(applicationContext, text(say))
+/** A short message over the screen, as `toast` in the web app: red unless it says that something went well ([ok]). */
+internal fun Context.say(say: Say, ok: Boolean = false) = Tell.show(applicationContext, text(say), ok)
 
 /** What the app says when something that needs the server did not happen. */
 internal object OnlineText {

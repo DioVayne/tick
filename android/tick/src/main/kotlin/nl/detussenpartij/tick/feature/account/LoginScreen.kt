@@ -2,31 +2,34 @@ package nl.detussenpartij.tick.feature.account
 
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.ReportDrawn
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,12 +45,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
@@ -75,6 +82,7 @@ import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -222,7 +230,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                 // It did not work: the account is there, the app's key is not. The form under this line does the rest.
                 logIn(asNote = true, failed = { Message(R.string.nat_signup_login) }) {
                     repo.loginWithWebSession(base, end.cookie).also {
-                        if (it is LoginResult.Ok) Tell.show(context.applicationContext, if (mail) R.string.nat_signup_verify else R.string.nat_signup_ready)
+                        if (it is LoginResult.Ok) Tell.show(context.applicationContext, if (mail) R.string.nat_signup_verify else R.string.nat_signup_ready, ok = true)
                     }
                 }
             }
@@ -230,12 +238,12 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.fillMaxSize().background(colors.bg).windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopCenter,
-        ) {
+        // A card in the middle of the page, as public/login.css has it.
+        BoxWithConstraints(Modifier.fillMaxSize().background(colors.side).windowInsetsPadding(WindowInsets.safeDrawing)) {
+            val high = maxHeight
+            Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = high).padding(16.dp), contentAlignment = Alignment.Center) {
             Column(
-                modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(top = 56.dp, bottom = 24.dp),
+                modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth().clip(CARD).background(colors.bg).border(1.dp, colors.line, CARD).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block),
             ) {
                 if (kept.isNotEmpty()) NoteLine(Message(R.string.nat_kept_note, listOf(kept)))
@@ -274,6 +282,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                         onPassword = { go(LoginStep.Password) },
                     )
                 }
+            }
             }
         }
         page?.let { path ->
@@ -328,26 +337,29 @@ private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound
     // Goes on when the phone is turned. Without this step on the screen there is nothing to say: nothing was changed.
     val errand = rememberErrand<(AddressCheck) -> Unit>("login-address") { { if (it is AddressCheck.Ok) onFound(it) else error = LoginText.address(it) } }
     val busy = errand.busy
+    val label = stringResource(R.string.set_address)
     fun check() {
-        if (address.isBlank()) return
+        if (errand.busy) return
+        if (address.isBlank()) {
+            error = Message(R.string.err_required, listOf(label))
+            return
+        }
         error = null
         errand.run({ repo.checkAddress(address) }) { result, here, _ -> here(result) }
     }
     Title(stringResource(R.string.nat_connect_title))
     Intro(stringResource(R.string.nat_connect_intro))
-    OutlinedTextField(
+    LoginField(
         value = address,
         onValueChange = { address = it.trim() },
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.set_address)) },
-        placeholder = { Text(stringResource(R.string.nat_address_hint)) },
-        singleLine = true,
+        label = label,
+        hint = stringResource(R.string.nat_address_hint),
         isError = error != null,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { check() }),
     )
+    Submit(stringResource(if (busy) R.string.nat_checking else R.string.nat_continue), enabled = !busy, onClick = ::check)
     ErrorLine(error)
-    Submit(stringResource(if (busy) R.string.nat_checking else R.string.nat_continue), enabled = !busy && address.isNotBlank(), onClick = ::check)
 }
 
 /**
@@ -377,8 +389,14 @@ private fun ColumnScope.PasswordStep(
     val password = LoginDraft.secret
     val activity = LocalActivity.current
     DisposableEffect(activity) { onDispose { if (activity?.isChangingConfigurations != true) LoginDraft.secret = "" } }
+    val label = stringResource(R.string.login_password)
+    // As the web page: a password is asked for (`required`), an empty address goes to the server, which knows whether it may.
+    var missing by remember { mutableStateOf<Message?>(null) }
+    val wrong = missing ?: error
     fun submit() {
-        if (!signingIn && password.isNotEmpty()) onSubmit(email.trim(), password)
+        if (signingIn) return
+        missing = if (password.isEmpty()) Message(R.string.err_required, listOf(label)) else null
+        if (missing == null) onSubmit(email.trim(), password)
     }
     // The page of the Tick itself, in the browser: what an older Tick does not say it offers, as before.
     fun web(path: String) {
@@ -388,30 +406,35 @@ private fun ColumnScope.PasswordStep(
             // No browser on this phone: nothing to open it with.
         }
     }
+    // A Tick where anybody can make an account welcomes you (`loginPage` in src/login.ts).
+    val open = offers?.signup == true
+    if (open) Logo()
     Title("Tick")
-    Intro(stringResource(R.string.login_welcome))
-    Text(LoginText.host(base), style = TickTheme.type.meta, color = TickTheme.colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(
+    if (open) Intro(stringResource(R.string.login_welcome))
+    // Only where another address can be chosen.
+    if (onOtherAddress != null) Host(base)
+    LoginField(
         value = email,
         onValueChange = { email = it },
-        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress + ContentType.Username },
-        label = { Text(stringResource(R.string.login_email)) },
-        singleLine = true,
+        label = stringResource(R.string.login_email),
+        modifier = Modifier.semantics { contentType = ContentType.EmailAddress + ContentType.Username },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
     )
     SecretField(
         value = password,
-        onValueChange = { LoginDraft.secret = it },
-        label = stringResource(R.string.login_password),
-        isError = error != null,
+        onValueChange = {
+            LoginDraft.secret = it
+            missing = null
+        },
+        label = label,
+        isError = wrong != null,
         onGo = ::submit,
         modifier = Modifier.semantics { contentType = ContentType.Password },
     )
-    ErrorLine(error)
-    if (error == null) NoteLine(note)
-    Submit(stringResource(if (signingIn) R.string.nat_signing_in else R.string.login_submit), enabled = !signingIn && password.isNotEmpty(), onClick = ::submit)
-    Spacer(Modifier.height(TickTheme.spacing.tight))
+    if (wrong == null) NoteLine(note)
+    Submit(stringResource(if (signingIn) R.string.nat_signing_in else R.string.login_submit), enabled = !signingIn, onClick = ::submit)
+    ErrorLine(wrong)
     val forgot = stringResource(R.string.login_forgot)
     val signup = stringResource(R.string.login_no_account) + " " + stringResource(R.string.login_signup)
     when {
@@ -425,6 +448,7 @@ private fun ColumnScope.PasswordStep(
         else -> {
             if (offers.forgot) Link(forgot) { onPage(WebAddress.FORGOT_PATH) }
             if (offers.signup) Link(signup) { onPage(WebAddress.SIGNUP_PATH) }
+            else Text(stringResource(R.string.login_closed_signup), style = TickTheme.type.label, color = TickTheme.colors.text.copy(alpha = 0.7f), modifier = Modifier.fillMaxWidth())
             // A demo account cannot be linked to an app, so the demo is the web app, in the browser; the line says so.
             if (offers.demo) Link(stringResource(R.string.nat_login_demo), note = stringResource(R.string.nat_opens_in_browser)) { WebHost.openInBrowser(context, base + WebAddress.DEMO_PATH) }
         }
@@ -436,27 +460,93 @@ private fun ColumnScope.PasswordStep(
 @Composable
 private fun ColumnScope.KeyStep(base: String, error: Message?, signingIn: Boolean, onSubmit: (key: String) -> Unit, onPassword: () -> Unit) {
     var key by remember { mutableStateOf("") }
+    val label = stringResource(R.string.set_key)
+    var missing by remember { mutableStateOf<Message?>(null) }
+    val wrong = missing ?: error
     fun submit() {
-        if (!signingIn && key.isNotBlank()) onSubmit(key.trim())
+        if (signingIn) return
+        missing = if (key.isBlank()) Message(R.string.err_required, listOf(label)) else null
+        if (missing == null) onSubmit(key.trim())
     }
     Title("Tick")
     Intro(stringResource(R.string.nat_key_intro))
-    Text(LoginText.host(base), style = TickTheme.type.meta, color = TickTheme.colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-    SecretField(value = key, onValueChange = { key = it.trim() }, label = stringResource(R.string.set_key), isError = error != null, onGo = ::submit)
-    ErrorLine(error)
-    Submit(stringResource(if (signingIn) R.string.nat_signing_in else R.string.login_submit), enabled = !signingIn && key.isNotBlank(), onClick = ::submit)
-    Spacer(Modifier.height(TickTheme.spacing.tight))
+    Host(base)
+    SecretField(value = key, onValueChange = { key = it.trim(); missing = null }, label = label, isError = wrong != null, onGo = ::submit)
+    Submit(stringResource(if (signingIn) R.string.nat_signing_in else R.string.login_submit), enabled = !signingIn, onClick = ::submit)
+    ErrorLine(wrong)
     Link(stringResource(R.string.nat_use_password), onClick = onPassword)
 }
 
 @Composable
 private fun Title(text: String) {
-    Text(text, style = TickTheme.type.title, color = TickTheme.colors.text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().semantics { heading() })
+    Text(text, style = TickTheme.type.title, color = TickTheme.colors.text, modifier = Modifier.fillMaxWidth().semantics { heading() })
 }
 
 @Composable
 private fun Intro(text: String) {
-    Text(text, style = TickTheme.type.body, color = TickTheme.colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    Text(text, style = TickTheme.type.row, color = TickTheme.colors.text, modifier = Modifier.fillMaxWidth())
+}
+
+/** The address of the Tick you log in to. */
+@Composable
+private fun Host(base: String) {
+    Text(LoginText.host(base), style = TickTheme.type.meta, color = TickTheme.colors.muted, modifier = Modifier.fillMaxWidth())
+}
+
+/** The pin of the icon (`img.logo`). */
+@Composable
+private fun Logo() {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // The icon keeps a wide edge free for the shape a phone cuts it in.
+        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(143.dp)) }
+    }
+}
+
+private val CARD = RoundedCornerShape(12.dp)
+
+/** A field of the login with its name above it, on a quiet surface; [end] stands in the field at the right. */
+@Composable
+private fun LoginField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    keyboardOptions: KeyboardOptions,
+    keyboardActions: KeyboardActions,
+    modifier: Modifier = Modifier,
+    hint: String = "",
+    isError: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    end: (@Composable () -> Unit)? = null,
+) {
+    val colors = TickTheme.colors
+    val type = TickTheme.type
+    var inside by remember { mutableStateOf(false) }
+    val around = if (isError) colors.danger else if (inside) colors.accent else null
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // The field itself has this name, for a screen reader.
+        Text(label, style = type.label, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.clearAndSetSemantics { })
+        Row(
+            Modifier.fillMaxWidth().onFocusChanged { inside = it.hasFocus }.clip(TickTheme.shapes.control).background(colors.fill)
+                .then(if (around == null) Modifier else Modifier.border(2.dp, around, TickTheme.shapes.control)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 11.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                if (hint.isNotEmpty()) FieldHint(hint, typed = value.isNotEmpty(), style = type.body)
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = modifier.fillMaxWidth().semantics { contentDescription = label },
+                    textStyle = type.body.copy(color = colors.text),
+                    cursorBrush = SolidColor(colors.accent),
+                    singleLine = true,
+                    visualTransformation = visualTransformation,
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
+                )
+            }
+            end?.invoke()
+        }
+    }
 }
 
 /** A password or a key: hidden as dots, with an eye that shows it. Never offered to the keyboard's dictionary. */
@@ -464,17 +554,16 @@ private fun Intro(text: String) {
 private fun SecretField(value: String, onValueChange: (String) -> Unit, label: String, isError: Boolean, onGo: () -> Unit, modifier: Modifier = Modifier) {
     var visible by rememberSaveable { mutableStateOf(false) }
     val toggle = stringResource(if (visible) R.string.nat_hide_password else R.string.nat_show_password)
-    OutlinedTextField(
+    LoginField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
-        label = { Text(label) },
-        singleLine = true,
+        label = label,
+        modifier = modifier,
         isError = isError,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-        trailingIcon = {
+        end = {
             Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { visible = !visible }.semantics { contentDescription = toggle },
+                Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { visible = !visible }.semantics { contentDescription = toggle },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(if (visible) TickIcons.EyeOff else TickIcons.Eye, contentDescription = null, tint = TickTheme.colors.muted, modifier = Modifier.size(22.dp))
@@ -511,8 +600,12 @@ private fun NoteLine(note: Message?) {
 
 @Composable
 private fun Submit(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, shape = TickTheme.shapes.control, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(label, style = TickTheme.type.body, fontWeight = FontWeight.SemiBold)
+    // Always in the accent colour: what is missing is said after the tap.
+    Box(
+        Modifier.fillMaxWidth().clip(TickTheme.shapes.control).background(TickTheme.colors.accent).clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 11.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = TickTheme.type.body, color = TickTheme.colors.accentText, textAlign = TextAlign.Center)
     }
 }
 
@@ -520,7 +613,7 @@ private fun Submit(label: String, enabled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun Link(label: String, note: String? = null, onClick: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 34.dp).padding(vertical = 4.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

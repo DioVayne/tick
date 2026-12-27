@@ -22,6 +22,7 @@ import nl.detussenpartij.tick.ui.FeatureList
 import nl.detussenpartij.tick.ui.Screen
 import nl.detussenpartij.tick.ui.Shell
 import nl.detussenpartij.tick.ui.appStage
+import nl.detussenpartij.tick.ui.saidLast
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,7 +31,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /**
  * Three settings of the account (Q-95, milestone 6D): the celebration, driving mode and the Tickmanager, in the whole app on a (Robolectric) screen with the made-up Tick of [SettingsTick]. Tapped by what a
@@ -79,7 +79,7 @@ class AccountSwitchesTest {
             assertEquals(true, selected(party(R.string.set_celebrate_animals)))
             assertEquals(false, selected(party(R.string.set_celebrate_confetti)))
             assertEquals("the party reads this", "animals", runBlocking { sample.tick.repo.celebration.first() })
-            assertEquals(s(R.string.set_saved), ShadowToast.getTextOfLatestToast())
+            assertEquals(s(R.string.set_saved), saidLast())
             click(party(R.string.set_celebrate_off))
             assertEquals("off", sample.server.celebration)
             // "Try it" shows the choice that is on (PartyTest holds what is shown).
@@ -109,7 +109,7 @@ class AccountSwitchesTest {
             assertTrue(patch("""{"driveMode":true}""") in sample.server.asked)
             assertEquals(true, switchedOn(name))
             // Tick may not use the location here: it says where to allow that, and asks nothing itself.
-            assertEquals(s(R.string.set_drive_no_location), ShadowToast.getTextOfLatestToast())
+            assertEquals(s(R.string.set_drive_no_location), saidLast())
         }
     }
 
@@ -142,7 +142,7 @@ class AccountSwitchesTest {
         app(sample, "en", today, notify) {
             click(s(R.string.set_drive))
             assertEquals(true, switchedOn(s(R.string.set_drive)))
-            assertEquals(s(R.string.nat_web_only), ShadowToast.getTextOfLatestToast())
+            assertEquals(s(R.string.nat_web_only), saidLast())
         }
         app(sample, "en", today, tasks) {
             click(party(R.string.set_celebrate_pixel))

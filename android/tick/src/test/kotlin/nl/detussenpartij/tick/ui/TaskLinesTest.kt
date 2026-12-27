@@ -32,7 +32,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
-import org.robolectric.shadows.ShadowToast
 
 /**
  * The lines a feature adds to a task (a place, a Home Assistant trigger, "and" between them) and driving mode, in
@@ -245,15 +244,15 @@ class TaskLinesTest {
             click(s(R.string.hatrigger_add))
             click("Sam comes home")
             click(s(R.string.hatrigger_done))
-            ShadowToast.reset()
+            nothingSaid()
             lines.tick.server.offline = true
             val gate = lines.tick.slow { it.method == "PUT" }
             click(s(R.string.detail_clear) + ": " + s(R.string.hatrigger_menu))
             gate.arrived()
             back()
             gate.release()
-            until("the message") { ShadowToast.getTextOfLatestToast() != null }
-            assertEquals(s(R.string.map_online_only), ShadowToast.getTextOfLatestToast())
+            until("the message") { saidLast() != null }
+            assertEquals(s(R.string.map_online_only), saidLast())
             click("Renew the passport")
             assertTrue("still chosen: ${all()}", has(s(R.string.hatrigger_lead) + " Sam comes home"))
         }

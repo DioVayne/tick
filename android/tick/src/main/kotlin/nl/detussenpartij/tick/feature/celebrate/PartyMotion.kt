@@ -26,10 +26,11 @@ internal object PartyMotion {
 
     /**
      * What a tick shows for the choice [kind] (`celebrate`): nothing for "Nothing"; with animations off ([calm]) no
-     * confetti and no pixel animation, and a coin that stands still.
+     * confetti and no pixel animation, and a coin that stands still. [hearts]: whatever else is chosen, a burst.
      */
-    fun plan(kind: Celebration, calm: Boolean): Plan {
+    fun plan(kind: Celebration, calm: Boolean, hearts: Boolean = false): Plan {
         if (kind == Celebration.OFF) return Plan.Nothing
+        if (hearts) return if (calm) Plan.Nothing else Plan.Burst
         val set = PartySet.of(kind) ?: return if (calm) Plan.Nothing else Plan.Burst
         if (calm && set == PartySet.PIXEL) return Plan.Nothing
         return Plan.Picture(set, still = calm)

@@ -2,7 +2,6 @@ package nl.detussenpartij.tick.feature.lists
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -53,7 +52,6 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.aboveKeyboard
 import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.nav.InTitleBar
-import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.rowKey
@@ -82,10 +80,9 @@ internal fun TrashScreen(search: Boolean = false) {
     val language = LocalConfiguration.current.locales[0].language
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     if (search) {
-        val close = rememberClose()
         val keyboard = LocalSoftwareKeyboardController.current
         val fresh = remember { field.text.isEmpty() }
-        InTitleBar { SearchField(field, { field = it }, focus = fresh, onDone = { keyboard?.hide() }, onClose = { close() }) }
+        InTitleBar { SearchField(field, { field = it }, focus = fresh, onDone = { keyboard?.hide() }) }
     }
     val typed = field.text.trim()
     val rows = remember(state.tasks, account, zone, language, typed) {
@@ -143,9 +140,8 @@ internal fun TrashScreen(search: Boolean = false) {
                 }
             }
             if (instead != null) item(key = "instead", contentType = "empty") {
-                Box(Modifier.fillParentMaxHeight(if (known) 0.5f else 0.7f).fillMaxWidth().padding(horizontal = sp.page), contentAlignment = Alignment.Center) {
-                    Text(stringResource(instead), style = type.body, color = colors.muted, textAlign = TextAlign.Center)
-                }
+                // At the top, where the tasks would be (`.empty`).
+                Text(stringResource(instead), style = type.body, color = colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = sp.page, vertical = 32.dp))
             }
             items(rows, key = { rowKey(it.id) }, contentType = { "row" }) { row ->
                 TrashCard(
@@ -170,7 +166,7 @@ internal fun TrashScreen(search: Boolean = false) {
                 run {
                     repo.emptyTrash(seen).also {
                         // The screen shows the newest ones only; what lies under them was not seen, so it is not gone.
-                        if (it is Online.Ok && seen.size >= TickRepository.TRASH_LIMIT && repo.trash.value.tasks.isNotEmpty()) context.say(Say(R.string.nat_trash_more))
+                        if (it is Online.Ok && seen.size >= TickRepository.TRASH_LIMIT && repo.trash.value.tasks.isNotEmpty()) context.say(Say(R.string.nat_trash_more), ok = true)
                     }
                 }
             }

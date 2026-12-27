@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -55,7 +56,6 @@ import nl.detussenpartij.tick.core.design.aboveKeyboard
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.InTitleBar
 import nl.detussenpartij.tick.core.nav.LocalPlace
-import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.tasklist.DoneSearcher
 import nl.detussenpartij.tick.core.tasklist.ListParts
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
@@ -107,12 +107,11 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
         if (view != TaskView.Today) searcher.want(field.text, SearchText.list(view), atOnce = field.text == typed)
     }
 
-    val close = rememberClose()
     val fromDone = LocalPlace.current?.under?.let { it.id == Dest.TASKS && TaskView.parse(it.arg) == TaskView.Done } == true
     // Until something is typed it is the list it lies over, with the bar "New task…"; Completed has none.
     val parts = rememberListParts(view)
     InTitleBar {
-        SearchField(field, { field = it }, focus = fresh, onDone = { keyboard?.hide() }, onClose = { close() })
+        SearchField(field, { field = it }, focus = fresh, onDone = { keyboard?.hide() })
     }
     Column(Modifier.fillMaxSize().aboveKeyboard()) {
         val m = model ?: return@Column
@@ -159,11 +158,11 @@ internal fun SearchScreen(view: TaskView, typed: String = "") {
 }
 
 /**
- * The field in the top bar (`#search`): a quiet box with a line in the accent colour around it. Its cross takes the words
- * away, and closes the search when there are none.
+ * The field in the top bar (`#search`): a quiet box with a line in the accent colour around it. Once something is typed
+ * a cross takes the words away; the magnifier beside it closes the search.
  */
 @Composable
-internal fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, focus: Boolean, onDone: () -> Unit, onClose: () -> Unit) {
+internal fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, focus: Boolean, onDone: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val shape = TickTheme.shapes.control
@@ -187,9 +186,10 @@ internal fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Un
                     modifier = Modifier.fillMaxWidth().focusRequester(requester).semantics { contentDescription = label },
                 )
             }
-            val clear = stringResource(if (value.text.isEmpty()) R.string.nat_search_close else R.string.nat_search_clear)
-            Box(
-                Modifier.size(48.dp).clickable(role = Role.Button) { if (value.text.isEmpty()) onClose() else onChange(TextFieldValue()) }.semantics { contentDescription = clear },
+            val clear = stringResource(R.string.nat_search_clear)
+            // The room stays, so the words do not jump.
+            if (value.text.isEmpty()) Spacer(Modifier.size(48.dp)) else Box(
+                Modifier.size(48.dp).clickable(role = Role.Button) { onChange(TextFieldValue()) }.semantics { contentDescription = clear },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(TickIcons.Close, contentDescription = null, tint = colors.link, modifier = Modifier.size(18.dp))

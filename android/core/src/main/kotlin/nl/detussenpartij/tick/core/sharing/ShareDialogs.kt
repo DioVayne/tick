@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.core.sharing
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -147,7 +148,7 @@ fun WhoPick(desk: WhoDesk, people: List<Person>, label: String, hint: String, en
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(person.name, style = type.label, color = if (on) colors.accentText else colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(person.name, style = type.body, color = if (on) colors.accentText else colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -192,12 +193,14 @@ fun ModeCards(label: String, mode: ShareMode, modes: List<ShareMode>, name: @Com
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                RadioButton(
-                    selected = on, onClick = null, modifier = Modifier.padding(top = 1.dp).size(20.dp),
-                    colors = RadioButtonDefaults.colors(selectedColor = colors.accent, unselectedColor = colors.muted),
-                )
+                // As small as a browser draws it.
+                Canvas(Modifier.padding(top = 5.dp).size(13.dp)) {
+                    val line = (if (on) 1.5.dp else 1.dp).toPx()
+                    drawCircle(if (on) colors.accent else colors.muted, (size.minDimension - line) / 2, style = Stroke(line))
+                    if (on) drawCircle(colors.accent, size.minDimension * 0.3f)
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(name(m), style = type.label, fontWeight = FontWeight.Bold, color = colors.text)
+                    Text(name(m), style = type.body, fontWeight = FontWeight.Bold, color = colors.text)
                     Text(about(m), style = type.meta, color = colors.muted)
                 }
             }

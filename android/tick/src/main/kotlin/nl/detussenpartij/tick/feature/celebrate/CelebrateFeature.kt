@@ -46,6 +46,7 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.settings.Celebration
+import nl.detussenpartij.tick.core.sharing.TaskShare
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import java.io.File
@@ -60,6 +61,8 @@ import java.io.File
  *   server ([CoinSvg] reads it, [CoinPicture] draws it).
  * - **Pixel party**: one of 150 small pixel animations, shown twice its size with hard pixels.
  * - **Nothing**.
+ *
+ * A task the couple of the web app does together gives hearts instead ([Confetti.hearts]), whatever is chosen but Nothing.
  *
  * The pictures are not in the app: [PartyPictures] fetches one from the Tick and keeps it. A tick never waits: a
  * picture that is not there within [PartyMotion.WAIT_MS] becomes confetti, and one is fetched ahead for the next tick.
@@ -127,7 +130,7 @@ private fun PartyLayer(lastTap: () -> Offset?) {
     }
     // A few at once at most: ticking fast does not fill the screen.
     val show: (Show) -> Unit = { shows = (shows + it).takeLast(Confetti.MAX_BURSTS) }
-    val burst: (Offset) -> Unit = { at -> show(Burst(count[0]++, Confetti.pieces(Random.Default), at)) }
+    val burst: (Offset, Boolean) -> Unit = { at, hearts -> show(Burst(count[0]++, Confetti.pieces(Random.Default, hearts), at)) }
 
     // A while after the start, when it is quiet, the first picture is made ready.
     LaunchedEffect(kind) {
@@ -136,21 +139,23 @@ private fun PartyLayer(lastTap: () -> Offset?) {
     }
     LaunchedEffect(actions, kind) {
         // A tick shows the choice of the account; "Try it" in Settings shows the choice it names.
-        merge(actions.ticked.map<_, Celebration?> { null }, Party.tries).collect { tried ->
+        merge(actions.ticked.map { it to null }, Party.tries.map { null to it }).collect { (task, tried) ->
             // Without the place of the tap (a screen reader ticked it) there is nothing to start from; trying it out
             // then shows it in the middle.
             val at = lastTap() ?: if (tried != null) Offset(area.width / 2f, area.height / 2f) else return@collect
             val calm = !ValueAnimator.areAnimatorsEnabled()
-            when (val plan = PartyMotion.plan(tried ?: kind, calm)) {
+            // A subtask is shared with whom its task is shared with.
+            val hearts = task != null && Confetti.hearts(TaskShare.of(task) ?: task.parentId?.let { repo.task(it) }?.let(TaskShare::of))
+            when (val plan = PartyMotion.plan(tried ?: kind, calm, hearts)) {
                 PartyMotion.Plan.Nothing -> Unit
-                PartyMotion.Plan.Burst -> burst(at)
+                PartyMotion.Plan.Burst -> burst(at, hearts)
                 is PartyMotion.Plan.Picture -> scope.launch {
                     val name = pick.take(plan.set)
                     // The fetching goes on when the tick stops waiting: the picture is there for a next time.
                     val loading = scope.async { pictures.load(plan.set, name, fetch) }
                     val art = withTimeoutOrNull(PartyMotion.WAIT_MS) { loading.await() }
                     if (art != null) show(Hopping(count[0]++, plan.set, art, at, plan.still))
-                    else if (PartyMotion.fallback(calm) == PartyMotion.Plan.Burst) burst(at)
+                    else if (PartyMotion.fallback(calm) == PartyMotion.Plan.Burst) burst(at, false)
                     warm(plan.set)
                 }
             }

@@ -1,10 +1,10 @@
 package nl.detussenpartij.tick;
 
+import nl.detussenpartij.tick.core.design.Tell;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.text.format.DateFormat;
-import android.widget.Toast;
 
 import com.google.android.gms.location.GeofenceStatusCodes;
 
@@ -37,7 +37,7 @@ final class GeoLogView {
         String text = c.getString(R.string.nat_geolog_title) + " (" + BuildConfig.VERSION_NAME + ")\n" + join(c, entries);
         ClipboardManager cm = c.getSystemService(ClipboardManager.class);
         cm.setPrimaryClip(ClipData.newPlainText(c.getString(R.string.nat_geolog_title), text));
-        Toast.makeText(c, R.string.nat_geolog_copied, Toast.LENGTH_SHORT).show();
+        Tell.show(c, R.string.nat_geolog_copied, true);
     }
 
     private static String join(Context c, List<JSONObject> entries) {

@@ -213,6 +213,8 @@ fun TaskRow(
     // stands under it as high as a finger needs.
     val minHeight = when {
         grips -> 28.dp + rem + rowPad * 2
+        // The subtasks of a completed task stand close under each other (`ul.sub`).
+        row.sub && row.checked && !row.pending -> 28.dp + rowPad
         hasMeta && !row.sub -> 38.dp + rowPad * 2
         else -> maxOf(sp.touch, 38.dp + rowPad * 2)
     }
@@ -554,7 +556,7 @@ private fun TickBox(checked: Boolean, enabled: Boolean, small: Boolean, label: S
 
 /** The square of a tick box: empty at a [fill] of 0, in the accent colour with its check at 1. */
 @Composable
-internal fun TickSquare(fill: Float, modifier: Modifier) {
+fun TickSquare(fill: Float, modifier: Modifier) {
     val shapes = TickTheme.shapes
     val border = TickTheme.colors.muted
     val accent = TickTheme.colors.accent

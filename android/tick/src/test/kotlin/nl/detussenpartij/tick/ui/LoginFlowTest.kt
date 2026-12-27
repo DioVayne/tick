@@ -35,7 +35,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 import java.net.URI
 
 /**
@@ -123,7 +122,7 @@ class LoginFlowTest {
     private fun login(tick: SampleTick, lang: String = "en", act: AppStage.() -> Unit) = appStage(tick, lang, content = { LoginScreen(fixedBase = base) }, act = act)
 
     @Before fun fresh() {
-        ShadowToast.reset()
+        nothingSaid()
         CookieManager.getInstance().removeAllCookies(null)
     }
 
@@ -134,6 +133,7 @@ class LoginFlowTest {
             val all = tick()
             login(all, lang) {
                 assertTrue("all three: ${all()}", canClick(s(R.string.login_forgot)) && canClick(signupLink()) && canClick(s(R.string.nat_login_demo)))
+                assertFalse(has(s(R.string.login_closed_signup)))
                 assertTrue("the demo says where it opens", has(s(R.string.nat_opens_in_browser)))
                 assertTrue(canClick(s(R.string.nat_use_key)))
             }
@@ -141,6 +141,7 @@ class LoginFlowTest {
             server.hello = """{"app":"tick","signup":false,"forgot":false,"demo":false}"""
             login(none, lang) {
                 assertFalse("a Tick of your own offers none of it: ${all()}", has(s(R.string.login_forgot)) || has(signupLink()) || has(s(R.string.nat_login_demo)))
+                assertTrue("who to ask then: ${all()}", has(s(R.string.login_closed_signup)))
                 assertTrue(canClick(s(R.string.nat_use_key)))
             }
             val some = tick()
@@ -172,6 +173,16 @@ class LoginFlowTest {
             assertNull(intent.component)
             assertNull(intent.extras)
             assertNull("not in a page host", view(WebView::class.java))
+        }
+    }
+
+    @Test fun `an empty password says so, nothing is asked of the Tick`() {
+        for (lang in listOf("en", "nl")) login(tick(), lang) {
+            // The e-mail may be empty: an administrator without an address, as in the web app.
+            assertTrue("always there to tap: ${all()}", canClick(s(R.string.login_submit)))
+            click(s(R.string.login_submit))
+            assertTrue("${all()}", has(s(R.string.err_required, s(R.string.login_password))))
+            assertFalse("login" in server.asked)
         }
     }
 
@@ -382,7 +393,7 @@ class LoginFlowTest {
             gate.release()
             until("logged in, and back") { stack.screens == listOf<Screen>(tasks) }
             assertEquals(AccountState.LoggedIn(base, "u2"), tick.repo.account.value)
-            assertNull(ShadowToast.getTextOfLatestToast())
+            assertNull(saidLast())
         }
     }
 
@@ -392,7 +403,7 @@ class LoginFlowTest {
             gate.release()
             until("why, on the turned screen") { has(s(R.string.err_login_failed)) }
             assertTrue("and it can be tried again", canClick(s(R.string.login_submit)))
-            assertNull("not in a message as well", ShadowToast.getTextOfLatestToast())
+            assertNull("not in a message as well", saidLast())
             assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
         }
     }
@@ -402,8 +413,7 @@ class LoginFlowTest {
             back()
             assertEquals(listOf<Screen>(tasks), stack.screens)
             gate.release()
-            until("the message") { ShadowToast.getTextOfLatestToast() == s(R.string.err_login_failed) }
-            assertEquals(1, ShadowToast.shownToastCount())
+            until("the message") { saidLast() == s(R.string.err_login_failed) }
         }
     }
 
@@ -411,7 +421,7 @@ class LoginFlowTest {
         slowly("u2", "/config.js") { tick, gate, stack ->
             back()
             gate.release()
-            until("the message") { ShadowToast.getTextOfLatestToast() == s(R.string.nat_lose_kept) }
+            until("the message") { saidLast() == s(R.string.nat_lose_kept) }
             until("the session ends on the server") { server.asked.size == 2 }
             assertEquals("no key was made", listOf("login", "logout"), server.asked)
             assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
@@ -458,7 +468,7 @@ class LoginFlowTest {
             assertTrue("still busy: ${all()}", has(s(R.string.nat_signing_in)))
             gate.release()
             until("what to do") { has(s(R.string.nat_signup_login)) }
-            assertNull(ShadowToast.getTextOfLatestToast())
+            assertNull(saidLast())
         }
     }
 
@@ -497,7 +507,7 @@ class LoginFlowTest {
 
     @Test fun `an account made on the page logs the app in with that page's session, once`() {
         for (lang in listOf("en", "nl")) {
-            ShadowToast.reset()
+            nothingSaid()
             signup(lang) { tick ->
                 // The page made the account: the Tick gave it a session and sent it to the start page.
                 CookieManager.getInstance().setCookie("$base/", "$session; Path=/; HttpOnly; Secure; SameSite=Lax")
@@ -506,7 +516,7 @@ class LoginFlowTest {
                 assertEquals("the session went to the pairing and the logout only", listOf(session, null, session), server.cookies)
                 assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
                 assertTrue("this login opens web pages", tick.repo.appLogin.value)
-                assertEquals(s(R.string.nat_signup_verify), ShadowToast.getTextOfLatestToast())
+                assertEquals(s(R.string.nat_signup_verify), saidLast())
                 assertNull("nothing of the page stays on the phone", WebHost.sessionCookie(base))
             }
         }
@@ -517,7 +527,7 @@ class LoginFlowTest {
             CookieManager.getInstance().setCookie("$base/", "$session; Path=/")
             pageGoes("$base/?app=android&pair=1")
             assertEquals(AccountState.LoggedIn(base, "u1"), tick.repo.account.value)
-            assertEquals(s(R.string.nat_signup_ready), ShadowToast.getTextOfLatestToast())
+            assertEquals(s(R.string.nat_signup_ready), saidLast())
         }
     }
 
@@ -529,7 +539,7 @@ class LoginFlowTest {
             assertTrue(tick.repo.account.value is AccountState.LoggedOut)
             assertNull(view(WebView::class.java))
             assertTrue("the form does the rest: ${all()}", has(s(R.string.nat_signup_login)) && has(s(R.string.login_submit)))
-            assertNull(ShadowToast.getTextOfLatestToast())
+            assertNull(saidLast())
         }
     }
 

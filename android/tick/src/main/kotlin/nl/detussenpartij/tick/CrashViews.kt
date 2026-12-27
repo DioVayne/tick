@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +39,7 @@ import nl.detussenpartij.tick.core.crash.CrashReport
 import nl.detussenpartij.tick.core.crash.LocalCrashLog
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 
 /**
@@ -54,7 +54,7 @@ internal fun copyDetails(context: Context, text: String) {
     } catch (_: RuntimeException) {
         return
     }
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, R.string.nat_crash_copied, Toast.LENGTH_SHORT).show()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Tell.show(context, R.string.nat_crash_copied, ok = true)
 }
 
 /**

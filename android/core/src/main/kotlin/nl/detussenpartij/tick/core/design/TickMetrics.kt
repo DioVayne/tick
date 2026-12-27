@@ -101,7 +101,6 @@ class TickSpacing(density: RowDensity = RowDensity.Normal) {
  * @property control buttons and inputs.
  * @property card cards, the composer.
  * @property checkBorder how thick the line of an empty tick box is.
- * @property checkLarge the larger tick box of an open task.
  */
 @Immutable
 class TickShapes(
@@ -109,7 +108,6 @@ class TickShapes(
     val control: CornerBasedShape = RoundedCornerShape(8.dp),
     val card: CornerBasedShape = RoundedCornerShape(10.dp),
     val checkBorder: Dp = 1.5.dp,
-    val checkLarge: CornerBasedShape = RoundedCornerShape(6.dp),
 ) {
     val small: CornerBasedShape = RoundedCornerShape(6.dp)
 

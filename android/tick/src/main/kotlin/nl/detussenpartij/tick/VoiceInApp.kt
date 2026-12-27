@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
-import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,9 +66,9 @@ internal object VoiceInApp {
                 var rem = 16f
                 var ask: () -> Unit = {}
 
-                override fun status(text: String, error: Boolean) = Tell.show(activity, text)
+                override fun status(text: String, error: Boolean) = Tell.show(activity, text, ok = !error)
                 override fun fallbackList(): String = list
-                override fun added(text: String) = Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
+                override fun added(text: String) = Tell.show(activity, text, ok = true)
                 override fun askMicrophone(): Boolean = true.also { ask() }
                 override fun look() = VoiceLook(dialogs(activity, night), palette, rem)
 

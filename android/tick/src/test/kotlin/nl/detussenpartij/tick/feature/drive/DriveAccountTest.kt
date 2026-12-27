@@ -14,6 +14,7 @@ import nl.detussenpartij.tick.ui.BackStack
 import nl.detussenpartij.tick.ui.Screen
 import nl.detussenpartij.tick.ui.Shell
 import nl.detussenpartij.tick.ui.appStage
+import nl.detussenpartij.tick.ui.saidLast
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,7 +27,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /**
  * Driving mode and the account (Q-95, milestone 6D), in the whole app on a Tick that takes settings from the app:
@@ -95,7 +95,7 @@ class DriveAccountTest {
                 assertFalse("put away at once: ${all()}", has(s(R.string.drive_detected)))
                 assertEquals(Screen.Destination(Dest.TODAY), stack.current)
                 assertTrue(sample.server.asked.toString(), off in sample.server.asked)
-                assertEquals(s(R.string.drive_off_done), ShadowToast.getTextOfLatestToast())
+                assertEquals(s(R.string.drive_off_done), saidLast())
                 assertFalse("the account has it off", runBlocking { sample.tick.repo.serverConfig.first() }.flag("driveMode"))
                 // The feature stays on this phone: its switch in Settings → Display brings driving mode back.
                 assertTrue(sample.tick.features.isEnabled(DriveFeature.id))
@@ -115,7 +115,7 @@ class DriveAccountTest {
             sample.tick.server.offline = true
             click(s(R.string.drive_never))
             assertFalse(has(s(R.string.drive_detected)))
-            assertEquals(s(R.string.drive_off_failed, s(R.string.set_online_only)), ShadowToast.getTextOfLatestToast())
+            assertEquals(s(R.string.drive_off_failed, s(R.string.set_online_only)), saidLast())
             assertTrue("still on for the account", runBlocking { sample.tick.repo.serverConfig.first() }.flag("driveMode"))
         }
     }

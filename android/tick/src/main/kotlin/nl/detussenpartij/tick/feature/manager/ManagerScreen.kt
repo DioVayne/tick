@@ -106,13 +106,13 @@ internal fun ManagerScreen() {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
-    val say: (Words) -> Unit = remember(context) { { words -> Tell.show(context.applicationContext, context.text(words)) } }
+    val say: (Words, Boolean) -> Unit = remember(context) { { words, ok -> Tell.show(context.applicationContext, context.text(words), ok) } }
     val access by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
     val relogin = rememberRelogin()
     val front = tidyFront()
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.pad, bottom = 96.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.pad).padding(top = sp.pad, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(sp.block),
     ) {
         // After how many days a task is old, and at which lists Tidy up looks.
@@ -136,7 +136,7 @@ internal fun ManagerScreen() {
                         scope.launch {
                             try {
                                 val res = repo.review.setListIncluded(id, include)
-                                ManagerText.failed(res)?.let(say)
+                                ManagerText.failed(res)?.let { say(it, false) }
                             } finally {
                                 MovedLists.remove(line.name)
                             }
@@ -181,7 +181,7 @@ private val MovedLists = mutableStateMapOf<String, Boolean>()
  * not one from 1 to 365, or a save that failed, puts back what was there and says why.
  */
 @Composable
-private fun DaysField(label: String, days: Int, say: (Words) -> Unit, enabled: Boolean = true, save: suspend (Int) -> Online) {
+private fun DaysField(label: String, days: Int, say: (Words, Boolean) -> Unit, enabled: Boolean = true, save: suspend (Int) -> Online) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val focus = LocalFocusManager.current
@@ -197,12 +197,12 @@ private fun DaysField(label: String, days: Int, say: (Words) -> Unit, enabled: B
         when {
             v == null -> {
                 typed = days.toString()
-                say(ManagerText.INVALID)
+                say(ManagerText.INVALID, false)
             }
             v == days -> typed = days.toString()
             else -> errand.run({ save(v) }) { res, here, _ ->
                 if (res !is Online.Ok) here(days.toString())
-                say(ManagerText.saved(res))
+                say(ManagerText.saved(res), res is Online.Ok)
             }
         }
     }

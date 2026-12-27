@@ -201,7 +201,7 @@ private data class Asked(val who: Invitee, val mode: ShareMode)
  * tap on the line opens the share window ([ShareWindow]), where the owner invites people and chooses per invitation:
  * one task together or a copy of their own. Someone it is shared with sees the others and can stop sharing. In a
  * shared list the line says whose task it is too, but the people with their states are with the list; the task is
- * everyone's already, so only a copy can be sent, to someone outside it. Every change needs the server; what went
+ * everyone's already, so only a copy can be sent. Every change needs the server; what went
  * wrong is said in the server's words.
  */
 @Composable
@@ -248,7 +248,7 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
                     Invited.Change.MODE -> R.string.share_changed
                     Invited.Change.SENT -> R.string.share_sent
                 }
-                context.toast(context.getString(said, who.name))
+                context.toast(context.getString(said, who.name), ok = true)
             }
             // Typed, so the app could not know: the server says the person is on the task, and wants a yes. It asks
             // when the window is opened again; nothing happened yet.
@@ -320,13 +320,10 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
         }),
     )
     if (desk.open && editable) TimelineOverlay {
-        val people = remember(state.people, listShare) {
-            val there = listShare?.let { l -> l.members.map { it.userId } + l.owner.id }.orEmpty()
-            state.people.filter { it.id !in there }
-        }
         Box(Modifier.covered(converting != null)) {
             ShareWindow(
-                desk, task, people, modes, busy,
+                // In a shared list too everybody of this Tick, as on the web: also who shares the list can have a copy.
+                desk, task, state.people, modes, busy,
                 onSend = { who, mode, current ->
                     // Someone who joined the shared task gets a copy of their own: first ask, as the web app does.
                     if (mode == ShareMode.COPY && current?.mode == ShareMode.SHARED && current.accepted) converting = Asked(who, mode) else invite(who, mode)

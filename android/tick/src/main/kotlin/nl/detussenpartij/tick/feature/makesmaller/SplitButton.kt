@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.makesmaller
 
-import android.widget.Toast
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +102,7 @@ internal fun SplitButton(task: Task) {
                     // Two quick taps are one.
                     if (open != Asking.STEPS) return@add
                     edits.addSubtasks(task, split.chosen) { added ->
-                        if (added.isNotEmpty()) Toast.makeText(context.applicationContext, context.getString(R.string.smaller_added, added.size), Toast.LENGTH_SHORT).show()
+                        if (added.isNotEmpty()) Tell.show(context.applicationContext, context.getString(R.string.smaller_added, added.size), ok = true)
                     }
                     help.keepSplit(task.id, null)
                     open = Asking.NO

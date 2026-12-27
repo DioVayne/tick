@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -65,6 +66,10 @@ private val CHECK_ROW = 48.dp
 
 /** The box itself. */
 private val BOX = 18.dp
+
+/** A box that can only be read: its size, and the grey of a control that is off in a browser. */
+private val READ_BOX = 13.dp
+private val OFF = Color(0x4D767676)
 
 /**
  * The notes of a task, drawn from the tree `logic.Markdown` reads, as `.md` in public/style.css looks: headings,
@@ -224,7 +229,7 @@ private fun Items(ordered: Boolean, items: List<Markdown.Item>, look: Look, colo
     // texts of all its items start under each other.
     // A list of ten or more gets the room its longest number needs.
     val digits = if (ordered) items.size.toString().length else 1
-    val gutter = if (!look.tight && items.any { it.task != null }) CHECK_ROW else em(look.base, 1.4f + 0.6f * (digits - 1)).let { if (look.tight) it.coerceAtLeast(BOX + 6.dp) else it }
+    val gutter = if (!look.tight && items.any { it.task != null }) CHECK_ROW else em(look.base, 1.4f + 0.6f * (digits - 1))
     val lineHeight = em(look.base, 1.5f)
     val row = if (look.tight) lineHeight else CHECK_ROW
     // One line of text stands in the middle of the row of its box.
@@ -238,10 +243,12 @@ private fun Items(ordered: Boolean, items: List<Markdown.Item>, look: Look, colo
             Row(Modifier.fillMaxWidth()) {
                 if (task != null) {
                     val label = remember(item) { Markdown.plainText(listOf(Block.Paragraph(listOf(item.inline)))) }
-                    CheckBox(task.checked, label, look, DpSize(if (look.tight) gutter else row, row)) { look.onToggle?.invoke(task.line) }
+                    CheckBox(task.checked, label, look, if (look.tight) DpSize(em(look.base, 0.7f) + READ_BOX, row) else DpSize(row, row)) { look.onToggle?.invoke(task.line) }
+                } else if (!ordered) {
+                    Bullet(look.base, shade, gutter)
                 } else {
                     Text(
-                        text = if (ordered) "${i + 1}." else "•",
+                        text = "${i + 1}.",
                         style = look.base.copy(color = shade),
                         textAlign = TextAlign.End,
                         softWrap = false,
@@ -262,6 +269,14 @@ private fun Items(ordered: Boolean, items: List<Markdown.Item>, look: Look, colo
     }
 }
 
+/** The dot before a line of a list, as large as a browser draws it; [room]: how far the text is from the edge. */
+@Composable
+fun Bullet(style: TextStyle, color: Color, room: Dp = em(style, 1.4f)) {
+    val letter = em(style, 1f)
+    val high = with(LocalDensity.current) { if (style.lineHeight.isEm) letter * style.lineHeight.value else style.lineHeight.toDp() }
+    Canvas(Modifier.size(room, high)) { drawCircle(color, letter.toPx() / 6, Offset(size.width - letter.toPx() * 0.9f, size.height / 2 + letter.toPx() * 0.05f)) }
+}
+
 /** The box of a checklist line, as the tick box of a task: a rounded square that is filled with a check mark when ticked. */
 @Composable
 private fun CheckBox(checked: Boolean, label: String, look: Look, room: DpSize, onToggle: () -> Unit) {
@@ -278,21 +293,34 @@ private fun CheckBox(checked: Boolean, label: String, look: Look, room: DpSize, 
             .semantics { contentDescription = label },
         contentAlignment = if (look.tight) Alignment.CenterStart else Alignment.Center,
     ) {
-        Canvas(Modifier.size(BOX)) {
+        // Only to read: small and grey, as a browser draws a box that is off.
+        if (look.tight && !enabled) Canvas(Modifier.padding(start = em(look.base, 0.2f)).size(READ_BOX)) {
+            val radius = CornerRadius(2.5.dp.toPx())
+            val stroke = 1.dp.toPx()
+            if (checked) {
+                drawRoundRect(OFF, cornerRadius = radius)
+                mark(Color.White)
+            } else drawRoundRect(OFF, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), radius, Stroke(stroke))
+        } else Canvas(Modifier.size(BOX)) {
             val radius = CornerRadius(4.dp.toPx())
             val stroke = 1.5.dp.toPx()
             if (!checked) {
                 drawRoundRect(border, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), radius, Stroke(stroke))
             } else {
                 drawRoundRect(look.accent.copy(alpha = if (enabled) 1f else 0.6f), cornerRadius = radius)
-                val a = Offset(size.width * 0.24f, size.height * 0.53f)
-                val b = Offset(size.width * 0.43f, size.height * 0.71f)
-                val c = Offset(size.width * 0.77f, size.height * 0.31f)
-                drawLine(look.accentText, a, b, size.width * 0.12f, StrokeCap.Round)
-                drawLine(look.accentText, b, c, size.width * 0.12f, StrokeCap.Round)
+                mark(look.accentText)
             }
         }
     }
+}
+
+/** The check mark in a ticked box. */
+private fun DrawScope.mark(color: Color) {
+    val a = Offset(size.width * 0.24f, size.height * 0.53f)
+    val b = Offset(size.width * 0.43f, size.height * 0.71f)
+    val c = Offset(size.width * 0.77f, size.height * 0.31f)
+    drawLine(color, a, b, size.width * 0.12f, StrokeCap.Round)
+    drawLine(color, b, c, size.width * 0.12f, StrokeCap.Round)
 }
 
 /** A line of the notes as one text with its marks: bold, italic, struck, code and links. */

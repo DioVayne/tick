@@ -22,7 +22,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /**
  * What the person confirms is what they saw: emptying the trash and clearing a list say which tasks they are about, and
@@ -33,7 +32,7 @@ import org.robolectric.shadows.ShadowToast
 @Config(sdk = [36])
 class SeenListsTest {
     private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
-    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+    private fun toast(): String? = saidLast()
     private val tasks = Screen.Destination(Dest.TASKS, TaskView.All.arg)
 
     private fun tick(points: Boolean = true, lang: String = "en") = SampleTick(lang).also {
@@ -47,7 +46,7 @@ class SeenListsTest {
 
     private val menu = Screen.Destination(Dest.LIST_MENU, "Home")
 
-    @Before fun fresh() = ShadowToast.reset()
+    @Before fun fresh() = nothingSaid()
 
     @Test fun `clearing a list names the number first, and sends exactly those`() {
         val tick = tick()

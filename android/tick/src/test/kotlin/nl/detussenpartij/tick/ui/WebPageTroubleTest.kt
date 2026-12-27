@@ -45,7 +45,6 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
 import org.robolectric.shadow.api.Shadow
-import org.robolectric.shadows.ShadowToast
 import org.robolectric.shadows.ShadowWebView
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 
@@ -170,7 +169,7 @@ class WebPageTroubleTest {
 
     /** A page that asks for a file; [turn] makes the screen again, as a rotation does. */
     private fun asking(act: AppStage.(files: Files, answer: Answer, turn: () -> Unit) -> Unit) {
-        ShadowToast.reset()
+        nothingSaid()
         val files = Files()
         var shown by mutableStateOf(true)
         appStage(tick(), content = {
@@ -195,12 +194,12 @@ class WebPageTroubleTest {
         asking { files, answer, _ ->
             files.choose("content://files/backup.json")
             assertEquals(listOf(listOf("content://files/backup.json")), answer.got)
-            assertEquals(0, ShadowToast.shownToastCount())
+            assertNull(saidLast())
         }
         asking { files, answer, _ ->
             files.choose(null)
             assertEquals(listOf<List<String>?>(null), answer.got)
-            assertEquals(0, ShadowToast.shownToastCount())
+            assertNull(saidLast())
         }
     }
 
@@ -210,7 +209,7 @@ class WebPageTroubleTest {
             assertEquals("the page that asked is told that nothing comes", listOf<List<String>?>(null), answer.got)
             files.choose("content://files/backup.json")
             settle()
-            assertEquals(lastToast("The page was opened again while you were choosing. Choose the file once more."), ShadowToast.getTextOfLatestToast())
+            assertEquals(lastToast("The page was opened again while you were choosing. Choose the file once more."), saidLast())
             assertEquals("the old page hears nothing twice", 1, answer.got.size)
         }
         // Nothing chosen: nothing to say either.
@@ -218,7 +217,7 @@ class WebPageTroubleTest {
             turn()
             files.choose(null)
             settle()
-            assertEquals(0, ShadowToast.shownToastCount())
+            assertNull(saidLast())
         }
     }
 }

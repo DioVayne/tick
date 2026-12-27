@@ -7,6 +7,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import nl.detussenpartij.tick.core.settings.Celebration
+import nl.detussenpartij.tick.core.sharing.Person
+import nl.detussenpartij.tick.core.sharing.ShareMember
+import nl.detussenpartij.tick.core.sharing.TaskShare
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -48,6 +51,28 @@ class PartyTest {
         stuck.cancel()
         live.cancel()
         assertEquals(List(12) { Celebration.PIXEL }, heard)
+    }
+
+    // ---------- hearts ----------
+
+    @Test fun `a task of exactly the two of the web app gives hearts, whatever is chosen but nothing`() {
+        // The names are those of the web app itself (`COUPLE` in public/confetti.js).
+        val pair = Regex("COUPLE = '([^']+)'").find(File("../../public/confetti.js").readText())!!.groupValues[1].split(',')
+        fun share(owner: String, vararg members: Pair<String, Boolean>) =
+            TaskShare(Person("u1", owner), true, members.mapIndexed { i, (name, accepted) -> ShareMember("s$i", "u${i + 2}", name, accepted) })
+        assertTrue(Confetti.hearts(share(pair[0], pair[1] to true)))
+        assertTrue("any order, with a surname", Confetti.hearts(share(" " + pair[1].uppercase() + " Example", pair[0] to true)))
+        assertFalse("not accepted yet", Confetti.hearts(share(pair[0], pair[1] to false)))
+        assertTrue("who did not accept does not count", Confetti.hearts(share(pair[0], pair[1] to true, "Alex" to false)))
+        assertFalse(Confetti.hearts(share(pair[0], pair[1] to true, "Alex" to true)))
+        assertFalse(Confetti.hearts(share("Sam", "Alex" to true)))
+        assertFalse(Confetti.hearts(null))
+        for (kind in Celebration.entries) {
+            assertEquals(if (kind == Celebration.OFF) PartyMotion.Plan.Nothing else PartyMotion.Plan.Burst, PartyMotion.plan(kind, calm = false, hearts = true))
+            assertEquals("less motion", PartyMotion.Plan.Nothing, PartyMotion.plan(kind, calm = true, hearts = true))
+        }
+        assertTrue(Confetti.pieces(Random(1), hearts = true).all { it.heart in 9f..16f })
+        assertTrue(Confetti.pieces(Random(1)).all { it.heart == 0f })
     }
 
     // ---------- the names ----------

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -101,10 +103,13 @@ internal fun rememberSplit(help: AiHelp, taskId: String): Split? {
 @Composable
 internal fun StepRows(split: Split, first: String? = null, tick: Color = TickTheme.colors.accent, onChange: (Split) -> Unit) {
     val colors = TickTheme.colors
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // In the window of "Split with AI" the steps are the lines of a list (`.smaller-step`); in a round they stand apart.
+    val list = first == null
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 8.dp)) {
         split.steps.forEachIndexed { i, step ->
             key(split.nr, i) {
-                StepRow(i, step, first.takeIf { i == 0 }, tick, border = if (i == 0) lerp(colors.line, colors.ok, 0.55f) else colors.line) { changed ->
+                if (list) HorizontalDivider(thickness = 1.dp, color = colors.line)
+                StepRow(i, step, first.takeIf { i == 0 }, tick, list, border = if (i == 0) lerp(colors.line, colors.ok, 0.55f) else colors.line) { changed ->
                     onChange(split.copy(steps = split.steps.mapIndexed { at, old -> if (at == i) changed else old }))
                 }
             }
@@ -113,22 +118,25 @@ internal fun StepRows(split: Split, first: String? = null, tick: Color = TickThe
 }
 
 @Composable
-private fun StepRow(i: Int, step: SplitStep, under: String?, tick: Color, border: Color, onChange: (SplitStep) -> Unit) {
+private fun StepRow(i: Int, step: SplitStep, under: String?, tick: Color, list: Boolean, border: Color, onChange: (SplitStep) -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val keep = stringResource(R.string.smaller_keep)
     val label = stringResource(R.string.smaller_step, i + 1)
     // What the keyboard writes in is of this row alone; every letter is passed on.
     var text by remember { mutableStateOf(step.text) }
+    val shape = if (list) TickTheme.shapes.small else TickTheme.shapes.control
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // In the list the box begins at the edge; a finger has the 48 dp around it.
         Box(
-            Modifier.size(48.dp).toggleable(value = step.on, role = Role.Checkbox) { onChange(SplitStep(text, it)) }.semantics { contentDescription = "$keep: $label" },
-            contentAlignment = Alignment.Center,
+            (if (list) Modifier.size(28.dp, 45.dp) else Modifier.size(48.dp)).toggleable(value = step.on, role = Role.Checkbox) { onChange(SplitStep(text, it)) }.semantics { contentDescription = "$keep: $label" },
+            contentAlignment = if (list) Alignment.CenterStart else Alignment.Center,
         ) {
-            Checkbox(step.on, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = tick, checkmarkColor = colors.accentText.takeIf { tick == colors.accent } ?: colors.bg, uncheckedColor = colors.muted))
+            Checkbox(step.on, onCheckedChange = null, modifier = if (list) Modifier.offset(x = (-2).dp) else Modifier, colors = CheckboxDefaults.colors(checkedColor = tick, checkmarkColor = colors.accentText.takeIf { tick == colors.accent } ?: colors.bg, uncheckedColor = colors.muted))
         }
         Column(
-            Modifier.weight(1f).clip(TickTheme.shapes.control).background(colors.bg).border(if (i == 0) 1.5.dp else 1.dp, border, TickTheme.shapes.control).padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.weight(1f).then(if (list) Modifier.padding(vertical = 6.dp) else Modifier).clip(shape).background(colors.bg)
+                .border(if (i == 0 && !list) 1.5.dp else 1.dp, border, shape).padding(horizontal = if (list) 9.dp else 10.dp, vertical = if (list) 6.dp else 8.dp),
         ) {
             BasicTextField(
                 value = text,
@@ -136,7 +144,7 @@ private fun StepRow(i: Int, step: SplitStep, under: String?, tick: Color, border
                     text = TextCut.to(it.replace('\n', ' '), ComposerRules.MAX_TITLE)
                     onChange(SplitStep(text, step.on))
                 },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).semantics { contentDescription = label },
+                modifier = Modifier.fillMaxWidth().heightIn(min = if (list) 20.dp else 32.dp).semantics { contentDescription = label },
                 textStyle = type.body.copy(color = if (step.on) colors.text else colors.muted, fontWeight = if (i == 0) FontWeight.SemiBold else FontWeight.Normal),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -163,6 +171,6 @@ internal fun PillButton(label: String, ink: Color, modifier: Modifier = Modifier
             .padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = ink, textAlign = TextAlign.Center)
+        Text(label, style = TickTheme.type.body, fontWeight = if (fill != null) FontWeight.SemiBold else FontWeight.Normal, color = ink, textAlign = TextAlign.Center)
     }
 }

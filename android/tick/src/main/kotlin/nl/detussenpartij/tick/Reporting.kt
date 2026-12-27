@@ -115,7 +115,7 @@ internal fun ReportThing(target: ReportTarget, title: String, name: String?, onD
         errand.run(call) { res, here, shown ->
             val why = res.trouble(offline)
             here.error.value = why
-            if (why == null || !shown) Tell.show(context.applicationContext, why ?: context.getString(done, who))
+            if (why == null || !shown) Tell.show(context.applicationContext, why ?: context.getString(done, who), ok = why == null)
             if (why == null) here.onDone()
         }
     }

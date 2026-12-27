@@ -87,8 +87,9 @@ fun BoxButton(
         if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
         Text(
             label,
-            style = if (small) TickTheme.type.meta else TickTheme.type.label,
-            fontWeight = if (kind == BoxKind.Primary) FontWeight.SemiBold else FontWeight.Medium,
+            // The buttons of a dialog have the letters of the page (`.dialog-buttons`).
+            style = if (small) TickTheme.type.meta else if (LocalInDialog.current) TickTheme.type.body else TickTheme.type.label,
+            fontWeight = if (!small && LocalInDialog.current) FontWeight.Normal else if (kind == BoxKind.Primary) FontWeight.SemiBold else FontWeight.Medium,
             color = ink,
             textAlign = TextAlign.Center,
         )

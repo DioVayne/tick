@@ -80,6 +80,9 @@
     <string name="login_forgot">Forgot password?</string>
     <string name="login_no_account">New to Tick?</string>
     <string name="login_signup">Create account</string>
+    <string name="login_closed_signup">No account yet? Ask the administrator of this Tick for access.</string>
+    <!-- {field} -->
+    <string name="err_required">%1$s is required</string>
     <string name="nat_signing_in">Signing in…</string>
     <string name="nat_login_offline">No connection. Check your internet and try again.</string>
     <string name="nat_login_error">Signing in failed. Try again.</string>

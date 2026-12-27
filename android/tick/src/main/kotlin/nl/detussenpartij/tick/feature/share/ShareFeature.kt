@@ -113,13 +113,14 @@ object ShareFeature : Feature, AfterCreate {
         // The list was changed to a shared one after choosing: everyone in the list has the task already.
         val list = repo.task(taskId)?.list
         if (repo.lists.first().any { it.shared && it.name == list }) return
-        val text = when (val res = repo.sharing.invite(taskId, who, ShareDraft.mode(draft))) {
+        val res = repo.sharing.invite(taskId, who, ShareDraft.mode(draft))
+        val text = when (res) {
             is Invited.Done -> context.getString(R.string.share_sent, draft.text("name").orEmpty())
             // Nobody can be on a task that was made a moment ago; if the server asks all the same, nothing happened.
             Invited.Confirm -> context.getString(R.string.add_later_offline)
             is Invited.Failed -> res.why.trouble(context.getString(R.string.add_later_offline))
         }
-        context.toast(text.orEmpty())
+        context.toast(text.orEmpty(), ok = res is Invited.Done)
     }
 }
 
@@ -135,7 +136,7 @@ private fun lineShown(task: Task?, list: String): Boolean {
     return ShareRules.shareShown(task, listMine = remember(shared) { ListShare.of(shared)?.mine })
 }
 
-/** A short message over the screen, as `toast` in the web app. */
-internal fun Context.toast(text: String) {
-    if (text.isNotBlank()) Tell.show(applicationContext, text)
+/** A short message over the screen, as `toast` in the web app: red unless it says that something went well ([ok]). */
+internal fun Context.toast(text: String, ok: Boolean = false) {
+    if (text.isNotBlank()) Tell.show(applicationContext, text, ok)
 }

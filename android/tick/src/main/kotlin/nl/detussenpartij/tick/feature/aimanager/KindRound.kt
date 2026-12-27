@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.aimanager
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -201,7 +200,7 @@ internal fun KindRound(kind: AiSort.Kind) {
                 .covered(planning || confirmDelete)
                 .aboveKeyboard()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = sp.page)
+                .padding(horizontal = sp.pad)
                 .padding(top = sp.pad, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -411,7 +410,7 @@ private fun StepsToAdd(task: Task, open: List<Task>, split: Split, state: Mutabl
     val scope = rememberCoroutineScope()
     val colors = TickTheme.colors
     val adding = rememberErrand("aim-add:${task.id}") { state }
-    val added = { n: Int -> if (n > 0) Toast.makeText(context.applicationContext, context.getString(R.string.smaller_added, n), Toast.LENGTH_SHORT).show() }
+    val added = { n: Int -> if (n > 0) Tell.show(context.applicationContext, context.getString(R.string.smaller_added, n), ok = true) }
     val ready = split.chosen.isNotEmpty() && !adding.busy
     Text(task.title, style = TickTheme.type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
     TaskInfo(task, open)

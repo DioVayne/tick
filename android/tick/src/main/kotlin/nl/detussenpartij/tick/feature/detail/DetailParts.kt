@@ -34,11 +34,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +61,7 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.taskedit.ComposerRules
 import nl.detussenpartij.tick.core.taskedit.TaskEdits
+import nl.detussenpartij.tick.core.tasklist.TickSquare
 import nl.detussenpartij.tick.core.tasknotes.rememberLinkOpener
 import nl.detussenpartij.tick.logic.TextCut
 
@@ -167,7 +169,7 @@ internal fun DetailHead(
         task.title,
     )
     Column(Modifier.fillMaxWidth().background(colors.bg)) {
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(sides).padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(sides).padding(start = 1.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
             DetailCheck(checked, label, onTick, enabled = lockedBy == null)
             val fieldName = stringResource(R.string.detail_title)
             BasicTextField(
@@ -180,7 +182,7 @@ internal fun DetailHead(
                 readOnly = readOnly,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(top = 12.dp, start = 2.dp)
+                    .padding(top = 13.dp, start = 3.dp)
                     .onFocusChanged {
                         if (focused && !it.isFocused) commit(leaving = true)
                         focused = it.isFocused
@@ -211,24 +213,14 @@ internal fun DetailHead(
     }
 }
 
-/** A tick box with room for a finger around it. */
+/** A tick box as in the list (`.check`), with room for a finger around it; [high]: how high its row is. */
 @Composable
-internal fun DetailCheck(checked: Boolean, label: String, onClick: () -> Unit, box: Dp = 18.dp, enabled: Boolean = true) {
-    val colors = TickTheme.colors
+internal fun DetailCheck(checked: Boolean, label: String, onClick: () -> Unit, high: Dp = 48.dp, enabled: Boolean = true) {
     Box(
-        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(48.dp, high).clip(CircleShape).clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        // The shape of the colour theme: round in Retro.
-        val shape = TickTheme.shapes.checkLarge
-        val line = maxOf(1.5.dp, TickTheme.shapes.checkBorder)
-        val edge = if (enabled) colors.muted else colors.muted.copy(alpha = 0.4f)
-        Box(
-            Modifier.size(box).clip(shape).background(if (checked) colors.accent else Color.Transparent).border(line, if (checked) colors.accent else edge, shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (checked) Icon(TickIcons.Check, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(box - 5.dp))
-        }
+        TickSquare(if (checked) 1f else 0f, Modifier.size(18.dp).alpha(if (enabled || checked) 1f else 0.4f))
     }
 }
 
@@ -237,24 +229,28 @@ internal fun Hairline() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(TickTheme.colors.line))
 }
 
-/** "You can use Markdown. How it works", under the notes. */
+/** "You can use Markdown. How it works", the low grey bar under the notes (`#detail .md-hint`). */
 @Composable
 internal fun MarkdownHint() {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val open = rememberLinkOpener()
     Hairline()
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.detail_markdown_hint), style = type.small, color = colors.muted)
+    FlowRow(Modifier.fillMaxWidth().background(lerp(colors.side, colors.card, 0.5f)).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.detail_markdown_hint), style = type.meta, color = colors.muted)
         Text(
             stringResource(R.string.detail_markdown_link),
-            style = type.small,
+            style = type.meta,
             color = colors.link,
             textDecoration = TextDecoration.Underline,
-            modifier = Modifier.clip(TickTheme.shapes.small).clickable(role = Role.Button) { open(MARKDOWN_HELP) }.heightIn(min = 48.dp).wrapContentHeight(),
+            // A finger has the 48 dp around it.
+            modifier = Modifier.clickable(role = Role.Button) { open(MARKDOWN_HELP) }.padding(vertical = 9.dp),
         )
     }
 }
+
+/** How high the row of a subtask is (`.subs .subtitle`). */
+private val SUB = 44.dp
 
 /**
  * The subtasks of a task: each with its tick box; a tap on the title opens the subtask (to rename it, give it notes
@@ -277,14 +273,14 @@ internal fun Subtasks(
         val done = ticked(kid)
         val label = if (lockedBy != null) stringResource(R.string.slist_claimed_by, lockedBy) + ": " + kid.title
         else stringResource(if (done) R.string.render_undo_named else R.string.render_check_named, kid.title)
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            DetailCheck(done, label, { onTick(kid) }, box = 16.dp, enabled = lockedBy == null)
+        Row(Modifier.fillMaxWidth().heightIn(min = SUB).padding(start = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+            DetailCheck(done, label, { onTick(kid) }, high = SUB, enabled = lockedBy == null)
             Text(
                 kid.title,
                 style = type.row,
                 color = if (done) colors.muted else colors.text,
                 textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
-                modifier = Modifier.weight(1f).clickable(role = Role.Button) { onOpen(kid) }.heightIn(min = 48.dp).padding(end = 14.dp, top = 13.dp, bottom = 13.dp),
+                modifier = Modifier.weight(1f).clickable(role = Role.Button) { onOpen(kid) }.heightIn(min = SUB).padding(end = 14.dp, top = 4.dp, bottom = 4.dp).wrapContentHeight(),
             )
         }
     }

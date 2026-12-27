@@ -76,7 +76,7 @@ private fun watchShown(task: Task): Boolean {
     return ShareRules.watchable(task, notifies)
 }
 
-/** A short message over the screen, as `toast` in the web app. */
-internal fun Context.toast(text: String) {
-    if (text.isNotBlank()) Tell.show(applicationContext, text)
+/** A short message over the screen, as `toast` in the web app: red unless it says that something went well ([ok]). */
+internal fun Context.toast(text: String, ok: Boolean = false) {
+    if (text.isNotBlank()) Tell.show(applicationContext, text, ok)
 }
