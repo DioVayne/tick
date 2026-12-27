@@ -5,7 +5,7 @@ import { demoAdminRow } from './demoadmin.js';
 import { paintHaSettings } from './hatriggersettings.js';
 import { Offline, holdLogin, request } from './api.js';
 import { appVersion, connectApp, isInApp, logoutPhone, openPhoneCalendars, openPhoneSettings } from './androidapp.js';
-import { finish, isNative } from './native.js';
+import { finish, isNative, workerReg } from './native.js';
 import { phoneCalOffer } from './applink.js';
 import { ask, askPassword } from './dialog.js';
 import { icon } from './icons.js';
@@ -124,11 +124,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeC
 syncThemeColor();
 
 /** De service worker; nog niet geregistreerd (eerste start, net bijgewerkt) dan hooguit 5 s wachten tot hij klaar is. */
-const getReg = () => ('serviceWorker' in navigator
-  ? navigator.serviceWorker.getRegistration()
-    .then((r) => r ?? Promise.race([navigator.serviceWorker.ready, new Promise((ok) => { setTimeout(() => ok(null), 5000); })]))
-    .then((r) => r ?? null).catch(() => null)
-  : Promise.resolve(null));
+const getReg = () => workerReg(navigator.serviceWorker);
 
 // ---------- bouwstenen ----------
 

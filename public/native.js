@@ -27,6 +27,19 @@ export const DONE_PATH = '/app-done';
 export const isNative = () => document.documentElement.classList.contains('app-native');
 
 /**
+ * De registratie van de service worker, of null; nog niet geregistreerd (eerste start, net bijgewerkt) dan hooguit
+ * `ms` wachten tot hij klaar is. Q-112: als webpagina in de native app start hij nooit (app.js), dus daar meteen null:
+ * de knoppen in Instellingen wachten hierop.
+ * @param {ServiceWorkerContainer | undefined} worker navigator.serviceWorker
+ * @returns {Promise<ServiceWorkerRegistration | null>}
+ */
+export const workerReg = (worker, ms = 5000) => (worker && !isNative()
+  ? worker.getRegistration()
+    .then((r) => r ?? Promise.race([worker.ready, new Promise((ok) => { setTimeout(() => ok(null), ms); })]))
+    .then((r) => r ?? null).catch(() => null)
+  : Promise.resolve(null));
+
+/**
  * Toch geen webpagina in de app (een gewone browser met ?app=native in het adres): alles terug zoals het zonder was.
  * Het thema komt weer uit de keuze van dit apparaat, of volgt het systeem.
  */

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { DONE_PATH, NATIVE_SECTIONS, doneUrl, foldKeyboard, isNative, leaveNative, linkedSection, mapRequest, nativeSection, placeUrl } from '../public/native.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DONE_PATH, NATIVE_SECTIONS, doneUrl, foldKeyboard, isNative, leaveNative, linkedSection, mapRequest, nativeSection, placeUrl, workerReg } from '../public/native.js';
 import { withoutAppParams } from '../public/applink.js';
 import { firstRoute } from '../public/route.js';
 import { call } from './helpers';
@@ -90,6 +90,47 @@ describe('als webpagina in de native app (native.js)', () => {
     c.root.dataset.theme = 'dark';
     leaveNative();
     expect('theme' in c.root.dataset).toBe(false);
+  });
+});
+
+describe('wachten op de service worker (Q-112)', () => {
+  const never = new Promise<never>(() => {});
+  const worker = (reg: unknown, ready: Promise<unknown> = never) => {
+    const getRegistration = vi.fn(async () => reg);
+    return { getRegistration, container: { getRegistration, ready } as unknown as Parameters<typeof workerReg>[0] };
+  };
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('in de native app start hij nooit: meteen null, zonder iets te vragen', async () => {
+    fakeBrowser(['app-native']);
+    vi.useFakeTimers();
+    const { getRegistration, container } = worker(undefined);
+    let out: unknown = 'wacht';
+    void workerReg(container).then((r) => { out = r; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(out).toBeNull();
+    expect(getRegistration).not.toHaveBeenCalled();
+  });
+
+  it('in een gewone browser blijft het zoals het was: de registratie, en anders hooguit vijf seconden wachten', async () => {
+    fakeBrowser([]);
+    vi.useFakeTimers();
+    const reg = { scope: '/' };
+    expect(await workerReg(worker(reg).container)).toBe(reg);
+    expect(await workerReg(worker(undefined, Promise.resolve(reg)).container)).toBe(reg);
+    let out: unknown = 'wacht';
+    void workerReg(worker(undefined).container).then((r) => { out = r; });
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(out).toBe('wacht');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(out).toBeNull();
+    // Een browser zonder service workers, en een die het vragen weigert.
+    expect(await workerReg(undefined)).toBeNull();
+    expect(await workerReg({ getRegistration: () => Promise.reject(new Error('nee')), ready: never } as unknown as Parameters<typeof workerReg>[0])).toBeNull();
+  });
+
+  it('Instellingen gebruikt hem', async () => {
+    expect(await (await call('/settingsview.js')).text()).toContain('const getReg = () => workerReg(navigator.serviceWorker);');
   });
 });
 
