@@ -132,9 +132,11 @@ final class AgendaGrid {
         final LocalDate date;
         final long start, end;
         final int wd;
+        final ZoneId zone;
 
         Day(LocalDate date, ZoneId zone) {
             this.date = date;
+            this.zone = zone;
             start = date.atStartOfDay(zone).toInstant().toEpochMilli();
             end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
             wd = date.getDayOfWeek().getValue() - 1;
@@ -270,7 +272,7 @@ final class AgendaGrid {
         return null;
     }
 
-    /** De 48 halve uren van een dag, op de wandklok (op een zomertijdwissel volgt de rij de klok zelf). */
+    /** De 48 halve uren van een dag, op de wandklok (op een zomertijdwissel volgt de rij de klok zelf; een uur dat twee keer komt is het eerste). */
     static List<Slot> slots(Day day, List<Busy> busy, List<Task> tasks, long now, Set<Long> tips, ZoneId zone) {
         List<Slot> out = new ArrayList<>();
         for (int i = 0; i < SLOTS_PER_DAY; i++) {
@@ -284,6 +286,16 @@ final class AgendaGrid {
     }
 
     /**
+     * Waar een moment op een dag staat, in halve uren vanaf middernacht: op de wandklok, net als de rijen van slots. Dus
+     * niet de verstreken tijd: op de dag dat de klok verzet wordt scheelt dat een uur (Q-109). Zoals rowOf in agendagrid.js.
+     */
+    static double rowOf(long at, Day day) {
+        if (at <= day.start) return 0;
+        if (at >= day.end) return SLOTS_PER_DAY;
+        return wallClock(at, day.zone).toLocalTime().toNanoOfDay() / 1e6 / BLOCK_MS;
+    }
+
+    /**
      * De afspraken (geen hele dag; niet vrij, of uit een informatieve agenda, Q-61) op deze dag, afgekapt op de dag;
      * overlappende naast elkaar. Zoals dayEvents in agendagrid.js.
      */
@@ -291,32 +303,36 @@ final class AgendaGrid {
         List<Busy> evs = new ArrayList<>();
         if (busy != null) for (Busy b : busy) if (!b.allDay && (!b.free || b.info) && b.start < day.end && b.end > day.start) evs.add(b);
         evs.sort((a, b) -> {
-            long sa = Math.max(a.start, day.start), sb = Math.max(b.start, day.start);
-            if (sa != sb) return Long.compare(sa, sb);
-            return Long.compare(Math.min(b.end, day.end), Math.min(a.end, day.end));
+            int c = Double.compare(rowOf(a.start, day), rowOf(b.start, day));
+            return c != 0 ? c : Double.compare(endRow(b, day), endRow(a, day));
         });
         List<Event> out = new ArrayList<>();
         List<Event> group = new ArrayList<>();
-        List<Long> laneEnds = new ArrayList<>();
-        long groupEnd = Long.MIN_VALUE;
+        List<Double> laneEnds = new ArrayList<>();
+        double groupEnd = Double.NEGATIVE_INFINITY;
         for (Busy b : evs) {
-            long s = Math.max(b.start, day.start), e = Math.min(b.end, day.end);
+            double s = rowOf(b.start, day), e = endRow(b, day);
             if (s >= groupEnd) {
                 for (Event g : group) g.lanes = laneEnds.size();
                 group.clear();
                 laneEnds.clear();
-                groupEnd = Long.MIN_VALUE;
+                groupEnd = Double.NEGATIVE_INFINITY;
             }
             int lane = -1;
             for (int i = 0; i < laneEnds.size(); i++) if (laneEnds.get(i) <= s) { lane = i; break; }
             if (lane < 0) { lane = laneEnds.size(); laneEnds.add(e); } else laneEnds.set(lane, e);
-            Event g = new Event(b, (double) (s - day.start) / BLOCK_MS, Math.max((double) (e - s) / BLOCK_MS, 0.5), lane);
+            Event g = new Event(b, s, Math.max(e - s, 0.5), lane);
             group.add(g);
             out.add(g);
             groupEnd = Math.max(groupEnd, e);
         }
         for (Event g : group) g.lanes = laneEnds.size();
         return out;
+    }
+
+    /** Waar een afspraak eindigt. In het uur dat twee keer komt kan dat op de klok vóór het begin liggen: dan het begin. */
+    private static double endRow(Busy b, Day day) {
+        return Math.max(rowOf(b.end, day), rowOf(b.start, day));
     }
 
     /**
