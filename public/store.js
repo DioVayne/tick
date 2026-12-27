@@ -11,7 +11,8 @@ const STEP = 1_000_000;
 export const UNDO_MS = 5000;
 const REPEAT_UNDO_MS = 15 * 60_000; // zo lang kan een doorgeschoven herhaling nog terug (zoals op de server)
 
-// Oude stand van een doorgeschoven herhalende taak, alleen in het geheugen: id -> { next, at, remind_at, notified, location_notified, kids, ms }.
+// Oude stand van een doorgeschoven herhalende taak, alleen in het geheugen: id -> { next, at, remind_at, notified, location_notified, kids, ms, action }.
+// Een ongedaan maken neemt zijn stand zelf mee in de outbox (`op.step`, zie enqueue).
 const undoRepeat = new Map();
 
 // Net afgevinkte taken (justDone): blijven even zichtbaar (onderin de lijst, met Annuleren) zodat je ze kunt terugzetten.
@@ -208,6 +209,23 @@ function applyRepeat(t, repeat, remindAt) {
   } catch { /* ongeldig ritme: de server weigert het en load() zet de stand recht */ }
 }
 
+/**
+ * De stand waar ongedaan maken `op` naar terug gaat, of undefined. Alleen de stap van die afvinkactie (undo), of zonder
+ * undo de huidige keer: een oud ongedaan maken draait een nieuwere stap niet terug.
+ */
+function stepBack(op) {
+  if (op.type !== 'update' || op.body.done !== false) return undefined;
+  const t = find(op.id);
+  if (!t || t.done || !t.repeat) return undefined;
+  const { undo, occurrence } = op.body;
+  const prev = undoRepeat.get(t.id);
+  return (undo !== undefined ? prev?.action === undo : occurrence === undefined || occurrence === t.repeat.at) ? prev : undefined;
+}
+
+/**
+ * Past een wijziging toe op de lokale taken. Een wachtende wijziging komt zo op elke lijst die van de server binnenkomt,
+ * dus dit mag niet steunen op iets wat na de eerste keer weg is.
+ */
 function applyLocal(op) {
   if (op.type === 'reviewed') {
     const t = find(op.id);
@@ -257,7 +275,7 @@ function applyLocal(op) {
   const t = find(op.id);
   if (!t) return;
   // `at` (moment van de tik) is alleen voor de server; lokaal telt op.at.
-  const { done, occurrence, claimed, action, undo, at: _tickAt, ...fields } = op.body;
+  const { done, occurrence, claimed, action, undo: _undo, at: _tickAt, ...fields } = op.body;
   const { repeat, ...plain } = fields;
   Object.assign(t, plain);
   if (claimed !== undefined) t.claimed_by = claimed ? meRef() : null;
@@ -299,11 +317,10 @@ function applyLocal(op) {
     }
     state.done = state.done.filter((x) => x.done);
   } else if (done === false && !t.done && t.repeat) {
-    // Alleen de stap van die afvinkactie (undo), of zonder undo de huidige keer: een oud ongedaan maken draait een
-    // nieuwere stap niet terug.
-    const prev = undoRepeat.get(t.id);
-    if (undo !== undefined ? prev?.action !== undo : occurrence !== undefined && occurrence !== t.repeat.at) return;
-    undoRepeat.delete(t.id);
+    // Wat het ongedaan maken zelf meenam, telt ook als er hier al een nieuwere stap is of geen (meer) bekend is.
+    const known = stepBack(op);
+    if (known) undoRepeat.delete(t.id);
+    const prev = known ?? op.step;
     if (prev && prev.next === t.repeat.at && Date.parse(op.at) - prev.ms < REPEAT_UNDO_MS) {
       t.remind_at = prev.remind_at;
       t.repeat = { ...t.repeat, at: prev.at };
@@ -442,6 +459,10 @@ async function enqueue(op) {
   const named = listNamed(op);
   const listId = named === null ? undefined : listIdOf(named);
   if (listId) op.listId = listId;
+  // Ongedaan maken van een herhaling: waar de taak naar terug gaat, blijft bij de wijziging zolang die wacht. Een lijst
+  // van de server kan nog van vóór het ongedaan maken zijn. Alleen voor dit apparaat (toHttp stuurt het niet mee).
+  const step = stepBack(op);
+  if (step) op.step = step;
   applyLocal(op);
   state.pending++;
   changed();
@@ -718,6 +739,19 @@ async function lightRound(parts, drained) {
   return true;
 }
 
+/**
+ * Een hier heropende taak waarvan het heropenen nog wacht, is op de server nog klaar en staat dus niet in de open lijst:
+ * zet haar terug zoals ze hier stond (`was`), met haar subtaken, anders is ze tot de volgende ronde van het scherm.
+ * @param {any[]} queued @param {any[]} was
+ */
+function keepReopened(queued, was) {
+  for (const op of queued) {
+    if (op.type !== 'update' || op.body.done !== false || find(op.id)) continue;
+    const parent = was.find((t) => t.id === op.id)?.parent_id; // een heropende subtaak opent ook haar hoofdtaak
+    for (const t of was) if ((t.id === op.id || t.parent_id === op.id || t.id === parent) && !find(t.id)) state.open.push(t);
+  }
+}
+
 let unsavedTold = false;
 /** @param {Parts} parts */
 async function loadOnce(parts) {
@@ -747,11 +781,20 @@ async function loadOnce(parts) {
       parts.invites ? soft(request('GET', '/api/shared-lists/incoming')) : null,
     ]);
     if (!(await stillOwner())) return; // gewisseld tijdens het ophalen: dit antwoord is van de ander
+    // Een ander tabblad verstuurde intussen een wijziging van hier: deze lijst kan van daarvoor zijn, en die wijziging
+    // staat niet meer in de outbox. De ronde die al klaarstaat haalt hem opnieuw.
+    if (again && await sentElsewhere()) { wanted = joinParts(wanted, parts); return; }
     serverOkAt = Date.now(); // de server antwoordde (GET /api/tasks gaf 2xx)
     const owned = await ownerReady; // false: de lokale gegevens kunnen van een ander zijn, dan niet lezen of schrijven
     // Verbinding met IndexedDB kwijt: dan toch de verse serverdata tonen; de outbox komt bij de volgende ronde terug.
-    const queued = owned ? await db.outboxAll().catch(() => []) : [];
+    // Wat nog op weg is naar de outbox hoort er ook bij: anders zet deze lijst een tik van net terug.
+    let queued = [];
+    if (owned) do {
+      await Promise.allSettled(adding);
+      queued = await db.outboxAll().catch(() => []);
+    } while (adding.size);
     const before = listsById();
+    const was = [...state.open, ...state.done, ...state.sharedDone];
     state.open = open;
     // Herinneringen op dit apparaat van taken die elders afgevinkt, verwijderd of verzet zijn, weghalen.
     closeStaleNotes(open, me.id ?? undefined);
@@ -775,6 +818,7 @@ async function loadOnce(parts) {
       if (serverLists) db.kvSet('lists', serverLists).catch(() => {});
       if (sharedDone) db.kvSet('sharedDone', sharedDone).catch(() => {});
     }
+    keepReopened(queued, was);
     queued.forEach(applyLocal); // wat de server nog niet heeft, bijvoorbeeld na een serverfout
     if (serverLists) followLists(before); // na applyLocal: een eigen hernoeming die nog wacht, telt mee
     checkFirstUse();
