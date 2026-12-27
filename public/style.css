@@ -1366,11 +1366,16 @@ p.set-note { margin: 0 0 8px; }
 .att-nav.prev { grid-column: 1; }
 .att-nav.next { grid-column: 3; }
 .att-nav[hidden] { visibility: hidden; display: block; }
-.att-close { position: absolute; top: 8px; right: 8px; background: none; border: 0; color: #fff; font-size: 1.5rem; padding: 8px 12px; cursor: pointer; z-index: 1; }
+/* Donkere schijf achter het kruisje: het staat op de foto, en die kan wit zijn. */
+.att-close { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .65); color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer; z-index: 1; }
 .att-bar { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 8px; padding: 12px 16px; flex-wrap: wrap; }
 .att-cap { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; }
-.att-bar .pill { color: #fff; border-color: rgba(255, 255, 255, .4); text-decoration: none; }
-.att-bar .att-viewer-del { border-color: var(--danger); color: #ff8a8a; }
+/* De weergave is in elk thema donker, dus vaste kleuren: --fill is in het lichte thema bijna wit (Q-118). */
+.att-bar .pill { background: #333; color: #fff; text-decoration: none; }
+.att-bar .att-viewer-del { color: #ff9d9d; }
+.att-bar .pill:hover, .att-bar .pill:focus-visible { background: #444; }
+.att-nav:hover, .att-close:hover { background: #444; }
+.att-viewer :is(a, button):focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 
 /* Achtergrondfoto (data-bg en --bg-image op <html>, gezet door theme.js): de foto staat op de pagina, de vlakken erop worden doorschijnend. */
 /* Donker thema: een donkere laag over de foto (--bg-veil), zodat lichte foto's de vlakken niet doorlichten. Beide routes: systeem en data-theme. */

@@ -50,12 +50,17 @@ describe('phoneCalOffer: de weg naar de telefoonagenda\'s in Instellingen › Ag
     expect(parseAppVersion('44abc')).toBe(0);
   });
   it('in de browser een regel over de app', () =>
-    expect(phoneCalOffer({ inApp: false, appVersion: 0, hasPhoneFeeds: true })).toBe('browser'));
+    expect(phoneCalOffer({ native: false, inApp: false, appVersion: 0, hasPhoneFeeds: true })).toBe('browser'));
+  it('als webpagina in de native app niets: daar ben je al in de app (Q-118)', () => {
+    for (const inApp of [false, true]) {
+      expect(phoneCalOffer({ native: true, inApp, appVersion: PHONECAL_APP_VERSION, hasPhoneFeeds: true })).toBeNull();
+    }
+  });
   it('in een oudere app uitleg, geen knop', () =>
-    expect(phoneCalOffer({ inApp: true, appVersion: PHONECAL_APP_VERSION - 1, hasPhoneFeeds: false })).toBe('explain'));
+    expect(phoneCalOffer({ native: false, inApp: true, appVersion: PHONECAL_APP_VERSION - 1, hasPhoneFeeds: false })).toBe('explain'));
   it('in een nieuwe app een knop: gebruiken of beheren', () => {
-    expect(phoneCalOffer({ inApp: true, appVersion: PHONECAL_APP_VERSION, hasPhoneFeeds: false })).toBe('open');
-    expect(phoneCalOffer({ inApp: true, appVersion: PHONECAL_APP_VERSION + 3, hasPhoneFeeds: true })).toBe('manage');
+    expect(phoneCalOffer({ native: false, inApp: true, appVersion: PHONECAL_APP_VERSION, hasPhoneFeeds: false })).toBe('open');
+    expect(phoneCalOffer({ native: false, inApp: true, appVersion: PHONECAL_APP_VERSION + 3, hasPhoneFeeds: true })).toBe('manage');
   });
 });
 

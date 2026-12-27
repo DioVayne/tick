@@ -52,11 +52,13 @@ export const parseAppVersion = (raw) => (/^\d{1,6}$/.test(raw ?? '') ? Number(ra
 /**
  * Q-67: wat Instellingen › Agenda's bovenaan toont over de agenda's van de telefoon.
  * 'open' / 'manage': knop die het blok in de app opent (nog geen / al wel telefoonagenda's); 'explain': in een oudere
- * app een uitleg waar het staat; 'browser': buiten de app een regel over de Android-app.
- * @param {{ inApp: boolean, appVersion: number, hasPhoneFeeds: boolean }} s
- * @returns {'open' | 'manage' | 'explain' | 'browser'}
+ * app een uitleg waar het staat; 'browser': buiten de app een regel over de Android-app; null: niets, als webpagina in
+ * de native app (Q-118), want daar ben je al in de app.
+ * @param {{ native: boolean, inApp: boolean, appVersion: number, hasPhoneFeeds: boolean }} s
+ * @returns {'open' | 'manage' | 'explain' | 'browser' | null}
  */
-export const phoneCalOffer = ({ inApp, appVersion, hasPhoneFeeds }) => {
+export const phoneCalOffer = ({ native, inApp, appVersion, hasPhoneFeeds }) => {
+  if (native) return null;
   if (!inApp) return 'browser';
   if (appVersion < PHONECAL_APP_VERSION) return 'explain';
   return hasPhoneFeeds ? 'manage' : 'open';
