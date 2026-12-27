@@ -243,6 +243,8 @@ Reviewers read the code of `27cbefb` in five rounds and two extra checks; every 
 | Large data and broken answers; phone calendar read errors; place id length; no WebView; unknown time zone | R1.1 to 6 (3 = E5), 9, 10, 12 | in (after 2.0.0-m6b; R1.4 comes with the place alert ids of 1.15.24) |
 | Speed: reading all tasks several times per change, the disk at the start | R4.13, 15 | in (after 2.0.0-m6b): with 5,000 tasks a tick reads the tasks once instead of nine times (209 to 16 ms on the server), no row is drawn again, no preferences file on the main thread at the start |
 
+After the trial of 2.0.0-m6d (2026-12-27), three small ones: the widget, toasts and notifications stay in the language of the app when the app is not open; in Quick add the keyboard goes before the week grid comes and no longer stands over it; and with the phone on its side the keyboard of Quick add leaves the window in view, with the field and "Add". How: `ARCHITECTURE.md`.
+
 The trial of 2.0.0-m6d (2026-12-26), the widget and what stands in too little room: the widget no longer freezes on the tasks of whoever was logged in before (the rows go along with it, no service in between); the map and the week grid from the panel of a task lie over the whole window on a tablet and a phone on its side; a message too long for a toast stands in the app in full; one bad certificate on a map tile no longer takes the map away; the "© OpenStreetMap" line is readable in the dark; the widget chooser shows the widget. How: `ARCHITECTURE.md`.
 
 The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, web pages, back, the language of the widget, sending again after the server was away.

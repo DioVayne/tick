@@ -156,6 +156,8 @@ public class QuickAddActivity extends ComponentActivity {
     private static final int REQ_LOCATION = 1;
     /** Het weekrooster van "Herinner me…", zolang het open staat. */
     private QuickAgenda agenda;
+    /** Het toetsenbord staat open; en of het terug moet komen zodra het rooster dicht is. */
+    private boolean keyboard, keyboardBack;
     /** De toevoeging van deze popup die nu bewaard wordt, of null: tot die klaar is, doet een tweede tik op Opslaan niets. */
     private Adding adding;
 
@@ -353,10 +355,15 @@ public class QuickAddActivity extends ComponentActivity {
         stepNotes.put(notes);
 
         // De app tekent tot onder de systeembalken (edge-to-edge): het paneel schuift zelf boven het toetsenbord.
-        int padBottom = sheet.getPaddingBottom();
+        // Op zijn kant staan de knoppen van de telefoon of de camera ernaast, en komt het paneel tot de klok.
+        int padLeft = sheet.getPaddingLeft(), padTop = sheet.getPaddingTop(), padRight = sheet.getPaddingRight(), padBottom = sheet.getPaddingBottom();
         scrim.setOnApplyWindowInsetsListener((v, insets) -> {
-            Insets in = insets.getInsets(WindowInsets.Type.ime() | WindowInsets.Type.systemBars());
-            sheet.setPadding(sheet.getPaddingLeft(), sheet.getPaddingTop(), sheet.getPaddingRight(), padBottom + in.bottom);
+            Insets in = insets.getInsets(WindowInsets.Type.ime() | WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            keyboard = insets.isVisible(WindowInsets.Type.ime());
+            scrim.setPadding(0, in.top, 0, 0);
+            // Een lage telefoon met het toetsenbord open: minder rand, anders past het titelveld er niet heel in.
+            int rim = keyboard && getResources().getConfiguration().screenHeightDp < 480 ? Math.round(4 * getResources().getDisplayMetrics().density) : 0;
+            sheet.setPadding(padLeft + in.left, rim > 0 ? rim : padTop, padRight + in.right, (rim > 0 ? rim : padBottom) + in.bottom);
             return WindowInsets.CONSUMED;
         });
         scrim.setOnClickListener(v -> finishAndRemoveTask());
@@ -691,6 +698,18 @@ public class QuickAddActivity extends ComponentActivity {
         return state != null && mark.getOwner().equals(state.getString(STATE_OWNER));
     }
 
+    /** Het rooster is dicht: verder typen, als het toetsenbord er daarvoor ook was. Op Android 12 komt het pas na een tik in het veld. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus || !keyboardBack || (agenda != null && agenda.isShowing())) return;
+        keyboardBack = false;
+        View field = notes.isFocused() ? notes : title;
+        field.requestFocus();
+        // Een moment later: nu weet het toetsenbord nog niet dat dit venster weer vooraan staat, en dan komt het niet.
+        field.post(() -> getSystemService(InputMethodManager.class).showSoftInput(field, InputMethodManager.SHOW_IMPLICIT));
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -897,6 +916,10 @@ public class QuickAddActivity extends ComponentActivity {
     /** kept: hoe het rooster stond toen Android de popup weghaalde, of null. */
     private void showAgenda(Bundle kept) {
         if (agenda != null && agenda.isShowing()) return;
+        // Eerst het toetsenbord weg: zelf haalt Android het pas weg als het rooster vooraan staat, en dan is de app nog
+        // even bezig met het tekenen ervan; zo lang stond het toetsenbord eroverheen.
+        keyboardBack = keyboard;
+        if (keyboard) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(title.getWindowToken(), 0);
         agenda = QuickAgenda.show(this, mark, remindAt, kept, at -> {
             remindAt = at;
             remindChanged = true;
@@ -1019,7 +1042,7 @@ public class QuickAddActivity extends ComponentActivity {
         EditText query = new EditText(this);
         query.setSingleLine(true);
         query.setHint(R.string.nat_quick_place_search_hint);
-        query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        query.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         int pad = Math.round(20 * getResources().getDisplayMetrics().density);
         FrameLayout box = new FrameLayout(this);
         box.setPadding(pad, pad / 2, pad, 0);
