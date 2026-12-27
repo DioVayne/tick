@@ -46,8 +46,12 @@ class AndroidLookHost(context: Context) : LookHost {
  * The language of the app on the phone.
  *
  * From Android 13 on the phone keeps a language per app ([byPhone]): the app asks and tells `LocaleManager`, Android
- * gives every screen, notification and widget of the app that language, and the phone's own "App language" setting
- * shows the same choice (`res/xml/locales_config.xml` names the languages). Nothing is stored in the app.
+ * gives every screen of the app that language, and the phone's own "App language" setting shows the same choice
+ * (`res/xml/locales_config.xml` names the languages). Nothing is stored in the app. The process itself has that language
+ * only as long as a screen of it is there: a start without one (a tap on the widget, its alarm, a button of a
+ * notification) is in the phone's own language, and an app that lives on gets that back when its last screen closes. So
+ * the texts read outside a screen (a notification, the widget, a toast) are kept right by the app itself ([applyToApp],
+ * at every start and after every such change).
  *
  * Before Android 13 (the app runs from 12) the app does it itself: the choice is kept with the look, every screen
  * wraps its context in it ([wrap], from `attachBaseContext`) and the texts read outside a screen (a notification, the
@@ -87,6 +91,14 @@ object AppLocale {
     } catch (_: RuntimeException) {
         AppLanguage.Auto
     }
+
+    /** The languages of the phone itself. */
+    @RequiresApi(33)
+    private fun ofPhone(app: Context): LocaleList = try {
+        app.getSystemService(LocaleManager::class.java)?.systemLocales
+    } catch (_: RuntimeException) {
+        null
+    } ?: Resources.getSystem().configuration.locales
 
     @RequiresApi(33)
     private fun toPhone(app: Context, language: AppLanguage) {
@@ -134,14 +146,23 @@ object AppLocale {
      * milliseconds; after [WAIT_MS] the screen comes up in the phone's language.
      */
     fun wrapWaiting(base: Context): Context {
-        if (!byPhone && chosen == null) {
-            try {
-                known.await(WAIT_MS, TimeUnit.MILLISECONDS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }
+        waitForChoice()
         return wrap(base)
+    }
+
+    /** [applyToApp] for work in the background that may be the first thing of a start; it waits as [wrapWaiting] does. */
+    fun applyWaiting(app: Context) {
+        waitForChoice()
+        applyToApp(app)
+    }
+
+    private fun waitForChoice() {
+        if (byPhone || chosen != null) return
+        try {
+            known.await(WAIT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     /**
@@ -163,21 +184,24 @@ object AppLocale {
 
     /**
      * Sets the application's own resources (a notification, the widget) and the default locale (dates, the language
-     * pushes are asked in) to the language of the app. Before Android 13 only; cheap when nothing changed.
+     * pushes are asked in) to the language of the app. Cheap when they have it already, as from Android 13 on while a
+     * screen of the app is there.
      */
+    @Synchronized
     fun applyToApp(app: Context) {
-        if (byPhone) return
-        val want = chosen ?: return
+        val want = (if (Build.VERSION.SDK_INT >= 33) fromPhone(app) else chosen) ?: return
         val resources = app.resources
         if (want.tag == null) {
             // Never told otherwise: Android already chose, from the languages of the phone, the first there are texts in.
             if (!told) return
             told = false
-            update(resources, Resources.getSystem().configuration.locales)
+            update(resources, if (Build.VERSION.SDK_INT >= 33) ofPhone(app) else Resources.getSystem().configuration.locales)
             // What Android made of them for the app: the dates in the same language as the texts.
             LocaleList.setDefault(resources.configuration.locales)
             return
         }
+        // Android gave the app its language itself, with the phone's other languages after it: that stays as it is.
+        if (byPhone && resources.configuration.locales[0].language == want.tag && LocaleList.getDefault()[0].language == want.tag) return
         told = true
         val locales = LocaleList.forLanguageTags(want.tag)
         if (resources.configuration.locales != locales) update(resources, locales)
@@ -187,7 +211,7 @@ object AppLocale {
     /** Did [applyToApp] give the application another language than the phone does? */
     @Volatile private var told = false
 
-    @Suppress("DEPRECATION") // Before Android 13 there is no other way to give the application's resources a language.
+    @Suppress("DEPRECATION") // There is no other way to give the application's own resources a language.
     private fun update(resources: Resources, locales: LocaleList) {
         val config = Configuration(resources.configuration)
         config.setLocales(locales)

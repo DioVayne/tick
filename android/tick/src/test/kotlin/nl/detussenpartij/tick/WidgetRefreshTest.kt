@@ -27,7 +27,9 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowToast
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The refresh of the widget ([WidgetRefresh]): the button with its toasts, a server that is slow, and the alarm. */
@@ -40,6 +42,7 @@ class WidgetRefreshTest {
 
     @Before fun setUp() {
         LegacyTasks.override = rig.tasks
+        WidgetDraw.holdMs = 0
         ShadowToast.reset()
         ReflectionHelpers.callInstanceMethod<Any>(
             AppWidgetManager.getInstance(app), "bindAppWidgetId",
@@ -51,6 +54,7 @@ class WidgetRefreshTest {
         slow.countDown()
         until("the refresh of this test is over") { !WidgetRefresh.busy }
         WidgetRefresh.reset()
+        WidgetDraw.reset()
         LegacyWidget.unwatch()
         LegacyTasks.override = null
     }
@@ -93,6 +97,30 @@ class WidgetRefreshTest {
         until("over") { !WidgetRefresh.busy }
         assertEquals(emptyList<JobInfo>(), jobs())
         assertEquals("busy, and the outcome", 2, ShadowToast.shownToastCount())
+    }
+
+    /** Android's own home screen may keep back what comes in the second after a tap, until the next drawing. */
+    @Test fun `after a quick answer the widget is drawn once more when the home screen lets go, before the broadcast ends`() {
+        WidgetDraw.reset()
+        val own = WidgetDraw.thread
+        val drawings = CopyOnWriteArrayList<Long>()
+        WidgetDraw.thread = Executor { work ->
+            own.execute {
+                drawings += System.currentTimeMillis()
+                work.run()
+            }
+        }
+        try {
+            val ended = AtomicInteger()
+            val tapped = System.currentTimeMillis()
+            WidgetRefresh.byUser(app) { ended.incrementAndGet() }
+            until("the broadcast ends") { ended.get() == 1 }
+            val after = drawings.map { it - tapped }
+            assertTrue("drawn at once, for who has another home screen: $after", after.first() < 1_000)
+            assertTrue("and again after that second: $after", after.last() >= 1_000)
+        } finally {
+            WidgetDraw.thread = own
+        }
     }
 
     @Test fun `without a connection it says so`() {

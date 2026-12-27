@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import android.util.Log
 import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.design.AppLocale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -20,6 +21,11 @@ import java.util.concurrent.TimeUnit
 internal object WidgetDraw {
     /** How long somebody on a background thread waits for the drawing (a receiver, a job: after that Android may freeze the app). */
     private const val WAIT_MS = 3_000L
+
+    private const val HOLD_MS = 1_100L
+
+    /** How long after a tap [afterHold] draws; a test that is not about it makes it nothing. */
+    @Volatile var holdMs: Long = HOLD_MS
 
     /** Where the drawing is done; a test puts its own in. */
     @Volatile var thread: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "tick-widget-draw").apply { isDaemon = true } }
@@ -44,6 +50,8 @@ internal object WidgetDraw {
             // From here on a new request is a new drawing: this one may already have read what changes now.
             synchronized(lock) { asked = null }
             try {
+                // This may be the first thing the app does, or its last screen just closed: is its language there?
+                AppLocale.applyWaiting(app)
                 TaskWidgetProvider.drawAll(app)
             } catch (t: Throwable) {
                 Log.w("Tick", "Widgets tekenen mislukt", t)
@@ -64,5 +72,27 @@ internal object WidgetDraw {
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
         }
+    }
+
+    /**
+     * Once more after a tap on the widget at [tapped] (ms). Android's own home screen keeps new drawings back for a second
+     * after a tap (it expects a screen to open) and sometimes shows the one it kept only with the next: a ticked row then
+     * came without Undo. Blocks, so not on the main thread.
+     */
+    @JvmStatic
+    fun afterHold(context: Context, tapped: Long) {
+        try {
+            val wait = tapped + holdMs - System.currentTimeMillis()
+            if (wait > 0) Thread.sleep(minOf(wait, holdMs))
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return
+        }
+        now(context)
+    }
+
+    /** After a test. */
+    fun reset() {
+        holdMs = HOLD_MS
     }
 }

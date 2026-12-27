@@ -67,6 +67,8 @@ class TickApp : Application() {
         )
         recorder.install()
         super.onCreate()
+        // From Android 13 on; a start without a screen (the widget, a notification) has the phone's language until then.
+        AppLocale.applyToApp(this)
         StartTimer.processStarted(Process.getStartElapsedRealtime())
         if (BuildConfig.DEBUG) {
             // Debug builds say so in the log when something reads the disk or the network on the main thread.
@@ -119,7 +121,10 @@ class TickApp : Application() {
         const val CRASH_DIR = "no_backup/crash"
     }
 
-    /** The phone's settings changed (its language, among others): before Android 13 the app's own language is set again. */
+    /**
+     * The phone's settings changed (its language, among others), or, from Android 13 on, the last screen closed and took
+     * the language of the app with it: the application gets the app's own language again.
+     */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         AppLocale.applyToApp(this)

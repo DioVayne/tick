@@ -11,6 +11,7 @@ import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.design.AppLocale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - **The button** ([byUser]) says "Refreshing…" at once and how it went when it is over, as toasts: Android 16 holds
  *   back a widget update of an app in the background, so a turning wheel in the widget could stay there. Takes the
  *   server longer than [waitMs], then the round goes on and [WidgetRefreshJob] keeps the process awake until its toast.
+ *   A round that is over sooner is drawn once more when the home screen lets go after the tap ([WidgetDraw.afterHold]).
  * - **The alarm** ([quietly]) says nothing. A round that takes longer goes on for as long as the process lives; the
  *   periodic job of `:core` comes by anyway.
  *
@@ -59,6 +61,8 @@ internal object WidgetRefresh {
     /** The refresh button. On the main thread; returns at once. [end] is called once, when the broadcast may end. */
     @JvmStatic
     fun byUser(app: Context, end: Runnable) {
+        val tapped = System.currentTimeMillis()
+        AppLocale.applyWaiting(app) // the tap may have started the app: Android 12 has its language a moment later
         val toast = Toast.makeText(app, R.string.nat_widget_refreshing, Toast.LENGTH_SHORT)
         toast.show()
         val round = start(app)
@@ -68,6 +72,8 @@ internal object WidgetRefresh {
                 synchronized(lock) { forJob = round }
                 // Refused by the system (too many of these jobs): the round still goes on and tells its outcome itself.
                 WidgetRefreshJob.schedule(app)
+            } else {
+                WidgetDraw.afterHold(app, tapped)
             }
         }
     }
