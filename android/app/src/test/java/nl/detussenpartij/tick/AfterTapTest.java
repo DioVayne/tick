@@ -115,6 +115,32 @@ public class AfterTapTest {
         assertTrue("en de taak verborgen", Prefs.pending(app).has("t1"));
     }
 
+    /**
+     * Android kan de app op elk moment stoppen: op schijf staat dan wat de laatste commit bewaarde. Een tik mag daarom
+     * nooit half bewaard zijn (de rij weer open, maar het afvinken nog in de wachtrij: dan gaat hij later toch af).
+     */
+    @Test
+    public void eenTikStaatInEenKeerOpSchijf() {
+        java.util.List<String> half = new java.util.ArrayList<>();
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener watch = (sp, key) -> {
+            boolean hidden = Prefs.pending(app).has("t0");
+            boolean queued = Outbox.doneIds(Prefs.outbox(app)).contains("t0");
+            if (hidden != queued) half.add(key + ": verborgen=" + hidden + ", in de wachtrij=" + queued);
+        };
+        android.content.SharedPreferences sp = app.getSharedPreferences("tick", android.content.Context.MODE_PRIVATE);
+        sp.registerOnSharedPreferenceChangeListener(watch);
+        try {
+            // Rechtstreeks bewaren, zonder wat er na de tik nog loopt.
+            ActionReceiver.save(app, "t0", null, 1000);
+            assertEquals("afvinken", java.util.Collections.emptyList(), half);
+            assertTrue(ActionReceiver.saveUndo(app, "t0", 1000, 2000));
+            assertEquals("ongedaan maken", java.util.Collections.emptyList(), half);
+        } finally {
+            sp.unregisterOnSharedPreferenceChangeListener(watch);
+        }
+        assertEquals(0, Prefs.outbox(app).length());
+    }
+
     @Test
     public void nogEenTikOpHetzelfdeBolletjeDoetNiets() {
         tap("t0", null, 0);

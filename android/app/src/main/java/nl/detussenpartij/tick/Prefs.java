@@ -287,6 +287,15 @@ final class Prefs {
         sp(c).edit().putString("outbox", ops.toString()).commit();
     }
 
+    /**
+     * Een tik (afvinken of ongedaan maken) in een keer op schijf. Los van elkaar kon de app er tussenin stoppen: de rij
+     * stond dan weer open, maar het afvinken lag nog in de wachtrij en ging later toch naar de server.
+     */
+    static synchronized void setTap(Context c, JSONObject pending, JSONObject remind, JSONArray ops) {
+        sp(c).edit().putString("pending", pending.toString()).putString("pendingRemind", remind.toString())
+                .putString("outbox", ops.toString()).commit();
+    }
+
     /** Laatste wijziging die de server afwees (tekst voor de widget), en wanneer (ms); leeg/0 als er geen is. */
     static synchronized String outboxNote(Context c) {
         return sp(c).getString("outboxNote", "");

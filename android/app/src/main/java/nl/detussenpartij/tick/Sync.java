@@ -171,6 +171,11 @@ final class Sync {
             Outbox.add(ops, op);
             Prefs.setOutbox(c, ops);
         }
+        queued(c);
+    }
+
+    /** Er staat iets nieuws in de wachtrij: een job vangt het op als de app stopt voordat het weg is. */
+    static void queued(Context c) {
         SyncJob.flushLater(c, 60_000);
     }
 

@@ -62,7 +62,7 @@ public class ActionReceiver extends BroadcastReceiver {
     }
 
     /** Bewaart het afvinken en toont het, zonder netwerk. false: er valt niets af te vinken. */
-    private static boolean save(Context app, String id, String occurrence, long now) {
+    static boolean save(Context app, String id, String occurrence, long now) {
         if (id == null || id.isEmpty()) return false;
         if (NotifyDecision.turnPassed(cached(app, id), occurrence)) {
             // De melding ging over een keer die al voorbij is (elders afgevinkt): niet de volgende keer afvinken.
@@ -79,7 +79,6 @@ public class ActionReceiver extends BroadcastReceiver {
             } catch (Exception e) {
                 return false;
             }
-            Prefs.setPending(app, pending);
             // remind_at bij de tik onthouden: een herhalende taak blijft open op de server, maar met een nieuwe remind_at.
             JSONObject remind = Prefs.pendingRemind(app);
             String body = "{}";
@@ -94,8 +93,10 @@ public class ActionReceiver extends BroadcastReceiver {
             } catch (Exception e) {
                 remind.remove(id);
             }
-            Prefs.setPendingRemind(app, remind);
-            Sync.enqueue(app, Outbox.op(Outbox.DONE, id, body, now, now, title, null));
+            JSONArray ops = Prefs.outbox(app);
+            Outbox.add(ops, Outbox.op(Outbox.DONE, id, body, now, now, title, null));
+            Prefs.setTap(app, pending, remind, ops);
+            Sync.queued(app);
             Sync.tapped();
         }
         // Bewaard, dus de locatiemelding mag weg (ook bij afvinken in de widget). Wijst de server het later af, dan
@@ -124,34 +125,39 @@ public class ActionReceiver extends BroadcastReceiver {
         if (id == null || id.isEmpty()) return;
         final Context app = context.getApplicationContext();
         final long now = System.currentTimeMillis();
+        if (!saveUndo(app, id, rowAt, now)) return;
+        TaskWidgetProvider.updateAll(app); // direct weer open, zonder netwerk
+        AfterTap.undo(app, now);
+    }
+
+    /** Bewaart het ongedaan maken. false: er valt niets (meer) ongedaan te maken. */
+    static boolean saveUndo(Context app, String id, long rowAt, long now) {
         synchronized (Prefs.class) {
-            if (Prefs.token(app).isEmpty()) return;
+            if (Prefs.token(app).isEmpty()) return false;
             JSONObject pending = Prefs.pending(app);
             final long tickedAt = UndoPlan.undo(pending, id, rowAt, now);
             if (tickedAt == 0) {
                 if (rowAt > 0 && now - rowAt > UndoPlan.UNDO_WINDOW_MS + UndoPlan.UNDO_GRACE_MS) {
                     toast(app, app.getString(R.string.undo_too_late));
                 }
-                return;
+                return false;
             }
             pending.remove(id);
-            Prefs.setPending(app, pending);
             JSONObject remind = Prefs.pendingRemind(app);
             remind.remove(id);
-            Prefs.setPendingRemind(app, remind);
             JSONArray ops = Prefs.outbox(app);
-            if (Outbox.cancelDone(ops, id, tickedAt)) {
-                Prefs.setOutbox(app, ops); // de server wist nog van niets
-            } else {
+            final boolean sent = !Outbox.cancelDone(ops, id, tickedAt); // anders wist de server nog van niets
+            if (sent) {
                 // Na een eventueel lopend afvinkverzoek (Sync.NET); was dat nog niet weg, dan doet dit op de server niets.
                 JSONObject task = cached(app, id); // alleen voor de titel in een eventuele melding
-                Sync.enqueue(app, Outbox.op(Outbox.REOPEN, id, TickBody.reopen(tickedAt, now), tickedAt, now,
+                Outbox.add(ops, Outbox.op(Outbox.REOPEN, id, TickBody.reopen(tickedAt, now), tickedAt, now,
                         task == null ? "" : task.optString("title"), null));
             }
+            Prefs.setTap(app, pending, remind, ops);
+            if (sent) Sync.queued(app);
             Sync.tapped();
         }
-        TaskWidgetProvider.updateAll(app); // direct weer open, zonder netwerk
-        AfterTap.undo(app, now);
+        return true;
     }
 
     private static void toast(Context app, String msg) {
