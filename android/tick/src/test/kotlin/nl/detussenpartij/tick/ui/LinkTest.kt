@@ -50,11 +50,14 @@ class LinkTest {
         // Every one of them names the app it is for (`package=`): a link never goes to whichever app answers first.
         for (text in listOf(applink, places)) assertTrue(Regex("#Intent;scheme=tick;package=\\$\\{pkg\\};").containsMatchIn(text))
         val hosts = (Regex("intent://([a-z]+)").findAll(applink) + Regex("intent://([a-z]+)").findAll(places)).map { it.groupValues[1] }.toSet()
-        assertEquals("every address the web app writes (details is the Play Store's own)", setOf("pair", "settings", "sync", "details"), hosts)
-        // The current app's manifest answers the same three.
+        // `logout` (Q-111) is not for this app: the web app writes it only with the secret (`unlink=`) that the current
+        // app puts on its own address, and here logging out is a button of the app itself (TickRepository.logout).
+        assertEquals("every address the web app writes (details is the Play Store's own)", setOf("pair", "settings", "sync", "logout", "details"), hosts)
+        for (scheme in listOf("tick", "tick-next")) assertNull(TickLinks.read("$scheme://logout?secret=abcdefgh", scheme))
+        // The current app's manifest answers these three, and `logout`.
         val old = File("../app/src/main/AndroidManifest.xml").readText()
         for (host in listOf("pair", "settings", "sync")) assertTrue(host, old.contains("android:host=\"$host\""))
-        assertEquals(3, Regex("android:scheme=\"tick\"").findAll(old).count())
+        assertEquals(4, Regex("android:scheme=\"tick\"").findAll(old).count())
     }
 
     @Test fun `settings opens Tick on this phone, and with show=phonecal the calendars in Settings`() {
