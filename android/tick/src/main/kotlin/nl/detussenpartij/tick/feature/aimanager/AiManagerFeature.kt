@@ -45,6 +45,7 @@ object AiManagerFeature : Feature, TidyFront {
             undoBar = true,
             fresh = true,
             content = { arg -> KindRound(AiSort.Kind.entries.firstOrNull { it.name == arg } ?: AiSort.Kind.SMALL) },
+            backTo = { stringResource(R.string.mgr_back_card) },
         ),
     )
 

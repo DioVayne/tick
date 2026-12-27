@@ -42,9 +42,6 @@ data class ReviewRound(val ids: List<String>, val index: Int = 0, val tally: Rev
     fun chose(choice: ReviewChoice): ReviewRound = copy(index = index + 1, tally = tally + choice)
 
     companion object {
-        /** The longest description a card shows before it is cut off. */
-        const val EXCERPT = 140
-
         /** A round over [ids], or null when there is nothing old (`startRound`). */
         fun start(ids: List<String>): ReviewRound? = if (ids.isEmpty()) null else ReviewRound(ids)
 
@@ -53,13 +50,6 @@ data class ReviewRound(val ids: List<String>, val index: Int = 0, val tally: Rev
             days < 14 -> ReviewAge(ReviewAge.Unit.DAYS, days)
             days < 60 -> ReviewAge(ReviewAge.Unit.WEEKS, Math.floorDiv(days, 7L))
             else -> ReviewAge(ReviewAge.Unit.MONTHS, Math.floorDiv(days, 30L))
-        }
-
-        /** The description on a card: trimmed, at most [EXCERPT] characters and then "…"; null when there is none. */
-        fun excerpt(description: String?): String? {
-            val text = Js.trim(description.orEmpty())
-            if (text.isEmpty()) return null
-            return if (text.length > EXCERPT) TextCut.to(text, EXCERPT).trimEnd() + "…" else text
         }
 
         /** A typed number of days (`saveDays`): a whole number from 1 to 365, or null when it is not. */

@@ -820,6 +820,17 @@
     <!-- {planned}, {top}, {deleted}, {kept} -->
     <string name="mgr_summary">%1$s scheduled, %2$s moved to top, %3$s deleted, %4$s left as is</string>
     <string name="mgr_back">Back to your list</string>
+    <string name="mgr_more">Show more</string>
+    <string name="mgr_less">Show less</string>
+    <!-- {n} -->
+    <string name="mgr_subs">%1$s subtasks</string>
+    <string name="mgr_subs_one">1 subtask</string>
+    <!-- {n} -->
+    <string name="mgr_files">%1$s attachments</string>
+    <string name="mgr_files_one">1 attachment</string>
+    <string name="mgr_open_task">Open the whole task</string>
+    <string name="mgr_close_task">Close the task</string>
+    <string name="mgr_back_card">Back to tidying up</string>
     <string name="mgr_first_intro">You go through old tasks one by one. You decide what happens to each.</string>
     <string name="mgr_intro">Tasks you have not looked at in a long time come back here. For each one you choose: schedule it, move it to the top, leave it or delete it.</string>
     <string name="set_online_only">Can only be changed while online</string>
@@ -1731,6 +1742,8 @@
     <string name="aim_split_none">Tick could not come up with steps. Choose below what happens to it.</string>
     <string name="aim_start">Start tidying up</string>
     <string name="aim_start_sub">One task at a time</string>
+    <!-- {title} -->
+    <string name="aim_step_of">Step of: %1$s</string>
     <string name="aim_take">Use this</string>
     <string name="aim_thinking">Tick is thinking…</string>
     <string name="aim_title">Tidy up</string>

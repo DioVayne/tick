@@ -76,20 +76,16 @@ class ManagerLogicTest {
         assertEquals(emptyList<String>(), ManagerRules.page(emptyList(), emptyList(), prefs, now).stale)
     }
 
-    /** `showCard`: title, list, the age from when it was last looked at, and the notes cut off at 140. */
+    /** `showCard`: title, list and the age from when it was last looked at. */
     @Test fun `a card says how long the task was not looked at`() {
         val card = ManagerRules.card(open[0], now)
         assertEquals("Task old", card.title)
         assertEquals("Home", card.list)
         assertEquals(ReviewAge(ReviewAge.Unit.MONTHS, 4), card.age)
-        assertNull(card.notes)
         // Looked at 100 days ago: three months, whatever its age.
         assertEquals(ReviewAge(ReviewAge.Unit.MONTHS, 3), ManagerRules.card(open[1], now).age)
-        val long = task("n", "Home", "2029-12-01T09:00:00.000Z", "description" to JsonPrimitive("  " + "word ".repeat(40)))
-        val notes = ManagerRules.card(long, now).notes!!
-        // 140 characters, without the space it would end on, and the dots.
-        assertEquals("word ".repeat(28).trimEnd() + "…", notes)
-        assertEquals(ReviewAge(ReviewAge.Unit.WEEKS, 5), ManagerRules.card(long, now).age)
+        val weeks = task("n", "Home", "2029-12-01T09:00:00.000Z")
+        assertEquals(ReviewAge(ReviewAge.Unit.WEEKS, 5), ManagerRules.card(weeks, now).age)
     }
 
     /** `topOf`: above the other open tasks of its list; nothing to do when it is there already. */

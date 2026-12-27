@@ -83,10 +83,10 @@ internal fun deleteInRound(task: Task, actions: ListActions?, scope: CoroutineSc
     if (actions != null) actions.delete(task) else scope.write(plain)
 }
 
-/** The task on a card: its title, its list and how long it was not looked at, and the start of its notes; [label] above it. */
+/** The task on a card: its title, its list and how long it was not looked at, and under it [info] (`TaskInfo`); [label] above it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RoundCard(title: String, list: String, age: String, notes: String? = null, label: (@Composable () -> Unit)? = null) {
+internal fun RoundCard(title: String, list: String, age: String, label: (@Composable () -> Unit)? = null, info: @Composable () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
@@ -101,7 +101,7 @@ internal fun RoundCard(title: String, list: String, age: String, notes: String? 
             Text(list, style = type.label, color = colors.muted)
             Text(age, style = type.label, color = colors.muted)
         }
-        if (notes != null) Text(notes, style = type.body, color = colors.muted)
+        info()
     }
 }
 

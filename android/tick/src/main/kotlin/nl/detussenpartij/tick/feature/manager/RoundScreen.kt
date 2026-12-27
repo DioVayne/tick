@@ -40,10 +40,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.DeleteSharedQuestion
+import nl.detussenpartij.tick.CloseOtherTask
 import nl.detussenpartij.tick.PlanPicker
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.RoundButton
 import nl.detussenpartij.tick.RoundCard
+import nl.detussenpartij.tick.TaskInfo
+import nl.detussenpartij.tick.TaskOnCard
 import nl.detussenpartij.tick.ageWords
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.DialogButton
@@ -59,6 +62,8 @@ import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
+import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
+import nl.detussenpartij.tick.core.tasklist.TrayItem
 import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.deleteInRound
 import nl.detussenpartij.tick.logic.ReviewChoice
@@ -101,7 +106,7 @@ internal class RoundPreview(val passed: Int = 0, val tally: ReviewTally = Review
  * was chosen. Stop, or going back, returns to the start page; what was chosen stays chosen.
  *
  * Every change goes through the phone's queue, so a round works without a connection. Where the round is survives a
- * rotation and the system stopping the app.
+ * rotation and the system stopping the app; the whole task that opens over a card ([TaskInfo]) leaves it alone too.
  *
  * @param preview where the round stands when it opens; null (the app itself): at the first card.
  */
@@ -129,9 +134,12 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
         round = if (start == null || preview == null) start else start.copy(index = if (preview.finished) start.ids.size else preview.passed, tally = preview.tally)
         if (start == null) close()
     }
-    // A task that went away somewhere else (ticked, deleted) is passed over.
+    // A task that went away somewhere else (ticked, deleted), or was ticked in the whole task a moment ago (a repeating
+    // one is open again at once), is passed over.
     val tasks = open
-    val settled = round?.let { r -> if (tasks == null) r else r.settle(tasks.mapTo(HashSet()) { it.id }) }
+    val actions = LocalTaskActions.current
+    val ticks by actions.ticks.collectAsState()
+    val settled = round?.let { r -> if (tasks == null) r else r.settle(tasks.filterNot { TaskOnCard.justTicked(it.id, ticks) }.mapTo(HashSet()) { it.id }) }
     LaunchedEffect(settled) { if (settled != null && settled != round) round = settled }
 
     val title = stringResource(R.string.mgr_round)
@@ -145,6 +153,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
     ) {
         val r = settled
         val task = r?.current?.let { id -> tasks?.firstOrNull { it.id == id } }
+        CloseOtherTask(task?.id, tasks.orEmpty())
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -177,7 +186,7 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
                         )
                         RoundButton(stringResource(R.string.mgr_stop)) { close() }
                     }
-                    RoundCard(card.title, card.list, context.text(ageWords(card.age)), card.notes)
+                    RoundCard(card.title, card.list, context.text(ageWords(card.age))) { TaskInfo(task, tasks) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(sp.pad), verticalArrangement = Arrangement.spacedBy(sp.pad)) {
                         RoundButton(stringResource(R.string.mgr_plan)) { planning = true }
                         RoundButton(stringResource(R.string.mgr_top)) {
@@ -205,10 +214,10 @@ internal fun RoundScreen(preview: RoundPreview? = null) {
             }
         }
 
-        // Undo for what the round deleted, where the tray of a list is.
+        // Undo for what the round deleted, and what was ticked in the whole task, where the tray of a list is.
         val notices = listActions?.notices?.collectAsState()?.value.orEmpty()
         UndoTray(
-            items = emptyList(), onUndo = {}, notices = notices, onNoticeUndo = { listActions?.undo(it) },
+            items = ticks.values.filterNot { it.restoring }.map { TrayItem(it.task.id, it.task.title, it.at, it.stays) }, onUndo = { actions.undo(it) }, notices = notices, onNoticeUndo = { listActions?.undo(it) },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
 

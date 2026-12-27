@@ -77,6 +77,7 @@ object ManagerFeature : Feature {
             order = 60,
             title = { tidyFront()?.title() ?: stringResource(R.string.mgr_title) },
             content = { ManagerScreen() },
+            backTo = { stringResource(R.string.mgr_back_card) },
             mark = { managerMark() },
             offered = { shownNow() },
             // The bar says what you do there, the drawer has the name of the web app's sidebar.
@@ -91,6 +92,7 @@ object ManagerFeature : Feature {
             undoBar = true,
             fresh = true,
             content = { RoundScreen() },
+            backTo = { stringResource(R.string.mgr_back_card) },
         ),
     )
 

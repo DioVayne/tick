@@ -224,6 +224,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
             val parent = task.parentId?.let { model.parent?.title ?: stringResource(R.string.detail_parent_task) }
             Box(Modifier.windowInsetsPadding(sides)) { DetailTop(
                 back = if (toParent) parent else under?.title,
+                sentence = !toParent && under?.sentence == true,
                 parent = parent.takeIf { !toParent || column != null },
                 onBack = close,
                 onParent = {

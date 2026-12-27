@@ -58,17 +58,6 @@ class ReviewRoundTest {
         assertEquals(ReviewAge(ReviewAge.Unit.MONTHS, 4), ReviewRound.age(125))
     }
 
-    @Test fun `a long description is cut off at 140 characters`() {
-        assertNull(ReviewRound.excerpt(null))
-        assertNull(ReviewRound.excerpt("  \n "))
-        assertEquals("Call first", ReviewRound.excerpt("  Call first \n"))
-        val long = "word ".repeat(40)
-        val cut = ReviewRound.excerpt(long)!!
-        assertEquals(long.substring(0, 140).trimEnd() + "…", cut)
-        assertTrue(cut.length <= 141)
-        assertEquals("x".repeat(140), ReviewRound.excerpt("x".repeat(140)))
-    }
-
     @Test fun `days are a whole number from 1 to 365`() {
         assertEquals(14, ReviewRound.days("14"))
         assertEquals(1, ReviewRound.days(" 1 "))

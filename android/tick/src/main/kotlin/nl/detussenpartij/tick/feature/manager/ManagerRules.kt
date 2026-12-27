@@ -46,9 +46,9 @@ internal data class ListLine(val name: String, val id: String?, val old: Int, va
 @Immutable
 internal data class ManagerPage(val stale: List<String>, val newDays: Int, val seenDays: Int, val lists: List<ListLine>)
 
-/** A card of the round (`showCard`): the task, its list, how long it was not looked at and the start of its notes. */
+/** A card of the round (`showCard`): the task, its list and how long it was not looked at. */
 @Immutable
-internal data class Card(val id: String, val title: String, val list: String, val age: ReviewAge, val notes: String?)
+internal data class Card(val id: String, val title: String, val list: String, val age: ReviewAge)
 
 /** What Tidy up shows, worked out without a screen. The rule for what is old is `Review` in `:logic` (public/review.js). */
 internal object ManagerRules {
@@ -66,7 +66,7 @@ internal object ManagerRules {
     }
 
     fun card(task: Task, now: Instant): Card =
-        Card(task.id, task.title, task.list, ReviewRound.age(Review.staleDays(TaskInReview(task, now), now)), ReviewRound.excerpt(task.description))
+        Card(task.id, task.title, task.list, ReviewRound.age(Review.staleDays(TaskInReview(task, now), now)))
 
     /** Where "Move to top" puts [task] among the open tasks (`topOf`); null when it is the highest already. */
     fun top(task: Task, open: List<Task>, now: Instant): Double? =

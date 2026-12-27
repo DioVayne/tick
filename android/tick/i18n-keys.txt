@@ -700,6 +700,15 @@ mgr.delete
 mgr.done
 mgr.summary
 mgr.back
+mgr.more
+mgr.less
+mgr.subs
+mgr.subs_one
+mgr.files
+mgr.files_one
+mgr.open_task
+mgr.close_task
+mgr.back_card
 mgr.first_intro
 mgr.intro
 set.online_only
@@ -1506,6 +1515,7 @@ aim.split_hint
 aim.split_none
 aim.start
 aim.start_sub
+aim.step_of
 aim.take
 aim.thinking
 aim.title

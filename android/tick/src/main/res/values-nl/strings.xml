@@ -820,6 +820,17 @@
     <!-- {planned}, {top}, {deleted}, {kept} -->
     <string name="mgr_summary">%1$s ingepland, %2$s bovenaan, %3$s verwijderd, %4$s laten staan</string>
     <string name="mgr_back">Terug naar je lijst</string>
+    <string name="mgr_more">Meer tonen</string>
+    <string name="mgr_less">Minder tonen</string>
+    <!-- {n} -->
+    <string name="mgr_subs">%1$s subtaken</string>
+    <string name="mgr_subs_one">1 subtaak</string>
+    <!-- {n} -->
+    <string name="mgr_files">%1$s bijlagen</string>
+    <string name="mgr_files_one">1 bijlage</string>
+    <string name="mgr_open_task">Hele taak openen</string>
+    <string name="mgr_close_task">Taak sluiten</string>
+    <string name="mgr_back_card">Terug naar opruimen</string>
     <string name="mgr_first_intro">Je bekijkt oude taken één voor één. Jij kiest wat ermee gebeurt.</string>
     <string name="mgr_intro">Taken waar je lang niet naar keek, komen hier terug. Per taak kies je: inplannen, bovenaan, laten staan of weg.</string>
     <string name="set_online_only">Alleen online te wijzigen</string>
@@ -1731,6 +1742,8 @@
     <string name="aim_split_none">Tick kon geen stapjes bedenken. Kies hieronder wat ermee gebeurt.</string>
     <string name="aim_start">Begin met opruimen</string>
     <string name="aim_start_sub">Eén taak tegelijk</string>
+    <!-- {title} -->
+    <string name="aim_step_of">Stap van: %1$s</string>
     <string name="aim_take">Neem over</string>
     <string name="aim_thinking">Tick denkt na…</string>
     <string name="aim_title">Opruimen</string>
