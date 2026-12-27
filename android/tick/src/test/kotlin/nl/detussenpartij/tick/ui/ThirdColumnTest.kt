@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.ui
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
  * An open task as the web app shows it: over the whole window under 1024 dp (`body.task-open #detail`), and from there
@@ -49,6 +51,19 @@ class ThirdColumnTest {
                 Shell(tick.features, stack, rememberSaveable(saver = DrawerState.Saver { true }) { DrawerState(DrawerValue.Closed) })
             }
         }) { act(stack) }
+    }
+
+    /** The screen as it is drawn: the colour at a place in dp. */
+    private fun AppStage.shot(): (Float, Float) -> Int {
+        val file = File.createTempFile("tick-column", ".png")
+        try {
+            capture(file)
+            val image = BitmapFactory.decodeFile(file.path)
+            val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+            return { x, y -> image.getPixel((x * density).toInt(), (y * density).toInt()) }
+        } finally {
+            file.delete()
+        }
     }
 
     /** Where the third column starts in a window of [width]. */
@@ -78,6 +93,57 @@ class ThirdColumnTest {
         val before = place(s(R.string.nat_back) + ": " + s(R.string.ui_all)).left
         notch(48f)
         assertEquals(before + 48f, place(s(R.string.nat_back) + ": " + s(R.string.ui_all)).left, 1f)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun `beside a camera there is no empty strip in the task`() {
+        // Over the whole window: the head and the foot go on under the camera, only what is in them stands beside it.
+        app(all, task("passport"), width = 891, height = 411) {
+            notch(48f)
+            val at = shot()
+            val head = spot("Renew the passport", last = true).center.y
+            assertEquals("the head", at(300f, head - 18f), at(4f, head - 18f))
+            assertEquals("the foot", at(300f, place(delete).center.y), at(4f, place(delete).center.y))
+            assertTrue("${place(delete)}", place(s(R.string.render_check_named, "Renew the passport")).left >= 48f)
+        }
+        // In the column the camera is on the other side, beside the menu: the task stands where it stood.
+        app(all, task("passport")) {
+            val before = listOf(place(delete), place(addSub), spot("Renew the passport", last = true))
+            notch(48f)
+            assertEquals(before, listOf(place(delete), place(addSub), spot("Renew the passport", last = true)))
+            assertTrue("the menu stands beside it", place("Completed").left >= 48f)
+        }
+    }
+
+    @Test fun `the round buttons never keep the last task from the finger`() {
+        for ((width, height) in listOf(800 to 700, 891 to 411)) app(all, width = width, height = height) {
+            val done = s(R.string.render_check_named, "")
+            repeat(12) { scroll(400f, all().first { it.startsWith(done) }) }
+            val rows = all().filter { it.startsWith(done) && inView(it) }.map { place(it).bottom }
+            val button = place(s(R.string.ui_new_task))
+            assertTrue("$width: the last row ends at ${rows.max()}, the button starts at $button", rows.max() <= button.top)
+        }
+    }
+
+    @Test fun `on a phone on its side what the card for a new task offers can be reached over the keyboard`() = app(all, width = 891, height = 411) {
+        val card = s(R.string.ui_new_task)
+        val remind = s(R.string.add_when)
+        click(s(R.string.ui_new_task_placeholder))
+        keyboard(265f)
+        val room = 411f - 265f
+        // The bar on top makes room, as it scrolls away in the web app.
+        assertFalse("the top bar", has("Dark screen"))
+        assertTrue("the field: ${spot(card)}", spot(card).bottom <= room)
+        assertTrue("the icons: ${place(remind)}", place(remind).bottom <= room)
+        type(card, "Sort the shed")
+        for (line in listOf(remind, s(R.string.nat_add_more))) {
+            repeat(20) { if (place(line).bottom > room) scroll(40f, card) }
+            assertTrue("$line: ${place(line)}", place(line).let { it.bottom <= room && it.top >= 0f })
+        }
+        assertEquals("Sort the shed", text(card))
+        keyboard(0f)
+        assertTrue("the bar is there again", has("Dark screen"))
+        assertEquals("Sort the shed", text(card))
     }
 
     // ---------- from 1024: a column ----------

@@ -589,7 +589,9 @@ fun Shell(
                             val named = below.lastOrNull(ShellNav::isTaskScreen)?.takeIf { screen.alone } ?: shown
                             val own = LocalDensity.current
                             CompositionLocalProvider(LocalDensity provides if (screen.alone) Density(own.density, own.fontScale * ALONE_TEXT) else own) {
-                                TopBar(
+                                // On a phone on its side the keyboard leaves one line under the bar: it makes room for the card.
+                                if (inList != null && onlyTheCard(card.typing)) Spacer(Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Top)))
+                                else TopBar(
                                     modifier = if (frame != Frame.Floating) Modifier else Modifier.widthIn(max = WIDE_CONTENT),
                                     // Beside the menu nothing goes under the bar, so there it has no surface of its own.
                                     bare = beside,

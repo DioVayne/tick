@@ -512,6 +512,13 @@ internal class AppStage(
         settle()
     }
 
+    /** Scrolls what the element that says [name] stands in [dp] further down. */
+    fun scroll(dp: Float, name: String) {
+        val by = generateSequence(named(name).first()) { it.parent }.firstNotNullOfOrNull { node -> node.config.getOrNull(SemanticsActions.ScrollBy)?.action } ?: error("nothing to scroll around \"$name\"")
+        by(0f, dp * activity.resources.displayMetrics.density)
+        settle()
+    }
+
     /** The texts on the screen that do not fit in their place, as [LargeText] finds them. */
     fun cut(): List<String> = LargeText.cut(activity.window.decorView)
 

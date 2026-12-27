@@ -215,12 +215,14 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
     val chain = remember(enabled) { enabled.firstNotNullOfOrNull { it as? ChainsTimeline } }?.chain(task, readOnly)
     val steps = Timelines.detail(task, now, words, formats, closed = readOnly).let { chain?.steps(it) ?: it }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().covered(pick != null || overlays.open).windowInsetsPadding(if (column == null) WindowInsets.safeDrawing else WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))) {
+        // Beside a camera or a system bar: what there is to read and tap, not the surfaces it stands on. The third column only has its own side.
+        val sides = WindowInsets.safeDrawing.only(if (column == null) WindowInsetsSides.Horizontal else WindowInsetsSides.End)
+        Column(Modifier.fillMaxSize().covered(pick != null || overlays.open).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
             // Back leads to the screen under the panel; for a subtask opened in its task that is the task itself.
             val under = place?.under
             val toParent = under?.id == Dest.TASK && task.parentId != null && TaskArg.parse(under.arg)?.id == task.parentId
             val parent = task.parentId?.let { model.parent?.title ?: stringResource(R.string.detail_parent_task) }
-            DetailTop(
+            Box(Modifier.windowInsetsPadding(sides)) { DetailTop(
                 back = if (toParent) parent else under?.title,
                 parent = parent.takeIf { !toParent || column != null },
                 onBack = close,
@@ -229,7 +231,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     if (!toParent) task.parentId?.let { nav.open(Dest.TASK, it) }
                 },
                 beside = column != null,
-            )
+            ) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 DetailHead(
@@ -248,8 +250,9 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     onPin = { saved(edits.pin(task)) },
                     lockedBy = lockedBy,
                     unsaved = unsaved,
+                    sides = sides,
                 )
-                CompositionLocalProvider(LocalTimelineScope provides scope) {
+                Column(Modifier.windowInsetsPadding(sides)) { CompositionLocalProvider(LocalTimelineScope provides scope) {
                     val merged = Timelines.merge(steps, lines.filter { !it.ownCard && it.order < TimelineOrder.NOTES })
                     val chained = chain?.arrange(merged)
                     val entries = chained?.first ?: merged
@@ -350,7 +353,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     }
                     // A line that is a section draws its own heading and cards (attachments).
                     for (line in lines.filter { it.order >= TimelineOrder.NOTES }) if (line.section) line.content(task.id) else OwnCard(line, task.id)
-                }
+                } }
                 Spacer(Modifier.height(16.dp))
             }
                 // A subtask that was deleted leaves you here, in its task: this panel lies over the bar of the list.
@@ -358,7 +361,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                 // Beside the list that bar is there to be seen.
                 if (column == null) UndoTray(
                     items = emptyList(), onUndo = {}, notices = notices, onNoticeUndo = { listActions?.undo(it) },
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(sides),
                 )
             }
             // With the keyboard up the room is for what is being typed.
@@ -377,6 +380,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     }) else null,
                     // As a swipe: only a task that would go away for others too asks first.
                     delete = { if (ListActions.sharedWithOthers(task, model.parent)) pick = Pick.DELETE_SHARED else delete() },
+                    sides = sides,
                 )
             }
         }

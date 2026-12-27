@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +28,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +55,14 @@ internal val WIDE_CONTENT = 720.dp
 
 /** How wide the menu beside the screen is (the first column of `#app`). */
 internal val SIDE_WIDTH = 220.dp
+
+/**
+ * Is a window so low that over the keyboard there is only room for the card a new task is typed in? The web app scrolls
+ * its top bar away there, with the page; here the bar stands still, so it goes for as long as the keyboard is there.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun onlyTheCard(typing: Boolean): Boolean = typing && WindowInsets.isImeVisible && LocalWindowInfo.current.containerDpSize.height < 480.dp
 
 /**
  * Today | Tasks: two halves in a tinted tray, the one you are in white with the accent colour. Today has the number of
