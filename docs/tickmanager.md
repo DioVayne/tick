@@ -33,7 +33,12 @@ Tap it to open the Tickmanager page. The first time, the page starts with one li
 - **Lists:** every list you can see, your own and shared ones, with a box **Include** and how many old tasks it has. The count on a row also includes lists you skip, so you can see what you would get back by including it. Untick a list you do not want in your round, for example one called *Someday*. This is per person: it only changes your round. A list you just made can be skipped once it is saved (the box is grey until then).
 
 ## The round
-**Start tidying up** shows one task at a time as a card: its title, its list, how long it has not been looked at ("Not looked at for 3 weeks") and the start of its notes. At the top is a counter ("3 of 8") and **Stop**. The tasks of the round are fixed when you start; stopping takes you back to the page and the rest stays for next time.
+**Start tidying up** shows one task at a time as a card: its title, its list, how long it has not been looked at ("Not looked at for 3 weeks") and its description. At the top is a counter ("3 of 8") and **Stop**. The tasks of the round are fixed when you start; stopping takes you back to the page and the rest stays for next time.
+
+On the card:
+- **The description**, with its line breaks, lists and links (tap a link to open it). A long one is folded to a few lines: **Show more** unfolds it, **Show less** folds it again.
+- **Subtasks and attachments**, only when there are any: one line such as *3 subtasks · 2 attachments*. Up to three open subtasks are listed below it; with more, tap the line to see them.
+- **Open the whole task** opens the task itself, to read or change anything. **‹ Back to tidying up** (or the back button of your phone) brings you back to the same card. On a computer the task opens in the right column; **Close the task** or Esc closes it.
 
 Each task has four choices:
 

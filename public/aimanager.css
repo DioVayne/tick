@@ -104,3 +104,8 @@ button.aim-ok:hover { background: color-mix(in srgb, var(--ok) 85%, var(--text))
 .aim-how-kind strong { font-size: .9375rem; }
 .aim-how-kind span { color: var(--muted); font-size: .875rem; line-height: 1.4; }
 #detail .aim-help { --aim-soft: color-mix(in srgb, var(--manager) 22%, var(--bg)); --aim-ink: color-mix(in srgb, var(--manager) 55%, var(--text)); }
+
+/* Nu doen: de omschrijving links uitgelijnd in het gecentreerde scherm; zonder omschrijving alleen de knop. */
+.aim-now .mgr-info { width: min(480px, 100%); margin-top: 0; text-align: left; }
+.aim-now .mgr-info > .mgr-info-row:first-child { justify-content: center; }
+.aim-split .mgr-info { margin-top: -6px; }

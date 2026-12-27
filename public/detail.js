@@ -260,7 +260,8 @@ export function closeTask() {
   else selectTask(null);
 }
 
-const listTitle = () => (state.showToday ? tr('today.title') : state.showDone ? tr('ui.completed') : state.list ?? tr('ui.all'));
+/** Waar ‹ naartoe gaat: de weergave, of de kaart van Opruimen (taskcard.js) die onder de taak ligt. */
+const listTitle = () => (document.body.classList.contains('manager-open') ? tr('mgr.back_card') : state.showToday ? tr('today.title') : state.showDone ? tr('ui.completed') : state.list ?? tr('ui.all'));
 
 // ---------- weergave ----------
 

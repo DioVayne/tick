@@ -7,7 +7,7 @@
 // zet de duren meteen in de taken, zodat de aantallen kloppen. Een ronde per soort laat alleen oude taken van die soort
 // zien, met eigen knoppen; na een paar taken (of als de soort op is) een rustpunt. Op de computer staat in de
 // rechterkolom eerst "Hoe Tick indeelt" en tijdens de ronde de hulp van de AI (stapjes of titels); op de telefoon staat
-// die hulp in de kaart. Alles komt met textContent in beeld (el() met tekst), nooit als HTML.
+// die hulp in de kaart. Omschrijving, subtaken en bijlagen staan op elke kaart en bij Nu doen (taskcard.js). Alles komt met textContent in beeld (el() met tekst), nooit als HTML.
 import CONFIG from './settings.js';
 import { request } from './api.js';
 import { openDatePicker } from './datepicker.js';
@@ -18,6 +18,7 @@ import { reviewPrefsOf, staleDays, topOf } from './review.js';
 import { addSubtask, markReviewed, staleNow, state, toggleDone, update } from './store.js';
 import { deleteWithUndo, swipedAway } from './swipe.js';
 import { KINDS, countKinds, kindOf } from './aisort.js';
+import { closeOther, refreshInfo, taskInfo } from './taskcard.js';
 
 /** Na zoveel taken in één ronde even een rustpunt. */
 export const PAUSE_AFTER = 5;
@@ -252,6 +253,7 @@ function next() {
   A.current = task.id;
   A.passed.add(task.id);
   showCard();
+  closeOther(task.id);
 }
 
 /** Een taak is behandeld: tellen, en door (of na PAUSE_AFTER even een rustpunt). */
@@ -262,7 +264,7 @@ function handled() {
   else next();
 }
 
-const currentTask = () => (A.current ? state.open.find((x) => x.id === A.current && !swipedAway(x)) ?? null : null);
+const currentTask = () => (A.current ? state.open.find((x) => x.id === A.current && !x.done && !swipedAway(x)) ?? null : null);
 
 /** Terug naar de vraag (Andere keuze, Esc, terug): via de geschiedenis als de ronde een stap heeft. */
 function backToAsk() {
@@ -319,8 +321,9 @@ function showCard() {
   const kind = A.kind;
   const card = el('article', { class: 'mgr-card aim-card' },
     el('span', { class: `aim-label aim-label-${kind}` }, t(`aim.label_${kind}`)),
-    el('h3', { class: 'mgr-title' }, task.title),
-    el('p', { class: 'mgr-meta' }, el('span', {}, task.list), el('span', {}, ageText(staleDays(task, Date.now())))));
+    el('h3', { class: 'mgr-title', 'data-live': 'title' }, task.title),
+    el('p', { class: 'mgr-meta' }, el('span', { 'data-live': 'list' }, task.list), el('span', {}, ageText(staleDays(task, Date.now())))),
+    taskInfo(task));
   /** @type {(HTMLElement | null)[]} */
   let body = [];
   if (kind === 'small') {
@@ -332,7 +335,7 @@ function showCard() {
   } else if (kind === 'big') {
     A.help ??= { type: 'split', busy: false, steps: null };
     // De stapjes staan op de telefoon in plaats van de kaart (zoals in het ontwerp), op de computer rechts.
-    if (A.help.steps && !wide()) { drawRound([splitBlock(task)]); return; }
+    if (A.help.steps?.length && !wide()) { drawRound([splitBlock(task)]); return; }
     body = [
       wide() ? null : helpBlock(task),
       el('div', { class: 'aim-row' }, ...choices(task, ['plan', 'top', 'keep', 'drop'])),
@@ -405,11 +408,16 @@ function doNow(/** @type {{ id: string, title: string }} */ what) {
     if (parentId && state.open.some((x) => x.id === parentId)) markReviewed(parentId);
     handled();
   };
+  // De omschrijving hoort bij de hele taak; bij een stapje staat erboven van welke taak hij is.
+  const parent = state.open.find((x) => x.id === parentId);
+  const step = !!parent && what.title !== parent.title;
   const ok = el('button', { type: 'button', class: 'aim-ok', onclick: () => finish(true) }, svg(ICON.check), t('aim.done'));
   A.ctx.root.replaceChildren(el('div', { class: 'aim-now', role: 'group', 'aria-label': t('aim.busy') },
     el('span', { class: 'aim-now-ico' }, svg(ICON.small)),
     el('p', { class: 'aim-now-lead' }, t('aim.busy')),
-    el('h3', { class: 'aim-now-title' }, what.title),
+    el('h3', { class: 'aim-now-title', 'data-live': step ? null : 'title' }, what.title),
+    step ? el('p', { class: 'aim-note' }, t('aim.step_of', { title: parent.title })) : null,
+    parent ? taskInfo(parent, { extra: !step }) : null,
     el('p', { class: 'aim-note' }, t('aim.calm')),
     ok,
     el('button', { type: 'button', class: 'ghost aim-later', onclick: () => finish(false) }, t('aim.later'))));
@@ -463,7 +471,7 @@ function splitBlock(task) {
   const addOnly = el('button', { type: 'button', class: 'ghost', onclick: () => add(false) }, t('aim.add_only'));
   const sync = () => { const none = !rows.some((r) => r.on.checked && r.text.value.trim()); addDo.disabled = none; addOnly.disabled = none; };
   const box = el('div', { class: 'aim-help aim-split', oninput: sync, onchange: sync },
-    wide() ? null : el('h3', { class: 'mgr-title' }, task.title),
+    ...(wide() ? [] : [el('h3', { class: 'mgr-title', 'data-live': 'title' }, task.title), taskInfo(task)]),
     el('p', { class: 'aim-lead' }, t('aim.split_ask')),
     el('ol', { class: 'aim-steps' }, rows.map((r) => r.li)),
     addDo,
@@ -551,6 +559,7 @@ export function refreshAi() {
   if (!A.ctx) return;
   if (A.view === 'ask') { drawAsk(); return; }
   if (A.view === 'card' && !A.busy && !currentTask()) next();
+  else if (A.view === 'card' || A.view === 'now') refreshInfo(A.ctx.root); // de taak is geopend en veranderd
 }
 
 /** Esc: in een ronde terug naar de vraag. Geeft true als dat gebeurde. */

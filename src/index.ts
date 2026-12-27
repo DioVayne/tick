@@ -51,7 +51,7 @@ import { demoAllowed, demoApi, demoEnded, demoGate, demoPages, demoSettings, pur
 import { haTriggerApi } from './hatrigger';
 import { mayUseVoice, voiceAvailable, voiceApi } from './voicetasks'; // voicetasks
 import { makeSmallerApi, mayMakeSmaller } from './makesmaller'; // makesmaller
-import { cleanDuration, estimateTask, mayEstimate } from './aiduration'; // aiduration
+import { cleanDuration, estimateTask, mayEstimate, rejudgeTask } from './aiduration'; // aiduration
 import { aiManagerApi, mayAiManager } from './aimanager'; // aimanager
 import { appUpdateApi } from './appupdate'; // Q-88
 import { appDonePage, redeemWebLogin, webLoginApi } from './weblogin'; // Q-95: een webpagina in de app
@@ -1070,7 +1070,11 @@ app.post('/api/tasks', async (c) => {
 /** aiduration: de duur van een nieuwe of hernoemde taak op de achtergrond laten schatten (het antwoord wacht niet). */
 function estimateLater(c: Context<AppEnv>, taskId: string): void {
   if (!mayEstimate(c.env, c.get('user'))) return;
-  const job = estimateTask(c.env, c.get('user'), c.get('prefs'), taskId);
+  later(c, estimateTask(c.env, c.get('user'), c.get('prefs'), taskId));
+}
+
+/** Werk dat na het antwoord doorloopt (aiduration, aimanager). */
+function later(c: Context<AppEnv>, job: Promise<void>): void {
   try { c.executionCtx.waitUntil(job); } catch { /* geen executionCtx: hij loopt gewoon door */ }
 }
 
@@ -1385,6 +1389,10 @@ async function patchTask(c: Context<AppEnv>, id: string, b: Record<string, unkno
   }
   const updated = await getTask(db, userId, id);
   if (estimate && updated) estimateLater(c, id); // aiduration
+  // aimanager: alleen een andere omschrijving: een onduidelijke taak kan nu duidelijk zijn (andere taken: geen AI).
+  else if (updated && 'description' in b && (updated.description ?? '') !== (t.description ?? '') && t.duration_source !== 'user' && mayAiManager(c.env, c.get('user'))) {
+    later(c, rejudgeTask(c.env, c.get('user'), c.get('prefs'), id, updated.description ?? ''));
+  }
   if (newPlace && updated) await placeShared(c, updated);
   if ('position' in b && updated) {
     await rebalanceIfNeeded(db, updated, userId);

@@ -405,7 +405,7 @@ Deze functie zit alleen in de Android-app van GitHub, niet in de versie uit Goog
 - **Lees meer:**
 Taken waar je lang niet naar keek, zakken weg onderaan een lijst. De Tickmanager haalt ze terug. **Opruimen** in de balk onderin je telefoon (op een tablet een oranje bliksemknop, op een breed scherm *Tickmanager* onder Inbox) laat zien hoeveel er wachten.
 
-Tik op **Opruimen starten** en je ziet één taak tegelijk, de oudste eerst, met hoe lang je er niet naar keek. Per taak kies je: **Inplannen**, **Bovenaan zetten**, **Laten staan** of **Verwijderen**. Bovenaan staat hoe ver je bent, en met **Stoppen** ga je later verder.
+Tik op **Opruimen starten** en je ziet één taak tegelijk, de oudste eerst, met de omschrijving, de open subtaken en hoe lang je er niet naar keek. Meer nodig? Open de hele taak en ga daarna verder bij dezelfde kaart. Per taak kies je: **Inplannen**, **Bovenaan zetten**, **Laten staan** of **Verwijderen**. Bovenaan staat hoe ver je bent, en met **Stoppen** ga je later verder.
 
 Een nieuwe taak is oud na 14 dagen, een taak die je al bekeek na 30 dagen. Allebei stel je zelf in. Vastgezette taken, herhalende taken en taken met een herinnering in de toekomst doen niet mee. Per lijst kies je of hij meedoet.
 
@@ -1063,7 +1063,7 @@ This is only in the Android app from GitHub, not in the Google Play version.
 - **Read more:**
 Tasks you haven't looked at in a long time sink to the bottom of a list. The Tickmanager brings them back. **Tidy up** in the bar at the bottom of your phone (on a tablet an orange lightning button, on a wide screen *Tickmanager* under Inbox) shows how many are waiting.
 
-Tap **Start tidying up** and you see one task at a time, oldest first, with how long you haven't looked at it. For each task you choose: **Schedule**, **Move to top**, **Leave it** or **Delete**. At the top you see how far you are, and **Stop** lets you continue later.
+Tap **Start tidying up** and you see one task at a time, oldest first, with its description, its open subtasks and how long you haven't looked at it. Need more? Open the whole task, then carry on at the same card. For each task you choose: **Schedule**, **Move to top**, **Leave it** or **Delete**. At the top you see how far you are, and **Stop** lets you continue later.
 
 A new task is old after 14 days, a task you already looked at after 30. You can change both. Pinned tasks, repeating tasks and tasks with a reminder in the future don't take part. You choose per list whether it takes part.
 

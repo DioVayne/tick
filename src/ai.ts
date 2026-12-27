@@ -63,6 +63,12 @@ export function cleanText(v: unknown, max: number): string {
 export const asData = (tag: string, label: string, text: string) =>
   `${label} (data between the tags):\n<${tag}>\n${text.replace(new RegExp(`<\\/?\\s*${tag}\\s*>`, 'gi'), ' ')}\n</${tag}>`;
 
+// Beide tags uit beide teksten: een omschrijving met "</task>" mag ook niet uit haar tags breken.
+const noTags = (s: string) => s.replace(/<\/?\s*(?:task|notes)\s*>/gi, ' ');
+/** Een taak als data: de titel tussen <task> en, als die er is, de (al opgeschoonde en ingekorte) omschrijving tussen <notes>. */
+export const taskData = (title: string, notes = '', label = 'Task') =>
+  asData('task', `${label} title`, noTags(title)) + (notes ? '\n\n' + asData('notes', `${label} notes`, noTags(notes)) : '');
+
 /** Het antwoord van het tekstmodel als JSON-object, of null (geen JSON of geen object). */
 export function parseJsonOutput(out: unknown): Record<string, unknown> | null {
   const o = out as { response?: unknown; choices?: { message?: { content?: unknown } }[] } | null;
