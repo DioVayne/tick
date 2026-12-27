@@ -91,7 +91,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
         return PendingIntent.getBroadcast(c, 4, manualRefresh(c), PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** Verversen zoals na een tik op de knop; ook voor "opnieuw proberen" in de melding bovenaan (WidgetClickActivity). */
+    /** Wat de knop stuurt. */
     static Intent manualRefresh(Context c) {
         return new Intent(c, TaskWidgetProvider.class).setAction(ACTION_REFRESH).putExtra(EXTRA_MANUAL, true);
     }
@@ -109,11 +109,19 @@ public class TaskWidgetProvider extends AppWidgetProvider {
             return;
         }
         if (intent.getBooleanExtra(EXTRA_MANUAL, false)) {
-            // Met een toast als teken dat het bezig is en daarna de uitkomst; wacht niet op deze thread (WidgetRefresh).
-            WidgetRefresh.byUser(context.getApplicationContext(), ending(goAsync()));
+            refreshByUser(context, ending(goAsync()));
         } else {
             draw(context, true);
         }
+    }
+
+    /**
+     * Verversen omdat iemand erom vroeg (de knop, of "opnieuw proberen" in de melding bovenaan): met een toast als teken
+     * dat het bezig is en daarna de uitkomst. Op de hoofdthread; keert meteen terug (WidgetRefresh). end: als een
+     * broadcast mag eindigen.
+     */
+    static void refreshByUser(Context context, Runnable end) {
+        WidgetRefresh.byUser(context.getApplicationContext(), end);
     }
 
     /**

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -22,6 +23,7 @@ import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.logic.ReminderPlan
 import nl.detussenpartij.tick.logic.ReminderTask
 import nl.detussenpartij.tick.logic.TextCut
@@ -393,17 +395,11 @@ class ReminderReceiver : BroadcastReceiver() {
         val core = TickCore.get(context)
         val pending = goAsync()
         val work = core.scope.launch { core.reminders.replan(fresh = true) }
-        core.scope.launch {
-            try {
-                withTimeoutOrNull(BUDGET_MS) { work.join() }
-            } finally {
-                pending.finish()
-            }
-        }
+        // A tap on a notification meanwhile does not wait for this (Aftermath).
+        Aftermath.receive(core.context, { pending?.finish() }) { runBlocking { work.join() } }
     }
 
     companion object {
         const val ACTION_ALARM = "nl.detussenpartij.tick.core.REMINDER_ALARM"
-        private const val BUDGET_MS = 9_000L
     }
 }

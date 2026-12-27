@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.util.Log;
+import nl.detussenpartij.tick.core.sync.Aftermath;
 
 /**
  * Na een herstart of een app-update: de widgets opnieuw opbouwen (hun tikacties en het verversalarm zijn weg) en de
@@ -20,15 +21,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (!plan.handled) return;
         // De taken komen uit de database en het verversen wacht op het netwerk: op de achtergrond.
         final PendingResult result = goAsync();
-        new Thread(LegacyTasks.pin(app, () -> {
-            try {
-                restart(app, plan.refresh);
-            } catch (Throwable t) {
-                Log.w("Tick", "Plekken opnieuw zetten na herstart mislukt", t);
-            } finally {
-                result.finish();
-            }
-        })).start();
+        Aftermath.receive(app, result::finish, LegacyTasks.pin(app, () -> restart(app, plan.refresh)));
     }
 
     /** Wat er na een herstart of update gebeurt. Blokkeert (database, en met refresh het netwerk). */

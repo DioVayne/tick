@@ -13,6 +13,7 @@ import com.google.android.gms.location.GeofencingEvent;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import nl.detussenpartij.tick.core.sync.Aftermath;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -53,14 +54,9 @@ public class GeofenceReceiver extends BroadcastReceiver {
         Prefs.log(app, GeoLog.event(System.currentTimeMillis(), exit, requestIds.size()));
 
         // De beslissing pas op de achtergrond: eerst kort bij de server navragen of de taak nog open is.
+        // Een tik in een melding hoeft daar niet op te wachten (Aftermath).
         final PendingResult result = goAsync();
-        new Thread(LegacyTasks.pin(app, () -> {
-            try {
-                handle(app, requestIds, exit, fix, false);
-            } finally {
-                result.finish();
-            }
-        })).start();
+        Aftermath.receive(app, result::finish, LegacyTasks.pin(app, () -> handle(app, requestIds, exit, fix, false)));
     }
 
     /** Een geofence en het vangnet tegelijk: één van beide beslist, zodat er geen dubbele melding komt. */

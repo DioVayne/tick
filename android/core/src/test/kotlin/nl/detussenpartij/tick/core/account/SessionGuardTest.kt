@@ -97,6 +97,8 @@ class SessionGuardTest {
             known("pinned to its login, and only taken over by a popup that kept its key for the same person", "QuickAddActivity.lastAdding")
             known("per window of the app: the list for spoken tasks goes to that window, whose recorder takes the mark at the tap", "VoiceInApp.windows")
             known("the refresh button: a round carries its mark, and only that login's next tap joins it", "WidgetRefresh.running", "WidgetRefresh.forJob")
+            known("which tap was undone already (task and moment), so that an old row does it no second time; it brings nothing back", "ActionReceiver.UNDONE")
+            known("only that something goes on, to keep the app awake; the work itself is pinned to its login", "Aftermath.going", "Aftermath.asked", "Aftermath.resumed", "Aftermath.job")
             known("the id of a task or a screen to open: a task the phone does not have opens nothing", "OpenRequests.pending", "OpenRequests.waiting")
             known("only a moment to look again: it fetches the tasks of who is there by then, and keeps nothing", "AiDurationFeature.watch")
             known("where this phone is and whether it is driving, nothing of an account", "DriveState.detector", "DriveState.snoozed", "DriveState.shown", "DriveState.where",
@@ -116,7 +118,7 @@ class SessionGuardTest {
                 "LegacyWidget.source", "LegacyWidget.debounceMs", "LegacyWidget.redraw", "LegacyWidget.worker", "LegacyWidget.application", "LegacyWidget.installed",
                 "LegacyPhone.worker", "LegacyPhone.application", "LegacyPhone.installed",
                 "NewsBlock.reader", "AttachUploads.io", "PlaceScreen.locate", "PlaceBar.read", "DriveState.clock", "DriveState.locations",
-                "QuickAddActivity.voice", "QuickAddActivity.files", "Geo.testClient", "Road.testClient", "Road.testLocation", "WidgetRefresh.waitMs", "WidgetDraw.thread", "WidgetDraw.holdMs", "Tell.hosts", "Updates.fetcher", "TickPushService.onPayload", "TickPushService.onAddress")
+                "QuickAddActivity.voice", "QuickAddActivity.files", "Geo.testClient", "Road.testClient", "Road.testLocation", "WidgetRefresh.waitMs", "WidgetDraw.thread", "WidgetDraw.holdMs", "WidgetAfter.pool", "Aftermath.resume", "Tell.hosts", "Updates.fetcher", "TickPushService.onPayload", "TickPushService.onAddress")
         }
     }
 }

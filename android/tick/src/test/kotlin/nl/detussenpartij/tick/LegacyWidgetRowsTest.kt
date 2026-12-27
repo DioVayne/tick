@@ -65,6 +65,7 @@ class LegacyWidgetRowsTest {
     }
 
     @After fun tearDown() {
+        WidgetAfter.reset() // what still follows a tick goes on for six seconds, into the next test
         LegacyTasks.override = null
         LegacyWidget.redraw = draw
         WidgetDraw.thread = drawThread

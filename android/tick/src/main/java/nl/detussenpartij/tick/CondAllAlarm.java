@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.util.Log;
 
 import nl.detussenpartij.tick.core.account.SessionMark;
+import nl.detussenpartij.tick.core.sync.Aftermath;
 import org.json.JSONArray;
 
 /**
@@ -46,12 +47,6 @@ public class CondAllAlarm extends BroadcastReceiver {
         final Context app = context.getApplicationContext();
         // De taken komen uit de database: niet op de hoofdthread.
         final PendingResult result = goAsync();
-        new Thread(LegacyTasks.pin(app, () -> {
-            try {
-                Geo.applyFromCache(app, false, GeoLog.Why.CHANGED);
-            } finally {
-                result.finish();
-            }
-        })).start();
+        Aftermath.receive(app, result::finish, LegacyTasks.pin(app, () -> Geo.applyFromCache(app, false, GeoLog.Why.CHANGED)));
     }
 }
