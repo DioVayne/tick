@@ -80,7 +80,9 @@ public class PairActivity extends Activity {
                 if (switching) {
                     SetupActivity.useAddress(app, base);
                 } else if (CacheWipe.shouldWipe(before, r.userId, CacheWipe.Reason.REDEEM)) {
-                    // Een andere persoon: zijn cache en geofences mogen niet blijven staan.
+                    // Een andere persoon: zijn cache en geofences mogen niet blijven staan. Eerst de sleutel weg: een
+                    // verversing die nog met de oude loopt, bewaart haar taken dan niet meer (Sync.saveServerList).
+                    Prefs.setToken(app, "");
                     Prefs.wipeAccountData(app);
                     Notify.cancelPlaces(app);
                     Geo.apply(app, new JSONArray(), true);

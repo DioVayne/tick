@@ -7,7 +7,6 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
@@ -28,8 +27,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        for (int id : ids) manager.updateAppWidget(id, build(context, id));
-        manager.notifyAppWidgetViewDataChanged(ids, R.id.list);
+        updateAll(context);
         scheduleRefresh(context);
         SyncJob.schedulePeriodic(context);
         syncInBackground(context);
@@ -41,8 +39,15 @@ public class TaskWidgetProvider extends AppWidgetProvider {
      */
     @Override
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
-        manager.updateAppWidget(id, build(context, id));
-        manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.list);
+        final Context app = context.getApplicationContext();
+        final PendingResult result = goAsync();
+        new Thread(() -> {
+            try {
+                updateAll(app);
+            } finally {
+                if (result != null) result.finish();
+            }
+        }).start();
     }
 
     @Override
@@ -102,6 +107,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
             Toast busy = Toast.makeText(app, R.string.widget_refreshing, Toast.LENGTH_SHORT);
             busy.show();
             final PendingResult result = goAsync();
+            final long tapped = System.currentTimeMillis();
             awaitOffMain(() -> Sync.refresh(app, true, true), MANUAL_WAIT_MS, inTime -> {
                 updateAll(app);
                 if (inTime) {
@@ -110,6 +116,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
                 } else {
                     SyncJob.syncNow(app);
                 }
+                WidgetDraw.afterHold(app, tapped);
             }, result::finish);
         } else {
             updateAll(context);
@@ -190,23 +197,35 @@ public class TaskWidgetProvider extends AppWidgetProvider {
         }).start();
     }
 
-    /** Bouwt alle widgets opnieuw op vanuit de opgeslagen lijst (direct, zonder netwerk). */
+    /**
+     * Bouwt alle widgets opnieuw op vanuit de opgeslagen lijst (zonder netwerk), op de tekendraad (WidgetDraw). Op de
+     * hoofdthread keert dit meteen terug; daarbuiten als de widgets getekend zijn.
+     */
     static void updateAll(Context context) {
+        WidgetDraw.now(context);
+    }
+
+    /** Het tekenen zelf; alleen voor WidgetDraw. */
+    static void drawAll(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, TaskWidgetProvider.class));
+        int budget = WidgetSize.budget(ids.length);
         for (int id : ids) {
-            // Eén widget die niet op te bouwen is, mag de andere niet tegenhouden.
-            try {
-                manager.updateAppWidget(id, build(context, id));
-            } catch (RuntimeException e) {
-                Log.w("Tick", "Widget " + id + " opbouwen mislukt", e);
+            // Neemt het systeem een widget niet aan, dan met minder rijen en ten slotte zonder: oude rijen blijven niet
+            // staan. En één widget die niet op te bouwen is, mag de andere niet tegenhouden.
+            for (int room : new int[] {budget, budget / 4, 0}) {
+                try {
+                    manager.updateAppWidget(id, build(context, id, room));
+                    break;
+                } catch (RuntimeException e) {
+                    Log.w("Tick", "Widget " + id + " opbouwen mislukt (" + room + ")", e);
+                }
             }
         }
-        manager.notifyAppWidgetViewDataChanged(ids, R.id.list);
     }
 
     /**
-     * Na een app-update of herstart (BootReceiver): alle widgets opnieuw opbouwen met verse tikacties en lijstkoppeling,
+     * Na een app-update of herstart (BootReceiver): alle widgets opnieuw opbouwen met verse tikacties en rijen,
      * en het verversalarm opnieuw zetten. Android roept onUpdate na een update niet altijd aan (AfterRestart).
      */
     static void repair(Context context) {
@@ -225,19 +244,28 @@ public class TaskWidgetProvider extends AppWidgetProvider {
         return view;
     }
 
-    private static RemoteViews build(Context c, int widgetId) {
+    /** Opent Tick in de app (TWA), niet in de standaardbrowser; bij een widget met één lijst op die lijst. */
+    static Intent open(Context c, String view) {
+        boolean oneList = view != null && !view.isEmpty() && !WidgetFilter.TODAY.equals(view);
+        return oneList ? Launch.list(c, view)
+                : new Intent(c, TickLauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    /** De hele widget, met zijn rijen erbij: die samen hooguit ongeveer budget bytes (WidgetSize). */
+    private static RemoteViews build(Context c, int widgetId, int budget) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget_tasks);
+        TaskListService.Factory rows = new TaskListService.Factory(c, widgetId);
+        rows.onDataSetChanged();
         String view = Prefs.widgetView(c, widgetId);
-        rv.setTextViewText(R.id.header_title, title(c, view));
+        // Niet gekoppeld: ook niet de naam van een lijst van wie er was.
+        rv.setTextViewText(R.id.header_title, title(c, Prefs.token(c).isEmpty() ? "" : view));
         WidgetLook look = WidgetRows.lookOf(c, widgetId);
         rv.setTextViewTextSize(R.id.header_title, TypedValue.COMPLEX_UNIT_SP, look.headerSp());
         // Getint onder de kaartjes (Ruim), vlak met lijntjes (Compact).
         rv.setInt(R.id.widget_root, "setBackgroundResource", WidgetRows.background(look));
 
-        Intent svc = new Intent(c, TaskListService.class);
-        svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
-        svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
-        rv.setRemoteAdapter(R.id.list, svc);
+        // De rijen gaan mee (zie TaskListService): het startscherm hoeft er niets voor op te halen.
+        rv.setRemoteAdapter(R.id.list, rows.items(budget));
         // Een melding (geen verbinding, koppelen, leeg, ...) staat als eerste regel in de lijst; zie TaskListService.statusRow.
 
         // Sjabloon voor klikken op een rij; id en actie (afvinken/openen) komen via de fill-in intent van elke rij.
@@ -245,11 +273,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
                 new Intent(c, WidgetClickActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
 
-        // De titel opent Tick in de app (TWA), niet in de standaardbrowser; bij een widget met één lijst op die lijst.
-        boolean oneList = !view.isEmpty() && !WidgetFilter.TODAY.equals(view);
-        Intent open = oneList ? Launch.list(c, view)
-                : new Intent(c, TickLauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        rv.setOnClickPendingIntent(R.id.header_title, PendingIntent.getActivity(c, 2000 + widgetId, open,
+        rv.setOnClickPendingIntent(R.id.header_title, PendingIntent.getActivity(c, 2000 + widgetId, open(c, view),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         // Snel toevoegen in de lijst van deze widget (of met een herinnering vandaag); eigen request code per widget,
         // anders delen de widgets één PendingIntent met de extra's van de laatste.
