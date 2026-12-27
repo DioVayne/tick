@@ -416,8 +416,10 @@ body.map-open { overflow: hidden; }
   .chips.favs { flex-wrap: wrap; overflow: visible; }
 }
 .fav button:first-child { -webkit-touch-callout: none; user-select: none; }
-.mapscreen .leaflet-bar a, .mapscreen .leaflet-control-attribution { background: var(--card); color: var(--text); border-color: var(--line); }
-.mapscreen .leaflet-control-attribution a { color: var(--accent); }
+.mapscreen .leaflet-bar a { background: var(--card); color: var(--text); border-color: var(--line); }
+/* Specifieker dan leaflet.css, dat later laadt: anders blijft de achtergrond wit en is de lichte tekst in donker onleesbaar (Q-108). */
+.mapscreen .leaflet-container .leaflet-control-attribution { background: var(--card); color: var(--text); }
+.mapscreen .leaflet-container .leaflet-control-attribution a { color: var(--link); }
 
 /* Omschrijving: opgemaakte leesweergave en de ruwe-tekstveld (editor.js). */
 .md { font-size: .9375rem; line-height: 1.5; color: var(--text); padding: 6px 2px; min-height: 40px; cursor: text; overflow-wrap: anywhere; }

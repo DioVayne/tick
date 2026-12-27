@@ -3,7 +3,7 @@
 // blokkeert niets: je mag ook tijdens een afspraak iets plannen; de kiezer laat alleen zien wat er staat.
 import { startOfDay } from './calendar.js';
 import { BLOCK_MS, busyAt, calendarSlots } from './planner.js';
-import { zonedParts, zonedToUtc } from './repeat.js';
+import { wallToUtc, zonedParts } from './repeat.js';
 
 /** @typedef {import('./planner.js').Busy} Busy */
 /** @typedef {{ key: string, y: number, m: number, d: number, wd: number, start: number, end: number }} GridDay */
@@ -43,7 +43,8 @@ export function gridDays(now, count) {
 /**
  * De halve uren van een dag. `past`: begonnen of voorbij (niet meer te kiezen: een herinnering in het verleden gaat meteen af). `busy`: de afspraak op dat moment (alleen
  * ter informatie). `tip`: een voorstel van de planner. `task`: de titel van een taak met een herinnering in dat halfuur.
- * Op de dag van een zomertijdwissel volgt de rij de wandklok (een uur dubbel of een uur weg, zoals de klok zelf).
+ * Op de dag van een zomertijdwissel volgt de rij de wandklok (een uur dubbel of een uur weg, zoals de klok zelf). Een uur
+ * dat twee keer komt is het eerste (wallToUtc): dat is ook de tijd die een tik op dat halfuur zet.
  * @param {GridDay} day
  * @param {{ busy?: Busy[] | null, tasks?: { at: number, title: string }[], now: number, tips?: Set<number> }} ctx
  * @returns {GridSlot[]}
@@ -53,11 +54,25 @@ export function daySlots(day, { busy, tasks = [], now, tips = new Set() }) {
   const out = [];
   for (let i = 0; i < SLOTS_PER_DAY; i++) {
     const h = Math.floor(i / 2), mi = (i % 2) * 30;
-    const at = zonedToUtc(day.y, day.m, day.d, h, mi);
+    const at = wallToUtc(day.y, day.m, day.d, h, mi);
     const task = tasks.find((x) => x.at >= at && x.at < at + BLOCK_MS);
     out.push({ at, h, mi, past: at <= now, busy: busyAt(at, busy), tip: tips.has(at), task: task ? task.title : null });
   }
   return out;
+}
+
+/**
+ * Waar een moment op een dag staat, in halve uren vanaf middernacht: op de wandklok, net als de rijen van daySlots. Dus
+ * niet de verstreken tijd: op de dag dat de klok verzet wordt scheelt dat een uur (Q-106).
+ * @param {number} at
+ * @param {GridDay} day
+ * @returns {number}
+ */
+export function rowOf(at, day) {
+  if (at <= day.start) return 0;
+  if (at >= day.end) return SLOTS_PER_DAY;
+  const p = zonedParts(at);
+  return ((p.h * 60 + p.mi) * 60_000 + (at % 60_000)) / BLOCK_MS;
 }
 
 /**
@@ -70,7 +85,9 @@ export function daySlots(day, { busy, tasks = [], now, tips = new Set() }) {
  */
 export function dayEvents(day, busy) {
   const evs = (busy ?? []).filter((b) => !b.allDay && (!b.free || isInfo(b)) && b.start < day.end && b.end > day.start)
-    .map((b) => ({ title: b.title, feed: /** @type {{ feed?: string }} */ (b).feed, info: isInfo(b), start: b.start, end: b.end, s: Math.max(b.start, day.start), e: Math.min(b.end, day.end) }))
+    .map((b) => ({ title: b.title, feed: /** @type {{ feed?: string }} */ (b).feed, info: isInfo(b), start: b.start, end: b.end, s: rowOf(b.start, day), e: rowOf(b.end, day) }))
+    // In het uur dat twee keer komt kan het eind op de klok vóór het begin liggen: dan het kleinste vlak.
+    .map((ev) => ({ ...ev, e: Math.max(ev.e, ev.s) }))
     .sort((a, b) => a.s - b.s || b.e - a.e);
   /** @type {GridEvent[]} */
   const out = [];
@@ -84,7 +101,7 @@ export function dayEvents(day, busy) {
     if (ev.s >= groupEnd) { flush(); groupEnd = -Infinity; }
     let lane = laneEnds.findIndex((end) => end <= ev.s);
     if (lane < 0) { lane = laneEnds.length; laneEnds.push(ev.e); } else laneEnds[lane] = ev.e;
-    const g = { title: ev.title, feed: ev.feed, ...(ev.info ? { info: true } : {}), start: ev.start, end: ev.end, top: (ev.s - day.start) / BLOCK_MS, len: Math.max((ev.e - ev.s) / BLOCK_MS, 0.5), lane, lanes: 1 };
+    const g = { title: ev.title, feed: ev.feed, ...(ev.info ? { info: true } : {}), start: ev.start, end: ev.end, top: ev.s, len: Math.max(ev.e - ev.s, 0.5), lane, lanes: 1 };
     group.push(g);
     out.push(g);
     groupEnd = Math.max(groupEnd, ev.e);
@@ -214,7 +231,7 @@ export function todayAgenda(busy, now) {
     from = Math.min(from, Math.floor(e.top / 2));
     to = Math.max(to, Math.ceil((e.top + e.len) / 2));
   }
-  const at = (now - day.start) / (30 * 60_000);
+  const at = rowOf(now, day);
   const nowAt = at >= from * 2 && at <= to * 2 ? at : null;
   return { day, events, notes, from, to: Math.min(to, 24), nowAt };
 }
