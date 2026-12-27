@@ -111,11 +111,28 @@ class LegacyQuickAddTest {
     }
 
     @After fun tearDown() {
+        afterAdding()
         drawing.cancel()
         WindowRecomposerPolicy.setFactory(WindowRecomposerFactory.LifecycleAware)
         LegacyTasks.override = null
         LegacyWidget.redraw = draw
         QuickAddActivity.voice = hook
+    }
+
+    /**
+     * A test that is done when the server has the task leaves the window on its way to say so. That has to happen here:
+     * in the next test the message belongs to an app that is gone, and stops that test.
+     */
+    private fun afterAdding() {
+        val last = QuickAddActivity::class.java.getDeclaredField("lastAdding").apply { isAccessible = true }
+        val until = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < until) {
+            val job = last.get(null) ?: return
+            if (job.javaClass.getDeclaredField("kept").apply { isAccessible = true }.get(job) != null) break
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        last.set(null, null)
     }
 
     /** Lets the window's background work finish: until [done], at most ten seconds (the first grid of a run is slow on a busy computer). */
