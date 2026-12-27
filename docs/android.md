@@ -32,7 +32,7 @@ So a small shopping list and a big day overview can sit side by side, each looki
 
 Tick tasks off right there: tap the circle. The task stays in its place for 6 seconds, struck through, with an **Undo** button; tap it to put the task back (a repeating task goes back to the date it had). On a narrow widget **Undo** is a small arrow (↶), so you can still read which task you ticked off. After that the task disappears. Because the row keeps its height and the list doesn't move during those seconds, you can tick off several tasks in a row without hitting the wrong one. Tap a task's title to open it in the app, tap the header to open the app on that list, and add a task with **➕** (it goes into the widget's list). A widget on one list follows that list when you rename it, at the next refresh (from Android app 1.15.25). The widget can be resized.
 
-A widget holds up to about 100 tasks. If you have more, the last line says how many are left, for example *84 more in Tick*; tap it to open the list in the app (in Android apps newer than 1.15.25).
+A widget holds up to about 100 tasks. If you have more, the last line says how many are left, for example *84 more in Tick*; tap it to open the list in the app (from Android app 1.15.26).
 
 **What a row shows.** The title comes first. On the right of the title line:
 - the list, in widgets with *All tasks* or *Today and overdue*, as a small label in the list's color. Tasks in *Inbox* have no label. On a narrow widget the list moves to the line under the title, so the title keeps its room;
