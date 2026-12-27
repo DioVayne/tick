@@ -169,9 +169,10 @@ public class GeofenceReceiver extends BroadcastReceiver {
     private static JSONArray fresh(Context app) {
         try {
             String token = Prefs.token(app);
+            long taps = Sync.taps();
             String json = Api.call(app, "GET", "/api/tasks", null, Api.SHORT_TIMEOUT_MS, Api.SHORT_TIMEOUT_MS);
             JSONArray arr = new JSONArray(json);
-            Sync.saveServerList(app, json, token);
+            Sync.saveServerList(app, json, token, taps);
             TaskWidgetProvider.updateAll(app);
             return arr;
         } catch (Exception e) {
