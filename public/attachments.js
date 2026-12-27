@@ -5,6 +5,7 @@ import { el, toast } from './render.js';
 import CONFIG from './settings.js';
 import { load, state } from './store.js';
 import { openReportDialog, reportableAttachment } from './report.js';
+import { uuid } from './uuid.js';
 
 // Bijlagen: foto's en bestanden bij een taak, alleen online (net als delen). De server bewaart ze in R2; de lijst per
 // taak komt mee in GET /api/tasks (`task.attachments`). Foto's worden hier eerst verkleind en opnieuw gecodeerd,
@@ -106,7 +107,7 @@ export async function addFiles(taskId, files) {
   const max = (CONFIG.maxUploadMb || 10) * 1024 * 1024;
   const list = uploads.get(taskId) ?? [];
   uploads.set(taskId, list);
-  const items = [...files].map((f) => ({ file: f, key: crypto.randomUUID(), name: f.name, progress: 0 }));
+  const items = [...files].map((f) => ({ file: f, key: uuid(), name: f.name, progress: 0 }));
   list.push(...items);
   redraw.get(taskId)?.();
   try {
