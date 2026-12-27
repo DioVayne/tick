@@ -75,6 +75,7 @@ import nl.detussenpartij.tick.core.sync.ListRules
 import nl.detussenpartij.tick.core.sync.ListTaken
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.ServerPoints
+import nl.detussenpartij.tick.core.sync.Steps
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
@@ -693,7 +694,8 @@ class TickRepository(
 
     private fun reopen(tx: StoreTx, t: Task): OutboxOp? {
         if (t.deleted || claimedByOther(tx, t)) return null
-        val action = ticks.remove(t.id)
+        // The app was stopped since the tick (the widget still offers Undo then): the stored step says which tick it was.
+        val action = ticks.remove(t.id) ?: t.repeat?.takeIf { !t.done }?.let { rep -> Steps.read(tx)[t.id]?.takeIf { it.next == rep.at }?.action }
         if (action == null && !t.done && t.repeat == null) return null // nothing to take back
         return update(t, buildJsonObject {
             put("done", false)

@@ -58,7 +58,8 @@ data class Aside(val status: Int, val key: String?, val message: String?, val at
  * @property body the JSON for the server: the whole `POST` body of a new task, the changed fields of an update.
  * @property at when the change was made on this phone (ms); the server lets the newest change win per field.
  * @property title the task's title, for a message about this change.
- * @property task for a new task: the task's JSON as the phone shows it until the server has it.
+ * @property task for a new task: the task's JSON as the phone shows it until the server has it. For the undo of a tick
+ *   of a repeating task: what the task goes back to ([nl.detussenpartij.tick.core.sync.RepeatStep]). Never sent.
  * @property attempts how often the server answered this change with an error (no connection does not count).
  * @property firstFailAt when the first of those errors came.
  * @property aside set when the change left the queue without being sent; see [Aside].
@@ -120,6 +121,9 @@ object Meta {
 
     /** Whether this account ever had a task: [nl.detussenpartij.tick.core.data.FirstUse]. */
     const val FIRST_USE = "firstUse"
+
+    /** What the repeating tasks ticked here a moment ago go back to on an undo ([nl.detussenpartij.tick.core.sync.RepeatStep]), a JSON object by task id. */
+    const val STEPS = "steps"
 
     /** "1" while the screen may show a change the server refused: the next round fetches everything. */
     const val RESYNC = "resync"

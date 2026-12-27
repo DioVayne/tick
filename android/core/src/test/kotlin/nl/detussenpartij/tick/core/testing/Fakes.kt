@@ -40,6 +40,7 @@ import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A [HttpTransport] a test answers itself; it keeps every request it got. */
 class FakeTransport(@Volatile var handler: (HttpRequest) -> HttpResponse = { json("[]") }) : HttpTransport {
@@ -166,6 +167,17 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
     @Volatile var intercept: (HttpRequest) -> HttpResponse? = { null }
     var timeZone = "Europe/Amsterdam"
     var config = """{"vapidPublicKey":"x","testFeatures":["condall"],"voiceTasks":true,"makeSmaller":false}"""
+
+    /**
+     * The rhythm of repeating tasks: a tick moves such a task on and an undo turns that step back, as `rollAllowed` and
+     * `rollRepeat` in src/index.ts. Null: a tick simply finishes the task.
+     */
+    var repeat: RepeatEngine? = null
+
+    // `repeat_prev`: the last step of a repeating task, with the id of the tick that made it.
+    private class Prev(val action: String?, val next: String, val task: JsonObject, val kids: List<JsonObject>)
+
+    private val prev = HashMap<String, Prev>()
 
     fun put(vararg task: JsonObject) = task.forEach { tasks[it.text("id")!!] = it }
     fun title(id: String): String? = tasks[id]?.text("title")
@@ -313,15 +325,75 @@ class MiniTick(private val clock: () -> Long) : (HttpRequest) -> HttpResponse {
         val list = target(body) ?: return refusal(409, "err.list_changed")
         val fields = body.filterKeys { it !in setOf("done", "occurrence", "action", "undo", "at", "sent", "claimed", "list_id") } + (if ("list" in body) mapOf("list" to str(list)) else emptyMap())
         set(t, *fields.toList().toTypedArray())
+        if ("remind_at" in body) prev.remove(id)
+        if (repeat != null && roll(tasks.getValue(id), body)) return json(tasks.getValue(id).toString())
         val done = body.flag("done")
         val now = str(IsoTime.format(clock()))
         if (done == true && t.flag("done") != true) {
             for (x in listOf(t) + kids(id).filter { it.flag("done") != true }) set(x, "done" to bool(true), "done_at" to now)
         } else if (done == false && t.flag("done") == true) {
-            for (x in listOf(t) + kids(id).filter { it["done_at"] == t["done_at"] }) set(x, "done" to bool(false), "done_at" to JsonNull)
+            // A subtask that is opened again opens its task too.
+            val parent = t.text("parent_id")?.let { tasks[it] }?.takeIf { it.flag("done") == true }
+            for (x in listOf(t) + kids(id).filter { it["done_at"] == t["done_at"] } + listOfNotNull(parent)) set(x, "done" to bool(false), "done_at" to JsonNull)
         }
         return json(tasks.getValue(id).toString())
     }
+
+    /** A tick or an undo of the open repeating task [t]; false when [body] is something else. */
+    private fun roll(t: JsonObject, body: JsonObject): Boolean {
+        val id = t.text("id")!!
+        val rhythm = t["repeat"] as? JsonObject ?: return kidOfAnotherTime(t, body)
+        val done = body.flag("done") ?: return false
+        if (t.flag("done") == true) return false
+        val at = rhythm.text("at")!!
+        val last = prev[id]?.takeIf { it.next == at }
+        if (done) {
+            if ("occurrence" in body && IsoTime.ms(body.text("occurrence")) != IsoTime.ms(at)) return true
+            val from = maxOf(IsoTime.ms(body.text("at")) ?: clock(), IsoTime.ms(at)!!)
+            val next = repeat!!.next(rhythm.text("rule")!!, rhythm.text("start")!!, from, java.time.ZoneOffset.UTC) ?: return false
+            val kids = kids(id).filter { it.flag("done") == true && !it.deleted() }
+            prev[id] = Prev(body.text("action"), next, t, kids)
+            set(t, "remind_at" to str(next), "repeat" to JsonObject(rhythm + ("at" to str(next))), "notified" to bool(false))
+            for (k in kids) set(k, "done" to bool(false), "done_at" to JsonNull)
+        } else if (last != null && ("undo" !in body || last.action == body.text("undo"))) {
+            set(t, "remind_at" to last.task.getValue("remind_at"), "repeat" to last.task.getValue("repeat"), "notified" to last.task.getValue("notified"))
+            for (k in last.kids) set(k, "done" to bool(true), "done_at" to k.getValue("done_at"))
+            prev.remove(id)
+        }
+        return true
+    }
+
+    // `kidOfCurrent`: a subtask ticked for a time its parent has left stays as it is.
+    private fun kidOfAnotherTime(t: JsonObject, body: JsonObject): Boolean {
+        val at = (t.text("parent_id")?.let { tasks[it] }?.get("repeat") as? JsonObject)?.text("at") ?: return false
+        return "done" in body && "occurrence" in body && IsoTime.ms(body.text("occurrence")) != IsoTime.ms(at)
+    }
+}
+
+/**
+ * One answer that is long on its way: the first request that [holds] is taken by the server at once, but what it
+ * answered (how things were at that moment) reaches the phone only after [open]. [await] returns once the server has
+ * answered. With [Rig] on `Dispatchers.IO`.
+ */
+class LateAnswer(rig: Rig, private val holds: (HttpRequest) -> Boolean) {
+    private val answered = CountDownLatch(1)
+    private val go = CountDownLatch(1)
+    private val used = AtomicBoolean()
+
+    init {
+        val server = rig.transport.handler
+        rig.transport.handler = { r ->
+            val answer = server(r)
+            if (holds(r) && used.compareAndSet(false, true)) {
+                answered.countDown()
+                check(go.await(20, TimeUnit.SECONDS)) { "nobody let the answer through" }
+            }
+            answer
+        }
+    }
+
+    fun await() = check(answered.await(20, TimeUnit.SECONDS)) { "the request never came" }
+    fun open() = go.countDown()
 }
 
 /**
@@ -368,16 +440,21 @@ class FlakyStore(private val inner: LocalStore) : LocalStore by inner {
 }
 
 /** Everything of the data layer wired to a [MiniTick], with a clock the test moves. Runs on the calling thread, unless [io] says otherwise. */
-class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, io: CoroutineDispatcher = Dispatchers.Unconfined, wrap: (LocalStore) -> LocalStore = { it }) {
+class Rig(
+    account: Account? = ACCOUNT, repeat: RepeatEngine? = null, io: CoroutineDispatcher = Dispatchers.Unconfined,
+    /** What an earlier run of the app left on the phone (see [again]). */
+    val store: MemoryStore = MemoryStore(),
+    firstId: Int = 0,
+    wrap: (LocalStore) -> LocalStore = { it },
+) {
     var now: Long = Instant.parse("2030-01-07T09:00:00Z").toEpochMilli()
     val server = MiniTick { now }
     val transport = FakeTransport(server)
     val accounts = MemoryAccountStore(account)
     val sessions = Sessions(accounts)
-    val store = MemoryStore()
     private val storage = wrap(store)
     val api = Api(transport)
-    private var ids = 0
+    private var ids = firstId
     private val newId = { uuid(++ids) }
     val engine = SyncEngine(api, sessions, storage, clock = { now }, io = io, newId = newId).also { it.repeatEngine = repeat }
     val accountEvents = ArrayList<Boolean>()
@@ -413,6 +490,13 @@ class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, io: Corouti
     suspend fun done(): List<Task> = repo.recentlyDone.first()
     suspend fun state(): SyncState = repo.syncState.first()
     suspend fun titles(): List<String> = open().map { it.title }
+
+    /** The app was stopped and starts again: the same phone and server, nothing in memory. */
+    fun again(repeat: RepeatEngine? = null, io: CoroutineDispatcher = Dispatchers.Unconfined): Rig =
+        Rig(repeat = repeat, io = io, store = store, firstId = 100).also {
+            it.now = now
+            it.transport.handler = server
+        }
 
     companion object {
         val ACCOUNT = Account("https://tick.test", "tick_test", "u1")

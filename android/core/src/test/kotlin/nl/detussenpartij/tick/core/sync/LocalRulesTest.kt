@@ -31,11 +31,12 @@ class LocalRulesTest {
     private val t0 = Instant.parse("2030-01-07T09:00:00Z").toEpochMilli()
     private val rules = LocalRules(repeat = { WEEKLY }, zone = { ZoneOffset.UTC }, me = { Me("u1", "Sam") }, clock = { t0 })
     private val table = MapTable()
+    private val steps = HashMap<String, RepeatStep>()
 
     private fun put(vararg tasks: JsonObject) = tasks.forEach { table.putTask(it.asTask()) }
     private fun get(id: String) = table.task(id)!!
     private fun update(id: String, at: Long = t0, body: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) =
-        rules.apply(table, OutboxOp(type = OpType.UPDATE, taskId = id, body = buildJsonObject(body).toString(), at = at))
+        rules.apply(table, OutboxOp(type = OpType.UPDATE, taskId = id, body = buildJsonObject(body).toString(), at = at), steps)
 
     private val weekly = buildJsonObject {
         put("rule", "FREQ=WEEKLY")
@@ -193,9 +194,9 @@ class LocalRulesTest {
     @Test fun `delete marks the task and its subtasks, restore brings back those that went together`() {
         val earlier = "2030-01-01T00:00:00.000Z"
         put(task("a"), task("k1", "parent_id" to str("a")), task("k2", "parent_id" to str("a"), "deleted_at" to str(earlier)))
-        rules.apply(table, OutboxOp(type = OpType.DELETE, taskId = "a", at = t0))
+        rules.apply(table, OutboxOp(type = OpType.DELETE, taskId = "a", at = t0), steps)
         assertEquals(listOf(IsoTime.format(t0), IsoTime.format(t0), earlier), listOf("a", "k1", "k2").map { get(it).json.text("deleted_at") })
-        rules.apply(table, OutboxOp(type = OpType.RESTORE, taskId = "a", at = t0 + 5))
+        rules.apply(table, OutboxOp(type = OpType.RESTORE, taskId = "a", at = t0 + 5), steps)
         assertFalse(get("a").deleted)
         assertFalse(get("k1").deleted)
         assertTrue("deleted before, on its own: stays in the trash", get("k2").deleted)
@@ -204,9 +205,9 @@ class LocalRulesTest {
     /** `applyLocal` for create: "if (find(op.task.id)) return": a new task that is already there is left alone. */
     @Test fun `a create for a task that is already there changes nothing`() {
         put(task("a", "title" to str("From the server")))
-        rules.apply(table, OutboxOp(type = OpType.CREATE, taskId = "a", body = """{"id":"a","title":"Mine"}""", at = t0, task = task("a", "title" to str("Mine")).toString()))
+        rules.apply(table, OutboxOp(type = OpType.CREATE, taskId = "a", body = """{"id":"a","title":"Mine"}""", at = t0, task = task("a", "title" to str("Mine")).toString()), steps)
         assertEquals("From the server", get("a").title)
-        rules.apply(table, OutboxOp(type = OpType.CREATE, taskId = "b", body = """{"id":"b","title":"New"}""", at = t0, task = task("b", "title" to str("New")).toString()))
+        rules.apply(table, OutboxOp(type = OpType.CREATE, taskId = "b", body = """{"id":"b","title":"New"}""", at = t0, task = task("b", "title" to str("New")).toString()), steps)
         assertEquals("New", get("b").title)
     }
 }
