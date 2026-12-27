@@ -16,6 +16,7 @@ import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.AftermathJob
+import nl.detussenpartij.tick.core.sync.SyncEngine
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,8 +33,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 /**
  * Taps in the widget that come quickly after each other. Android gives an app its broadcasts one at a time: as long as
@@ -44,6 +47,9 @@ import java.util.concurrent.atomic.AtomicInteger
 class WidgetTapTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
     private val rig = LegacyRig()
+
+    /** What `TickCore` hangs on [Aftermath.resume]: send what waits. */
+    private val sends: (Context) -> Unit = { runBlocking { rig.engine.sendWaiting() } }
 
     @Before fun setUp() {
         LegacyTasks.override = rig.tasks
@@ -56,6 +62,7 @@ class WidgetTapTest {
     }
 
     @After fun tearDown() {
+        Aftermath.resume -= sends
         Aftermath.reset()
         LegacyWidget.unwatch()
         LegacyTasks.override = null
@@ -170,6 +177,7 @@ class WidgetTapTest {
     private fun ended() {
         WidgetAfter.reset()
         Aftermath.reset()
+        rig.now += SyncEngine.BACKOFF_MS // a new process does not hold back after a failure of the last one
     }
 
     @Test fun `a tick is not lost when Android ends the app in the time for Undo, and the row does not stay`() {
@@ -192,6 +200,86 @@ class WidgetTapTest {
         assertTrue(rig.tasks.refresh())
         assertEquals("on the server once", 1, rig.server.writes().size)
         assertEquals(true, rig.server.task("a")!!.flag("done"))
+    }
+
+    /** The job with a time ([Aftermath]): the one Android starts by itself, also when nothing else happens on the phone. */
+    private fun again(): JobInfo? = app.getSystemService(JobScheduler::class.java).getPendingJob(105)
+
+    /** Android starts job [id], in a new process. */
+    private fun start(id: Int): Pair<AftermathJob, Boolean> {
+        val service = Robolectric.setupService(AftermathJob::class.java)
+        val params = Shadow.newInstanceOf(JobParameters::class.java)
+        ReflectionHelpers.setField(params, "jobId", id)
+        return service to service.onStartJob(params)
+    }
+
+    @Test fun `a job with a time comes back for a tick when Android ends the app, sends it and takes the row away`() {
+        LegacyWidget.install()
+        Aftermath.resume += sends
+        rig.server.offline = true
+        tap("a")
+        until("the job is planned") { again() != null }
+        val job = again()!!
+        assertEquals("not while the row still shows Undo, but soon", 10_000L, job.minLatencyMillis)
+        assertEquals("and then for certain", 10_000L, job.maxExecutionDelayMillis)
+        until("kept") { "a" !in open() }
+        ended()
+        rig.server.offline = false
+        rig.server.requests.clear()
+
+        val (service, busy) = start(105)
+        assertTrue(busy)
+        until("on the server, without anything else") { rig.server.task("a")!!.flag("done") == true }
+        until("the row has left, and the job is over", 10_000) { shadowOf(service).isJobFinished }
+        assertFalse(shadowOf(service).isRescheduleNeeded)
+        assertEquals(0, Prefs.pending(app).length())
+        assertEquals("once", 1, rig.server.writes().size)
+    }
+
+    @Test fun `the job with a time is gone when the row has left and the change is sent`() {
+        tap("a")
+        until("planned") { again() != null }
+        Thread.sleep(1_000)
+        assertTrue("as long as the row shows Undo", again() != null)
+        until("gone", 10_000) { again() == null }
+        assertEquals(0, Prefs.pending(app).length())
+        assertEquals(true, rig.server.task("a")!!.flag("done"))
+    }
+
+    @Test fun `also without a widget the job with a time is there while a change of a notification is sent`() {
+        val slow = CountDownLatch(1)
+        rig.server.hold = slow
+        val button = thread { rig.tasks.done("a") }
+        try {
+            until("the server has the request, and is slow") { rig.server.writes().size == 1 }
+            assertTrue("Android may end the app now", again() != null)
+        } finally {
+            slow.countDown()
+            button.join()
+        }
+        until("sent") { again() == null }
+        assertEquals(true, rig.server.task("a")!!.flag("done"))
+    }
+
+    @Test fun `somebody else logged in before the job came back, nothing of the tick is sent or shown`() {
+        LegacyWidget.install()
+        Aftermath.resume += sends
+        rig.server.offline = true
+        tap("a")
+        until("planned, and kept") { again() != null && "a" !in open() }
+        ended()
+        rig.server.offline = false
+        rig.server.key = "tick_alex"
+        rig.server.answers["GET /config.js"] = HttpResponse(200, "export default {\"userId\":\"u2\",\"userName\":\"Alex\"};\n")
+        assertFalse("the change of Sam is asked about first", runBlocking { rig.repo.loginWithKey("https://tick.test", "tick_alex") } is LoginResult.Ok)
+        assertTrue(runBlocking { rig.repo.loginAnyway(1) } is LoginResult.Ok)
+        Prefs.wipeAccountData(app, false)
+        rig.server.requests.clear()
+        val (service, busy) = start(105)
+        if (busy) until("over") { shadowOf(service).isJobFinished }
+        assertEquals("nothing of Sam goes to the server", emptyList<String>(), rig.server.writes())
+        assertEquals(false, rig.server.task("a")!!.flag("done"))
+        assertEquals(0, Prefs.pending(app).length())
     }
 
     @Test fun `an undo is not lost when Android ends the app right after it`() {

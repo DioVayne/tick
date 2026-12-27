@@ -33,6 +33,7 @@ import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.MemoryStore
+import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.ui.FeatureList
 import org.robolectric.RuntimeEnvironment
@@ -182,6 +183,7 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
         scope = scope, io = dispatcher, clock = { now }, newId = newId,
         onWiped = { wiped++ },
         besides = { KeepsUnsent.all(FeatureList.keeps, RuntimeEnvironment.getApplication(), it) },
+        sending = { Aftermath.sending(RuntimeEnvironment.getApplication())::end },
     )
 
     /** How often the job that sends what waits was asked for. */

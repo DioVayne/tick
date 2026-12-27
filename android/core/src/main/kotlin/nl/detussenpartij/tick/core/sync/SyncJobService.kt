@@ -25,6 +25,8 @@ import java.util.concurrent.ConcurrentHashMap
  * - Job [SyncJobs.FLUSH] (102), once, as soon as there is a network: sends changes that could not be sent. Scheduled
  *   when a round ends with changes still waiting; tried again (30 s, doubling) while it does not work.
  *
+ * A process that is ended while it sends comes back with job 105 ([Aftermath.AGAIN]).
+ *
  * The current app's jobs have the ids 1 to 4 (`SyncJob.java`); these numbers stay clear of them.
  */
 class SyncJobService : JobService() {
@@ -34,7 +36,13 @@ class SyncJobService : JobService() {
         val core = TickCore.get(this)
         running[params.jobId] = core.scope.launch {
             val flush = params.jobId == SyncJobs.FLUSH
-            val result = core.engine.sync(if (flush) Parts.NONE else Parts.TASKS)
+            // Ended while it sends, this job would only come back when Android looks at its jobs again (Aftermath).
+            val sending = if (flush) Aftermath.sending(applicationContext) else null
+            val result = try {
+                core.engine.sync(if (flush) Parts.NONE else Parts.TASKS)
+            } finally {
+                sending?.end()
+            }
             // What features do every 15 minutes in the background (SyncHooks), while the job keeps the process awake.
             if (!flush) core.repository.sessions.work { SyncHooks.runAfterPeriodic(applicationContext) }
             running.remove(params.jobId)
