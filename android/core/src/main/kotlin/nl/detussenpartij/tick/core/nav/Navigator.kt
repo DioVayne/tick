@@ -41,8 +41,8 @@ val LocalNavigator = staticCompositionLocalOf<Navigator> {
 /** The screen a composition belongs to, as it stands in the back stack: the id of its destination and what it was opened with; [under] is where back leads, for a sheet or panel over a screen. */
 class Place(val id: String, val arg: String?, val under: Under? = null)
 
-/** The screen under another one, where going back from it leads, and what that is called ("All", "Groceries"). */
-data class Under(val id: String, val arg: String?, val title: String)
+/** The screen under another one, where going back from it leads, and what that is called ("All", "Groceries"). With [sentence] that says by itself that it goes back ("Back to tidying up"). */
+data class Under(val id: String, val arg: String?, val title: String, val sentence: Boolean = false)
 
 /** The [Place] of the screen that is drawn; the shell provides it around every screen. Null outside a shell. */
 val LocalPlace = staticCompositionLocalOf<Place?> { null }

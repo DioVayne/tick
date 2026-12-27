@@ -83,10 +83,10 @@ internal class Unsaved {
  * screenshot) it only says Back. [beside] the list there is nothing to go back to, only that task (`.crumb`).
  */
 @Composable
-internal fun DetailTop(back: String?, parent: String?, onBack: () -> Unit, onParent: () -> Unit, beside: Boolean = false) {
+internal fun DetailTop(back: String?, parent: String?, onBack: () -> Unit, onParent: () -> Unit, beside: Boolean = false, sentence: Boolean = false) {
     val says = stringResource(R.string.nat_back)
     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-        if (!beside) TopLink(back ?: says, says = if (back == null) says else "$says: $back", onClick = onBack)
+        if (!beside) TopLink(back ?: says, says = if (back == null) says else if (sentence) back else "$says: $back", onClick = onBack)
         if (parent != null) TopLink(parent, says = null, onClick = onParent)
     }
 }

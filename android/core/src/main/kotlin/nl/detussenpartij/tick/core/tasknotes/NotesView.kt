@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -59,8 +60,11 @@ import nl.detussenpartij.tick.logic.Markdown
 import nl.detussenpartij.tick.logic.Markdown.Block
 import nl.detussenpartij.tick.logic.Markdown.Inline
 
-/** A checklist line is a full touch target, 48 dp like the cells of the pickers (a little more than `TickSpacing.touch`). */
+/** A checklist line is a full touch target, 48 dp like the cells of the pickers (a little more than `TickSpacing.touch`); less in [NotesView] with `tight`. */
 private val CHECK_ROW = 48.dp
+
+/** The box itself. */
+private val BOX = 18.dp
 
 /**
  * The notes of a task, drawn from the tree `logic.Markdown` reads, as `.md` in public/style.css looks: headings,
@@ -72,6 +76,7 @@ private val CHECK_ROW = 48.dp
  * whole text in which that one box is ticked or unticked (`Markdown.toggleTask`): save it, and pass it back in.
  *
  * @param onToggle null draws the boxes but they cannot be ticked (a completed task).
+ * @param tight the lines of a checklist are as high as other lines: for a text that is only read (a card of Tidy up).
  * @param onLink what opens an address; by default the browser (or the mail app). The address passed `safeHref`:
  *   only http, https and mailto get here.
  */
@@ -80,14 +85,15 @@ fun NotesView(
     text: String,
     modifier: Modifier = Modifier,
     onToggle: ((text: String) -> Unit)? = null,
+    tight: Boolean = false,
     onLink: (href: String) -> Unit = rememberLinkOpener(),
 ) {
-    NotesLines(text, modifier, onToggle?.let { toggle -> { line -> toggle(Markdown.toggleTask(text, line)) } }, onLink)
+    NotesLines(text, modifier, onToggle?.let { toggle -> { line -> toggle(Markdown.toggleTask(text, line)) } }, onLink, tight)
 }
 
 /** [NotesView] for a caller that keeps the text itself: [onToggle] gets the line of the box that was tapped. */
 @Composable
-internal fun NotesLines(text: String, modifier: Modifier, onToggle: ((line: Int) -> Unit)?, onLink: (href: String) -> Unit) {
+internal fun NotesLines(text: String, modifier: Modifier, onToggle: ((line: Int) -> Unit)?, onLink: (href: String) -> Unit, tight: Boolean = false) {
     val blocks = remember(text) { Markdown.parse(text) }
     val colors = TickTheme.colors
     val base = notesStyle()
@@ -101,6 +107,7 @@ internal fun NotesLines(text: String, modifier: Modifier, onToggle: ((line: Int)
         accentText = colors.accentText,
         onLink = onLink,
         onToggle = onToggle,
+        tight = tight,
     )
     SelectionContainer(modifier) {
         Blocks(blocks, look, base.color)
@@ -139,6 +146,7 @@ private class Look(
     val accentText: Color,
     val onLink: (String) -> Unit,
     val onToggle: ((line: Int) -> Unit)?,
+    val tight: Boolean,
 )
 
 /** The margins of a block, in em of the base text (`.md h1 { margin: .8em 0 .3em }` and so on). */
@@ -216,10 +224,11 @@ private fun Items(ordered: Boolean, items: List<Markdown.Item>, look: Look, colo
     // texts of all its items start under each other.
     // A list of ten or more gets the room its longest number needs.
     val digits = if (ordered) items.size.toString().length else 1
-    val gutter = if (items.any { it.task != null }) CHECK_ROW else em(look.base, 1.4f + 0.6f * (digits - 1))
+    val gutter = if (!look.tight && items.any { it.task != null }) CHECK_ROW else em(look.base, 1.4f + 0.6f * (digits - 1)).let { if (look.tight) it.coerceAtLeast(BOX + 6.dp) else it }
     val lineHeight = em(look.base, 1.5f)
+    val row = if (look.tight) lineHeight else CHECK_ROW
     // One line of text stands in the middle of the row of its box.
-    val inset = ((CHECK_ROW - lineHeight) / 2).coerceAtLeast(0.dp)
+    val inset = ((row - lineHeight) / 2).coerceAtLeast(0.dp)
     Column(Modifier.fillMaxWidth()) {
         items.forEachIndexed { i, item ->
             val task = item.task
@@ -229,7 +238,7 @@ private fun Items(ordered: Boolean, items: List<Markdown.Item>, look: Look, colo
             Row(Modifier.fillMaxWidth()) {
                 if (task != null) {
                     val label = remember(item) { Markdown.plainText(listOf(Block.Paragraph(listOf(item.inline)))) }
-                    CheckBox(task.checked, label, look) { look.onToggle?.invoke(task.line) }
+                    CheckBox(task.checked, label, look, DpSize(if (look.tight) gutter else row, row)) { look.onToggle?.invoke(task.line) }
                 } else {
                     Text(
                         text = if (ordered) "${i + 1}." else "•",
@@ -255,21 +264,21 @@ private fun Items(ordered: Boolean, items: List<Markdown.Item>, look: Look, colo
 
 /** The box of a checklist line, as the tick box of a task: a rounded square that is filled with a check mark when ticked. */
 @Composable
-private fun CheckBox(checked: Boolean, label: String, look: Look, onToggle: () -> Unit) {
+private fun CheckBox(checked: Boolean, label: String, look: Look, room: DpSize, onToggle: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val enabled = look.onToggle != null
     val border = look.muted.copy(alpha = if (enabled) 1f else 0.5f)
     Box(
         modifier = Modifier
-            .size(CHECK_ROW)
+            .size(room)
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox) {
                 haptics.performHapticFeedback(if (checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                 onToggle()
             }
             .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
+        contentAlignment = if (look.tight) Alignment.CenterStart else Alignment.Center,
     ) {
-        Canvas(Modifier.size(18.dp)) {
+        Canvas(Modifier.size(BOX)) {
             val radius = CornerRadius(4.dp.toPx())
             val stroke = 1.5.dp.toPx()
             if (!checked) {

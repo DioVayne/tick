@@ -468,7 +468,7 @@ fun Shell(
     val overDrawer = overlay != null && drawer.isOpen && menuPlace.list != null && frame != Frame.Beside
     // Where back leads from it, by name: a task says so on its back button (from over the card: to the list it is in).
     val under = (if (task != null && overlay == null) open.getOrNull(open.lastIndex - 1) ?: shown else stack.getOrNull(stack.lastIndex - 1)?.takeIf { overlay != null })
-        ?.let { if (it == inList) shown else it }?.let { s -> byId.getValue(s.id).let { Under(s.id, s.arg, it.title?.invoke(s.arg) ?: it.label()) } }
+        ?.let { if (it == inList) shown else it }?.let { s -> byId.getValue(s.id).let { Under(s.id, s.arg, it.backTo?.invoke() ?: it.title?.invoke(s.arg) ?: it.label(), sentence = it.backTo != null) } }
     // The card in the list hands what it draws there to [card]; what it opens (a picker) lies over the screen.
     // By its key, so a card that was a sheet over driving mode goes on in the list when the drive is over.
     val layers: @Composable (List<Screen.Destination>) -> Unit = { shownLayers ->

@@ -82,6 +82,9 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
         ),
     )
 
+    /** How many attachments a task has. */
+    val files: MutableMap<String, Int> = LinkedHashMap()
+
     /** When a task was looked at in a round: what the app sent, and what the sample said before. */
     val reviewed: MutableMap<String, String> = LinkedHashMap()
 
@@ -174,7 +177,10 @@ internal class PlanServer(private val inner: SampleServer, lang: String = "en") 
                     val o = el as JsonObject
                     val id = o.text("id")
                     val more = mapOf("created_at" to JsonPrimitive(created[id] ?: IsoTime.format(NOW)), "reviewed_at" to (reviewed[id]?.let(::JsonPrimitive) ?: JsonNull))
-                    JsonObject(o + more + (notes[id]?.let { mapOf("description" to JsonPrimitive(it)) } ?: emptyMap()))
+                    // What was typed in the app counts from then on.
+                    val said = notes[id]?.takeIf { o.text("description").isNullOrEmpty() }?.let { mapOf("description" to JsonPrimitive(it)) }.orEmpty()
+                    val with = files[id]?.let { n -> mapOf("attachments" to JsonArray(List(n) { i -> buildJsonObject { put("id", "$id-$i"); put("name", "photo-$i.jpg"); put("mime", "image/jpeg"); put("size", 1000) } })) }.orEmpty()
+                    JsonObject(o + more + said + with)
                 }).toString())
             }
             request.method == "GET" && path == "/api/lists" -> {

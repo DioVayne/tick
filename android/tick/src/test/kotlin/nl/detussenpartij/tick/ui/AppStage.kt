@@ -254,6 +254,11 @@ internal class AppStage(
     /** Is there an element that says [name]? */
     fun has(name: String): Boolean = named(name).isNotEmpty()
 
+    /** Is what the element that says [name] opens unfolded, as a screen reader says? Null: there is nothing to unfold. */
+    fun unfolded(name: String): Boolean? = named(name).firstNotNullOfOrNull { node ->
+        if (node.config.getOrNull(SemanticsActions.Collapse) != null) true else if (node.config.getOrNull(SemanticsActions.Expand) != null) false else null
+    }
+
     /** Is the element that says [name] announced as a heading? */
     fun isHeading(name: String): Boolean = named(name).any { it.config.getOrNull(SemanticsProperties.Heading) != null }
 

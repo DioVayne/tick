@@ -61,12 +61,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.CloseOtherTask
 import nl.detussenpartij.tick.DeleteSharedQuestion
 import nl.detussenpartij.tick.PlanPicker
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.RoundButton
 import nl.detussenpartij.tick.RoundCard
 import nl.detussenpartij.tick.StepRows
+import nl.detussenpartij.tick.TaskInfo
+import nl.detussenpartij.tick.TaskOnCard
 import nl.detussenpartij.tick.ageWords
 import nl.detussenpartij.tick.aiTrouble
 import nl.detussenpartij.tick.core.ai.AiHelp
@@ -133,6 +136,9 @@ internal fun KindRound(kind: AiSort.Kind) {
     val state: MutableState<KindOfRound> = rememberSaveable(kind, stateSaver = KindOfRound.Keeper) { mutableStateOf(KindOfRound()) }
     val r = state.value
     val task = r.current?.let { id -> open?.firstOrNull { it.id == id } }
+    val ticks by actions.ticks.collectAsState()
+    // Ticked in the whole task a moment ago: a repeating one is open again at once, but it had its turn.
+    val ticked = r.current != null && TaskOnCard.justTicked(r.current, ticks)
 
     // The system stopped the app in the middle of a round: what is unclear is asked again (without the AI) before going on.
     var known by remember { mutableStateOf(repo.ai.sorting.value != null) }
@@ -142,10 +148,10 @@ internal fun KindRound(kind: AiSort.Kind) {
     }
 
     val o = old
-    LaunchedEffect(r.view, o, open, known) {
+    LaunchedEffect(r.view, o, open, known, ticked) {
         if (o == null || open == null || !known && kind == AiSort.Kind.UNCLEAR) return@LaunchedEffect
         // The first card, and the next one when the task of this one went away somewhere else.
-        if (r.view == View.START || r.view == View.CARD && task == null) state.value = r.next(o, kind)
+        if (r.view == View.START || r.view == View.CARD && (task == null || ticked)) state.value = r.next(o, kind)
         if (state.value.view == View.NONE) close()
     }
 
@@ -188,6 +194,7 @@ internal fun KindRound(kind: AiSort.Kind) {
             .fillMaxSize()
             .semantics { paneTitle = title },
     ) {
+        CloseOtherTask(task?.id, open.orEmpty())
         Column(
             Modifier
                 .fillMaxSize()
@@ -204,15 +211,20 @@ internal fun KindRound(kind: AiSort.Kind) {
                 View.START, View.NONE -> Unit
                 View.CARD -> if (task != null) {
                     Bar(onOther = { close() }, onStop = stop)
-                    key(task.id) { Card(kind, task, state, rest = o?.rest == true, onChoose = { choose(task, it) }, onHandled = handled) }
+                    key(task.id) { Card(kind, task, open.orEmpty(), state, rest = o?.rest == true, onChoose = { choose(task, it) }, onHandled = handled) }
                 }
                 View.NOW -> r.now?.let { what ->
-                    Now(what.title) { done ->
-                        val doing = open?.firstOrNull { it.id == what.id }
-                        val current = r.current
-                        if (done && doing != null) actions.tick(doing, open.orEmpty().filter { it.parentId == doing.id })
+                    val doing = open?.firstOrNull { it.id == what.id }
+                    // Ticked in the whole task meanwhile: Done does not tick it again (one that repeats would lose a turn).
+                    var before by rememberSaveable(what.id) { mutableStateOf(false) }
+                    val now = TaskOnCard.justTicked(what.id, ticks)
+                    val back = ticks[what.id]?.restoring == true
+                    LaunchedEffect(now, back) { if (now) before = true else if (back) before = false }
+                    // The description is of the whole task; at a step the card says which that is.
+                    Now(doing?.title ?: what.title, task, open.orEmpty(), step = what.id != r.current) { done ->
+                        if (done && doing != null && !before) actions.tick(doing, open.orEmpty().filter { it.parentId == doing.id })
                         // A task that is ticked itself does not come back; one that repeats, or whose first step was done, does.
-                        if (current != null && !(done && what.id == current && doing?.repeat == null)) scope.write { repo.review.markReviewed(current) }
+                        if (task != null && !(done && what.id == task.id && doing?.repeat == null)) scope.write { repo.review.markReviewed(task.id) }
                         handled()
                     }
                 }
@@ -228,7 +240,6 @@ internal fun KindRound(kind: AiSort.Kind) {
 
         // Undo for what the round ticked and deleted, where the tray of a list is.
         val notices = listActions?.notices?.collectAsState()?.value.orEmpty()
-        val ticks by actions.ticks.collectAsState()
         UndoTray(
             items = ticks.values.filterNot { it.restoring }.map { TrayItem(it.task.id, it.task.title, it.at, it.stays) },
             onUndo = { actions.undo(it) },
@@ -285,7 +296,7 @@ private fun Bar(onOther: () -> Unit, onStop: () -> Unit) {
 
 /** The card of [task] with the help and the choices of its [kind]. */
 @Composable
-private fun Card(kind: AiSort.Kind, task: Task, state: MutableState<KindOfRound>, rest: Boolean, onChoose: (Choice) -> Unit, onHandled: () -> Unit) {
+private fun Card(kind: AiSort.Kind, task: Task, open: List<Task>, state: MutableState<KindOfRound>, rest: Boolean, onChoose: (Choice) -> Unit, onHandled: () -> Unit) {
     val context = LocalContext.current
     val clock = LocalClock.current
     val repo = LocalRepository.current
@@ -307,18 +318,17 @@ private fun Card(kind: AiSort.Kind, task: Task, state: MutableState<KindOfRound>
         }
     }
 
-    if (r.steps && split != null) {
-        StepsToAdd(task, split, state, busy = splitting.busy, onAgain = {
+    if (r.steps && split != null && split.steps.isNotEmpty()) {
+        StepsToAdd(task, open, split, state, busy = splitting.busy, onAgain = {
             state.value = r.copy(steps = false)
             think()
         }, onHandled = onHandled)
-        if (split.steps.isEmpty()) Choices(Choice.entries, onChoose)
         return
     }
 
     val now = remember(task.id) { Instant.ofEpochMilli(clock()) }
     val age = remember(task, now) { ReviewRound.age(Review.staleDays(TaskInReview(task, now), now)) }
-    RoundCard(task.title, task.list, context.text(ageWords(age))) { Label(kind) }
+    RoundCard(task.title, task.list, context.text(ageWords(age)), label = { Label(kind) }) { TaskInfo(task, open) }
 
     when (kind) {
         AiSort.Kind.SMALL -> {
@@ -329,6 +339,13 @@ private fun Card(kind: AiSort.Kind, task: Task, state: MutableState<KindOfRound>
         AiSort.Kind.BIG -> {
             if (rest) {
                 Note(stringResource(R.string.aim_big_rest))
+            } else if (r.steps && split != null) {
+                // The AI had no steps for it.
+                Note(stringResource(R.string.aim_split_none))
+                RoundButton(stringResource(R.string.aim_again), enabled = !splitting.busy) {
+                    state.value = r.copy(steps = false)
+                    think()
+                }
             } else {
                 MainButton(stringResource(if (splitting.busy) R.string.aim_thinking else R.string.aim_split), icon = TickIcons.Sparkle, enabled = !splitting.busy) {
                     // Steps that were thought of before for this title are shown again; the AI is not asked twice.
@@ -387,21 +404,17 @@ private fun Choices(which: List<Choice>, onChoose: (Choice) -> Unit) {
 
 /** `splitBlock`: the steps in place of the card, to change or leave out; then add them, and do the first at once. */
 @Composable
-private fun StepsToAdd(task: Task, split: Split, state: MutableState<KindOfRound>, busy: Boolean, onAgain: () -> Unit, onHandled: () -> Unit) {
+private fun StepsToAdd(task: Task, open: List<Task>, split: Split, state: MutableState<KindOfRound>, busy: Boolean, onAgain: () -> Unit, onHandled: () -> Unit) {
     val context = LocalContext.current
     val repo = LocalRepository.current
     val edits = rememberTaskEdits()
     val scope = rememberCoroutineScope()
     val colors = TickTheme.colors
     val adding = rememberErrand("aim-add:${task.id}") { state }
-    if (split.steps.isEmpty()) {
-        Note(stringResource(R.string.aim_split_none))
-        RoundButton(stringResource(R.string.aim_again), enabled = !busy, onClick = onAgain)
-        return
-    }
     val added = { n: Int -> if (n > 0) Toast.makeText(context.applicationContext, context.getString(R.string.smaller_added, n), Toast.LENGTH_SHORT).show() }
     val ready = split.chosen.isNotEmpty() && !adding.busy
     Text(task.title, style = TickTheme.type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
+    TaskInfo(task, open)
     Lead(stringResource(R.string.aim_split_ask))
     StepRows(split, first = stringResource(R.string.aim_first_step), tick = TickTheme.colors.ok) { repo.ai.keepSplit(task.id, it) }
     MainButton(stringResource(R.string.aim_add_do), enabled = ready) {
@@ -546,12 +559,21 @@ private fun Idea(text: String, picked: Boolean, onClick: () -> Unit) {
 
 // ---------- doing it now, and the moment of rest ----------
 
+/**
+ * "You are working on": the task itself, or its first [step].
+ *
+ * @param task the task it belongs to; null when that went away meanwhile (ticked or deleted in the whole task).
+ */
 @Composable
-private fun Now(title: String, onDone: (Boolean) -> Unit) {
+private fun Now(title: String, task: Task?, open: List<Task>, step: Boolean, onDone: (Boolean) -> Unit) {
     Middle {
         SoftIcon(TickIcons.Bolt, 64, 30)
         Text(stringResource(R.string.aim_busy), style = TickTheme.type.body, color = TickTheme.colors.muted)
         Big(title)
+        if (task != null) {
+            if (step) Text(stringResource(R.string.aim_step_of, task.title), style = TickTheme.type.label, color = TickTheme.colors.muted, textAlign = TextAlign.Center)
+            TaskInfo(task, open, Modifier.widthIn(max = 480.dp), extra = !step, centred = true)
+        }
         Note(stringResource(R.string.aim_calm))
         OkButton(stringResource(R.string.aim_done)) { onDone(true) }
         RoundButton(stringResource(R.string.aim_later), Modifier.widthIn(max = 360.dp).fillMaxWidth()) { onDone(false) }

@@ -164,6 +164,8 @@ interface Feature {
  *   ([nl.detussenpartij.tick.core.nav.WithBottomBar]): a round, where a tap beside the card would lose it.
  * @property column an overlay that stands in the third column where the window has one, beside the screen instead of
  *   over it (the open task). One at a time: the next one takes its place.
+ * @property backTo what the way back to it says, from a task that was opened over it, as a whole sentence ("Back to
+ *   tidying up"); without it the name of the screen.
  */
 class Destination(
     val id: String,
@@ -184,6 +186,7 @@ class Destination(
     val within: String? = null,
     val noBar: Boolean = false,
     val column: Boolean = false,
+    val backTo: (@Composable () -> String)? = null,
 )
 
 /**
