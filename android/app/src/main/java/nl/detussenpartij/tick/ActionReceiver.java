@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -16,10 +15,9 @@ import org.json.JSONObject;
 import java.util.HashMap;
 import java.util.Map;
 
+/** Afvinken en ongedaan maken (uit de widget rechtstreeks, zie tick en undo), en de knoppen van een locatiemelding (broadcasts). */
 public class ActionReceiver extends BroadcastReceiver {
     static final String ACTION_DONE = BuildConfig.APPLICATION_ID + ".DONE";
-    /** Ongedaan maken (knop in een net afgevinkte widgetrij). */
-    static final String ACTION_UNDO = BuildConfig.APPLICATION_ID + ".UNDO";
     /** Locatiemelding weggeveegd: de herinnering weer klaarzetten voor de volgende keer. */
     static final String ACTION_DISMISSED = BuildConfig.APPLICATION_ID + ".DISMISSED";
     static final String EXTRA_ID = "id";
@@ -32,82 +30,80 @@ public class ActionReceiver extends BroadcastReceiver {
     /** "Afvinken" in een locatiemelding. */
     static final String EXTRA_FROM_NOTIFICATION = "fromNotification";
 
-    /**
-     * Tik op het bolletje: de taak wordt direct doorgestreept getoond, met Ongedaan maken, en gaat in de wachtrij
-     * (Outbox), die meteen verstuurd wordt. Zonder verbinding blijft hij daar staan tot er weer netwerk is; de widget
-     * houdt de taak zolang verborgen. De rij blijft UndoPlan.UNDO_WINDOW_MS op zijn plek; daarna verdwijnt hij. Een
-     * tweede tik op het bolletje doet niets: terugzetten gaat alleen met de knop.
-     */
     @Override
     public void onReceive(Context context, Intent intent) {
         if (ACTION_DISMISSED.equals(intent.getAction())) {
             dismissed(context, intent);
             return;
         }
-        if (ACTION_UNDO.equals(intent.getAction())) {
-            undo(context, intent);
-            return;
-        }
         if (!ACTION_DONE.equals(intent.getAction())) return;
-        final String id = intent.getStringExtra(EXTRA_ID);
-        if (id == null || id.isEmpty()) return;
+        // "Afvinken" in een locatiemelding. De broadcast blijft open tot de job van AfterTap de app wakker houdt.
         final Context app = context.getApplicationContext();
+        final long now = System.currentTimeMillis();
+        if (!save(app, intent.getStringExtra(EXTRA_ID), intent.getStringExtra(EXTRA_OCCURRENCE), now)) return;
+        final PendingResult result = goAsync();
+        AfterTap.tick(app, now, result == null ? null : result::finish);
+    }
 
-        final String occurrence = intent.getStringExtra(EXTRA_OCCURRENCE);
+    /**
+     * Tik op het bolletje in de widget: de taak wordt direct doorgestreept getoond, met Ongedaan maken, en gaat in de
+     * wachtrij (Outbox), die meteen verstuurd wordt. Zonder verbinding blijft hij daar staan tot er weer netwerk is; de
+     * widget houdt de taak zolang verborgen. De rij blijft UndoPlan.UNDO_WINDOW_MS op zijn plek; daarna verdwijnt hij.
+     * Een tweede tik op het bolletje doet niets: terugzetten gaat alleen met de knop.
+     *
+     * Rechtstreeks vanuit WidgetClickActivity, niet als broadcast: die geeft Android een voor een, dus dan wacht een tik
+     * op alles wat de app daarvoor nog aan het doen is. Op de hoofdthread, zodat de tikken op volgorde gaan en bewaard
+     * zijn voordat de tik voorbij is.
+     */
+    static void tick(Context context, String id) {
+        final Context app = context.getApplicationContext();
+        final long now = System.currentTimeMillis();
+        if (save(app, id, null, now)) AfterTap.tick(app, now, null);
+    }
+
+    /** Bewaart het afvinken en toont het, zonder netwerk. false: er valt niets af te vinken. */
+    static boolean save(Context app, String id, String occurrence, long now) {
+        if (id == null || id.isEmpty()) return false;
         if (NotifyDecision.turnPassed(cached(app, id), occurrence)) {
             // De melding ging over een keer die al voorbij is (elders afgevinkt): niet de volgende keer afvinken.
             Notify.cancel(app, id);
-            return;
+            return false;
         }
-
-        final JSONObject pending = Prefs.pending(app);
-        if (!UndoPlan.tick(pending, id)) return; // al afgevinkt en onderweg (of nog in het venster)
-        // Het moment van de afvinktik: daaruit volgt het actie-id dat ongedaan maken weer noemt.
-        final long now = System.currentTimeMillis();
-        try {
-            pending.put(id, now);
-        } catch (Exception e) {
-            return;
+        synchronized (Prefs.class) { // een verversing van een eerdere tik kan nog lopen, en uitloggen
+            if (Prefs.token(app).isEmpty()) return false;
+            final JSONObject pending = Prefs.pending(app);
+            if (!UndoPlan.tick(pending, id)) return false; // al afgevinkt en onderweg (of nog in het venster)
+            // Het moment van de afvinktik: daaruit volgt het actie-id dat ongedaan maken weer noemt.
+            try {
+                pending.put(id, now);
+            } catch (Exception e) {
+                return false;
+            }
+            // remind_at bij de tik onthouden: een herhalende taak blijft open op de server, maar met een nieuwe remind_at.
+            JSONObject remind = Prefs.pendingRemind(app);
+            String body = "{}";
+            String title = "";
+            try {
+                JSONObject task = cached(app, id);
+                if (task != null) remind.put(id, Sync.remindAt(task));
+                else remind.remove(id);
+                if (task != null) title = task.optString("title");
+                // De keer die de widget (of de melding) toonde gaat mee: is de taak elders al doorgeschoven, dan doet de server niets.
+                body = TickBody.done(task, now, occurrence);
+            } catch (Exception e) {
+                remind.remove(id);
+            }
+            JSONArray ops = Prefs.outbox(app);
+            Outbox.add(ops, Outbox.op(Outbox.DONE, id, body, now, now, title, null));
+            Prefs.setTap(app, pending, remind, ops);
+            Sync.queued(app);
+            Sync.tapped();
         }
-        Prefs.setPending(app, pending);
-        // remind_at bij de tik onthouden: een herhalende taak blijft open op de server, maar met een nieuwe remind_at.
-        JSONObject remind = Prefs.pendingRemind(app);
-        String body = "{}";
-        String title = "";
-        try {
-            JSONObject task = NotifyDecision.find(new JSONArray(Prefs.cache(app)), id);
-            if (task != null) remind.put(id, Sync.remindAt(task));
-            else remind.remove(id);
-            if (task != null) title = task.optString("title");
-            // De keer die de widget (of de melding) toonde gaat mee: is de taak elders al doorgeschoven, dan doet de server niets.
-            body = TickBody.done(task, now, occurrence);
-        } catch (Exception e) {
-            remind.remove(id);
-        }
-        Prefs.setPendingRemind(app, remind);
-        Sync.enqueue(app, Outbox.op(Outbox.DONE, id, body, now, now, title, null));
         // Bewaard, dus de locatiemelding mag weg (ook bij afvinken in de widget). Wijst de server het later af, dan
         // komt er een melding dat het mislukt is (Notify.doneFailed via Sync).
         Notify.cancel(app, id);
         TaskWidgetProvider.updateAll(app); // direct zichtbaar, zonder netwerk
-
-        final long started = SystemClock.elapsedRealtime();
-        final PendingResult result = goAsync();
-        new Thread(() -> WidgetDraw.afterHold(app, now)).start(); // ruim binnen het venster hieronder klaar
-        new Thread(() -> {
-            try {
-                Sync.flush(app, true);
-                // Na het venster de rij weghalen: TaskListService laat hem pas vallen als de lijst opnieuw gebouwd wordt.
-                long wait = now + UndoPlan.UNDO_WINDOW_MS - System.currentTimeMillis();
-                if (wait > 0) Thread.sleep(wait + 100);
-                TaskWidgetProvider.updateAll(app);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } finally {
-                refreshWithin(app, started);
-                result.finish();
-            }
-        }).start();
+        return true;
     }
 
     /** De taak uit de laatst opgehaalde lijst, of null. */
@@ -122,76 +118,46 @@ public class ActionReceiver extends BroadcastReceiver {
     /**
      * Ongedaan maken: de rij staat meteen weer open. Stond het afvinken nog in de wachtrij, dan gaan beide eruit en
      * hoort de server niets. Anders gaat er een terugzetverzoek achteraan, en draait de server precies die afvinkactie
-     * terug (bij een herhalende taak: terug naar de keer van voor het doorschuiven).
+     * terug (bij een herhalende taak: terug naar de keer van voor het doorschuiven). rowAt: het moment van de afvinktik
+     * die de rij toonde. Net als tick rechtstreeks vanuit WidgetClickActivity.
      */
-    private void undo(Context context, Intent intent) {
-        final String id = intent.getStringExtra(EXTRA_ID);
+    static void undo(Context context, String id, long rowAt) {
         if (id == null || id.isEmpty()) return;
         final Context app = context.getApplicationContext();
-        final long rowAt = intent.getLongExtra(EXTRA_TICKED_AT, 0);
         final long now = System.currentTimeMillis();
-        JSONObject pending = Prefs.pending(app);
-        final long tickedAt = UndoPlan.undo(pending, id, rowAt, now);
-        if (tickedAt == 0) {
-            if (rowAt > 0 && now - rowAt > UndoPlan.UNDO_WINDOW_MS + UndoPlan.UNDO_GRACE_MS) {
-                toast(app, app.getString(R.string.undo_too_late));
-            }
-            return;
-        }
-        pending.remove(id);
-        Prefs.setPending(app, pending);
-        JSONObject remind = Prefs.pendingRemind(app);
-        remind.remove(id);
-        Prefs.setPendingRemind(app, remind);
-        final boolean cancelled;
-        synchronized (Prefs.class) {
-            JSONArray ops = Prefs.outbox(app);
-            cancelled = Outbox.cancelDone(ops, id, tickedAt);
-            if (cancelled) Prefs.setOutbox(app, ops);
-        }
-        if (!cancelled) {
-            JSONObject task = null;
-            try {
-                task = NotifyDecision.find(new JSONArray(Prefs.cache(app)), id);
-            } catch (Exception ignored) {
-                // geen titel; alleen voor een eventuele melding
-            }
-            Sync.enqueue(app, Outbox.op(Outbox.REOPEN, id, TickBody.reopen(tickedAt, now), tickedAt, now,
-                    task == null ? "" : task.optString("title"), null));
-        }
+        if (!saveUndo(app, id, rowAt, now)) return;
         TaskWidgetProvider.updateAll(app); // direct weer open, zonder netwerk
-        final long started = SystemClock.elapsedRealtime();
-        final PendingResult result = goAsync();
-        final Thread hold = new Thread(() -> WidgetDraw.afterHold(app, now));
-        hold.start();
-        new Thread(() -> {
-            try {
-                if (cancelled) return; // de server wist nog van niets
-                // Na een eventueel lopend afvinkverzoek (Sync.NET); was dat nog niet weg, dan doet dit op de server niets.
-                Sync.flush(app, true);
-                refreshWithin(app, started);
-            } finally {
-                try {
-                    hold.join(); // hooguit een paar seconden (WidgetDraw)
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                result.finish();
-            }
-        }).start();
+        AfterTap.undo(app, now);
     }
 
-    /**
-     * Verversen binnen de broadcast als daar nog tijd voor is (Android breekt hem na een minuut af; wachten op een traag
-     * afvinkverzoek en de server kosten samen soms veel), anders direct de widget bijwerken en verversen via een job.
-     */
-    private static void refreshWithin(Context app, long started) {
-        if (SystemClock.elapsedRealtime() - started < 30_000) {
-            Sync.refresh(app);
-        } else {
-            TaskWidgetProvider.updateAll(app);
-            SyncJob.syncSoon(app, null, null, 0);
+    /** Bewaart het ongedaan maken. false: er valt niets (meer) ongedaan te maken. */
+    static boolean saveUndo(Context app, String id, long rowAt, long now) {
+        synchronized (Prefs.class) {
+            if (Prefs.token(app).isEmpty()) return false;
+            JSONObject pending = Prefs.pending(app);
+            final long tickedAt = UndoPlan.undo(pending, id, rowAt, now);
+            if (tickedAt == 0) {
+                if (rowAt > 0 && now - rowAt > UndoPlan.UNDO_WINDOW_MS + UndoPlan.UNDO_GRACE_MS) {
+                    toast(app, app.getString(R.string.undo_too_late));
+                }
+                return false;
+            }
+            pending.remove(id);
+            JSONObject remind = Prefs.pendingRemind(app);
+            remind.remove(id);
+            JSONArray ops = Prefs.outbox(app);
+            final boolean sent = !Outbox.cancelDone(ops, id, tickedAt); // anders wist de server nog van niets
+            if (sent) {
+                // Na een eventueel lopend afvinkverzoek (Sync.NET); was dat nog niet weg, dan doet dit op de server niets.
+                JSONObject task = cached(app, id); // alleen voor de titel in een eventuele melding
+                Outbox.add(ops, Outbox.op(Outbox.REOPEN, id, TickBody.reopen(tickedAt, now), tickedAt, now,
+                        task == null ? "" : task.optString("title"), null));
+            }
+            Prefs.setTap(app, pending, remind, ops);
+            if (sent) Sync.queued(app);
+            Sync.tapped();
         }
+        return true;
     }
 
     private static void toast(Context app, String msg) {

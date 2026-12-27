@@ -46,15 +46,10 @@ public class WidgetClickActivity extends Activity {
                 // In de app (TWA), in een eigen taak: deze tussenstap wordt hieronder met zijn taak verwijderd.
                 Launch.task(this, id);
             } else if (ACTION_UNDO.equals(action)) {
-                sendBroadcast(new Intent(this, ActionReceiver.class)
-                        .setAction(ActionReceiver.ACTION_UNDO)
-                        .putExtra(ActionReceiver.EXTRA_ID, id)
-                        .putExtra(ActionReceiver.EXTRA_TICKED_AT, in.getLongExtra(ActionReceiver.EXTRA_TICKED_AT, 0)));
+                ActionReceiver.undo(this, id, in.getLongExtra(ActionReceiver.EXTRA_TICKED_AT, 0));
             } else if (!ACTION_NONE.equals(action)) {
-                // Het bolletje: afvinken. Een tweede tik op een net afgevinkte taak negeert de ontvanger.
-                sendBroadcast(new Intent(this, ActionReceiver.class)
-                        .setAction(ActionReceiver.ACTION_DONE)
-                        .putExtra(ActionReceiver.EXTRA_ID, id));
+                // Het bolletje: afvinken. Een tweede tik op een net afgevinkte taak doet niets.
+                ActionReceiver.tick(this, id);
             }
         }
         finishAndRemoveTask();

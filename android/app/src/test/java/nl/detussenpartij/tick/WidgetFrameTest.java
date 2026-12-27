@@ -70,7 +70,7 @@ public class WidgetFrameTest {
     private void login(String key, String... titles) throws Exception {
         Prefs.setToken(app, key);
         Prefs.setLastSync(app, System.currentTimeMillis());
-        assertTrue(Sync.saveServerList(app, tasks(titles), key));
+        assertTrue(Sync.saveServerList(app, tasks(titles), key, Sync.taps()));
     }
 
     /** Tekent, en zet de widget de eerste keer in zijn houder, zoals op een startscherm: pas daar komen nieuwe rijen binnen. */
@@ -147,9 +147,9 @@ public class WidgetFrameTest {
     public void eenVerversingVanWieErWasBewaartNietsMeer() throws Exception {
         login("sleutel-sam", "Planten water geven");
         Api.forgetAccount(app);
-        assertFalse(Sync.saveServerList(app, tasks("Planten water geven"), "sleutel-sam"));
+        assertFalse(Sync.saveServerList(app, tasks("Planten water geven"), "sleutel-sam", Sync.taps()));
         login("sleutel-sanne", "Trein boeken");
-        assertFalse(Sync.saveServerList(app, tasks("Planten water geven"), "sleutel-sam"));
+        assertFalse(Sync.saveServerList(app, tasks("Planten water geven"), "sleutel-sam", Sync.taps()));
         draw();
         assertEquals(Collections.singletonList("Trein boeken"), shown());
     }

@@ -52,6 +52,17 @@ final class StartUrl {
         return head + (head.contains("?") ? "&" : "?") + "appv=" + versionCode + tail;
     }
 
+    /**
+     * Geeft het uitloggeheim van de app mee (unlink, zie LogoutLink). Een unlink die al in het adres stond, gaat eruit:
+     * alleen de app kiest dat geheim.
+     */
+    static String withUnlink(String url, String secret) {
+        int hash = url.indexOf('#');
+        String head = without(hash < 0 ? url : url.substring(0, hash), "unlink");
+        String tail = hash < 0 ? "" : url.substring(hash);
+        return head + (head.contains("?") ? "&" : "?") + "unlink=" + encode(secret) + tail;
+    }
+
     /** head (zonder #…) zonder de parameter name; de rest blijft zoals hij was. */
     private static String without(String head, String name) {
         int q = head.indexOf('?');

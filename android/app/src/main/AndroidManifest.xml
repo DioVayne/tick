@@ -242,6 +242,22 @@
             </intent-filter>
         </activity>
 
+        <!-- tick://logout?secret=…: "Alleen hier uitloggen" in de PWA in deze app; zonder het geheim van de app doet hij niets -->
+        <activity
+            android:name=".LogoutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tick" android:host="logout" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".SyncJob"
             android:exported="false"

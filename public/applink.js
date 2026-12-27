@@ -18,6 +18,10 @@ export const pairIntent = (pkg, code, base, fallback, nonce) => `intent://pair?c
   + (fallback ? `S.browser_fallback_url=${encodeURIComponent(fallback)};` : '')
   + 'end';
 
+/** Q-111: logt de app op deze telefoon uit (widget, meldingen, sleutel); alleen met het geheim dat hij zelf meegaf. */
+export const logoutIntent = (pkg, secret) =>
+  `intent://logout?secret=${encodeURIComponent(secret)}#Intent;scheme=tick;package=${pkg};end`;
+
 /** De Play-versie van de app (app.ticktodo.nl); ook in src/assetlinks.ts. */
 export const PLAY_PACKAGE = 'nl.ticktodo.app';
 
@@ -127,7 +131,7 @@ export const appUpdatePlan = ({ inApp, appVersion, pkg, playStoreUrl }) => {
 };
 
 /**
- * Het adres zonder wat de Android-app meegaf (app, appv, pair, pairnonce), of null als er niets uit hoeft.
+ * Het adres zonder wat de Android-app meegaf (app, appv, pair, pairnonce, unlink), of null als er niets uit hoeft.
  * Als webpagina in de native app (native.js) blijft ?app=native staan: na draaien van het scherm maakt de app een nieuw
  * venster met hetzelfde adres en zonder sessionStorage, en dan moet het weer die ene pagina zijn en niet heel Tick.
  * @param {string} href
@@ -136,7 +140,7 @@ export const appUpdatePlan = ({ inApp, appVersion, pkg, playStoreUrl }) => {
  */
 export function withoutAppParams(href, native) {
   const url = new URL(href);
-  const gone = ['app', 'appv', 'pair', 'pairnonce'].filter((k) => url.searchParams.has(k) && !(native && k === 'app' && url.searchParams.get(k) === 'native'));
+  const gone = ['app', 'appv', 'pair', 'pairnonce', 'unlink'].filter((k) => url.searchParams.has(k) && !(native && k === 'app' && url.searchParams.get(k) === 'native'));
   if (!gone.length) return null;
   for (const k of gone) url.searchParams.delete(k);
   return url.pathname + url.search + url.hash;

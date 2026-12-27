@@ -88,6 +88,42 @@ final class Prefs {
         sp(c).edit().remove("pairNonce").remove("pairNonceAt").apply();
     }
 
+    /** Het uitloggeheim van deze app (LogoutLink), of leeg als er nog geen is of het gebruikt is. */
+    static synchronized String logoutSecret(Context c) {
+        return sp(c).getString("logoutSecret", "");
+    }
+
+    /** Hetzelfde geheim tot je ermee uitlogt: een venster van Tick kan dagen open staan. */
+    static synchronized String logoutSecretForLaunch(Context c) {
+        String stored = logoutSecret(c);
+        if (!stored.isEmpty()) return stored;
+        String fresh = PairNonce.create();
+        sp(c).edit().putString("logoutSecret", fresh).commit();
+        return fresh;
+    }
+
+    /**
+     * Wat er na uitloggen nog naar de server moet (Farewell): per keer het adres, de sleutel en de wijzigingen die nog
+     * niet verstuurd waren. Hoort bij niemand die nu ingelogd is: geen scherm leest dit.
+     */
+    static synchronized JSONArray farewell(Context c) {
+        try {
+            return new JSONArray(sp(c).getString("farewell", "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    static synchronized void setFarewell(Context c, JSONArray list) {
+        if (list.length() == 0) sp(c).edit().remove("farewell").commit();
+        else sp(c).edit().putString("farewell", list.toString()).commit();
+    }
+
+    /** Uitloggen in een keer op schijf: het afscheid erbij, sleutel, wachtrij en geheim weg. */
+    static synchronized void beginFarewell(Context c, JSONArray list) {
+        sp(c).edit().putString("farewell", list.toString()).putString("token", "").remove("outbox").remove("logoutSecret").commit();
+    }
+
     /** Wist de gegevens van de vorige gebruiker: cache, wachtrijen, concept, getoonde locatiemeldingen en geofence-handtekening. */
     static synchronized void wipeAccountData(Context c) {
         sp(c).edit().putString("cache", "[]").remove("pending").remove("pendingRemind")
@@ -285,6 +321,15 @@ final class Prefs {
 
     static synchronized void setOutbox(Context c, JSONArray ops) {
         sp(c).edit().putString("outbox", ops.toString()).commit();
+    }
+
+    /**
+     * Een tik (afvinken of ongedaan maken) in een keer op schijf. Los van elkaar kon de app er tussenin stoppen: de rij
+     * stond dan weer open, maar het afvinken lag nog in de wachtrij en ging later toch naar de server.
+     */
+    static synchronized void setTap(Context c, JSONObject pending, JSONObject remind, JSONArray ops) {
+        sp(c).edit().putString("pending", pending.toString()).putString("pendingRemind", remind.toString())
+                .putString("outbox", ops.toString()).commit();
     }
 
     /** Laatste wijziging die de server afwees (tekst voor de widget), en wanneer (ms); leeg/0 als er geen is. */

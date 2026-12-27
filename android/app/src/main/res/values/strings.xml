@@ -79,6 +79,7 @@
     <string name="open_tick">Open Tick</string>
     <string name="advanced_key">Advanced: enter the key manually</string>
     <string name="pair_failed">Linking failed. Try again in Tick.</string>
+    <string name="logout_later">Logged out. Tick finishes this as soon as you are online.</string>
     <string name="shortcut_phone_settings">Phone settings</string>
     <!-- Het adres van je Tick (SetupActivity, koppelen vanuit de browser) -->
     <string name="setup_title">Connect to your Tick</string>

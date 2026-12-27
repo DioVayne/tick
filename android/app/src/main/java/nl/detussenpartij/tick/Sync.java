@@ -25,6 +25,25 @@ final class Sync {
      */
     static final Object NET = new Object();
 
+    /**
+     * Hoeveel keer er in dit proces is afgevinkt of teruggezet, alleen binnen synchronized (Prefs.class). Een lijst van de
+     * server die voor de laatste tik is aangevraagd, weet daar niet van en wordt niet bewaard (saveServerList); na elke
+     * tik volgt een verversing (AfterTap).
+     */
+    private static long taps;
+
+    static long taps() {
+        synchronized (Prefs.class) {
+            return taps;
+        }
+    }
+
+    static void tapped() {
+        synchronized (Prefs.class) {
+            taps++;
+        }
+    }
+
     /** Haalt de lijst op (blokkeert, dus niet op de hoofdthread), bewaart hem en ververst de widgets. */
     static void refresh(Context c) {
         refresh(c, false, true);
@@ -36,6 +55,7 @@ final class Sync {
      * job zelf: een nieuwe job met hetzelfde id zou hem stoppen).
      */
     static void refresh(Context c, boolean force, boolean scheduleFlush) {
+        long seen = taps(); // voor het versturen: een tik van hierna gaat misschien niet meer mee
         if (!Prefs.token(c).isEmpty()) {
             flush(c, force);
             if (scheduleFlush) scheduleFlush(c);
@@ -52,7 +72,7 @@ final class Sync {
             JSONObject remindThen = Prefs.pendingRemind(c);
             long now = System.currentTimeMillis();
             Iterator<String> keys = pending.keys();
-            Set<String> drop = new HashSet<>();
+            Map<String, Long> drop = new HashMap<>();
             // Een afvinktik die nog in de wachtrij staat: de taak blijft verborgen tot de server hem heeft.
             Set<String> queued = Outbox.doneIds(Prefs.outbox(c));
             while (keys.hasNext()) {
@@ -60,20 +80,19 @@ final class Sync {
                 if (queued.contains(id)) continue;
                 JSONObject t = open.get(id);
                 String then = remindThen.has(id) ? remindThen.optString(id) : null;
-                if (PendingDecision.clear(t != null, now - pending.optLong(id), then, remindAt(t))) drop.add(id);
+                if (PendingDecision.clear(t != null, now - pending.optLong(id), then, remindAt(t))) drop.put(id, pending.optLong(id));
             }
-            if (!drop.isEmpty()) {
-                for (String id : drop) {
-                    pending.remove(id);
-                    remindThen.remove(id);
-                }
-                Prefs.setPending(c, pending);
-                Prefs.setPendingRemind(c, remindThen);
-            }
+            for (String id : drop.keySet()) pending.remove(id);
             // Eerst weggeveegde meldingen: die zetten location_notified in arr (en de cache) terug op false.
             if (retryRearm(c, arr, pending)) json = arr.toString();
-            // Intussen uitgelogd of iemand anders gekoppeld: dit zijn niet meer de taken van deze telefoon.
-            if (!saveServerList(c, json, token)) {
+            synchronized (Prefs.class) {
+                // Intussen uitgelogd of iemand anders gekoppeld: dit zijn niet meer de taken van deze telefoon. Of
+                // intussen afgevinkt of teruggezet: dan ververst AfterTap zo weer. Een tik verdwijnt pas uit pending
+                // samen met het bewaren van de lijst, anders stond de taak even weer open.
+                if (!saveServerList(c, json, token, seen)) json = null;
+                else if (!drop.isEmpty()) forget(c, drop);
+            }
+            if (json == null) {
                 TaskWidgetProvider.updateAll(c);
                 return;
             }
@@ -88,6 +107,8 @@ final class Sync {
                 if (!Geo.intentAlive(c)) why = GeoLog.Why.LOST;
                 else if (GeoPlan.fullDue(Prefs.geoFullAt(c), System.currentTimeMillis())) why = GeoLog.Why.DAILY;
             }
+            // Intussen uitgelogd: de plekken zijn net weggehaald en mogen niet terugkomen.
+            if (!token.equals(Prefs.token(c))) return;
             Geo.apply(c, arr, !why.isEmpty(), why);
             DeviceStatus.report(c);
             PhoneCal.sync(c); // Q-64: agenda's van deze telefoon naar Tick (slikt zijn eigen fouten)
@@ -104,9 +125,10 @@ final class Sync {
      * Bewaart de lijst van de server als cache, maar net afgevinkte taken (nog in het ongedaan-venster) blijven zoals
      * en waar ze stonden, zodat de widget niet onder je vinger verschuift. Zie UndoPlan.merge.
      * token: de sleutel waarmee json is opgehaald. Geldt die niet meer (uitgelogd, iemand anders gekoppeld), dan bewaart
-     * dit niets en geeft het false: de widget toont nooit de taken van wie er was.
+     * dit niets en geeft het false: de widget toont nooit de taken van wie er was. Hetzelfde als er sinds het aanvragen
+     * is afgevinkt of teruggezet; seen: taps() van voor het aanvragen.
      */
-    static boolean saveServerList(Context c, String json, String token) {
+    static boolean saveServerList(Context c, String json, String token, long seen) {
         try {
             java.util.Set<String> held = UndoPlan.held(Prefs.pending(c), System.currentTimeMillis());
             if (!held.isEmpty()) {
@@ -123,10 +145,25 @@ final class Sync {
             Log.w("Tick", "Toegevoegde taken uit de wachtrij tonen mislukt", e);
         }
         synchronized (Prefs.class) { // wipeAccountData heeft hetzelfde slot
-            if (!token.equals(Prefs.token(c))) return false;
+            if (!token.equals(Prefs.token(c)) || taps != seen) return false;
             Prefs.setCache(c, json);
         }
         return true;
+    }
+
+    /** Haalt afvinktikken (id -> moment) uit pending, behalve als dezelfde taak intussen opnieuw is afgevinkt. */
+    private static void forget(Context c, Map<String, Long> ticks) {
+        synchronized (Prefs.class) {
+            JSONObject pending = Prefs.pending(c);
+            JSONObject remind = Prefs.pendingRemind(c);
+            for (Map.Entry<String, Long> e : ticks.entrySet()) {
+                if (pending.optLong(e.getKey()) != e.getValue()) continue;
+                pending.remove(e.getKey());
+                remind.remove(e.getKey());
+            }
+            Prefs.setPending(c, pending);
+            Prefs.setPendingRemind(c, remind);
+        }
     }
 
     /** Zet een wijziging in de wachtrij; een job vangt hem op als de app stopt voordat hij weg is. */
@@ -136,6 +173,11 @@ final class Sync {
             Outbox.add(ops, op);
             Prefs.setOutbox(c, ops);
         }
+        queued(c);
+    }
+
+    /** Er staat iets nieuws in de wachtrij: een job vangt het op als de app stopt voordat het weg is. */
+    static void queued(Context c) {
         SyncJob.flushLater(c, 60_000);
     }
 
@@ -208,7 +250,8 @@ final class Sync {
         if (!Outbox.CREATE.equals(op.optString("op")) || res == null) return;
         try {
             JSONObject task = new JSONObject(res);
-            if (op.optString("id").equals(task.optString("id"))) {
+            if (!op.optString("id").equals(task.optString("id"))) return;
+            synchronized (Prefs.class) { // uitloggen heeft hetzelfde slot: de lijst mag daarna niet terugkomen
                 Prefs.setCache(c, Outbox.replace(new JSONArray(Prefs.cache(c)), task).toString());
             }
         } catch (Exception e) {
@@ -226,30 +269,24 @@ final class Sync {
         String reason = code == 403 || code == 404 ? c.getString(R.string.outbox_gone)
                 : c.getString(R.string.error_server, String.valueOf(code));
         JSONObject pending = Prefs.pending(c);
-        JSONObject remind = Prefs.pendingRemind(c);
-        boolean pendingChanged = false;
-        String cache = Prefs.cache(c);
+        Map<String, Long> refused = new HashMap<>();
         for (JSONObject op : removed) {
             String id = op.optString("id");
             String kind = op.optString("op");
             if (Outbox.DONE.equals(kind) && pending.optLong(id) == op.optLong("at")) {
-                pending.remove(id);
-                remind.remove(id);
-                pendingChanged = true;
+                refused.put(id, op.optLong("at"));
                 Notify.doneFailed(c, id, reason);
             } else if (Outbox.CREATE.equals(kind)) {
                 try {
-                    cache = Outbox.without(new JSONArray(cache), id).toString();
+                    synchronized (Prefs.class) { // als in sent
+                        Prefs.setCache(c, Outbox.without(new JSONArray(Prefs.cache(c)), id).toString());
+                    }
                 } catch (Exception ignored) {
                     // kapotte cache: de volgende verversing zet hem goed
                 }
             }
         }
-        if (pendingChanged) {
-            Prefs.setPending(c, pending);
-            Prefs.setPendingRemind(c, remind);
-        }
-        Prefs.setCache(c, cache);
+        if (!refused.isEmpty()) forget(c, refused);
         String title = removed.get(0).optString("title");
         String note = c.getString(R.string.outbox_dropped, title, reason);
         Prefs.setOutboxNote(c, note, System.currentTimeMillis());

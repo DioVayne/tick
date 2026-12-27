@@ -40,4 +40,10 @@ public class StartUrlTest {
         // Een appv uit een link van buiten telt niet: alleen de app zegt welke versie hij is.
         assertEquals("https://t.example/?task=x&appv=44", StartUrl.withVersion("https://t.example/?appv=999&task=x", 44));
     }
+    @Test public void uitloggeheimGaatMee() {
+        assertEquals("https://t.example/?app=android&unlink=abc", StartUrl.withUnlink("https://t.example/?app=android", "abc"));
+        assertEquals("https://t.example/lijst?unlink=abc#a", StartUrl.withUnlink("https://t.example/lijst#a", "abc"));
+        // Een unlink uit een link van buiten telt niet: alleen de app kiest het geheim.
+        assertEquals("https://t.example/?task=x&unlink=abc", StartUrl.withUnlink("https://t.example/?unlink=evil&task=x", "abc"));
+    }
 }
