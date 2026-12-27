@@ -694,10 +694,12 @@ function feedList(feeds) {
 
 /**
  * Q-67: bovenaan Agenda's de weg naar de agenda's van de telefoon. In de app (vanaf 1.15.16) een knop die meteen het
- * blok in "Tick op deze telefoon" opent; in een oudere app uitleg waar het staat; in de browser een regel over de app.
+ * blok in "Tick op deze telefoon" opent; in een oudere app uitleg waar het staat; in de browser een regel over de app; als
+ * webpagina in de native app niets.
  */
 function phoneCalRow(feeds) {
-  const offer = phoneCalOffer({ inApp: isInApp(), appVersion: appVersion(), hasPhoneFeeds: feeds.some((f) => f.source === 'phone') });
+  const offer = phoneCalOffer({ native: isNative(), inApp: isInApp(), appVersion: appVersion(), hasPhoneFeeds: feeds.some((f) => f.source === 'phone') });
+  if (!offer) return null;
   if (offer === 'browser') {
     return el('p', { class: 'hint set-cal-phone' }, t('set.cal_phone_web'),
       CONFIG.playStoreUrl ? [' ', el('a', { href: CONFIG.playStoreUrl, target: '_blank', rel: 'noopener' }, t('map.web_play'))] : null);
