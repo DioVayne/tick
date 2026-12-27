@@ -6,7 +6,7 @@ import { OFFICIAL_PACKAGE, RELEASES_URL, locationProblems, logoutIntent, package
 import { t } from './i18n.js';
 import { isNative } from './native.js';
 import { enablePush, pushState, pushTurnedOff } from './push.js';
-import { forgetPairNonce, pairNonce, rememberPairNonce } from './next.js';
+import { forgetPairNonce, keepWindow, pairNonce, rememberPairNonce } from './next.js';
 import { wakeAndroidApp } from './places.js';
 import { el, toast } from './render.js';
 import CONFIG from './settings.js';
@@ -68,6 +68,7 @@ export function openPhoneCalendars() {
  * @param {{ openDevices?: () => void }} [hooks] openDevices: opent Instellingen › Apparaten
  */
 export function initAndroidApp(params, { openDevices } = {}) {
+  try { keepWindow(); } catch { /* geen opslag */ } // vóór het lezen en vóór de eerste stap in de geschiedenis
   // Een TWA-start (ook vanuit een melding, zonder ?app=android) heeft android-app:// als referrer.
   if (params.get('app') === 'android' || document.referrer.startsWith('android-app://')) {
     try { sessionStorage.setItem(APP_KEY, 'android'); } catch { /* geen opslag */ }
@@ -85,7 +86,7 @@ export function initAndroidApp(params, { openDevices } = {}) {
   const pair = params.get('pair') === '1';
   rememberPairNonce(params.toString());
   const clean = withoutAppParams(location.href, isNative());
-  if (clean !== null) history.replaceState(history.state, '', clean);
+  history.replaceState(history.state, '', clean ?? undefined); // ook zonder schoon adres: zie keepWindow
   if (!isInApp()) return;
   if (pair) pairApp(appPackage(), openDevices).catch(() => { /* de knop in Instellingen blijft de terugvalroute */ });
   else {

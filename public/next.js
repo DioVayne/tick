@@ -98,6 +98,29 @@ export function unlinkSecret() {
   }
 }
 
+const WINDOW_KEYS = ['tick.app', 'tick.appVersion', UNLINK_KEY];
+
+/**
+ * Q-111: Android ruimt Chrome op de achtergrond op. Het venster van de app komt daarna terug met een lege
+ * sessionStorage, maar met zijn history.state. Daarom staat wat de app meegaf ook daar (tickApp): net als sessionStorage
+ * is dat alleen van dit venster. Zet eerst terug wat ontbreekt en geeft het daarna bij elke stap mee. Zonder uitloggeheim
+ * (een gewone browser, een oudere app) blijft history.state zoals het was.
+ * @param {History} [h] @param {Storage} [s]
+ */
+export function keepWindow(h = history, s = sessionStorage) {
+  const kept = h.state?.tickApp;
+  for (const k of WINDOW_KEYS) if (typeof kept?.[k] === 'string' && s.getItem(k) === null) s.setItem(k, kept[k]);
+  const add = (/** @type {any} */ state) => {
+    if (s.getItem(UNLINK_KEY) === null) return state;
+    return { ...state, tickApp: Object.fromEntries(WINDOW_KEYS.flatMap((k) => { const v = s.getItem(k); return v === null ? [] : [[k, v]]; })) };
+  };
+  for (const m of /** @type {const} */ (['pushState', 'replaceState'])) {
+    const own = h[m];
+    h[m] = (state, ...rest) => own.call(h, add(state), ...rest);
+  }
+  if (s.getItem(UNLINK_KEY) !== null) h.replaceState(h.state, '');
+}
+
 /** Na het koppelen: het geheim is gebruikt. */
 export function forgetPairNonce() {
   try { sessionStorage.removeItem(NONCE_KEY); } catch { /* geen opslag */ }
