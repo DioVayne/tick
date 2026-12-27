@@ -8,7 +8,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** [WeekGrid] where it is not the JavaScript: the day the clock changes, and what one day says of a long appointment. */
+/** [WeekGrid] on the day the clock changes, and what one day says of a long appointment (that is not in the JavaScript). */
 class WeekGridTest {
     private val ams = ZoneId.of("Europe/Amsterdam")
     private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
@@ -39,6 +39,15 @@ class WeekGridTest {
             val slot = WeekGrid.slots(day, listOf(ev(from, to)), emptyList(), emptySet(), ams)
             assertEquals(listOf(28, 29), slot.filter { it.busy != null }.map { it.row })
         }
+    }
+
+    @Test fun `in the hour that comes twice nothing covers anything else, and no height is below zero`() {
+        val day = WeekGrid.day(back, ams)
+        val twice = listOf(ev("2026-10-25T00:00:00Z", "2026-10-25T00:30:00Z", "First"), ev("2026-10-25T01:00:00Z", "2026-10-25T01:30:00Z", "Second"))
+        assertEquals(listOf(listOf("First", 4.0, 0, 2), listOf("Second", 4.0, 1, 2)), WeekGrid.events(day, twice, ams).map { listOf(it.appointment.title, it.top, it.lane, it.lanes) })
+        // From 02:45 to the second 02:15.
+        val over = WeekGrid.events(day, listOf(ev("2026-10-25T00:45:00Z", "2026-10-25T01:15:00Z")), ams).single()
+        assertEquals(5.5 to 0.5, over.top to over.len)
     }
 
     @Test fun `an appointment of several days says on each day what is true there`() {
