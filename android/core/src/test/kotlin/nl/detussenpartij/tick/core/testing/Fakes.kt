@@ -388,6 +388,9 @@ class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, io: Corouti
     /** How many logins went through. */
     @Volatile var entered = 0
 
+    /** How many stored changes are on their way to the server now. */
+    @Volatile var sending = 0
+
     /** What features keep on this phone that the server does not have, until the data of the account goes. */
     @Volatile var keeps: List<Unsent> = emptyList()
     val repo = TickRepository(
@@ -400,6 +403,10 @@ class Rig(account: Account? = ACCOUNT, repeat: RepeatEngine? = null, io: Corouti
         },
         onEntered = { entered++ },
         besides = { keeps },
+        sending = {
+            sending++
+            { sending-- }
+        },
     )
 
     suspend fun open(): List<Task> = repo.openTasks.first()

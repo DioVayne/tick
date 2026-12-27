@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.PrefsAccountStore
 import nl.detussenpartij.tick.core.account.Sessions
@@ -29,6 +30,7 @@ import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.room.RoomStore
 import nl.detussenpartij.tick.core.store.room.TickDatabase
 import nl.detussenpartij.tick.core.settings.AccountNews
+import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.RepeatEngine
@@ -85,6 +87,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         },
         onEntered = { SyncHooks.runLoggedIn(app) },
         besides = { repo -> KeepsUnsent.all(setup.keeps(), app, repo) },
+        sending = { Aftermath.sending(app)::end },
     )
 
     /** "What's new" seen, on the account too: the dot is gone on every device once the news was read on one. */
@@ -172,6 +175,8 @@ class TickCore private constructor(context: Context, setup: Setup) {
     fun start() {
         if (!started.compareAndSet(false, true)) return
         reminders.start()
+        // Android ended the process before a change was sent, and a job brought the app back for it.
+        Aftermath.resume += { runBlocking { engine.sendWaiting() } }
         scope.launch { repository.load() }
         (app as? Application)?.let { SyncTriggers(it, engine, scope, ready = repository::load).start() }
     }

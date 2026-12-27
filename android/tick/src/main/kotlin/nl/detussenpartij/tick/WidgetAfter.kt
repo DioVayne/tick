@@ -14,8 +14,8 @@ import java.util.concurrent.Executors
  * awake meanwhile.
  *
  * Nothing here is what the tap is about: the tick or the undo is in the store before this begins. When the process is
- * ended in between, [afterwards] in the next one draws the widget as it should be (and the flush job of `:core` sends
- * what waits); the row's own time is kept with it (`Prefs.pending`), so also any other drawing leaves it out then.
+ * ended in between, a job of [Aftermath] brings the app back: [afterwards] then draws the widget as it should be (and
+ * `:core` sends what waits); the row's own time is kept with it (`Prefs.pending`), so also any other drawing leaves it out then.
  */
 internal object WidgetAfter {
     /** A little after the time for Undo, or the row would be drawn once more. */

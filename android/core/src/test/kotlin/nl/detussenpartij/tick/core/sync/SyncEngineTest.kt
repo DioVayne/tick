@@ -622,6 +622,33 @@ class SyncEngineTest {
         assertEquals(2, asked)
     }
 
+    @Test fun `a change counts as on its way until its round is over, however that goes`() = runBlocking {
+        val seen = ArrayList<Pair<Int, Int>>()
+        server.intercept = { request ->
+            if (request.method != "GET") seen += rig.sending to runBlocking { rig.store.read { it.ops().size } }
+            null
+        }
+        rig.repo.addTask("Milk")
+        assertEquals("while it is sent, and in the store by then", listOf(1 to 1), seen)
+        assertEquals(0, rig.sending)
+        server.offline = true
+        rig.repo.addTask("Bread")
+        assertEquals("not sent: the flush job has it now", 0, rig.sending)
+    }
+
+    @Test fun `what an ended process left is sent, and nothing is asked when there is nothing`() = runBlocking {
+        server.offline = true
+        rig.repo.addTask("Milk")
+        server.offline = false
+        rig.now += SyncEngine.BACKOFF_MS
+        rig.transport.requests.clear()
+        rig.engine.sendWaiting()
+        assertEquals(1, rig.transport.requests.count { it.method == "POST" })
+        rig.transport.requests.clear()
+        rig.engine.sendWaiting()
+        assertEquals(0, rig.transport.requests.size)
+    }
+
     // Not in store.js (there a failing IndexedDB only costs the offline copy): on the phone the database is all there
     // is, and it failing (full, damaged) must not take the app down.
     @Test fun `a round in which the phone's own storage fails ends as failed, and the next one works`() = runBlocking {

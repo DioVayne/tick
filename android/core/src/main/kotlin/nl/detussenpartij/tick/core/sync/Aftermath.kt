@@ -27,13 +27,21 @@ import java.util.concurrent.TimeUnit
  * - [hold] for work that is known to take a while.
  *
  * It is one job ([AftermathJob], id [ID]) for everything that goes on, and it ends with the last of it. Expedited (it
- * starts at once) and without a condition on the network. When the process is ended meanwhile, Android starts the job
- * again some ten seconds later: [resume] then says what is left to do. The work itself must not count on that: what may
- * not be lost is in the store before the tap is over.
+ * starts at once) and without a condition on the network.
+ *
+ * **When the process is ended meanwhile**, a second job brings the app back: [AGAIN], planned for [AGAIN_MS] after the
+ * last thing that began, and called off when all is over. [resume] then says what is left to do. A job of its own,
+ * because Android 16 puts a job whose process was ended back as "ready" without looking at it again: it starts only
+ * when something else happens to the jobs of the phone (measured: up to nine minutes). Only a job with a deadline is
+ * started for certain when its time comes. [sending] asks for that job alone: for a change that is on its way to the
+ * server, also one made in the open app. What may not be lost is in the store before any of this begins.
  */
 object Aftermath {
     /** Next to 101 and 102 ([SyncJobs]) and 103 (the refresh button of the widget). */
     const val ID = 104
+
+    /** The job that comes back when the process was ended. */
+    const val AGAIN = 105
 
     /** So long a broadcast waits for its work before the job is asked for. */
     const val BRIEF_MS = 500L
@@ -41,8 +49,14 @@ object Aftermath {
     /** A broadcast never stays open longer than this, also when the job does not come: Android gives a receiver about ten seconds. */
     const val LIMIT_MS = 9_000L
 
-    /** After the process was ended, Android waits this long before the job comes back (its shortest). */
+    /** After the process was ended the app is back this long after the last tap: later than the time for Undo in the widget. */
     const val AGAIN_MS = 10_000L
+
+    /** Work that takes longer than this is not waited for any more: then [AGAIN] is not planned once more. */
+    const val AGAIN_FOR_MS = 120_000L
+
+    /** Several things that begin together plan [AGAIN] once. */
+    private const val TOGETHER_MS = 1_000L
 
     private const val TAG = "Tick"
 
@@ -50,7 +64,7 @@ object Aftermath {
     val resume = CopyOnWriteArrayList<(Context) -> Unit>()
 
     /** Work that goes on. Call [end] once, whatever happened; [carried] is called when the job keeps the app awake for it. */
-    class Held internal constructor(internal val carried: () -> Unit) {
+    class Held internal constructor(internal val app: Context, internal val carried: () -> Unit) {
         fun end() = ended(this)
     }
 
@@ -58,6 +72,11 @@ object Aftermath {
     private val going = LinkedHashSet<Held>()
     /** When the job was asked for (since the phone started, ms); 0: it is not on its way. */
     private var asked = 0L
+    /** When [AGAIN] was planned by this process (as [asked]); 0: it was not, or it is called off. */
+    private var planned = 0L
+    /** When the last thing began. */
+    private var began = 0L
+    /** Does this process know what the last one left ([resume])? */
     private var resumed = false
     private var job: Pair<AftermathJob, JobParameters>? = null
 
@@ -67,22 +86,64 @@ object Aftermath {
     @JvmStatic
     @JvmOverloads
     fun hold(context: Context, carried: () -> Unit = {}): Held {
-        val held = Held(carried)
+        val held = Held(context.applicationContext ?: context, carried)
         val here = synchronized(lock) {
-            going += held
+            begin(held)
             val now = SystemClock.elapsedRealtime()
             // Asked for and not there after so long: the system lost it, or is short of time for this app. Once more.
-            if (job == null && (asked == 0L || now - asked > AGAIN_MS)) asked = if (schedule(context.applicationContext ?: context)) now else 0
+            if (job == null && (asked == 0L || now - asked > AGAIN_MS)) asked = if (schedule(held.app, awake(held.app))) now else 0
             job != null
         }
         if (here) carried()
         return held
     }
 
+    /**
+     * A change is stored and on its way to the server, until [Held.end]: when the process is ended before that, [AGAIN]
+     * brings it back. Does not keep the app awake. Talks to the system: not on the main thread.
+     */
+    fun sending(context: Context): Held = Held(context.applicationContext ?: context) {}.also { synchronized(lock) { begin(it) } }
+
+    // With the lock, as the ones below it.
+    private fun begin(held: Held) {
+        if (!resumed) {
+            // The first in this process. A job that is there already is of a process that was ended: that is done now.
+            if (pending(held.app, ID) || pending(held.app, AGAIN)) resume(held.app) else resumed = true
+        }
+        going += held
+        began = SystemClock.elapsedRealtime()
+        // Moved on with every tap. Not while it runs itself: planning a job stops the one that runs.
+        if (job?.second?.jobId != AGAIN && (planned == 0L || began - planned >= TOGETHER_MS)) plan(held.app)
+    }
+
+    private fun plan(app: Context) {
+        planned = if (schedule(app, again(app))) SystemClock.elapsedRealtime() else 0
+    }
+
+    /** Does what an ended process left, once in this process. */
+    private fun resume(app: Context) {
+        resumed = true
+        for (left in resume) {
+            val held = Held(app) {}
+            going += held
+            pool.execute {
+                try {
+                    left(app)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Afmaken na een nieuwe start mislukt", t)
+                } finally {
+                    held.end()
+                }
+            }
+        }
+    }
+
     private fun ended(held: Held) = synchronized(lock) {
         if (going.remove(held) && going.isEmpty()) {
             job?.let { (service, params) -> service.jobFinished(params, false) }
             job = null
+            if (planned != 0L) scheduler(held.app)?.cancel(AGAIN)
+            planned = 0
         }
     }
 
@@ -119,30 +180,26 @@ object Aftermath {
         }
     }
 
-    /** The job is there. False: nothing goes on (any more), so it can go at once. */
+    /** One of the two jobs is there. False: it has nothing to wait for, so it can go at once. */
     internal fun started(service: AftermathJob, params: JobParameters): Boolean {
         val app = service.applicationContext
+        val again = params.jobId == AGAIN
         val carried: List<Held>
         synchronized(lock) {
-            asked = 0
+            if (again) planned = 0 else asked = 0
             if (!resumed) {
-                resumed = true
                 // The first in this process: maybe the last process was ended in the middle of something.
-                for (left in resume) {
-                    val held = Held {}
-                    going += held
-                    pool.execute {
-                        try {
-                            left(app)
-                        } catch (t: Throwable) {
-                            Log.w(TAG, "Afmaken na een nieuwe start mislukt", t)
-                        } finally {
-                            held.end()
-                        }
-                    }
+                resume(app)
+                if (!again) planned = SystemClock.elapsedRealtime() // what it left planned is called off when all is done
+            } else if (again) {
+                // This process lives and is still busy (a slow server): the job is needed once more, but not for ever.
+                // On another thread: this one is of the job that has to end first.
+                if (going.isNotEmpty() && SystemClock.elapsedRealtime() - began < AGAIN_FOR_MS) pool.execute {
+                    synchronized(lock) { if (going.isNotEmpty() && planned == 0L) plan(app) }
                 }
+                return false
             }
-            if (going.isEmpty()) return false
+            if (going.isEmpty() || job != null) return false
             job = service to params
             carried = going.toList()
         }
@@ -157,24 +214,31 @@ object Aftermath {
         going.isNotEmpty()
     }
 
-    private fun schedule(app: Context): Boolean {
-        val job = JobInfo.Builder(ID, ComponentName(app, AftermathJob::class.java))
-            .setExpedited(true)
-            .setBackoffCriteria(AGAIN_MS, JobInfo.BACKOFF_POLICY_LINEAR)
-            .build()
-        return try {
-            app.getSystemService(JobScheduler::class.java)?.schedule(job) == JobScheduler.RESULT_SUCCESS
-        } catch (e: RuntimeException) {
-            // Refused (too many jobs): the work goes on all the same, a receiver keeps its broadcast open until LIMIT_MS.
-            Log.w(TAG, "Werk overgeven mislukt", e)
-            false
-        }
+    private fun awake(app: Context) = builder(app, ID).setExpedited(true).setBackoffCriteria(AGAIN_MS, JobInfo.BACKOFF_POLICY_LINEAR)
+
+    /** Without a condition, also not on the network: a row in the widget has to leave without it, and job 102 waits for it. */
+    private fun again(app: Context) = builder(app, AGAIN).setMinimumLatency(AGAIN_MS).setOverrideDeadline(AGAIN_MS)
+
+    private fun builder(app: Context, id: Int) = JobInfo.Builder(id, ComponentName(app, AftermathJob::class.java))
+
+    private fun scheduler(app: Context): JobScheduler? = app.getSystemService(JobScheduler::class.java)
+
+    private fun pending(app: Context, id: Int): Boolean = scheduler(app)?.getPendingJob(id) != null
+
+    private fun schedule(app: Context, job: JobInfo.Builder): Boolean = try {
+        scheduler(app)?.schedule(job.build()) == JobScheduler.RESULT_SUCCESS
+    } catch (e: RuntimeException) {
+        // Refused (too many jobs): the work goes on all the same, a receiver keeps its broadcast open until LIMIT_MS.
+        Log.w(TAG, "Werk overgeven mislukt", e)
+        false
     }
 
     /** After a test, as in a new process. */
     fun reset() = synchronized(lock) {
         going.clear()
         asked = 0
+        planned = 0
+        began = 0
         resumed = false
         job = null
     }

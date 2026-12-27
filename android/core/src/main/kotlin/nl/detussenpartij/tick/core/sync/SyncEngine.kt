@@ -214,6 +214,11 @@ class SyncEngine(
         return result
     }
 
+    /** A round for the changes that wait, when there are any; asks the server nothing when there are none. */
+    suspend fun sendWaiting() {
+        if (store.read { tx -> tx.ops().any { it.waiting } }) sync(Parts.NONE)
+    }
+
     /**
      * A request to the server as the logged-in account, for what is not a change of a task (a feature that reports
      * the state of this phone). Not queued and not retried: the caller decides what a failure means. Null when nobody

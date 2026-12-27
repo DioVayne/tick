@@ -126,6 +126,8 @@ class TickRepository(
     private val onEntered: () -> Unit = {},
     /** What features keep of a person on this phone that the server does not have (`KeepsUnsent`), also with nobody logged in. */
     private val besides: suspend (TickRepository) -> List<Unsent> = { emptyList() },
+    /** Called when a stored change is about to be sent; what it gives is called when the round that takes it along is over, however that went (`Aftermath.sending`). */
+    private val sending: () -> () -> Unit = { {} },
 ) {
     private val accountState = MutableStateFlow<AccountState>(AccountState.Loading)
     private val appKey = MutableStateFlow(false)
@@ -1213,7 +1215,14 @@ class TickRepository(
     }
 
     private fun send(parts: Parts) {
-        scope.launch { engine.sync(parts) }
+        scope.launch {
+            val sent = sending()
+            try {
+                engine.sync(parts)
+            } finally {
+                sent()
+            }
+        }
     }
 
     companion object {

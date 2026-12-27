@@ -21,7 +21,8 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Job 104: keeps the app awake for what goes on after a tap in the widget or on a notification, so that the
-             next tap does not have to wait for it (Aftermath). -->
+             next tap does not have to wait for it. Job 105: brings the app back when Android ended it meanwhile
+             (Aftermath). -->
         <service
             android:name="nl.detussenpartij.tick.core.sync.AftermathJob"
             android:exported="false"
