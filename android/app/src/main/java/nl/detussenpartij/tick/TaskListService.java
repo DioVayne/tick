@@ -16,6 +16,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * De rijen van een widget (Factory). Sinds Q-107 gaan ze mee met de widget zelf (Factory.items, in
+ * TaskWidgetProvider.build) en haalt het startscherm ze niet meer op bij deze dienst: brak die verbinding (de app een paar
+ * keer kort na elkaar gestopt en gestart), dan bleven de oude rijen staan, ook na uitloggen en bij wie daarna inlogde. De
+ * dienst zelf blijft alleen voor een widget die een vorige versie tekende, tot de eerste keer opnieuw tekenen (meteen na
+ * de update).
+ */
 public class TaskListService extends RemoteViewsService {
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
@@ -71,6 +78,14 @@ public class TaskListService extends RemoteViewsService {
             items.clear();
             tickedAt.clear();
             view = Prefs.widgetView(ctx, widgetId);
+            if (Prefs.token(ctx).isEmpty()) {
+                // Niet gekoppeld: alleen de melding, wat er ook nog op de telefoon staat.
+                entries = new ArrayList<>();
+                rows = null;
+                look = WidgetRows.lookOf(ctx, widgetId);
+                decideStatus();
+                return;
+            }
             JSONObject pending = Prefs.pending(ctx);
             long now = System.currentTimeMillis();
             try {
@@ -99,9 +114,7 @@ public class TaskListService extends RemoteViewsService {
 
         /**
          * De melding bovenaan (WidgetStatus), of null als er niets te melden is; dan begint de lijst meteen met de
-         * taken. Hij staat in de lijst (en niet in de kop) omdat sommige launchers de rest van de widget niet meer
-         * bijwerken (Android 16+, "update deferred"), de lijst wel. Daarom gaat ook de tik erop via het sjabloon van
-         * de lijst (WidgetClickActivity).
+         * taken. Hij staat in de lijst, dus gaat ook de tik erop via het sjabloon van de lijst (WidgetClickActivity).
          */
         private WidgetStatus status = WidgetStatus.decide(true, false, 0, false, false, false, 0, 0);
 
@@ -182,6 +195,58 @@ public class TaskListService extends RemoteViewsService {
                 android.util.Log.w("Tick", "Widgetrij " + position + " mislukt", e);
                 return blank();
             }
+        }
+
+        /** Meer taken dan er meegaan: hoeveel nog, met een tik naar deze lijst in de app. */
+        private RemoteViews moreRow(int tasks) {
+            RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_status);
+            WidgetLook l = look != null ? look : WidgetRows.lookOf(ctx, widgetId);
+            String text = ctx.getString(R.string.widget_more, tasks);
+            rv.setInt(R.id.status_row, "setBackgroundResource", WidgetRows.statusBackground(l));
+            rv.setTextViewText(R.id.status_text, text);
+            rv.setColor(R.id.status_text, "setTextColor", R.color.widget_accent);
+            rv.setViewVisibility(R.id.status_action, android.view.View.GONE);
+            rv.setTextViewText(R.id.status_action, "");
+            rv.setContentDescription(R.id.status_row, text);
+            rv.setOnClickFillInIntent(R.id.status_row, new Intent()
+                    .putExtra(WidgetClickActivity.EXTRA_ACTION, WidgetClickActivity.ACTION_MORE)
+                    .putExtra(QuickAddActivity.EXTRA_VIEW, view));
+            return rv;
+        }
+
+        /** Zoveel rijen gaan er hooguit mee, ook als ze klein zijn. */
+        static final int MAX_ROWS = 100;
+
+        /**
+         * De rijen als onderdeel van de widget, samen niet groter dan budget (bytes, zie WidgetSize). Past niet alles, dan
+         * is de laatste rij "Nog 12 in Tick". Met budget 0 alleen die rij.
+         */
+        RemoteViews.RemoteCollectionItems items(int budget) {
+            int count = getCount();
+            int n = budget <= 0 ? 0 : Math.min(count, MAX_ROWS);
+            while (true) {
+                RemoteViews.RemoteCollectionItems made = items(n, count);
+                if (n == 0) return made;
+                int size = WidgetSize.of(made);
+                if (size <= budget) return made;
+                n = Math.min(n - 1, (int) (n * 0.95 * budget / size));
+            }
+        }
+
+        private RemoteViews.RemoteCollectionItems items(int n, int count) {
+            // Een kopje zonder taak eronder zegt niets.
+            while (n < count && n > head() && entries.get(n - 1 - head()).header) n--;
+            // Altijd hetzelfde aantal soorten: dan houdt het startscherm zijn lijst, en de plek waar je was.
+            RemoteViews.RemoteCollectionItems.Builder made = new RemoteViews.RemoteCollectionItems.Builder()
+                    .setHasStableIds(hasStableIds()).setViewTypeCount(getViewTypeCount());
+            for (int i = 0; i < n; i++) made.addItem(getItemId(i), getViewAt(i));
+            if (n < count) {
+                int left = 0;
+                for (int i = Math.max(0, n - head()); i < entries.size(); i++) if (!entries.get(i).header) left++;
+                if (left > 0) made.addItem(Long.MIN_VALUE + 100, moreRow(left));
+                else if (n == 0) made.addItem(getItemId(0), getViewAt(0)); // alleen een melding: die past altijd
+            }
+            return made.build();
         }
 
         private RemoteViews blank() {

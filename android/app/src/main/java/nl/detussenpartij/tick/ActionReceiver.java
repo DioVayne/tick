@@ -93,6 +93,7 @@ public class ActionReceiver extends BroadcastReceiver {
 
         final long started = SystemClock.elapsedRealtime();
         final PendingResult result = goAsync();
+        new Thread(() -> WidgetDraw.afterHold(app, now)).start(); // ruim binnen het venster hieronder klaar
         new Thread(() -> {
             try {
                 Sync.flush(app, true);
@@ -142,7 +143,7 @@ public class ActionReceiver extends BroadcastReceiver {
         JSONObject remind = Prefs.pendingRemind(app);
         remind.remove(id);
         Prefs.setPendingRemind(app, remind);
-        boolean cancelled;
+        final boolean cancelled;
         synchronized (Prefs.class) {
             JSONArray ops = Prefs.outbox(app);
             cancelled = Outbox.cancelDone(ops, id, tickedAt);
@@ -159,16 +160,22 @@ public class ActionReceiver extends BroadcastReceiver {
                     task == null ? "" : task.optString("title"), null));
         }
         TaskWidgetProvider.updateAll(app); // direct weer open, zonder netwerk
-        if (cancelled) return; // de server wist nog van niets
-
         final long started = SystemClock.elapsedRealtime();
         final PendingResult result = goAsync();
+        final Thread hold = new Thread(() -> WidgetDraw.afterHold(app, now));
+        hold.start();
         new Thread(() -> {
             try {
+                if (cancelled) return; // de server wist nog van niets
                 // Na een eventueel lopend afvinkverzoek (Sync.NET); was dat nog niet weg, dan doet dit op de server niets.
                 Sync.flush(app, true);
-            } finally {
                 refreshWithin(app, started);
+            } finally {
+                try {
+                    hold.join(); // hooguit een paar seconden (WidgetDraw)
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
                 result.finish();
             }
         }).start();
