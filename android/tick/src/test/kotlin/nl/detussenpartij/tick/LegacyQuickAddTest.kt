@@ -10,13 +10,17 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.graphics.Insets
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import android.widget.CheckBox
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.TextView
 import androidx.compose.runtime.BroadcastFrameClock
@@ -429,6 +433,55 @@ class LegacyQuickAddTest {
         }
     }
 
+    /** On its side a phone is low: a keyboard may then take the whole screen for itself, unless the field says no. */
+    @Test fun `no field here lets the keyboard take the whole screen of a phone on its side`() {
+        val window = open()
+        window.step(R.id.step_place)
+        val places = shadowOf(ShadowAlertDialog.getLatestAlertDialog())
+        choose(places.items.indexOfFirst { it.endsWith(app.getString(R.string.nat_quick_place_search)) })
+        fun View.fields(): List<EditText> = if (this is EditText) listOf(this) else (this as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).fields() } }.orEmpty()
+        val search = ShadowDialog.getLatestDialog().window!!.decorView.fields()
+        assertEquals("the address to search for", 1, search.size)
+        for (field in listOf(window.findViewById<EditText>(R.id.title), window.findViewById(R.id.notes)) + search) {
+            val asked = EditorInfo()
+            checkNotNull(field.onCreateInputConnection(asked))
+            assertTrue("${field.hint}", asked.imeOptions and EditorInfo.IME_FLAG_NO_FULLSCREEN != 0)
+        }
+    }
+
+    /** A phone of 914 by 411 dp on its side, the buttons of the phone at the right, a keyboard of 263 dp: 124 dp is left. */
+    @Test @Config(qualifiers = "w914dp-h411dp-land-mdpi")
+    fun `on its side the field and Add stand between the clock, the keyboard and the buttons of the phone`() {
+        fun look(what: String, window: QuickAddActivity) {
+            val scrim = window.findViewById<View>(R.id.scrim)
+            val bars = WindowInsets.Builder()
+                .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, 24, 0, 0))
+                .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 48, 0))
+                .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, 263)).setVisible(WindowInsets.Type.ime(), true).build()
+            scrim.dispatchApplyWindowInsets(bars)
+            repeat(2) {
+                scrim.measure(View.MeasureSpec.makeMeasureSpec(914, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY))
+                scrim.layout(0, 0, 914, 411)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            fun seen(id: Int) = Rect().also { assertTrue("$what: in view", window.findViewById<View>(id).getGlobalVisibleRect(it)) }
+            val add = seen(R.id.send)
+            assertEquals("$what: the whole button", 44, add.height())
+            assertTrue("$what: Add at $add", add.bottom <= 411 - 263 && add.right <= 914 - 48 && add.top >= 24)
+            val title = seen(R.id.title)
+            assertTrue("$what: the field at $title", title.height() >= 40 && title.top >= 24 && title.bottom <= add.top && title.right <= 914 - 48)
+        }
+        look("as it opens", open())
+        val full = open(Intent().putExtra(QuickAddActivity.EXTRA_VIEW, WidgetFilter.TODAY))
+        look("with a reminder", full)
+        full.type("A title that goes on and on, ".repeat(14))
+        full.findViewById<View>(R.id.draft_row).visibility = View.VISIBLE
+        full.findViewById<TextView>(R.id.status).apply { text = "No connection"; visibility = View.VISIBLE }
+        look("with a long title, a draft and a message", full)
+        full.findViewById<View>(R.id.more_toggle).performClick()
+        look("with More options open", full)
+    }
+
     @Test fun `sharing a text leaves the draft of another task alone`() {
         val kept = draft("Half a thought")
         Prefs.setQuickDraft(app, kept)
@@ -595,6 +648,39 @@ class LegacyQuickAddTest {
         window.send()
         await("the task") { creations() == 1 }
         assertNull(posted().text("remind_at"))
+    }
+
+    /** Drawing the grid for the first time keeps the app busy for a moment: a keyboard asked to go only then stays over it. */
+    @Test fun `the keyboard goes before the grid comes, and is back after it`() {
+        val window = open()
+        val keyboard = app.getSystemService(InputMethodManager::class.java)
+        fun shown() = shadowOf(keyboard).isSoftInputVisible
+        fun tellWindow() {
+            val ime = WindowInsets.Builder().setVisible(WindowInsets.Type.ime(), shown()).build()
+            window.findViewById<View>(R.id.scrim).dispatchApplyWindowInsets(ime)
+        }
+        keyboard.showSoftInput(window.findViewById(R.id.title), 0)
+        tellWindow()
+        window.findViewById<View>(R.id.step_when).findViewById<View>(R.id.step_text).performClick()
+        assertFalse("at the tap", shown())
+        await("the grid") { gridOpen }
+        tellWindow()
+        tapInGrid("Close")
+        await("the grid to close") { !gridOpen }
+        window.onWindowFocusChanged(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("to go on typing", shown())
+
+        // Put away before: then it stays away.
+        keyboard.hideSoftInputFromWindow(window.findViewById<View>(R.id.title).windowToken, 0)
+        tellWindow()
+        window.step(R.id.step_when)
+        await("the grid") { gridOpen }
+        tapInGrid("Close")
+        await("the grid to close") { !gridOpen }
+        window.onWindowFocusChanged(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("it was not there", shown())
     }
 
     @Test fun `the grid stays open when Android makes the window again`() {

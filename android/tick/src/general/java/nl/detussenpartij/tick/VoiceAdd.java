@@ -677,6 +677,7 @@ final class VoiceAdd {
         t.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         t.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(VoicePlan.MAX_TITLE)});
         t.setContentDescription(a.getString(sub ? R.string.voice_subtask : R.string.voice_title));
+        t.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
         t.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         Row row = new Row(line, on, t);
         rows.add(row);

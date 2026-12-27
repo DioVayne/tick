@@ -29,147 +29,156 @@
             android:layout_gravity="center_horizontal"
             android:background="@drawable/sheet_handle" />
 
-        <EditText
-            android:id="@+id/title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/field_bg"
-            android:hint="@string/nat_quick_hint"
-            android:imeOptions="actionSend"
-            android:importantForAutofill="no"
-            android:inputType="textCapSentences"
-            android:maxLines="4"
-            android:minHeight="48dp"
-            android:paddingStart="14dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="10dp"
-            android:textColor="@color/widget_text"
-            android:textColorHint="@color/widget_muted"
-            android:textSize="17sp" />
-
         <!--
-          De herinnering in woorden ("Herinnering vandaag om 15:00"), zodat een melding nooit verrast. Tik om te
-          wijzigen, kruisje om weg te halen. Vanuit Vandaag zonder herinnering: zegt dat de taak dan niet in Vandaag staat.
-        -->
-        <LinearLayout
-            android:id="@+id/remind_row"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:minHeight="40dp"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_bell" />
-
-            <TextView
-                android:id="@+id/remind_text"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="?android:attr/selectableItemBackground"
-                android:minHeight="40dp"
-                android:gravity="center_vertical"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:textColor="@color/widget_text"
-                android:textSize="15sp" />
-
-            <ImageButton
-                android:id="@+id/remind_clear"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/nat_quick_remind_clear"
-                android:src="@drawable/ic_close" />
-        </LinearLayout>
-
-        <!-- Na het terugzetten van een concept: dat zeggen, met Weggooien. -->
-        <LinearLayout
-            android:id="@+id/draft_row"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/nat_quick_draft_restored"
-                android:textColor="@color/widget_muted"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/draft_discard"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:background="?android:attr/selectableItemBackground"
-                android:gravity="center_vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="4dp"
-                android:text="@string/nat_quick_draft_discard"
-                android:textColor="@color/accent"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Fout (rood) of "Toegevoegd" als de popup openblijft. -->
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-        <!--
-          Meer opties: alle keuzes onder elkaar als tijdlijn (quick_step), zoals de invoerkaart van de webapp. Dicht bij
-          het openen (open als een teruggezet concept ze gebruikt). Volgorde als op het web: herinnering, herhalen, plek,
-          lijst, omschrijving, bijlagen. De keuzes van een stap (step_body) zet QuickAddActivity erin vanuit step_bodies.
-          Gewicht 1: met het toetsenbord open krimpt (en scrollt) de tijdlijn, zodat Toevoegen altijd in beeld blijft.
+          Alles behalve de knoppen onderaan. Gewicht 1: is er minder ruimte (het toetsenbord open, de telefoon op zijn
+          kant), dan krimpt en scrollt dit deel, zodat Toevoegen altijd in beeld blijft.
         -->
         <ScrollView
-            android:id="@+id/more"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
             android:layout_weight="1"
             android:fillViewport="false"
-            android:scrollbars="none"
-            android:visibility="gone">
+            android:scrollbars="none">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <include android:id="@+id/step_when" layout="@layout/quick_step" />
-                <include android:id="@+id/step_repeat" layout="@layout/quick_step" />
-                <include android:id="@+id/step_place" layout="@layout/quick_step" />
-                <include android:id="@+id/step_list" layout="@layout/quick_step" />
-                <include android:id="@+id/step_notes" layout="@layout/quick_step" />
-                <!-- Foto's en bestanden: alleen op een Tick die ze bewaart (QuickAddActivity.files). -->
-                <include android:id="@+id/step_files" layout="@layout/quick_step" android:visibility="gone" />
+                <EditText
+                    android:id="@+id/title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/field_bg"
+                    android:hint="@string/nat_quick_hint"
+                    android:imeOptions="actionSend|flagNoFullscreen"
+                    android:importantForAutofill="no"
+                    android:inputType="textCapSentences"
+                    android:maxLines="4"
+                    android:minHeight="48dp"
+                    android:paddingStart="14dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="10dp"
+                    android:textColor="@color/widget_text"
+                    android:textColorHint="@color/widget_muted"
+                    android:textSize="17sp" />
 
-                <CheckBox
-                    android:id="@+id/keep_open"
-                    android:layout_width="wrap_content"
+                <!--
+                  De herinnering in woorden ("Herinnering vandaag om 15:00"), zodat een melding nooit verrast. Tik om te
+                  wijzigen, kruisje om weg te halen. Vanuit Vandaag zonder herinnering: zegt dat de taak dan niet in Vandaag staat.
+                -->
+                <LinearLayout
+                    android:id="@+id/remind_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:minHeight="40dp"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_bell" />
+
+                    <TextView
+                        android:id="@+id/remind_text"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="?android:attr/selectableItemBackground"
+                        android:minHeight="40dp"
+                        android:gravity="center_vertical"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:textColor="@color/widget_text"
+                        android:textSize="15sp" />
+
+                    <ImageButton
+                        android:id="@+id/remind_clear"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/nat_quick_remind_clear"
+                        android:src="@drawable/ic_close" />
+                </LinearLayout>
+
+                <!-- Na het terugzetten van een concept: dat zeggen, met Weggooien. -->
+                <LinearLayout
+                    android:id="@+id/draft_row"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:buttonTint="@color/accent"
-                    android:text="@string/nat_quick_keep_open"
-                    android:textColor="@color/widget_muted"
-                    android:textSize="14sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nat_quick_draft_restored"
+                        android:textColor="@color/widget_muted"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/draft_discard"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:background="?android:attr/selectableItemBackground"
+                        android:gravity="center_vertical"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="4dp"
+                        android:text="@string/nat_quick_draft_discard"
+                        android:textColor="@color/accent"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Fout (rood) of "Toegevoegd" als de popup openblijft. -->
+                <TextView
+                    android:id="@+id/status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <!--
+                  Meer opties: alle keuzes onder elkaar als tijdlijn (quick_step), zoals de invoerkaart van de webapp. Dicht bij
+                  het openen (open als een teruggezet concept ze gebruikt). Volgorde als op het web: herinnering, herhalen, plek,
+                  lijst, omschrijving, bijlagen. De keuzes van een stap (step_body) zet QuickAddActivity erin vanuit step_bodies.
+                -->
+                <LinearLayout
+                    android:id="@+id/more"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:visibility="gone"
+                    android:orientation="vertical">
+
+                    <include android:id="@+id/step_when" layout="@layout/quick_step" />
+                    <include android:id="@+id/step_repeat" layout="@layout/quick_step" />
+                    <include android:id="@+id/step_place" layout="@layout/quick_step" />
+                    <include android:id="@+id/step_list" layout="@layout/quick_step" />
+                    <include android:id="@+id/step_notes" layout="@layout/quick_step" />
+                    <!-- Foto's en bestanden: alleen op een Tick die ze bewaart (QuickAddActivity.files). -->
+                    <include android:id="@+id/step_files" layout="@layout/quick_step" android:visibility="gone" />
+
+                    <CheckBox
+                        android:id="@+id/keep_open"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:buttonTint="@color/accent"
+                        android:text="@string/nat_quick_keep_open"
+                        android:textColor="@color/widget_muted"
+                        android:textSize="14sp" />
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
 
@@ -200,6 +209,7 @@
                 android:gravity="top"
                 android:hint="@string/add_description"
                 android:importantForAutofill="no"
+                android:imeOptions="flagNoFullscreen"
                 android:inputType="textCapSentences|textMultiLine"
                 android:maxLines="6"
                 android:minLines="2"

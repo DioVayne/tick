@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import android.util.Log
 import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.design.AppLocale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -44,6 +45,8 @@ internal object WidgetDraw {
             // From here on a new request is a new drawing: this one may already have read what changes now.
             synchronized(lock) { asked = null }
             try {
+                // This may be the first thing the app does, or its last screen just closed: is its language there?
+                AppLocale.applyWaiting(app)
                 TaskWidgetProvider.drawAll(app)
             } catch (t: Throwable) {
                 Log.w("Tick", "Widgets tekenen mislukt", t)

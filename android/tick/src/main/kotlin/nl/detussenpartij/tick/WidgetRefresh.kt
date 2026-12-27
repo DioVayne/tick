@@ -11,6 +11,7 @@ import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.design.AppLocale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -59,6 +60,7 @@ internal object WidgetRefresh {
     /** The refresh button. On the main thread; returns at once. [end] is called once, when the broadcast may end. */
     @JvmStatic
     fun byUser(app: Context, end: Runnable) {
+        AppLocale.applyWaiting(app) // the tap may have started the app: Android 12 has its language a moment later
         val toast = Toast.makeText(app, R.string.nat_widget_refreshing, Toast.LENGTH_SHORT)
         toast.show()
         val round = start(app)
