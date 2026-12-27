@@ -81,6 +81,10 @@ fun Modifier.photoCard(loose: Boolean = false): Modifier {
 @Composable @ReadOnlyComposable
 fun panelOnPhoto(color: Color): Color = if (LocalBackdrop.current == null) color else TickTheme.colors.bg
 
+/** The third column of a wide window (`#detail` from 1024 px): [color], and with a photo the page, a little see-through: nothing lies under it but the photo. */
+@Composable @ReadOnlyComposable
+fun columnOnPhoto(color: Color): Color = if (LocalBackdrop.current == null) color else TickTheme.colors.bg.copy(alpha = SURFACE)
+
 /** The name of the screen in the top bar (`#title`): on a round surface of its own. */
 @Composable @ReadOnlyComposable
 fun Modifier.titleOnPhoto(): Modifier =

@@ -79,7 +79,7 @@ fun isWideWindow(): Boolean {
 
 /**
  * What this is on is measured and drawn as large as the whole window, over whatever stands beside its own place: for
- * what opens from a panel (the panel of a task is 440 dp of a tablet) and is a window of its own in the web app. Only
+ * what opens from the third column (an open task has 380 dp of a tablet on its side) and is a window of its own in the web app. Only
  * where nothing on the way up cuts off what sticks out and nothing beside it is drawn later. Where the place is the
  * whole window already nothing changes.
  */

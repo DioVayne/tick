@@ -109,7 +109,6 @@ internal fun CacheDrawScope.drawDay(
         val lines = if (info) 1 else (if (e.len >= 3) 3 else if (e.len >= 2) 2 else 1).coerceAtMost(maxOf(fit, 1))
         EventText(e, box, text(words.title(e.appointment), if (info) type.info else type.title, room, lines), span)
     }
-    val stripeStep = 10.dp.toPx() / sqrt(2f)
 
     fun DrawScope.slotText(t: SlotText, top: Float, time: Color, task: Color) {
         val wide = (t.time?.size?.width ?: 0) + (t.task?.size?.width ?: 0) + if (t.time != null && t.task != null) gap else 0f
@@ -135,13 +134,7 @@ internal fun CacheDrawScope.drawDay(
         val side = 3.dp.toPx()
         clipPath(Path().apply { addRoundRect(RoundRect(box, CornerRadius(4.dp.toPx()))) }) {
             if (info) {
-                val c = colors.info(source)
-                val shade = c.copy(alpha = 0.16f)
-                drawRect(
-                    Brush.linearGradient(0f to shade, 0.5f to shade, 0.5f to Color.Transparent, 1f to Color.Transparent, start = box.topLeft, end = box.topLeft + Offset(stripeStep, stripeStep), tileMode = TileMode.Repeated),
-                    box.topLeft, box.size,
-                )
-                drawLine(c, box.topLeft + Offset(side / 2, 0f), box.bottomLeft + Offset(side / 2, 0f), side, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2 * side, side)))
+                infoArea(colors.info(source), box.topLeft, box.size, side)
             } else {
                 drawRect(colors.area(source), box.topLeft, box.size)
                 drawRect(colors.side(source), box.topLeft, Size(side, box.height))
@@ -202,4 +195,15 @@ internal fun CacheDrawScope.drawHours(row: Float, colors: AgendaColors, type: Ag
             drawText(t, colors.muted, Offset(size.width - 6.dp.toPx() - t.size.width, y))
         }
     }
+}
+
+/** An appointment for information only ([AgendaColors.info]): stripes you look through, and a broken line of [side] px at the side (`.apick-ev.info`). */
+fun DrawScope.infoArea(color: Color, at: Offset, area: Size, side: Float) {
+    val shade = color.copy(alpha = 0.16f)
+    val step = 10.dp.toPx() / sqrt(2f)
+    drawRect(
+        Brush.linearGradient(0f to shade, 0.5f to shade, 0.5f to Color.Transparent, 1f to Color.Transparent, start = at, end = at + Offset(step, step), tileMode = TileMode.Repeated),
+        at, area,
+    )
+    drawLine(color, at + Offset(side / 2, 0f), at + Offset(side / 2, area.height), side, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2 * side, side)))
 }

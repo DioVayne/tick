@@ -106,6 +106,7 @@ class SessionGuardTest {
             known("of this installation of the app, for one Firebase project", "FirebasePush.known", "FirebasePush.waiters")
             known("a message on the screen: of the login it was first shown to, and it goes with that (Tell.Note.isFor)", "Tell.said")
             known("only that a drawing was asked for: it draws for who is there by then", "WidgetDraw.asked")
+            known("only how often an appointment beside the list was tapped, not which", "CalendarFocus.asked")
             known("of this start of the app", "StartTimer.processStart", "StartTimer.firstFrame", "StartTimer.fullyDrawn", "AppLocale.chosen", "AppLocale.told", "WebHost.live")
             known("wiring: the one instance, hooks, threads, and what a test puts in the place of the phone",
                 "TickCore.setup", "TickCore.instance", "NoticeBoard.texts", "NewsSeen.account", "PlaceMap.screen",

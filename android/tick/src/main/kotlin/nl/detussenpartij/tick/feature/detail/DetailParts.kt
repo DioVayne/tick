@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -78,16 +80,18 @@ internal class Unsaved {
 /**
  * The top of the panel: back, by the name of where it leads ("‹ All", `.dback` in public/detail.js), and for a subtask
  * the task it belongs to ([parent]), unless back leads there already. Without a screen under it ([back] is null, in a
- * screenshot) it only says Back.
+ * screenshot) it only says Back. [beside] the list there is nothing to go back to, only that task (`.crumb`).
  */
 @Composable
-internal fun DetailTop(back: String?, parent: String?, onBack: () -> Unit, onParent: () -> Unit) {
+internal fun DetailTop(back: String?, parent: String?, onBack: () -> Unit, onParent: () -> Unit, beside: Boolean = false) {
     val says = stringResource(R.string.nat_back)
     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-        TopLink(back ?: says, says = if (back == null) says else "$says: $back", onClick = onBack)
+        if (!beside) TopLink(back ?: says, says = if (back == null) says else "$says: $back", onClick = onBack)
         if (parent != null) TopLink(parent, says = null, onClick = onParent)
     }
 }
+
+private val NONE = WindowInsets(0, 0, 0, 0)
 
 /** "‹ All": a way out of the panel in the colour of a link, 48 dp to touch. */
 @Composable
@@ -111,6 +115,8 @@ private fun TopLink(text: String, says: String?, onClick: () -> Unit) {
  *
  * While the field has the focus it is the field that counts: a title that comes in from elsewhere waits until the
  * field is left. An empty title is not saved: the old one comes back.
+ *
+ * @param sides what a camera or a system bar takes at the sides: the surface goes on under it, its content does not.
  */
 @Composable
 internal fun DetailHead(
@@ -123,6 +129,7 @@ internal fun DetailHead(
     onPin: () -> Unit,
     lockedBy: String? = null,
     unsaved: Unsaved? = null,
+    sides: WindowInsets = NONE,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
@@ -160,7 +167,7 @@ internal fun DetailHead(
         task.title,
     )
     Column(Modifier.fillMaxWidth().background(colors.bg)) {
-        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(sides).padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
             DetailCheck(checked, label, onTick, enabled = lockedBy == null)
             val fieldName = stringResource(R.string.detail_title)
             BasicTextField(
@@ -307,12 +314,12 @@ internal fun Subtasks(
 
 /** The bar under the panel: what happened to the last change, and Reopen, Duplicate and Delete. */
 @Composable
-internal fun DetailFoot(status: String?, reopen: (() -> Unit)?, duplicate: (() -> Unit)?, delete: () -> Unit) {
+internal fun DetailFoot(status: String?, reopen: (() -> Unit)?, duplicate: (() -> Unit)?, delete: () -> Unit, sides: WindowInsets = NONE) {
     val colors = TickTheme.colors
     Column(Modifier.fillMaxWidth().background(colors.bg)) {
         Hairline()
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().windowInsetsPadding(sides).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             itemVerticalAlignment = Alignment.CenterVertically,

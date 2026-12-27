@@ -2,7 +2,6 @@ package nl.detussenpartij.tick.feature.manager
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -19,6 +18,7 @@ import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.BarMark
+import nl.detussenpartij.tick.core.feature.ColumnPart
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
@@ -94,6 +94,11 @@ object ManagerFeature : Feature {
         ),
     )
 
+    /** Beside a list, above the appointments of today; not beside its own page, which has the same button. */
+    override fun columnParts() = listOf(
+        ColumnPart(id = "manager-start", order = 20, above = true, shows = { page -> if (page == DEST || !shownNow()) false else staleCount()?.let { true } }, content = { alone, _ -> ManagerCard(alone) }),
+    )
+
     const val DEST = Dest.MANAGER
     const val ROUND = "manager-round"
     private const val FLAG = "tickmanager"
@@ -121,9 +126,7 @@ internal fun ManagerSettings() {
 /** The number of old tasks on the entry in the bar, what a screen reader says for it, and the warm colour of its icon (the full orange in the drawer). */
 @Composable
 private fun managerMark(): BarMark {
-    val data = rememberManagerData()
-    val page by remember(data) { data.page }.collectAsStateWithLifecycle(null)
-    val n = page?.stale?.size ?: 0
+    val n = staleCount() ?: 0
     val colors = TickTheme.colors
     val description = when (n) {
         0 -> null

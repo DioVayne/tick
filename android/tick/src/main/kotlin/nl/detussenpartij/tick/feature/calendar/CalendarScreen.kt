@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick.feature.calendar
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -91,10 +93,11 @@ private val CALENDAR_SETTINGS = "group-" + SettingsGroup.Time.name.lowercase()
  * Where it is survives a rotation and the system stopping the app.
  *
  * @param open the day the screen starts on, in the agenda; null: today, as it was left (month or agenda).
+ * @param focus the key of the appointment it was opened for: marked, and in the middle of the screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CalendarScreen(open: LocalDate? = null) {
+internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
     val repo = LocalRepository.current
     val actions = LocalTaskActions.current
     val clock = LocalClock.current
@@ -190,10 +193,19 @@ internal fun CalendarScreen(open: LocalDate? = null) {
         )
     }
     val width = config.screenWidthDp.let { if (it > 600) CalendarWidth.Wide else if (it < 360) CalendarWidth.Narrow else CalendarWidth.Phone }
-    // The shell keeps a screen at most 720 dp wide.
     val side = PAGE_EDGE.dp
     // Another view or another first day starts at its top; more days, a tick and midnight leave the list where it is.
     val list = rememberSaveable(m.mode, place.view.from.takeIf { m.mode == CalendarMode.Agenda }, saver = LazyListState.Saver) { LazyListState() }
+
+    val marked = remember(m.lines, focus) { if (focus == null) -1 else m.lines.indexOfFirst { it.key == focus } }
+    // What stands above the days in the list.
+    val before = 1 + (if (old && m.linked && m.fetchedAt != null) 1 else 0) + (if (tip) 1 else 0)
+    if (marked >= 0) LaunchedEffect(CalendarFocus.asked) {
+        list.scrollToItem(before + marked)
+        val seen = list.layoutInfo
+        val row = seen.visibleItemsInfo.firstOrNull { it.key == focus } ?: return@LaunchedEffect
+        list.scrollBy(row.offset - ((seen.viewportEndOffset + seen.viewportStartOffset - row.size) / 2f))
+    }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -243,7 +255,7 @@ internal fun CalendarScreen(open: LocalDate? = null) {
                             onOpen = if (opensTask) ({ nav.open(Dest.TASK, line.task.id) }) else null,
                             onTick = if (line.tickable) ({ actions.tick(line.task, data.openKids(line.task.id)) }) else null,
                         )
-                        is AgendaLine.OfEvent -> EventLine(line, here, onClick = if (line.choice != null) ({ asked = line.event }) else null)
+                        is AgendaLine.OfEvent -> EventLine(line, if (line.key == focus) here.border(2.dp, colors.accent, TickTheme.shapes.small) else here, onClick = if (line.choice != null) ({ asked = line.event }) else null)
                     }
                 }
                 if (m.lines.isEmpty()) {

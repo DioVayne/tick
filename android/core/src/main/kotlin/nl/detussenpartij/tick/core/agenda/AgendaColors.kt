@@ -29,7 +29,7 @@ object SourceColors {
 
 /** The colours of the week grid: the `--ag-*` variables of public/style.css and what `.apick-*` mixes of them. */
 @Immutable
-internal class AgendaColors(private val c: TickColors) {
+class AgendaColors internal constructor(private val c: TickColors) {
     private val warm = TickPalettes.of(c) === TickPalettes.Retro
     private fun pick(light: Long, dark: Long, retro: Color): Color = if (warm) retro else Color(if (c.isDark) dark else light)
 
@@ -70,7 +70,7 @@ internal class AgendaColors(private val c: TickColors) {
 }
 
 @Composable
-internal fun agendaColors(): AgendaColors {
+fun agendaColors(): AgendaColors {
     val colors = TickTheme.colors
     return remember(colors) { AgendaColors(colors) }
 }

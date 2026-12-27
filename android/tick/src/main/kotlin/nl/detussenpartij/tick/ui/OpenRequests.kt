@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -269,14 +270,16 @@ object TickLinks {
 /**
  * Brings the stack to what was asked from outside the app ([OpenRequests]); one line in the shell, which only draws
  * this when someone is logged in. First the screen (the widget's list, a shortcut's screen), then the task on top of
- * it; the task is read from the phone's own data, which is there as soon as the database is.
+ * it; the task is read from the phone's own data, which is there as soon as the database is. [openTask] opens it: on
+ * top, or in the third column in the place of the one that is open there.
  */
 @Composable
-fun OpenRequestEffect(backStack: BackStack, has: (String) -> Boolean) {
+fun OpenRequestEffect(backStack: BackStack, openTask: (String) -> Unit = { backStack.open(Dest.TASK, it) }, has: (String) -> Boolean) {
     val repo = LocalRepository.current
     val asked by OpenRequests.request.collectAsState()
     val wanted by OpenRequests.task.collectAsState()
     val canOpen = has(Dest.TASK)
+    val open by rememberUpdatedState(openTask)
     LaunchedEffect(asked, wanted, canOpen) {
         asked?.let { request ->
             val (main, top) = OpenRequests.route(request, has)
@@ -288,6 +291,6 @@ fun OpenRequestEffect(backStack: BackStack, has: (String) -> Boolean) {
         if (!canOpen) return@LaunchedEffect
         val task = repo.task(ask.taskId)
         OpenRequests.opened(ask)
-        if (task != null && !task.deleted) backStack.open(Dest.TASK, TaskArg(task.id, pickWhen = ask.pickWhen && !task.done).arg)
+        if (task != null && !task.deleted) open(TaskArg(task.id, pickWhen = ask.pickWhen && !task.done).arg)
     }
 }

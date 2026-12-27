@@ -702,6 +702,7 @@
     <string name="nat_quick_place_search_hint">Address or name of a place</string>
     <string name="nat_quick_place_searching">Searching…</string>
     <string name="ui_task">Task</string>
+    <string name="ui_pick_task">Pick a task</string>
     <string name="when_title">Remind me</string>
     <string name="quickdate_note">from your text</string>
     <string name="quickdate_ignore">Ignore</string>
@@ -738,6 +739,13 @@
     <string name="bb_manager_count">Tidy up: %1$s old tasks</string>
     <string name="bb_manager_count_one">Tidy up: 1 old task</string>
     <string name="cal_title">Calendar</string>
+    <string name="cal_open">Calendar</string>
+    <string name="tagenda_title">Calendar today</string>
+    <string name="tagenda_sub">From your linked calendar · appointments only</string>
+    <string name="tagenda_empty">No appointments today.</string>
+    <string name="tagenda_untitled">(no title)</string>
+    <!-- {title}, {time} -->
+    <string name="tagenda_open_event">%1$s, %2$s: open in the calendar</string>
     <string name="cal_month">Month</string>
     <string name="cal_agenda">Agenda</string>
     <string name="cal_today">Today</string>
@@ -813,6 +821,7 @@
     <string name="mgr_summary">%1$s scheduled, %2$s moved to top, %3$s deleted, %4$s left as is</string>
     <string name="mgr_back">Back to your list</string>
     <string name="mgr_first_intro">You go through old tasks one by one. You decide what happens to each.</string>
+    <string name="mgr_intro">Tasks you have not looked at in a long time come back here. For each one you choose: schedule it, move it to the top, leave it or delete it.</string>
     <string name="set_online_only">Can only be changed while online</string>
     <string name="set_saved">Saved</string>
     <!-- {reason} -->
