@@ -705,7 +705,7 @@ Two screens of their own, each a feature with its own switch (`userSwitchable`),
 - **Drawing.** One day is one item of a `LazyRow`, its head and its column together, and moving up and down only moves layers. So a head cannot come loose from its day, which is what went wrong in the Java grid (Q-66). Where it stands is kept in days and half hours, so it survives turning the phone and the system stopping the app.
 - **For a screen reader** every half hour to pick is a button that says its day, time, appointment and task; the heads of the days are headings. With large text there are fewer days and higher rows.
 - **"during Dentist"** stands behind the reminder of a task that falls in an appointment (`rememberDuring`), as `duringNote` in `steps.js`; not on a task that is late or done.
-- **Different from the web app**: on the day the clock changes appointments stand at their time on the clock (the web grid draws them an hour off); an appointment of several days says per day what is true; no card under a mouse that only hovers, and no arrow keys.
+- **Different from the web app**: an appointment of several days says per day what is true; no card under a mouse that only hovers, and no arrow keys.
 - **Tests**: `WeekGridGoldenTest`, `WeekGridTest` (`:logic`), `AgendaFlowTest`, `LegacyQuickAddTest`, `AgendaScreenshotTest`.
 
 **Tidy up** (`feature/manager`; the web app's `public/manager.js`, the rule for "old" is `logic/Review`).
