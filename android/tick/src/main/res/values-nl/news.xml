@@ -3,6 +3,7 @@
      change news.js and run: node tools/news-android.mjs -->
 <resources>
     <string name="news_20261228_tidy_desc">Oude taken opruimen? Op de kaart staat nu de hele omschrijving, met open subtaken en bijlagen. Je kunt ook de hele taak openen en daarna verdergaan bij dezelfde kaart.</string>
+    <string name="news_20261228_undo_again">Een herhalende taak afgevinkt, ongedaan gemaakt en meteen weer afgevinkt? Ook bij een trage verbinding telt die laatste tik nu.</string>
     <string name="news_20261227_android">Android-app 1.15.26: Ongedaan maken en snel achter elkaar afvinken in de widget reageren meteen, de widget toont nooit de taken van wie de telefoon eerder gebruikte, en bij meer dan 100 taken staat erbij hoeveel er nog in Tick staan.</string>
     <string name="news_20261227_logout">Alleen hier uitloggen in de Android-app (1.15.26) logt nu ook de widget op die telefoon uit en stopt de meldingen. Je andere apparaten blijven ingelogd.</string>
     <string name="news_20261227_clock">Op de dag dat de klok verzet wordt, staan je afspraken en de lijn van nu op de juiste tijd als je een tijd kiest in je agenda.</string>

@@ -3,6 +3,7 @@
      change news.js and run: node tools/news-android.mjs -->
 <resources>
     <string name="news_20261228_tidy_desc">Tidying up old tasks? The card now shows the whole description, open subtasks and attachments, and you can open the whole task and come back to the same card.</string>
+    <string name="news_20261228_undo_again">Ticked off a repeating task, tapped Undo and ticked it off again right away? On a slow connection that last tick now counts too.</string>
     <string name="news_20261227_android">Android app 1.15.26: Undo and quick ticks in the widget react at once, the widget never shows the tasks of someone who used the phone before, and with more than 100 tasks it says how many are left in Tick.</string>
     <string name="news_20261227_logout">Log out here only in the Android app (1.15.26) now also logs out the widget on that phone and stops its notifications. Your other devices stay logged in.</string>
     <string name="news_20261227_clock">On the day the clock changes, your appointments and the line of now are at the right time when you pick a time in your calendar.</string>
