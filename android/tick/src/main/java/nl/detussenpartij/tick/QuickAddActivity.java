@@ -698,7 +698,7 @@ public class QuickAddActivity extends ComponentActivity {
         return state != null && mark.getOwner().equals(state.getString(STATE_OWNER));
     }
 
-    /** Het rooster is dicht: verder typen, als het toetsenbord er daarvoor ook was. */
+    /** Het rooster is dicht: verder typen, als het toetsenbord er daarvoor ook was. Op Android 12 komt het pas na een tik in het veld. */
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
