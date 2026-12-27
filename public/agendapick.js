@@ -8,7 +8,7 @@
 // nu staat; onderaan op een vaste plek Wissen en "Andere datum…" (de gewone datumkiezer, die niet terugleidt naar hier).
 // Smal is het (bijna) volledig scherm, met dezelfde pijlen per week als breed.
 // Het rekenwerk staat in agendagrid.js; de afspraken komen uit agenda.js.
-import { allDayTitles, dayEvents, daySlots, gridDays, MAX_DAYS, openHour, PAGE_DAYS, tipSet } from './agendagrid.js';
+import { allDayTitles, dayEvents, daySlots, gridDays, MAX_DAYS, openHour, PAGE_DAYS, rowOf, tipSet } from './agendagrid.js';
 import { busyNow, sourceName, sourceOf, sourcesNow } from './agenda.js';
 import { dateLocale, t } from './i18n.js';
 import { whenText } from './planner.js';
@@ -149,7 +149,7 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
       }
       if (d === 0) {
         const line = el('div', { class: 'apick-now', 'aria-hidden': 'true' });
-        line.style.setProperty('--top', String((now - day.start) / (30 * 60_000)));
+        line.style.setProperty('--top', String(rowOf(now, day)));
         col.append(line);
       }
       kids.push(col);
@@ -240,7 +240,7 @@ export function openAgendaPicker(anchor, current, onPick, { onOther, onDismiss, 
     }
     const [today] = gridDays(now, 1);
     const line = /** @type {HTMLElement | null} */ (grid.querySelector('.apick-now'));
-    line?.style.setProperty('--top', String((now - today.start) / (30 * 60_000)));
+    line?.style.setProperty('--top', String(rowOf(now, today)));
     for (const b of grid.querySelectorAll('.apick-slot[data-d="0"][data-at]')) {
       if (Number(/** @type {HTMLElement} */ (b).dataset.at) > now) continue;
       const hour = b.classList.contains('hour') ? ' hour' : '';

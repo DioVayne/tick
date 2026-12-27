@@ -5,6 +5,7 @@ import { zonedParts, zonedToUtc, getDefaultTime, nextOccurrence, normalizeRule, 
 import { applyListOp, findList, mergeLists, normName } from './lists.js';
 import { PUSH_OFF_KEY, PUSH_ON_KEY, closeStaleNotes } from './push.js';
 import { staleTasks } from './review.js';
+import { uuid } from './uuid.js';
 
 const STEP = 1_000_000;
 export const UNDO_MS = 5000;
@@ -131,7 +132,7 @@ function followLists(before) {
   listeners.lists.forEach((fn) => fn(nameNow));
 }
 /** Een eigen id voor een nieuwe lijst, in de vorm die de server gebruikt. */
-const newListId = () => crypto.randomUUID().replaceAll('-', '').slice(-12);
+const newListId = () => uuid().replaceAll('-', '').slice(-12);
 
 /**
  * De namen van iedereen met wie `userId` iets deelt (gedeelde lijsten en taken, ook openstaande uitnodigingen), uit wat
@@ -534,7 +535,7 @@ const outboxLock = (fn) => (globalThis.navigator?.locks ? navigator.locks.reques
 async function deviceId() {
   let id = await db.kvGet('device').catch(() => null);
   if (!id) {
-    id = crypto.randomUUID();
+    id = uuid();
     await db.kvSet('device', id).catch(() => {});
   }
   return id;
@@ -994,7 +995,7 @@ function checkFirstUse() {
 
 // ---------- acties ----------
 const newTask = (fields) => ({
-  id: crypto.randomUUID(), description: '', remind_at: null, notified: false, location: null, location_notified: false, pinned: false, done: false, done_at: null, source: 'app', ...fields,
+  id: uuid(), description: '', remind_at: null, notified: false, location: null, location_notified: false, pinned: false, done: false, done_at: null, source: 'app', ...fields,
 });
 
 /**
@@ -1098,7 +1099,7 @@ export function toggleDone(t) {
     state.justDone.delete(t.id);
     changed();
   }, UNDO_MS);
-  const action = t.repeat && !t.parent_id ? crypto.randomUUID() : undefined;
+  const action = t.repeat && !t.parent_id ? uuid() : undefined;
   state.justDone.set(t.id, { timer, task: t, at: Date.now(), action }); // at: voor het aftelbalkje in de lijst
   // `at`: het moment van de tik. Komt hij pas later aan (offline), dan schuift de server vanaf dan door, zoals hier
   // lokaal, en slaat hij de keer erna niet over.
