@@ -238,6 +238,7 @@ public class MainActivity extends Activity {
             String entered = token.getText().toString().trim();
             if (!entered.equals(Prefs.token(this))) {
                 // Een handmatige sleutel kan van iedereen zijn: gegevens van de vorige sleutel wissen.
+                Prefs.setToken(this, ""); // eerst: een verversing die nog loopt bewaart dan niets meer
                 Prefs.wipeAccountData(this);
                 Prefs.setUserId(this, "");
                 Notify.cancelPlaces(this);
