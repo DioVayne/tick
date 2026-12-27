@@ -102,6 +102,25 @@ class TicksTest {
         assertEquals(listOf("r"), ended.tray.map { it.task.id })
     }
 
+    @Test fun `after Undo a repeating task shows the day it goes back to at once, not first the next one`() {
+        fun on(day: String, title: String = "r") = task(
+            "r", "title" to str(title), "remind_at" to str(day),
+            "repeat" to buildJsonObject { put("rule", "FREQ=DAILY"); put("start", "2030-01-07T09:00:00.000Z"); put("at", day) },
+        ).asTask()
+        val (first, next, later) = listOf("2030-01-07T09:00:00.000Z", "2030-01-08T09:00:00.000Z", "2030-01-20T09:00:00.000Z")
+        fun shown(database: Task, movedTo: String?): Task {
+            val back = mapOf("r" to Tick(on(first), emptyList(), 1_000, TickKind.Repeat, restoringSince = 2_000, movedTo = movedTo))
+            val all = Ticks.apply(listOf(plain("a"), database, plain("b")), back)
+            assertEquals("in its place, once", listOf("a", "r", "b"), all.tasks.map { it.id })
+            assertTrue(all.pending.isEmpty() && all.tray.isEmpty())
+            return all.tasks[1]
+        }
+        assertEquals("the undo is not in the database yet", first, shown(on(next), movedTo = next).repeat!!.at)
+        assertEquals("nor is the tick", first, shown(on(next), movedTo = null).repeat!!.at)
+        assertEquals("it is: what the database has", "new title", shown(on(first, "new title"), movedTo = next).title)
+        assertEquals("a new time given since counts at once", later, shown(on(later), movedTo = next).repeat!!.at)
+    }
+
     @Test fun `after Undo the task is back at once with its subtasks, drawn from the tick until the database has it`() {
         val a = task("a", "pinned" to bool(true)).asTask()
         val k = sub("k", "a")

@@ -150,6 +150,7 @@ class TaskActionsTest {
         assertTrue(row.pending && row.checked)
         assertEquals(Instant.parse("2030-01-08T09:00:00Z"), row.task.remindAt)
         assertEquals(TickKind.Repeat, actions.ticks.value.getValue("r").kind)
+        assertEquals("2030-01-08T09:00:00.000Z", actions.ticks.value.getValue("r").movedTo)
 
         actions.undo("r")
         row = rows(rig, actions).rows.single()

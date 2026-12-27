@@ -252,7 +252,6 @@ class SyncEngine(
         zone = ZoneId.systemDefault()
         defaultTime = DefaultTime.FALLBACK
         me = Me(null)
-        rules.reset()
         status.value = Status()
     }
 
@@ -285,6 +284,8 @@ class SyncEngine(
      * reach only days later:
      * - the fixed id of the list it is about ([ServerPoints]; `listIdOf` in store.js): by then the list can have
      *   another name, and its name can belong to another list. A new list gets an id of its own;
+     * - what an undo of a repeating task goes back to ([RepeatStep]): the server knows that itself, but this phone puts
+     *   the undo back on top of every list it gets until the server has it;
      * - where a rhythm without a reminder starts (`withStart` in store.js): today, not the day it arrives. Not on
      *   somebody else's task: the server takes its owner's default time and zone, which are not known here.
      */
@@ -306,12 +307,13 @@ class SyncEngine(
                 if (op.type == OpType.CREATE) task = t.edit { put("remind_at", start) }.raw
             }
         }
-        return if (more.isEmpty()) op else op.copy(body = JsonObject(op.bodyJson + more).toString(), task = task)
+        if (op.type == OpType.UPDATE && op.bodyJson.flag("done") == false) tx.task(op.taskId)?.let { rules.stepBack(it, op, Steps.read(tx)) }?.let { task = it.toJson().toString() }
+        return if (more.isEmpty() && task == op.task) op else op.copy(body = JsonObject(op.bodyJson + more).toString(), task = task)
     }
 
     // A change on the phone: the tasks (LocalRules) and, for a change to a list, the lists (ListRules).
     private fun applyLocal(tx: StoreTx, op: OutboxOp) {
-        rules.apply(tx, op)
+        Steps.with(tx, clock()) { rules.apply(tx, op, it) }
         if (op.type.isList) tx.lists().let { was -> ListRules.apply(was, op).let { if (it != was) tx.replaceLists(it) } }
     }
 
@@ -395,7 +397,7 @@ class SyncEngine(
                 tx.allTasks().forEach { tx.removeTask(it.id) }
                 tx.ops().forEach { tx.removeOp(it.seq) }
                 tx.replaceLists(emptyList())
-                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.FIRST_USE)) tx.setMeta(key, null)
+                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.FIRST_USE, Meta.STEPS)) tx.setMeta(key, null)
             }
             // A login that does not know yet whose it is does not take away what the database does know.
             val owner = if (was != null && Owner.whose(was, account) == Owner.Whose.UNKNOWN && account.userId.isEmpty()) Owner.normal(was) else owner(account)
@@ -648,8 +650,14 @@ class SyncEngine(
         for (op in waiting) if (op.type == OpType.RESTORE && op.taskId !in next) {
             current[op.taskId]?.let { t -> (listOf(t) + current.values.filter { it.parentId == t.id }).forEach { next.putIfAbsent(it.id, it) } }
         }
+        // A task taken back here whose undo still waits is done on the server, and so may be in neither answer: the done
+        // ones were not fetched, or it is older than the newest [DONE_LIMIT]. Start from the phone's copy, with all that
+        // was opened together with it. (Deleted elsewhere: the server says so when the undo gets there.)
+        for (op in waiting) if (op.type == OpType.UPDATE && op.bodyJson.flag("done") == false && op.taskId !in next) {
+            current[op.taskId]?.let { t -> current.values.filter { it.id == t.id || it.parentId == t.id || it.id == t.parentId }.forEach { next.putIfAbsent(it.id, it) } }
+        }
         val table = MapTable(next)
-        waiting.forEach { rules.apply(table, it) }
+        Steps.with(tx, clock()) { steps -> waiting.forEach { rules.apply(table, it, steps) } }
         for ((id, t) in next) if (current[id] != t) tx.putTask(t)
         for (id in current.keys) if (id !in next) tx.removeTask(id)
     }

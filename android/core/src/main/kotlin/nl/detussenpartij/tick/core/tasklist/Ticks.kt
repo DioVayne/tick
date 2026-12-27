@@ -21,6 +21,7 @@ enum class TickKind {
  *   the database is not there yet (the tray, and the row that comes back after Undo).
  * @property at when it was ticked (ms), and [stays] how long Undo is offered from then on.
  * @property restoringSince Undo was tapped at this moment: the task is on its way back into the list.
+ * @property movedTo of a repeating task: the time the tick moved it on to, once the database has the tick.
  */
 data class Tick(
     val task: Task,
@@ -29,6 +30,7 @@ data class Tick(
     val kind: TickKind,
     val restoringSince: Long? = null,
     val stays: Long = Ticks.UNDO_MS,
+    val movedTo: String? = null,
 ) {
     val restoring: Boolean get() = restoringSince != null
 }
@@ -82,7 +84,8 @@ object Ticks {
      *   still has it open for a moment: the row does not flash back.
      * - A ticked subtask stays under its parent as ticked; a repeating task stays in place as ticked while it is
      *   still open (it moved on). When its rhythm ended it is done like a plain task.
-     * - A task whose Undo was tapped is back in the list at once, drawn from the tick until the database has it.
+     * - A task whose Undo was tapped is back in the list at once, drawn from the tick until the database has it. A
+     *   repeating task too: it is in the database all the time, but until the undo is there on its next day.
      */
     fun apply(open: List<Task>, ticks: Map<String, Tick>): Shown {
         if (ticks.isEmpty()) return Shown(open, emptySet(), emptyList())
@@ -91,12 +94,15 @@ object Ticks {
         val pending = LinkedHashSet<String>()
         val extra = ArrayList<Task>()
         val tray = ArrayList<Tick>()
+        val instead = HashMap<String, Task>()
         for (t in ticks.values.sortedBy { it.at }) {
             val id = t.task.id
             when {
                 t.restoring -> if (id !in have) {
                     extra += t.task
                     t.kids.filterTo(extra) { it.id !in have }
+                } else if (t.kind == TickKind.Repeat) {
+                    instead[id] = t.task
                 }
                 t.kind == TickKind.Sub -> {
                     pending += id
@@ -109,7 +115,15 @@ object Ticks {
                 }
             }
         }
-        val tasks = if (hidden.isEmpty() && extra.isEmpty()) open else (open + extra).filter { it.id !in hidden && it.parentId !in hidden }
+        // Only where the database still has the day the tick moved on to: a new time given since counts at once.
+        val now = if (instead.isEmpty()) open else open.map { d -> instead[d.id]?.takeIf { d.stillMoved(it, ticks.getValue(d.id).movedTo) } ?: d }
+        val tasks = if (hidden.isEmpty() && extra.isEmpty()) now else (now + extra).filter { it.id !in hidden && it.parentId !in hidden }
         return Shown(tasks, pending, tray)
+    }
+
+    /** Is this task, in the database, still where the tick of [before] put it: at [movedTo] (null: not known yet)? */
+    private fun Task.stillMoved(before: Task, movedTo: String?): Boolean {
+        val at = repeat?.at ?: return false
+        return at != before.repeat?.at && (movedTo == null || at == movedTo)
     }
 }

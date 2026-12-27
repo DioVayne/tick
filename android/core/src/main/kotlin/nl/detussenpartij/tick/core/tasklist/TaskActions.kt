@@ -58,7 +58,13 @@ class TaskActions(
             val ticked = repo.setDone(task.id, task.repeat?.at)
             // Nothing happened (on someone else's name, logged out meanwhile): the task is not ticked after all.
             val after = repo.task(task.id)
-            if (!ticked || after == null || after.deleted || (!after.done && after.raw == task.raw)) state.update { if (it[task.id] === tick) it - task.id else it }
+            if (!ticked || after == null || after.deleted || (!after.done && after.raw == task.raw)) {
+                state.update { if (it[task.id] === tick) it - task.id else it }
+                return@launch
+            }
+            // Where it moved on to, for the moment between a tap on Undo and the database (the tick may be on its way back already).
+            val next = after.repeat?.at?.takeIf { tick.kind == TickKind.Repeat && it != task.repeat?.at } ?: return@launch
+            state.update { all -> all[task.id]?.takeIf { it.task === task && it.at == tick.at }?.let { all + (task.id to it.copy(movedTo = next)) } ?: all }
         }
     }
 

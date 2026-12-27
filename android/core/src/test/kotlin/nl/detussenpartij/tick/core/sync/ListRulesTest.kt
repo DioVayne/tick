@@ -49,7 +49,7 @@ class ListRulesTest {
     /** Mirrors 'applyListOp hernoemen raakt alleen exact die lijst'. */
     @Test fun `renaming touches only exactly that list`() {
         put(task("1", "list" to str("Wekr")), task("2", "list" to str("wekr")))
-        rules.apply(table, rename("Wekr", "Werk"))
+        rules.apply(table, rename("Wekr", "Werk"), HashMap())
         assertEquals(mapOf("1" to "Werk", "2" to "wekr"), lists())
     }
 
@@ -57,12 +57,12 @@ class ListRulesTest {
     @Test fun `deleting a list, its tasks to Inbox or to the trash with their subtasks`() {
         val tasks = arrayOf(task("1", "list" to str("Thuis")), task("2", "list" to str("Thuis"), "parent_id" to str("1")), task("3", "list" to str("Werk")))
         put(*tasks)
-        rules.apply(table, delete("Thuis", ListRules.TO_INBOX))
+        rules.apply(table, delete("Thuis", ListRules.TO_INBOX), HashMap())
         assertEquals(mapOf("1" to "Inbox", "2" to "Inbox", "3" to "Werk"), lists())
 
         table.tasks.clear()
         put(*tasks, task("4", "list" to str("Thuis"), "done" to bool(true)))
-        rules.apply(table, delete("Thuis", ListRules.WITH_TASKS))
+        rules.apply(table, delete("Thuis", ListRules.WITH_TASKS), HashMap())
         // Where store.js drops them, the phone keeps them with the moment they went (like any deleted task).
         assertEquals(listOf("3"), table.allTasks().filter { !it.deleted }.map { it.id })
         assertEquals(setOf(Instant.ofEpochMilli(t0)), table.allTasks().filter { it.deleted }.map { it.deletedAt }.toSet())
@@ -71,8 +71,8 @@ class ListRulesTest {
     /** Mirrors 'een create in de oude lijst vóór de hernoeming eindigt in de nieuwe lijst': the outbox is replayed in order. */
     @Test fun `a task made in the old list before the rename ends in the new list`() {
         val made = task("1", "list" to str("Wekr"))
-        rules.apply(table, OutboxOp(type = OpType.CREATE, taskId = "1", body = made.toString(), at = t0, task = made.toString()))
-        rules.apply(table, rename("Wekr", "Werk"))
+        rules.apply(table, OutboxOp(type = OpType.CREATE, taskId = "1", body = made.toString(), at = t0, task = made.toString()), HashMap())
+        rules.apply(table, rename("Wekr", "Werk"), HashMap())
         assertEquals("Werk", table.task("1")!!.list)
     }
 

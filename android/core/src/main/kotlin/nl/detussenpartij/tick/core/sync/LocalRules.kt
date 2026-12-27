@@ -19,7 +19,6 @@ import nl.detussenpartij.tick.logic.WallClock
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The repeat rules of `public/repeat.js`, as far as a local change needs them. The app's one is [LogicRepeatEngine]
@@ -55,26 +54,14 @@ class LocalRules(
     private val me: () -> Me = { Me(null) },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    /** The state of a repeating task before it moved on (`undoRepeat` in store.js): in memory only, as there. */
-    private class Rolled(
-        val next: String,
-        val at: String,
-        val remindAt: JsonElement,
-        val notified: JsonElement,
-        val locationNotified: JsonElement,
-        val kids: List<Kid>,
-        val ms: Long,
-        val action: String?,
-    )
-
-    private class Kid(val id: String, val doneAt: JsonElement, val doneBy: JsonElement?)
-
-    private val undoRepeat = ConcurrentHashMap<String, Rolled>()
-
-    /** Another account: nothing of the old one is left to undo. */
-    fun reset() = undoRepeat.clear()
-
-    fun apply(table: TaskTable, op: OutboxOp) {
+    /**
+     * Applies [op] to [table]. [steps] is the last step of every repeating task ([Steps]): a tick adds one, an undo or a
+     * new time takes it away.
+     *
+     * A change that waits is applied again on every list the server gives, so applying it must not lean on anything
+     * that was used up the first time. An undo therefore brings the step it turns back itself (see [stepBack]).
+     */
+    fun apply(table: TaskTable, op: OutboxOp, steps: MutableMap<String, RepeatStep>) {
         when (op.type) {
             OpType.CREATE -> {
                 val t = op.task?.let(Task::fromRaw) ?: return
@@ -96,7 +83,7 @@ class LocalRules(
                     table.change(x) { put("deleted_at", JsonNull) }
                 }
             }
-            OpType.UPDATE -> update(table, op)
+            OpType.UPDATE -> update(table, op, steps)
             // Looked at in a round of Tidy up (`reviewed` in store.js): the task counts as seen from that moment.
             OpType.REVIEWED -> {
                 val t = table.task(op.taskId) ?: return
@@ -124,7 +111,21 @@ class LocalRules(
         }
     }
 
-    private fun update(table: TaskTable, op: OutboxOp) {
+    /**
+     * The step the undo [op] of the task [t] turns back, or null: [op] is no undo of a step, or that step is not known.
+     * Only the step of that tick (`undo`), or without it the one of the current time: an old undo does not turn back a
+     * newer step. For the change itself, before it is stored: from then on it brings the step along (`OutboxOp.task`).
+     */
+    fun stepBack(t: Task, op: OutboxOp, steps: Map<String, RepeatStep>): RepeatStep? {
+        val rep = t.repeat
+        if (op.type != OpType.UPDATE || rep == null || t.done || op.bodyJson.flag("done") != false) return null
+        return steps[t.id]?.takeIf { matches(it, op.bodyJson, rep.at) }
+    }
+
+    private fun matches(step: RepeatStep, body: JsonObject, at: String): Boolean =
+        if ("undo" in body) step.action == body.text("undo") else "occurrence" !in body || body.text("occurrence") == at
+
+    private fun update(table: TaskTable, op: OutboxOp, steps: MutableMap<String, RepeatStep>) {
         val before = table.task(op.taskId) ?: return
         val body = op.bodyJson
         // `at` (the moment of the tick) is for the server only; here op.at counts.
@@ -133,8 +134,6 @@ class LocalRules(
         val occurrence = body.text("occurrence")
         val claimed = body["claimed"]
         val action = body.text("action")
-        val hasUndo = "undo" in body
-        val undo = body.text("undo")
         val fields = body.filterKeys { it !in NOT_FIELDS }
         val rhythm = fields["repeat"]
 
@@ -148,7 +147,7 @@ class LocalRules(
             if ("location" in fields) put("location_notified", FALSE)
         }
         // A new time or rhythm: nothing left to turn back.
-        if ("remind_at" in fields || "repeat" in fields) undoRepeat.remove(changed.id)
+        if ("remind_at" in fields || "repeat" in fields) steps.remove(changed.id)
         val t = if (rhythm is JsonNull || fields["remind_at"] is JsonNull) changed
         else newRhythm(changed, rhythm, fields["remind_at"] ?: changed.json["remind_at"]).also { if (it != changed) table.putTask(it) }
         fields["list"]?.let { list -> for (x in table.kids(t.id)) if (!x.done && !x.deleted) table.change(x) { put("list", list) } }
@@ -167,10 +166,10 @@ class LocalRules(
         if (rolling != null && next != null) {
             val kids = table.kids(t.id).filter { it.done && !it.deleted }
             // Every step overwrites the state: undo turns back the last step (as on the server).
-            undoRepeat[t.id] = Rolled(
+            steps[t.id] = RepeatStep(
                 next = next, at = rolling.at, remindAt = t.json["remind_at"] ?: JsonNull, notified = t.json["notified"] ?: FALSE,
                 locationNotified = t.json["location_notified"] ?: FALSE,
-                kids = kids.map { Kid(it.id, it.json["done_at"] ?: JsonNull, it.json["done_by"]) }, ms = now, action = action,
+                kids = kids.map { RepeatStep.Kid(it.id, it.json["done_at"] ?: JsonNull, it.json["done_by"]) }, ms = now, action = action,
             )
             table.change(t) {
                 put("remind_at", JsonPrimitive(next))
@@ -180,11 +179,10 @@ class LocalRules(
             }
             for (x in kids) table.change(x) { reopen() }
         } else if (done == false && !t.done && rep != null) {
-            // Only the step of that tick (undo), or without undo the current occurrence: an old undo does not turn
-            // back a newer step.
-            val prev = undoRepeat[t.id]
-            if (if (hasUndo) prev?.action != undo else hasOccurrence && occurrence != rep.at) return
-            undoRepeat.remove(t.id)
+            // What the undo brought along counts also when newer steps were made since, or when none is known any more.
+            val known = stepBack(t, op, steps)
+            if (known != null) steps.remove(t.id)
+            val prev = known ?: RepeatStep.of(op.task)
             if (prev != null && prev.next == rep.at && op.at - prev.ms < REPEAT_UNDO_MS) {
                 table.change(t) {
                     put("remind_at", prev.remindAt)
