@@ -1638,7 +1638,7 @@
     <string name="nat_find_updates">nieuwe versie downloaden installeren bijwerken</string>
     <string name="nat_find_admin">beheerder gebruikers accounts gemeld</string>
     <string name="ai_f_duration">Hoe lang het duurt</string>
-    <string name="ai_f_duration_note">AI schat hoe lang een nieuwe taak duurt, alleen aan de hand van de titel.</string>
+    <string name="ai_f_duration_note">AI schat hoe lang een nieuwe taak duurt, aan de hand van de titel en het begin van de omschrijving.</string>
     <!-- {n} -->
     <string name="dur_min">%1$s min</string>
     <!-- {n} -->
@@ -1735,7 +1735,7 @@
     <string name="aim_thinking">Tick denkt na…</string>
     <string name="aim_title">Opruimen</string>
     <string name="ai_f_manager">Tickmanager met AI-hulp</string>
-    <string name="ai_f_manager_note">Deelt oude taken in als klein, groot of onduidelijk en helpt je per soort.</string>
+    <string name="ai_f_manager_note">Deelt oude taken in als klein, groot of onduidelijk, op titel en omschrijving, en helpt je per soort.</string>
     <string name="nat_ai_intro">Deze functies gebruiken AI. Ze delen één tegoed per dag.</string>
     <string name="nat_ai_phone">De schakelaars gelden voor deze telefoon. Wat hier uit staat, blijft werken in Tick in je browser.</string>
     <string name="ai_today">Je AI-tegoed vandaag</string>
@@ -1747,7 +1747,7 @@
     <string name="ai_reset_in">Weer vol om %1$s (over %2$s uur).</string>
     <!-- {time} -->
     <string name="ai_reset_soon">Weer vol om %1$s.</string>
-    <string name="ai_budget_note">Een token is een klein stukje tekst. De duur van een taak inschatten kost zo\'n 300, een taak opsplitsen zo\'n 600, en een minuut inspreken 5.000.</string>
+    <string name="ai_budget_note">Een token is een klein stukje tekst. De duur van een taak inschatten kost zo\'n 400, een taak opsplitsen zo\'n 600, en een minuut inspreken 5.000.</string>
     <string name="ai_usage_unknown">Je verbruik kon nu niet geladen worden.</string>
     <string name="ai_usage_offline">Je verbruik zie je zodra je online bent.</string>
     <!-- {phone} -->

@@ -1638,7 +1638,7 @@
     <string name="nat_find_updates">new version download install</string>
     <string name="nat_find_admin">administrator users reports accounts</string>
     <string name="ai_f_duration">How long it takes</string>
-    <string name="ai_f_duration_note">AI estimates how long a new task takes, from its title only.</string>
+    <string name="ai_f_duration_note">AI estimates how long a new task takes, from its title and the start of its description.</string>
     <!-- {n} -->
     <string name="dur_min">%1$s min</string>
     <!-- {n} -->
@@ -1735,7 +1735,7 @@
     <string name="aim_thinking">Tick is thinking…</string>
     <string name="aim_title">Tidy up</string>
     <string name="ai_f_manager">Tickmanager with AI help</string>
-    <string name="ai_f_manager_note">Sorts old tasks into small, big and unclear, and helps you with each kind.</string>
+    <string name="ai_f_manager_note">Sorts old tasks into small, big and unclear by title and description, and helps you with each kind.</string>
     <string name="nat_ai_intro">These features use AI. They share one budget per day.</string>
     <string name="nat_ai_phone">The switches are for this phone. What is off here keeps working in Tick in your browser.</string>
     <string name="ai_today">Your AI allowance today</string>
@@ -1747,7 +1747,7 @@
     <string name="ai_reset_in">Full again at %1$s (in %2$s h).</string>
     <!-- {time} -->
     <string name="ai_reset_soon">Full again at %1$s.</string>
-    <string name="ai_budget_note">A token is a small piece of text. Estimating how long a task takes costs about 300, splitting a task about 600, and a minute of speech 5,000.</string>
+    <string name="ai_budget_note">A token is a small piece of text. Estimating how long a task takes costs about 400, splitting a task about 600, and a minute of speech 5,000.</string>
     <string name="ai_usage_unknown">Could not load your usage right now.</string>
     <string name="ai_usage_offline">You can see your usage when you are online.</string>
     <!-- {phone} -->

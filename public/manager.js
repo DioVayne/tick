@@ -10,6 +10,7 @@ import { nextIndex, reviewPrefsOf, staleDays, staleTasks, topOf } from './review
 import { closeDrawer } from './sidebar.js';
 import { lists, markReviewed, setListReview, skippedLists, staleNow, state, update } from './store.js';
 import { deleteWithUndo, swipedAway } from './swipe.js';
+import { closeOther, refreshInfo, taskInfo } from './taskcard.js';
 import { aiEscape, aiManagerOn, refreshAi, resetAi, showAsk } from './aimanager.js'; // aimanager
 
 /**
@@ -146,12 +147,11 @@ function ageText(days) {
 function showCard() {
   const r = S.round;
   if (!r || !S.root) return;
-  r.i = nextIndex(r.ids, r.i, new Set(state.open.filter((x) => !swipedAway(x)).map((x) => x.id)));
+  r.i = nextIndex(r.ids, r.i, new Set(state.open.filter((x) => !x.done && !swipedAway(x)).map((x) => x.id)));
   if (r.i >= r.ids.length) { showSummary(); return; }
   const task = state.open.find((x) => x.id === r.ids[r.i]);
   if (!task) return; // kan niet: nextIndex gaf een open taak
   S.view = 'card';
-  const desc = (task.description ?? '').trim();
   const actions = el('div', { class: 'mgr-actions' });
   const done = (/** @type {'planned' | 'top' | 'deleted' | 'kept'} */ kind) => { r.n[kind]++; r.i++; r.busy = false; showCard(); };
   // Inplannen (Q-71): meteen hetzelfde weekrooster als "Herinner me…" (agendapick.js), met of zonder gekoppelde agenda.
@@ -189,11 +189,12 @@ function showCard() {
       el('span', { class: 'mgr-progress' }, t('mgr.progress', { i: r.i + 1, n: r.ids.length })),
       el('button', { type: 'button', class: 'ghost mgr-stop', onclick: showPage }, t('mgr.stop'))),
     el('article', { class: 'mgr-card' },
-      el('h3', { class: 'mgr-title' }, task.title),
-      el('p', { class: 'mgr-meta' }, el('span', {}, task.list), el('span', {}, ageText(staleDays(task, Date.now())))),
-      desc ? el('p', { class: 'mgr-desc' }, desc.length > 140 ? desc.slice(0, 140).trimEnd() + '…' : desc) : null),
+      el('h3', { class: 'mgr-title', 'data-live': 'title' }, task.title),
+      el('p', { class: 'mgr-meta' }, el('span', { 'data-live': 'list' }, task.list), el('span', {}, ageText(staleDays(task, Date.now())))),
+      taskInfo(task)),
     actions));
   drawActions();
+  closeOther(task.id);
 }
 
 function showSummary() {
@@ -220,7 +221,8 @@ export function refreshManager() {
   else if (S.view === 'page') showPage();
   else if (S.view === 'card' && S.round && !S.round.busy) {
     const id = S.round.ids[S.round.i];
-    if (!state.open.some((x) => x.id === id && !swipedAway(x))) showCard();
+    if (!state.open.some((x) => x.id === id && !x.done && !swipedAway(x))) showCard();
+    else refreshInfo(S.root); // de taak is geopend en veranderd: dezelfde kaart, met de nieuwe tekst
   }
 }
 

@@ -1024,7 +1024,24 @@ body.manager-open #main > :not(#manager):not(#net) { display: none; }
 .mgr-card { padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); margin-bottom: 14px; }
 .mgr-title { margin: 0 0 6px; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
 .mgr-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: var(--muted); font-size: .875rem; }
-.mgr-desc { margin: 10px 0 0; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+/* De omschrijving op de kaart (taskcard.js): zes regels (op een smal scherm vier), daaronder Meer tonen; uitgeklapt scrolt een heel lange tekst in
+   zijn eigen vak, zodat de knoppen van de kaart in beeld blijven. */
+.mgr-info { margin-top: 10px; }
+.mgr-desc.md { min-height: 0; max-height: 9.6em; padding: 0; overflow: hidden; cursor: auto; }
+.mgr-desc.md input[type="checkbox"] { cursor: default; }
+.mgr-desc.md.long:not(.open) { -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.mgr-desc.md.open { max-height: min(36dvh, 32rem); overflow-y: auto; overscroll-behavior: contain; }
+button.mgr-more, button.mgr-whole { display: block; min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: var(--link); font-size: .9375rem; }
+button.mgr-more[hidden] { display: none; }
+button.mgr-more:hover, button.mgr-whole:hover { background: transparent; text-decoration: underline; }
+.mgr-info-row { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.mgr-info:not(:has(> .mgr-extra)) { margin-bottom: -10px; }
+@media (max-width: 599.98px) { .mgr-desc.md:not(.open) { max-height: 6.4em; } }
+.mgr-whole-close, body.task-open .mgr-whole-open { display: none; }
+body.task-open .mgr-whole-close { display: inline; }
+.mgr-extra { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.45; }
+details.mgr-extra > summary { cursor: pointer; }
+.mgr-extra ul { margin: 4px 0 0; padding-left: 1.4em; color: var(--text); overflow-wrap: anywhere; }
 .mgr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .mgr-summary p { margin: 0 0 16px; line-height: 1.45; }
 /* De kaart in het lege detailpaneel (detail.js): uitleg, aantal en Opruimen starten; Kies een taak klein eronder. */
