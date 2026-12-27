@@ -202,6 +202,7 @@
     <string name="status_retry">opnieuw proberen</string>
     <string name="status_add">Taak toevoegen</string>
     <string name="widget_empty_list">Niets in deze lijst</string>
+    <string name="widget_more">Nog %1$d in Tick</string>
     <string name="refresh_synced">Verversen (bijgewerkt %s)</string>
     <string name="meta_doer">%s doet dit</string>
     <string name="meta_shared_with">Gedeeld met %s</string>

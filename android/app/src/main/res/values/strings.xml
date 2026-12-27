@@ -202,6 +202,7 @@
     <string name="status_retry">try again</string>
     <string name="status_add">Add a task</string>
     <string name="widget_empty_list">Nothing in this list</string>
+    <string name="widget_more">%1$d more in Tick</string>
     <string name="refresh_synced">Refresh (updated %s)</string>
     <string name="meta_doer">%s is doing this</string>
     <string name="meta_shared_with">Shared with %s</string>

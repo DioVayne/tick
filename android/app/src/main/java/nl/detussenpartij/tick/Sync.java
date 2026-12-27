@@ -42,6 +42,7 @@ final class Sync {
         }
         try {
             long fetchedFrom = System.currentTimeMillis();
+            String token = Prefs.token(c);
             String json = Api.call(c, "GET", "/api/tasks", null);
             Map<String, JSONObject> open = new HashMap<>();
             JSONArray arr = new JSONArray(json);
@@ -71,7 +72,11 @@ final class Sync {
             }
             // Eerst weggeveegde meldingen: die zetten location_notified in arr (en de cache) terug op false.
             if (retryRearm(c, arr, pending)) json = arr.toString();
-            saveServerList(c, json);
+            // Intussen uitgelogd of iemand anders gekoppeld: dit zijn niet meer de taken van deze telefoon.
+            if (!saveServerList(c, json, token)) {
+                TaskWidgetProvider.updateAll(c);
+                return;
+            }
             Notify.sweep(c, new JSONArray(Prefs.cache(c)), fetchedFrom);
             Prefs.setSyncError(c, null);
             Prefs.setLastSync(c, System.currentTimeMillis());
@@ -98,8 +103,10 @@ final class Sync {
     /**
      * Bewaart de lijst van de server als cache, maar net afgevinkte taken (nog in het ongedaan-venster) blijven zoals
      * en waar ze stonden, zodat de widget niet onder je vinger verschuift. Zie UndoPlan.merge.
+     * token: de sleutel waarmee json is opgehaald. Geldt die niet meer (uitgelogd, iemand anders gekoppeld), dan bewaart
+     * dit niets en geeft het false: de widget toont nooit de taken van wie er was.
      */
-    static void saveServerList(Context c, String json) {
+    static boolean saveServerList(Context c, String json, String token) {
         try {
             java.util.Set<String> held = UndoPlan.held(Prefs.pending(c), System.currentTimeMillis());
             if (!held.isEmpty()) {
@@ -115,7 +122,11 @@ final class Sync {
         } catch (Exception e) {
             Log.w("Tick", "Toegevoegde taken uit de wachtrij tonen mislukt", e);
         }
-        Prefs.setCache(c, json);
+        synchronized (Prefs.class) { // wipeAccountData heeft hetzelfde slot
+            if (!token.equals(Prefs.token(c))) return false;
+            Prefs.setCache(c, json);
+        }
+        return true;
     }
 
     /** Zet een wijziging in de wachtrij; een job vangt hem op als de app stopt voordat hij weg is. */

@@ -1996,10 +1996,7 @@ function ics() {
 
 // ── agendagrid.js and the part of planner.js it uses → nl.detussenpartij.tick.logic.WeekGrid ─────────────────────────
 
-/**
- * Days on which the clock changes are left out, except a spring night in Amsterdam for the half hours: the app puts an
- * appointment at its time on the clock there and takes the first of an hour that comes twice (see WeekGrid.kt).
- */
+/** With days on which the clock changes, forward and back (Q-106): the last four of `nows`, in Amsterdam and New York. */
 function weekgrid() {
   const dice = chance(5407);
   const between = (from, to) => from + dice.below(to - from + 1);
@@ -2020,7 +2017,7 @@ function weekgrid() {
   const days = [];
   const grids = [];
   const opens = [];
-  const nows = ['2026-01-12T09:07:00Z', '2026-01-16T17:50:00Z', '2025-06-14T21:59:30Z', '2025-06-10T03:30:00Z', '2025-12-31T23:20:00Z'];
+  const nows = ['2026-01-12T09:07:00Z', '2026-01-16T17:50:00Z', '2025-06-14T21:59:30Z', '2025-06-10T03:30:00Z', '2025-12-31T23:20:00Z', '2025-03-28T10:00:00Z', '2025-10-25T10:00:00Z', '2025-03-08T10:00:00Z', '2025-11-01T10:00:00Z'];
   for (const zone of CAL_ZONES) {
     for (const at of nows) {
       const now = Date.parse(at);

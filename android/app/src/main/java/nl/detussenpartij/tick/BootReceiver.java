@@ -38,12 +38,12 @@ public class BootReceiver extends BroadcastReceiver {
         }
         // Zonder netwerk nu: de periodieke job ververst zodra er wel netwerk is.
         SyncJob.schedulePeriodic(app);
-        if (!plan.refresh) return;
-
         final PendingResult result = goAsync();
         new Thread(() -> {
             try {
-                Sync.refresh(app);
+                // Hier wachten tot de widgets getekend zijn: na de broadcast kan Android de app bevriezen.
+                if (plan.rebuildWidgets) TaskWidgetProvider.updateAll(app);
+                if (plan.refresh) Sync.refresh(app);
             } catch (Throwable t) {
                 Log.w("Tick", "Verversen na herstart mislukt", t);
             } finally {

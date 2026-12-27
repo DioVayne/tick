@@ -32,6 +32,8 @@ So a small shopping list and a big day overview can sit side by side, each looki
 
 Tick tasks off right there: tap the circle. The task stays in its place for 6 seconds, struck through, with an **Undo** button; tap it to put the task back (a repeating task goes back to the date it had). On a narrow widget **Undo** is a small arrow (↶), so you can still read which task you ticked off. After that the task disappears. Because the row keeps its height and the list doesn't move during those seconds, you can tick off several tasks in a row without hitting the wrong one. Tap a task's title to open it in the app, tap the header to open the app on that list, and add a task with **➕** (it goes into the widget's list). A widget on one list follows that list when you rename it, at the next refresh (from Android app 1.15.25). The widget can be resized.
 
+A widget holds up to about 100 tasks. If you have more, the last line says how many are left, for example *84 more in Tick*; tap it to open the list in the app (in Android apps newer than 1.15.25).
+
 **What a row shows.** The title comes first. On the right of the title line:
 - the list, in widgets with *All tasks* or *Today and overdue*, as a small label in the list's color. Tasks in *Inbox* have no label. On a narrow widget the list moves to the line under the title, so the title keeps its room;
 - the reminder, as short as possible: *17:30* today, *yesterday* or *tomorrow*, the day (*Sat*) within a week, otherwise the date (*12 Dec*). Overdue is red and bold. Open the task for the exact date and time.
@@ -93,4 +95,5 @@ A date here uses 09:00, not your own reminder time.
 ## When something does not work
 - **No place notifications:** check in *Tick on this phone* that location is allowed all the time and that battery saving does not stop the app (see [Battery saving](#battery-saving)). The **Location notification log** there shows what happened and usually why a notification did not come; see [Places, When a notification does not come](places.md#when-a-notification-does-not-come).
 - **The widget says "not linked":** the key was revoked (under **⚙ Settings → Advanced → Keys**). Open the app and link again.
+- **The widget is empty, or keeps showing old tasks or those of someone who used this phone before:** in Android app 1.15.25 and older the widget could get stuck. Update the app; that also repairs a widget that is stuck now.
 - **Notifications twice:** if Chrome on the same phone also has notifications on, turn them off there; the app offers this hint once.

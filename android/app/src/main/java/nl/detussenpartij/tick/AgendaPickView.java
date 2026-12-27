@@ -474,7 +474,7 @@ final class AgendaPickView extends View {
                 slotText(c, s, x0, i * rowH, cw, muted, false, true);
             }
             if (d == 0) {
-                float ny = (float) (nowMs - day.start) / AgendaGrid.BLOCK_MS * rowH;
+                float ny = (float) (AgendaGrid.rowOf(nowMs, day) * rowH);
                 fill.setColor(danger);
                 c.drawRect(x0, ny - dp, x0 + cw, ny + dp, fill);
                 c.drawCircle(x0 + 3 * dp, ny, 4 * dp, fill);

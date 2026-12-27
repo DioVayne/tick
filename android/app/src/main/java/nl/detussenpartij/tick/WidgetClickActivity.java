@@ -18,6 +18,8 @@ public class WidgetClickActivity extends Activity {
     static final String ACTION_RETRY = "retry";
     static final String ACTION_PAIR = "pair";
     static final String ACTION_ADD = "add";
+    /** "Nog 12 in Tick" onderaan: de app op de lijst van deze widget. */
+    static final String ACTION_MORE = "more";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -31,6 +33,9 @@ public class WidgetClickActivity extends Activity {
         } else if (ACTION_PAIR.equals(action)) {
             // De app opent de PWA met pair=1 (zonder adres eerst SetupActivity); die koppelt de telefoon.
             startActivity(new Intent(this, TickLauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } else if (ACTION_MORE.equals(action)) {
+            startActivity(TaskWidgetProvider.open(this, in.getStringExtra(QuickAddActivity.EXTRA_VIEW))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } else if (ACTION_ADD.equals(action)) {
             String view = in.getStringExtra(QuickAddActivity.EXTRA_VIEW);
             startActivity(new Intent(this, QuickAddActivity.class)

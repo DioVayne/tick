@@ -35,8 +35,6 @@ import java.util.Set;
  * lijstkleur in de metaregel is een vaste waarde (een middentint die op beide leesbaar blijft).
  */
 final class WidgetRows {
-    private static final int[] META_ICONS = {R.id.repeat, R.id.place, R.id.trigger};
-
     private final Context ctx;
     private final WidgetLook look;
     private final String view;
@@ -105,11 +103,6 @@ final class WidgetRows {
         rv.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, look.titleSp());
         rv.setInt(R.id.title, "setMaxLines", look.titleLines());
         rv.setTextViewTextSize(R.id.meta_text, TypedValue.COMPLEX_UNIT_SP, look.smallSp());
-        rv.setTextViewTextSize(R.id.when, TypedValue.COMPLEX_UNIT_SP, look.smallSp());
-        for (int iconId : META_ICONS) {
-            rv.setViewLayoutWidth(iconId, look.iconDp(), TypedValue.COMPLEX_UNIT_DIP);
-            rv.setViewLayoutHeight(iconId, look.iconDp(), TypedValue.COMPLEX_UNIT_DIP);
-        }
         rv.setViewLayoutWidth(R.id.check, look.checkWidthDp(), TypedValue.COMPLEX_UNIT_DIP);
         rv.setViewLayoutHeight(R.id.check, look.checkHeightDp(), TypedValue.COMPLEX_UNIT_DIP);
         int checkPad = Math.round(WidgetLook.CHECK_VPAD_DP * density);
@@ -128,9 +121,20 @@ final class WidgetRows {
         rv.setViewLayoutMargin(R.id.rule, RemoteViews.MARGIN_START, 4 + look.checkWidthDp(), TypedValue.COMPLEX_UNIT_DIP);
     }
 
+    /** Meer past er niet in een rij, en elke rij telt mee in de maat van de widget (WidgetSize). */
+    static final int TITLE_MAX = 200;
+
+    static String title(JSONObject t) {
+        String title = t.optString("title");
+        if (title.length() <= TITLE_MAX) return title;
+        // Niet midden in een emoji knippen.
+        int end = Character.isHighSurrogate(title.charAt(TITLE_MAX - 1)) ? TITLE_MAX - 1 : TITLE_MAX;
+        return title.substring(0, end) + "…";
+    }
+
     /** Titel; net afgevinkt doorgestreept en grijs, met een vinkje. */
     private void bindTitle(RemoteViews rv, JSONObject t, boolean done) {
-        String title = t.optString("title");
+        String title = title(t);
         if (done) {
             SpannableString s = new SpannableString(title);
             s.setSpan(new StrikethroughSpan(), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -161,6 +165,7 @@ final class WidgetRows {
     private void bindTime(RemoteViews rv, RowMeta plan, Instant at, boolean waits) {
         show(rv, R.id.when, plan.time);
         if (!plan.time) return;
+        rv.setTextViewTextSize(R.id.when, TypedValue.COMPLEX_UNIT_SP, look.smallSp());
         Locale locale = Locale.getDefault();
         ZonedDateTime zoned = now.atZone(ZoneId.systemDefault());
         String text = ShortTime.format(at, zoned, locale, ctx.getString(R.string.widget_time_yesterday),
@@ -198,10 +203,17 @@ final class WidgetRows {
         }
         rv.setTextViewText(R.id.meta_text, sb);
         show(rv, R.id.meta_text, sb.length() > 0);
-        show(rv, R.id.repeat, plan.repeat);
-        show(rv, R.id.place, plan.place);
-        show(rv, R.id.trigger, plan.trigger);
+        icon(rv, R.id.repeat, plan.repeat);
+        icon(rv, R.id.place, plan.place);
+        icon(rv, R.id.trigger, plan.trigger);
         rv.setViewVisibility(R.id.meta, !plan.any() ? View.GONE : hide ? View.INVISIBLE : View.VISIBLE);
+    }
+
+    /** Een icoontje van de metaregel; zijn maat gaat alleen mee als het er staat (elke rij telt mee, zie WidgetSize). */
+    private void icon(RemoteViews rv, int id, boolean visible) {
+        if (!show(rv, id, visible)) return;
+        rv.setViewLayoutWidth(id, look.iconDp(), TypedValue.COMPLEX_UNIT_DIP);
+        rv.setViewLayoutHeight(id, look.iconDp(), TypedValue.COMPLEX_UNIT_DIP);
     }
 
     /** Een stukje van de metaregel, met " · " ervoor als er al iets staat; color 0 is de gewone grijze kleur. */
@@ -257,13 +269,13 @@ final class WidgetRows {
         boolean icon = look.undoIcon();
         show(rv, R.id.undo, done && !icon);
         show(rv, R.id.undo_icon, done && icon);
-        for (int undoId : new int[] {R.id.undo, R.id.undo_icon}) {
-            rv.setOnClickFillInIntent(undoId, new Intent()
-                    .putExtra(ActionReceiver.EXTRA_ID, id)
-                    .putExtra(ActionReceiver.EXTRA_TICKED_AT, doneAt)
-                    .putExtra(WidgetClickActivity.EXTRA_ACTION, WidgetClickActivity.ACTION_UNDO));
-            if (done) rv.setContentDescription(undoId, ctx.getString(R.string.undo_task, t.optString("title")));
-        }
+        if (!done) return; // niet in beeld, dus ook geen klikdoel nodig
+        int undoId = icon ? R.id.undo_icon : R.id.undo;
+        rv.setOnClickFillInIntent(undoId, new Intent()
+                .putExtra(ActionReceiver.EXTRA_ID, id)
+                .putExtra(ActionReceiver.EXTRA_TICKED_AT, doneAt)
+                .putExtra(WidgetClickActivity.EXTRA_ACTION, WidgetClickActivity.ACTION_UNDO));
+        rv.setContentDescription(undoId, ctx.getString(R.string.undo_task, title(t)));
     }
 
     /** Alles en Vandaag tonen taken uit verschillende lijsten; dan helpt de lijstnaam. */

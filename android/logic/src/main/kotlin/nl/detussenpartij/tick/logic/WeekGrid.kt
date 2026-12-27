@@ -14,12 +14,9 @@ import java.time.ZoneId
  * hours are suggested. Everything in Tick's time zone. An appointment blocks nothing: every half hour that is still
  * to come can be picked, the grid only shows what is there.
  *
- * Two things differ from the JavaScript, both only on the day the clock changes:
- *
- * - The moment of a half hour is the one a browser would take for that time ([WallClock.pickedToInstant]): of an hour
- *   that comes twice the first. The web app draws the grid with the second and then sets the first.
- * - An appointment and the line of now stand at their time on the clock. The web app counts the hours that passed
- *   since midnight, and is an hour off for the rest of that day.
+ * On the day the clock changes everything stands at its time on the clock: an hour that comes twice is the first one
+ * ([WallClock.pickedToInstant]), which is also the time a tap on it sets, and appointments of both hours stand next to
+ * each other.
  */
 object WeekGrid {
     /** Half hours in a day: the whole day, 00:00 to 24:00. */
@@ -132,17 +129,21 @@ object WeekGrid {
      * is there too, at its time; it does not count as busy.
      */
     fun events(day: Day, busy: List<Appointment>?, zone: ZoneId): List<Event> {
-        class Cut(val ev: Appointment, val from: Long, val to: Long)
+        // By the rows, not by the moments: in the hour that comes twice an appointment can end before it starts.
+        class Cut(val ev: Appointment, val from: Double, val to: Double)
 
         val cuts = busy.orEmpty()
             .filter { !it.allDay && (!it.free || it.info) && it.start.toEpochMilli() < day.end && it.end.toEpochMilli() > day.start }
-            .map { Cut(it, maxOf(it.start.toEpochMilli(), day.start), minOf(it.end.toEpochMilli(), day.end)) }
+            .map {
+                val from = rowOf(it.start.toEpochMilli(), day, zone)
+                Cut(it, from, maxOf(rowOf(it.end.toEpochMilli(), day, zone), from))
+            }
             .sortedWith(compareBy<Cut> { it.from }.thenByDescending { it.to })
         val out = ArrayList<Event>(cuts.size)
         // Groups that hang together; within a group every appointment gets the first lane that is free.
         var from = 0
-        var groupEnd = Long.MIN_VALUE
-        val lanes = ArrayList<Long>()
+        var groupEnd = Double.NEGATIVE_INFINITY
+        val lanes = ArrayList<Double>()
         fun flush() {
             for (i in from until out.size) out[i] = out[i].copy(lanes = lanes.size)
             from = out.size
@@ -151,7 +152,7 @@ object WeekGrid {
         for (c in cuts) {
             if (c.from >= groupEnd) {
                 flush()
-                groupEnd = Long.MIN_VALUE
+                groupEnd = Double.NEGATIVE_INFINITY
             }
             var lane = lanes.indexOfFirst { it <= c.from }
             if (lane < 0) {
@@ -160,9 +161,7 @@ object WeekGrid {
             } else {
                 lanes[lane] = c.to
             }
-            val top = rowOf(c.from, day, zone)
-            val len = maxOf(rowOf(c.to, day, zone) - top, 0.5)
-            out += Event(c.ev, top, len, lane, 1, Appointments.part(c.ev.start.toEpochMilli(), c.ev.end.toEpochMilli(), day.start, day.end))
+            out += Event(c.ev, c.from, maxOf(c.to - c.from, 0.5), lane, 1, Appointments.part(c.ev.start.toEpochMilli(), c.ev.end.toEpochMilli(), day.start, day.end))
             groupEnd = maxOf(groupEnd, c.to)
         }
         flush()
