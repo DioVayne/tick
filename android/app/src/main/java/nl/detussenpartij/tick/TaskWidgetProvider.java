@@ -108,7 +108,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
             busy.show();
             final PendingResult result = goAsync();
             final long tapped = System.currentTimeMillis();
-            awaitOffMain(() -> Sync.refresh(app, true, true), MANUAL_WAIT_MS, inTime -> {
+            awaitOffMain(() -> SyncJob.refreshOpen(app), MANUAL_WAIT_MS, inTime -> {
                 updateAll(app);
                 if (inTime) {
                     busy.cancel();

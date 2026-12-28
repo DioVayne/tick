@@ -5,6 +5,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.os.PowerManager;
+import android.net.NetworkCapabilities;
+import android.net.ConnectivityManager;
 import android.app.Application;
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;
@@ -17,6 +20,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.shadows.ShadowNetworkCapabilities;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
@@ -199,6 +203,104 @@ public class AfterTapTest {
         AfterTap.tick(app, System.currentTimeMillis() - 20_000, ended::incrementAndGet);
         until("klaar", () -> ended.get() == 1);
         assertFalse("een job die daarna komt mag meteen weg", Robolectric.setupService(SyncJob.class).onStartJob(params()));
+    }
+
+    private JobInfo flush() {
+        return app.getSystemService(JobScheduler.class).getPendingJob(SyncJob.FLUSH);
+    }
+
+    private static JobParameters flushParams(JobInfo job) {
+        JobParameters p = params(SyncJob.FLUSH);
+        ReflectionHelpers.setField(p, "extras", job.getExtras());
+        return p;
+    }
+
+    /** Q-115: met de batterijbesparing aan opent alleen een expedited job die zelf om netwerk vraagt het netwerk. */
+    @Test
+    public void lukteHetVersturenNietDanVraagtEenJobMeteenOmNetwerk() {
+        tap("t0", null, 0);
+        until("gepland", () -> flush() != null && flush().isExpedited());
+        assertTrue("vraagt om netwerk", flush().getRequiredNetwork() != null);
+        assertTrue("ook na een herstart", flush().isPersisted());
+        // Een volgende tik schuift hem niet op, en maakt er geen gewone job van.
+        SyncJob.flushLater(app, 60_000);
+        assertTrue(flush().isExpedited());
+        until("klaar", () -> !busy());
+        assertTrue("ook niet het verversen erna", flush().isExpedited());
+    }
+
+    @Test
+    public void deJobPlantZichzelfNaAfloopEnWordtOnderwegNietGestopt() throws Exception {
+        long now = System.currentTimeMillis();
+        assertTrue(ActionReceiver.save(app, "t0", null, now));
+        assertFalse(flush().isExpedited());
+        SyncJob.flushNow(app);
+        JobInfo first = flush();
+        SyncJob service = Robolectric.setupService(SyncJob.class);
+        assertTrue(service.onStartJob(flushParams(first)));
+        SyncJob.flushLater(app, 60_000);
+        SyncJob.cancelFlush(app);
+        assertEquals("dezelfde", first, flush());
+        until("klaar", () -> shadowOf(service).getIsJobFinished());
+        // Geen verbinding, ook niet de tweede keer: later opnieuw, met de wachttijd van de wachtrij.
+        until("opnieuw gepland", () -> flush() != null && !flush().isExpedited());
+        assertTrue(flush().getMinLatencyMillis() > 1000);
+        assertTrue("het afvinken wacht nog", Outbox.doneIds(Prefs.outbox(app)).contains("t0"));
+        assertEquals("twee keer geprobeerd", 2, Prefs.outbox(app).getJSONObject(0).getInt("tries"));
+    }
+
+    @Test
+    public void eenTikTerwijlDeJobLooptGaatErnaMeteenNogEens() {
+        assertTrue(ActionReceiver.save(app, "t0", null, System.currentTimeMillis()));
+        SyncJob.flushNow(app);
+        SyncJob service = Robolectric.setupService(SyncJob.class);
+        assertTrue(service.onStartJob(flushParams(flush())));
+        SyncJob.flushNow(app);
+        until("klaar", () -> shadowOf(service).getIsJobFinished());
+        until("weer meteen", () -> flush() != null && flush().isExpedited() && !flushing());
+        app.getSystemService(JobScheduler.class).cancelAll();
+    }
+
+    /** Met de besparing aan niet wachten tot het verbinden mislukt: dat duurt soms 10 seconden. */
+    @Test
+    public void metDeBatterijbesparingAanStaatDeJobErMeteen() {
+        SyncJob.openNetwork(app);
+        assertTrue("zonder besparing niets extra", flush() == null);
+        saver(true);
+        SyncJob.openNetwork(app);
+        assertTrue(flush().isExpedited() && flush().getRequiredNetwork() != null);
+        // Ook als er intussen niets meer te versturen is: hij houdt het netwerk open voor het verversen.
+        Sync.scheduleFlush(app);
+        assertTrue(flush() != null);
+    }
+
+    /** De telefoon heeft internet, alleen de app niet: dan is "Geen verbinding" niet waar. */
+    @Test
+    public void alleenDeAppGeenNetwerkIsGeenMelding() {
+        ConnectivityManager cm = app.getSystemService(ConnectivityManager.class);
+        NetworkCapabilities can = ShadowNetworkCapabilities.newInstance();
+        shadowOf(can).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        shadowOf(cm).setNetworkCapabilities(cm.getAllNetworks()[0], can);
+        shadowOf(cm).setDefaultNetworkActive(false);
+        saver(true);
+        Sync.refresh(app);
+        assertEquals("", Prefs.syncError(app));
+        Sync.refresh(app, true, false);
+        assertTrue("wie erom vraagt, hoort het wel", Prefs.syncOffline(app));
+        Prefs.setSyncError(app, null);
+        saver(false);
+        Sync.refresh(app);
+        assertTrue("zonder besparing is het een echte fout", Prefs.syncOffline(app));
+    }
+
+    private void saver(boolean on) {
+        shadowOf(app.getSystemService(PowerManager.class)).setIsPowerSaveMode(on);
+    }
+
+    private static boolean flushing() {
+        synchronized (SyncJob.class) {
+            return ReflectionHelpers.<Boolean>getStaticField(SyncJob.class, "flushing");
+        }
     }
 
     @Test

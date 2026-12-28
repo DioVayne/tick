@@ -115,8 +115,10 @@ final class Sync {
             WidgetLists.sync(c, arr); // een lijst die anders is gaan heten (slikt zijn eigen fouten)
         } catch (Exception e) {
             Log.w("Tick", "Verversen mislukt", e);
-            // Zonder sleutel toont de widget daar al een melding over.
-            if (!Prefs.token(c).isEmpty()) Prefs.setSyncError(c, c.getString(R.string.sync_failed, errorText(c, e)), isOffline(e));
+            // Zonder sleutel toont de widget daar al een melding over. Heeft alleen de app geen netwerk (batterijbesparing),
+            // dan is er niets mis met de verbinding: geen melding, behalve als de gebruiker erom vroeg.
+            boolean quiet = !force && isOffline(e) && SyncJob.networkClosed(c);
+            if (!Prefs.token(c).isEmpty() && !quiet) Prefs.setSyncError(c, c.getString(R.string.sync_failed, errorText(c, e)), isOffline(e));
         }
         TaskWidgetProvider.updateAll(c);
     }
@@ -187,9 +189,9 @@ final class Sync {
     /**
      * Verstuurt de wachtrij, item voor item in volgorde (blokkeert). Stopt bij geen verbinding; een serverfout laat
      * alleen die taak wachten, net als een antwoord dat niet van Tick is; een afwijzing door Tick (4xx) gooit het item
-     * weg, met een korte melding in de widget.
+     * weg, met een korte melding in de widget. false: er was geen verbinding.
      */
-    static void flush(Context c, boolean force) {
+    static boolean flush(Context c, boolean force) {
         synchronized (NET) {
             Set<String> skip = new HashSet<>();
             while (!Prefs.token(c).isEmpty()) {
@@ -234,10 +236,11 @@ final class Sync {
                 } else if (outcome == Outbox.Outcome.RETRY) {
                     skip.add(id);
                 } else {
-                    break; // geen verbinding, of de sleutel geldt niet meer
+                    return outcome != Outbox.Outcome.OFFLINE; // geen verbinding, of de sleutel geldt niet meer
                 }
             }
         }
+        return true;
     }
 
     /** Plant de job die de wachtrij later opnieuw probeert, of haalt hem weg als de wachtrij leeg is. */
