@@ -178,8 +178,7 @@ Proposals only: the owner edits these texts live. Write the live edits back firs
 | The Android app | 760 / 764 | The same Tick as on app.ticktodo.nl, plus place reminders, the widget and quick add | Je hebt dezelfde taken als op **app.ticktodo.nl**, plus meldingen op een plek, herinneringen die ook zonder internet afgaan, de widget en snel toevoegen. Werkt op Android 12 en nieuwer. | You have the same tasks as on **app.ticktodo.nl**, plus reminders at a place, reminders that also ring without internet, the widget and quick add. Works on Android 12 and newer. |
 | Privacy: what is kept | 830 / 834 | The address your browser or phone gives | Add: Bij de Android-app is dat een nummer van Google (Firebase). | Add: For the Android app that is an ID from Google (Firebase). |
 
-
-**Must change:** the last row (it becomes untrue) and the four rows with old names or version numbers. The others are improvements.
+**Must change:** the four rows with old names or version numbers. The others are improvements.
 
 ### Table "Wat werkt waar" / "What works where"
 - Line 741 / 745, reminders at a time, column Android app: **ja: ook zonder internet** / **yes: also without internet**.
