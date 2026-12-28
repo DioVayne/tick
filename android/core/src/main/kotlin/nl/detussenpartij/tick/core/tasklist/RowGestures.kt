@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -51,6 +49,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickMenu
+import nl.detussenpartij.tick.core.design.TickMenuItem
 import nl.detussenpartij.tick.core.design.TickTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -192,9 +192,10 @@ private suspend fun PointerInputScope.swipe(
 }
 
 /**
- * Holding a row: it comes loose (a tick in the fingers), and then either it is dragged to another place among the
- * rows of its part of the list, or the finger lets go without moving and the row's menu opens. By its handle it comes
- * loose at once ([grab]). One per list.
+ * Holding a row: it comes loose (a tick in the fingers) and its menu opens, while the finger is still down, as on the
+ * home screen of a phone. Letting go leaves the menu open. Moving on closes it, and drags the row to another place
+ * among the rows of its part of the list. By its handle a row comes loose at once, without a menu ([grab]). One per
+ * list.
  *
  * While a row is dragged the list shows [order]: the rows in the order of the drag. After the drop that order stays
  * until the data layer brings the new rows, so nothing jumps back for a moment.
@@ -207,6 +208,7 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
 
     /** The row whose menu is open. */
     var menu by mutableStateOf<String?>(null)
+        private set
 
     /** The rows in the order of the drag; null when nothing was moved. */
     var order by mutableStateOf<List<RowModel>?>(null)
@@ -221,12 +223,11 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
     private var sortable = false
     private var onPlace: ((String, Double?, Double?) -> Unit)? = null
     private var finger by mutableFloatStateOf(0f)
-    private var travelled = 0f
     private var grabbed = false
     private var startTop = 0
 
-    /** A finger is on the list ([followHeldRow] says so): a row that is "held" without one was held by a screen reader. */
-    var touching = false
+    /** How many fingers are on the list ([followHeldRow] says so): a row that is "held" without one was held by a screen reader. */
+    var fingers = 0
 
     val dragging: Boolean get() = lifted != null && order != null
 
@@ -244,22 +245,28 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
     /** The rows to draw: the order of the drag while it belongs to [rows], else [rows] as they are. */
     fun shown(rows: List<RowModel>): List<RowModel> = order?.takeIf { rows === base || rows == base } ?: rows
 
-    /** The row was held long enough. [tick]: the row itself gave no tick in the fingers (it is no button). */
+    /** The row was held long enough: its menu. [tick]: the row itself gave no tick in the fingers (it is no button). */
     fun lift(row: RowModel, tick: Boolean) {
         if (lifted != null) return
         if (tick) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        if (!touching) {
-            menu = row.id
-            return
-        }
+        menu = row.id
+        // A screen reader drags nothing, and with two fingers it is not clear which one would.
+        if (fingers != 1) return
         lifted = row.id
         grabbed = false
         sortable = onPlace != null && Reorder.part(row) != null
         finger = 0f
-        travelled = 0f
         startTop = slot(row.id) ?: 0
-        // A row that cannot be dragged here: its menu at once.
-        if (!sortable) menu = row.id
+    }
+
+    /**
+     * The menu of row [id] is closed: something was chosen, a tap beside it, Back, or the row went away. When that
+     * happens under the finger that holds the row, the hold is over: moving on drags nothing.
+     */
+    fun close(id: String) {
+        if (menu != id) return
+        menu = null
+        if (lifted == id && order == null) lifted = null
     }
 
     /** A finger came down on the handle of a row: it is loose at once, and follows from the first move. Letting go without moving does nothing. */
@@ -272,7 +279,6 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
         grabbed = true
         sortable = true
         finger = 0f
-        travelled = 0f
         startTop = slot(id) ?: 0
     }
 
@@ -280,24 +286,25 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
     fun drag(dy: Float) {
         val id = lifted ?: return
         if (!sortable) return
-        travelled += abs(dy)
         finger += dy
         if (order == null) {
-            if (!grabbed && travelled < slop) return
+            // How far it is from where it came down, not how far it went: a hand that trembles drags nothing.
+            if (!grabbed && abs(finger) < slop) return
+            if (base.none { it.id == id }) return
+            // The rows can have changed while the menu was open.
+            startTop = slot(id) ?: startTop
             order = base
+            menu = null
         }
         check(id, down = dy > 0)
     }
 
-    /** The finger let go. */
+    /** The finger let go. A menu that is open stays open. */
     fun drop() {
         val id = lifted ?: return
         val rows = order
         lifted = null
-        if (rows == null) {
-            if (sortable && !grabbed) menu = id
-            return
-        }
+        if (rows == null) return
         val from = translation(id)
         settling = id
         scope.launch {
@@ -335,7 +342,11 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
         return 0f
     }
 
-    fun raised(row: RowModel, rows: List<RowModel>): Boolean = (lifted ?: settling)?.let { inBlock(rows, it, row) } == true
+    /** Is this row (with its block) loose from the list: held, dragged, on its way back, or the one the menu belongs to? */
+    fun raised(row: RowModel, rows: List<RowModel>): Boolean = (lifted ?: menu ?: settling)?.let { inBlock(rows, it, row) } == true
+
+    /** Does the open menu belong to this row, or to the task it is a subtask of? */
+    fun lit(row: RowModel, rows: List<RowModel>): Boolean = menu?.let { inBlock(rows, it, row) } == true
 
     /**
      * How far the held block sticks out of the list at the top (negative) or the bottom (positive), in pixels: the
@@ -361,7 +372,7 @@ internal class RowGestures(private val list: LazyListState, private val scope: C
         lifted?.let { check(it, down) }
     }
 
-    private fun inBlock(rows: List<RowModel>, id: String, row: RowModel): Boolean {
+    fun inBlock(rows: List<RowModel>, id: String, row: RowModel): Boolean {
         if (row.id == id) return true
         if (!row.sub || row.task.parentId != id) return false
         return rows.firstOrNull { it.id == id }?.sub == false
@@ -420,62 +431,56 @@ internal fun Modifier.gripOf(id: String, gestures: RowGestures): Modifier = poin
 /** Follows the finger from the list while a row is held ([RowGestures.lifted]): the row itself has let go of the moves by then. */
 internal fun Modifier.followHeldRow(gestures: RowGestures): Modifier = pointerInput(gestures) {
     awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
-        gestures.touching = true
+        val down = awaitFirstDown(requireUnconsumed = false)
+        gestures.fingers = currentEvent.changes.count { it.pressed }
         try {
             while (true) {
                 val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull() ?: break
+                gestures.fingers = event.changes.count { it.pressed }
+                // The finger that came first; when it goes, the row is let go, whatever another one does.
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (gestures.lifted != null) {
                     val dy = change.positionChangeIgnoreConsumed().y
                     if (dy != 0f) gestures.drag(dy)
                     change.consume()
                 }
-                if (event.changes.none { it.pressed }) break
+                if (!change.pressed) break
             }
         } finally {
-            gestures.touching = false
+            gestures.fingers = 0
             gestures.drop()
         }
     }
 }
 
-/** The menu of a row: pin or unpin and another list (top-level tasks only, as in the web app), and delete. */
+/**
+ * The menu of a row: pin or unpin and another list (top-level tasks only, as in the web app), and delete. It goes with
+ * its row: a task that was ticked or deleted elsewhere does not come back with its menu open.
+ */
 @Composable
-internal fun RowMenu(row: RowModel, expanded: Boolean, more: MoreActions, onDelete: (RowModel) -> Unit, onDismiss: () -> Unit) {
-    val colors = TickTheme.colors
-    val type = TickTheme.type
+internal fun RowMenu(row: RowModel, open: Boolean, more: MoreActions, onDelete: (RowModel) -> Unit, onDismiss: () -> Unit) {
+    if (!open) return
     val texts = LocalListTexts.current
     val top = row.task.parentId == null
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, containerColor = colors.card) {
+    val close by rememberUpdatedState(onDismiss)
+    DisposableEffect(Unit) { onDispose { close() } }
+    TickMenu(open = true, onDismiss = onDismiss, held = true) {
         if (top) {
-            DropdownMenuItem(
-                text = { Text(stringResource(if (row.task.pinned) texts.unpin else texts.pin), style = type.row, color = colors.text) },
-                leadingIcon = { Icon(TickIcons.Pin, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp)) },
-                onClick = {
-                    onDismiss()
-                    more.onPin(row, !row.task.pinned)
-                },
-            )
+            TickMenuItem(stringResource(if (row.task.pinned) texts.unpin else texts.pin), TickIcons.Pin) {
+                onDismiss()
+                more.onPin(row, !row.task.pinned)
+            }
         }
         val move = more.onMove
         if (top && move != null) {
-            DropdownMenuItem(
-                text = { Text(stringResource(texts.moveTo), style = type.row, color = colors.text) },
-                leadingIcon = { Icon(TickIcons.Folder, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp)) },
-                onClick = {
-                    onDismiss()
-                    move(row)
-                },
-            )
-        }
-        DropdownMenuItem(
-            text = { Text(stringResource(texts.delete), style = type.row, color = colors.danger) },
-            leadingIcon = { Icon(TickIcons.Trash, contentDescription = null, tint = colors.danger, modifier = Modifier.size(20.dp)) },
-            onClick = {
+            TickMenuItem(stringResource(texts.moveTo), TickIcons.Folder) {
                 onDismiss()
-                onDelete(row)
-            },
-        )
+                move(row)
+            }
+        }
+        TickMenuItem(stringResource(texts.delete), TickIcons.Trash, danger = true) {
+            onDismiss()
+            onDelete(row)
+        }
     }
 }

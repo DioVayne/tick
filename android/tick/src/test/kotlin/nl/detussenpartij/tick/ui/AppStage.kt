@@ -38,7 +38,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -470,6 +472,83 @@ internal class AppStage(
         settle()
     }
 
+    /**
+     * A finger comes down at ([x], [y]) in dp and stays on the screen while [act] moves it and looks; it is lifted at
+     * the end if [act] did not do that. All of it goes to the screen itself, also when a window opens meanwhile: a
+     * phone too keeps sending a finger to the window it came down in.
+     */
+    fun finger(x: Float, y: Float, act: Finger.() -> Unit) = Finger(x, y).run {
+        act()
+        if (down) up()
+    }
+
+    inner class Finger(private var x: Float, private var y: Float) {
+        private val start = SystemClock.uptimeMillis()
+        private var second: Pair<Float, Float>? = null
+        var down = true
+            private set
+
+        init {
+            send(MotionEvent.ACTION_DOWN)
+            settle()
+        }
+
+        /** Stays where it is until the app takes it as holding. */
+        fun hold() = rest(ViewConfiguration.getLongPressTimeout() + 150L)
+
+        /** Goes to ([toX], [toY]) in [steps] steps. */
+        fun to(toX: Float, toY: Float, steps: Int = 8) {
+            val fromX = x
+            val fromY = y
+            for (step in 1..steps) {
+                x = fromX + (toX - fromX) * step / steps
+                y = fromY + (toY - fromY) * step / steps
+                send(MotionEvent.ACTION_MOVE)
+                settle()
+            }
+        }
+
+        fun by(dx: Float, dy: Float, steps: Int = 8) = to(x + dx, y + dy, steps)
+
+        /** A second finger comes down on the screen. */
+        fun another(x: Float, y: Float) {
+            second = x to y
+            send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT))
+            settle()
+        }
+
+        /** The first finger goes; the second one stays. */
+        fun up() {
+            send(if (second == null) MotionEvent.ACTION_UP else MotionEvent.ACTION_POINTER_UP)
+            down = false
+            settle()
+        }
+
+        /** The phone takes the gesture away: something else wants it. */
+        fun cancel() {
+            send(MotionEvent.ACTION_CANCEL)
+            down = false
+            settle()
+        }
+
+        private fun send(action: Int) {
+            val dp = activity.resources.displayMetrics.density
+            val at = listOfNotNull(x to y, second)
+            val fingers = Array(at.size) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val places = Array(at.size) { i -> MotionEvent.PointerCoords().apply { this.x = at[i].first * dp; this.y = at[i].second * dp; pressure = 1f; size = 1f } }
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, at.size, fingers, places, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            activity.window.decorView.dispatchTouchEvent(event)
+            event.recycle()
+        }
+    }
+
+    /** Holds what says [name] as a screen reader does: without a finger. */
+    fun longClick(name: String) {
+        val node = named(name).firstOrNull { it.config.getOrNull(SemanticsActions.OnLongClick) != null } ?: error("nothing to hold that says \"$name\"; on the screen: ${all()}")
+        checkNotNull(node.config[SemanticsActions.OnLongClick].action).invoke()
+        settle()
+    }
+
     /** Where what says [name] stands by itself, in dp: also a word in a row that is one button (see [place]). With [last] what was drawn last, over the rest. */
     fun spot(name: String, last: Boolean = false): Rect {
         val node = roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.filter { name in it.says() }.let { if (last) it.lastOrNull() else it.firstOrNull() } ?: error("nothing says \"$name\"; on the screen: ${all()}")
@@ -558,6 +637,13 @@ internal class AppStage(
         val dir = LargeText.dir(file.parentFile ?: File("."))
         activity.window.decorView.captureRoboImage(File(dir, file.name))
         if (LargeText.on) LargeText.report(File(dir, LargeText.REPORT), file.name, activity.window.decorView)
+    }
+
+    /** As [capture], with every window over the screen in it: a menu, a question. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    fun captureScreen(file: File) {
+        settle()
+        captureScreenRoboImage(file)
     }
 
     private companion object {

@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.core.tasklist
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +78,7 @@ import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.design.LocalTellRoom
+import nl.detussenpartij.tick.core.design.MENU_LINE
 import nl.detussenpartij.tick.core.design.TellBlock
 import nl.detussenpartij.tick.core.design.TellRoom
 import nl.detussenpartij.tick.core.design.TickDialog
@@ -239,7 +241,8 @@ fun TaskList(
                 val rows = if (sortRows != null) gestures.shown(section.rows) else section.rows
                 items(rows, key = { rowKey(it.id) }, contentType = { if (it.sub) "sub" else "row" }) { row ->
                     val active = more != null && labels != null && !row.checked
-                    val raised = active && gestures.raised(row, rows)
+                    val lit = active && (gestures.lit(row, rows) || peek?.menu?.let { gestures.inBlock(rows, it, row) } == true)
+                    val raised = active && (gestures.raised(row, rows) || lit)
                     val peeked = peek?.lifted == row.id
                     Box(
                         modifier = (if (motion && !raised) Modifier.animateItem() else Modifier)
@@ -257,7 +260,14 @@ fun TaskList(
                                 }.drawWithContent {
                                     drawContent()
                                     drawRect(colors.accent, alpha = 0.12f)
-                                },
+                                }.then(
+                                    // While its menu is open, the same line around it as around the menu: they belong together.
+                                    when {
+                                        !lit -> Modifier
+                                        row.sub && gestures.menu == row.id -> Modifier.border(MENU_LINE, colors.menuLine, cardShape(row.edge))
+                                        else -> Modifier.edged(row.edge, colors.menuLine, MENU_LINE)
+                                    },
+                                ),
                             ),
                     ) {
                         if (!active) {
@@ -275,7 +285,7 @@ fun TaskList(
                             ) {
                                 TaskRow(row = row, actions = actions, slots = slots, onHold = hold, holdLabel = labels.drag, more = a11y, grips = sortRows != null, grip = grip)
                             }
-                            RowMenu(row, expanded = gestures.menu == row.id || peek?.menu == row.id, more = more, onDelete = delete, onDismiss = { gestures.menu = null })
+                            RowMenu(row, open = gestures.menu == row.id || peek?.menu == row.id, more = more, onDelete = delete, onDismiss = { gestures.close(row.id) })
                         }
                     }
                 }

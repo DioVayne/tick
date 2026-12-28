@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Tick's colours: the CSS variables at the top of public/style.css, under the same names (`--accent-text` is
- * [accentText]). Keep the two in step when a colour changes.
+ * [accentText]). Keep the two in step when a colour changes. Only the three of the small menu are the app's own.
  */
 @Immutable
 data class TickColors(
@@ -47,6 +47,12 @@ data class TickColors(
     /** Tidy up. */
     val manager: Color,
     val managerText: Color,
+    /** A small menu over the screen ([TickMenu]). The web app has no menu on a row. */
+    val menu: Color,
+    /** The line around that menu and around the task it belongs to: 3 to 1 or more against what is behind it. */
+    val menuLine: Color,
+    /** Delete, in that menu. */
+    val menuDanger: Color,
     val isDark: Boolean,
 )
 
@@ -70,6 +76,7 @@ object TickPalettes {
             ok = Color(0xFF1A7F37), link = Color(0xFF3D6CF2), toastBg = Color(0xFFD1242F), scrim = Color(0x59000000),
             side = Color(0xFFF7F7F7), hover = Color(0xFFF2F2F2), sel = Color(0xFFEBEBEB), shadow = Color(0x26000000),
             mark = Color(0xFFFDE68A), manager = Color(0xFFF4A259), managerText = Color(0xFF3A1D00),
+            menu = Color(0xFFECF0FE), menuLine = Color(0xFF3D6CF2), menuDanger = Color(0xFFD1242F),
             isDark = false,
         ),
         dark = TickColors(
@@ -79,6 +86,7 @@ object TickPalettes {
             ok = Color(0xFF3FB950), link = Color(0xFF6D90FB), toastBg = Color(0xFFD1242F), scrim = Color(0x80000000),
             side = Color(0xFF191919), hover = Color(0xFF262626), sel = Color(0xFF2E2E2E), shadow = Color(0x8C000000),
             mark = Color(0xFF854D0E), manager = Color(0xFFE8964A), managerText = Color(0xFF2A1400),
+            menu = Color(0xFF2E354E), menuLine = Color(0xFF6D90FB), menuDanger = Color(0xFFFF8A80),
             isDark = true,
         ),
     )
@@ -96,6 +104,7 @@ object TickPalettes {
             ok = Color(0xFF35711B), link = Color(0xFFA0522D), toastBg = Color(0xFFB3261E), scrim = Color(0x663A1F0D),
             side = Color(0xFFF0D48F), hover = Color(0xFFF5DFA6), sel = Color(0xFFE6C470), shadow = Color(0x383A1F0D),
             mark = Color(0xFFF6C744), manager = Color(0xFFCD853F), managerText = Color(0xFF2A1400),
+            menu = Color(0xFFFFFAEC), menuLine = Color(0xFFA0522D), menuDanger = Color(0xFFB3261E),
             isDark = false,
         ),
         dark = TickColors(
@@ -105,6 +114,7 @@ object TickPalettes {
             ok = Color(0xFF9BCF74), link = Color(0xFFE8A35C), toastBg = Color(0xFFB3261E), scrim = Color(0x8C000000),
             side = Color(0xFF211106), hover = Color(0xFF3F2610), sel = Color(0xFF563418), shadow = Color(0x99000000),
             mark = Color(0xFF8A5A00), manager = Color(0xFFCD853F), managerText = Color(0xFF2A1400),
+            menu = Color(0xFF5C330C), menuLine = Color(0xFFE8A35C), menuDanger = Color(0xFFFF8A7A),
             isDark = true,
         ),
         shapes = TickShapes(
