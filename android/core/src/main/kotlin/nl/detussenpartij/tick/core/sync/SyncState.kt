@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.core.sync
 
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.store.OpType
 
 /**
@@ -9,7 +10,8 @@ import nl.detussenpartij.tick.core.store.OpType
  * @property syncing a round is running now.
  * @property offline the last round got no answer: what is shown is the phone's own copy.
  * @property errorKey why the last round failed otherwise: the server's i18n key (`err.…`), or [LOAD_FAILED] when it
- *   gave none; null when the last round went well. [errorMessage] is the server's own text, if any.
+ *   gave none; null when the last round went well. [errorMessage] is the server's own text, if any, and [errorVars]
+ *   what goes into the app's text for that key; [error] is the three together.
  * @property waiting changes made on this phone that the server does not have yet.
  * @property waitingSince when the oldest of those changes was made (ms); null when nothing waits. For a status line
  *   that only mentions waiting changes after a moment (the widget).
@@ -29,7 +31,10 @@ data class SyncState(
     val aside: List<AsideChange> = emptyList(),
     val waitingSince: Long? = null,
     val refreshFailed: Boolean = false,
+    val errorVars: Map<String, String> = emptyMap(),
 ) {
+    val error: ServerError get() = ServerError(errorKey, errorVars, errorMessage)
+
     /** Every change the server does not have: those that wait and those that were set aside. All of it is lost at a logout. */
     val unsent: Int get() = waiting + aside.size
 
@@ -45,7 +50,8 @@ data class SyncState(
  * @property seq its number: pass it to `TickRepository.retryAside` or `dropAside`.
  * @property title the title of the task it was about (for "… was not saved").
  * @property status the HTTP status that stopped it: 4xx = refused, 5xx = the server kept failing on it.
- * @property errorKey the server's i18n key for why, if it gave one; [message] is its text.
+ * @property errorKey the server's i18n key for why, if it gave one; [message] is its text and [vars] what
+ *   goes into the app's text for that key. [error] is the three together.
  */
 data class AsideChange(
     val seq: Long,
@@ -56,7 +62,10 @@ data class AsideChange(
     val errorKey: String?,
     val message: String?,
     val at: Long,
-)
+    val vars: Map<String, String> = emptyMap(),
+) {
+    val error: ServerError get() = ServerError(errorKey, vars, message)
+}
 
 /** What a sync round fetches after it has sent the waiting changes. */
 data class Parts(

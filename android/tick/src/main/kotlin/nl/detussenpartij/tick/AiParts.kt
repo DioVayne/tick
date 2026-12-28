@@ -59,16 +59,12 @@ import nl.detussenpartij.tick.logic.TextCut
  * something to change before they are added, and what to say when it did not work.
  */
 
-/** Why the AI did not help (`errorText(data, t('err.ai_failed'))`): in the app's own language when it knows the reason. */
+/** Why the AI did not help (`errorText(data, t('err.ai_failed'))`): the server's reason, when it gave one. */
 internal fun Context.aiTrouble(res: Online, offline: Int): String = when (res) {
     Online.Offline -> getString(offline)
     is Online.Refused -> when (res.key) {
-        "err.ai_limit" -> getString(R.string.err_ai_limit)
-        "err.ai_quota" -> getString(R.string.err_ai_quota)
-        "err.ai_failed" -> getString(R.string.err_ai_failed)
-        "err.smaller_done" -> getString(R.string.err_smaller_done)
         TickRepository.CHANGE_WAITS -> getString(R.string.nat_change_waits)
-        else -> res.message?.takeIf { it.isNotBlank() } ?: getString(R.string.err_ai_failed)
+        else -> why(res.error) ?: getString(R.string.err_ai_failed)
     }
     is Online.Ok -> ""
 }

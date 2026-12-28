@@ -69,8 +69,9 @@ class ListsLogicTest {
         assertNull(OnlineText.failure(Online.Ok(2)))
         assertEquals(Say(R.string.store_change_refused, listOf(Say(R.string.api_offline))), OnlineText.failure(Online.Offline))
         assertEquals(Say(R.string.trash_offline), OnlineText.failure(Online.Offline, offline = Say(R.string.trash_offline)))
-        assertEquals(Say(R.string.store_change_refused, listOf("Not allowed")), OnlineText.failure(Online.Refused("err.forbidden", "Not allowed")))
-        assertEquals(Say(R.string.store_change_refused, listOf("err.forbidden")), OnlineText.failure(Online.Refused("err.forbidden", "")))
+        assertEquals(Say(R.string.store_change_refused, listOf(Say(R.string.err_forbidden))), OnlineText.failure(Online.Refused("err.forbidden", "Not allowed")))
+        assertEquals(Say(R.string.store_change_refused, listOf("Not today")), OnlineText.failure(Online.Refused("err.from_a_newer_tick", "Not today")))
+        assertEquals(Say(R.string.store_change_refused, listOf("err.from_a_newer_tick")), OnlineText.failure(Online.Refused("err.from_a_newer_tick", "")))
         assertEquals(Say(R.string.err_list_shared_merge), OnlineText.failure(Online.Refused("err.list_shared_merge", "x")))
     }
 

@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.feature.attachments
 
 import androidx.annotation.StringRes
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.ServerText
 import nl.detussenpartij.tick.core.attachments.AttachResult
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.net.ServerError
@@ -144,18 +145,6 @@ internal object ViewerRules {
 
 /** The words for what went wrong, as the web app says them. */
 internal object AttachText {
-    /** The server's error keys the app has its own text for; each takes the server's numbers. */
-    private val KNOWN: Map<String, Pair<Int, List<String>>> = mapOf(
-        "err.file_too_big" to (R.string.err_file_too_big to listOf("max")),
-        "err.storage_full" to (R.string.err_storage_full to listOf("max")),
-        "err.too_many_files" to (R.string.err_too_many_files to listOf("max")),
-        "err.length_required" to (R.string.err_length_required to emptyList()),
-        "err.not_found" to (R.string.err_not_found to emptyList()),
-        "err.forbidden" to (R.string.err_forbidden to emptyList()),
-        "err.unauthorized" to (R.string.err_unauthorized to emptyList()),
-        "err.server" to (R.string.err_server to emptyList()),
-    )
-
     /** "This file is too big (at most 10 MB)." before anything is sent, in the web app's words. */
     fun tooBig(maxMb: Int): Say = Say(R.string.err_file_too_big, listOf(maxMb.toString()))
 
@@ -163,11 +152,8 @@ internal object AttachText {
      * Why the server refused (`errorText` in public/i18n.js): its key in the app's own language with its numbers,
      * else the server's own sentence, else the number of the answer. Null as key and text: only the number is left.
      */
-    fun refused(status: Int, error: ServerError): Any {
-        val known = KNOWN[error.key]
-        if (known != null && known.second.all { it in error.vars }) return Say(known.first, known.second.map { whole(error.vars.getValue(it)) })
-        return error.message?.trim()?.takeIf { it.isNotEmpty() } ?: error.key ?: status.toString()
-    }
+    fun refused(status: Int, error: ServerError): Any =
+        ServerText.known<Any>(error, ::Say) ?: ServerText.said(error) ?: error.key ?: status.toString()
 
     /** Why [result] is not a success: no connection or no room in the words of this feature, or the server's reason. */
     fun reason(result: AttachResult): Any? = when (result) {
@@ -179,9 +165,6 @@ internal object AttachText {
 
     /** "… was not added: …" (`att.failed`). */
     fun failed(name: String, reason: Any): Say = Say(R.string.att_failed, listOf(name, reason))
-
-    // The server writes its megabytes as a number; "10.0" reads worse than "10".
-    private fun whole(number: String): String = number.toDoubleOrNull()?.takeIf { it == Math.floor(it) && it < 1e15 }?.toLong()?.toString() ?: number
 }
 
 /**

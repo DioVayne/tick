@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.lists
 
+import nl.detussenpartij.tick.ServerText
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.sharing.ListShare
 import android.content.Context
@@ -40,9 +41,10 @@ internal object OnlineText {
         is Online.Ok -> null
         Online.Offline -> offline
         is Online.Refused -> when (res.key) {
+            // Says what to do about it, so it needs no "Change refused" in front.
             "err.list_shared_merge" -> Say(R.string.err_list_shared_merge)
             TickRepository.CHANGE_WAITS -> Say(R.string.nat_change_waits)
-            else -> Say(R.string.store_change_refused, listOf(res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty()))
+            else -> Say(R.string.store_change_refused, listOf(ServerText.reason(res.error, ::Say)))
         }
     }
 

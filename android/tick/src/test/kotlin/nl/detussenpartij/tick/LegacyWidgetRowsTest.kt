@@ -388,7 +388,7 @@ class LegacyWidgetRowsTest {
         rig.server.offline = false
         rig.server.answers["GET /api/tasks"] = HttpResponse(500, """{"error":"The database is busy","key":"err.busy","vars":{}}""")
         assertFalse(rig.tasks.refresh())
-        assertEquals(app.getString(R.string.nat_sync_failed, "The database is busy"), status().first())
+        assertEquals("in the words of the app", app.getString(R.string.nat_sync_failed, app.getString(R.string.err_busy)), status().first())
 
         rig.server.answers.clear()
         rig.server.answers["PATCH /api/tasks/pin"] = HttpResponse(403, """{"error":"no","key":"err.forbidden","vars":{}}""")

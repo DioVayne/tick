@@ -120,6 +120,7 @@ class ManagerLogicTest {
         // The server of today takes settings from the web app only.
         assertEquals(Words(R.string.nat_web_only), ManagerText.saved(Online.Refused("err.forbidden", "Forbidden")))
         assertEquals(Words(R.string.set_save_failed, listOf("Too many")), ManagerText.failed(Online.Refused("err.rate", "Too many")))
+        assertEquals(Words(R.string.set_save_failed, listOf(Words(R.string.err_invalid_review_days))), ManagerText.failed(Online.Refused("err.invalid_review_days", "The server's words")))
         assertEquals(Words(R.string.set_save_failed, listOf(Words(R.string.err_invalid_review_days))), ManagerText.INVALID)
     }
 }

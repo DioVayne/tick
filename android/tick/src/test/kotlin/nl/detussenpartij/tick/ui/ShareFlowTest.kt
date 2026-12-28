@@ -358,6 +358,33 @@ class ShareFlowTest {
         }
     }
 
+    @Test fun `on a public Tick the fields ask for an e-mail address, and why a name is refused is said in the language of the app`() = both { lang ->
+        val email = if (lang == "nl") "E-mailadres" else "Email address"
+        val orEmail = if (lang == "nl") "Of typ een e-mailadres" else "Or type an email address"
+        val why = if (lang == "nl") "Typ het volledige e-mailadres van wie je wilt delen." else "Type the full email address of the person you want to share with."
+        val share = ShareTick(lang) { public = true }
+        val home = share.open().first { it.id == "call" }.list
+        app(share, lang, tasks(TaskView.OneList(home)), Screen.Destination(Dest.LIST_SHARE, home)) {
+            assertTrue("an address, no name: ${all()}", has(orEmail))
+            type(orEmail, "Charlie")
+            click(s(R.string.share_send))
+            assertTrue("the reason: ${all()}", has(why))
+        }
+        app(share, lang, tasks(), Screen.Destination(Dest.TASK, "passport")) {
+            click(s(R.string.add_share))
+            assertTrue("an address, no name: ${all()}", has(orEmail))
+            type(orEmail, "Charlie")
+            click(s(R.string.share_send))
+            assertTrue("the reason: ${all()}", has(why))
+        }
+        // With nobody to choose the field stands alone.
+        val alone = ShareTick(lang) { public = true; people.clear() }
+        app(alone, lang, tasks(), Screen.Destination(Dest.TASK, "passport")) {
+            click(s(R.string.add_share))
+            assertTrue("only the field: ${all()}", has(email) && !has(orEmail))
+        }
+    }
+
     @Test fun `accept an invitation to a list, see who is in it and leave it`() = both { lang ->
         val share = ShareTick(lang)
         val camping = share.share.listInvites.single().third

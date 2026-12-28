@@ -12,6 +12,7 @@ import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.data.KeptAnswer
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.LocalStore
@@ -27,8 +28,8 @@ sealed interface GeoSearch {
     /** No connection (`map.search_offline`). */
     data object Offline : GeoSearch
 
-    /** The server said no or failed: its i18n [key] (`err.geocode_busy`, `err.geocode_failed`) and own [message]. */
-    data class Failed(val key: String?, val message: String?) : GeoSearch
+    /** The server said no or failed: [error] is why (`err.geocode_busy`, `err.geocode_failed`). */
+    data class Failed(val error: ServerError) : GeoSearch
 }
 
 /**
@@ -100,7 +101,7 @@ class SavedPlaces internal constructor(store: LocalStore, private val online: On
         return when (res) {
             is Online.Ok -> GeoSearch.Results(found)
             Online.Offline -> GeoSearch.Offline
-            is Online.Refused -> GeoSearch.Failed(res.key, res.message)
+            is Online.Refused -> GeoSearch.Failed(res.error)
         }
     }
 

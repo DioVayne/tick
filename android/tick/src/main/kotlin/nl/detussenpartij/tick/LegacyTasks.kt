@@ -23,6 +23,7 @@ import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.net.ApiResult
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.sync.Parts
@@ -186,8 +187,8 @@ class LegacyTasks(
      * @property waiting how many changes the widget names as waiting: none while the newest was made a moment ago and
      *   nothing failed, all of them once a round failed or the oldest waits longer than `WidgetStatus.QUIET_MS` (the
      *   rule of the old `Outbox.waiting`).
-     * @property error the last round failed; [offline] says it was the connection, otherwise [errorText] is what the
-     *   server said (may be empty). No connection is no news while nothing waits, the user did not ask for a refresh and
+     * @property error the last round failed; [offline] says it was the connection, otherwise [reason] is what the
+     *   server said (may be nothing). No connection is no news while nothing waits, the user did not ask for a refresh and
      *   the list is not old (`WidgetStatus.STALE_MS`): with battery saver on every round in the background ends so.
      * @property lastSync when the tasks were last fetched (ms), or 0.
      * @property noteTitle the task of the change the server refused last, or null when there is none; [noteStatus] is
@@ -200,7 +201,7 @@ class LegacyTasks(
         @JvmField val waiting: Int,
         @JvmField val error: Boolean,
         @JvmField val offline: Boolean,
-        @JvmField val errorText: String,
+        @JvmField val reason: ServerError,
         @JvmField val lastSync: Long,
         @JvmField val noteTitle: String?,
         @JvmField val noteStatus: Int,
@@ -226,7 +227,7 @@ class LegacyTasks(
                 waiting = if (named) state.waiting else 0,
                 error = failed,
                 offline = offline,
-                errorText = state.errorMessage.orEmpty(),
+                reason = state.error,
                 lastSync = state.lastSync ?: 0,
                 noteTitle = note?.title,
                 noteStatus = note?.status ?: 0,
@@ -441,7 +442,7 @@ class LegacyTasks(
     companion object {
         private const val TAG = "Tick"
 
-        private val NO_WIDGET = Widget("[]", paired = true, userId = "", waiting = 0, error = false, offline = false, errorText = "", lastSync = 0, noteTitle = null, noteStatus = 0, noteAt = 0)
+        private val NO_WIDGET = Widget("[]", paired = true, userId = "", waiting = 0, error = false, offline = false, reason = ServerError.NONE, lastSync = 0, noteTitle = null, noteStatus = 0, noteAt = 0)
 
         /** The login that work starting now is for: the one this thread works for, or who is logged in ([SessionMark.NOBODY] when nobody is). */
         @JvmStatic

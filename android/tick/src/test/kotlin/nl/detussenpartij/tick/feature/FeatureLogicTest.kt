@@ -5,8 +5,6 @@ import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.ServerError
-import nl.detussenpartij.tick.core.store.OpType
-import nl.detussenpartij.tick.core.sync.AsideChange
 import nl.detussenpartij.tick.core.data.FirstUse
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import org.junit.Assert.assertEquals
@@ -14,7 +12,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import nl.detussenpartij.tick.feature.account.LoginText
 import nl.detussenpartij.tick.feature.account.Message
-import nl.detussenpartij.tick.feature.settings.SettingsText
 import nl.detussenpartij.tick.feature.tasks.Empty
 
 /** The small decisions inside the features: which text goes with which answer. */
@@ -55,18 +52,5 @@ class FeatureLogicTest {
         assertEquals("a key the server does not know", Message(R.string.nat_key_wrong), LoginText.login(refused("err.unauthorized"), withKey = true))
         assertEquals(Message(R.string.nat_login_offline), LoginText.login(LoginResult.Offline, withKey = false))
         assertEquals(Message(R.string.nat_login_error), LoginText.login(LoginResult.Failed(500, ServerError.NONE), withKey = true))
-    }
-
-    // ---------- Settings ----------
-
-    @Test fun `a change that was not saved says why in the app's words, the server's, or with the number of the answer`() {
-        fun change(key: String?, message: String?, status: Int = 400) = AsideChange(1, OpType.UPDATE, "a", "Call Sam", status, key, message, 0)
-        assertEquals(R.string.err_forbidden, SettingsText.known("err.forbidden"))
-        assertEquals(R.string.err_not_found, SettingsText.known("err.not_found"))
-        assertNull(SettingsText.known("err.too_long"))
-        assertNull(SettingsText.known(null))
-        assertEquals("title is longer than 500 characters", SettingsText.reason(change("err.too_long", " title is longer than 500 characters ")))
-        assertEquals("502", SettingsText.reason(change(null, null, 502)))
-        assertEquals("400", SettingsText.reason(change(null, "  ")))
     }
 }

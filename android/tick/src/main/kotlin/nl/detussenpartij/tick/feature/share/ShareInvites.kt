@@ -32,11 +32,11 @@ import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.SharingState
 import nl.detussenpartij.tick.core.sharing.TaskInvite
 import nl.detussenpartij.tick.core.sharing.TaskShare
-import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.Errand
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.RowMark
 import nl.detussenpartij.tick.reportsOn
+import nl.detussenpartij.tick.trouble
 
 /** The mark of a shared task on its row (`shareLabel` in public/trash.js); a task of a shared list has none. */
 internal object ShareMarks {
@@ -72,7 +72,7 @@ internal fun TaskInvites(modifier: Modifier = Modifier, offlineToo: Boolean = fa
 
     // Finishes when the screen is left meanwhile: what was accepted is fetched, and the message comes.
     fun answer(errand: Errand<Unit>, invite: TaskInvite, accept: Boolean) = errand.run({ if (accept) repo.sharing.accept(invite.id) else repo.sharing.decline(invite.id) }) { res, _, _ ->
-        context.toast(res.trouble(offline) ?: context.getString(if (accept) R.string.share_accepted_toast else R.string.nat_share_declined), ok = res is Online.Ok)
+        context.toast(context.trouble(res, offline) ?: context.getString(if (accept) R.string.share_accepted_toast else R.string.nat_share_declined), ok = res is Online.Ok)
     }
 
     Column(modifier.fillMaxWidth()) {

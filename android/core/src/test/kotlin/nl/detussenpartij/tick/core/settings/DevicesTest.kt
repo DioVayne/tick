@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.core.settings
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.testing.Rig
 import nl.detussenpartij.tick.core.testing.json
@@ -99,9 +100,9 @@ class DevicesTest {
         assertEquals(listOf("GET /api/devices"), rig.transport.lines())
 
         rig.server.intercept = { r -> if (r.line() == "GET /api/devices") refusal(403, "err.forbidden", "Not allowed with this sign-in") else null }
-        assertEquals(DevicesAnswer.Failed("err.forbidden", "Not allowed with this sign-in"), rig.repo.devices.load())
+        assertEquals(DevicesAnswer.Failed(ServerError("err.forbidden", message = "Not allowed with this sign-in")), rig.repo.devices.load())
         rig.server.intercept = { r -> if (r.line() == "GET /api/devices") json("[]") else null }
-        assertEquals("an answer that is no list of devices", DevicesAnswer.Failed(null, null), rig.repo.devices.load())
+        assertEquals("an answer that is no list of devices", DevicesAnswer.Failed(ServerError.NONE), rig.repo.devices.load())
         rig.server.offline = true
         assertEquals(DevicesAnswer.Offline, rig.repo.devices.load())
     }

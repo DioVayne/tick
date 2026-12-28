@@ -84,6 +84,7 @@ import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
 import java.time.Instant
+import nl.detussenpartij.tick.reason
 
 /**
  * What the shell runs while the app is shown (`startDriveMode` and `startWatch` in driveview.js): the phone's
@@ -191,7 +192,7 @@ internal fun DriveScreen() {
                     when (res) {
                         is Online.Ok -> app.getString(R.string.drive_off_done)
                         Online.Offline -> app.getString(R.string.drive_off_failed, app.getString(R.string.set_online_only))
-                        is Online.Refused -> app.getString(R.string.drive_off_failed, res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty())
+                        is Online.Refused -> app.getString(R.string.drive_off_failed, app.reason(res.error))
                     }
                 } else {
                     features?.context?.user?.set(DriveFeature.id, false)

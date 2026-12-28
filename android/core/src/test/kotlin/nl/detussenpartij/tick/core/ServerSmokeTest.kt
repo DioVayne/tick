@@ -579,7 +579,7 @@ class ServerSmokeTest {
             assertEquals(SyncResult.Ok, repo.refresh())
             assertEquals(SettingsAccess.NEEDS_LOGIN, repo.settings.access.first())
             assertEquals("the rows still show what the account has", before.weekStart, repo.settings.prefs.first().weekStart)
-            assertEquals(Online.Refused("err.forbidden", null), (repo.settings.setWeekStart(week) as Online.Refused).copy(message = null))
+            assertEquals("err.forbidden", (repo.settings.setWeekStart(week) as Online.Refused).key)
             assertEquals(before.weekStart.key, onServer().text("weekStart"))
             repo.logout(agreed = 99)
 

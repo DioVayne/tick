@@ -1,10 +1,11 @@
 package nl.detussenpartij.tick.core.data
 
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.net.ServerError
 
 /**
  * How something ended that only the server can do right now (the trash, clearing done tasks): the web app does not
- * queue these either. The screen says [Offline] in the web app's words ("only available online") and shows the
+ * queue these either. The screen says [Offline] in the web app's words ("only available online") and says the
  * server's reason for [Refused].
  */
 sealed interface Online {
@@ -14,8 +15,13 @@ sealed interface Online {
     /** No connection: nothing happened. */
     data object Offline : Online
 
-    /** The server said no, or failed: its i18n [key] (`err.…`) and its own [message], when it gave them. */
-    data class Refused(val key: String?, val message: String?) : Online
+    /** The server said no, or failed: why is in [error], which a screen puts into the words of the app. */
+    data class Refused(val error: ServerError) : Online {
+        constructor(key: String?, message: String?) : this(ServerError(key, message = message))
+
+        /** The server's i18n key (`err.…`), when it gave one. */
+        val key: String? get() = error.key
+    }
 }
 
 /** The trash as the phone last saw it. [tasks] are the deleted tasks, the newest first, subtasks included. */

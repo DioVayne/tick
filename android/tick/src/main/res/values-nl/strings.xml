@@ -81,8 +81,177 @@
     <string name="login_no_account">Nieuw bij Tick?</string>
     <string name="login_signup">Account aanmaken</string>
     <string name="login_closed_signup">Nog geen account? Vraag de beheerder van deze Tick om toegang.</string>
+    <string name="err_invalid_json">ongeldige JSON</string>
     <!-- {field} -->
     <string name="err_required">%1$s is verplicht</string>
+    <!-- {field}, {max} -->
+    <string name="err_too_long">%1$s is langer dan %2$s tekens</string>
+    <string name="err_own_parent">een taak kan niet haar eigen parent zijn</string>
+    <string name="err_parent_missing">parent bestaat niet</string>
+    <string name="err_id_taken">Dit id is al in gebruik.</string>
+    <string name="err_busy">Deze taak wordt op meer plekken tegelijk gewijzigd. Probeer het zo nog eens.</string>
+    <string name="err_subtask_no_children">een subtaak kan geen subtaken hebben</string>
+    <string name="err_has_children">een taak met subtaken kan geen subtaak worden</string>
+    <string name="err_id_uuid">id moet een UUID zijn</string>
+    <string name="err_only_parents_repeat">alleen hoofdtaken kunnen herhalen</string>
+    <string name="err_only_parents_pin">alleen hoofdtaken kunnen vastgepind worden</string>
+    <string name="err_not_found">niet gevonden</string>
+    <string name="err_voice_limit">Je AI-tegoed voor vandaag is op. Om middernacht kun je weer inspreken; typen kan altijd.</string>
+    <string name="err_voice_ai_quota">De spraakherkenning zit voor vandaag aan haar grens. Probeer het morgen nog eens, of typ je taak.</string>
+    <string name="err_voice_ai_failed">Je opname kon niet in taken worden omgezet. Probeer het nog eens, of typ je taak.</string>
+    <string name="err_voice_too_big">Die opname is te lang. Houd het onder een minuut.</string>
+    <string name="err_voice_empty">Er was niets te horen in de opname. Probeer het nog eens wat dichter bij de microfoon.</string>
+    <string name="err_voice_format">Dit soort opname wordt niet ondersteund.</string>
+    <string name="err_ai_limit">Je AI-tegoed voor vandaag is op. Om middernacht is het weer vol.</string>
+    <string name="err_ai_quota">De AI zit voor vandaag aan haar grens. Probeer het morgen nog eens.</string>
+    <string name="err_ai_failed">Dat lukte niet. Probeer het nog eens.</string>
+    <string name="err_smaller_done">Deze taak is al afgerond.</string>
+    <!-- {field} -->
+    <string name="err_must_be_number">%1$s moet een getal zijn</string>
+    <!-- {field} -->
+    <string name="err_must_be_bool">%1$s moet true of false zijn</string>
+    <string name="err_nothing_to_change">niets te wijzigen</string>
+    <string name="err_inbox_rename">Inbox kan niet hernoemd worden</string>
+    <string name="err_inbox_delete">Inbox kan niet verwijderd worden</string>
+    <string name="err_tasks_option">tasks moet \'inbox\' of \'delete\' zijn</string>
+    <string name="err_invalid_subscription">ongeldig abonnement</string>
+    <string name="err_invalid_fcm_token">ongeldig pushtoken of onbekende app</string>
+    <string name="err_unauthorized">niet ingelogd</string>
+    <string name="err_forbidden">niet toegestaan met deze inlog</string>
+    <string name="err_place_exists">er is al een favoriet met deze naam</string>
+    <string name="err_query_length">q moet 2 tot 200 tekens zijn</string>
+    <string name="err_geocode_busy">te veel zoekopdrachten, probeer het zo opnieuw</string>
+    <string name="err_geocode_failed">zoeken lukt nu niet</string>
+    <string name="err_server">serverfout</string>
+    <string name="err_too_many_attempts">Te veel pogingen. Wacht een minuut en probeer het opnieuw.</string>
+    <string name="err_wrong_password">Onjuist wachtwoord.</string>
+    <string name="err_login_failed">Onbekend e-mailadres of onjuist wachtwoord.</string>
+    <!-- {min} -->
+    <string name="err_password_short">Het nieuwe wachtwoord moet minstens %1$s tekens hebben</string>
+    <!-- {field}, {min}, {max} -->
+    <string name="err_range">%1$s moet een getal tussen %2$s en %3$s zijn</string>
+    <!-- {field}, {min}, {max} -->
+    <string name="err_int_range">%1$s moet een geheel getal tussen %2$s en %3$s zijn</string>
+    <string name="err_location_type">location moet een object of null zijn</string>
+    <!-- {max} -->
+    <string name="err_too_many_places">Een taak kan hooguit %1$s plekken hebben</string>
+    <string name="err_trigger">location.trigger moet enter of exit zijn</string>
+    <string name="err_expected_object">verwacht een object</string>
+    <string name="err_repeat_type">repeat moet een tekst of null zijn</string>
+    <!-- {value} -->
+    <string name="err_invalid_rule">ongeldig ritme: %1$s</string>
+    <string name="err_repeat_ended">de einddatum van het ritme is al voorbij</string>
+    <!-- {value} -->
+    <string name="err_invalid_date">ongeldige datum: %1$s</string>
+    <string name="err_invalid_timezone">onbekende tijdzone</string>
+    <string name="err_invalid_time">ongeldige tijd (gebruik UU:MM)</string>
+    <string name="err_invalid_week_start">weekstart moet mon of sun zijn</string>
+    <string name="err_invalid_drive_mode">driveMode moet true of false zijn</string>
+    <string name="err_invalid_tickmanager">tickmanager moet true of false zijn</string>
+    <string name="err_invalid_celebration">celebration moet confetti, animals, pixel of off zijn</string>
+    <string name="err_invalid_news_seen">newsSeen moet een datum zijn (JJJJ-MM-DD)</string>
+    <string name="err_invalid_review_days">Het aantal dagen moet een geheel getal van 1 tot en met 365 zijn</string>
+    <string name="err_invalid_locale">taal moet en of nl zijn</string>
+    <string name="err_admin_only">Alleen de beheerder kan dit wijzigen.</string>
+    <string name="err_invalid_webhook">webhook moet een https://-adres zijn (max 2000 tekens)</string>
+    <string name="err_no_webhook">er is geen webhook ingesteld</string>
+    <string name="err_invalid_name">Vul een naam in (hoogstens 60 tekens).</string>
+    <string name="err_invalid_email">Vul een geldig e-mailadres in.</string>
+    <string name="err_email_taken">Dit e-mailadres heeft al een account.</string>
+    <string name="err_cannot_delete_self">Je kunt je eigen account niet verwijderen.</string>
+    <string name="err_last_admin">Je bent de beheerder van deze Tick en kunt je eigen account daarom niet verwijderen.</string>
+    <string name="err_invalid_key_name">naam moet 1 tot 60 tekens zijn</string>
+    <string name="err_invalid_key_kind">soort moet full of inbox zijn</string>
+    <string name="err_invalid_pair_code">Deze koppelcode is ongeldig of verlopen</string>
+    <string name="err_hatrigger_invalid">Deze Home Assistant-trigger klopt niet</string>
+    <string name="err_hatrigger_unknown">Tick kent deze Home Assistant-trigger niet; laad de Tick-integratie in Home Assistant opnieuw</string>
+    <!-- {max} -->
+    <string name="err_hatrigger_too_many">Hoogstens %1$s taken kunnen een Home Assistant-trigger hebben</string>
+    <!-- {max} -->
+    <string name="err_condall_too_many">Hoogstens %1$s taken kunnen \"Pas als alles klopt\" gebruiken</string>
+    <string name="err_invalid_off">off moet true of false zijn</string>
+    <string name="err_backup_invalid">dit is geen geldig Tick-back-upbestand</string>
+    <string name="err_ticktick_invalid">dit is geen TickTick-back-up (CSV), of het is groter dan 10 MB</string>
+    <string name="err_todoist_invalid">dit is geen Todoist-export (CSV per project), of het is groter dan 10 MB</string>
+    <string name="err_import_none">er is geen import om ongedaan te maken</string>
+    <string name="err_invalid_device">naam moet 1 tot 100 tekens zijn, notifications true of false, location always, foreground of off</string>
+    <string name="err_link_invalid">Deze link werkt niet meer, vraag een nieuwe.</string>
+    <!-- {max} -->
+    <string name="err_share_limit">Met de gratis versie deel je met maximaal %1$s personen. Met wie je al deelt, kun je gewoon verder delen.</string>
+    <string name="err_share_limit_one">Met de gratis versie deel je met 1 persoon. Met wie je al deelt, kun je gewoon verder delen.</string>
+    <string name="err_verify_first">Bevestig eerst je e-mailadres, dan kun je delen. Kijk in je inbox voor de mail van Tick.</string>
+    <string name="err_share_unavailable">Delen is op deze Tick niet beschikbaar.</string>
+    <string name="err_share_email_needed">Typ het volledige e-mailadres van wie je wilt delen.</string>
+    <string name="err_demo_blocked">Dat kan niet in de demo. Maak een account om het te gebruiken.</string>
+    <string name="err_demo_full">Er proberen nu veel mensen de demo. Probeer het over een paar minuten opnieuw.</string>
+    <string name="err_demo_minutes">Kies 30, 60 of 120 minuten</string>
+    <string name="err_already_verified">Je e-mailadres is al bevestigd.</string>
+    <string name="err_calendar_no_free">Geen vrij halfuur in je agenda in de komende twee weken.</string>
+    <string name="err_inbox_share">Inbox kan niet gedeeld worden.</string>
+    <string name="err_list_unknown">Je hebt geen lijst met die naam.</string>
+    <string name="err_list_changed">Een andere lijst, gedeeld met anderen, heeft nu de naam van de lijst die je koos. Er is niets gewijzigd.</string>
+    <string name="err_invalid_list_id">Dit is geen geldig lijst-id.</string>
+    <!-- {max} -->
+    <string name="err_invalid_ids">ids moet een lijst van hooguit %1$s taak-ids zijn</string>
+    <string name="err_shared_list_owner_only">Alleen de eigenaar van deze lijst kan dat.</string>
+    <string name="err_list_member_exists">Die persoon zit al in deze lijst of is al uitgenodigd.</string>
+    <string name="err_list_mode">Een lijst kan alleen gedeeld worden als gedeelde lijst.</string>
+    <string name="err_shared_list_owner_leave">De eigenaar kan de lijst niet verlaten. Verwijder hem in plaats daarvan.</string>
+    <string name="err_shared_list_leave">Alleen de eigenaar kan een gedeelde lijst verwijderen. Verlaat hem in plaats daarvan.</string>
+    <string name="err_shared_task_to_list">Een taak die je per taak deelt, kan niet in een gedeelde lijst.</string>
+    <string name="err_share_in_shared_list">Deze taak staat in een gedeelde lijst, dus iedereen in de lijst deelt hem al. Een kopie sturen kan wel.</string>
+    <string name="err_share_is_list">Deze persoon deelt de taak via de gedeelde lijst. Om te stoppen vertrek je uit de lijst of haal je hem eruit.</string>
+    <!-- {name} -->
+    <string name="err_claimed">%1$s pakt dit al op.</string>
+    <string name="err_claim_shared_list">Op naam zetten kan alleen bij een open taak in een gedeelde lijst.</string>
+    <string name="err_watch_shared_list">Een melding per taak kan alleen bij een taak in een gedeelde lijst.</string>
+    <string name="err_list_shared_merge">Een gedeelde lijst kan niet samengevoegd worden met een andere lijst. Kies een naam die je nog niet gebruikt.</string>
+    <string name="err_share_owner_only">Alleen de eigenaar van deze taak kan hem delen.</string>
+    <string name="err_share_subtask">Deel de hele taak, niet een subtaak.</string>
+    <string name="err_share_is_shared">Een gedeelde taak kan geen subtaak worden.</string>
+    <string name="err_share_user_unknown">Er is geen account met die naam of dat e-mailadres.</string>
+    <string name="err_share_user_ambiguous">Meer dan één account heeft die naam. Gebruik het e-mailadres.</string>
+    <!-- {email} -->
+    <string name="err_account_suspended">Dit account is geschorst. Vragen? Mail naar %1$s.</string>
+    <string name="err_account_suspended_plain">Dit account is geschorst.</string>
+    <string name="err_suspend_admin">Een beheerder kun je niet schorsen.</string>
+    <string name="err_account_deleted">Dit account is verwijderd.</string>
+    <string name="err_report_own">Je kunt niet melden wat je zelf deelde.</string>
+    <string name="err_report_reason">Kies een reden.</string>
+    <string name="err_share_self">Je kunt een taak niet met jezelf delen.</string>
+    <string name="err_share_exists">Deze taak is al gedeeld met die persoon.</string>
+    <string name="err_copy_exists">Die heeft al een kopie van deze taak.</string>
+    <string name="err_copy_exists_shared">Die heeft al een eigen kopie van deze taak. Om hem te delen moet die kopie eerst weg.</string>
+    <string name="err_share_to_copy_confirm">Deze persoon doet al mee met deze taak. Bevestig om er een eigen kopie van te maken.</string>
+    <string name="err_share_gone">Deze taak bestaat niet meer.</string>
+    <!-- {max} -->
+    <string name="err_file_too_big">Dit bestand is te groot (hoogstens %1$s MB).</string>
+    <!-- {max} -->
+    <string name="err_storage_full">Je opslag is vol (hoogstens %1$s MB aan bijlagen). Verwijder een paar bijlagen om ruimte te maken.</string>
+    <!-- {max} -->
+    <string name="err_too_many_files">Een taak kan hoogstens %1$s bijlagen hebben.</string>
+    <string name="err_length_required">De grootte van het bestand ontbreekt.</string>
+    <string name="err_not_an_image">Dit is geen afbeelding die de app kan tonen.</string>
+    <string name="err_share_mode">Kies gedeeld of kopie.</string>
+    <string name="err_duration">Een duur is een heel aantal minuten (1 tot 1440).</string>
+    <string name="err_move_code_format">Dit is geen verhuiscode. Kopieer de hele regel van je oude Tick.</string>
+    <string name="err_move_code_invalid">Deze verhuiscode klopt niet of is verlopen. Maak een nieuwe op je oude Tick.</string>
+    <string name="err_move_unreachable">De andere Tick is niet bereikbaar. Controleer de code en probeer het opnieuw.</string>
+    <string name="err_move_not_supported">De andere Tick kan dit nog niet. Hij moet eerst worden bijgewerkt.</string>
+    <string name="err_move_version">De andere Tick is nieuwer dan deze. Werk deze Tick eerst bij.</string>
+    <!-- {status} -->
+    <string name="err_move_failed">De andere Tick gaf een fout (%1$s). Probeer het later opnieuw.</string>
+    <string name="err_move_too_big">Er is te veel om in één keer te verhuizen (meer dan 50 MB).</string>
+    <string name="err_move_file_failed">Een bijlage kon niet worden gekopieerd.</string>
+    <string name="err_calendar_url">Plak het geheime iCal-adres van je agenda (het begint met https:// of webcal://).</string>
+    <string name="err_calendar_exists">Deze agenda is al gekoppeld.</string>
+    <!-- {max} -->
+    <string name="err_calendar_free_too_many">Je kunt hooguit %1$s afspraaknamen op niet bezet zetten.</string>
+    <!-- {max} -->
+    <string name="err_calendar_too_many">Je kunt hooguit %1$s agenda\'s koppelen.</string>
+    <string name="err_app_key_only">Alleen de Tick-app zelf kan dit openen.</string>
+    <string name="err_password_needed">Vul je wachtwoord in om dit te doen.</string>
+    <string name="err_no_password">Je account heeft geen wachtwoord, dus dit kan niet in de app. Open Tick in een browser en doe het daar.</string>
     <string name="nat_signing_in">Bezig met inloggen…</string>
     <string name="nat_login_offline">Geen verbinding. Controleer je internet en probeer het opnieuw.</string>
     <string name="nat_login_error">Inloggen is niet gelukt. Probeer het opnieuw.</string>
@@ -94,11 +263,6 @@
     <string name="nat_key_wrong">Deze sleutel werkt niet. Controleer of je hem helemaal hebt gekopieerd.</string>
     <string name="set_advanced">Geavanceerd</string>
     <string name="set_key">Sleutel</string>
-    <string name="err_login_failed">Onbekend e-mailadres of onjuist wachtwoord.</string>
-    <string name="err_too_many_attempts">Te veel pogingen. Wacht een minuut en probeer het opnieuw.</string>
-    <!-- {email} -->
-    <string name="err_account_suspended">Dit account is geschorst. Vragen? Mail naar %1$s.</string>
-    <string name="err_account_suspended_plain">Dit account is geschorst.</string>
     <string name="set_title">Instellingen</string>
     <string name="set_account">Account</string>
     <string name="set_address">Adres</string>
@@ -140,10 +304,6 @@
     <string name="render_retry">Opnieuw proberen</string>
     <!-- {reason} -->
     <string name="store_change_refused">Wijziging geweigerd: %1$s</string>
-    <string name="err_unauthorized">niet ingelogd</string>
-    <string name="err_forbidden">niet toegestaan met deze inlog</string>
-    <string name="err_not_found">niet gevonden</string>
-    <string name="err_server">serverfout</string>
     <string name="nat_about">Over Tick</string>
     <!-- {name}, {code} -->
     <string name="nat_version">Versie %1$s (build %2$s)</string>
@@ -458,7 +618,6 @@
     <!-- {n} -->
     <string name="slist_cleared">%1$s taken naar de prullenbak.</string>
     <string name="slist_cleared_one">1 taak naar de prullenbak.</string>
-    <string name="err_list_shared_merge">Een gedeelde lijst kan niet samengevoegd worden met een andere lijst. Kies een naam die je nog niet gebruikt.</string>
     <string name="api_offline">Geen verbinding</string>
     <string name="swipe_deleted">Verwijderd.</string>
     <!-- {list} -->
@@ -840,7 +999,6 @@
     <string name="set_saved">Opgeslagen</string>
     <!-- {reason} -->
     <string name="set_save_failed">Opslaan mislukt: %1$s</string>
-    <string name="err_invalid_review_days">Het aantal dagen moet een geheel getal van 1 tot en met 365 zijn</string>
     <string name="nat_web_only">Dit kan voorlopig alleen in Tick in je browser.</string>
     <string name="voice_recording">Ik luister…</string>
     <string name="voice_hint">Zeg een of meer taken, in het Nederlands of Engels. Tik op Klaar als je klaar bent (hooguit een minuut).</string>
@@ -860,12 +1018,6 @@
     <!-- {pct} -->
     <string name="ai_left_pct">Je hebt nog %1$s%% van je AI-tegoed voor vandaag.</string>
     <string name="voice_offline">Taken inspreken kan alleen met verbinding.</string>
-    <string name="err_voice_limit">Je AI-tegoed voor vandaag is op. Om middernacht kun je weer inspreken; typen kan altijd.</string>
-    <string name="err_voice_ai_quota">De spraakherkenning zit voor vandaag aan haar grens. Probeer het morgen nog eens, of typ je taak.</string>
-    <string name="err_voice_ai_failed">Je opname kon niet in taken worden omgezet. Probeer het nog eens, of typ je taak.</string>
-    <string name="err_voice_too_big">Die opname is te lang. Houd het onder een minuut.</string>
-    <string name="err_voice_empty">Er was niets te horen in de opname. Probeer het nog eens wat dichter bij de microfoon.</string>
-    <string name="err_voice_format">Dit soort opname wordt niet ondersteund.</string>
     <string name="nat_phonecal_title">Agenda\'s van deze telefoon</string>
     <string name="nat_phonecal_help">Tick kan de agenda\'s gebruiken die al op deze telefoon staan (Google, Samsung, Outlook-app), zonder adres. Tick weet dan wanneer je bezet bent, ook op je computer. Alleen de titel en tijden van de komende 6 weken gaan naar je Tick, ongeveer elk kwartier. Tick leest alleen: het verandert nooit iets in je agenda.</string>
     <string name="nat_phonecal_button">Agenda\'s van deze telefoon gebruiken</string>
@@ -1005,6 +1157,8 @@
     <string name="share_to_label">Met wie</string>
     <string name="share_to_placeholder">Accountnaam of e-mailadres</string>
     <string name="share_to_placeholder_other">Of typ een naam of e-mailadres</string>
+    <string name="share_to_placeholder_email">E-mailadres</string>
+    <string name="share_to_placeholder_email_other">Of typ een e-mailadres</string>
     <!-- {names} -->
     <string name="share_waiting_for">Wacht op %1$s</string>
     <string name="share_you">Jij</string>
@@ -1229,13 +1383,6 @@
     <!-- {n} -->
     <string name="att_mb">%1$s MB</string>
     <string name="add_attach">Foto of bestand</string>
-    <!-- {max} -->
-    <string name="err_file_too_big">Dit bestand is te groot (hoogstens %1$s MB).</string>
-    <!-- {max} -->
-    <string name="err_storage_full">Je opslag is vol (hoogstens %1$s MB aan bijlagen). Verwijder een paar bijlagen om ruimte te maken.</string>
-    <!-- {max} -->
-    <string name="err_too_many_files">Een taak kan hoogstens %1$s bijlagen hebben.</string>
-    <string name="err_length_required">De grootte van het bestand ontbreekt.</string>
     <string name="nat_att_camera">Foto maken</string>
     <string name="nat_att_photos">Foto\'s kiezen</string>
     <string name="nat_att_files">Bestanden kiezen</string>
@@ -1685,10 +1832,6 @@
     <!-- {n} -->
     <string name="smaller_added">%1$s subtaken toegevoegd</string>
     <string name="smaller_offline">Opsplitsen met AI kan alleen met verbinding.</string>
-    <string name="err_ai_limit">Je AI-tegoed voor vandaag is op. Om middernacht is het weer vol.</string>
-    <string name="err_ai_quota">De AI zit voor vandaag aan haar grens. Probeer het morgen nog eens.</string>
-    <string name="err_ai_failed">Dat lukte niet. Probeer het nog eens.</string>
-    <string name="err_smaller_done">Deze taak is al afgerond.</string>
     <string name="aim_add_do">Toevoegen en eerste stap doen</string>
     <string name="aim_add_only">Alleen toevoegen</string>
     <string name="aim_after">Daarna kies je wat ermee gebeurt, zoals altijd.</string>

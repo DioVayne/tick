@@ -259,5 +259,5 @@ internal fun Context.afterSave(res: Online): String = when (res) {
     Online.Offline -> getString(R.string.set_save_failed, getString(R.string.set_online_only))
     is Online.Refused ->
         if (res.key == "err.forbidden") getString(R.string.nat_web_only)
-        else getString(R.string.set_save_failed, res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty())
+        else getString(R.string.set_save_failed, reason(res.error))
 }

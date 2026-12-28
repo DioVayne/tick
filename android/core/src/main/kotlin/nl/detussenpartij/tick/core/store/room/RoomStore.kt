@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.store.Aside
 import nl.detussenpartij.tick.core.store.DONE_ORDER
@@ -161,7 +162,7 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
             firstFailAt = op.firstFailAt,
             asideStatus = op.aside?.status,
             asideKey = op.aside?.key,
-            asideMessage = op.aside?.message,
+            asideMessage = op.aside?.let(::said),
             asideAt = op.aside?.at,
         )
 
@@ -175,8 +176,20 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
             task = row.task,
             attempts = row.attempts,
             firstFailAt = row.firstFailAt,
-            aside = row.asideStatus?.let { Aside(it, row.asideKey, row.asideMessage, row.asideAt ?: 0) },
+            aside = row.asideStatus?.let { aside(it, row) },
         )
+
+        /**
+         * What the server said about a change that was set aside, in one column: its sentence, or with numbers in it
+         * (`vars`) the whole answer, as the app needs those for its own sentence.
+         */
+        private fun said(aside: Aside): String? =
+            if (aside.vars.isEmpty()) aside.message else ServerError(aside.key, aside.vars, aside.message).body()
+
+        private fun aside(status: Int, row: OpRow): Aside {
+            val whole = row.asideMessage?.takeIf { it.startsWith("{") }?.let(ServerError::parse)?.takeIf { it.vars.isNotEmpty() }
+            return Aside(status, row.asideKey, if (whole != null) whole.message else row.asideMessage, row.asideAt ?: 0, whole?.vars.orEmpty())
+        }
 
         /**
          * The tasks in [rows], in [order]. A row that is the same as [before] is the same task: with thousands of tasks

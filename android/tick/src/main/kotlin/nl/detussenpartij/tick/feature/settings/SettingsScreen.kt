@@ -86,6 +86,7 @@ import nl.detussenpartij.tick.core.sync.AsideChange
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.web.rememberRelogin
+import nl.detussenpartij.tick.why
 
 /**
  * Settings. On a phone the start screen ([arg] is null: the search field and the groups), or what [arg] names as a
@@ -402,6 +403,7 @@ private fun AsideCard(changes: List<AsideChange>, onRetry: (AsideChange) -> Unit
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
         Text(
             text = stringResource(R.string.nat_aside_title),
@@ -416,8 +418,8 @@ private fun AsideCard(changes: List<AsideChange>, onRetry: (AsideChange) -> Unit
         ) {
             Text(stringResource(R.string.nat_aside_note), style = type.meta, color = colors.muted)
             for (change in changes) {
-                val known = SettingsText.known(change.errorKey)
-                val reason = if (known != null) stringResource(known) else SettingsText.reason(change)
+                // Without a reason of the server: the number of its answer.
+                val reason = context.why(change.error) ?: change.status.toString()
                 Column(verticalArrangement = Arrangement.spacedBy(sp.hair)) {
                     if (change.title.isNotBlank()) Text(change.title, style = type.row, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(stringResource(R.string.store_change_refused, reason), style = type.meta, color = colors.muted)

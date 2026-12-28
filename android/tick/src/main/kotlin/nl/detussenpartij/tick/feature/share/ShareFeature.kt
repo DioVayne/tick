@@ -31,9 +31,9 @@ import nl.detussenpartij.tick.core.sharing.ShareIcons
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.Sharing
 import nl.detussenpartij.tick.core.sharing.SharingLook
-import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.taskedit.AfterCreates
+import nl.detussenpartij.tick.trouble
 
 /**
  * Doing a task together (public/share.js and copies.js): the line "Together with" in the composer and in a task, the
@@ -118,7 +118,7 @@ object ShareFeature : Feature, AfterCreate {
             is Invited.Done -> context.getString(R.string.share_sent, draft.text("name").orEmpty())
             // Nobody can be on a task that was made a moment ago; if the server asks all the same, nothing happened.
             Invited.Confirm -> context.getString(R.string.add_later_offline)
-            is Invited.Failed -> res.why.trouble(context.getString(R.string.add_later_offline))
+            is Invited.Failed -> context.trouble(res.why, context.getString(R.string.add_later_offline))
         }
         context.toast(text.orEmpty(), ok = res is Invited.Done)
     }

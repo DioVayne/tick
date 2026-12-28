@@ -87,8 +87,8 @@ class AccountSettingsFeaturesTest {
         val context = RuntimeEnvironment.getApplication()
         assertEquals("Saved", context.afterSave(Online.Ok(1)))
         assertEquals("Saving failed: Can only be changed while online", context.afterSave(Online.Offline))
-        assertEquals("Saving failed: Unknown time zone", context.afterSave(Online.Refused("err.invalid_timezone", "Unknown time zone")))
-        assertEquals("the key says it when there is no sentence", "Saving failed: err.invalid_timezone", context.afterSave(Online.Refused("err.invalid_timezone", " ")))
+        assertEquals("Saving failed: unknown time zone", context.afterSave(Online.Refused("err.invalid_timezone", "onbekende tijdzone")))
+        assertEquals("the key says it when there is no sentence", "Saving failed: err.from_a_newer_tick", context.afterSave(Online.Refused("err.from_a_newer_tick", " ")))
         assertEquals("Saving failed: ", context.afterSave(Online.Refused(null, null)))
         assertEquals("For now this can only be changed in Tick in your browser.", context.afterSave(Online.Refused("err.forbidden", "Not allowed with this sign-in")))
     }

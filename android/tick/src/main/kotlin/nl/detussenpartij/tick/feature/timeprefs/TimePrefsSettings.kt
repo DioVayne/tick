@@ -53,6 +53,7 @@ import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.gateNote
 import nl.detussenpartij.tick.logic.WeekStart
 import java.time.LocalTime
+import nl.detussenpartij.tick.reason
 
 /**
  * What the block shows, without where it comes from.
@@ -103,7 +104,7 @@ internal fun TimePrefsSettings(part: TimePrefsPart) {
     LaunchedEffect(access) {
         if (access != SettingsAccess.OK) return@LaunchedEffect
         val res = settings.load()
-        if (res is Online.Refused) say(context.getString(R.string.set_load_failed, res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty()))
+        if (res is Online.Refused) say(context.getString(R.string.set_load_failed, context.reason(res.error)))
     }
 
     // Until the phone's own copy is read nothing is drawn: no rows that change a moment later.

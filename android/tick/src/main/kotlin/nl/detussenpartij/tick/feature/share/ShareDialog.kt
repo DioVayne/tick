@@ -29,6 +29,7 @@ import nl.detussenpartij.tick.core.sharing.Person
 import nl.detussenpartij.tick.core.sharing.ShareMode
 import nl.detussenpartij.tick.core.sharing.WhoDesk
 import nl.detussenpartij.tick.core.sharing.WhoPick
+import nl.detussenpartij.tick.recipientHint
 
 /** What the share window of a task holds: whether it is open, whom it is for and in which form. Kept over a rotation. */
 internal class ShareDesk(open: Boolean = false, val who: WhoDesk = WhoDesk(), mode: ShareMode? = null) {
@@ -99,7 +100,7 @@ internal fun ShareWindow(
             desk.who,
             people,
             label = stringResource(R.string.share_to_label),
-            hint = stringResource(if (people.isEmpty()) R.string.share_to_placeholder else R.string.share_to_placeholder_other),
+            hint = recipientHint(others = people.isNotEmpty()),
             enabled = !busy,
             onChange = ::ready,
             onDone = send,

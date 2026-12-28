@@ -20,6 +20,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
+import nl.detussenpartij.tick.why
 
 /**
  * Refreshing, a page under "This phone" in Settings: when the phone last had what the Tick has, how many changes
@@ -64,7 +65,7 @@ private fun waitingText(waiting: Int): String = when (waiting) {
 /** Why the last round of the sync failed, in words; null when it went well. */
 internal fun problem(context: Context, sync: SyncState): String? = when {
     sync.offline -> context.getString(R.string.nat_sync_failed, context.getString(R.string.nat_error_offline))
-    sync.errorKey != null || sync.errorMessage != null -> context.getString(R.string.nat_sync_failed, sync.errorMessage ?: sync.errorKey.orEmpty())
+    sync.errorKey != null || sync.errorMessage != null -> context.getString(R.string.nat_sync_failed, context.why(sync.error) ?: context.getString(R.string.nat_error_server, "").trim())
     else -> null
 }
 

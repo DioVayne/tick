@@ -26,10 +26,10 @@ import nl.detussenpartij.tick.core.sharing.InvitesSheet
 import nl.detussenpartij.tick.core.sharing.ListInvite
 import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.SharingState
-import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.Errand
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.reportsOn
+import nl.detussenpartij.tick.trouble
 
 /** The invitations to lists that wait for an answer (`renderInvites` in public/share.js draws them first). [first]: what is known already, for the first frame. */
 @Composable
@@ -46,7 +46,7 @@ internal fun ListInvites(modifier: Modifier = Modifier, offlineToo: Boolean = fa
 
     // Finishes when the screen is left meanwhile: what was accepted is fetched, and the message comes.
     fun answer(errand: Errand<Unit>, invite: ListInvite, accept: Boolean) = errand.run({ if (accept) repo.sharing.acceptList(invite.id) else repo.sharing.declineList(invite.id) }) { res, _, _ ->
-        context.toast(res.trouble(offline) ?: if (accept) context.getString(R.string.slist_accepted_toast, invite.name) else context.getString(R.string.nat_share_declined), ok = res is Online.Ok)
+        context.toast(context.trouble(res, offline) ?: if (accept) context.getString(R.string.slist_accepted_toast, invite.name) else context.getString(R.string.nat_share_declined), ok = res is Online.Ok)
     }
 
     Column(modifier.fillMaxWidth()) {

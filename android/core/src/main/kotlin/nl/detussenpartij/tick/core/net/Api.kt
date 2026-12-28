@@ -5,6 +5,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.SessionMark
 import java.io.File
 import java.io.IOException
@@ -23,6 +25,13 @@ data class ServerError(
     val vars: Map<String, String> = emptyMap(),
     val message: String? = null,
 ) {
+    /** As the server wrote it, for [parse]. */
+    fun body(): String = buildJsonObject {
+        put("error", message)
+        put("key", key)
+        put("vars", JsonObject(vars.mapValues { JsonPrimitive(it.value) }))
+    }.toString()
+
     companion object {
         val NONE = ServerError()
 

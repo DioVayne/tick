@@ -8,16 +8,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.ServerText
 import nl.detussenpartij.tick.core.agenda.SourceColors
 import nl.detussenpartij.tick.core.calendar.CalendarLoad
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.logic.BusyChoice
 import nl.detussenpartij.tick.logic.CalendarSource
 
-/** A text of the app with what goes into its `{…}` places. */
+/** A text of the app with what goes into its `{…}` places; such a value can be a text of the app itself. */
 internal data class Words(@param:StringRes val id: Int, val args: List<Any> = emptyList())
 
-internal fun Context.text(words: Words): String = getString(words.id, *words.args.toTypedArray())
+internal fun Context.text(words: Words): String = getString(words.id, *words.args.map { if (it is Words) text(it) else it }.toTypedArray())
 
 /** The words and colours of the Calendar that take some working out. */
 internal object CalendarText {
@@ -45,7 +46,7 @@ internal object CalendarText {
     fun marked(res: Online, title: String, free: Boolean): Words = when (res) {
         is Online.Ok -> Words(if (free) R.string.cal_marked_free else R.string.cal_marked_busy, listOf(title))
         Online.Offline -> Words(R.string.set_online_only)
-        is Online.Refused -> if (res.key == "err.forbidden") Words(R.string.nat_web_only) else Words(R.string.store_change_refused, listOf(res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty()))
+        is Online.Refused -> if (res.key == "err.forbidden") Words(R.string.nat_web_only) else Words(R.string.store_change_refused, listOf(ServerText.reason(res.error, ::Words)))
     }
 
     /** Did fetching the appointments fail, so that what is on the screen may be old? */

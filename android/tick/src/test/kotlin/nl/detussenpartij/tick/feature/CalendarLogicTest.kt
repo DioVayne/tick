@@ -500,6 +500,7 @@ class CalendarLogicTest {
         // The server of today takes this from the web app only.
         assertEquals(Words(R.string.nat_web_only), CalendarText.marked(Online.Refused("err.forbidden", "Forbidden"), "Gym", true))
         assertEquals(Words(R.string.store_change_refused, listOf("Too many")), CalendarText.marked(Online.Refused("err.rate", "Too many"), "Gym", true))
+        assertEquals(Words(R.string.store_change_refused, listOf(Words(R.string.err_not_found))), CalendarText.marked(Online.Refused("err.not_found", "not found"), "Gym", true))
     }
 
     @Test fun `only a fetch that failed makes what is shown old`() {

@@ -37,9 +37,10 @@ import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.SharingState
 import nl.detussenpartij.tick.core.sharing.WhoDesk
 import nl.detussenpartij.tick.core.sharing.WhoPick
-import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.recipientHint
+import nl.detussenpartij.tick.trouble
 
 /** What the window with the members was opened with: the list, or the question to leave it. */
 internal object MembersArg {
@@ -87,7 +88,7 @@ internal fun MembersSheet(arg: String?) {
     val offer = remember(state.people, taken) { ShareRules.offer(state.people, taken) }
 
     fun invite(who: Invitee) = errand.run({ repo.sharing.shareList(name, who.field) }) { res, here, shown ->
-        val why = res.trouble(offline)
+        val why = context.trouble(res, offline)
         // Open for the next one: in a group you often invite more people.
         if (why == null) here.desk.clear() else here.desk.error = why
         if (why == null || !shown) context.toast(why ?: context.getString(R.string.share_sent, who.name), ok = why == null)
@@ -125,7 +126,7 @@ internal fun MembersSheet(arg: String?) {
                     desk,
                     offer,
                     label = stringResource(R.string.slist_invite_label),
-                    hint = stringResource(if (offer.isEmpty()) R.string.share_to_placeholder else R.string.share_to_placeholder_other),
+                    hint = recipientHint(others = offer.isNotEmpty()),
                     enabled = !busy,
                     onDone = send,
                 )
@@ -145,7 +146,7 @@ internal fun MembersSheet(arg: String?) {
             onConfirm = {
                 errand.run({ repo.sharing.removeMember(shared.id, out.userId) }) { res, here, _ ->
                     here.asking.value = null
-                    res.trouble(offline)?.let(context::toast)
+                    context.trouble(res, offline)?.let(context::toast)
                 }
             },
             onCancel = { asking = null },
@@ -176,7 +177,7 @@ private fun LeaveQuestion(name: String) {
         busy = errand.busy,
         onConfirm = {
             errand.run({ repo.sharing.leaveList(shared.id) }) { res, here, _ ->
-                res.trouble(offline)?.let(context::toast)
+                context.trouble(res, offline)?.let(context::toast)
                 here.close()
                 // The list is gone here, and so is a screen of it under the question.
                 if (res is Online.Ok) nav.replace(Dest.TASKS, TaskView.OneList(name).arg, null)

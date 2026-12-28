@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.feature.account
 
 import androidx.annotation.StringRes
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.ServerText
 import nl.detussenpartij.tick.core.account.AddressCheck
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.net.ServerError
@@ -11,7 +12,7 @@ internal data class Message(@param:StringRes val text: Int, val args: List<Strin
 
 /**
  * What the login screens say when something does not work. The server answers with the key of a text in
- * public/i18n.js; the keys a login can give are translated here, anything else gets the general text.
+ * public/i18n.js; one the app does not know gets the general text.
  */
 internal object LoginText {
     /** Why the address was not accepted; null when it was. */
@@ -33,13 +34,11 @@ internal object LoginText {
     }
 
     /** The app's text for the server's error key, or null when it has none for it. */
-    fun known(error: ServerError): Message? = when (error.key) {
-        "err.login_failed" -> Message(R.string.err_login_failed)
-        "err.too_many_attempts" -> Message(R.string.err_too_many_attempts)
-        "err.account_suspended" -> error.vars["email"]?.takeIf { it.isNotBlank() }?.let { Message(R.string.err_account_suspended, listOf(it)) }
-            ?: Message(R.string.err_account_suspended_plain)
-        "err.account_suspended_plain" -> Message(R.string.err_account_suspended_plain)
-        else -> null
+    fun known(error: ServerError): Message? = when {
+        // About the key that was typed: the screen says that in its own words.
+        error.key == "err.unauthorized" -> null
+        error.key == "err.account_suspended" && error.vars["email"].isNullOrBlank() -> Message(R.string.err_account_suspended_plain)
+        else -> ServerText.known(error, ::Message)
     }
 
     /** An address without `https://`, as people say it. */

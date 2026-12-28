@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.core.places
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.testing.Rig
@@ -100,7 +101,7 @@ class SavedPlacesTest {
         assertEquals(listOf(Found("38, Mill Lane, Lindenfield", 52.09, 5.23), Found("Mill Lane, Beekhaven", 52.06, 5.19)), found.places)
 
         assertEquals(GeoSearch.Results(emptyList()), rig.repo.places.search("nowhere"))
-        assertEquals(GeoSearch.Failed("err.geocode_busy", "busy"), rig.repo.places.search("busy"))
+        assertEquals(GeoSearch.Failed(ServerError("err.geocode_busy", message = "busy")), rig.repo.places.search("busy"))
         rig.server.offline = true
         assertEquals(GeoSearch.Offline, rig.repo.places.search("mill lane"))
     }

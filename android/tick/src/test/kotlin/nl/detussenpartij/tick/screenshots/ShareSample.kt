@@ -208,6 +208,13 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
 
     private val ok = HttpResponse(200, """{"ok":true}""")
 
+    /**
+     * On a public Tick only a whole e-mail address will do for someone you share nothing with yet (`resolveOpenRecipient`
+     * in src/invites.ts). Said in the language of the Tick, here never the one of the app: the app has to say it itself.
+     */
+    private fun addressNeeded(body: JsonObject): HttpResponse? = if (!public || body.text("to")?.contains('@') != false) null else
+        refusal(400, "err.share_email_needed", if (nl) "Type the full email address of the person you want to share with." else "Typ het volledige e-mailadres van wie je wilt delen.")
+
     /** The person [body] names: `to_user` with an id, or `to` with a name or an e-mail address. */
     private fun whom(body: JsonObject): Person? {
         val id = body.text("to_user")
@@ -255,6 +262,7 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
             // `POST /api/shares` and `switchMode` of src/shares.ts: shared or a copy, and from the one into the other.
             request.method == "POST" && path == "/api/shares" -> {
                 invited += body
+                addressNeeded(body)?.let { return it }
                 val to = whom(body) ?: return unknown
                 val task = body.text("task_id")!!
                 val copy = body.text("mode") == "copy"
@@ -345,6 +353,7 @@ internal class ShareServer(private val inner: SampleServer, lang: String = "en")
 
             // ── a shared list ──
             request.method == "POST" && path == "/api/shared-lists" -> {
+                addressNeeded(body)?.let { return it }
                 val to = whom(body) ?: return unknown
                 val name = body.text("name")!!
                 val list = lists.getOrPut(name) { SharedList("sl" + (100 + ++ids), name, mine = true, owner = sam, members = ArrayList()) }

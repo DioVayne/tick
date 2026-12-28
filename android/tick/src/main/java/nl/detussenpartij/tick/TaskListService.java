@@ -229,8 +229,8 @@ public class TaskListService extends RemoteViewsService {
         /** De tekst van de laatste mislukte verversing ("Niet bijgewerkt: …"), of leeg als die gelukt is. */
         static String syncError(Context c, LegacyTasks.Widget d) {
             if (d == null || !d.error) return "";
-            String why = d.offline ? c.getString(R.string.nat_error_offline)
-                    : !d.errorText.trim().isEmpty() ? d.errorText.trim() : c.getString(R.string.nat_error_server, "").trim();
+            String why = d.offline ? c.getString(R.string.nat_error_offline) : ServerTextKt.why(c, d.reason);
+            if (why == null) why = c.getString(R.string.nat_error_server, "").trim();
             return c.getString(R.string.nat_sync_failed, why);
         }
 

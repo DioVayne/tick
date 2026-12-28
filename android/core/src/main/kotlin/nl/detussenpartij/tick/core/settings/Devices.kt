@@ -7,6 +7,7 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
@@ -52,8 +53,8 @@ sealed interface DevicesAnswer {
     /** No connection: the list is only there online, as in the web app. */
     data object Offline : DevicesAnswer
 
-    /** The server said no or failed; [key] and [message] are its reason. */
-    data class Failed(val key: String?, val message: String?) : DevicesAnswer
+    /** The server said no or failed; [error] is its reason. */
+    data class Failed(val error: ServerError) : DevicesAnswer
 }
 
 /**
@@ -66,9 +67,9 @@ class Devices internal constructor(private val call: OnlineCall) {
     suspend fun load(): DevicesAnswer {
         var answer: DevicesAnswer.Ok? = null
         return when (val res = call("GET", "/api/devices", null) { ok -> ok.obj?.let { answer = parse(it) }; 1 }) {
-            is Online.Ok -> answer ?: DevicesAnswer.Failed(null, null)
+            is Online.Ok -> answer ?: DevicesAnswer.Failed(ServerError.NONE)
             Online.Offline -> DevicesAnswer.Offline
-            is Online.Refused -> DevicesAnswer.Failed(res.key, res.message)
+            is Online.Refused -> DevicesAnswer.Failed(res.error)
         }
     }
 

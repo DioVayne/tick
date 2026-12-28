@@ -307,7 +307,7 @@ private fun SearchList(search: SearchView, onFound: (Found) -> Unit) {
         SearchView.Searching -> Say(stringResource(R.string.nat_quick_place_searching))
         // No connection is nobody's mistake: said calmly. Red is for what the server refused.
         SearchView.Offline -> Say(stringResource(R.string.map_search_offline))
-        is SearchView.Failed -> Say(search.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.map_something_wrong), bad = true)
+        is SearchView.Failed -> Say(search.message ?: stringResource(R.string.map_something_wrong), bad = true)
         is SearchView.Results -> if (search.places.isEmpty()) {
             Say(stringResource(R.string.nat_quick_place_nothing_found, search.query))
         } else {
