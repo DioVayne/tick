@@ -23,7 +23,7 @@ Facts that shape the plan:
 - An API key (what the app holds) is refused on session-only routes such as `/api/settings`, account, devices, calendar feeds.
 - About 3,100 lines of client logic are pure and covered by tests (`repeat.js`, `quickdate.js`, `today.js`, `markdown.js`, `lapse.js`, …). `store.js` (outbox and sync rules) is specified by its tests.
 - `public/i18n.js` holds 1,867 text keys per language.
-- Two builds exist: the own-Tick/GitHub build (`nl.detussenpartij.tick`, any address) and the Play build (`-PtickPreset=play`, `nl.ticktodo.app`, fixed on app.ticktodo.nl, without activity recognition, battery exemption request and microphone).
+- Two builds exist: the own-Tick/GitHub build (`nl.detussenpartij.tick`, any address) and the Play build (`-PtickPreset=play`, `nl.ticktodo.app`, starts on app.ticktodo.nl and can log in on any Tick, without activity recognition, battery exemption request and microphone).
 
 ## 2. Architecture
 
@@ -281,6 +281,8 @@ The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, we
 **At the switch-over, the login with an empty e-mail address**: the web login explains it (`login.empty_email_hint`) only when there is an administrator without an e-mail address and the Tick is not open. The app cannot know that. Needed: an extra field in `/api/hello` (`src/index.ts`, for example `emptyEmail`; old apps ignore it), then the same text under the button in the app. Left until then on purpose (2026-12-28): it concerns only such administrators.
 
 Decided: a reminder the phone hears about late is shown up to 24 hours after its time, rather twice than never, but not in the first sync after logging in (R3.3). The ids of place alerts take the form 1.15.24 gives them, so alerts keep working when the new app replaces the current one.
+
+**At the switch-over, the web page "Move here from another Tick"**: its last line sends people to "Phone settings › Change address" (`move.next_phone` in `public/i18n.js`, en and nl). The new app has no such screen: log out, then "Other address" on the login. Change the text on the day of the switch-over, not before: the current app still has that screen.
 
 ### Until the switch-over: only real faults
 
