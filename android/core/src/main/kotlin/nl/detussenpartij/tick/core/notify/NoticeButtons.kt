@@ -162,7 +162,7 @@ class NoticeButtonReceiver : BroadcastReceiver() {
             runBlocking {
                 withTimeoutOrNull(BUDGET_MS) { work.join() }
                 // Done and In 1 hour are stored now, but perhaps not sent yet; when this is over Android may stop the app.
-                if (core.repository.syncState.first().waiting > 0) SyncJobs.scheduleFlush(core.context)
+                if (core.repository.syncState.first().waiting > 0) SyncJobs.scheduleFlush(core.context, soon = true)
                 work.join()
             }
         }

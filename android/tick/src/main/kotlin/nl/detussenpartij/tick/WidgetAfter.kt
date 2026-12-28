@@ -10,8 +10,8 @@ import java.util.concurrent.Executors
 /**
  * What follows a tick or an undo in the widget, after the tap itself has been handled: the second drawing when the home
  * screen lets go of the tap ([WidgetDraw.afterHold]), the ticked row that leaves when the time for Undo is over, and a
- * round of the sync. On a thread of its own for each tap, so the next tap never waits for it; [Aftermath] keeps the app
- * awake meanwhile.
+ * round of the sync when the change was not sent by then. On a thread of its own for each tap, so the next tap never
+ * waits for it; [Aftermath] keeps the app awake meanwhile.
  *
  * Nothing here is what the tap is about: the tick or the undo is in the store before this begins. When the process is
  * ended in between, a job of [Aftermath] brings the app back: [afterwards] then draws the widget as it should be (and
@@ -35,15 +35,15 @@ internal object WidgetAfter {
         WidgetDraw.afterHold(app, tapped)
         clear(app, tapped)
         // What the data layer could not send yet goes along now, and the widget then shows what the server has (a
-        // repeating task on its next time).
-        LegacyTasks.of(app).sync()
+        // repeating task on its next time). Nothing when it was sent already.
+        LegacyTasks.of(app).syncAfter(tapped)
     }
 
     /** After an undo at [tapped] (ms). Not on the main thread; returns at once. */
     @JvmStatic
     fun undo(app: Context, tapped: Long) = follow(app) {
         WidgetDraw.afterHold(app, tapped)
-        LegacyTasks.of(app).sync()
+        LegacyTasks.of(app).syncAfter(tapped)
     }
 
     /** In a new process, when the last one was ended after a tap: the rows that were held leave when their time is over. */

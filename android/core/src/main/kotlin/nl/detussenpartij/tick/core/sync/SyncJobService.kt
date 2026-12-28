@@ -37,7 +37,7 @@ class SyncJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val core = TickCore.get(this)
         val flush = params.jobId == SyncJobs.FLUSH
-        if (flush) flushing = true
+        if (flush) SyncJobs.began()
         running[params.jobId] = core.scope.launch {
             // Ended while it sends, this job would only come back when Android looks at its jobs again (Aftermath).
             val sending = if (flush) Aftermath.sending(applicationContext) else null
@@ -61,25 +61,19 @@ class SyncJobService : JobService() {
         @Volatile internal var flushing = false
 
         /**
-         * What job 102 does. As if the user asked: with battery saver on, the round after the tap had no network and
-         * failed, and the engine holds back after that; while this job runs the app does have it ([SyncJobs.scheduleFlush]).
-         * And until nothing waits: what was changed meanwhile may find the network closed again once the job is over.
+         * What job 102 does. At once: with battery saver on, the round after the tap had no network and failed, and the
+         * engine holds back after that; while this job runs the app does have it ([SyncJobs.scheduleFlush]). Not when
+         * the server said how long to wait, and not while the open app is trying already ([SendWhileOpen]; it has its
+         * network then): this comes back later.
          *
-         * No connection the first time: once more after [NAME_MS]. Android remembers for two seconds that the round after
-         * the tap could not find the server's name, and gives this job the same answer without looking.
+         * And until nothing waits: what was changed meanwhile may find the network closed again once the job is over.
          */
-        internal suspend fun flush(engine: SyncEngine, pause: suspend () -> Unit = { delay(NAME_MS) }): SyncResult {
-            var result = engine.sync(Parts.NONE, byUser = true)
-            if (result == SyncResult.Offline) {
-                pause()
-                result = engine.sync(Parts.NONE, byUser = true)
-            }
-            while (result == SyncResult.Ok && engine.waits()) result = engine.sync(Parts.NONE, byUser = true)
+        internal suspend fun flush(engine: SyncEngine, pause: suspend () -> Unit = { delay(SyncEngine.NAME_MS) }): SyncResult {
+            suspend fun send() = if (engine.triedWhileOpen) SyncResult.Skipped else engine.syncOpened(Parts.NONE, atOnce = true, pause = pause)
+            var result = send()
+            while (result == SyncResult.Ok && engine.waits()) result = send()
             return result
         }
-
-        /** Longer than Android keeps "unknown name" (`TTL_NANOS` in its `AddressCache`: 2 s). */
-        private const val NAME_MS = 2_500L
 
         /**
          * Must the flush come back after this result? Also after a round that was held back
@@ -120,14 +114,27 @@ object SyncJobs {
      *
      * One at a time: a tap and its failed round ask at the same moment. Planned twice, Android stops the first run,
      * our `onStopJob` then ends the second one, and that keeps its place for three minutes without doing anything.
+     *
+     * @param soon the person changed something just now, outside the app: a job that waits for its next try (after a long
+     *   time without a server that can be hours) goes at once.
      */
     @Synchronized
-    fun scheduleFlush(context: Context) {
+    fun scheduleFlush(context: Context, soon: Boolean = false) {
         val scheduler = scheduler(context) ?: return
         val there = scheduler.getPendingJob(FLUSH)
-        if (there != null && (there.isExpedited || SyncJobService.flushing)) return
+        if (there != null && (SyncJobService.flushing || there.isExpedited && (planned || !soon))) return
+        planned = true // before the system knows: it may start at once, on another thread
         if (schedule(scheduler, flush(context).setExpedited(true)) || there != null) return
-        schedule(scheduler, flush(context))
+        planned = schedule(scheduler, flush(context))
+    }
+
+    /** Did this process plan job 102, and has it not begun since? */
+    @Volatile private var planned = false
+
+    /** Job 102 begins. */
+    internal fun began() {
+        SyncJobService.flushing = true
+        planned = false
     }
 
     private fun flush(context: Context) = builder(context, FLUSH).setBackoffCriteria(SyncEngine.BACKOFF_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
@@ -137,6 +144,7 @@ object SyncJobs {
         val scheduler = scheduler(context) ?: return
         scheduler.cancel(PERIODIC)
         scheduler.cancel(FLUSH)
+        planned = false
     }
 
     private fun builder(context: Context, id: Int): JobInfo.Builder =

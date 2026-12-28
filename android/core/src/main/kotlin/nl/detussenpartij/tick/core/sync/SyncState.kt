@@ -15,6 +15,9 @@ import nl.detussenpartij.tick.core.store.OpType
  *   that only mentions waiting changes after a moment (the widget).
  * @property aside changes that left the queue without being sent: refused by the server, or failing again and again
  *   while everything else works. They are kept until the user tries again or drops them.
+ * @property refreshFailed the user asked for a round (a refresh) and it found no connection, and none went well since.
+ *   With battery saver on every round in the background is [offline], which is no news: the widget only says it for this
+ *   one, for changes that wait, or when the list is old.
  */
 data class SyncState(
     val lastSync: Long? = null,
@@ -25,6 +28,7 @@ data class SyncState(
     val waiting: Int = 0,
     val aside: List<AsideChange> = emptyList(),
     val waitingSince: Long? = null,
+    val refreshFailed: Boolean = false,
 ) {
     /** Every change the server does not have: those that wait and those that were set aside. All of it is lost at a logout. */
     val unsent: Int get() = waiting + aside.size
