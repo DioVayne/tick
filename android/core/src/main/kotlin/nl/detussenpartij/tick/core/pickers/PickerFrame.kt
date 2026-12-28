@@ -70,11 +70,11 @@ private fun dialogWidth(): Dp {
     return DIALOG_WIDTH * text.coerceIn(1f, 1.75f)
 }
 
-/** Is the app's window wide (a tablet, an unfolded phone, a phone on its side)? */
+/** Is the app's window wide (a tablet, an unfolded phone, a phone on its side)? [from]: what is wide here. */
 @Composable
-fun isWideWindow(): Boolean {
+fun isWideWindow(from: Dp = WIDE_WINDOW): Boolean {
     val width = LocalWindowInfo.current.containerSize.width
-    return with(LocalDensity.current) { width.toDp() } >= WIDE_WINDOW
+    return with(LocalDensity.current) { width.toDp() } >= from
 }
 
 /**
@@ -110,6 +110,7 @@ fun Modifier.overWindow(): Modifier {
  *
  * @param title what a screen reader says when the picker appears ("Pick a date", "Repeat").
  * @param wide a dialog instead of a sheet; by default from the width of the window.
+ * @param edge the room around the content: a menu ([MENU_EDGE]) has less of it, as its lines have room of their own.
  * @param hideKeyboard put away a keyboard that is open for the field underneath when the picker opens.
  */
 @Composable
@@ -119,6 +120,7 @@ fun PickerFrame(
     modifier: Modifier = Modifier,
     wide: Boolean = isWideWindow(),
     hideKeyboard: Boolean = true,
+    edge: Dp = 14.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (hideKeyboard) {
@@ -152,7 +154,7 @@ fun PickerFrame(
                 modifier = (if (wide) dialogLook(shape) else sheetLook(insets))
                     .semantics { paneTitle = title }
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (wide) 14.dp else 16.dp),
+                    .padding(start = edge, end = edge, top = edge, bottom = if (wide) edge else maxOf(edge + 2.dp, 12.dp)),
                 // The one place the content is drawn, sheet or dialog: what is kept with `rememberSaveable` goes by the
                 // place of the call, and turning the phone goes from the one to the other.
                 content = content,

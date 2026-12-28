@@ -65,8 +65,6 @@ object EditTexts {
         noTitle = R.string.cal_busy,
         calendarN = R.string.cal_src_n,
         infoLabel = R.string.cal_info_label,
-        from = R.string.condall_wait_from,
-        until = R.string.nat_cal_until,
         asOf = R.string.nat_cal_as_of,
         during = R.string.when_during,
     )

@@ -743,11 +743,11 @@ class AttachFlowTest {
             click("Photo or file")
             click("Choose files")
             assertTrue(all().toString(), has("receipt.txt, 1 B") && has("warranty.pdf, 700 B"))
-            // The composer closes with its draft kept; meanwhile the system takes back what it lent (as after the app
-            // was stopped), and the composer opens again.
-            back()
+            // A page lies over the composer; meanwhile the system takes back what it lent (as after the app was
+            // stopped), and the composer is there again.
+            click(s(R.string.set_title))
             Picked.fileOf(context, gone).delete()
-            click(s(R.string.ui_new_task))
+            back()
             assertTrue(all().toString(), all().any { "warranty.pdf" in it } && all().none { "receipt.txt" in it })
             click(s(R.string.ui_add))
             val made = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == "Keep the receipt" }

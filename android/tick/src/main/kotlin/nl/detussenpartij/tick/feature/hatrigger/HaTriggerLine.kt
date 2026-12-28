@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,13 +43,17 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.conditions.CondRules
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
+import nl.detussenpartij.tick.core.pickers.MENU_EDGE
+import nl.detussenpartij.tick.core.pickers.MENU_WINDOW
+import nl.detussenpartij.tick.core.pickers.MenuCancel
+import nl.detussenpartij.tick.core.pickers.MenuCheck
 import nl.detussenpartij.tick.core.pickers.PickerFrame
+import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.taskedit.EditIcons
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.RowAction
@@ -241,7 +244,7 @@ private fun FiredLine(text: String, button: String, onClick: () -> Unit) {
 
 /**
  * The triggers to tick on and off (`pickTriggers`): yours with when each last went off, the shared ones with whose
- * they are. Every tap gives the new choice to [onToggle]; "Done" only closes.
+ * they are. Every tap gives the new choice to [onToggle] at once; "Done" and "Cancel" only close, as in the web app.
  *
  * @param failed why the last choice was not saved, shown in the chooser.
  * @param time how a moment is written.
@@ -251,45 +254,58 @@ internal fun TriggerChooser(triggers: List<Trigger>, chosen: List<String>, faile
     val colors = TickTheme.colors
     val type = TickTheme.type
     val title = stringResource(R.string.hatrigger_menu)
-    PickerFrame(title = title, onDismiss = onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.hatrigger_menu_hint), style = type.meta, color = colors.muted)
-            for (trigger in triggers) {
-                val on = trigger.id in chosen
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(TickTheme.shapes.control)
-                        .background(if (on) colors.sel else colors.card)
-                        .toggleable(value = on, role = Role.Checkbox) { now -> onToggle(if (now) chosen + trigger.id else chosen - trigger.id) }
-                        .heightIn(min = 52.dp)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(EditIcons.Bolt, contentDescription = null, tint = if (on) StepColors.homeAssistant else colors.muted, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(trigger.name, style = type.row, color = colors.text, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            text = when {
-                                trigger.owner != null -> stringResource(R.string.hatrigger_from, trigger.owner.orEmpty())
-                                trigger.last != null -> stringResource(R.string.hatrigger_last, trigger.last?.let(time).orEmpty())
-                                else -> stringResource(R.string.hatrigger_never)
-                            },
-                            style = type.small,
-                            color = colors.muted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (on) Icon(TickIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+    PickerFrame(title = title, onDismiss = onDismiss, wide = isWideWindow(MENU_WINDOW), edge = MENU_EDGE) {
+        Text(stringResource(R.string.hatrigger_menu_hint), style = type.body, color = colors.text, modifier = Modifier.padding(bottom = 2.dp))
+        for (trigger in triggers) {
+            val on = trigger.id in chosen
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(TickTheme.shapes.small)
+                    .background(if (on) colors.sel else colors.card)
+                    .toggleable(value = on, role = Role.Checkbox) { now -> onToggle(if (now) chosen + trigger.id else chosen - trigger.id) }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(EditIcons.Bolt, contentDescription = null, tint = StepColors.homeAssistant, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(trigger.name, style = type.body, color = colors.text, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (on) MenuCheck()
                 }
+                Text(
+                    text = when {
+                        trigger.owner != null -> stringResource(R.string.hatrigger_from, trigger.owner.orEmpty())
+                        trigger.last != null -> stringResource(R.string.hatrigger_last, trigger.last?.let(time).orEmpty())
+                        else -> stringResource(R.string.hatrigger_never)
+                    },
+                    style = type.meta,
+                    color = colors.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 26.dp),
+                )
             }
-            if (failed != null) {
-                Text(failed, style = type.label, color = colors.danger, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
-            }
-            DialogButton(stringResource(R.string.hatrigger_done), onClick = onDismiss)
         }
+        if (failed != null) {
+            Text(failed, style = type.label, color = colors.danger, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        Row(
+            Modifier
+                .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 4.dp)
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(TickTheme.shapes.small)
+                .background(colors.accent)
+                .clickable(role = Role.Button, onClick = onDismiss)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(TickIcons.Done, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.hatrigger_done), style = type.body, color = colors.accentText, fontWeight = FontWeight.SemiBold)
+        }
+        MenuCancel(onDismiss)
     }
 }

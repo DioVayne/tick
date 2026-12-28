@@ -50,10 +50,9 @@ class WeekGridTest {
         assertEquals(5.5 to 0.5, over.top to over.len)
     }
 
-    @Test fun `an appointment of several days says on each day what is true there`() {
+    @Test fun `an appointment of several days stands on each of them, cut off at that day`() {
         val long = ev("2026-01-12T13:00:00Z", "2026-01-14T10:00:00Z", "Workshop")
         val parts = (12..14).map { WeekGrid.events(WeekGrid.day(LocalDate.of(2026, 1, it), ams), listOf(long), ams).single() }
-        assertEquals(listOf(DayPart.FROM, DayPart.ALL_DAY, DayPart.UNTIL), parts.map { it.part })
         assertEquals(listOf(28.0 to 20.0, 0.0 to 48.0, 0.0 to 22.0), parts.map { it.top to it.len })
     }
 

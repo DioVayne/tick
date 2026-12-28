@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -61,7 +61,7 @@ import java.time.YearMonth
  * How often a task repeats, as the rhythm menu of the web app (public/repeatpicker.js): "Does not repeat", the quick
  * choices for the day of the reminder, and "Custom…": every so many minutes, hours, days, weeks, months or years, on
  * which weekdays, on the day or the weekday of the month, and until when. A rule the task has already can get
- * another end right in the list. Put it in a [PickerFrame].
+ * another end right in the list. Put it in a [PickerFrame] with the edge of a menu ([MENU_EDGE]).
  *
  * A quick choice keeps the end of the rule the task has now. The end date and time are picked with [DatePicker] and
  * [TimePicker], in the place of the list or the panel; back goes from there to the page, and from the panel to the
@@ -77,18 +77,20 @@ fun RepeatPicker(state: RepeatPickerState, onPick: (rule: String?) -> Unit, onCa
     BackHandler(enabled = state.editing != null || state.page == RepeatPage.CUSTOM) { state.back() }
     Column(modifier.fillMaxWidth()) {
         when (state.editing) {
-            UntilPart.DATE -> UntilDate(state) {
-                state.pickUntilDay(it)
-                // In the list an end without a time is saved at once, as the web app does.
-                if (state.page == RepeatPage.LIST && !state.timed) onPick(state.ruleWithEnd())
+            UntilPart.DATE -> Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = MENU_PICK_WIDTH).padding(6.dp)) {
+                UntilDate(state) {
+                    state.pickUntilDay(it)
+                    // In the list an end without a time is saved at once, as the web app does.
+                    if (state.page == RepeatPage.LIST && !state.timed) onPick(state.ruleWithEnd())
+                }
             }
-            UntilPart.TIME -> UntilTime(state)
+            UntilPart.TIME -> Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = MENU_PICK_WIDTH).padding(6.dp)) { UntilTime(state) }
             null -> when (state.page) {
                 RepeatPage.LIST -> {
-                    Choice(stringResource(texts.none), state.noneOn) { onPick(null) }
-                    for (choice in state.choices) Choice(words.rhythm(choice.label, longDays = true), choice.on) { onPick(choice.rule) }
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp).height(1.dp).background(TickTheme.colors.line))
-                    Choice(stringResource(texts.custom), on = false, muted = true) { state.openCustom() }
+                    MenuChoice(stringResource(texts.none), state.noneOn) { onPick(null) }
+                    for (choice in state.choices) MenuChoice(words.rhythm(choice.label, longDays = true), choice.on) { onPick(choice.rule) }
+                    MenuLine()
+                    MenuChoice(stringResource(texts.custom), on = false, muted = true) { state.openCustom() }
                     if (state.current != null) {
                         Until(state, Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                             state.pickUntilDay(null)
@@ -100,37 +102,11 @@ fun RepeatPicker(state: RepeatPickerState, onPick: (rule: String?) -> Unit, onCa
                             }
                         }
                     }
-                    Choice(stringResource(LocalPickerTexts.current.cancel), on = false, onClick = onCancel)
+                    MenuCancel(onCancel)
                 }
                 RepeatPage.CUSTOM -> Custom(state, words, onPick)
             }
         }
-    }
-}
-
-/** A line of the list (`.menu-item`): the choice the task has now is bold on a filled line, with a check mark. */
-@Composable
-private fun Choice(text: String, on: Boolean, muted: Boolean = false, onClick: () -> Unit) {
-    val colors = TickTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = TOUCH)
-            .clip(TickTheme.shapes.small)
-            .background(if (on) colors.sel else Color.Transparent)
-            .selectable(selected = on, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = text,
-            style = TickTheme.type.body,
-            fontWeight = if (on) FontWeight.SemiBold else null,
-            color = if (muted) colors.muted else colors.text,
-            modifier = Modifier.weight(1f),
-        )
-        if (on) Icon(TickIcons.Check, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -284,8 +260,8 @@ private fun UnitMenu(state: RepeatPickerState, words: RepeatText) {
 }
 
 /**
- * The end of the rule (`.rp-until`): "Until", the date (or "Pick a date" while it keeps repeating) with a cross to
- * take it away ([onClear]), and for a rule per hour or minute the time.
+ * The end of the rule (`.rp-until`): "Until" and under it over the whole width the field with the date ("Pick a date"
+ * while it keeps repeating), with a cross to take it away ([onClear]); for a rule per hour or minute also the time.
  */
 @Composable
 private fun Until(state: RepeatPickerState, modifier: Modifier = Modifier, onClear: () -> Unit = { state.pickUntilDay(null) }) {
@@ -297,63 +273,57 @@ private fun Until(state: RepeatPickerState, modifier: Modifier = Modifier, onCle
     val formats = remember(language) { PickerFormats(language) }
     val day = state.untilDay
     val ends = stringResource(texts.ends)
-    Column(modifier.fillMaxWidth()) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(ends, style = type.meta, color = colors.muted)
+    val hint = stringResource(texts.endsHint)
+    val field = Modifier.fillMaxWidth().heightIn(min = TOUCH).clip(TickTheme.shapes.control).border(1.dp, outline(), TickTheme.shapes.control)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(ends, style = type.meta, color = colors.muted)
+        Row(field, verticalAlignment = Alignment.CenterVertically) {
             Row(
                 modifier = Modifier
+                    .weight(1f)
                     .heightIn(min = TOUCH)
-                    .clip(TickTheme.shapes.control)
-                    .border(1.dp, outline(), TickTheme.shapes.control),
+                    .clickable(role = Role.Button, onClickLabel = ends) { state.editUntil(UntilPart.DATE) }
+                    // The web app says this when the mouse is on the field.
+                    .semantics { if (day == null) stateDescription = hint }
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = TOUCH)
-                        .clickable(role = Role.Button, onClickLabel = ends) { state.editUntil(UntilPart.DATE) }
-                        .padding(start = 12.dp, end = if (day != null) 4.dp else 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (day != null) formats.date(day) else stringResource(pickers.title),
-                        style = type.label,
-                        color = if (day != null) colors.text else colors.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (day != null) {
-                    val clear = stringResource(pickers.clear) + ": " + ends
-                    Box(
-                        Modifier.size(TOUCH).clickable(role = Role.Button) { onClear() }.semantics { contentDescription = clear },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(TickIcons.Close, contentDescription = null, tint = colors.muted, modifier = Modifier.size(14.dp))
-                    }
-                }
+                Text(
+                    text = if (day != null) formats.date(day) else stringResource(pickers.title),
+                    style = type.label,
+                    color = if (day != null) colors.text else colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(TickIcons.Calendar, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
             }
-            if (state.timed) {
-                val time = state.untilTime
-                val endsTime = stringResource(texts.endsTime)
+            if (day != null) {
+                val clear = stringResource(pickers.clear) + ": " + ends
                 Box(
-                    modifier = Modifier
-                        .heightIn(min = TOUCH)
-                        .clip(TickTheme.shapes.control)
-                        .border(1.dp, outline(), TickTheme.shapes.control)
-                        .clickable(role = Role.Button) { state.editUntil(UntilPart.TIME) }
-                        .semantics { contentDescription = endsTime + (time?.let { ", " + formats.time(it) } ?: "") }
-                        .padding(horizontal = 12.dp),
+                    Modifier.size(TOUCH).clickable(role = Role.Button) { onClear() }.semantics { contentDescription = clear },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(time?.let(formats::time) ?: "--:--", style = type.label, color = if (time != null) colors.text else colors.muted, maxLines = 1)
+                    Icon(TickIcons.Close, contentDescription = null, tint = colors.muted, modifier = Modifier.size(14.dp))
                 }
             }
         }
-        if (day == null) Text(stringResource(texts.endsHint), style = type.small, color = colors.muted, modifier = Modifier.padding(top = 4.dp))
+        if (state.timed) {
+            val time = state.untilTime
+            val endsTime = stringResource(texts.endsTime)
+            Row(
+                modifier = field
+                    .clickable(role = Role.Button) { state.editUntil(UntilPart.TIME) }
+                    .semantics { contentDescription = endsTime + (time?.let { ", " + formats.time(it) } ?: "") }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(time?.let(formats::time) ?: "--:--", style = type.label, color = if (time != null) colors.text else colors.muted, maxLines = 1, modifier = Modifier.weight(1f))
+                Icon(PickerIcons.Clock, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 

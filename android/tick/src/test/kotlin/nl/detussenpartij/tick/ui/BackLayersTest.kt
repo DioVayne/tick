@@ -95,7 +95,7 @@ class BackLayersTest {
         val tick = SampleTick("en")
         app(tick, Screen.Destination(Dest.ADD, TaskView.All.arg)) { stack ->
             type(s(R.string.ui_new_task), "Water the garden")
-            oneLayer(stack, layer = s(R.string.lists_pick), under = { "In Inbox" }) { click("In Inbox") }
+            oneLayer(stack, layer = s(R.string.lists_new_list), under = { "In Inbox" }) { click("In Inbox") }
             assertEquals("Water the garden", text(s(R.string.ui_new_task)))
             // The field for a new list belongs to the chooser: it goes with it.
             oneLayer(stack, layer = s(R.string.ui_new_list_name), under = { "In Inbox" }) {
@@ -103,13 +103,13 @@ class BackLayersTest {
                 click(s(R.string.lists_new_list))
             }
             back()
-            assertEquals("and then the composer", listOf<Screen>(tasks), stack.screens)
+            assertTrue("with something in it the composer stays, and back leaves the app", left)
         }
     }
 
     @Test fun `the lists of a task, and the question before a shared one is deleted`() {
         app(SampleTick("en"), task("passport")) { stack ->
-            oneLayer(stack, layer = s(R.string.lists_pick), under = { "In Inbox" }) { click("In Inbox") }
+            oneLayer(stack, layer = s(R.string.lists_new_list), under = { "In Inbox" }) { click("In Inbox") }
             back()
             assertEquals(listOf<Screen>(tasks), stack.screens)
         }

@@ -250,16 +250,38 @@ class ComposerStateTest {
         assertTrue(back.rules.today)
     }
 
-    @Test fun `a closed composer keeps its draft once, and an empty one is not kept`() {
+    @Test fun `there is one draft for every composer until it is empty, and an empty one is not kept`() {
         ComposerDrafts.clear()
-        assertNull(ComposerDrafts.take(ANYBODY))
+        assertNull(ComposerDrafts.of(ANYBODY))
         ComposerDrafts.keep(ANYBODY, full)
-        assertEquals("the box that was open is closed", full.copy(editing = null), ComposerDrafts.take(ANYBODY))
-        assertNull("taken once", ComposerDrafts.take(ANYBODY))
+        assertTrue(ComposerDrafts.waits)
+        assertEquals("the box that was open is closed", full.copy(editing = null), ComposerDrafts.of(ANYBODY))
+        assertEquals("it stays", full.copy(editing = null), ComposerDrafts.of(ANYBODY))
+        assertNull("nobody is logged in", ComposerDrafts.of(null))
         ComposerDrafts.keep(ANYBODY, ComposerDraft(title = "  ", more = true))
-        assertNull(ComposerDrafts.take(ANYBODY))
+        assertNull(ComposerDrafts.of(ANYBODY))
+        assertFalse(ComposerDrafts.waits)
         ComposerDrafts.keep(ANYBODY, full)
         ComposerDrafts.clear()
-        assertNull(ComposerDrafts.take(ANYBODY))
+        assertNull(ComposerDrafts.of(ANYBODY))
+    }
+
+    @Test fun `a composer that comes back has what another one made of the draft`() {
+        ComposerDrafts.clear()
+        val state = ComposerState(all, full)
+        ComposerDrafts.keep(ANYBODY, full)
+        ComposerDrafts.open(state, ANYBODY)
+        assertEquals("nothing changed: also the box is open still", full, state.draft)
+        ComposerDrafts.keep(ANYBODY, full.copy(title = "Something else"))
+        ComposerDrafts.open(state, ANYBODY)
+        assertEquals("Something else", state.draft.title)
+        assertFalse(state.emptied)
+        ComposerDrafts.keep(ANYBODY, ComposerDraft())
+        ComposerDrafts.open(state, ANYBODY)
+        assertTrue("saved there: nothing is made twice", state.draft.empty && state.emptied)
+        // Without a login nothing is kept, so nothing says that it is gone.
+        val alone = ComposerState(all, full)
+        ComposerDrafts.open(alone, null)
+        assertEquals(full, alone.draft)
     }
 }

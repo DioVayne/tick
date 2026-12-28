@@ -157,6 +157,23 @@ object ShellNav {
         stack.show(screens.take(step) + over.filter { it == card || keep(it) } + listOfNotNull(list.takeIf { to.id == Dest.SETTINGS && to.arg != null && it in over }, to))
     }
 
+    /**
+     * [screens] with the card for a new task where it belongs: there is one, and with something in it ([filled]) it stays
+     * open as in the web app, at the top of whatever list, or Today, is shown last. So it goes along to another list, is
+     * still there after back, and lies under a page. A sheet with it (driving mode) stays where it is.
+     *
+     * [quiet]: the card that is there came along and was not opened by hand; under a page it goes when it is empty by now.
+     */
+    fun withCard(screens: List<Screen.Destination>, filled: Boolean, quiet: Boolean = false): List<Screen.Destination> {
+        val card = screens.indexOfLast { it.id == Dest.ADD }
+        val one = screens.filterIndexed { i, s -> s.id != Dest.ADD || i == card }
+        val none = one.filter { it.id != Dest.ADD }
+        if (!filled) return if (quiet && one.last().id != Dest.ADD) none else one
+        val list = none.indexOfLast(::isTaskScreen)
+        if (list < 0 || one.indexOfLast { it.id == Dest.ADD } > list) return one
+        return none.take(list + 1) + Screen.Destination(Dest.ADD, addView(none).arg) + none.drop(list + 1)
+    }
+
     /** The list whose menu the top bar offers on [view]: a list of your own making. Inbox and the other views have none. */
     fun menuList(view: TaskView): String? = (view as? TaskView.OneList)?.name?.takeIf { it != Task.INBOX }
 

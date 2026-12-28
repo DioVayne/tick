@@ -48,6 +48,12 @@ class TopCard {
     var held: Boolean = false
         private set
 
+    /**
+     * The card was not opened here but came along, with what is in it, to the list that is shown now: it is there without
+     * the cursor and without the keyboard.
+     */
+    var quiet: Boolean = false
+
     /** Where the card is, in the window. */
     var bounds: Rect = Rect.Zero
 

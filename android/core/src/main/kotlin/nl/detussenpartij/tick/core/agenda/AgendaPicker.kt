@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -112,7 +114,6 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.PickerIcons
-import nl.detussenpartij.tick.core.pickers.WIDE_WINDOW
 import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.taskedit.PlainRemindSheet
 import nl.detussenpartij.tick.core.tasklist.LocalClock
@@ -129,8 +130,14 @@ interface PicksInAgenda
 private const val LARGE = 1.3f
 
 /**
+ * From this width on the grid is a dialog with seven days (`narrow` in public/popover.js is everything under it): on a
+ * tablet that stands and a phone on its side it covers the screen, with three wide days.
+ */
+val WEEK_WINDOW: Dp = 1024.dp
+
+/**
  * Picking a reminder in the week grid, as public/agendapick.js does for the web app: the days next to each other (three
- * on a phone, seven in a wide window), each with its half hours, and between them the appointments of the linked
+ * on the whole screen, seven in the dialog of a wide window), each with its half hours, and between them the appointments of the linked
  * calendars and the tasks with a reminder. One tap on a half hour that is still to come picks it and closes; a tap on
  * an appointment shows a card with the whole title and a button to pick that half hour after all. At the top what is
  * set now, at the bottom Clear and "Other date…", which opens the plain picker of a day and a time.
@@ -139,9 +146,10 @@ private const val LARGE = 1.3f
  * server is asked for them next to it. Without a connection what there was stays, with a line that says so. Without
  * a linked calendar the grid is there too, with the tasks alone.
  *
- * Draw it as the last child of the screen, like a `PickerFrame`: with little width it covers the screen, from
- * [WIDE_WINDOW] on it is a dialog. That goes by the room it gets where it is drawn, not by the window: seven days in a
- * panel of a tablet are too narrow to read or to tap. Where it stands survives a rotation and the system stopping the app.
+ * Draw it as the last child of the screen, like a `PickerFrame`: under [WEEK_WINDOW] it covers the screen, from there
+ * on it is a dialog. That goes by the room it gets where it is drawn, not by the window alone: seven days in a panel of
+ * a tablet are too narrow to read or to tap. Where it stands survives a rotation, also from three days to seven and
+ * back, and the system stopping the app.
  *
  * @param title what it says on top: "Remind me", or "Schedule" in Tidy up.
  * @param current the reminder there is now.
@@ -186,9 +194,9 @@ fun AgendaPicker(
     // The window at first, and what it really gets once that is known (not `BoxWithConstraints`: that puts off drawing
     // the grid until it is measured, and then it sometimes did not come at all).
     var narrow by remember { mutableStateOf(false) }
-    val least = with(LocalDensity.current) { WIDE_WINDOW.roundToPx() }
+    val least = with(LocalDensity.current) { WEEK_WINDOW.roundToPx() }
     Box(Modifier.fillMaxSize().onSizeChanged { narrow = it.width < least }) {
-        val wide = isWideWindow() && !narrow
+        val wide = isWideWindow(WEEK_WINDOW) && !narrow
         AgendaFrame(title, wide, onDismiss) {
             val picked = current?.toEpochMilli()
             AgendaBody(title, note, picked, input, now, wide, onPick = { onPick(it?.let(Instant::ofEpochMilli)) }, onOther = { other = true }, onDismiss = onDismiss)
@@ -261,7 +269,7 @@ private fun AgendaBody(
 
     // The settings and the data of the phone, a moment after opening. The grid is made once they are known.
     if (input == null) {
-        AgendaTop(title, null, null, onStep = null, large = scale >= LARGE && !wide, texts = texts, onDismiss = onDismiss)
+        AgendaTop(title, null, null, onStep = null, scale = scale, wide = wide, texts = texts, onDismiss = onDismiss)
         return
     }
     val zone = input.zone
@@ -280,9 +288,13 @@ private fun AgendaBody(
     LaunchedEffect(m) {
         if (step && m != null && m.days.size >= place.count) {
             step = false
-            place.days.scrollToItem(place.days.firstVisibleItemIndex + 1)
+            place.goTo(place.days.firstVisibleItemIndex + 1, motion = false)
         }
     }
+
+    // Another number of days next to each other (a tablet is turned): the day that was first is first again.
+    LaunchedEffect(place, sizes.columns) { place.days.scrollToItem(place.first) }
+    LaunchedEffect(place) { place.follow() }
 
     val setTo = picked?.let { words.text(texts.current, words.whenText(it, now.value)) }
     val range by remember(m, words, sizes) {
@@ -307,12 +319,11 @@ private fun AgendaBody(
     Column(Modifier.fillMaxSize()) {
         val go = { n: Int ->
             scope.launch {
-                val to = (place.days.firstVisibleItemIndex + n * 7).coerceIn(0, place.count - 1)
-                if (motion) place.days.animateScrollToItem(to) else place.days.scrollToItem(to)
+                place.goTo((place.days.firstVisibleItemIndex + n * 7).coerceIn(0, place.count - 1), motion)
             }
             Unit
         }
-        AgendaTop(title, setTo, note, go, scale >= LARGE && !wide, texts, onDismiss) { range }
+        AgendaTop(title, setTo, note, go, scale, wide, texts, onDismiss) { range }
         var room by remember { mutableStateOf(IntSize.Zero) }
         Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { room = it }) {
             if (m != null) {
@@ -336,7 +347,7 @@ private fun AgendaBody(
                 AppointmentCard(card, m.input.calendar, words, room, now.value, onPick = { onPick(it) })
             }
         }
-        AgendaFoot(m, words, scale, lastLoad.let(AgendaData::old), clear = if (picked != null) ({ onPick(null) }) else null, onOther = onOther)
+        AgendaFoot(m, words, scale, wide, lastLoad.let(AgendaData::old), clear = if (picked != null) ({ onPick(null) }) else null, onOther = onOther)
     }
 }
 
@@ -347,13 +358,15 @@ private fun AgendaTop(
     setTo: String?,
     note: String?,
     onStep: ((Int) -> Unit)?,
-    large: Boolean,
+    scale: Float,
+    wide: Boolean,
     texts: AgendaTexts,
     onDismiss: () -> Unit,
     range: () -> String? = { null },
 ) {
     val colors = agendaColors()
     val type = TickTheme.type
+    val large = scale >= LARGE && !wide
     val heading = @Composable { modifier: Modifier -> Text(title, style = type.body, fontWeight = FontWeight.Bold, color = colors.ink, modifier = modifier.semantics { heading() }) }
     val steps = @Composable { modifier: Modifier ->
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -362,7 +375,7 @@ private fun AgendaTop(
             RoundButton(PickerIcons.ChevronRight, stringResource(texts.next), colors) { onStep?.invoke(1) }
         }
     }
-    Column(Modifier.fillMaxWidth().drawBehind { drawRect(colors.pill, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth().drawBehind { drawRect(colors.pill, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.padding(start = if (wide) 16.dp else 12.dp, end = if (wide) 8.dp else 4.dp, top = 4.dp, bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             heading(Modifier.weight(1f))
             if (!large) steps(Modifier)
@@ -384,24 +397,20 @@ private fun RoundButton(icon: ImageVector, says: String, colors: AgendaColors, o
     }
 }
 
-/** The bottom: what the colours mean, and the buttons Clear and "Other date…". */
+/**
+ * The bottom: what the colours mean, and the buttons Clear and "Other date…": under it over the whole width, or in the
+ * dialog of a [wide] window small beside it at the right.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AgendaFoot(model: AgendaModel?, words: AgendaWords, scale: Float, old: Boolean, clear: (() -> Unit)?, onOther: () -> Unit) {
+private fun AgendaFoot(model: AgendaModel?, words: AgendaWords, scale: Float, wide: Boolean, old: Boolean, clear: (() -> Unit)?, onOther: () -> Unit) {
     val colors = agendaColors()
     val type = TickTheme.type
     val texts = words.texts
     val calendar = model?.input?.calendar ?: CalendarState.NONE
-    Column(Modifier.fillMaxWidth().drawBehind { drawRect(colors.pill, Offset.Zero, Size(size.width, 1.dp.toPx())) }.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)) {
-        val at = calendar.at
-        if (old && calendar.linked && at != null) {
-            Text(
-                words.text(texts.asOf, words.formats.summary(WeekGrid.dateOf(at, words.zone)) + ", " + words.time(at)),
-                style = type.meta, color = colors.ink, modifier = Modifier.padding(bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+    val legend = @Composable { modifier: Modifier ->
         // With large text one line of it: the half hours need the room.
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxLines = if (scale >= LARGE) 1 else Int.MAX_VALUE) {
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxLines = if (scale >= LARGE) 1 else Int.MAX_VALUE) {
             Key(words.text(texts.free), colors) { box(colors.freeFill, colors.freeLine) }
             if (calendar.linked) Key(words.text(texts.busy), colors) { bar(colors.side(null), colors.area(null)) }
             if (model?.tips?.isNotEmpty() == true) Key(words.text(texts.tip), colors) { box(colors.tipFill, colors.tipLine) }
@@ -413,21 +422,43 @@ private fun AgendaFoot(model: AgendaModel?, words: AgendaWords, scale: Float, ol
             }
             Text(task, style = type.small, color = colors.muted)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val shape = RoundedCornerShape(10.dp)
+    }
+    val buttons = @Composable { modifier: Modifier, otherModifier: Modifier ->
+        val shape = RoundedCornerShape(10.dp)
+        // In the dialog 40 high, as in the web app, and still 48 for a finger.
+        val button = if (wide) Modifier.minimumInteractiveComponentSize().heightIn(min = 40.dp) else Modifier.heightIn(min = 48.dp)
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (clear != null) {
-                Box(Modifier.heightIn(min = 48.dp).clip(shape).border(1.dp, colors.pill, shape).clickable(role = Role.Button, onClick = clear).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                Box(button.clip(shape).border(1.dp, colors.pill, shape).clickable(role = Role.Button, onClick = clear).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(LocalPickerTexts.current.clear), style = type.label, color = colors.ink)
                 }
             }
             Row(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(shape).background(colors.button).border(1.5.dp, colors.accent, shape).clickable(role = Role.Button, onClick = onOther).padding(horizontal = 16.dp, vertical = 6.dp),
+                otherModifier.then(button).clip(shape).background(colors.button).border(1.5.dp, colors.accent, shape).clickable(role = Role.Button, onClick = onOther).padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(TickIcons.Calendar, contentDescription = null, tint = colors.link, modifier = Modifier.size(18.dp))
                 Text(words.text(texts.other), style = type.row, fontWeight = FontWeight.SemiBold, color = colors.link, textAlign = TextAlign.Center)
             }
+        }
+    }
+    Column(Modifier.fillMaxWidth().drawBehind { drawRect(colors.pill, Offset.Zero, Size(size.width, 1.dp.toPx())) }.padding(start = 12.dp, end = 12.dp, top = if (wide) 4.dp else 8.dp, bottom = if (wide) 6.dp else 10.dp)) {
+        val at = calendar.at
+        if (old && calendar.linked && at != null) {
+            Text(
+                words.text(texts.asOf, words.formats.summary(WeekGrid.dateOf(at, words.zone)) + ", " + words.time(at)),
+                style = type.meta, color = colors.ink, modifier = Modifier.padding(top = if (wide) 4.dp else 0.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        if (wide) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                legend(Modifier.weight(1f))
+                buttons(Modifier, Modifier)
+            }
+        } else {
+            legend(Modifier)
+            buttons(Modifier.fillMaxWidth().padding(top = 8.dp), Modifier.fillMaxWidth())
         }
     }
 }
@@ -499,7 +530,7 @@ private fun AppointmentCard(tapped: Tapped, calendar: CalendarState, words: Agen
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(name, style = type.meta.copy(lineHeight = 1.35.em), fontWeight = FontWeight.Bold, color = colors.ink)
-        val about = listOfNotNull(words.span(tapped.event), source?.let { words.name(it, calendar) }, if (ev.info) words.text(words.texts.infoLabel) else null)
+        val about = listOfNotNull(words.span(ev), source?.let { words.name(it, calendar) }, if (ev.info) words.text(words.texts.infoLabel) else null)
         Text(about.joinToString(" · "), style = type.meta, color = colors.muted, modifier = Modifier.padding(top = 2.dp))
         if (tapped.at != null && tapped.at > now) {
             val button = RoundedCornerShape(8.dp)

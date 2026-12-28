@@ -27,6 +27,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
@@ -151,29 +154,29 @@ fun TimelineRow(
                 .height(IntrinsicSize.Min)
                 .then(if (band != null) Modifier.background(band) else Modifier)
                 .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier)
-                .heightIn(min = if (rail) 48.dp else 50.dp)
+                .heightIn(min = if (rail) RAIL_ROW else 50.dp)
                 .padding(start = if (rail) 0.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (rail) Dot(icon, tint, on, place) else Tile(icon, tint, on)
             Text(
                 sentence,
-                style = if (rail) type.label else type.row,
+                style = type.row,
                 maxLines = (if (stack) 3 else 2) + (if (largeText()) 2 else 0),
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = if (rail) 10.dp else 14.dp, top = 6.dp, bottom = 6.dp).semantics { contentDescription = spoken },
+                modifier = Modifier.weight(1f).padding(start = if (rail) 12.dp else 14.dp, top = 6.dp, bottom = 6.dp).semantics { contentDescription = spoken },
             )
-            for (action in actions) ActionButton(action)
+            for (action in actions) ActionButton(action, rail)
         }
         if (pills.isNotEmpty()) {
             FlowRow(
-                modifier = Modifier.padding(start = if (rail) 38.dp else 58.dp, end = 8.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().railOn(rail && !place.last).padding(start = if (rail) RAIL_TEXT else 58.dp, end = 8.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (pill in pills) Pill(pill, tint)
             }
         }
-        if (body != null) Box(if (band != null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(start = if (rail) 38.dp else 12.dp, end = if (rail) 0.dp else 12.dp, bottom = 8.dp)) { body() }
+        if (body != null) Box(if (band != null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().railOn(rail && !place.last).padding(start = if (rail) RAIL_TEXT else 12.dp, end = if (rail) 0.dp else 12.dp, bottom = 8.dp)) { body() }
     }
 }
 
@@ -226,25 +229,44 @@ fun TimelineColumn(look: TimelineLook, count: Int, modifier: Modifier = Modifier
     }
 }
 
+/** A line of the rail is as high as in the web app (`.step-head`); the lines touch, so a finger has no more than this. */
+private val RAIL_ROW = 44.dp
+
+/** Where the words of a line on the rail start: behind the dot (`.step-body`). */
+private val RAIL_TEXT = 40.dp
+
+/** The line that joins the dots (`.step::after`): the grey of the words, so that it is seen on the card. */
+@Composable
+private fun railColor(): Color = TickTheme.colors.muted.copy(alpha = 0.55f)
+
+/** The line of the rail goes on beside what stands under a sentence. */
+@Composable
+private fun Modifier.railOn(on: Boolean): Modifier {
+    if (!on) return this
+    val color = railColor()
+    return drawBehind { drawRect(color, Offset(13.dp.toPx(), 0f), Size(2.dp.toPx(), size.height)) }
+}
+
 /** The dot of a line on the rail (`.step-dot`): 28 dp round, joined to its neighbours by a line. */
 @Composable
 private fun Dot(icon: ImageVector, tint: Color, on: Boolean, place: TimelinePlace) {
     val colors = TickTheme.colors
+    val line = railColor()
     Box(Modifier.width(28.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.weight(1f).width(2.dp).background(if (place.first) Color.Transparent else colors.line))
+            Box(Modifier.weight(1f).width(2.dp).background(if (place.first) Color.Transparent else line))
             Box(Modifier.size(28.dp))
-            Box(Modifier.weight(1f).width(2.dp).background(if (place.last) Color.Transparent else colors.line))
+            Box(Modifier.weight(1f).width(2.dp).background(if (place.last) Color.Transparent else line))
         }
         Box(
             Modifier
                 .size(28.dp)
                 .clip(CircleShape)
                 .background(if (on) tint.copy(alpha = 0.2f).compositeOver(colors.card) else colors.card)
-                .border(1.5.dp, if (on) tint else colors.muted.copy(alpha = 0.55f), CircleShape),
+                .border(1.5.dp, if (on) tint else colors.muted.copy(alpha = 0.75f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = if (on) tint else colors.muted, modifier = Modifier.size(15.dp))
+            Icon(icon, contentDescription = null, tint = if (on) tint else colors.muted, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -262,20 +284,20 @@ private fun Tile(icon: ImageVector, tint: Color, on: Boolean) {
     }
 }
 
-/** A quiet text button at the end of a line (Clear, Ignore), with room for a finger. */
+/** A quiet text button at the end of a line (Clear, Ignore), with room for a finger; on the [rail] as high as its line. */
 @Composable
-private fun ActionButton(action: RowAction) {
+private fun ActionButton(action: RowAction, rail: Boolean) {
     val colors = TickTheme.colors
     Box(
         Modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (rail) RAIL_ROW else 48.dp)
             .clip(TickTheme.shapes.control)
             .clickable(role = Role.Button, onClick = action.onClick)
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = if (rail) 8.dp else 12.dp)
             .semantics { contentDescription = action.says },
         contentAlignment = Alignment.Center,
     ) {
-        Text(action.label, style = TickTheme.type.meta, color = colors.muted, maxLines = 1)
+        Text(action.label, style = if (rail) TickTheme.type.label else TickTheme.type.meta, color = colors.muted, maxLines = 1)
     }
 }
 

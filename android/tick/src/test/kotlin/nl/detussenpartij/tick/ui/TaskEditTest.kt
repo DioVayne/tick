@@ -200,14 +200,13 @@ class TaskEditTest {
         }
     }
 
-    @Test fun `closing the composer keeps what was typed, the cross throws it away`() {
+    @Test fun `back keeps the composer with what was typed, the cross throws it away`() {
         val tick = tick("en")
         app(tick, "en") {
             click("New task")
             type("New task", "Half a thought")
             back()
-            assertFalse("the composer is closed", has("Save"))
-            click("New task")
+            assertTrue("the composer stays", has("Save"))
             assertEquals("Half a thought", text("New task"))
             assertEquals("going on typing adds to it, not in front of it", "Half a thought".length, cursor("New task"))
             click("Cancel")

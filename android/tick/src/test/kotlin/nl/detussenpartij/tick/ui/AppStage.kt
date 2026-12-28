@@ -201,11 +201,11 @@ internal class AppStage(
     }
 
     /**
-     * The phone is turned: the window is [width] dp wide from now on, and the activity is made again with what it saved
+     * The phone is turned: the window is [width] dp wide from now on (and [height] high, for a tablet), and the activity is made again with what it saved
      * of the old one, as Android does.
      */
-    fun turn(width: Int) {
-        RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h${if (width > 600) 411 else 891}dp-${if (width > 600) "land" else "port"}-420dpi")
+    fun turn(width: Int, height: Int = if (width > 600) 411 else 891) {
+        RuntimeEnvironment.setQualifiers("+$lang-w${width}dp-h${height}dp-${if (width > height) "land" else "port"}-420dpi")
         controller.recreate()
         settle()
     }
@@ -505,6 +505,9 @@ internal class AppStage(
         activity.onBackPressedDispatcher.onBackPressed()
         settle()
     }
+
+    /** Did back leave the app: nothing on the screen took it, and Android closes or hides the window? */
+    val left: Boolean get() = activity.isFinishing
 
     /**
      * The back gesture as a finger makes it (predictive back): it starts at the edge, moves on, and is let go, or taken

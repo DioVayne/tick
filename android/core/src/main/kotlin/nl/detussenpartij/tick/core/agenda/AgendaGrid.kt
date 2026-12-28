@@ -90,9 +90,27 @@ internal class AgendaPlace(count: Int, first: Int, topRow: Float) {
     var topRow by mutableFloatStateOf(topRow)
     val days = LazyListState(first, 0)
 
+    /**
+     * The day that was put first. Seven days next to each other can stop before it (there are no more days after them),
+     * and three can not: so it is kept apart from where the row stands.
+     */
+    var first = first
+        private set
+
+    suspend fun goTo(day: Int, motion: Boolean) {
+        first = day
+        if (motion) days.animateScrollToItem(day) else days.scrollToItem(day)
+    }
+
+    /** A swipe puts another day first; standing still at the end because there are no more days does not. */
+    suspend fun follow() = snapshotFlow { days.isScrollInProgress }.collect { moving ->
+        val at = days.firstVisibleItemIndex
+        if (!moving && days.layoutInfo.totalItemsCount > 0 && (at > first || days.canScrollForward)) first = at
+    }
+
     companion object {
         val Saver: Saver<AgendaPlace, Any> = Saver(
-            save = { arrayListOf<Any>(it.count, it.days.firstVisibleItemIndex, it.topRow) },
+            save = { arrayListOf<Any>(it.count, if (it.days.isScrollInProgress) it.days.firstVisibleItemIndex else it.first, it.topRow) },
             restore = { saved -> (saved as List<*>).let { AgendaPlace(it[0] as Int, it[1] as Int, it[2] as Float) } },
         )
 
