@@ -146,7 +146,7 @@ export async function connectApp(onDone) {
   location.href = pairIntent(appPackage(), code, location.origin, RELEASES_URL, pairNonce());
   if (await waitForPair(id, expires)) {
     forgetPairNonce();
-    toast(t('app.connected'));
+    toast(t('app.connected'), 'ok');
     onDone?.();
   }
 }
@@ -226,7 +226,7 @@ export function startLocationBar({ hasLocationTasks, openDevices }) {
     shown = key;
     node?.remove();
     node = show ? locationBar(problems) : null;
-    if (node) document.getElementById('net')?.after(node);
+    if (node) document.getElementById('main')?.prepend(node);
   };
   const locationBar = (list) => {
     const names = [...new Set(list.map((p) => p.status.name || p.name || t('set.phone_install')))].join(', ');

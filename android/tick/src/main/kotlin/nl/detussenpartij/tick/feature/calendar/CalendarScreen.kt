@@ -223,7 +223,7 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = side, end = side, top = 10.dp, bottom = 96.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = side, end = side, top = TickTheme.spacing.hair, bottom = 96.dp)) {
             item(key = "bar", contentType = "bar") {
                 val title = if (place.view.mode == CalendarMode.Month) formats.month(place.month(f.today)) else times.day(WallClock.startOfDay(place.from(f.today), f.zone).plusSeconds(12 * 3600))
                 CalendarBar(title, place.view.mode, width, onStep = { place.step(it, f.today) }, onToday = { place.today() }, onMode = onMode, modifier = Modifier.padding(bottom = 12.dp))

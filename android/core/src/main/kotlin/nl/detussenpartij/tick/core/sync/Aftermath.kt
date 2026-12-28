@@ -209,7 +209,8 @@ object Aftermath {
 
     /** The system wants the job back. The work goes on for as long as the process lives; true: come back for what is left then. */
     internal fun stopped(params: JobParameters): Boolean = synchronized(lock) {
-        if (job?.second !== params) return false
+        // Android gives another object for the same job here.
+        if (job?.second?.jobId != params.jobId) return false
         job = null
         going.isNotEmpty()
     }

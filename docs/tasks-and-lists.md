@@ -120,7 +120,7 @@ When attachments are set up ([SETUP.md, step 11](../SETUP.md#11-optional-attachm
 Deleting a task moves it to **Trash**, together with its subtasks. Tasks stay there for 30 days; restore them, delete them for good, or empty the trash. Emptying deletes only the tasks you own, and only the ones you saw: a task that reaches the trash from another device while you confirm stays.
 
 ## Offline
-Tick works without a connection once you have opened it online and logged in. Changes are saved on the device and sent, in order, when you are back online. While something is waiting, the list says *Saving…*. Is the storage of the device full, then Tick says so and keeps your latest changes only as long as it stays open: leave it open until you are online again. Sharing, the trash, attachments and the map need a connection.
+Tick works without a connection once you have opened it online and logged in. Changes are saved on the device and sent, in order, when you are back online. While something is waiting, a small line just above the list says *Saving…*, or *Not saved yet – no connection*; the list stays where it is. Is the storage of the device full, then Tick says so and keeps your latest changes only as long as it stays open: leave it open until you are online again. Sharing, the trash, attachments and the map need a connection.
 
 ### Editing on several devices
 Tick does not merge edits. Each change you make is sent as "set this field to this value", per field, and the **newest change wins**: the one you made last, not the one that reaches your Tick last.

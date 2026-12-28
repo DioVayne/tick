@@ -156,7 +156,7 @@ private fun StartPage(sections: List<SettingsSection>, selected: SettingsGroup?,
     // Back first ends the search.
     BackHandler(enabled = query.text.isNotEmpty()) { query = TextFieldValue("") }
     Column(modifier) {
-        SearchField(query, onChange = { query = it }, Modifier.padding(horizontal = sp.page).padding(top = sp.tight, bottom = sp.pad))
+        SearchField(query, onChange = { query = it }, Modifier.padding(horizontal = sp.page).padding(top = sp.hair, bottom = sp.pad))
         // The results start at the top, and the groups are where they were when the search ends.
         key(searching) {
             Column(
@@ -307,7 +307,7 @@ private fun SpotPage(spot: SettingsSpot, sections: List<SettingsSection>, title:
     val scroll = rememberScrollState()
     val target = rememberSettingTarget(spot, scroll)
     CompositionLocalProvider(LocalSettingTarget provides target) {
-        Column(modifier.verticalScroll(scroll).then(target.page).padding(horizontal = sp.page).padding(top = sp.tight, bottom = 32.dp)) {
+        Column(modifier.verticalScroll(scroll).then(target.page).padding(horizontal = sp.page).padding(top = sp.hair, bottom = 32.dp)) {
             Column(Modifier.widthIn(max = PAGE_WIDTH), verticalArrangement = Arrangement.spacedBy(sp.page)) {
                 val section = spot.section?.takeIf { spot.page }
                 if (title) {

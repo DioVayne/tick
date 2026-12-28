@@ -104,6 +104,11 @@ fun Modifier.buttonOnPhoto(): Modifier =
 fun Modifier.headingOnPhoto(shape: Shape = RoundedCornerShape(percent = 50)): Modifier =
     if (LocalBackdrop.current == null) this else clip(shape).background(TickTheme.colors.bg.copy(alpha = SURFACE)).padding(horizontal = 10.dp, vertical = 2.dp)
 
+/** The line about the connection at the foot of the top bar (`.net`): a small surface of its own on the photo. */
+@Composable @ReadOnlyComposable
+fun Modifier.lineOnPhoto(): Modifier =
+    if (LocalBackdrop.current == null) this else background(TickTheme.colors.bg.copy(alpha = SURFACE), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp)
+
 /** `background: var(--bg) url(…) center / cover`, with the veil of the dark. */
 private fun DrawScope.photo(image: ImageBitmap, colors: TickColors) {
     drawRect(colors.bg)

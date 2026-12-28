@@ -222,7 +222,7 @@ internal fun DriveContent(
     val startOfToday = remember(now.epochSecond / 60, zone) { now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant() }
     Column(Modifier.fillMaxSize()) {
         // The bar (`.drive-bar`) stays at the top while the tasks scroll under it.
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 6.dp)) {
             val beside = maxWidth >= 560.dp && LocalDensity.current.fontScale < 1.3f
             val card = Modifier.fillMaxWidth().clip(TickTheme.shapes.sheet).background(colors.accent.copy(alpha = 0.16f).compositeOver(colors.bg)).padding(horizontal = 14.dp, vertical = 12.dp)
             val says = @Composable { modifier: Modifier ->

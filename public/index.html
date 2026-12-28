@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tick</title>
-  <meta name="tick-shell" content="v178"><!-- dezelfde versie als CACHE in sw.js -->
+  <meta name="tick-shell" content="v179"><!-- dezelfde versie als CACHE in sw.js -->
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Tick">
@@ -49,6 +49,7 @@
   <link rel="modulepreload" href="/lapse.js"><!-- dagwissel (Q-50) -->
   <link rel="modulepreload" href="/bottombar.js">
   <link rel="modulepreload" href="/hatriggersettings.js">
+  <link rel="modulepreload" href="/setready.js">
   <link rel="modulepreload" href="/confetti.js">
   <link rel="modulepreload" href="/celebrate.js">
   <link rel="modulepreload" href="/config.js">
@@ -124,6 +125,8 @@
       <!-- Licht/donker (Q-86): rechts van het tandwiel, dezelfde regels (alleen onder 1024 px, niet in rijmodus). CSS toont de maan
            op een licht scherm en de zon op een donker scherm, dus zonder flits; settingsview.js zet het label en wisselt het thema. -->
       <button id="btn-lightdark" class="iconbtn" type="button" aria-label="Dark screen" title="Dark screen"><svg class="ico th-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a7 7 0 0 0 10.7 10.7z"/></svg><svg class="ico th-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <!-- Wordt opgeslagen / geen verbinding (renderNet): een vaste plek onder in de kopbalk, zodat de lijst niet verschuift (Q-119). -->
+      <p id="net" class="net" role="status"></p>
     </header>
     <aside id="side" data-i18n-attr="aria-label:ui.lists" aria-label="Lists">
       <h2 class="brand">Tick</h2>
@@ -145,7 +148,6 @@
     </aside>
     <div class="scrim"></div>
     <main id="main">
-      <p id="net" class="net" role="status" hidden></p>
       <div id="drive-bar" class="drive-bar" role="status" hidden></div>
       <form id="add" autocomplete="off">
         <input id="add-title" data-i18n-attr="placeholder:ui.new_task_placeholder;aria-label:ui.new_task" placeholder="New task…" aria-label="New task" maxlength="500" enterkeyhint="done" autocomplete="off" required>

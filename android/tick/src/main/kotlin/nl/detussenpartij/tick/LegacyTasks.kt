@@ -72,13 +72,13 @@ class LegacyTasks(
     /**
      * [cache] after a round of the sync, when that round ends within [timeoutMs]; otherwise what the phone had (the
      * round goes on by itself). As the short `GET /api/tasks` of the old GeofenceReceiver: a task that was done or
-     * moved elsewhere a moment ago should not give a notification. Asked as "by the user", so it is tried also when
-     * a round failed a moment ago (the old app always tried).
+     * moved elsewhere a moment ago should not give a notification. Tried also when a round failed a moment ago (the old
+     * app always tried), but not when the server said how long to leave it alone.
      */
     fun fresh(timeoutMs: Long): String {
         try {
             mine {
-                val round = scope.async(coroutineContext[SessionMark] ?: EmptyCoroutineContext) { engine.sync(Parts.TASKS, byUser = true) }
+                val round = scope.async(coroutineContext[SessionMark] ?: EmptyCoroutineContext) { engine.sync(Parts.TASKS, atOnce = true) }
                 withTimeoutOrNull(timeoutMs) { round.await() }
             }
         } catch (e: Exception) {
@@ -88,13 +88,27 @@ class LegacyTasks(
     }
 
     /**
-     * One round of the sync (tasks only), waited for, also when a round failed a moment ago. True when the phone now
-     * has what the server has.
+     * One round of the sync (tasks only), waited for, also when a round failed a moment ago (not when the server said
+     * how long to leave it alone). True when the phone now has what the server has.
      */
     fun sync(): Boolean = try {
-        mine { engine.sync(Parts.TASKS, byUser = true) } == SyncResult.Ok
+        mine { engine.sync(Parts.TASKS, atOnce = true) } == SyncResult.Ok
     } catch (e: Exception) {
         false
+    }
+
+    /**
+     * [sync] after a tap at [tapped] (ms), unless that is done: a round that sent the change also fetched the list (a
+     * repeating task on its next time). With battery saver on that was the round of job 102, and one more would find
+     * the network closed.
+     */
+    fun syncAfter(tapped: Long) {
+        try {
+            val done = mine { repo.syncState.first().run { waiting == 0 && !offline && errorKey == null && (lastSync ?: 0) >= tapped } }
+            if (!done) sync()
+        } catch (e: Exception) {
+            Log.w(TAG, "Verversen na een tik mislukt", e)
+        }
     }
 
     /**
@@ -173,7 +187,8 @@ class LegacyTasks(
      *   nothing failed, all of them once a round failed or the oldest waits longer than `WidgetStatus.QUIET_MS` (the
      *   rule of the old `Outbox.waiting`).
      * @property error the last round failed; [offline] says it was the connection, otherwise [errorText] is what the
-     *   server said (may be empty).
+     *   server said (may be empty). No connection is no news while nothing waits, the user did not ask for a refresh and
+     *   the list is not old (`WidgetStatus.STALE_MS`): with battery saver on every round in the background ends so.
      * @property lastSync when the tasks were last fetched (ms), or 0.
      * @property noteTitle the task of the change the server refused last, or null when there is none; [noteStatus] is
      *   the HTTP status that stopped it and [noteAt] when (ms). The change itself is kept under Settings in the app.
@@ -198,7 +213,9 @@ class LegacyTasks(
             repo.load()
             val account = repo.account.value as? AccountState.LoggedIn
             val state = repo.syncState.first()
-            val failed = state.offline || state.errorKey != null
+            val fresh = state.lastSync?.let { now - it in 0..WidgetStatus.STALE_MS } == true
+            val offline = state.offline && (state.waiting > 0 || state.refreshFailed || !fresh)
+            val failed = offline || state.errorKey != null
             val since = state.waitingSince
             val named = state.waiting > 0 && (failed || (since != null && now - since > WidgetStatus.QUIET_MS))
             val note = state.aside.maxByOrNull { it.at }
@@ -208,7 +225,7 @@ class LegacyTasks(
                 userId = account?.userId.orEmpty(),
                 waiting = if (named) state.waiting else 0,
                 error = failed,
-                offline = state.offline,
+                offline = offline,
                 errorText = state.errorMessage.orEmpty(),
                 lastSync = state.lastSync ?: 0,
                 noteTitle = note?.title,
@@ -363,10 +380,11 @@ class LegacyTasks(
     /**
      * The refresh button of the widget: sends what waits (also after a round failed a moment ago) and fetches the
      * tasks and the lists, waited for. True when the phone now has what the server has; how it stands otherwise is in
-     * [widget].
+     * [widget]. [opened]: a job has just got a network for it ([SyncEngine.syncOpened]).
      */
-    fun refresh(): Boolean = try {
-        mine { engine.sync(REFRESH, byUser = true) } == SyncResult.Ok
+    @JvmOverloads
+    fun refresh(opened: Boolean = false): Boolean = try {
+        mine { if (opened) engine.syncOpened(REFRESH, byUser = true) else engine.sync(REFRESH, byUser = true) } == SyncResult.Ok
     } catch (e: Exception) {
         false
     }
@@ -466,7 +484,7 @@ class LegacyTasks(
         /** The adapter on the app's data layer. */
         @JvmStatic
         fun of(context: Context): LegacyTasks = override ?: own ?: synchronized(this) {
-            own ?: TickCore.get(context).let { LegacyTasks(it.repository, it.engine, it.scope) { SyncJobs.scheduleFlush(it.context) } }.also { own = it }
+            own ?: TickCore.get(context).let { LegacyTasks(it.repository, it.engine, it.scope) { SyncJobs.scheduleFlush(it.context, soon = true) } }.also { own = it }
         }
 
         /** [tasks] as the text of a JSON array: every task exactly as the data layer keeps it (the server's JSON). */

@@ -46,7 +46,7 @@ export function startDemoBar() {
   if (!CONFIG.demo) return;
   const text = el('p', {}, t('demo.bar_nodate'));
   const actions = el('div', { class: 'locbar-actions' });
-  document.getElementById('net')?.after(el('div', { class: 'locbar demobar', role: 'status' }, text, actions));
+  document.getElementById('main')?.prepend(el('div', { class: 'locbar demobar', role: 'status' }, text, actions));
   let until = null;
   const paint = () => {
     if (until && Date.parse(until) <= Date.now()) location.reload(); // weg: de server stuurt naar het inlogscherm

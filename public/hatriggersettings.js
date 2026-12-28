@@ -12,24 +12,26 @@ import { el, toast } from './render.js';
  * @typedef {{ id: string, name: string, last: string | null, share: string[] }} Trig
  * @typedef {{ seen: string | null, stale: boolean, all: boolean, partners: Person[], triggers: Trig[] }} HaSettings
  * @typedef {{
- *   paint: (...nodes: any[]) => void, sub: HTMLElement | undefined, online: boolean,
+ *   paint: (...nodes: any[]) => void, sub: HTMLElement | undefined, loaded: boolean, online: boolean,
  *   row: (label: string, control?: any, sub?: string, below?: any) => HTMLElement,
  *   note: (text: string) => HTMLElement,
  *   btn: (label: string, onclick: () => void, o?: { kind?: string, disabled?: boolean }) => HTMLElement,
  *   modal: (o: { title: string, body: any[], buttons: { label: string, value: any, kind?: string }[] }) => Promise<any>,
- *   ago: (iso: string) => string,
+ *   ago: (iso: string) => string, offlineText: (e: Error) => string,
  * }} Kit
  */
 
 /** @param {Kit} kit */
 export async function paintHaSettings(kit) {
+  // Eerst kijken of de instellingen er al zijn: tot dan staat online op false zonder dat er iets mis is (Q-119).
+  if (!kit.loaded) { kit.paint(kit.note(t('set.loading'))); return; }
   /** @type {HaSettings} */
   let s;
   try {
     if (!kit.online) throw new Error(t('set.online_only'));
     s = await request('GET', '/api/hatrigger/settings');
   } catch (e) {
-    kit.paint(kit.note(/** @type {Error} */ (e).message));
+    kit.paint(kit.note(kit.offlineText(/** @type {Error} */ (e))));
     return;
   }
   draw(kit, s);
@@ -42,7 +44,7 @@ function draw(kit, s) {
   const names = (ids) => ids.map((id) => s.partners.find((p) => p.id === id)?.name).filter(Boolean).join(', ');
 
   const save = async (body) => {
-    try { draw(kit, await request('PUT', '/api/hatrigger/share', body)); toast(t('set.saved'), 'ok'); } catch (e) { toast(/** @type {Error} */ (e).message); }
+    try { draw(kit, await request('PUT', '/api/hatrigger/share', body)); toast(t('set.saved'), 'ok'); } catch (e) { toast(kit.offlineText(/** @type {Error} */ (e))); }
   };
 
   const all = /** @type {HTMLInputElement} */ (el('input', {

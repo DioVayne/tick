@@ -661,7 +661,8 @@ fun WebPageFrame(
             .semantics { paneTitle = title },
     ) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            // As high as the bar of the other screens; the strip for "Saving…" under it is the page's own (`html.app-native #topbar`).
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 BarButton(TickIcons.Back, stringResource(texts.back), onBack)
                 Text(
                     text = title,
