@@ -444,6 +444,7 @@ nat.trash_more
 nat.change_waits
 store.list_changed
 nat.list_changed_title
+nat.draft_list_gone
 nat.list_changed_stay
 nat.ok
 # Milestone 4A: the widget and Quick add (copied from the old app), and the week grid. First the web app's own

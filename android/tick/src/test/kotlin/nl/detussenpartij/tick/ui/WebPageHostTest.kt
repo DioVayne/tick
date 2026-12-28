@@ -25,8 +25,11 @@ import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.design.TickPalette
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.lists.ListPickerSheet
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
+import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.web.WebPage
 import nl.detussenpartij.tick.core.web.WebPageFrame
 import nl.detussenpartij.tick.core.web.WebPhase
@@ -55,7 +58,8 @@ import org.robolectric.annotation.GraphicsMode
 class WebPageHostTest {
     private class Keyboard : SoftwareKeyboardController {
         var hidden = 0
-        override fun show() = Unit
+        var shown = 0
+        override fun show() { shown++ }
         override fun hide() { hidden++ }
     }
 
@@ -97,6 +101,32 @@ class WebPageHostTest {
         appStage(SampleTick("en"), content = {
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) { PlaceChooser(null, null, {}, {}) }
         }) { assertTrue("the keyboard is asked to go", keyboard.hidden > 0) }
+    }
+
+    /** As the other pickers of the card, and as the web app, where the list of lists takes the focus. */
+    @Test fun `choosing a list puts away the keyboard of the new task, and afterwards it is there again`() {
+        val keyboard = Keyboard()
+        val tick = SampleTick("en")
+        val stack = BackStack(Screen.Destination(Dest.TASKS, TaskView.All.arg))
+        appStage(tick, content = { CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) { Shell(tick.features, stack) } }) {
+            click("New task", last = true)
+            type("New task", "Sort the shed")
+            val before = keyboard.hidden
+            click("In Inbox")
+            assertTrue("the keyboard is asked to go", keyboard.hidden > before)
+            val shown = keyboard.shown
+            click("Home", menu = false)
+            assertTrue(all().toString(), has("In Home"))
+            assertTrue("and to come back for the title", keyboard.shown > shown)
+        }
+    }
+
+    /** The phone was turned while the name of a new list was typed: that field keeps its keyboard. */
+    @Test fun `the name of a new list keeps its keyboard`() {
+        val keyboard = Keyboard()
+        appStage(SampleTick("en"), content = {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) { ListPickerSheet(listOf("Inbox", "Home"), "Home", {}, {}, {}, naming = true) }
+        }) { assertEquals(0, keyboard.hidden) }
     }
 
     @Test fun `a page gets the colour theme of the app`() {

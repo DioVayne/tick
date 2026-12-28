@@ -12,6 +12,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -22,6 +25,7 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.DayPrefs
 import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
@@ -47,6 +51,7 @@ enum class Editing { NOTES, SUBTASKS }
  *   server takes when a task is made.
  * @property more "Description, subtasks…" was tapped: the lines for the notes and the subtasks are there.
  * @property ignored the words of a suggested time that was dismissed with Ignore ([Guess.match]).
+ * @property subtask what stands in the field for a subtask and was not added yet. Save leaves it out, as the web app does.
  */
 data class ComposerDraft(
     val title: String = "",
@@ -59,16 +64,20 @@ data class ComposerDraft(
     val more: Boolean = false,
     val editing: Editing? = null,
     val ignored: String = "",
+    val subtask: String = "",
 ) {
     /** Something besides the title is filled in (`filled`). */
     val filled: Boolean
-        get() = remind != null || repeat != null || list != null || description.isNotBlank() || subtasks.isNotEmpty() || fields.isNotEmpty()
+        get() = remind != null || repeat != null || list != null || description.isNotBlank() || subtasks.isNotEmpty() || fields.isNotEmpty() || subtask.isNotBlank()
 
     /** The sentences are shown; until then the composer is a title and a row of icons (`isOpen`). */
     val open: Boolean get() = title.isNotEmpty() || filled || more || editing != null
 
     /** Is there nothing a person would miss? */
     val empty: Boolean get() = title.isBlank() && !filled
+
+    /** As it is kept for another composer: with every box closed, unless something stands in it that is nowhere else to be seen. */
+    val asKept: ComposerDraft get() = copy(editing = Editing.SUBTASKS.takeIf { subtask.isNotBlank() })
 
     fun toJson(): String = buildJsonObject {
         put("title", title)
@@ -81,6 +90,7 @@ data class ComposerDraft(
         put("more", more)
         editing?.let { put("editing", it.name) }
         put("ignored", ignored)
+        put("subtask", subtask)
     }.toString()
 
     companion object {
@@ -97,6 +107,7 @@ data class ComposerDraft(
                     more = o.flag("more") ?: false,
                     editing = o.text("editing")?.let { name -> Editing.entries.firstOrNull { it.name == name } },
                     ignored = o.text("ignored").orEmpty(),
+                    subtask = o.text("subtask").orEmpty(),
                 )
             }
         } catch (_: Exception) {
@@ -213,6 +224,13 @@ class ComposerState(rules: ComposerRules, draft: ComposerDraft = ComposerDraft()
     /** How a list the composer knows by its name is called now: it can get another name, or go, while a task for it is typed ([ListFollow]). */
     var nowCalled: (String) -> String by mutableStateOf({ it })
 
+    /** The ids of the lists it knows by name: kept with the draft, so a list that got another name meanwhile is found again. */
+    var listIds: Map<String, String> by mutableStateOf(emptyMap())
+
+    /** The box that is open came with the draft and was not opened here: the cursor does not jump into it. */
+    var quietBox: Boolean = false
+        internal set
+
     /** The list of the screen the composer is on, or Inbox. */
     val defaultList: String get() = nowCalled(rules.defaultList)
 
@@ -245,6 +263,7 @@ class ComposerState(rules: ComposerRules, draft: ComposerDraft = ComposerDraft()
 
     /** A tap on the line of the notes or the subtasks: its box opens, or closes when it was open (`toggle`). */
     fun toggle(which: Editing) {
+        quietBox = false
         draft = draft.copy(more = true, editing = which.takeIf { draft.editing != it })
     }
 
@@ -264,11 +283,16 @@ class ComposerState(rules: ComposerRules, draft: ComposerDraft = ComposerDraft()
         draft = draft.copy(description = "", editing = draft.editing.takeIf { it != Editing.NOTES })
     }
 
-    /** Enter in the field for a subtask. */
-    fun addSubtask(title: String): Boolean {
+    /** The field for a subtask, before Enter. */
+    fun typeSubtask(text: String) {
+        draft = draft.copy(subtask = TextCut.to(text.replace('\n', ' '), ComposerRules.MAX_TITLE))
+    }
+
+    /** Enter in the field for a subtask: it is one of them now, and the field is empty for the next. */
+    fun addSubtask(title: String = draft.subtask): Boolean {
         val name = TextCut.to(title.trim(), ComposerRules.MAX_TITLE)
         if (name.isEmpty()) return false
-        draft = draft.copy(subtasks = draft.subtasks + name)
+        draft = draft.copy(subtasks = draft.subtasks + name, subtask = "")
         return true
     }
 
@@ -277,7 +301,7 @@ class ComposerState(rules: ComposerRules, draft: ComposerDraft = ComposerDraft()
     }
 
     fun clearSubtasks() {
-        draft = draft.copy(subtasks = emptyList(), editing = draft.editing.takeIf { it != Editing.SUBTASKS })
+        draft = draft.copy(subtasks = emptyList(), subtask = "", editing = draft.editing.takeIf { it != Editing.SUBTASKS })
     }
 
     /** A line of a feature sets (or with null takes away) a field of the new task. */
@@ -312,34 +336,80 @@ class ComposerState(rules: ComposerRules, draft: ComposerDraft = ComposerDraft()
  *
  * It is kept with the login it was typed under. A composer that closes because somebody logged out keeps nothing, and
  * nobody else ever gets it; after the server ended a login the same person finds it again.
+ *
+ * This is only the memory of the process. [DraftKeeper] writes what is here to the phone's own store, so that an update
+ * of the app, a forced stop or a restart of the phone does not lose it.
  */
 object ComposerDrafts {
-    /** [by]: the composer that wrote it; the others take over what it wrote. Without a [draft] there is nothing. */
-    private class Kept(val mark: SessionMark? = null, val draft: ComposerDraft? = null, val by: Any? = null)
+    /**
+     * [by]: the composer that wrote it; the others take over what it wrote. Without a [draft] there is nothing. [on]: the
+     * list of the screen it was typed on, for a draft without a picked list; [ids]: [ComposerState.listIds].
+     */
+    private class Kept(val mark: SessionMark? = null, val draft: ComposerDraft? = null, val by: Any? = null, val on: String? = null, val ids: Map<String, String> = emptyMap())
+
+    /** The same as [kept], for a thread that is not the one of the screens: what was set here is seen there at once. */
+    @Volatile private var held = Kept()
 
     /** In Compose state: what changes here and the screens of the shell change in the same frame. */
-    private var kept by mutableStateOf(Kept())
+    private var kept by mutableStateOf(held)
+
+    private val count = MutableStateFlow(0)
+
+    /** Counts every change of what is kept: [DraftKeeper] writes after it. */
+    internal val changes: StateFlow<Int> = count
+
+    private fun set(next: Kept) {
+        held = next
+        kept = next
+        count.update { it + 1 }
+    }
+
+    /** What there is to store for the login [mark]; null when there is nothing. Any thread. */
+    internal fun toStore(mark: SessionMark): StoredDraft? = held.let { now ->
+        now.draft?.takeIf { now.mark != null && mark.continues(now.mark) }?.let { StoredDraft(mark.owner, it, now.on, now.ids) }
+    }
+
+    /** Nothing is being made: what is stored of it can go at once. */
+    internal val nothing: Boolean get() = held.draft == null
+
+    /** [stored] was found on the phone, for the login [mark]. What was typed since, in this run of the app, goes before it. */
+    @Synchronized
+    internal fun found(mark: SessionMark, stored: StoredDraft) {
+        if (toStore(mark) == null && !stored.draft.empty) set(Kept(mark, stored.draft.asKept, null, stored.on, stored.ids))
+    }
+
+    /**
+     * The screens start anew and show no list the draft was typed on: its list is picked from now on, or the task would
+     * go to whatever list the app opens with.
+     */
+    @Synchronized
+    internal fun pin(mark: SessionMark?) {
+        val draft = of(mark) ?: return
+        val on = held.on
+        if (draft.list == null && on != null && on != Task.INBOX) set(Kept(held.mark, draft.copy(list = on), null, on, held.ids))
+    }
 
     /** The draft there is for whoever is logged in now ([mark]); nobody gets somebody else's. */
     fun of(mark: SessionMark?): ComposerDraft? = kept.takeIf { it.mark != null && mark != null && mark.continues(it.mark) }?.draft
 
     /** [mark]: the login the composer was opened under, not who is there now. [by]: the composer it is typed in. */
     @Synchronized
-    fun keep(mark: SessionMark?, draft: ComposerDraft, by: Any? = null) {
+    fun keep(mark: SessionMark?, draft: ComposerDraft, by: Any? = null, on: String? = null, ids: Map<String, String> = emptyMap()) {
         if (mark == null || !mark.keeps) return
-        val next = draft.takeUnless { it.empty }?.copy(editing = null)
-        val now = kept
-        if (now.draft == next && (next == null || now.mark == mark)) return
-        kept = Kept(mark, next, by)
+        val next = draft.takeUnless { it.empty }?.asKept
+        val now = held
+        if (now.draft == next && (next == null || (now.mark == mark && now.on == on && now.ids == ids))) return
+        set(Kept(mark, next, by, on, ids))
     }
+
+    /** What is in [state] now, of the login [mark]. */
+    fun keep(mark: SessionMark?, state: ComposerState) = keep(mark, state.draft, by = state, on = state.rules.defaultList, ids = state.listIds)
 
     /** Is a draft kept, for whoever is logged in now or may come back? */
-    val waits: Boolean get() = kept.let { it.draft != null && it.mark?.keeps == true }
+    val waits: Boolean get() = held.let { it.draft != null && it.mark?.keeps == true }
 
     @Synchronized
-    fun clear() {
-        kept = Kept()
-    }
+    fun clear() = set(Kept())
 
     /** Gives [state] what there is, when it opens or comes back: another composer may have gone on with it. */
     internal fun open(state: ComposerState, mark: SessionMark?) {
@@ -351,11 +421,13 @@ object ComposerDrafts {
 
     private fun take(state: ComposerState, mark: SessionMark) {
         val now = of(mark)
+        if (now != null) state.listIds = kept.ids
         // The box that is open is of the composer itself, and so is "more" without anything filled in.
         if (now == null) {
             if (!state.draft.empty && !state.untouched) state.reset()
-        } else if (now != state.draft.copy(editing = null)) {
+        } else if (now != state.draft.asKept) {
             state.draft = now
+            state.quietBox = now.editing != null
         }
     }
 
@@ -367,19 +439,23 @@ object ComposerDrafts {
 
 /**
  * Is a task being made, for the login [mark]? For the shell, which keeps the card open for it. It also takes the draft
- * through the system stopping the app, whatever screen is on top of the card by then.
+ * through the system stopping the app, whatever screen is on top of the card by then; and when the screens start anew
+ * with a draft from before, the draft keeps the list it was typed on ([ComposerDrafts.pin]).
  */
 @Composable
 fun rememberDraftWaits(mark: SessionMark?): Boolean {
     rememberSaveable(
         saver = Saver<Any, String>(
-            save = { ComposerDrafts.of(mark)?.toJson() },
+            save = { mark?.let(ComposerDrafts::toStore)?.toJson() },
             restore = { saved ->
-                if (!ComposerDrafts.waits) ComposerDraft.fromJson(saved)?.let { ComposerDrafts.keep(mark, it) }
+                if (!ComposerDrafts.waits) StoredDraft.fromJson(saved)?.let { ComposerDrafts.keep(mark, it.draft, on = it.on, ids = it.ids) }
                 Any()
             },
         ),
-    ) { Any() }
+    ) {
+        ComposerDrafts.pin(mark)
+        Any()
+    }
     val waits by remember(mark) { derivedStateOf { ComposerDrafts.of(mark) != null } }
     return waits
 }
@@ -398,7 +474,9 @@ fun rememberComposerState(view: TaskView, mark: SessionMark?, given: Instant? = 
     remember(state) { ComposerDrafts.open(state, mark) }
     if (state.rules !== rules) state.rules = rules
     val draft = if (state.untouched) ComposerDraft() else state.draft
-    SideEffect { ComposerDrafts.keep(mark, draft, by = state) }
+    val on = state.rules.defaultList
+    val ids = state.listIds
+    SideEffect { ComposerDrafts.keep(mark, draft, by = state, on = on, ids = ids) }
     LaunchedEffect(state, mark) { ComposerDrafts.follow(state, mark) }
     return state
 }

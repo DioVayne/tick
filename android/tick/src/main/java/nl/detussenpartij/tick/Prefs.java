@@ -22,8 +22,14 @@ import java.util.Set;
  * van de oude app.
  */
 final class Prefs {
+    /*
+     * Via de applicatie, niet via het scherm: elk scherm heeft zijn eigen weg naar de bestanden, en Android kijkt per
+     * weg opnieuw op de schijf of de map er is, ook als het bestand allang gelezen is. Een context die nog geen
+     * applicatie heeft (heel vroeg in de start) gaat zelf.
+     */
     private static SharedPreferences sp(Context c) {
-        return c.getSharedPreferences("tick", Context.MODE_PRIVATE);
+        Context app = c.getApplicationContext();
+        return (app == null ? c : app).getSharedPreferences("tick", Context.MODE_PRIVATE);
     }
 
     /*

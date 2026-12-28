@@ -378,10 +378,16 @@ class SyncEngine(
      * applied to the phone's tasks and put in the outbox, all in one transaction. Returns once it is safely stored;
      * sending is the next round's work.
      */
-    suspend fun change(mark: SessionMark, build: (StoreTx) -> OutboxOp?): OutboxOp? = store.write(mark) { tx ->
-        val op = prepare(tx, build(tx) ?: return@write null)
+    suspend fun change(mark: SessionMark, build: (StoreTx) -> OutboxOp?): OutboxOp? = store.write(mark) { tx -> add(tx, build(tx)) }
+
+    /** As [change], and what belongs to it in the same step: with the first change goes all that [also] does, or nothing of it. */
+    suspend fun change(mark: SessionMark, build: (StoreTx) -> OutboxOp?, also: (StoreTx, OutboxOp, add: (OutboxOp?) -> Unit) -> Unit): OutboxOp? =
+        store.write(mark) { tx -> add(tx, build(tx))?.also { first -> also(tx, first) { add(tx, it) } } }
+
+    private fun add(tx: StoreTx, change: OutboxOp?): OutboxOp? {
+        val op = prepare(tx, change ?: return null)
         applyLocal(tx, op)
-        tx.addOp(op)
+        return tx.addOp(op)
     }
 
     /**

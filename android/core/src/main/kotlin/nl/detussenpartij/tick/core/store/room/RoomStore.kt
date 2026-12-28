@@ -78,7 +78,7 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
         empty {
             db.tasks().clear()
             db.lists().clear()
-            db.meta().clearBut(listOf(Meta.OWNER, Meta.DEVICE))
+            db.meta().clearBut(Meta.STAYS)
             true
         }
     }

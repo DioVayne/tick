@@ -10,6 +10,7 @@ import nl.detussenpartij.tick.core.taskedit.ComposerDraft
 import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -68,6 +69,18 @@ class UnsentTest {
         runBlocking { rig.repo.loginCancel() }
         assertTrue(recording.isFile)
         assertEquals(3, kept().sumOf { it.count })
+    }
+
+    /** The server ended the login, and then the app was ended too: the half-typed task is only in the phone's store. */
+    @Test fun `a typed task is asked about in a next start of the app as well`() {
+        ComposerDrafts.keep(rig.repo.sessions.current(), ComposerDraft(title = "Order the cake"))
+        ended()
+        ComposerDrafts.clear()
+        assertEquals(listOf(Unsent(1, R.string.nat_unsent_typed)), (somebodyElse() as LoginResult.WouldLose).besides)
+        runBlocking { rig.repo.loginAnyway(agreed = 0, others = 1) }
+        assertEquals("u2", rig.repo.sessions.current()?.account?.userId)
+        assertEquals("it was Sam's", emptyList<Unsent>(), kept())
+        assertFalse(ComposerDrafts.waits)
     }
 
     @Test fun `what would not come back by itself is not asked about`() {

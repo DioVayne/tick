@@ -14,7 +14,6 @@ import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.nav.AddOnDay
 import nl.detussenpartij.tick.core.nav.Dest
-import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
 import nl.detussenpartij.tick.core.tasklist.TaskView
 
 /**
@@ -30,8 +29,8 @@ object TasksFeature : Feature, KeepsUnsent {
     /** The bar "New task…", on every screen with open tasks, Today included ([AddBar]). */
     override fun listParts() = listOf(ListPart(id = "tasks.add", above = true, typing = false) { view -> AddBar(TaskView.parse(view)) })
 
-    /** The task that was being made when the composer closed, or went to the background with the app; with what was picked for it. */
-    override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = if (ComposerDrafts.waits) Unsent(1, R.string.nat_unsent_typed) else null
+    /** The task that was being made when the composer closed, or the app ended; with what was picked for it. */
+    override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = if (repo.drafts.waits()) Unsent(1, R.string.nat_unsent_typed) else null
 
     override fun destinations() = listOf(
         Destination(

@@ -118,7 +118,6 @@ import nl.detussenpartij.tick.core.tasklist.LocalTopCard
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.TopCard
 import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
-import nl.detussenpartij.tick.logic.TextCut
 
 /** Which picker of the composer is open. */
 private enum class Pick { REMIND, REPEAT, LIST }
@@ -182,9 +181,17 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     }
     // The lists it knows by name are followed by their id: one that was deleted elsewhere is Inbox from then on.
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
-    var ids by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
+    val ids = state.listIds
     val names = setOfNotNull(state.rules.defaultList, state.draft.list)
-    LaunchedEffect(lists, names) { ids = ids + (names - ids.keys).mapNotNull { name -> lists.firstOrNull { it.name == name }?.id?.let { name to it } } }
+    LaunchedEffect(lists, names) {
+        state.listIds += (names - state.listIds.keys).mapNotNull { name -> lists.firstOrNull { it.name == name }?.id?.let { name to it } }
+        // The list that was picked is gone: said, because the task goes somewhere else now, and this can be days later.
+        val picked = state.draft.list ?: return@LaunchedEffect
+        if (ListFollow.now(lists, picked, state.listIds[picked]) == null) {
+            state.pickList(Task.INBOX)
+            Tell.show(context, context.getString(R.string.nat_draft_list_gone, picked))
+        }
+    }
     val nowCalled = remember(lists, ids) { { name: String -> ListFollow.now(lists, name, ids[name]) ?: Task.INBOX } }
     SideEffect { state.nowCalled = nowCalled }
     val draft = state.draft
@@ -218,19 +225,23 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     fun now() = Instant.ofEpochMilli(clock())
     /** What is in it is kept as it is at this moment: the shell leaves a card with something in it where it is. */
     fun close(): Boolean {
-        if (!state.untouched) ComposerDrafts.keep(mark, state.draft, by = state)
+        if (!state.untouched) ComposerDrafts.keep(mark, state)
         return closing()
     }
     /** [stay]: the field stays, empty, for the next task (Enter). */
     fun save(open: Boolean = false, stay: Boolean = false) {
+        val saving = repo.drafts.saving()
         val task = state.save(now(), zone, prefs)
         if (task == null) {
+            saving.over()
             focus.requestFocus()
             return
         }
+        // From here it is a task and no draft any more, whatever happens to the app.
+        ComposerDrafts.keep(mark, state)
         unfolded = false
         peek = false
-        edits.add(task) { id ->
+        edits.add(task, saving) { id ->
             // What is not a field of the task (triggers, attachments): once the server has the task (AfterCreate).
             if (task.later.isNotEmpty()) {
                 val hooks = features?.enabled().orEmpty().filterIsInstance<AfterCreate>()
@@ -376,7 +387,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                 Pick.REPEAT -> RepeatSheet(draft.repeat, start = draft.remind, onPick = { state.repeat(it); pick = null }, onDismiss = { pick = null })
                 Pick.LIST -> ListChooser(state.list, onPick = {
                     // This list, also when it has the name another one had.
-                    ids = ids - it
+                    state.listIds -= it
                     state.pickList(it)
                     pick = null
                 }, onDismiss = { pick = null })
@@ -532,9 +543,12 @@ private fun SubtasksBox(state: ComposerState) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val label = stringResource(R.string.add_subtasks)
-    var typed by rememberSaveable { mutableStateOf("") }
+    val typed = state.draft.subtask
+    // With its cursor behind what was kept, as the title.
+    var field by remember { mutableStateOf(TextFieldValue(typed, TextRange(typed.length))) }
+    if (field.text != typed) field = TextFieldValue(typed, TextRange(typed.length))
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { if (!state.quietBox) focus.requestFocus() }
     Column(Modifier.fillMaxWidth()) {
         state.draft.subtasks.forEachIndexed { i, title ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -552,14 +566,18 @@ private fun SubtasksBox(state: ComposerState) {
         Box(Modifier.fillMaxWidth().fieldBox().padding(10.dp)) {
             FieldHint(stringResource(R.string.add_subtask_placeholder), typed = typed.isNotEmpty(), style = type.row)
             BasicTextField(
-                value = typed,
-                onValueChange = { typed = TextCut.to(it.replace('\n', ' '), ComposerRules.MAX_TITLE) },
+                value = field,
+                onValueChange = { next ->
+                    state.typeSubtask(next.text)
+                    val kept = state.draft.subtask
+                    field = if (kept == next.text) next else TextFieldValue(kept, TextRange(minOf(next.selection.end, kept.length)))
+                },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
                 textStyle = type.row.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 // Enter adds the subtask and leaves the field ready for the next one; it does not save the task.
-                keyboardActions = KeyboardActions(onNext = { if (state.addSubtask(typed)) typed = "" }),
+                keyboardActions = KeyboardActions(onNext = { state.addSubtask() }),
                 singleLine = true,
             )
         }

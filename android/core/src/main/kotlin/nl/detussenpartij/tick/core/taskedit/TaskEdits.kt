@@ -97,16 +97,16 @@ class TaskEdits(
 
     /**
      * What Save of the composer made: the task, then its subtasks under it. [onAdded] gets the id of the task; that is
-     * where the composer runs what features do with a new task ([AfterCreates], with [NewTask.later]).
+     * where the composer runs what features do with a new task ([AfterCreates], with [NewTask.later]). [draft]: the
+     * composer's draft it was made of, which goes in the same step ([DraftKeeper.saving]).
      */
-    fun add(task: NewTask, onAdded: (id: String) -> Unit = {}): Job = scope.launch {
+    fun add(task: NewTask, draft: DraftKeeper.Saving? = null, onAdded: (id: String) -> Unit = {}): Job = scope.launch {
         // What a line of a feature kept for after (`@…`) is not a field of the task: the composer took those out of
         // `more` already; a caller that left one in does not send it either.
         val more = if (task.more.keys.none { it.startsWith(AfterCreates.PREFIX) }) task.more else JsonObject(task.more.filterKeys { !it.startsWith(AfterCreates.PREFIX) })
-        val id = repo.addTask(task.title, task.list, task.remind, more = more) ?: return@launch
-        for (sub in task.subtasks) repo.addTask(sub, parentId = id)
+        val id = repo.addTask(task.title, task.list, task.remind, more = more, subtasks = task.subtasks, draft = draft != null) ?: return@launch
         onAdded(id)
-    }
+    }.also { job -> if (draft != null) job.invokeOnCompletion { draft.over() } }
 
     /**
      * A copy of [task] on top of its list, with its notes, rhythm, place and all its subtasks ([kids], open and

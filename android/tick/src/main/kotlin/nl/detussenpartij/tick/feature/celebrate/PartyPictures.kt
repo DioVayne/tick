@@ -22,9 +22,13 @@ import java.io.File
  * server when it is needed (with the app's key, as every request of the app) and kept in the app's cache folder, a
  * few dozen per set at most. The folder goes when the account goes ([Party.wipe]); Android may empty it as well.
  *
- * @param dir the folder of the cache.
+ * @param folder the folder of the cache. Asking Android for it looks at the disk, so that is done with the first
+ *   picture, on [io].
  */
-internal class PartyPictures(private val dir: File, private val io: CoroutineDispatcher = Dispatchers.IO) {
+internal class PartyPictures(private val io: CoroutineDispatcher = Dispatchers.IO, folder: () -> File) {
+    constructor(dir: File, io: CoroutineDispatcher) : this(io, { dir })
+
+    private val dir by lazy(folder)
     private val fetching = Mutex()
 
     /** Where the picture [name] of [set] is kept. */

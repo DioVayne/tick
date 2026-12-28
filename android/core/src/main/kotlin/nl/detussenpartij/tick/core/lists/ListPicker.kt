@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -42,7 +44,8 @@ import nl.detussenpartij.tick.core.tasklist.LocalListTexts
 /**
  * The list picker (`openListPicker` in public/listpicker.js) as a sheet: every list with its colour, Inbox first, the
  * list the task is in now marked; under a line "New list…", which becomes a field for its name, and Cancel. It has no
- * heading; a screen reader hears "Choose a list".
+ * heading; a screen reader hears "Choose a list". It puts the keyboard away, as every picker of a task does; who opened
+ * it brings it back for its own field.
  *
  * @param names every list name, Inbox first (the repository's `lists`).
  * @param current the list that is chosen now, or null.
@@ -58,6 +61,9 @@ fun ListPickerSheet(names: List<String>, current: String?, onPick: (String) -> U
     val listColors = remember(names) { ListColors.map(names) }
     var adding by rememberSaveable { mutableStateOf(naming) }
     var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Not when it comes back with the name of a new list half typed (the phone was turned).
+    LaunchedEffect(Unit) { if (!adding) keyboard?.hide() }
     val tall = LocalConfiguration.current.screenHeightDp
     TickSheet(onDismiss = onDismiss, title = stringResource(texts.pick)) {
         Column(Modifier.fillMaxWidth().padding(start = MENU_EDGE, end = MENU_EDGE, top = MENU_EDGE, bottom = 12.dp)) {

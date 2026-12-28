@@ -117,7 +117,7 @@ private fun PartyLayer(lastTap: () -> Offset?) {
     val chosen by repo.celebration.collectAsStateWithLifecycle(null)
     val kind = Celebration.of(chosen)
     val scope = rememberCoroutineScope()
-    val pictures = remember(context) { PartyPictures(Party.dir(context)) }
+    val pictures = remember(context) { PartyPictures { Party.dir(context) } }
     val pick = remember { PartyPick() }
     val fetch: suspend (String, File, Int) -> Boolean = remember(repo) { { path, into, ms -> repo.fetchFile(path, into, ms) } }
     var shows by remember { mutableStateOf(emptyList<Show>()) }
