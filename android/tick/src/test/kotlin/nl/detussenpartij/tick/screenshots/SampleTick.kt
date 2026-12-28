@@ -84,10 +84,11 @@ internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
  *   login from before that existed (or a pasted key).
  * @param store where the phone keeps it; a test can give one that takes its time, or that an earlier run left ([firstId]:
  *   this run gives its new tasks other ids; [at]: what time it is by now).
+ * @param lastBase the address the phone knows, the last one used or the one the build starts on; empty: none yet.
  */
-internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "", private val store: LocalStore = MemoryStore(), firstId: Int = 0, at: Long = NOW) {
+internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "", private val store: LocalStore = MemoryStore(), firstId: Int = 0, at: Long = NOW, lastBase: String = if (loggedIn) BASE else "") {
     val server = SampleServer(if (empty) emptyList() else SampleData.tasks(lang))
-    private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1", kind) else null, base = "")
+    private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1", kind) else null, base = lastBase)
     private val sessions = Sessions(accounts)
     private val gate = Gate(wrap(server))
     private val api = Api(gate)

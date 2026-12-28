@@ -9,7 +9,7 @@ On your phone, [download Tick.apk](https://github.com/DioVayne/tick/releases/lat
 
 The app checks GitHub once a day for a new version and notifies you; **Settings › Advanced › App updates › Check for updates** checks right away. Nothing is downloaded until you tap.
 
-There is also a Google Play version (package `nl.ticktodo.app`, in testing). It logs in on app.ticktodo.nl, the hosted Tick; for your own Tick, take the app above. Moving your tasks along is in [Moving to another Tick](moving.md). Play keeps it up to date, so it has no GitHub update check. It also leaves out [On time on the road](#on-time-on-the-road), and **Turn off battery restriction** opens the app's settings (choose *Battery*, then *Unrestricted*) instead of asking directly. The two versions are separate apps and can be installed side by side; use one of them.
+There is also a Google Play version (package `nl.ticktodo.app`, in testing). It starts on app.ticktodo.nl, the hosted Tick. For your own Tick, tap **Other address** on the login screen and enter its address; the address step also has a link back to app.ticktodo.nl. The next time you log in, the app starts with the address you used last. Moving your tasks along is in [Moving to another Tick](moving.md). Play keeps it up to date, so it has no GitHub update check. It also leaves out [On time on the road](#on-time-on-the-road), and **Turn off battery restriction** opens the app's settings (choose *Battery*, then *Unrestricted*) instead of asking directly. The two versions are separate apps and can be installed side by side; use one of them.
 
 ### Coming from an older version
 Version 2 comes as a normal update: you stay logged in, and your widgets and their settings stay. Two things to do once:

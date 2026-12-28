@@ -15,10 +15,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.core.design.AppLocale
 import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.perf.StartTimer
+import nl.detussenpartij.tick.feature.account.BuildAddress
 
 /**
  * The app's one activity: a window for the Compose [AppRoot]. ("Next" only while the app lives next to the current
@@ -60,7 +60,7 @@ class NextActivity : ComponentActivity() {
                 val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            AppRoot(app.features, app.data.repository, app.actions, app.look, fixedBase = BuildConfig.TICK_BASE, lists = app.listActions, crashes = app.crashes)
+            AppRoot(app.features, app.data.repository, app.actions, app.look, fixedBase = BuildAddress.fixed, lists = app.listActions, crashes = app.crashes)
         }
     }
 

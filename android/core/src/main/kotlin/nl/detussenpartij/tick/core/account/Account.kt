@@ -110,7 +110,7 @@ interface AccountStore {
  * The kind of the key is kept next to them under `keyKind`, a key the current app does not have: a login it made has
  * no kind, so it cannot open web pages until the person logs in again in the native app.
  *
- * @param defaultBase the address a build is fixed on (the app's `TICK_BASE`: the Play build, an own build), used while
+ * @param defaultBase the address a build starts on (the app's `TICK_BASE`: the Play build, an own build), used while
  *   no address is stored, as `Prefs.base` does; empty in the general app.
  */
 class PrefsAccountStore(context: Context, private val defaultBase: String = "") : AccountStore {
