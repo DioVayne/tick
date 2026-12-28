@@ -1,9 +1,14 @@
 package nl.detussenpartij.tick.core.taskedit
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.SessionMark
@@ -28,6 +33,11 @@ import nl.detussenpartij.tick.core.store.StoreTx
  *   phone never heard so (the app was ended, the connection was gone).
  * @property failed how often the server gave an error of its own.
  * @property refused the server said no while nobody was there to hear why: only tried again when somebody is.
+ * @property begun the parts ([parts], by [AfterCreate.key]) that were on their way to the server at least once: it may
+ *   have them. A part that is not in it was certainly never sent.
+ * @property withdrawn the parts the person took back: never sent from then on. One that is not in [begun] is gone as
+ *   soon as its files are; of any other the server is asked first whether it has it ([AfterCreate.there]).
+ * @property there the withdrawn parts the server turned out to have, until the person heard so; false: it may have it.
  */
 data class LaterChoice(
     val task: String,
@@ -38,7 +48,21 @@ data class LaterChoice(
     val tries: Int = 0,
     val failed: Int = 0,
     val refused: Boolean = false,
+    val begun: Set<String> = emptySet(),
+    val withdrawn: Set<String> = emptySet(),
+    val there: Map<String, Boolean> = emptyMap(),
 ) {
+    /** The single things in [value]: each file, each trigger, or the one person. */
+    val parts: List<JsonElement> get() = (value as? JsonArray) ?: listOf(value)
+
+    /** The same choice with only the parts that may [stay]; null when that is nothing. */
+    internal fun only(stay: (JsonElement) -> Boolean, key: (JsonElement) -> String): LaterChoice? {
+        val left = parts.filter(stay)
+        if (left.isEmpty()) return null
+        val keys = left.mapTo(HashSet(), key)
+        return copy(value = if (value is JsonArray) JsonArray(left) else value, begun = begun intersect keys, withdrawn = withdrawn intersect keys, there = there.filterKeys { it in keys })
+    }
+
     /** Not before this (ms): every try that did not work makes the wait twice as long. */
     val due: Long get() = if (tries == 0) 0 else tried + pause
 
@@ -58,6 +82,9 @@ data class LaterChoice(
         }
         if (failed > 0) put("failed", failed)
         if (refused) put("refused", true)
+        if (begun.isNotEmpty()) put("begun", JsonArray(begun.map(::JsonPrimitive)))
+        if (withdrawn.isNotEmpty()) put("withdrawn", JsonArray(withdrawn.map(::JsonPrimitive)))
+        if (there.isNotEmpty()) put("there", JsonObject(there.mapValues { JsonPrimitive(it.value) }))
     }
 
     companion object {
@@ -74,8 +101,13 @@ data class LaterChoice(
                 tries = o.number("tries")?.toInt() ?: 0,
                 failed = o.number("failed")?.toInt() ?: 0,
                 refused = o.flag("refused") == true,
+                begun = keys(o["begun"]),
+                withdrawn = keys(o["withdrawn"]),
+                there = (o["there"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.content == "true" },
             )
         }
+
+        private fun keys(o: JsonElement?): Set<String> = (o as? JsonArray).orEmpty().mapNotNullTo(LinkedHashSet()) { (it as? JsonPrimitive)?.content }
     }
 }
 
@@ -92,6 +124,9 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
     /** Everything that waits, in the order it was chosen. */
     suspend fun all(): List<LaterChoice> = store.read(::read)
 
+    /** The same, again after every change; for a screen. Collect it off the main thread: it reads JSON. */
+    val flow: Flow<List<LaterChoice>> = store.meta(Meta.LATER).distinctUntilChanged().map(::parse)
+
     /** How many things of [field] wait, as [count] counts them; also when nobody is logged in. Those of a task that was deleted do not. */
     suspend fun waiting(field: String, count: (LaterChoice) -> Int = { 1 }): Int = store.read { tx ->
         read(tx).filter { it.field == field && tx.task(it.task)?.deleted != true }.sumOf(count)
@@ -99,6 +134,35 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
 
     /** What is chosen by hand in the task itself takes the place of what waits for it. */
     suspend fun drop(mark: SessionMark, task: String, field: String) = change(mark, task, field) { null }
+
+    /**
+     * The person takes [part] of a choice back. From this step on it is not sent any more ([begin] asks in the same
+     * way), however soon the app ends. Null: it does not wait any more.
+     */
+    internal suspend fun withdraw(mark: SessionMark, task: String, field: String, part: String, key: (JsonElement) -> String): LaterChoice? {
+        var found = false
+        val now = change(mark, task, field) { c ->
+            found = c.parts.any { key(it) == part }
+            if (found) c.copy(withdrawn = c.withdrawn + part) else c
+        }
+        return now.takeIf { found }
+    }
+
+    /** Those of [parts] that may go to the server, written down as [LaterChoice.begun] in the same step. */
+    internal suspend fun begin(mark: SessionMark, task: String, field: String, parts: List<JsonElement>, key: (JsonElement) -> String): List<JsonElement> {
+        var go = emptyList<JsonElement>()
+        change(mark, task, field) { c ->
+            val there = c.parts.map(key)
+            go = parts.filter { key(it) in there && key(it) !in c.withdrawn }
+            c.copy(begun = c.begun + go.map(key))
+        }
+        return go
+    }
+
+    /** "Send again": what waits for [task] does not have to wait for its next try. */
+    internal suspend fun hurry(mark: SessionMark, task: String) {
+        for (c in all()) if (c.task == task) change(mark, task, c.field) { it.copy(tried = 0) }
+    }
 
     /** In the step that makes [task]. */
     internal fun into(tx: StoreTx, task: String, chosen: Map<String, JsonElement>) {
@@ -126,12 +190,14 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
      * a round itself, as long as it runs: a server with a short failure, or an app that was ended a moment ago.
      */
     internal suspend fun askSoon(now: Long) {
-        val next = all().filter { it.tries > 0 && !it.refused }.minOfOrNull { it.due - now } ?: return
+        val next = all().filter { it.tries > 0 && !it.refused && it.withdrawn.size < it.parts.size }.minOfOrNull { it.due - now } ?: return
         if (next in 1..SOON_MS) soon(next)
     }
 
-    private fun read(tx: StoreTx): List<LaterChoice> = try {
-        (tx.meta(Meta.LATER)?.let { TickJson.parseToJsonElement(it) } as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(LaterChoice::of) }
+    private fun read(tx: StoreTx): List<LaterChoice> = parse(tx.meta(Meta.LATER))
+
+    private fun parse(text: String?): List<LaterChoice> = try {
+        (text?.let { TickJson.parseToJsonElement(it) } as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(LaterChoice::of) }
     } catch (_: Exception) {
         emptyList()
     }
@@ -139,6 +205,13 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
     private fun write(tx: StoreTx, all: List<LaterChoice>) = tx.setMeta(Meta.LATER, if (all.isEmpty()) null else JsonArray(all.map { it.toJson() }).toString())
 
     // ---------- in this run of the app ----------
+
+    private val busyWith = SessionValue<Set<Pair<String, String>>>(sessions, emptySet())
+
+    /** What is on its way to the server now: task and field. */
+    val sending: StateFlow<Set<Pair<String, String>>> = busyWith.flow
+
+    internal fun sending(mark: SessionMark, choice: LaterChoice, on: Boolean) = busyWith.update(mark) { all -> (choice.task to choice.field).let { if (on) all + it else all - it } }
 
     // The tasks that were made in this run, with when: whoever made one is there to hear how it went.
     private val made = SessionValue<Map<String, Long>>(sessions, emptyMap())

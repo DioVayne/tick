@@ -175,6 +175,9 @@ internal class Life(private val server: HttpTransport) : HttpTransport {
     /** The run ends with this request: the server did it, and the phone never hears so. */
     @Volatile var endsAfter: (HttpRequest) -> Boolean = { false }
 
+    /** The run ends when it has written this often to the phone's store, counted from when this is set. */
+    @Volatile var writesLeft = Int.MAX_VALUE
+
     override fun send(request: HttpRequest): HttpResponse {
         if (over || endsBefore(request)) end()
         val answer = server.send(request)
@@ -188,6 +191,11 @@ internal class Life(private val server: HttpTransport) : HttpTransport {
     }
 
     fun store(inner: LocalStore): LocalStore = object : LocalStore by inner {
-        override suspend fun <T> write(mark: SessionMark, block: (StoreTx) -> T): T? = if (over) null else inner.write(mark, block)
+        override suspend fun <T> write(mark: SessionMark, block: (StoreTx) -> T): T? {
+            if (writesLeft <= 0) over = true
+            if (over) return null
+            if (writesLeft != Int.MAX_VALUE) writesLeft--
+            return inner.write(mark, block)
+        }
     }
 }

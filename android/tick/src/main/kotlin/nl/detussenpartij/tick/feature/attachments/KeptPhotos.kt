@@ -126,20 +126,20 @@ internal class KeptPhotos(
                 val kept = take(dir, key, clock()) ?: return@mapNotNull pick.takeIf { Uri.parse(it.uri).scheme != "file" }
                 val name = pick.name ?: kept.name
                 write(dir, kept.copy(task = task, name = name))
-                kept.copy(name = name).pick
+                kept.copy(name = name).pick.let { it.copy(from = pick.id.takeIf { id -> id != it.uri }) }
             }
         }
     }
 
     /**
-     * A copy of [pick] of another app, called [name] and of the kind [mime], for the new task [task]; the number [index]
-     * among its files makes that a second time gives the same copy (the app was ended half-way). Null when it is larger
+     * A copy of [pick] of another app, called [name] and of the kind [mime], for the new task [task]. A second time gives the
+     * same copy (the app was ended half-way). Null when it is larger
      * than [most] bytes or the phone has no room for it, or when it cannot be read: then it stays where it is.
      */
-    suspend fun copy(mark: SessionMark, task: String, index: Int, pick: Pick, name: String, mime: String, most: Long, open: () -> InputStream): Pick? = withContext(AttachWork.io) {
-        val key = UUID.nameUUIDFromBytes("$task $index ${pick.uri}".toByteArray()).toString()
+    suspend fun copy(mark: SessionMark, task: String, pick: Pick, name: String, mime: String, most: Long, open: () -> InputStream): Pick? = withContext(AttachWork.io) {
+        val key = copyKey(task, pick)
         val dir = folder(mark)
-        synchronized(lock) { read(dir, key)?.takeIf { it.file.isFile } }?.let { return@withContext it.pick }
+        synchronized(lock) { read(dir, key)?.takeIf { it.file.isFile } }?.let { return@withContext it.pick.copy(from = pick.uri) }
         val half = AttachPaths.inside(dir, "$key.part")
         try {
             dir.mkdirs()
@@ -148,7 +148,7 @@ internal class KeptPhotos(
             if (!whole) return@withContext null
             val kept = KeptPhoto(key, task, name, clock(), tried = null, photo(dir, key), mime)
             mark.ifLive { synchronized(lock) { if (half.renameTo(kept.file)) write(dir, kept) } }
-            synchronized(lock) { read(dir, key)?.takeIf { it.file.isFile }?.pick }
+            synchronized(lock) { read(dir, key)?.takeIf { it.file.isFile }?.pick?.copy(from = pick.uri) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -156,6 +156,15 @@ internal class KeptPhotos(
         } finally {
             half.delete()
         }
+    }
+
+    // Each address is picked once per task.
+    private fun copyKey(task: String, pick: Pick) = UUID.nameUUIDFromBytes("$task ${pick.id}".toByteArray()).toString()
+
+    /** [pick] is not to be sent to [task] any more: the app's own file goes, also a copy that was made just before the app ended. */
+    suspend fun forget(task: String, pick: Pick) {
+        forget(pick)
+        withContext(AttachWork.io) { synchronized(lock) { root().listFiles().orEmpty().forEach { drop(it, copyKey(task, pick)) } } }
     }
 
     private fun copyAtMost(from: InputStream, to: OutputStream, most: Long): Boolean {

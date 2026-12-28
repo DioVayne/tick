@@ -45,6 +45,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.ConfirmRemove
+import nl.detussenpartij.tick.FileButton
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons

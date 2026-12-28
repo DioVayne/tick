@@ -2,12 +2,16 @@ package nl.detussenpartij.tick.feature.hatrigger
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.Tell
@@ -17,7 +21,12 @@ import nl.detussenpartij.tick.core.feature.TaskRowSlot
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.taskedit.EditIcons
 import nl.detussenpartij.tick.core.taskedit.Later
+import nl.detussenpartij.tick.core.taskedit.StepColors
+import nl.detussenpartij.tick.core.taskedit.Waiting
+import nl.detussenpartij.tick.core.triggers.TriggerState
 import nl.detussenpartij.tick.why
 
 /**
@@ -75,6 +84,24 @@ object HaTriggerFeature : Feature, AfterCreate, KeepsUnsent {
         res is Online.Offline -> AfterCreate.Sent.OFFLINE
         res is Online.Refused && res.passing && !later.last -> AfterCreate.Sent.TROUBLE
         else -> later.refused { failure(context, res)?.let { Tell.show(context, it) } }
+    }
+
+    override suspend fun there(context: Context, repo: TickRepository, taskId: String, part: JsonElement): AfterCreate.There? {
+        if (repo.triggers.refresh() !is Online.Ok) return null
+        return if (key(part) in repo.triggers.state.first().links[taskId]?.ids.orEmpty()) AfterCreate.There.YES else AfterCreate.There.NO
+    }
+
+    override suspend fun tooLate(context: Context, repo: TickRepository, part: JsonElement, there: AfterCreate.There): String {
+        val name = repo.triggers.state.first().names(listOf(key(part))).firstOrNull() ?: context.getString(R.string.hatrigger_settings)
+        return context.getString(R.string.nat_later_sent, name)
+    }
+
+    @Composable
+    override fun waiting(task: Task, part: JsonElement): Waiting {
+        val repo = LocalRepository.current
+        val known by remember(repo) { repo.triggers.state }.collectAsStateWithLifecycle(TriggerState.NONE)
+        val name = known.names(listOf(key(part))).firstOrNull()
+        return Waiting(name ?: stringResource(R.string.hatrigger_settings), EditIcons.Bolt, StepColors.homeAssistant)
     }
 
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = Unsent(repo.later.waiting(DRAFT), R.string.nat_unsent_triggers)

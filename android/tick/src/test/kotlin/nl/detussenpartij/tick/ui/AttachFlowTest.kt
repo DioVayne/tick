@@ -549,12 +549,14 @@ class AttachFlowTest {
         }
         val made = runBlocking { rig.tick.repo.openTasks.first() }.single { it.title == "Keep the receipt" }
         app(rig, "en", FakePickers(context), stack(task(made.id))) {
-            assertTrue(all().toString(), has("Not sent yet"))
+            // In the block of what waits for a new task, once, not under the attachments as well.
+            assertTrue(all().toString(), has("NOT SENT YET") && !has("Not sent yet"))
+            assertEquals(1, all().count { it == name })
             rig.tick.server.offline = false
             runBlocking { rig.tick.repo.refresh() }
             settle()
             assertEquals(listOf(name), rig.onServer(made.id))
-            assertFalse(all().toString(), has("Not sent yet"))
+            assertFalse(all().toString(), has("NOT SENT YET") || has("Not sent yet"))
         }
     }
 

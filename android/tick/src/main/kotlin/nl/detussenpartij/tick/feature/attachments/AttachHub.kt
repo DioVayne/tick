@@ -152,13 +152,13 @@ internal class AttachHub private constructor(context: Context, val repo: TickRep
     /** What was picked for the new task [task], as it is to be sent: a copy of what the app only has on loan ([KeptPhotos.copy]). */
     suspend fun own(mark: SessionMark, task: String, picks: List<Pick>): List<Pick> {
         val maxBytes = repo.attachments.maxUploadMb() * 1024L * 1024L
-        return kept.keep(mark, picks, task).mapIndexed { i, pick ->
-            if (pick.own) return@mapIndexed pick
+        return kept.keep(mark, picks, task).map { pick ->
+            if (pick.own) return@map pick
             val about = uris.look(pick)
             // A photo is made smaller before it goes; anything else larger than the server takes is refused anyway.
             val most = if (about.mime.startsWith("image/")) maxOf(PICTURE_BYTES, maxBytes) else maxBytes
-            if (about.size != null && about.size > most) return@mapIndexed pick
-            kept.copy(mark, task, i, pick, about.name, about.mime, most) { uris.stream(pick) }?.also { uris.giveBack(pick) } ?: pick
+            if (about.size != null && about.size > most) return@map pick
+            kept.copy(mark, task, pick, about.name, about.mime, most) { uris.stream(pick) }?.also { uris.giveBack(pick) } ?: pick
         }
     }
 

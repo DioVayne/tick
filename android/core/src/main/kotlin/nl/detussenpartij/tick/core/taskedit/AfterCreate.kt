@@ -2,14 +2,20 @@ package nl.detussenpartij.tick.core.taskedit
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.Tell
+import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.SyncResult
 
@@ -40,6 +46,36 @@ interface AfterCreate {
      */
     suspend fun send(context: Context, repo: TickRepository, later: Later): Sent
 
+    // ---------- one thing of it that is taken back ----------
+
+    /** What tells one part of the choice ([LaterChoice.parts]) from the others, the same before and after [made]. */
+    fun key(part: JsonElement): String = (part as? JsonPrimitive)?.content.orEmpty()
+
+    /**
+     * [send] sends the parts one after the other and asks [Later.begin] before each, so one that did not go yet can
+     * still be taken back. Otherwise everything counts as on its way from the moment [send] is called.
+     */
+    val oneByOne: Boolean get() = false
+
+    /** [part] is not sent (any more): what the phone kept for it goes. Asked again when the app was ended half-way. */
+    suspend fun forget(context: Context, repo: TickRepository, taskId: String, part: JsonElement) = Unit
+
+    /**
+     * [part] was taken back after it was on its way, and nobody knows whether it arrived: ask the server. Null: that
+     * could not be told now. Nothing is undone there: what the task has may have come from somewhere else.
+     */
+    suspend fun there(context: Context, repo: TickRepository, taskId: String, part: JsonElement): There? = There.MAYBE
+
+    /** What the person hears when [part] was taken back too late. */
+    suspend fun tooLate(context: Context, repo: TickRepository, part: JsonElement, there: There): String = ""
+
+    /** How [part] is shown in the task while it waits; null: not at all, because [task] shows it already. */
+    @Composable
+    fun waiting(task: Task, part: JsonElement): Waiting? = null
+
+    /** Does the server have something that was taken back? */
+    enum class There { YES, NO, MAYBE }
+
     /** How [send] ended. */
     enum class Sent {
         /** The server has it, or it cannot be done and the person knows. */
@@ -57,6 +93,16 @@ interface AfterCreate {
 }
 
 /**
+ * One thing that waits for the server, as its task shows it.
+ *
+ * @property name what it is, also for a screen reader.
+ * @property progress how far it is on its way (0 to 1), for what takes long.
+ * @property only it is nowhere else (a photo that was just taken): taking it back asks first.
+ * @property picture stands in the place of the [icon].
+ */
+class Waiting(val name: String, val icon: ImageVector, val tint: Color, val progress: Float? = null, val only: Boolean = false, val picture: (@Composable () -> Unit)? = null)
+
+/**
  * One try to carry out what was chosen for the task [taskId].
  *
  * @property seen somebody is there to read what is said.
@@ -70,10 +116,23 @@ class Later(
     val seen: Boolean = true,
     val known: Boolean = true,
     val last: Boolean = false,
-    private val store: suspend (JsonElement) -> Unit = {},
+    private val steps: Steps? = null,
 ) {
-    /** From now on this is what is still to do: a part of it is done, or about to be. */
-    suspend fun keep(value: JsonElement) = store(value)
+    /** What happens to one part, written down in the phone's store. */
+    interface Steps {
+        suspend fun begin(part: JsonElement): Boolean
+        suspend fun replace(part: JsonElement, by: JsonElement)
+        suspend fun done(part: JsonElement, arrived: Boolean)
+    }
+
+    /** [part] goes to the server now ([AfterCreate.oneByOne]). False: it does not, it was taken back. */
+    suspend fun begin(part: JsonElement): Boolean = steps?.begin(part) ?: true
+
+    /** From now on [part] is kept as [by]. */
+    suspend fun replace(part: JsonElement, by: JsonElement) { steps?.replace(part, by) }
+
+    /** Nothing is left to do for [part]: it [arrived], or it cannot be done and the person knows. */
+    suspend fun done(part: JsonElement, arrived: Boolean) { steps?.done(part, arrived) }
 
     /** It cannot be done: [say] why, once. For a task that is gone nobody has to know. */
     fun refused(say: () -> Unit): AfterCreate.Sent = when {
@@ -93,6 +152,11 @@ class Later(
  *
  * Every choice is written down as tried before it is sent, and goes when the server has it. So a choice that was on its
  * way when the app was ended is looked up first, and nothing is done twice.
+ *
+ * What still waits can be taken back, part by part ([withdraw]). A part that never went is gone at once, also without a
+ * connection. Of one that went, or is going, the server may have it: then the wish is stored, it is not sent again, and
+ * the next good round looks whether it is there. If so the person hears that it was sent already; it is never undone
+ * from here.
  */
 object AfterCreates {
     /** A draft field with this in front waits for [AfterCreate] instead of going to the server with the task. */
@@ -126,7 +190,7 @@ object AfterCreates {
     /** A round went well: does what waits and is due, in [scope]. Costs one look at the store when nothing waits. */
     suspend fun afterRound(context: Context, repo: TickRepository, features: () -> List<AfterCreate>, scope: CoroutineScope) = repo.sessions.work { mark ->
         val now = repo.now()
-        if (repo.later.all().none { it.isDue(now) }) return@work repo.later.askSoon(now)
+        if (repo.later.all().none { it.isDue(now) || it.withdrawn.isNotEmpty() }) return@work repo.later.askSoon(now)
         scope.launch(mark) {
             repo.later.turn(mark).again = true
             awake(context, repo) { carryOutIfAsked(context, repo, features(), mark) }
@@ -138,6 +202,76 @@ object AfterCreates {
         val turn = repo.later.turn(mark)
         turn.busy.withLock { carryOut(context, repo, features, mark, turn) }
         carryOutIfAsked(context, repo, features, mark)
+    }
+
+    /** The person takes [part] of what waits for [taskId] back. [onGone]: it did not wait any more, it was sent or refused a moment ago. */
+    suspend fun withdraw(context: Context, repo: TickRepository, taskId: String, feature: AfterCreate, part: JsonElement, onGone: () -> Unit) = repo.sessions.work { mark ->
+        val key = feature.key(part)
+        if (repo.later.withdraw(mark, taskId, feature.draftField, key, feature::key) == null) {
+            if (mark.live) onGone()
+            return@work
+        }
+        clear(context, repo, listOf(feature), mark)
+        // It was on its way: the round looks whether the server has it. Without a connection the next one does.
+        if (repo.later.all().any { it.task == taskId && it.field == feature.draftField && key in it.withdrawn }) repo.refresh()
+    }
+
+    /** "Send again" for everything that waits for [taskId]. */
+    suspend fun again(repo: TickRepository, taskId: String) = repo.sessions.work { mark ->
+        repo.later.hurry(mark, taskId)
+        repo.refresh()
+    }
+
+    // What was taken back and never went to the server. Its files go before the store forgets it: the app can be ended.
+    private suspend fun clear(context: Context, repo: TickRepository, features: List<AfterCreate>, mark: SessionMark) = repo.later.turn(mark).readying.withLock {
+        for (choice in repo.later.all()) {
+            val feature = features.firstOrNull { it.draftField == choice.field } ?: continue
+            for (part in choice.parts) {
+                val key = feature.key(part)
+                if (key in choice.withdrawn && key !in choice.begun) remove(context, repo, feature, choice, part, mark)
+            }
+        }
+    }
+
+    private suspend fun remove(context: Context, repo: TickRepository, feature: AfterCreate, choice: LaterChoice, part: JsonElement, mark: SessionMark) {
+        quietly(Unit) { feature.forget(context, repo, choice.task, part) }
+        val key = feature.key(part)
+        repo.later.change(mark, choice.task, choice.field) { c -> c.only({ feature.key(it) != key }, feature::key) }
+    }
+
+    // What was taken back after it went. [looked]: once in a turn is enough. Nothing is under way meanwhile: the turn is held.
+    private suspend fun look(context: Context, repo: TickRepository, features: List<AfterCreate>, mark: SessionMark, looked: MutableSet<Any>) {
+        val late = ArrayList<String>()
+        for (choice in repo.later.all().filter { it.withdrawn.isNotEmpty() }) {
+            val feature = features.firstOrNull { it.draftField == choice.field } ?: continue
+            if (repo.later.creating(choice.task) || repo.task(choice.task)?.deleted == true) continue
+            for (part in choice.parts) {
+                val key = feature.key(part)
+                if (key !in choice.withdrawn || key !in choice.begun) continue
+                var there = choice.there[key]
+                if (there == null) {
+                    if (!looked.add(Triple(choice.task, choice.field, key))) continue
+                    when (quietly(null) { feature.there(context, repo, choice.task, part) }) {
+                        null -> continue
+                        AfterCreate.There.NO -> {
+                            // From here on it certainly never went: [clear] does the rest, now or in the next run.
+                            repo.later.change(mark, choice.task, choice.field) { it.copy(begun = it.begun - key) }
+                            continue
+                        }
+                        AfterCreate.There.YES -> there = true
+                        AfterCreate.There.MAYBE -> there = false
+                    }
+                    repo.later.change(mark, choice.task, choice.field) { it.copy(there = it.there + (key to there)) }
+                }
+                if (!mark.live) return
+                // Kept until somebody is there to hear it.
+                if (!Tell.heard && !repo.later.isJustMade(choice.task)) continue
+                late += feature.tooLate(context, repo, part, if (there) AfterCreate.There.YES else AfterCreate.There.MAYBE)
+                remove(context, repo, feature, choice, part, mark)
+            }
+        }
+        if (late.isNotEmpty() && mark.live) Tell.show(context, late.joinToString("\n"))
+        clear(context, repo, features, mark)
     }
 
     // The app stays awake for it without a screen, and is brought back when Android ends it half-way.
@@ -164,13 +298,20 @@ object AfterCreates {
 
     private suspend fun carryOut(context: Context, repo: TickRepository, features: List<AfterCreate>, mark: SessionMark, turn: LaterChoices.Turn) {
         val tried = HashSet<Pair<String, String>>()
+        val looked = HashSet<Any>()
         do {
             turn.again = false
             ready(context, repo, features, mark)
+            clear(context, repo, features, mark)
+            look(context, repo, features, mark, looked)
             for (choice in repo.later.all()) {
                 val feature = features.firstOrNull { it.draftField == choice.field } ?: continue
                 val key = choice.task to choice.field
-                if (choice.ready && key !in tried && one(context, repo, feature, choice, mark)) tried += key
+                if (choice.ready && key !in tried && one(context, repo, feature, choice, mark)) {
+                    tried += key
+                    // Taken back while it was under way.
+                    if (repo.later.all().any { it.task == choice.task && it.field == choice.field && it.withdrawn.isNotEmpty() }) turn.again = true
+                }
                 if (!mark.live) return
             }
         } while (turn.again)
@@ -193,21 +334,47 @@ object AfterCreates {
         if (task?.deleted == true) return false
         val seen = Tell.heard || repo.later.isJustMade(choice.task)
         if (choice.refused && !seen) return false
-        // Written before it is sent: the app can be ended while it is on its way.
-        repo.later.change(mark, choice.task, choice.field) { it.copy(tried = repo.now(), tries = it.tries + 1) } ?: return false
-        val later = Later(choice.task, choice.value, again = choice.tries > 0, seen = seen, known = task != null, last = choice.failed + 1 >= MOST_FAILS) { value ->
-            repo.later.change(mark, choice.task, choice.field) { it.copy(value = value) }
+        // Written before it is sent: the app can be ended while it is on its way. What was taken back is not in it.
+        var value: JsonElement? = null
+        val now = repo.later.change(mark, choice.task, choice.field) { c ->
+            val go = c.only({ feature.key(it) !in c.withdrawn }, feature::key)
+            value = go?.value
+            if (go == null) c else c.copy(tried = repo.now(), tries = c.tries + 1, begun = if (feature.oneByOne) c.begun else c.begun + go.parts.map(feature::key))
         }
-        val sent = quietly(AfterCreate.Sent.TROUBLE) { feature.send(context, repo, later) }
-        repo.later.change(mark, choice.task, choice.field) {
+        val send = value
+        if (now == null || send == null) return false
+        val later = Later(choice.task, send, again = choice.tries > 0, seen = seen, known = task != null, last = choice.failed + 1 >= MOST_FAILS, steps = steps(repo, feature, choice, mark))
+        repo.later.sending(mark, choice, true)
+        val sent = try {
+            quietly(AfterCreate.Sent.TROUBLE) { feature.send(context, repo, later) }
+        } finally {
+            repo.later.sending(mark, choice, false)
+        }
+        repo.later.change(mark, choice.task, choice.field) { c ->
             when (sent) {
-                AfterCreate.Sent.DONE -> null
-                AfterCreate.Sent.OFFLINE -> it
-                AfterCreate.Sent.TROUBLE -> it.copy(failed = it.failed + 1)
-                AfterCreate.Sent.REFUSED -> it.copy(refused = true)
+                // What was taken back meanwhile stays until it is known whether the server has it.
+                AfterCreate.Sent.DONE -> c.only({ feature.key(it) in c.withdrawn }, feature::key)
+                AfterCreate.Sent.OFFLINE -> c
+                AfterCreate.Sent.TROUBLE -> c.copy(failed = c.failed + 1)
+                AfterCreate.Sent.REFUSED -> c.copy(refused = true)
             }
         }
         return true
+    }
+
+    private fun steps(repo: TickRepository, feature: AfterCreate, choice: LaterChoice, mark: SessionMark) = object : Later.Steps {
+        private suspend fun change(how: (LaterChoice) -> LaterChoice?) = repo.later.change(mark, choice.task, choice.field, how)
+
+        override suspend fun begin(part: JsonElement) = repo.later.begin(mark, choice.task, choice.field, listOf(part), feature::key).isNotEmpty()
+
+        override suspend fun replace(part: JsonElement, by: JsonElement) {
+            change { c -> c.copy(value = if (c.value is JsonArray) JsonArray(c.parts.map { if (feature.key(it) == feature.key(part)) by else it }) else by) }
+        }
+
+        override suspend fun done(part: JsonElement, arrived: Boolean) {
+            val key = feature.key(part)
+            change { c -> if (arrived && key in c.withdrawn) c.copy(there = c.there + (key to true)) else c.only({ feature.key(it) != key }, feature::key) }
+        }
     }
 
     // A fault in one feature does not stop the others, nor the app.

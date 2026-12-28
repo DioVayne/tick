@@ -2,12 +2,18 @@ package nl.detussenpartij.tick.feature.attachments
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.QuickAddActivity
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.attachments.Attachment
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
@@ -16,10 +22,13 @@ import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.TimelineOrder
+import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.taskedit.EditIcons
 import nl.detussenpartij.tick.core.taskedit.Later
+import nl.detussenpartij.tick.core.taskedit.StepColors
+import nl.detussenpartij.tick.core.taskedit.Waiting
 import nl.detussenpartij.tick.core.tasklist.RowMark
 
 /**
@@ -88,6 +97,43 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
      */
     override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement): JsonElement? =
         repo.attachments.batch { mine -> Pick.json(AttachHub.of(context, repo).own(mine, taskId, Pick.list(value))) }
+
+    override fun key(part: JsonElement): String = pick(part)?.id.orEmpty()
+
+    private fun pick(part: JsonElement): Pick? = (part as? JsonObject)?.let(Pick::of)
+
+    override val oneByOne: Boolean get() = true
+
+    override suspend fun forget(context: Context, repo: TickRepository, taskId: String, part: JsonElement) {
+        val pick = pick(part) ?: return
+        val hub = AttachHub.of(context, repo)
+        hub.kept.forget(taskId, pick)
+        hub.uris.giveBack(pick)
+        repo.attachments.batch { mine -> hub.kept.look(mine) }
+    }
+
+    override suspend fun there(context: Context, repo: TickRepository, taskId: String, part: JsonElement): AfterCreate.There? {
+        val pick = pick(part) ?: return AfterCreate.There.NO
+        return AttachHub.of(context, repo).uploads.there(taskId, pick)
+    }
+
+    override suspend fun tooLate(context: Context, repo: TickRepository, part: JsonElement, there: AfterCreate.There): String {
+        val pick = pick(part)
+        val name = pick?.name ?: pick?.went?.first ?: context.getString(R.string.nat_later_file)
+        return context.getString(if (there == AfterCreate.There.MAYBE) R.string.nat_later_file_maybe else R.string.nat_later_sent, name)
+    }
+
+    @Composable
+    override fun waiting(task: Task, part: JsonElement): Waiting? {
+        val pick = remember(part) { pick(part) } ?: return null
+        val context = LocalContext.current
+        val repo = LocalRepository.current
+        val hub = remember(repo) { AttachHub.of(context, repo) }
+        val name by produceState(pick.name ?: stringResource(R.string.nat_later_file), hub, pick) { if (pick.name == null) value = hub.reader.name(pick) }
+        val uploading by hub.uploads.state.collectAsState()
+        val progress = uploading[task.id]?.firstOrNull { it.pick == pick.id }?.progress
+        return Waiting(name, EditIcons.Clip, StepColors.attachment, progress, only = pick.camera) { PickPicture(hub, pick) }
+    }
 
     /** The photos and files that wait on the phone ([KeptPhotos]), and those that wait where they are. */
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? {

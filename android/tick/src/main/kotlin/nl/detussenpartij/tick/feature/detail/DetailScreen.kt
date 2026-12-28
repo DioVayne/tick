@@ -285,6 +285,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                         }
                     }
                     }
+                    WaitingCard(task)
                     // Lines with a card of their own ("Together with", "How long"), then the notes and the subtasks, then what
                     // belongs behind them (attachments).
                     for (line in lines.filter { it.ownCard && it.order < TimelineOrder.NOTES }) if (line.section) line.content(task.id) else OwnCard(line, task.id)

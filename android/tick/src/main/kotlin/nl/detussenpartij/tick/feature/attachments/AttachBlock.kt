@@ -61,17 +61,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import nl.detussenpartij.tick.ConfirmRemove
+import nl.detussenpartij.tick.FileButton
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.ReportThing
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.CardHeading
-import nl.detussenpartij.tick.core.design.DialogButton
-import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
@@ -86,6 +87,7 @@ import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.TimelineScope
+import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.reportsOn
 
 /** The line of the feature: in the composer a sentence with what was picked, in the detail panel the block Attachments. */
@@ -132,11 +134,17 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     val all = remember(task.raw) { Attachment.of(task) }
     val list = remember(all) { AttachList.of(all) }
     val uploading by hub.uploads.state.collectAsState()
-    val busy = uploading[task.id].orEmpty()
+    // What was picked for a new task and still waits, or is on its way, stands with everything else that waits (WaitingCard).
+    val going = uploading[task.id].orEmpty()
+    val busy = going.filter { it.pick == null }
+    val work = LocalWorkDispatcher.current
+    val waiting by remember(hub, task.id, work) {
+        repo.later.flow.map { all -> all.filter { it.task == task.id && it.field == Pick.FIELD }.flatMap { Pick.list(it.value) }.mapNotNullTo(HashSet(), hub.kept::key) }.flowOn(work)
+    }.collectAsStateWithLifecycle<Set<String>?>(null)
     // Photos that were taken for this task and are not sent: they are nowhere but here.
     val photos by hub.kept.state.collectAsState()
     LaunchedEffect(hub, task.id) { repo.sessions.work { hub.kept.look(it) } }
-    val kept = photos.filter { p -> p.task == task.id && busy.none { it.photo == p.key } }
+    val kept = waiting?.let { w -> photos.filter { p -> p.task == task.id && p.key !in w && going.none { it.photo == p.key } } }.orEmpty()
     if (readOnly && list.empty && busy.isEmpty() && kept.isEmpty()) return
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
     val offline = sync.offline
@@ -315,15 +323,6 @@ private fun reportable(task: Task, all: List<Attachment>): Set<String> {
     }
 }
 
-/** "Delete attachment": asks first, because there is no trash for attachments (`removeAttachment`). */
-@Composable
-internal fun ConfirmRemove(name: String, onCancel: () -> Unit, onDelete: () -> Unit) {
-    TickDialogInScreen(onDismiss = onCancel, title = stringResource(R.string.att_delete_title), text = stringResource(R.string.att_delete_confirm, name)) {
-        DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost, onClick = onCancel)
-        DialogButton(stringResource(R.string.detail_delete), kind = ButtonKind.Danger, onClick = onDelete)
-    }
-}
-
 /** A card of the block (`#detail .dfiles > ul`): the look of the panel's own cards; the cards of the block stand 8 dp apart. */
 @Composable
 private fun AttachCard(first: Boolean, content: @Composable ColumnScope.() -> Unit) {
@@ -443,19 +442,6 @@ private fun FileRow(a: Attachment, readOnly: Boolean, loading: Boolean, onOpen: 
     }
 }
 
-/** A button at the end of the line of a file: a small grey tile (`.pill.mini`), with 48 dp to tap. */
-@Composable
-internal fun FileButton(icon: ImageVector, says: String, size: Dp, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = says },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(32.dp, 30.dp).background(TickTheme.colors.fill, TickTheme.shapes.small), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = TickTheme.colors.muted, modifier = Modifier.size(size))
-        }
-    }
-}
-
 /** A file on its way (`.att-busy li`): "Uploading …" and a bar. */
 @Composable
 private fun BusyRow(upload: Upload) {
@@ -504,6 +490,18 @@ private fun KeptRow(hub: AttachHub, photo: KeptPhoto, onRetry: () -> Unit, onDel
         ) {
             Text(again, style = TickTheme.type.label, color = colors.link, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+/** The small picture of a photo or file that waits; a clip for what has none. */
+@Composable
+internal fun PickPicture(hub: AttachHub, pick: Pick) {
+    val side = with(LocalDensity.current) { 48.dp.roundToPx() }
+    val picture by produceState<ImageBitmap?>(null, hub, pick.uri) { value = hub.small(pick, side)?.asImageBitmap() }
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(TickTheme.colors.line)) {
+        val shown = picture
+        if (shown != null) Image(shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Icon(EditIcons.Clip, contentDescription = null, tint = TickTheme.colors.muted, modifier = Modifier.align(Alignment.Center).size(20.dp))
     }
 }
 

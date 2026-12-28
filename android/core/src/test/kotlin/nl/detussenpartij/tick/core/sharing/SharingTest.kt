@@ -517,4 +517,35 @@ class SharingTest {
         assertEquals(Online.Offline, off.repo.sharing.report(ReportTarget.task("t1"), "spam", "", true))
         assertEquals(Online.Offline, off.repo.sharing.block(ReportTarget.task("t1")))
     }
+
+    /** Ordinary rounds fetch the settings once an hour (SyncEngineTest), so the phone can think for so long that the Tick is closed. */
+    @Test fun `a Tick that was opened a moment ago - the first refusal of a name corrects the phone, once`() = runBlocking {
+        val rig = Rig()
+        rig.repo.refresh()
+        var open = true
+        rig.server.intercept = { r ->
+            when {
+                r.line() == "GET /config.js" -> json("""export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","openSignup":$open};""")
+                r.method == "POST" && ("/api/shares" in r.url || "/api/shared-lists" in r.url) -> refusal(400, "err.share_email_needed")
+                else -> null
+            }
+        }
+        suspend fun known() = TickJson.parseToJsonElement(rig.store.read { it.meta(Meta.WEB_CONFIG) }!!).let { (it as JsonObject).flag("openSignup") == true }
+        rig.engine.sync(Parts.ALL)
+        assertFalse("an ordinary round leaves the settings of this hour", known())
+        rig.transport.clear()
+        assertTrue(rig.repo.sharing.invite("a", "to" to "Alex") is Invited.Failed)
+        assertTrue("the refusal says so", known())
+        assertEquals(listOf("POST /api/shares", "GET /api/config", "GET /config.js"), rig.transport.lines())
+        rig.transport.clear()
+        rig.repo.sharing.invite("a", "to" to "Alex")
+        assertEquals("known by now: nothing extra", listOf("POST /api/shares"), rig.transport.lines())
+        open = false
+        rig.repo.refresh()
+        assertFalse("pull to refresh always fetches them", known())
+        rig.repo.sharing.shareList("Home", "to" to "Alex")
+        open = true
+        rig.repo.sharing.shareList("Home", "to" to "Alex")
+        assertTrue("a list too", known())
+    }
 }

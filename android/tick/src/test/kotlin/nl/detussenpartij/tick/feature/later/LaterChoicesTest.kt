@@ -2,18 +2,24 @@ package nl.detussenpartij.tick.feature.later
 
 import android.app.Application
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TellNote
+import nl.detussenpartij.tick.core.feature.FeatureRegistry
+import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.sharing.Person
+import nl.detussenpartij.tick.core.sharing.ShareMode
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.taskedit.ComposerDraft
@@ -33,8 +39,10 @@ import nl.detussenpartij.tick.screenshots.SampleData
 import nl.detussenpartij.tick.screenshots.SamplePictures
 import nl.detussenpartij.tick.screenshots.SampleServer
 import nl.detussenpartij.tick.screenshots.SampleTick
+import nl.detussenpartij.tick.ui.AppStage
 import nl.detussenpartij.tick.ui.BackStack
 import nl.detussenpartij.tick.ui.FeatureList
+import nl.detussenpartij.tick.ui.Screen
 import nl.detussenpartij.tick.ui.Shell
 import nl.detussenpartij.tick.ui.appStage
 import nl.detussenpartij.tick.ui.lastToast
@@ -42,6 +50,8 @@ import nl.detussenpartij.tick.ui.nothingSaid
 import nl.detussenpartij.tick.ui.saidLast
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -81,8 +91,8 @@ class LaterChoicesTest {
     private var clock = NOW
 
     /** One run of the app on this phone. */
-    private inner class Run(dead: Boolean = false) {
-        val life = Life(server).apply { over = dead }
+    private inner class Run(dead: Boolean = false, end: Life.() -> Unit = {}) {
+        val life = Life(server).apply { over = dead }.apply(end)
         val tick = SampleTick("en", wrap = { life }, store = life.store(store), firstId = 1000 * runs++, at = clock)
         val repo get() = tick.repo
 
@@ -323,6 +333,270 @@ class LaterChoicesTest {
         assertEquals("people [u2], triggers [t2], files []", has())
         assertEquals("copy", server.shares.single().mode)
         assertEquals(emptyList<LaterChoice>(), run.left())
+    }
+
+    // ---------- seen in the task, and taken back ----------
+
+    /** The panel of the task [title] in [run]. */
+    private fun panel(run: Run, title: String = TITLE, lang: String = "en", features: FeatureRegistry = run.tick.features, fontScale: Float = 1f, width: Int = 411, height: Int = 891, act: AppStage.() -> Unit) {
+        runBlocking { features.setServerConfig(run.repo.serverConfig.first()) }
+        val stack = BackStack(listOf(FeatureList.START, Screen.Destination(Dest.TASK, run.named(title)!!.id)))
+        appStage(run.tick, lang, features = features, fontScale = fontScale, width = width, height = height, content = {
+            Shell(features, stack)
+            TellNote(R.string.nat_ok, null)
+        }, act = act)
+    }
+
+    /** The heading of the block is drawn in capitals. */
+    private val heading get() = s(R.string.nat_att_not_sent).uppercase()
+    private fun cross(name: String) = s(R.string.nat_later_withdraw, name)
+    private val withAlex get() = s(R.string.add_share_set) + " Alex"
+    private val both = mapOf(HaTriggerFeature.DRAFT to JsonArray(listOf(JsonPrimitive("t1"), JsonPrimitive("t2"))))
+
+    @Test fun `everything that waits is in the task with a cross, and one of several can be taken back`() {
+        for (lang in listOf("en", "nl")) for ((width, height) in listOf(411 to 891, 1280 to 800)) {
+            server.files.clear(); server.shares.clear(); server.links.clear()
+            val title = "$TITLE $lang $width"
+            val run = Run()
+            runBlocking { run.repo.triggers.refresh() }
+            server.inner.offline = true
+            run.compose(title, alex + both + file("one.txt", "two.txt"))
+            panel(run, title, lang, width = width, height = height) {
+                assertTrue("${all()}", has(heading))
+                for (name in listOf(withAlex, "Sam comes home", "The door opens", "one.txt", "two.txt")) {
+                    assertTrue("$name: ${all()}", canClick(cross(name)) && isButton(cross(name)))
+                    assertTrue("$name: room for a finger", touchSize(cross(name)) >= 47.9f)
+                }
+                assertTrue(has(s(R.string.nat_later_wait_connection)) && !has(s(R.string.nat_later_trouble)) && !has(s(R.string.nat_att_retry)))
+                click(cross("Sam comes home"))
+                click(cross("one.txt"))
+                assertFalse("gone at once: ${all()}", has("Sam comes home") || has("one.txt"))
+                assertTrue("the others stay: ${all()}", has("The door opens") && has("two.txt") && has(withAlex))
+                assertEquals("only what waits has a file on the phone", 1, copies.count { !it.endsWith(".json") })
+                server.inner.offline = false
+                run.later()
+                settle()
+                assertEquals("people [u2], triggers [t2], files [two.txt]", this@LaterChoicesTest.has(title))
+                assertFalse("the block goes by itself: ${all()}", has(heading))
+            }
+            assertEquals(emptyList<LaterChoice>(), run.left())
+            assertEquals(emptyList<String>(), copies)
+        }
+    }
+
+    @Test fun `it is seen with the features switched off, and large text is not cut off`() {
+        val (run, _) = waiting(alex + home + file())
+        server.inner.offline = true
+        runBlocking { run.repo.refresh() }
+        val off = MemoryUserSwitches().also { for (id in listOf("share", "attachments")) it.set(id, false) }
+        panel(run, features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), off), fontScale = 2f) {
+            for (name in listOf(withAlex, s(R.string.hatrigger_settings), "manual.txt")) assertTrue("$name: ${all()}", canClick(cross(name)))
+            val here = listOf(withAlex, "manual.txt", s(R.string.nat_later_wait_connection))
+            assertEquals(emptyList<String>(), cut().filter { it in here })
+            click(cross(withAlex))
+            click(cross("manual.txt"))
+            click(cross(s(R.string.hatrigger_settings)))
+        }
+        server.inner.offline = false
+        run.later()
+        assertEquals("people [], triggers [], files []", has())
+        assertEquals(emptyList<LaterChoice>(), run.left())
+        server.inner.offline = false
+    }
+
+    @Test fun `a server that fails is not called a missing connection, and it can be tried again at once`() {
+        val run = Run()
+        server.refuse = { if (posts("/api/shares")(it)) HttpResponse(503, "busy") else null }
+        run.compose(TITLE, alex)
+        panel(run) {
+            assertTrue("${all()}", has(s(R.string.nat_later_trouble)) && !has(s(R.string.nat_later_wait_connection)))
+            server.refuse = { null }
+            click(s(R.string.nat_att_retry))
+            assertEquals(shared, has())
+            assertFalse("${all()}", has(heading))
+        }
+    }
+
+    /**
+     * The answer to [what] was lost and the app ended. In the next run, without a connection, [name] is taken back, and
+     * the app ends once more. With a connection it turns out whether the server [got] it.
+     */
+    private fun lost(chosen: Map<String, JsonElement>, what: String, name: String, expected: String, got: Boolean, message: String = s(R.string.nat_later_sent, name)) {
+        Run().apply { if (got) life.endsAfter = posts(what) else life.endsBefore = posts(what) }.compose(TITLE, chosen)
+        server.inner.offline = true
+        val second = Run()
+        panel(second) {
+            click(cross(name))
+            assertTrue("it may be there: ${all()}", has(name) && has(s(R.string.nat_later_withdrawing)))
+            assertFalse("once is enough: ${all()}", canClick(cross(name)))
+        }
+        second.life.over = true
+        server.inner.offline = false
+        server.asked.clear()
+        nothingSaid()
+        val third = Run()
+        assertTrue("nobody was there to hear it", !got || third.left().isNotEmpty())
+        panel(third) {
+            runBlocking { third.repo.refresh() }
+            settle()
+            assertEquals(if (got) lastToast(message) else null, saidLast())
+            assertFalse("${all()}", has(heading))
+        }
+        repeat(2) { Run().later() }
+        assertEquals(expected, has())
+        assertEquals("nothing is sent, and nothing is undone", emptyList<String>(), server.asked)
+        assertEquals(emptyList<LaterChoice>(), Run().left())
+        assertEquals(emptyList<String>(), copies)
+    }
+
+    private val nothing = "people [], triggers [], files []"
+    private val copyForAlex = mapOf(ShareFeature.DRAFT to ShareDraft.of(Person("u2", "Alex"), ShareMode.COPY))
+
+    @Test fun `person, answer lost - the server has it`() = lost(alex, "/api/shares", withAlex, shared, got = true, s(R.string.nat_later_sent, "Alex"))
+    @Test fun `person, answer lost - the server does not have it`() = lost(alex, "/api/shares", withAlex, nothing, got = false)
+    @Test fun `copy, answer lost - the server has it, and it says that this cannot be undone`() =
+        lost(copyForAlex, "/api/shares", s(R.string.nat_copy_for) + " Alex", shared, got = true, s(R.string.nat_later_sent_copy, "Alex"))
+    @Test fun `trigger, answer lost - the server has it`() = lost(home, "/api/hatrigger", "Sam comes home", linked, got = true)
+    @Test fun `trigger, answer lost - the server does not have it`() = lost(home, "/api/hatrigger", "Sam comes home", nothing, got = false)
+    @Test fun `file, answer lost - the server has it`() = lost(file(), "/attachments", "manual.txt", attached, got = true)
+    @Test fun `file, answer lost - the server does not have it`() = lost(file(), "/attachments", "manual.txt", nothing, got = false)
+
+    @Test fun `file, answer lost - one with the same name and size that was there before is not taken for it`() {
+        Run().apply { life.endsAfter = makesTask }.compose(TITLE, file())
+        server.files += LaterServer.Stored("old", server.inner.id(TITLE)!!, "manual.txt", 5)
+        Run { endsBefore = posts("/attachments") }
+        val run = Run()
+        nothingSaid()
+        panel(run) { click(cross("manual.txt")) }
+        assertNull("the server does not have it: nothing to say", saidLast())
+        run.later()
+        assertEquals("the old one is left alone", listOf("old"), server.files.map { it.id })
+        assertEquals(emptyList<LaterChoice>(), run.left())
+    }
+
+    /** Somebody who was typed by address has a name of their own on the task. */
+    @Test fun `person who was typed, answer lost - with somebody on the task it is not certain, and it says so`() {
+        val typed = mapOf(ShareFeature.DRAFT to ShareDraft.of("alex@example.com"))
+        Run().apply { life.endsAfter = makesTask }.compose(TITLE, typed)
+        val id = server.inner.id(TITLE)!!
+        Run { endsBefore = posts("/api/shares") }
+        server.shares += LaterServer.Share(id, "u3", "shared")
+        val next = Run()
+        nothingSaid()
+        panel(next) { click(cross(s(R.string.add_share_set) + " alex@example.com")) }
+        assertEquals(lastToast(s(R.string.nat_later_sent_maybe, "alex@example.com")), saidLast())
+        assertEquals(listOf("u3"), server.shares.map { it.person })
+    }
+
+    /** Ids of triggers are chosen by people ("home"): the name comes from the login that has them, never from what a screen showed before. */
+    @Test fun `what is said about a trigger names it as this login knows it, also when no screen showed it`() {
+        val run = Run()
+        runBlocking { run.repo.triggers.refresh() }
+        fun said(id: String) = runBlocking { HaTriggerFeature.tooLate(RuntimeEnvironment.getApplication(), run.repo, JsonPrimitive(id), AfterCreate.There.YES) }
+        val known = runBlocking { run.repo.triggers.state.first().triggers }
+        for (t in known) assertEquals(s(R.string.nat_later_sent, t.name), said(t.id))
+        assertTrue(known.isNotEmpty())
+        assertEquals("gone from Home Assistant", s(R.string.nat_later_sent, s(R.string.hatrigger_settings)), said("gone"))
+    }
+
+    /** The cross is tapped while the server has it and its answer is still on its way. */
+    private fun during(chosen: Map<String, JsonElement>, what: String, name: String, expected: String, told: String = name) {
+        val run = Run()
+        server.inner.offline = true
+        run.compose(TITLE, chosen)
+        server.inner.offline = false
+        nothingSaid()
+        val gate = run.tick.slow(posts(what))
+        panel(run) {
+            val round = CoroutineScope(Dispatchers.IO).launch { run.repo.refresh() }
+            gate.arrived()
+            until("being sent") { has(s(R.string.nat_later_sending)) }
+            click(cross(name))
+            // Or the task shows it as its own already.
+            until("the wish is seen") { has(s(R.string.nat_later_withdrawing)) || !has(heading) }
+            assertNull("nothing is claimed yet", saidLast())
+            repeat(3) { gate.release() }
+            until("told") { saidLast() == lastToast(s(R.string.nat_later_sent, told)) }
+            until("the block is gone") { !has(heading) }
+            runBlocking { round.join() }
+        }
+        assertEquals(expected, has())
+        assertEquals("sent once, nothing undone", 1, server.asked.count { what in it })
+        assertEquals(emptyList<LaterChoice>(), run.left())
+    }
+
+    @Test fun `person, taken back while it is sent`() = during(alex, "/api/shares", withAlex, shared, told = "Alex")
+    @Test fun `trigger, taken back while it is sent`() = during(home, "/api/hatrigger", "Sam comes home", linked)
+    @Test fun `file, taken back while it is sent`() = during(file(), "/attachments", "manual.txt", attached)
+
+    @Test fun `the second file, taken back while the first is sent, never goes`() {
+        val (run, _) = waiting(file("one.txt", "two.txt"))
+        nothingSaid()
+        val gate = run.tick.slow(posts("/attachments"))
+        panel(run) {
+            val round = CoroutineScope(Dispatchers.IO).launch { run.repo.refresh() }
+            gate.arrived()
+            until("both are there") { canClick(cross("two.txt")) }
+            click(cross("two.txt"))
+            until("gone at once") { !has("two.txt") }
+            repeat(3) { gate.release() }
+            until("the block is gone") { !has(heading) }
+            runBlocking { round.join() }
+        }
+        assertEquals("people [], triggers [], files [one.txt]", has())
+        assertNull(saidLast())
+        assertEquals(1, server.asked.size)
+        assertEquals(emptyList<LaterChoice>(), run.left())
+        assertEquals(emptyList<String>(), copies)
+    }
+
+    @Test fun `the app is ended at any moment of taking back`() {
+        for (writes in 1..4) {
+            val title = "$TITLE $writes"
+            val run = Run()
+            server.inner.offline = true
+            run.compose(title, alex + both + file("one.txt", "two.txt"))
+            panel(run, title) {
+                run.life.writesLeft = writes
+                click(cross("one.txt"))
+                click(cross(withAlex))
+            }
+            run.life.over = true
+            server.inner.offline = false
+            repeat(3) { Run().later() }
+            val sent = has(title)
+            // The first tap was written down in the first write; the second is a later one.
+            assertFalse("$writes: $sent", "one.txt" in sent)
+            assertTrue("$writes: $sent", "two.txt" in sent && "[t1, t2]" in sent)
+            if (writes >= 3) assertTrue("$writes: $sent", "people []" in sent)
+            assertEquals("$writes", emptyList<LaterChoice>(), Run().left())
+            assertEquals("$writes", emptyList<String>(), copies)
+        }
+    }
+
+    @Test fun `a photo of the camera asks first, and is then gone`() {
+        val run = Run()
+        val hub = AttachHub.of(app, run.repo)
+        val mark = run.repo.sessions.peek()!!
+        hub.kept.expect(mark, "shot", null)
+        AttachPaths.camera(AttachPaths.root(app.cacheDir), "shot").also { it.parentFile!!.mkdirs() }.writeBytes(SamplePictures.jpeg(64, 48))
+        val pick = hub.kept.arrived(mark, "shot")!!.pick
+        server.inner.offline = true
+        run.compose(TITLE, mapOf(Pick.FIELD to Pick.json(listOf(pick))!!))
+        panel(run) {
+            assertEquals("once, not also as a photo that was not sent: ${all()}", 1, all().count { it == pick.name })
+            click(cross(pick.name!!))
+            assertTrue("${all()}", has(s(R.string.att_delete_title)))
+            click(s(R.string.dialog_cancel))
+            assertTrue(canClick(cross(pick.name!!)))
+            click(cross(pick.name!!))
+            click(s(R.string.detail_delete), last = true)
+            assertFalse("${all()}", has(pick.name!!))
+        }
+        server.inner.offline = false
+        run.later()
+        assertEquals(nothing, has())
+        assertEquals(emptyList<String>(), copies)
     }
 
     // ---------- whose it is ----------
