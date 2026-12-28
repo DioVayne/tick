@@ -41,7 +41,7 @@ When you tap the field, a row of small colored icons shows under it (reminder, r
 - **Repeat** opens the same choices as in a task (every day, every week, and so on).
 - **Remind me at a place** opens the map, with your favorites, search and *On arrival* or *On leaving*. See [Places](places.md).
 - **In Inbox** shows where the task goes; tap it to pick another list.
-- **Do it together with…** picks someone on this Tick, or a name or email address. Not shown in a shared list, where everyone is in already.
+- **Do it together with…** picks someone from the list, or type a name or email address. On a Tick where anyone can sign up, the list holds the people you already share with and you type an email address. Not shown in a shared list, where everyone is in already.
 - **Description, subtasks or attachment** adds three more lines: a description (Enter starts a new line), subtasks (Enter adds one), and a photo or file. You can also paste a picture or drop a file on the card.
 
 A line you filled in shows your choice in color, with *Clear* behind it. Press Enter in the title (or **Save**) to save the task; the field stays ready for the next one. **Shift+Enter** saves the task and opens it right away. **✕** (or **Esc**) empties the card and closes it. On a phone, *Cancel* or the back button closes a picker without changing anything.

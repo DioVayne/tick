@@ -14,6 +14,7 @@ import { closeTask, selectTask } from './detail.js';
 import { narrow } from './popover.js';
 import { addSubtask, addTask, load, on, sharedOf, state } from './store.js';
 import { findDate } from './quickdate.js';
+import { recipientField } from './verifybar.js';
 import { todayDefault } from './today.js';
 import { haChoices, haNames, linkTriggers, pickTriggers, refreshHa } from './hatrigger.js';
 import CONFIG from './config.js';
@@ -290,18 +291,22 @@ function pickHa(anchor) {
   pickTriggers(anchor, v.ha, (ids) => { v.ha = ids; draw(); }, back);
 }
 
-/** Menu met de andere accounts op deze Tick en een veld voor een naam of e-mailadres. Alleen online. */
+/** Menu met de andere accounts op deze Tick en een veld voor wie er niet bij staat: wat deze Tick aanneemt (recipientField). Alleen online. */
 async function pickShare(anchor) {
   if (menuOpen()) { closeStepMenu(); return; }
   if (state.offline || navigator.onLine === false) { toast(t('share.online_only')); return; }
   const others = await people();
   openMenu(anchor, t('share.to_label'), (choose) => {
-    const other = el('input', { class: 'menu-input', placeholder: t(others.length ? 'share.to_placeholder_other' : 'share.to_placeholder'), 'aria-label': t('share.to_label'), maxlength: '254', autocomplete: 'off' });
+    const other = recipientField('add-share-to', others.length > 0);
+    other.className = 'menu-input';
+    other.enterKeyHint = 'done'; // verstuurd wordt pas met de taak
+    other.setAttribute('aria-label', t('share.to_label'));
     other.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
       const typed = other.value.trim();
-      if (typed) choose(() => { v.share = { who: { to: typed }, name: typed }; done(); });
+      // Op een openbare Tick meteen zeggen dat het een e-mailadres moet zijn, niet pas als de taak al gemaakt is.
+      if (typed && other.reportValidity()) choose(() => { v.share = { who: { to: typed }, name: typed }; done(); });
     });
     return [
       ...others.map((p) => el('button', {

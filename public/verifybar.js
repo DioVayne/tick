@@ -35,14 +35,12 @@ export function startVerifyBar() {
   document.getElementById('main')?.prepend(bar);
 }
 
-/** Op een openbare Tick deel je alleen via e-mailadres: het invoerveld van de deeldialogen. */
+/** Op een openbare Tick deel je alleen via e-mailadres: het invoerveld van de deeldialogen en de invoerkaart. */
 export function recipientField(id, hasChips) {
   const open = !!CONFIG.openSignup;
-  const placeholder = open
-    ? t(hasChips ? 'share.to_placeholder_email_other' : 'share.to_placeholder_email')
-    : t(hasChips ? 'share.to_placeholder_other' : 'share.to_placeholder');
   return el('input', {
-    id, type: open ? 'email' : 'text', autocomplete: open ? 'email' : 'off', maxlength: '254', enterkeyhint: 'send', placeholder,
+    id, type: open ? 'email' : 'text', autocomplete: open ? 'email' : 'off', maxlength: '254', enterkeyhint: 'send',
+    placeholder: recipientPlaceholder(hasChips),
   });
 }
 
