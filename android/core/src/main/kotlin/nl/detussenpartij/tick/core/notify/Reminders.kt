@@ -334,15 +334,16 @@ class Reminders(
     }
 
     /**
-     * A push of the server arrived: [payload] is the JSON a browser gets as web push. Shows it, unless it is for
-     * another account, was shown before, or is a reminder of a task that has meanwhile been ticked, deleted or moved.
-     * Starts a sync either way: a push means something changed. Returns the notice when it was shown.
+     * A push of the server arrived and was opened ([PushInbox]): [payload] is the JSON a browser gets as web push.
+     * Shows it, unless it does not say who it is for, is for another account, was shown before, or is a reminder of a
+     * task that has meanwhile been ticked, deleted or moved. Starts a sync either way: a push means something
+     * changed. Returns the notice when it was shown.
      */
     suspend fun onPush(payload: String?): Notice? {
         val notice = Notice.fromPayload(payload) ?: return null
         if (!ledger.enabled) return null
         val mark = session() ?: return null
-        if (notice.to != null && mark.userId.isNotEmpty() && notice.to != mark.userId) return null
+        if (notice.to.isNullOrEmpty() || notice.to != mark.userId) return null
         return withContext(mark) { arrived(mark, notice) }
     }
 

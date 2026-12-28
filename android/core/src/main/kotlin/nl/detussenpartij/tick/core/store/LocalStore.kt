@@ -128,8 +128,11 @@ object Meta {
     /** "1" while the screen may show a change the server refused: the next round fetches everything. */
     const val RESYNC = "resync"
 
-    /** The push address this account registered with the server, and when: address, kind, app, language and day, a line each. */
+    /** The push address this account registered with the server, and when: address, kind, app, language, day and the public key for pushes, a line each. */
     const val PUSH = "push"
+
+    /** What the server said no to for good (`err.invalid_fcm_token`), written as [PUSH]: not asked again until something in it changes. */
+    const val PUSH_REFUSED = "pushRefused"
 
     /** The task that is being made and was not saved yet, with whose it is: [nl.detussenpartij.tick.core.taskedit.StoredDraft]. */
     const val DRAFT = "draft"

@@ -97,9 +97,11 @@ class LoginAgainTest {
         for ((way, login) in ways) {
             val rig = Rig().used()
             rig.doors("u1")
+            val push = rig.pushKeys.ofOrNew(rig.sessions.current()!!)!!
             val result = login(rig.repo, "https://tick.test")
             assertTrue("$way: $result", result is LoginResult.Ok)
             rig.kept(way)
+            assertEquals("$way: the login goes on, and so do its keys for pushes", push, rig.pushKeyStore.held?.second)
         }
     }
 
@@ -186,11 +188,14 @@ class LoginAgainTest {
         for ((way, login) in ways) {
             val rig = Rig().used()
             rig.doors("u2")
+            rig.pushKeys.ofOrNew(rig.sessions.current()!!)
             login(rig.repo, "https://tick.test")
+            assertTrue("$way: nothing was agreed yet", rig.pushKeyStore.held != null)
             rig.server.tasks.clear()
             assertTrue(way, rig.repo.loginAnyway(2) is LoginResult.Ok)
             assertEquals(way, AccountState.LoggedIn("https://tick.test", "u2"), rig.repo.account.value)
             assertEquals(way, "tick_new", rig.accounts.load()!!.token)
+            assertEquals("$way: pushes for the first person cannot be opened any more", null, rig.pushKeyStore.held)
             assertEquals(way, emptyList<String>(), rig.titles())
             assertEquals(way, 0, rig.state().unsent)
             assertEquals("$way: nothing of the first person went out with the new key", 0, rig.server.tasks.size)

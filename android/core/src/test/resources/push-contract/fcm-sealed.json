@@ -1,0 +1,24 @@
+{
+  "note": "Shared by the server (Q-123) and the app (Q-95). Test keys only.",
+  "rfc8291": {
+    "text": "When I grow up, I want to be a watermelon",
+    "uaPriv": "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94",
+    "uaPub": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+    "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+    "asPriv": "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+    "salt": "DGv6ra1nlYgDCS1FRnbzlw",
+    "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
+  },
+  "tick": {
+    "json": "{\"title\":\"Planten water geven 🌱\",\"body\":\"Sanne: \\\"vóór 18:00\\\"\",\"url\":\"/?task=0123456789ab\",\"tag\":\"task-0123456789ab\",\"to\":\"u1\"}",
+    "padded": 512,
+    "uaPriv": "2nYDKVvShV4gdp71uglOET7XQ6sSSafcM499N1qbM94",
+    "p256dh": "BNByg5e3lOQJRBwm-7vU472PznBqpFY1yZjfdEMVgnswITuAxlsZwzFuUZ3gc-N3CwbDvHlgM8A9vZx3FXx-5Do",
+    "auth": "34KUT0X1YZ0_TVOfywXRHg",
+    "asPriv": "40AL8_fbaiWKOWXwbAUk4UKPzIIi7lHEATAv0IGZveo",
+    "salt": "dBWOkGfF1Q_q5Oa7W-PNow",
+    "data": {
+      "enc": "dBWOkGfF1Q_q5Oa7W-PNowAAEABBBMTN2hkhCj2OQZ9q-c-63f0xGSUFWPalgX6ZIhJHRj1cskRXD3chJrZQ6lkUOZZwV1VnzVZn0A1z5Dwz-nHUn3glXUbN4RMR7EIH-JXnOMefW0x-fHrybU_xLcjRDVSuEknVuW3FrsDWKwPi7kZH0_jE_WeM0nS5xEr59InhnQez5uTW2Fm0x649qvNFRlvHsmStwkZYrq_Tev2Q_4rA3kQsdUw0nDvQVmOFa4EMHQTXxk_u0AB0Ww9LQga-4fJk7EGn-nbbuQ9LE_2d6fYcnlyyrWKz41SqKbTJGUz_Bga0-TY91WEkTCx-uLKlwKX2v1N0dFpvxNOsstG-oAXZypPTSs6yqSN1Hgqx7u7IJHONhy-GyMIL-62DPg_4glwH1c-pZguipeufiU_H_zpjrp1JGzpPbVbUnpHYSlui284ht34jkiHi7tDmB9W9J-Q2Cjg52Jv1_HHSDEaMFxY9DOj3WqhhZLabNULRxY1PYJtkpZBFL3Ip6n4wOLhL6IDNBhOyCAbPPAptY4FytPEABlqPl88zjrMkZf_IXufGoum8rbO-xc87_VTVO2fNjVCU5B4d3AdWCNeV-R1rBhKCeh_wOrxmwQfw5MPXDMayFNmlQB9SVUFcSRlkRXr46df9MFBvKy-FmTQcvatDk40gFshSFvdukXCPSmFgYRkb3H8601UNaT-tvWh7Z6Ijm33HIvc72jFfRmC496To7aFX5NRNBOMefKt-TOc_U6eOR_qktASIm2vv7LlNpszEdfL5oQh-_PEarv5LvZoxkkHoLjI"
+    }
+  }
+}

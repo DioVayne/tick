@@ -61,8 +61,11 @@ import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.notify.MemoryPushKeyStore
 import nl.detussenpartij.tick.core.notify.PushAddress
 import nl.detussenpartij.tick.core.notify.PushConfig
+import nl.detussenpartij.tick.core.notify.PushCrypto
+import nl.detussenpartij.tick.core.notify.PushKeyring
 import nl.detussenpartij.tick.core.review.ReviewData
 import nl.detussenpartij.tick.core.sharing.Sharing
 import nl.detussenpartij.tick.core.settings.AccountSettings
@@ -136,6 +139,8 @@ class TickRepository(
     private val carryOut: suspend (TickRepository) -> Unit = {},
     /** Asks for a round of the sync after so many ms, if the app still runs then: for a choice that is to be tried again ([later]). */
     soon: (Long) -> Unit = {},
+    /** What this phone opens pushes with: made when push is registered, gone when the login ends. */
+    private val pushKeys: PushKeyring = PushKeyring(MemoryPushKeyStore(), clock),
 ) {
     private val accountState = MutableStateFlow<AccountState>(AccountState.Loading)
     private val appKey = MutableStateFlow(false)
@@ -451,12 +456,14 @@ class TickRepository(
                 it.setMeta(Meta.OWNER, Owner.of(account))
                 // The server dropped the push address together with the old key: say it again with the new one.
                 it.setMeta(Meta.PUSH, null)
+                it.setMeta(Meta.PUSH_REFUSED, null)
             }
             onRenewed()
         } else {
             if (holder.exceeds(agreed, others)) return wouldLose(Pending.Key(account, replaced, made), holder, whose)
             // In this order: first nothing of the old login may be written any more, then its data goes, then the new one begins.
             if (!ends(agreed, mayReturn = false)) return wouldLose(Pending.Key(account, replaced, made), holder(), whose)
+            pushKeys.clear()
             store.wipe(owner = Owner.of(account))
             onWiped(false)
             drafts.load(sessions.begin(account))
@@ -502,6 +509,8 @@ class TickRepository(
                 val account = sessions.current()?.account ?: return@withLock true
                 val push = pushToken()
                 if (!ends(agreed, mayReturn = false)) return@withLock false
+                // First of all: a push that still comes cannot be opened any more, also when the app is ended right here.
+                withContext(io) { pushKeys.clear() }
                 val ending = scope.async(io) { endKey(account, push) }
                 val ended = withTimeoutOrNull(END_KEY_MS) { ending.await() } ?: Login.Ended.UNKNOWN
                 sessions.forget()
@@ -542,6 +551,7 @@ class TickRepository(
         if (mark.account?.token != token) return@withLock
         drafts.write() // the last letters too: the same person goes on with it
         sessions.end(mayReturn = true)
+        withContext(io) { pushKeys.clear() }
         sessions.forget()
         store.wipeButUnsent()
         loggedOut(mayReturn = true)
@@ -1183,25 +1193,42 @@ class TickRepository(
      * application id, [locale] the language pushes should come in (`en` or `nl`). What was registered is remembered,
      * so the same call again costs no request; once a day it is said again all the same (the server writes nothing
      * for it), so an address the server lost comes back by itself.
+     *
+     * The public half of the keys for pushes goes along ([PushKeyring]), so the server can close a push for this phone
+     * alone; keys that are not there yet, or got lost, are made here. New keys are something that changed.
+     *
+     * [INVALID_PUSH] is an answer that stays the same however often it is asked: that is remembered too, and asked
+     * again only when something changed, or the next day.
      */
     suspend fun registerPush(address: PushAddress, app: String, locale: String?): ApiResult = withContext(io) {
         load()
         val session = sessions.mark() ?: return@withContext ApiResult.Unauthorized(ServerError.NONE)
+        // None: the login ended just now, or this phone cannot make keys. Without them nothing is registered.
+        val keys = pushKeys.ofOrNew(session) ?: return@withContext if (session.live) ApiResult.Failed(0, ServerError.NONE) else ApiResult.Unauthorized(ServerError.NONE)
+        val p256dh = PushCrypto.encode(keys.publicKey)
         val day = IsoTime.format(clock()).take(10)
-        val mark = listOf(address.value, address.kind, app, locale.orEmpty(), day).joinToString("\n")
-        if (store.read { it.meta(Meta.PUSH) } == mark) return@withContext ApiResult.Ok(200, "{}")
+        val mark = listOf(address.value, address.kind, app, locale.orEmpty(), day, p256dh).joinToString("\n")
+        val (known, refused) = store.read { it.meta(Meta.PUSH) to it.meta(Meta.PUSH_REFUSED) }
+        if (known == mark) return@withContext ApiResult.Ok(200, "{}")
+        if (refused == mark) return@withContext ApiResult.Refused(400, ServerError(INVALID_PUSH))
         val body = buildJsonObject {
             put("token", address.value)
             put("kind", address.kind)
             put("app", app)
             if (locale != null) put("locale", locale)
+            put("p256dh", p256dh)
+            put("auth", PushCrypto.encode(keys.auth))
         }
         val res = engine.api.call(session, "POST", "/api/push/fcm", body)
         if (res is ApiResult.Ok) store.write(session) { it.setMeta(Meta.PUSH, mark) }
+        if (res is ApiResult.Refused && res.error.key == INVALID_PUSH) store.write(session) { it.setMeta(Meta.PUSH_REFUSED, mark) }
         res
     }
 
-    /** Takes this phone's push address off the server, when one was registered (the server stopped offering push). */
+    /**
+     * Takes this phone's push address off the server, when one was registered (the server stopped offering push). The
+     * keys for pushes go with it.
+     */
     suspend fun unregisterPush() = withContext(io) {
         load()
         val mark = sessions.mark()
@@ -1209,8 +1236,11 @@ class TickRepository(
         if (mark != null && token != null) {
             val res = engine.api.call(mark, "DELETE", "/api/push/fcm", buildJsonObject { put("token", token) })
             // Said by the server, so also when nobody waits for it any more: otherwise the phone goes on thinking it is registered.
-            if (res is ApiResult.Ok || res is ApiResult.Refused) withContext(NonCancellable) { store.write(mark) { it.setMeta(Meta.PUSH, null) } }
-        }
+            if (res is ApiResult.Ok || res is ApiResult.Refused) withContext(NonCancellable) {
+                store.write(mark) { it.setMeta(Meta.PUSH, null) }
+                pushKeys.drop(mark)
+            }
+        } else if (mark != null) pushKeys.drop(mark)
         Unit
     }
 
@@ -1276,6 +1306,9 @@ class TickRepository(
     companion object {
         /** The server's word for "only the key of the app itself may do this" (`src/weblogin.ts`). */
         const val APP_KEY_ONLY = "err.app_key_only"
+
+        /** The server's word for a push address (or the keys with it) it cannot use (`src/index.ts`). */
+        const val INVALID_PUSH = "err.invalid_fcm_token"
 
         /** Logging out: so long (ms) what waits gets to be sent first, … */
         const val SEND_FIRST_MS = 3_000L

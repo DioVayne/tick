@@ -21,6 +21,8 @@ import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.notify.MemoryPushKeyStore
+import nl.detussenpartij.tick.core.notify.PushKeyring
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
@@ -459,6 +461,10 @@ class Rig(
     val engine = SyncEngine(api, sessions, storage, clock = { now }, io = io, newId = newId).also { it.repeatEngine = repeat }
     val accountEvents = ArrayList<Boolean>()
 
+    /** What this phone opens pushes with. */
+    val pushKeyStore = MemoryPushKeyStore()
+    val pushKeys = PushKeyring(pushKeyStore) { now }
+
     /** Every time the data of an account went, with whether the same person may come back. */
     val wiped = ArrayList<Boolean>()
 
@@ -488,6 +494,7 @@ class Rig(
             sending++
             { sending-- }
         },
+        pushKeys = pushKeys,
     )
 
     suspend fun open(): List<Task> = repo.openTasks.first()

@@ -439,7 +439,7 @@ class RemindersTest {
         b.reminders.replan()
         assertTrue(b.board.shown.isEmpty())
         assertEquals(listOf<Long?>(null), b.alarm.asked)
-        assertNull(b.reminders.onPush("""{"title":"x","taskId":"a"}"""))
+        assertNull(b.reminders.onPush("""{"title":"x","taskId":"a","to":"u1"}"""))
 
         b.reminders.setEnabled(true)
         assertEquals(listOf("a"), b.board.shown.map { it.tag })
@@ -573,8 +573,17 @@ class RemindersTest {
         b.given(b.reminder("a", 0))
         assertNull(b.reminders.onPush(b.push("a", 0, to = "u2")))
         assertTrue(b.board.shown.isEmpty())
-        // An older server does not say who it is for.
-        assertNotNull(b.reminders.onPush(b.push("a", 0, to = null)))
+        assertNull("it does not say who it is for", b.reminders.onPush(b.push("a", 0, to = null)))
+        assertNull(b.reminders.onPush(b.push("a", 0, to = "")))
+        assertTrue(b.board.shown.isEmpty())
+        assertNotNull(b.reminders.onPush(b.push("a", 0)))
+    }
+
+    @Test fun `a push is not shown while the phone does not know who is logged in`() = runBlocking {
+        val b = Bench(Rig.ACCOUNT.copy(userId = ""))
+        assertNull(b.reminders.onPush("""{"title":"Tick","to":"u1"}"""))
+        assertNull(b.reminders.onPush("""{"title":"Tick","to":""}"""))
+        assertTrue(b.board.shown.isEmpty())
     }
 
     @Test fun `a push of a task that was ticked or moved on this phone meanwhile is not shown`() = runBlocking {
@@ -604,14 +613,14 @@ class RemindersTest {
     @Test fun `other kinds of push show as they come and replace by their tag`() = runBlocking {
         val b = Bench()
         b.given(b.reminder("a", -600, "notified" to bool(true)))
-        val overdue = """{"title":"Overdue: a","body":"","taskId":"a","tag":"overdue-a","check":true,"remindAt":"${b.at(-600)}","actions":[{"action":"done","title":"Done"},{"action":"tomorrow","title":"Tomorrow"}]}"""
+        val overdue = """{"title":"Overdue: a","body":"","taskId":"a","tag":"overdue-a","check":true,"remindAt":"${b.at(-600)}","to":"u1","actions":[{"action":"done","title":"Done"},{"action":"tomorrow","title":"Tomorrow"}]}"""
         assertNotNull(b.reminders.onPush(overdue))
         assertNotNull("tomorrow's round shows again: not a reminder with a key", b.reminders.onPush(overdue))
         assertEquals(setOf("overdue-a"), b.board.on.keys)
         assertTrue(b.ledger.entries.isEmpty())
 
-        assertNotNull(b.reminders.onPush("""{"title":"Sam shares a task with you","body":"Paint the fence","shareId":"s1","actions":[{"action":"accept","title":"Accept"},{"action":"decline","title":"Decline"}]}"""))
-        assertNotNull(b.reminders.onPush("""{"title":"Tick","body":"Test notification: push works."}"""))
+        assertNotNull(b.reminders.onPush("""{"title":"Sam shares a task with you","body":"Paint the fence","shareId":"s1","to":"u1","actions":[{"action":"accept","title":"Accept"},{"action":"decline","title":"Decline"}]}"""))
+        assertNotNull(b.reminders.onPush("""{"title":"Tick","body":"Test notification: push works.","to":"u1"}"""))
         assertEquals(setOf("overdue-a", "share-s1", "tick"), b.board.on.keys)
         assertNull(b.reminders.onPush("not a push of Tick"))
     }
