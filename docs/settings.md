@@ -1,6 +1,6 @@
 # Settings
 
-Everything is under **⚙ Settings** in the sidebar (on a phone: **More** in the bar at the bottom, then **⚙ Settings**). On a phone or tablet the quickest way is the **⚙ gear** at the top right, between search and the light/dark button: one tap opens Settings, and the gear stays blue while you are there (tapping it again does nothing). On a computer the gear isn't there, because Settings is always in the sidebar; in driving mode it is hidden too. Your name at the top of the sidebar is a shortcut to **Account**: tap it and Settings opens with that part already open. Some settings belong to **this device** only, some to **you** (all your devices), and a few to the **whole Tick** (administrator only). Offline, the settings page opens but shows the last known values for what can only change online.
+Everything is under **⚙ Settings** in the sidebar (on a phone: **More** in the bar at the bottom, then **⚙ Settings**). On a phone or tablet the quickest way is the **⚙ gear** at the top right, between search and the light/dark button: one tap opens Settings, and the gear stays blue while you are there (tapping it again does nothing). On a computer the gear isn't there, because Settings is always in the sidebar; in driving mode it is hidden too. Your name at the top of the sidebar is a shortcut to **Account**: tap it and Settings opens with that part already open. Some settings belong to **this device** only, some to **you** (all your devices), and a few to the **whole Tick** (administrator only). This page follows Tick in the browser; the [Android app](#in-the-android-app) has the same settings, grouped in its own way. Offline, the settings page opens but shows the last known values for what can only change online.
 
 ## What's new
 At the top of Settings: what changed in Tick recently, per version (named after the day it went live), in a few short sentences, so you don't have to visit the website. While there is something you haven't seen yet, a dot shows next to **Settings** in the sidebar (on a phone or tablet: also on the menu button and the gear) and next to **What's new**. Opening it removes the dot on all your devices. A new account starts without a dot: only versions after you signed up count as new.
@@ -22,7 +22,7 @@ Your favorite places: add, edit, delete. See [Places](places.md#favorite-places)
 Shown when linked calendars are switched on for your Tick. See [Linking your calendar](calendar.md).
 
 ## Notifications
-- **Notifications on this device** (this device): on or off for this browser, with **Send test notification**. While notifications are off here, the button reads **Turn on and send test notification**: it turns them on first. If they are blocked, a hint says where to allow them. In the Android app the phone gives the permission: when notifications for the Tick app are off, a hint says where to turn them on: your phone's Settings › Apps › Tick › Notifications, with *Allow notifications* and every category below it on. Come back and tap the button again. On an iPhone, add Tick to your home screen first (see [iPhone and iPad](iphone.md)).
+- **Notifications on this device** (this device): on or off for this browser, with **Send test notification**. While notifications are off here, the button reads **Turn on and send test notification**: it turns them on first. If they are blocked, a hint says where to allow them. In the Android app the phone gives the permission: when notifications for Tick are blocked, a hint says where to turn them on: your phone's Settings › Apps › Tick › Notifications, with *Allow notifications* and every category below it on. Come back and tap the button again. On an iPhone, add Tick to your home screen first (see [iPhone and iPad](iphone.md)).
 - **Daily reminder for overdue tasks** (you, on all your devices): on or off, and its time. See [Reminders](reminders.md#overdue-tasks).
 - **Counter on the icon** (this device): the number of tasks due today, overdue included; red when something is overdue. The same number is on the **Today** button in the bar at the bottom of your phone; off removes both, the [Today](tasks-and-lists.md#today) screen stays.
 
@@ -33,7 +33,7 @@ Shown when linked calendars are switched on for your Tick. See [Linking your cal
 - **Week starts on** Monday or Sunday (you).
 
 ## Account
-Your name and email address, change your **Password**, **Log out on all other devices** (logs out your other browsers; you stay logged in here; phones and links with a key keep working until you revoke their key under [Advanced](#advanced)) and **Log out here only** (that login ends on the server too, so it can't come back; your other devices stay logged in). Logging out here first sends the changes that are still waiting; if some can't be sent, Tick asks before it logs out, because they would be lost. Without a connection you stay logged in and your reminders keep coming. In the Android app (from 1.15.26) this also logs out the phone itself: see [Logging out on this phone](android.md#logging-out-on-this-phone). In a browser, also Chrome on that same phone, it only logs out the browser. Other tabs with Tick open follow when you log out or switch accounts.
+Your name and email address, change your **Password**, **Log out on all other devices** (logs out your other browsers; you stay logged in here; phones and links with a key keep working until you revoke their key under [Advanced](#advanced)) and **Log out here only** (that login ends on the server too, so it can't come back; your other devices stay logged in). Logging out here first sends the changes that are still waiting; if some can't be sent, Tick asks before it logs out, because they would be lost. Without a connection you stay logged in and your reminders keep coming. In the Android app, **Log out** logs out the phone itself: see [Logging out on this phone](android.md#logging-out-on-this-phone). In a browser, also Chrome on that same phone, it only logs out the browser. Other tabs with Tick open follow when you log out or switch accounts.
 
 - **Changing your email address** also stops any unused link to choose a new password or to confirm your address: it was for the old address. It asks for your current password: when you type a different address, a password field appears under it. Only the name, or the same address in other capitals, needs no password. The administrator of a Tick without a password of their own uses the login password from the setup.
 - **Changing your password** and **Log out on all other devices** also stop what is still open outside a login: a [moving code](moving.md) you made, and any unused link to choose a new password. The same happens when you choose a new password through such a link (**Forgot password?** or a link from the administrator). Your keys and linked phones keep working until you revoke them.
@@ -66,8 +66,23 @@ How many accounts this Tick has and how many were active this week, with **All a
 - **Fallback webhook:** see [Integrations](integrations.md#fallback-webhook).
 
 ## Update Tick
-Shows which version you have: *Tick of* the date of the newest version in [What's new](#whats-new), and in the Android app also its build number. **Check for updates** looks for a newer Tick right away. Is there one, then **Reload now** starts it; otherwise you see *You have the latest version*. Offline it asks you to try again once you're connected.
+Shows which version you have: *Tick of* the date of the newest version in [What's new](#whats-new). **Check for updates** looks for a newer Tick right away. Is there one, then **Reload now** starts it; otherwise you see *You have the latest version*. Offline it asks you to try again once you're connected.
 
-In the Android app the same button also checks the app:
-- **Google Play version:** **View in Google Play** opens the app in the Play Store; when there is an update, Play shows an **Update** button.
-- **GitHub version:** Tick compares your app with the newest release on GitHub. Is there a newer one, then **Download** gets it; install it over the old app and your tasks stay. Older apps (before 1.15.16) don't report their version: they get a link to the newest app instead. The app's own **Search for updates** (in *Tick on this phone*) still works too; see [Android](android.md).
+The Android app has a version of its own, under **Settings › Help and news › About Tick**:
+- **Google Play version:** Google Play updates it.
+- **GitHub version:** **Settings › Advanced › App updates › Check for updates** compares your app with the newest release on GitHub. Is there a newer one, then **Download** gets it; install it over the old app and your tasks stay. See [Android](android.md#getting-it).
+
+## In the Android app
+The app has the same settings in seven groups. **Find a setting** at the top searches in all of them.
+
+| Group | What is in it |
+|---|---|
+| **Display** | Language, theme, color theme, text size, space between tasks, background photo |
+| **Notifications and places** | Notifications and a test, *Alarms & reminders*, reminder without a time, daily reminder for overdue tasks, counter, location notifications, your favorite places, on time on the road, driving mode |
+| **Tasks and widget** | Quick add, when you tick off, Tidy up (Tickmanager), the widget |
+| **Calendar and time** | Calendars and their colors, calendars on this phone, linking a calendar with its address, time zone, when a task expires, first day of the week |
+| **Account and devices** | Name, email and password, devices, import and backup, log out |
+| **Help and news** | Help, What's new, the version of the app |
+| **Advanced** | What the phone must allow, battery, location notification log, refreshing, Home Assistant, keys and webhook, turning features on or off, app updates, managing this Tick |
+
+Language, theme, text size and space between tasks count for this phone only. Pages that come from your Tick, such as *Name, email and password* and *Import and backup*, open inside the app and need a connection. If one asks you to log in again, do that once in the app. *Manage this Tick* opens in your browser.

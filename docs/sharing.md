@@ -40,7 +40,7 @@ Open a top-level task and tap **Do it together with…**. Pick someone and choos
 ### Shared or copy: how to tell
 - **Shared** has the people icon in blue, with the names: "Shared with Sanne", or "Waiting for Sanne" until she accepts. In the task, *Together with* says **Ticking it off counts for everyone.**
 - **Copy** has a grey icon of two sheets, followed by a pill per person (see below), or "Copy, waiting for Sanne" until she accepts. In the task, the line says **Copy sent to Sanne** on yours and **Copy from Dio** on the one you received, with **Everyone ticks off their own copy.**
-- The Android widget shows the same two icons: blue people for shared, grey sheets for a copy (from app version 1.12.3).
+- The Android widget shows the same two icons: blue people for shared, grey sheets for a copy.
 
 ### Changing shared into copy, or back
 Pick someone who is already on the task and the dialog says how: shared or copy, and whether they have accepted yet. The other choice is then ready, and the button says **Change**.

@@ -11,7 +11,7 @@ When Tick notices you are driving, the screen switches to a bigger, simpler view
 ## What you see
 - A bar at the top: **Driving mode detected**, with two buttons:
   - **Not now** turns it off for this drive. On the next drive it comes back.
-  - **Never** turns the feature off on all your devices. Turn it back on under **Settings → Display → Driving mode**.
+  - **Never** turns the feature off on all your devices. Turn it back on under **Settings → Display → Driving mode** (in the Android app: **Settings › Notifications and places › Driving mode**).
 - **Nearby:** open tasks with a place within 3 km, closest first.
 - **Today:** open tasks due today or overdue, earliest first.
 - How many other open tasks there are, and a big **Add task** button.
@@ -25,5 +25,4 @@ Tick uses your location only on this device, only while Tick is open, and only t
 
 ## It does not switch on
 - If Tick has been open for a minute without getting your location, it says so once.
-- Android app 1.12.0 and older do not pass your location to Tick, so driving mode never switches on there (and **my location** on the map does nothing). Update the app to 1.12.1 or later.
 - Otherwise check that location is on, on the phone and for Tick (or for your browser).

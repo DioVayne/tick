@@ -39,7 +39,7 @@ When the time has passed but the place or trigger hasn't happened yet, the task 
 - In the task panel the time is not red, and the sentence adds *The time has passed; Tick is now waiting for the rest.*
 - It gets no morning *overdue* notification.
 
-Once the last condition happens and the notification has gone out, it is a normal task whose time has passed. On the Android home-screen widget a waiting task is shown this way from the next app version; until then it may look overdue there.
+Once the last condition happens and the notification has gone out, it is a normal task whose time has passed. The Android widget shows a waiting task this way too.
 
 ## A missed day lapses
 
@@ -56,7 +56,7 @@ A **repeating** task with **and** waits for the rest only until the next morning
 
 ## What you need
 
-- **With a place** (time + place, or place + trigger), your Android phone decides, because only your phone knows where you are. You need the **Tick Android app**, linked to your account: version **1.15.7** or newer for time + place, **1.15.8** or newer for place + trigger. Without it the window says *With a place, this needs the latest Tick app on your Android phone.* and **and** can't be chosen (switching back to **or** always works).
+- **With a place** (time + place, or place + trigger), your Android phone decides, because only your phone knows where you are. You need the [Android app](android.md), logged in to your account. Without it the window says *With a place, this needs the latest Tick app on your Android phone.* and **and** can't be chosen (switching back to **or** always works).
 - **Place + trigger:** Tick can't wake your phone, so the phone hears that the trigger went off at its next check, within about 15 minutes (or straight away when you open the app).
 - **Time + trigger** needs no app: Tick sends the notification itself, to every device where you turned on notifications.
 - Only on your own tasks, not on subtasks. Changing the choice needs a connection.

@@ -5,13 +5,13 @@
 
 The reminder is also the task's deadline: there is no separate due date.
 
-Times are shown and picked in the time zone set in [Settings](settings.md#language-and-time), also when your device is in another zone. If you pick Monday 20:00, it is Monday 20:00 in that zone, in the list, the repeat menu and the calendar alike.
+Times are shown and picked in the time zone set in [Settings](settings.md#time), also when your device is in another zone. If you pick Monday 20:00, it is Monday 20:00 in that zone, in the list, the repeat menu and the calendar alike.
 
 In the list the time is shown in grey under the task, so it does not stand out. Once the time has passed it turns red (unless the task still waits for a place or trigger with **and**, see [Combining time, place and trigger](combining-conditions.md)).
 
 A notification has two buttons: **Done** ticks the task off, **In 1 hour** moves the reminder an hour later. If the button doesn't work, the notification comes back and says why: no connection or a server error (the buttons stay, so you can try again), or you're not logged in (no buttons; tap it to open Tick and log in). Tapping the notification opens the task.
 
-Reminders can be up to a minute late, because Tick checks once a minute.
+In a browser and on an iPhone, reminders can be up to a minute late, because Tick checks once a minute. The [Android app](android.md) rings them itself, on the minute and also without a connection, when the phone allows **Alarms & reminders** for Tick (see [Setting up your phone](android.md#setting-up-your-phone)); without that they can come some minutes late. A reminder you set on another device has to reach the phone first, which can take about 15 minutes.
 
 ## Repeating
 Under **Repeat** at a reminder you choose how often: daily, weekly, monthly or yearly, every so many minutes/hours/days/weeks/months (1 to 99), on certain weekdays, on a day of the month or on, say, the third Sunday. You can add an end date (**Until**, the last time counts). Choose minutes or hours under **Custom…**; with those the end has a time too, such as every hour until 17:30. A time without a date ends on the first day. The menu itself offers both *every month on the 15th* and *every month on the 3rd Tuesday*, for the date of the reminder; from the 29th it offers *the last Tuesday*, because not every month has a fifth. In the Repeat menu a typed time is saved when you press Enter or tap elsewhere; Esc leaves it as it was.
@@ -31,7 +31,7 @@ Once a day (09:00 by default) Tick sends a notification for each task whose remi
 **📅 Calendar** in the sidebar (on a phone: **Calendar** in the bar at the bottom) shows your open tasks with a date, as a month grid and as an agenda. Repeating tasks show their coming times too. The week starts on Monday or Sunday, as set in Settings. Appointments from a [linked calendar](calendar.md) show as grey blocks with their titles.
 
 ## The counter on the icon
-The app icon, the browser tab and the favicon show how many tasks are due today, overdue ones included. The favicon gets a red dot when something is overdue. Switch it off per device in Settings.
+The icon of the web app, the browser tab and the favicon show how many tasks are due today, overdue ones included. The Android app shows the number at **Today**, not on its icon. The favicon gets a red dot when something is overdue. Switch it off per device in Settings.
 
 To see which tasks the number stands for, open [Today](tasks-and-lists.md#today): it lists those tasks from all your lists, overdue first. On a phone the **Today** button in the bar at the bottom carries the same number, red when something is overdue; in your lists these tasks have a star. Switching the counter off removes the number from the icon and from that button; the Today screen stays.
 
@@ -40,7 +40,7 @@ Turn notifications on per device under **⚙ Settings → Notifications**, and u
 
 Save a reminder on a device where notifications are still off, and a bar appears at the top of your list: *Notifications are off*. **Turn on notifications** does the same as *Turn on and send test notification* in Settings. If your phone or browser blocks notifications, the bar explains where to allow them instead. **Not now** hides it on this device for 30 days; once notifications are on, it does not come back. If you turned notifications off yourself in Settings, the bar leaves you alone. A place reminder only brings up the bar in the Android app, because only the app notifies you at a place. In an Android work profile, the bar and the permission are separate from your personal profile.
 
-- **Android:** the [Android app](android.md) shows notifications as Tick, and adds place reminders.
+- **Android:** the [Android app](android.md) rings your reminders itself and adds place reminders. In the app the settings are under **Settings › Notifications and places**. Notifications about shared tasks, overdue tasks and Home Assistant come from your Tick and need a connection; when your Tick can't send them to the app, that screen says so. Turn notifications off in Chrome on the same phone, or you get everything twice.
 - **iPhone and iPad:** notifications only work when Tick is on the home screen: Share → *Add to Home Screen*, then open Tick from there. See [iPhone and iPad](iphone.md).
 - **Desktop:** any modern browser.
 - Ticked off, moved or deleted a task on one device? A reminder for it that reaches another device late (a phone that was asleep or offline, or a computer you switch on later) is not shown, and one that is already there disappears the next time a reminder arrives or Tick refreshes on that device. Right after switching on, Tick waits a few seconds for the connection before it decides. Without any connection, the reminder still shows. For a repeating task, the reminder for the next time still comes. On an iPhone, iPad or in Safari such a late reminder shows for a few seconds without sound, with ✓ or the new time: Apple stops notifications altogether when an app receives them without showing anything.
