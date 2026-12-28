@@ -27,10 +27,13 @@ final class Api {
     /** Een HTTP-fout: de boodschap is "HTTP 404" (Outbox.httpCode, Sync.errorText); body zegt of hij van Tick kwam. */
     static final class HttpException extends IOException {
         final String body;
+        /** Zo lang (ms) vroeg de server te wachten (Retry-After), of 0. */
+        final long retryAfter;
 
-        HttpException(int code, String body) {
+        HttpException(int code, String body, long retryAfter) {
             super("HTTP " + code);
             this.body = body;
+            this.retryAfter = retryAfter;
         }
     }
 
@@ -50,7 +53,7 @@ final class Api {
             TaskWidgetProvider.updateAll(c);
             Prefs.setSyncError(c, c.getString(R.string.error_no_key));
         }
-        if (res.code < 200 || res.code >= 300) throw new HttpException(res.code, res.body);
+        if (res.code < 200 || res.code >= 300) throw new HttpException(res.code, res.body, res.retryAfter);
         if (!isJson(res.body)) throw new IOException("answer is not from Tick");
         return res.body;
     }
@@ -170,10 +173,23 @@ final class Api {
     static final class Response {
         final int code;
         final String body;
+        /** Retry-After in ms, of 0. */
+        final long retryAfter;
 
-        Response(int code, String body) {
+        Response(int code, String body, long retryAfter) {
             this.code = code;
             this.body = body;
+            this.retryAfter = retryAfter;
+        }
+    }
+
+    /** Retry-After: seconden of een datum; 0 als hij er niet is, onleesbaar is of al voorbij is. */
+    static long retryAfter(String header, long date, long now) {
+        if (header == null) return 0;
+        try {
+            return Math.max(0, Long.parseLong(header.trim())) * 1000;
+        } catch (NumberFormatException e) {
+            return Math.max(0, date - now);
         }
     }
 
@@ -221,7 +237,8 @@ final class Api {
                 }
             }
             int code = con.getResponseCode();
-            return new Response(code, read(code >= 400 ? con.getErrorStream() : con.getInputStream()));
+            long wait = retryAfter(con.getHeaderField("Retry-After"), con.getHeaderFieldDate("Retry-After", 0), System.currentTimeMillis());
+            return new Response(code, read(code >= 400 ? con.getErrorStream() : con.getInputStream()), wait);
         } finally {
             con.disconnect();
         }

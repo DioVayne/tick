@@ -327,4 +327,28 @@ public class OutboxTest {
         JSONObject op = done("a", T);
         assertEquals("android-" + T, new JSONObject(op.optString("body")).optString("action"));
     }
+
+    /** Q-115: wie doorduwt, slaat zijn eigen wachttijd over, nooit die van de server. */
+    @Test
+    public void deWachttijdVanDeServerGeldtAltijd() throws Exception {
+        for (Outbox.Push push : Outbox.Push.values()) {
+            JSONArray ops = new JSONArray();
+            JSONObject a = Outbox.op(Outbox.DONE, "a", "{}", T, T, "A", null);
+            ops.put(a);
+            String k = a.optString("k");
+            Outbox.settle(ops, k, Outbox.Outcome.OFFLINE, T);
+            assertEquals("geen verbinding", push != Outbox.Push.DUE, Outbox.next(ops, T + 1, push, new HashSet<>()) != null);
+            Outbox.settle(ops, k, Outbox.Outcome.RETRY, T, Outbox.asked(503, 0));
+            assertEquals("503", push == Outbox.Push.ALL, Outbox.next(ops, T + 1, push, new HashSet<>()) != null);
+            Outbox.settle(ops, k, Outbox.Outcome.RETRY, T, Outbox.asked(503, 600_000));
+            assertEquals("Retry-After", null, Outbox.next(ops, T + 599_000, push, new HashSet<>()));
+            assertEquals(T + 600_000, Outbox.nextDue(ops, T));
+            assertTrue(Outbox.next(ops, T + 600_000, push, new HashSet<>()) != null);
+        }
+        assertEquals(30_000, Outbox.asked(429, 0));
+        assertEquals(Outbox.MAX_SERVER_BACKOFF_MS, Outbox.asked(503, 99_999_999));
+        assertEquals(120_000, Api.retryAfter("120", 0, T));
+        assertEquals(5_000, Api.retryAfter("Mon, 28 Dec 2026 05:00:00 GMT", T + 5_000, T));
+        assertEquals(0, Api.retryAfter(null, 0, T));
+    }
 }

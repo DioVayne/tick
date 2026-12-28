@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.os.PowerManager;
 import android.app.Application;
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;
@@ -100,7 +101,7 @@ public class AfterTapTest {
         return p;
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void afvinkenEnOngedaanMakenGebeurenBinnenDeTikZelf() {
         tap("t0", null, 0);
         tap("t1", null, 0);
@@ -119,7 +120,7 @@ public class AfterTapTest {
      * Android kan de app op elk moment stoppen: op schijf staat dan wat de laatste commit bewaarde. Een tik mag daarom
      * nooit half bewaard zijn (de rij weer open, maar het afvinken nog in de wachtrij: dan gaat hij later toch af).
      */
-    @Test
+    @Test(timeout = 60_000)
     public void eenTikStaatInEenKeerOpSchijf() {
         java.util.List<String> half = new java.util.ArrayList<>();
         android.content.SharedPreferences.OnSharedPreferenceChangeListener watch = (sp, key) -> {
@@ -141,7 +142,7 @@ public class AfterTapTest {
         assertEquals(0, Prefs.outbox(app).length());
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void nogEenTikOpHetzelfdeBolletjeDoetNiets() {
         tap("t0", null, 0);
         long at = Prefs.pending(app).optLong("t0");
@@ -151,7 +152,7 @@ public class AfterTapTest {
         tap("t0", WidgetClickActivity.ACTION_UNDO, at);
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void naUitloggenDoetEenTikOpEenOudeRijNiets() {
         Api.forgetAccount(app);
         tap("t0", null, 0);
@@ -160,7 +161,7 @@ public class AfterTapTest {
         assertEquals(0, Prefs.outbox(app).length());
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void eenLijstVanVoorDeTikWordtNietBewaard() throws Exception {
         long seen = Sync.taps();
         tap("t0", null, 0);
@@ -171,7 +172,7 @@ public class AfterTapTest {
         assertTrue(Sync.saveServerList(app, tasks("t0", "t1"), "sleutel-sam", Sync.taps()));
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void deBroadcastEindigtZodraDeJobErIsEnDeJobAlsAllesKlaarIs() {
         AtomicInteger ended = new AtomicInteger();
         long now = System.currentTimeMillis();
@@ -193,7 +194,7 @@ public class AfterTapTest {
         assertFalse("niet meer nodig", planned());
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void zonderJobEindigtDeBroadcastAlsHetWerkKlaarIs() {
         AtomicInteger ended = new AtomicInteger();
         AfterTap.tick(app, System.currentTimeMillis() - 20_000, ended::incrementAndGet);
@@ -201,7 +202,108 @@ public class AfterTapTest {
         assertFalse("een job die daarna komt mag meteen weg", Robolectric.setupService(SyncJob.class).onStartJob(params()));
     }
 
-    @Test
+    private JobInfo flush() {
+        return app.getSystemService(JobScheduler.class).getPendingJob(SyncJob.FLUSH);
+    }
+
+    private static JobParameters flushParams(JobInfo job) {
+        JobParameters p = params(SyncJob.FLUSH);
+        ReflectionHelpers.setField(p, "extras", job.getExtras());
+        return p;
+    }
+
+    /** Q-115: met de batterijbesparing aan opent alleen een expedited job die zelf om netwerk vraagt het netwerk. */
+    @Test(timeout = 60_000)
+    public void lukteHetVersturenNietDanVraagtEenJobMeteenOmNetwerk() {
+        tap("t0", null, 0);
+        until("gepland", () -> flush() != null && flush().isExpedited());
+        assertTrue("vraagt om netwerk", flush().getRequiredNetwork() != null);
+        assertTrue("ook na een herstart", flush().isPersisted());
+        // Een volgende tik schuift hem niet op, en maakt er geen gewone job van.
+        SyncJob.flushLater(app, 60_000);
+        assertTrue(flush().isExpedited());
+        until("klaar", () -> !busy());
+        assertTrue("ook niet het verversen erna", flush().isExpedited());
+    }
+
+    @Test(timeout = 60_000)
+    public void deJobPlantZichzelfNaAfloopEnWordtOnderwegNietGestopt() throws Exception {
+        long now = System.currentTimeMillis();
+        assertTrue(ActionReceiver.save(app, "t0", null, now));
+        assertFalse(flush().isExpedited());
+        SyncJob.flushNow(app);
+        JobInfo first = flush();
+        SyncJob service = Robolectric.setupService(SyncJob.class);
+        assertTrue(service.onStartJob(flushParams(first)));
+        SyncJob.flushLater(app, 60_000);
+        SyncJob.cancelFlush(app);
+        assertEquals("dezelfde", first, flush());
+        until("klaar", () -> shadowOf(service).getIsJobFinished());
+        // Geen verbinding, ook niet de tweede keer: later opnieuw, met de wachttijd van de wachtrij.
+        until("opnieuw gepland", () -> flush() != null && !flush().isExpedited());
+        assertTrue(flush().getMinLatencyMillis() > 1000);
+        assertTrue("het afvinken wacht nog", Outbox.doneIds(Prefs.outbox(app)).contains("t0"));
+        assertEquals("twee keer geprobeerd", 2, Prefs.outbox(app).getJSONObject(0).getInt("tries"));
+    }
+
+    @Test(timeout = 60_000)
+    public void eenTikTerwijlDeJobLooptGaatErnaMeteenNogEens() {
+        assertTrue(ActionReceiver.save(app, "t0", null, System.currentTimeMillis()));
+        SyncJob.flushNow(app);
+        SyncJob service = Robolectric.setupService(SyncJob.class);
+        assertTrue(service.onStartJob(flushParams(flush())));
+        SyncJob.flushNow(app);
+        until("klaar", () -> shadowOf(service).getIsJobFinished());
+        until("weer meteen", () -> flush() != null && flush().isExpedited() && !flushing());
+        app.getSystemService(JobScheduler.class).cancelAll();
+    }
+
+    /** Met de besparing aan niet wachten tot het verbinden mislukt: dat duurt soms 10 seconden. */
+    @Test(timeout = 60_000)
+    public void metDeBatterijbesparingAanStaatDeJobErMeteen() {
+        SyncJob.openNetwork(app);
+        assertTrue("zonder besparing niets extra", flush() == null);
+        saver(true);
+        SyncJob.openNetwork(app);
+        assertTrue(flush().isExpedited() && flush().getRequiredNetwork() != null);
+        // Ook als er intussen niets meer te versturen is: hij houdt het netwerk open voor het verversen.
+        Sync.scheduleFlush(app);
+        assertTrue(flush() != null);
+    }
+
+    /** Met de besparing aan heeft de app in rust nooit netwerk, en de telefoon wel: dan is "Geen verbinding" niet waar. */
+    @Test(timeout = 60_000)
+    public void geenVerbindingStaatErAlleenNaVerversenDoorDeGebruiker() {
+        Sync.refresh(app);
+        assertEquals("", Prefs.syncError(app));
+        SyncJob.refreshOpen(app);
+        assertTrue(Prefs.syncOffline(app));
+        Sync.refresh(app);
+        assertTrue("tot een ronde lukt", Prefs.syncOffline(app));
+    }
+
+    /** De job loopt hier niet: dan toch binnen een paar seconden de uitkomst, en geen gewone job erbij. */
+    @Test(timeout = 60_000)
+    public void verversenWachtNietLangOpDeJob() {
+        saver(true);
+        long from = System.nanoTime();
+        SyncJob.refreshOpen(app);
+        assertTrue(Prefs.syncOffline(app));
+        assertTrue((System.nanoTime() - from) / 1e9 < 8);
+        assertTrue("staat klaar voor als er weer verbinding is", flush().isExpedited());
+    }
+
+    private void saver(boolean on) {
+        shadowOf(app.getSystemService(PowerManager.class)).setIsPowerSaveMode(on);
+    }
+
+    private static boolean flushing() {
+        synchronized (SyncJob.class) {
+            return ReflectionHelpers.<Boolean>getStaticField(SyncJob.class, "flushing");
+        }
+    }
+
+    @Test(timeout = 60_000)
     public void inEenNieuwProcesMaaktDeJobHetAf() throws Exception {
         Prefs.setPending(app, new JSONObject().put("t0", System.currentTimeMillis() - 5000));
         SyncJob service = Robolectric.setupService(SyncJob.class);
@@ -213,7 +315,7 @@ public class AfterTapTest {
         assertFalse("een keer", service.onStartJob(params()));
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void trektAndroidDeJobInDanKomtHijTerugZolangErIetsLoopt() {
         AfterTap.undo(app, System.currentTimeMillis());
         SyncJob service = Robolectric.setupService(SyncJob.class);

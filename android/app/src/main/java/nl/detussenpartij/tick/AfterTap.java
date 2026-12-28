@@ -58,11 +58,12 @@ final class AfterTap {
     /** Versturen en tekenen naast elkaar: een trage server houdt een rij niet langer in beeld. Keert meteen terug. */
     private static void follow(Context app, Runnable carried, Runnable draw) {
         begin(app, carried);
+        SyncJob.openNetwork(app);
         final Thread drawing = new Thread(() -> safely(draw));
         drawing.start();
         new Thread(() -> {
             try {
-                safely(() -> Sync.flush(app, true));
+                safely(() -> send(app, Outbox.Push.ALL));
                 drawing.join();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -70,6 +71,23 @@ final class AfterTap {
                 end(app);
             }
         }).start();
+    }
+
+    /** Verstuurt de wachtrij. Geen verbinding: dan meteen job 4, want die krijgt een netwerk dat de app zelf niet heeft. */
+    private static void send(Context app, Outbox.Push push) {
+        if (!Sync.flush(app, push)) SyncJob.flushNow(app);
+    }
+
+    /** Wacht hooguit most ms tot alles na de tikken klaar is, ook het verversen. false: er liep niets. */
+    static synchronized boolean await(long most) {
+        if (going == 0) return false;
+        long end = System.nanoTime() / 1_000_000 + most;
+        try {
+            for (long left = most; going > 0 && left > 0; left = end - System.nanoTime() / 1_000_000) AfterTap.class.wait(left);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return true;
     }
 
     /** Wacht tot het venster van een tik op moment tapped voorbij is en tekent de widget zonder die rij. */
@@ -130,6 +148,7 @@ final class AfterTap {
             synchronized (AfterTap.class) {
                 if (going == 1 && Sync.taps() != seen) continue;
                 if (--going > 0) return;
+                AfterTap.class.notifyAll(); // await
                 // Loopt hij zelf, dan is hij hieronder klaar.
                 if (job == null || params.getJobId() != SyncJob.AFTER_TAP_AGAIN) SyncJob.cancelAfterTapAgain(app);
                 free = new ArrayList<>(waiting);
@@ -161,6 +180,7 @@ final class AfterTap {
                 going++;
                 new Thread(() -> {
                     Log.i("Tick", "Afmaken na een gestopte app");
+                    safely(() -> send(app, Outbox.Push.OFFLINE));
                     safely(() -> clear(app, latest(Prefs.pending(app))));
                     end(app);
                 }).start();

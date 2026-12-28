@@ -69,7 +69,7 @@ public class TaskListService extends RemoteViewsService {
                 try {
                     decideStatus();
                 } catch (RuntimeException ignored) {
-                    status = WidgetStatus.decide(true, false, 0, false, false, true, 0, 0);
+                    status = WidgetStatus.decide(true, false, 0, false, false, true, 0, 0).with(emptyText());
                 }
             }
         }
@@ -120,10 +120,34 @@ public class TaskListService extends RemoteViewsService {
 
         private void decideStatus() {
             long now = System.currentTimeMillis();
+            String token = Prefs.token(ctx);
             String note = Prefs.outboxNote(ctx);
             boolean noteActive = !note.isEmpty() && now - Prefs.outboxNoteAt(ctx) <= Outbox.NOTE_MS;
-            status = WidgetStatus.decide(!Prefs.token(ctx).isEmpty(), noteActive, Outbox.waiting(Prefs.outbox(ctx), now),
+            int waiting = Outbox.waiting(Prefs.outbox(ctx), now);
+            WidgetStatus current = WidgetStatus.decide(!token.isEmpty(), noteActive, waiting,
                     !Prefs.syncError(ctx).isEmpty(), Prefs.syncOffline(ctx), items.isEmpty(), Prefs.lastSync(ctx), now);
+            current = current.with(text(current.kind, note, waiting));
+            // Net iets afgevinkt: dan blijft staan wat er stond, zodat Ongedaan maken niet onder je vinger wegzakt.
+            status = token.isEmpty() ? current : Prefs.holdLine(ctx, token, widgetId, current, !items.isEmpty(), now);
+        }
+
+        /** De tekst van een melding. */
+        private String text(WidgetStatus.Kind kind, String note, int waiting) {
+            switch (kind) {
+                case PAIR: return ctx.getString(R.string.status_pair);
+                case NOTE: return note;
+                case WAITING: return ctx.getResources().getQuantityString(R.plurals.outbox_waiting, waiting, waiting);
+                case OFFLINE: return ctx.getString(R.string.status_offline);
+                case SERVER: return Prefs.syncError(ctx);
+                case STALE: return ctx.getString(R.string.widget_synced_at, TaskWidgetProvider.syncTime(ctx, Prefs.lastSync(ctx)));
+                case EMPTY: return emptyText();
+                default: return "";
+            }
+        }
+
+        private String emptyText() {
+            return ctx.getString(WidgetFilter.TODAY.equals(view) ? R.string.widget_empty_today
+                    : view.isEmpty() ? R.string.widget_empty : R.string.widget_empty_list);
         }
 
         private int head() {
@@ -133,33 +157,15 @@ public class TaskListService extends RemoteViewsService {
         private RemoteViews statusRow() {
             if (status.kind == WidgetStatus.Kind.STALE) {
                 RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_status_hint);
-                rv.setTextViewText(R.id.status_hint,
-                        ctx.getString(R.string.widget_synced_at, TaskWidgetProvider.syncTime(ctx, Prefs.lastSync(ctx))));
+                rv.setTextViewText(R.id.status_hint, status.text);
                 return rv;
             }
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_status);
             WidgetLook l = look != null ? look : WidgetRows.lookOf(ctx, widgetId);
             rv.setInt(R.id.status_row, "setBackgroundResource", WidgetRows.statusBackground(l));
-            String text;
-            String action = null;
-            switch (status.kind) {
-                case PAIR: text = ctx.getString(R.string.status_pair); break;
-                case NOTE: text = Prefs.outboxNote(ctx); break;
-                case WAITING: {
-                    int n = Outbox.waiting(Prefs.outbox(ctx), System.currentTimeMillis());
-                    text = ctx.getResources().getQuantityString(R.plurals.outbox_waiting, n, n);
-                    action = ctx.getString(R.string.status_retry);
-                    break;
-                }
-                case OFFLINE: text = ctx.getString(R.string.status_offline); action = ctx.getString(R.string.status_retry); break;
-                case SERVER: text = Prefs.syncError(ctx); action = ctx.getString(R.string.status_retry); break;
-                default: { // EMPTY
-                    int empty = WidgetFilter.TODAY.equals(view) ? R.string.widget_empty_today
-                            : view.isEmpty() ? R.string.widget_empty : R.string.widget_empty_list;
-                    text = ctx.getString(empty);
-                    action = ctx.getString(R.string.status_add);
-                }
-            }
+            String text = status.text;
+            String action = status.action == WidgetStatus.Action.RETRY ? ctx.getString(R.string.status_retry)
+                    : status.action == WidgetStatus.Action.ADD ? ctx.getString(R.string.status_add) : null;
             // Kleuren als resource (setColor), zodat ze meewisselen met licht en donker; de actie staat er rechts naast.
             rv.setTextViewText(R.id.status_text, text);
             rv.setColor(R.id.status_text, "setTextColor", status.alert() ? R.color.overdue

@@ -115,15 +115,20 @@ final class Sync {
             WidgetLists.sync(c, arr); // een lijst die anders is gaan heten (slikt zijn eigen fouten)
         } catch (Exception e) {
             Log.w("Tick", "Verversen mislukt", e);
-            // Zonder sleutel toont de widget daar al een melding over.
-            if (!Prefs.token(c).isEmpty()) Prefs.setSyncError(c, c.getString(R.string.sync_failed, errorText(c, e)), isOffline(e));
+            // Zonder sleutel toont de widget daar al een melding over. Geen verbinding alleen als de gebruiker erom
+            // vroeg: met de batterijbesparing aan heeft de app op de achtergrond nooit netwerk, en de telefoon wel. Wacht er een
+            // wijziging of is het langer dan een uur stil, dan zegt de widget dat al.
+            boolean quiet = !force && isOffline(e);
+            if (!Prefs.token(c).isEmpty() && !quiet) Prefs.setSyncError(c, c.getString(R.string.sync_failed, errorText(c, e)), isOffline(e));
         }
         TaskWidgetProvider.updateAll(c);
     }
 
     /**
      * Bewaart de lijst van de server als cache, maar net afgevinkte taken (nog in het ongedaan-venster) blijven zoals
-     * en waar ze stonden, zodat de widget niet onder je vinger verschuift. Zie UndoPlan.merge.
+     * en waar ze stonden, zodat de widget niet onder je vinger verschuift. Zie UndoPlan.merge. Hetzelfde voor een taak
+     * waarvan Ongedaan maken nog in de wachtrij staat: anders stond een herhalende taak op de volgende keer, noemde een
+     * nieuwe tik die, en sloeg de server hem over.
      * token: de sleutel waarmee json is opgehaald. Geldt die niet meer (uitgelogd, iemand anders gekoppeld), dan bewaart
      * dit niets en geeft het false: de widget toont nooit de taken van wie er was. Hetzelfde als er sinds het aanvragen
      * is afgevinkt of teruggezet; seen: taps() van voor het aanvragen.
@@ -131,6 +136,7 @@ final class Sync {
     static boolean saveServerList(Context c, String json, String token, long seen) {
         try {
             java.util.Set<String> held = UndoPlan.held(Prefs.pending(c), System.currentTimeMillis());
+            held.addAll(Outbox.reopenIds(Prefs.outbox(c)));
             if (!held.isEmpty()) {
                 json = UndoPlan.merge(new JSONArray(Prefs.cache(c)), new JSONArray(json), held).toString();
             }
@@ -184,16 +190,20 @@ final class Sync {
     /**
      * Verstuurt de wachtrij, item voor item in volgorde (blokkeert). Stopt bij geen verbinding; een serverfout laat
      * alleen die taak wachten, net als een antwoord dat niet van Tick is; een afwijzing door Tick (4xx) gooit het item
-     * weg, met een korte melding in de widget.
+     * weg, met een korte melding in de widget. false: er was geen verbinding.
      */
-    static void flush(Context c, boolean force) {
+    static boolean flush(Context c, boolean force) {
+        return flush(c, force ? Outbox.Push.ALL : Outbox.Push.DUE);
+    }
+
+    static boolean flush(Context c, Outbox.Push push) {
         synchronized (NET) {
             Set<String> skip = new HashSet<>();
             while (!Prefs.token(c).isEmpty()) {
                 JSONObject op;
                 synchronized (Prefs.class) {
                     JSONArray ops = Prefs.outbox(c);
-                    op = Outbox.next(ops, System.currentTimeMillis(), force, skip);
+                    op = Outbox.next(ops, System.currentTimeMillis(), push, skip);
                     if (op == null) break;
                     Outbox.markSending(ops, op.optString("k"), true);
                     Prefs.setOutbox(c, ops);
@@ -201,6 +211,7 @@ final class Sync {
                 String id = op.optString("id");
                 String res = null;
                 String refusal = "";
+                long wait = 0;
                 int code;
                 try {
                     // `sent`: de klok nu, zodat de server `at` kan omrekenen als die ernaast zit (nieuwste wint).
@@ -208,7 +219,10 @@ final class Sync {
                     code = 200;
                 } catch (IOException e) {
                     code = Outbox.httpCode(e.getMessage());
-                    if (e instanceof Api.HttpException) refusal = ((Api.HttpException) e).body;
+                    if (e instanceof Api.HttpException) {
+                        refusal = ((Api.HttpException) e).body;
+                        wait = ((Api.HttpException) e).retryAfter;
+                    }
                     Log.w("Tick", "Wachtrij: " + op.optString("op") + " " + id + " mislukt", e);
                 }
                 Outbox.Outcome outcome = Outbox.outcome(code, refusal);
@@ -219,7 +233,7 @@ final class Sync {
                     gaveUp = Outbox.giveUp(ops, op.optString("k"), code, refusal, System.currentTimeMillis())
                             && outcome == Outbox.Outcome.RETRY;
                     if (gaveUp) outcome = Outbox.Outcome.DROPPED;
-                    removed = Outbox.settle(ops, op.optString("k"), outcome, System.currentTimeMillis());
+                    removed = Outbox.settle(ops, op.optString("k"), outcome, System.currentTimeMillis(), Outbox.asked(code, wait));
                     Prefs.setOutbox(c, ops);
                 }
                 if (outcome == Outbox.Outcome.SENT) {
@@ -231,10 +245,11 @@ final class Sync {
                 } else if (outcome == Outbox.Outcome.RETRY) {
                     skip.add(id);
                 } else {
-                    break; // geen verbinding, of de sleutel geldt niet meer
+                    return outcome != Outbox.Outcome.OFFLINE; // geen verbinding, of de sleutel geldt niet meer
                 }
             }
         }
+        return true;
     }
 
     /** Plant de job die de wachtrij later opnieuw probeert, of haalt hem weg als de wachtrij leeg is. */

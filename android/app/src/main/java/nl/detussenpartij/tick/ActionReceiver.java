@@ -95,7 +95,19 @@ public class ActionReceiver extends BroadcastReceiver {
             }
             JSONArray ops = Prefs.outbox(app);
             Outbox.add(ops, Outbox.op(Outbox.DONE, id, body, now, now, title, null));
-            Prefs.setTap(app, pending, remind, ops);
+            JSONObject ticked = Prefs.ticked(app);
+            try {
+                UndoPlan.remember(ticked, new JSONArray(Prefs.cache(app)), id, now);
+            } catch (Exception e) {
+                ticked.remove(id); // dan zet pas de server hem na Ongedaan maken terug
+            }
+            JSONObject line = Prefs.pendingLine(app);
+            try {
+                WidgetStatus.tapped(line, now); // de melding boven de rijen blijft staan zolang Ongedaan maken er staat
+            } catch (Exception e) {
+                line = null;
+            }
+            Prefs.setTap(app, pending, remind, ops, ticked, null, line);
             Sync.queued(app);
             Sync.tapped();
         }
@@ -146,14 +158,23 @@ public class ActionReceiver extends BroadcastReceiver {
             JSONObject remind = Prefs.pendingRemind(app);
             remind.remove(id);
             JSONArray ops = Prefs.outbox(app);
+            // Na het venster heeft de telefoon de taak niet meer, of al op de volgende keer: terug zoals hij was.
+            final JSONObject ticked = Prefs.ticked(app);
+            JSONArray back = null;
+            try {
+                back = UndoPlan.back(new JSONArray(Prefs.cache(app)), ticked, id, tickedAt);
+            } catch (Exception e) {
+                // kapotte cache: de volgende verversing zet hem goed
+            }
             final boolean sent = !Outbox.cancelDone(ops, id, tickedAt); // anders wist de server nog van niets
             if (sent) {
                 // Na een eventueel lopend afvinkverzoek (Sync.NET); was dat nog niet weg, dan doet dit op de server niets.
-                JSONObject task = cached(app, id); // alleen voor de titel in een eventuele melding
+                // Alleen voor de titel in een eventuele melding.
+                JSONObject task = back == null ? cached(app, id) : NotifyDecision.find(back, id);
                 Outbox.add(ops, Outbox.op(Outbox.REOPEN, id, TickBody.reopen(tickedAt, now), tickedAt, now,
                         task == null ? "" : task.optString("title"), null));
             }
-            Prefs.setTap(app, pending, remind, ops);
+            Prefs.setTap(app, pending, remind, ops, ticked, back, null);
             if (sent) Sync.queued(app);
             Sync.tapped();
         }

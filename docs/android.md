@@ -46,7 +46,7 @@ A task with none of these has no second line, so more tasks fit. When the line u
 
 **Messages at the top.** Normally the widget shows only your tasks. A line at the top appears only when something needs you, and you can tap it:
 - *Link Tick to see your tasks* (the phone isn't linked): opens Tick to link it;
-- *No connection* or *Not updated: server error …*, with *try again* on the right: tap to refresh right away;
+- *No connection* (after you refreshed and it didn't work) or *Not updated: server error …*, with *try again* on the right: tap to refresh right away;
 - *2 changes waiting for connection*, with *try again* (see below);
 - *Nothing planned for today* (or *Nothing to do* / *Nothing in this list*), with *Add a task*: opens quick add.
 
@@ -55,7 +55,7 @@ A task with none of these has no second line, so more tasks fit. When the line u
 When the list hasn't been updated for more than an hour, a small *Updated 14:05* shows at the top. The time of the last update is also read out with the refresh button (for screen readers).
 
 ### Without a connection
-The widget keeps working offline. It shows the tasks from the last update; ticking off, **Undo** and adding a task with **➕** are saved on the phone first and sent as soon as there is a connection again. A task you ticked off stays hidden and a task you added shows up at once, also before Tick has them. While changes are waiting, the line at the top of the widget says so, for example "2 changes waiting for connection", with *try again*; tap it to send them right away. If you tick something off and undo it before it was sent, Tick sends nothing at all.
+The widget keeps working offline. It shows the tasks from the last update; ticking off, **Undo** and adding a task with **➕** are saved on the phone first and sent as soon as there is a connection again. A task you ticked off stays hidden and a task you added shows up at once, also before Tick has them. While changes are waiting, the line at the top of the widget says so, for example "2 changes waiting for connection", with *try again*; tap it to send them right away. That line waits until **Undo** is gone from a row you just ticked off, so the rows don't move under your finger. With the phone's battery saver on, a task you tick off is sent right away too. If you tick something off and undo it before it was sent, Tick sends nothing at all.
 
 Sometimes Tick can't save a change later, for example when the task was deleted in the meantime or is no longer shared with you. Then the widget shows the task as it is in Tick again and says for a few minutes what was not saved. Is something else answering instead of your Tick, such as the login page of a hotel wifi, then your changes stay on the phone and are sent later (from Android app 1.15.25). A repeating task you ticked off offline moves to its next date once the change is sent.
 
