@@ -10,7 +10,7 @@ Tasks can only be shared between people on the same Tick. If you want to switch,
 4. Tick shows where the code comes from and what will come along (number of tasks, places, attachments and so on). Tap **Move**.
 5. Keep the screen open. First your tasks and settings arrive, then the attachments one by one with a counter.
 6. At the end you see what arrived, and what to do next:
-   - using the Android app? Open **Phone settings › Change address** and enter the new address ([Android app](android.md));
+   - using the Android app? Log out (**Settings › Account and devices › Log out**), tap **Other address**, enter the new address and log in. The Google Play version only logs in on app.ticktodo.nl; for your own Tick, take [the other version](android.md#getting-it);
    - check that everything is there;
    - then, if you like, delete your old account on the old Tick (**Settings › Account › Delete account**, see [Settings](settings.md)), and let the people you shared with know where you went.
 
@@ -33,7 +33,7 @@ Sharing only works within one Tick, so it cannot move along.
 
 ## What does not come along
 
-- Your password, keys, linked phones and notification settings: they belong to the Tick you use. Link your phone again on the new Tick.
+- Your password, keys, linked phones and notification settings: they belong to the Tick you use. Log in again on your phone for the new Tick.
 - Invitations, blocks and reports.
 - Attachments, if the new Tick doesn't store files (its administrator has not set up attachments), or if a file is bigger than the new Tick allows. Calendars, if linking calendars is off on the new Tick. The window before you move says how many.
 

@@ -6,7 +6,7 @@ On an open Tick, where anyone can make an account (such as the one behind the An
 You can report:
 
 - an **invitation** to a task or list, next to **Accept** and **Decline**;
-- a **task someone shared with you**, or a task someone else put in a shared list: **Report** at the bottom of the task;
+- a **task someone shared with you**, or a task someone else put in a shared list: **Report** at the bottom of the task (a task in a shared list: only in the browser; in the Android app, report the list);
 - a **shared list** you are a member of: **Report list** in the list's menu;
 - a **file** someone else added to a shared task: the ⚑ button on it.
 

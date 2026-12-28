@@ -9,6 +9,8 @@ Tick is in Google Play as `nl.ticktodo.app` (built with `-PtickPreset=play`, see
 | Anything in `android/` | **Play: new build + upload.** Raise `versionCode` (and `versionName`) in `android/app/build.gradle`. |
 | `android/` changes **and** one of the triggers below | **Play: build + Play Console.** Give the owner the exact steps. |
 
+For the switch-over to the native app (2.0.0) there is a checklist of its own: [switch-over.md](switch-over.md).
+
 ## Triggers that need Play Console work
 
 Check `git diff` for `android/app/src/main/AndroidManifest.xml` and for new kinds of data.

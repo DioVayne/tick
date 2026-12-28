@@ -37,7 +37,7 @@ Type in the field at the top of a list (or press **N**, or tap **+** in the bar 
 A brand-new account with no tasks yet says *Type your first task above, for example Buy milk.* After that first task, a tip once says you can open it to set a reminder. A list you emptied yourself says *Nothing to do. 🎉*
 
 When you tap the field, a row of small colored icons shows under it (reminder, repeat, place, list, share, more). Tap one to set that first and type the title after. As soon as you type (or pick something), the field opens into a card with a short line for each thing you can add straight away:
-- **Remind me…** opens your week right away: tap a half hour and it's set. **Other date…** at the bottom opens the full date and time picker for a day further away. Days and times are those of the time zone set in [Settings](settings.md#language-and-time), even when your device is in another zone.
+- **Remind me…** opens your week right away: tap a half hour and it's set. **Other date…** at the bottom opens the full date and time picker for a day further away. Days and times are those of the time zone set in [Settings](settings.md#time), even when your device is in another zone.
 - **Repeat** opens the same choices as in a task (every day, every week, and so on).
 - **Remind me at a place** opens the map, with your favorites, search and *On arrival* or *On leaving*. See [Places](places.md).
 - **In Inbox** shows where the task goes; tap it to pick another list.
@@ -54,7 +54,7 @@ You can also type the day and time in the title, the way you would say it: *call
 - Numbers on their own are left alone: *1500 flyers* stays a title, but *om 1500* or *morgen 1500* is a time.
 - Not what you meant? Tap **Ignore**: the words stay in the title and the task gets no reminder from them. Picking a time yourself under **Remind me…** always wins over the text.
 
-Only the card in the app does this. Quick add and the widget in the [Android app](android.md) do not read dates from your text.
+Only the card in Tick does this, in the browser and in the app. Quick add and the widget in the [Android app](android.md) do not read dates from your text.
 
 ### Sharing a web page to Tick
 Found something you want to do later, such as a recipe, an article or a product? Share it to Tick from the share menu of your browser or another app. Tick opens with the card already filled in:
