@@ -6,6 +6,7 @@ import { MAX_FCM_TOKENS, accessToken, clearFcmTokenCache, fcmSetup, parseFcmApps
 import { loadInstallPrefs, userSettingStmt } from '../src/prefs';
 import { failedTexts, notifyUser, pushRound, reminderPayload, runReminders, sendToAll } from '../src/push';
 import { ADMIN_ID, BASE, TOKEN, call, createUser, json, randomIp, session } from './helpers';
+import { b64url, newPhone, open, registerPhone, unb64url, type Phone } from './telefoon';
 
 // Push naar de native Android-app via Firebase Cloud Messaging (src/fcm.ts). Firebase zelf is nagebootst: fetch is
 // vervangen, en het service-account krijgt een sleutelpaar dat de test zelf maakt (er staat nergens een sleutel).
@@ -16,15 +17,16 @@ const APPS = { [APP]: '1:1234567890:android:abcdef0123456789' };
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SEND_URL = `https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`;
 
-const b64url = (bytes: ArrayBuffer | Uint8Array) =>
-  btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const unb64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-
 let serviceAccount = '';
 let servicePublic: CryptoKey;
 let fcmEnv: Env;
+let phone: Phone;
+/** De sleutels van die telefoon, zoals de app ze bij het aanmelden meestuurt. */
+let keys: { p256dh: string; auth: string };
 
 beforeAll(async () => {
+  phone = await newPhone();
+  keys = { p256dh: phone.p256dh, auth: phone.auth };
   const pair = (await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'],
   )) as CryptoKeyPair;
@@ -35,7 +37,7 @@ beforeAll(async () => {
     type: 'service_account', project_id: PROJECT, private_key_id: 'key-1', private_key: pem,
     client_email: `firebase-adminsdk@${PROJECT}.iam.gserviceaccount.com`, token_uri: TOKEN_URL,
   });
-  fcmEnv = { ...env, FCM_PROJECT_ID: PROJECT, FCM_SENDER_ID: '1234567890', FCM_API_KEY: 'test-api-key', FCM_APPS: JSON.stringify(APPS), FCM_SERVICE_ACCOUNT: serviceAccount };
+  fcmEnv = { ...env, FCM_PROJECT_ID: PROJECT, FCM_SENDER_ID: '1234567890', FCM_API_KEY: 'test-api-key', FCM_APPS: JSON.stringify(APPS), FCM_PUSH_ACCOUNT: serviceAccount };
 });
 
 beforeEach(() => clearFcmTokenCache());
@@ -61,7 +63,9 @@ async function callFcm(e: Env, path: string, o: { method?: string; json?: unknow
 const token = (name: string) => `fcm-token-${name}-${'x'.repeat(120)}`;
 const rows = async () => (await env.DB.prepare('SELECT token, user_id, key_id, app, locale FROM fcm_tokens ORDER BY token').all<{ token: string; user_id: string; key_id: string | null; app: string; locale: string | null }>()).results;
 const addToken = (userId: string, name: string, locale: string | null = 'nl', at = new Date().toISOString()) =>
-  env.DB.prepare('INSERT INTO fcm_tokens (token, user_id, key_id, app, locale, created_at) VALUES (?, ?, NULL, ?, ?, ?)').bind(token(name), userId, APP, locale, at).run();
+  registerPhone(userId, token(name), phone, { app: APP, locale, at });
+/** Wat de telefoon in een bericht aan FCM leest. */
+const read = async (message: any) => JSON.parse((await open(phone, message.data.enc)).text);
 
 type Seen = { tokenRequests: string[]; sends: { bearer: string | null; message: any }[]; web: { url: string; headers: Headers; body: ArrayBuffer }[] };
 
@@ -143,7 +147,7 @@ describe('FCM: instellingen', () => {
     const config = await json<any>(await call('/api/config'));
     expect(config).not.toHaveProperty('fcm');
     expect(config.vapidPublicKey).toBe(env.VAPID_PUBLIC_KEY); // de rest van het antwoord is er gewoon
-    expect((await call('/api/push/fcm', { method: 'POST', json: { token: token('a'), app: APP } })).status).toBe(404);
+    expect((await call('/api/push/fcm', { method: 'POST', json: { token: token('a'), app: APP, ...keys } })).status).toBe(404);
     // Een token dat er nog staat (FCM later uitgezet) telt niet mee en krijgt niets.
     await addToken(ADMIN_ID, 'oud');
     const seen = fakeGoogle();
@@ -158,7 +162,7 @@ describe('FCM: instellingen', () => {
   it('met alle vijf instellingen geeft /api/config wat de app nodig heeft, en nooit het service-account', async () => {
     const res = await callFcm(fcmEnv, '/api/config');
     const body = await res.text();
-    expect(JSON.parse(body).fcm).toEqual({ projectId: PROJECT, senderId: '1234567890', apiKey: 'test-api-key', apps: APPS });
+    expect(JSON.parse(body).fcm).toEqual({ enc: 1, projectId: PROJECT, senderId: '1234567890', apiKey: 'test-api-key', apps: APPS });
     expect(body).not.toContain('PRIVATE KEY');
     expect(body).not.toContain('client_email');
   });
@@ -166,7 +170,7 @@ describe('FCM: instellingen', () => {
   it('zolang er één ontbreekt of niet klopt, staat alles uit', async () => {
     for (const broken of [
       { FCM_PROJECT_ID: '' }, { FCM_SENDER_ID: undefined }, { FCM_API_KEY: ' ' }, { FCM_APPS: '' }, { FCM_APPS: '{"geen package":"1:2:android:3"}' },
-      { FCM_APPS: 'geen json' }, { FCM_SERVICE_ACCOUNT: undefined }, { FCM_SERVICE_ACCOUNT: '{"client_email":"x@example.com"}' }, { FCM_SERVICE_ACCOUNT: 'kapot' },
+      { FCM_APPS: 'geen json' }, { FCM_PUSH_ACCOUNT: undefined }, { FCM_PUSH_ACCOUNT: '{"client_email":"x@example.com"}' }, { FCM_PUSH_ACCOUNT: 'kapot' },
     ] as Partial<Env>[]) {
       const e = { ...fcmEnv, ...broken };
       expect(fcmSetup(e), JSON.stringify(Object.keys(broken))).toBeNull();
@@ -197,14 +201,14 @@ describe('FCM: token melden en afmelden', () => {
   it('met een sleutel: het token hoort bij de persoon en bij die sleutel, met de taal', async () => {
     const cookie = await session();
     const key = await json<any>(await call('/api/keys', { auth: null, headers: { cookie }, method: 'POST', json: { name: 'Telefoon', kind: 'full' } }));
-    const res = await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', auth: key.key, json: { token: token('a'), app: APP, locale: 'nl' } });
+    const res = await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', auth: key.key, json: { token: token('a'), app: APP, ...keys, locale: 'nl' } });
     expect(res.status).toBe(200);
     expect(await rows()).toEqual([{ token: token('a'), user_id: ADMIN_ID, key_id: key.id, app: APP, locale: 'nl' }]);
   });
 
   it('met een sessie kan het ook (zonder sleutel), en het inbox-token mag het niet', async () => {
     const u = await createUser({ name: 'Sam' });
-    expect((await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', cookie: u.cookie, json: { token: token('s'), app: APP } })).status).toBe(200);
+    expect((await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', cookie: u.cookie, json: { token: token('s'), app: APP, ...keys } })).status).toBe(200);
     expect(await rows()).toEqual([{ token: token('s'), user_id: u.id, key_id: null, app: APP, locale: null }]);
     expect((await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', auth: 'test-inbox-token', json: { token: token('i'), app: APP } })).status).toBe(403);
     expect((await worker.fetch(new Request(`${BASE}/api/push/fcm`, { method: 'POST', body: '{}' }), fcmEnv, createExecutionContext())).status).toBe(401);
@@ -225,7 +229,7 @@ describe('FCM: token melden en afmelden', () => {
   it('een nieuw token van dezelfde sleutel vervangt het vorige; opnieuw hetzelfde melden verandert niets', async () => {
     const cookie = await session();
     const key = await json<any>(await call('/api/keys', { auth: null, headers: { cookie }, method: 'POST', json: { name: 'Telefoon', kind: 'full' } }));
-    const post = (name: string, locale?: string) => callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', auth: key.key, json: { token: token(name), app: APP, locale } });
+    const post = (name: string, locale?: string) => callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', auth: key.key, json: { token: token(name), app: APP, ...keys, locale } });
     await post('eerste', 'nl');
     const at = () => env.DB.prepare('SELECT created_at FROM fcm_tokens WHERE token = ?').bind(token('eerste')).first<{ created_at: string }>();
     const first = (await at())!.created_at;
@@ -241,7 +245,7 @@ describe('FCM: token melden en afmelden', () => {
   });
 
   it('API_TOKEN kan op meer telefoons staan: daar blijven de tokens naast elkaar, tot de grens per persoon', async () => {
-    const post = (name: string) => callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', json: { token: token(name), app: APP } });
+    const post = (name: string) => callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', json: { token: token(name), app: APP, ...keys } });
     await post('a');
     await post('b');
     expect((await rows()).map((r) => [r.token, r.key_id])).toEqual([[token('a'), 'env-api'], [token('b'), 'env-api']]);
@@ -254,7 +258,7 @@ describe('FCM: token melden en afmelden', () => {
 
   it('het soort adres: een installatie-ID (fid) of een registratietoken; zonder soort een token', async () => {
     const kinds = async () => (await env.DB.prepare('SELECT token, kind FROM fcm_tokens ORDER BY token').all<{ token: string; kind: string }>()).results.map((r) => [r.token, r.kind]);
-    const post = (body: Record<string, unknown>) => callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', json: { app: APP, ...body } });
+    const post = (body: Record<string, unknown>) => callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', json: { app: APP, ...keys, ...body } });
     const fid = 'dGhpc0lzQW5JbnN0YWxsSWQ'; // 22 tekens, zoals een installatie-ID van Firebase
     expect((await post({ token: fid, kind: 'fid' })).status).toBe(200);
     expect((await post({ token: token('oud') })).status).toBe(200);
@@ -279,8 +283,8 @@ describe('FCM: token melden en afmelden', () => {
   it('een token verhuist mee naar wie het als laatste meldt (één telefoon, één account)', async () => {
     const sam = await createUser({ name: 'Sam' });
     const alex = await createUser({ name: 'Alex' });
-    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', cookie: sam.cookie, json: { token: token('t'), app: APP } });
-    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', cookie: alex.cookie, json: { token: token('t'), app: APP } });
+    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', cookie: sam.cookie, json: { token: token('t'), app: APP, ...keys } });
+    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', cookie: alex.cookie, json: { token: token('t'), app: APP, ...keys } });
     expect((await rows()).map((r) => r.user_id)).toEqual([alex.id]);
   });
 
@@ -300,9 +304,9 @@ describe('FCM: token melden en afmelden', () => {
     const cookie = await session();
     const make = async (name: string) => json<any>(await call('/api/keys', { auth: null, headers: { cookie }, method: 'POST', json: { name, kind: 'full' } }));
     const [a, b] = [await make('A'), await make('B')];
-    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', auth: a.key, json: { token: token('a'), app: APP } });
-    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', auth: b.key, json: { token: token('b'), app: APP } });
-    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', json: { token: token('env'), app: APP } });
+    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', auth: a.key, json: { token: token('a'), app: APP, ...keys } });
+    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', auth: b.key, json: { token: token('b'), app: APP, ...keys } });
+    await callFcm(fcmEnv, '/api/push/fcm', { method: 'POST', json: { token: token('env'), app: APP, ...keys } });
     expect(await rows()).toHaveLength(3);
     // 1. De sleutel verwijderen in Instellingen.
     expect((await call(`/api/keys/${a.id}`, { auth: null, headers: { cookie }, method: 'DELETE' })).status).toBe(200);
@@ -343,8 +347,8 @@ describe('FCM: versturen', () => {
     expect(message.token).toBe(token('telefoon'));
     expect(message.android).toEqual({ priority: 'HIGH', ttl: '3600s' });
     expect(message).not.toHaveProperty('notification'); // alleen data: de app bouwt de melding zelf
-    expect(Object.keys(message.data)).toEqual(['payload']);
-    const native = JSON.parse(message.data.payload);
+    expect(Object.keys(message.data)).toEqual(['enc']);
+    const native = await read(message);
     const web = await readWebPush(sub, seen.web[0]);
     expect(native).toEqual(web);
     expect(native).toEqual({ ...reminderPayload(task, 'nl'), failed: failedTexts('nl'), to: ADMIN_ID });
@@ -353,8 +357,7 @@ describe('FCM: versturen', () => {
 
   it('een installatie-ID gaat in het veld fid, een registratietoken in token; een afgemeld ID wordt gewist', async () => {
     const fid = 'dGhpc0lzQW5JbnN0YWxsSWQ';
-    await env.DB.prepare("INSERT INTO fcm_tokens (token, user_id, key_id, app, locale, created_at, kind) VALUES (?, ?, NULL, ?, 'nl', ?, 'fid')")
-      .bind(fid, ADMIN_ID, APP, new Date().toISOString()).run();
+    await registerPhone(ADMIN_ID, fid, phone, { app: APP, kind: 'fid' });
     await addToken(ADMIN_ID, 'oud', 'nl', '2020-01-01T00:00:00.000Z');
     let seen = fakeGoogle();
     expect(await sendToAll(fcmEnv, ADMIN_ID, (locale) => reminderPayload(task, locale), 'nl')).toEqual({ ok: 2, total: 2 });
@@ -364,18 +367,18 @@ describe('FCM: versturen', () => {
     expect(byFid).not.toHaveProperty('token');
     expect(byToken.token).toBe(token('oud'));
     expect(byToken).not.toHaveProperty('fid');
-    expect(byFid.data).toEqual(byToken.data);
+    expect(await read(byFid)).toEqual(await read(byToken));
+    expect(byFid.data.enc).not.toBe(byToken.data.enc);
     expect(byFid.android).toEqual({ priority: 'HIGH', ttl: '3600s' });
 
     vi.restoreAllMocks();
     seen = fakeGoogle({ fcm: (address) => (address === fid ? unregistered() : Response.json({ name: 'ok' })) });
     expect(await sendToAll(fcmEnv, ADMIN_ID, (locale) => reminderPayload(task, locale), 'nl')).toEqual({ ok: 1, total: 2 });
     expect((await rows()).map((r) => r.token)).toEqual([token('oud')]);
-    // sendFcm zelf: zonder soort een registratietoken.
     vi.restoreAllMocks();
     seen = fakeGoogle();
-    await sendFcm(fcmSetup(fcmEnv)!, token('a'), {}, 60);
-    await sendFcm(fcmSetup(fcmEnv)!, fid, {}, 60, 'fid');
+    await sendFcm(fcmSetup(fcmEnv)!, { token: token('a'), kind: 'token', ...keys }, {}, 60);
+    await sendFcm(fcmSetup(fcmEnv)!, { token: fid, kind: 'fid', ...keys }, {}, 60);
     expect(seen.sends.map((s) => Object.keys(s.message)[0])).toEqual(['token', 'fid']);
   });
 
@@ -386,7 +389,7 @@ describe('FCM: versturen', () => {
     const seen = fakeGoogle();
     const r = await sendToAll(fcmEnv, ADMIN_ID, (locale) => reminderPayload(task, locale), 'nl', { ttl: 120 });
     expect(r).toEqual({ ok: 3, total: 3 });
-    const done = Object.fromEntries(seen.sends.map((s) => [s.message.token, JSON.parse(s.message.data.payload).actions[0].title]));
+    const done = Object.fromEntries(await Promise.all(seen.sends.map(async (s) => [s.message.token, (await read(s.message)).actions[0].title])));
     expect(done).toEqual({ [token('nl')]: 'Klaar', [token('en')]: 'Done', [token('geen')]: 'Klaar' });
     expect(seen.sends.every((s) => s.message.android.ttl === '120s')).toBe(true);
     expect(seen.tokenRequests).toHaveLength(1); // drie berichten tegelijk, één toegangstoken
@@ -400,7 +403,7 @@ describe('FCM: versturen', () => {
     expect(seen.web).toHaveLength(0); // niets naar de webhook
     const res = await callFcm(fcmEnv, '/api/push/test', { method: 'POST' });
     expect(await json(res)).toEqual({ ok: 1, total: 1 });
-    expect(JSON.parse(seen.sends.at(-1)!.message.data.payload)).toEqual({ title: 'Tick', body: 'Testmelding: push werkt.', url: '/' });
+    expect(await read(seen.sends.at(-1)!.message)).toEqual({ title: 'Tick', body: 'Testmelding: push werkt.', url: '/', to: ADMIN_ID });
   });
 
   it('een token dat FCM niet meer kent, wordt gewist; een andere fout laat het staan', async () => {
@@ -429,7 +432,7 @@ describe('FCM: versturen', () => {
     const make = () => ({ title: 'Tick', body: 'x' });
     expect(await send(fcmEnv, ADMIN_ID, make, 'nl')).toEqual({ ok: 1, total: 2 });
     expect(await send(fcmEnv, ADMIN_ID, make, 'nl')).toEqual({ ok: 1, total: 1 });
-    expect(select.mock.calls.filter((c) => String(c[0]).startsWith('SELECT token, locale, kind FROM fcm_tokens'))).toHaveLength(1);
+    expect(select.mock.calls.filter((c) => String(c[0]).includes('FROM fcm_tokens WHERE user_id'))).toHaveLength(1);
     expect(seen.sends.map((s) => s.message.token).sort()).toEqual([token('goed'), token('goed'), token('weg')].sort());
   });
 
@@ -458,7 +461,7 @@ describe('FCM: versturen', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     clearFcmTokenCache();
     seen = fakeGoogle();
-    const broken = { ...e, FCM_SERVICE_ACCOUNT: JSON.stringify({ ...JSON.parse(serviceAccount), private_key: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n' }) };
+    const broken = { ...e, FCM_PUSH_ACCOUNT: JSON.stringify({ ...JSON.parse(serviceAccount), private_key: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n' }) };
     expect(await sendToAll(broken, ADMIN_ID, () => ({ title: 'Tick', body: 'x' }), 'nl')).toEqual({ ok: 1, total: 2 });
     expect(seen.web).toHaveLength(1);
   });
@@ -471,7 +474,7 @@ describe('FCM: versturen', () => {
     const seen = fakeGoogle();
     await runReminders(fcmEnv, await loadInstallPrefs(fcmEnv));
     expect(seen.sends).toHaveLength(1);
-    const payload = JSON.parse(seen.sends[0].message.data.payload);
+    const payload = await read(seen.sends[0].message);
     expect(payload).toMatchObject({ title: 'Vuilnis buiten', taskId: created.id, check: true, remindAt: past, to: ADMIN_ID });
     expect(seen.web).toHaveLength(0); // de fallback-webhook is niet nodig: er is een adres en het kwam aan
     const row = await env.DB.prepare('SELECT notified FROM tasks WHERE id = ?').bind(created.id).first<{ notified: number }>();
@@ -497,7 +500,7 @@ describe('FCM: toegangstoken van het service-account', () => {
 
   it('de aanvraag bij Google draagt die JWT, en het antwoord wordt het Bearer-token van de melding', async () => {
     const seen = fakeGoogle();
-    expect(await sendFcm(fcmSetup(fcmEnv)!, token('a'), { title: 'x' }, 60)).toBe('ok');
+    expect(await sendFcm(fcmSetup(fcmEnv)!, { token: token('a'), kind: 'token', ...keys }, { title: 'x' }, 60)).toBe('ok');
     const form = new URLSearchParams(seen.tokenRequests[0]);
     expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
     const [head, claims, signature] = form.get('assertion')!.split('.');
@@ -510,13 +513,13 @@ describe('FCM: toegangstoken van het service-account', () => {
     const seen = fakeGoogle({ expiresIn: 3600 });
     const start = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
-    for (let i = 0; i < 5; i++) expect(await sendFcm(setup, token('a'), { n: i }, 60)).toBe('ok');
+    for (let i = 0; i < 5; i++) expect(await sendFcm(setup, { token: token('a'), kind: 'token', ...keys }, { n: i }, 60)).toBe('ok');
     expect(seen.tokenRequests).toHaveLength(1);
     clock.mockReturnValue(start + 54 * 60_000); // nog 6 minuten geldig
-    await sendFcm(setup, token('a'), {}, 60);
+    await sendFcm(setup, { token: token('a'), kind: 'token', ...keys }, {}, 60);
     expect(seen.tokenRequests).toHaveLength(1);
     clock.mockReturnValue(start + 56 * 60_000); // binnen de marge van 5 minuten: vernieuwen
-    await sendFcm(setup, token('a'), {}, 60);
+    await sendFcm(setup, { token: token('a'), kind: 'token', ...keys }, {}, 60);
     expect(seen.tokenRequests).toHaveLength(2);
     expect(seen.sends.at(-1)!.bearer).toBe('Bearer access-2');
   });
@@ -534,9 +537,9 @@ describe('FCM: toegangstoken van het service-account', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     let refuse = true;
     const seen = fakeGoogle({ fcm: () => (refuse ? new Response('{"error":{"status":"UNAUTHENTICATED"}}', { status: 401 }) : Response.json({ name: 'ok' })) });
-    expect(await sendFcm(setup, token('a'), {}, 60)).toBe('failed');
+    expect(await sendFcm(setup, { token: token('a'), kind: 'token', ...keys }, {}, 60)).toBe('failed');
     refuse = false;
-    expect(await sendFcm(setup, token('a'), {}, 60)).toBe('ok');
+    expect(await sendFcm(setup, { token: token('a'), kind: 'token', ...keys }, {}, 60)).toBe('ok');
     expect(seen.tokenRequests).toHaveLength(2);
   });
 });

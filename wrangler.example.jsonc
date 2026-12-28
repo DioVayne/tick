@@ -116,11 +116,11 @@
     // With DEMO: at most this many demos at the same time (default 200).
     // "DEMO_MAX": "200"
     // Push notifications in the native Android app ("Tick Next"), through Firebase Cloud Messaging. Optional: without
-    // all four values below plus the secret FCM_SERVICE_ACCOUNT, nothing is sent through Firebase and the app shows
+    // all four values below plus the secret FCM_PUSH_ACCOUNT, nothing is sent through Firebase and the app shows
     // "not set up on this server" (reminders on the phone itself keep working). Steps and where to find each value:
-    // "Firebase setup (owner)" in ARCHITECTURE.md. The API key is not a secret (it is in every app), but keep your own
-    // values in wrangler.jsonc, not in git. Set the service-account key file as a secret, never here:
-    // `npx wrangler secret put FCM_SERVICE_ACCOUNT < service-account.json`
+    // "Firebase setup (owner)" in ARCHITECTURE.md. Every message is encrypted for the phone: Google can't read it.
+    // The API key is not a secret (it is in every app), but keep your own values in wrangler.jsonc, not in git. Set the service-account key file as a secret, never here:
+    // `npx wrangler secret put FCM_PUSH_ACCOUNT < service-account.json`
     // "FCM_PROJECT_ID": "my-tick-project",
     // "FCM_SENDER_ID": "123456789012",
     // "FCM_API_KEY": "AIza…",

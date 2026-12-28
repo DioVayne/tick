@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { type Env } from '../src/index';
 import { hashKey } from '../src/keys';
 import { ADMIN_ID, BASE, call, callAs, callWith, createUser, json, randomIp, session, untilRateLimited } from './helpers';
+import { newPhone } from './telefoon';
 
 // Q-95: wat blijft werken als de telefoon is verwijderd (sleutel, verhuiscode, webhook, pushabonnement), maakt een
 // websessie van de native app alleen met het wachtwoord (src/confirm.ts); koppelen kan er helemaal niet. Voor ieder
@@ -198,11 +199,12 @@ describe('na het verwijderen van de telefoon', () => {
   it('een FCM-adres uit een websessie hangt nergens aan: alleen met het wachtwoord; de app zelf merkt niets', async () => {
     const u = await createUser();
     const app = await native(u.cookie);
+    const phone = await newPhone();
     const e = {
       ...(env as unknown as Env), FCM_PROJECT_ID: 'p', FCM_SENDER_ID: '1', FCM_API_KEY: 'k', FCM_APPS: '{"com.example.tick":"1:1:android:a"}',
-      FCM_SERVICE_ACCOUNT: JSON.stringify({ client_email: 'a@example.test', private_key: '-----BEGIN PRIVATE KEY-----' }),
+      FCM_PUSH_ACCOUNT: JSON.stringify({ client_email: 'a@example.test', private_key: '-----BEGIN PRIVATE KEY-----' }),
     };
-    const body = { token: 'adres-'.repeat(8), app: 'com.example.tick', kind: 'fid' };
+    const body = { token: 'adres-'.repeat(8), app: 'com.example.tick', kind: 'fid', p256dh: phone.p256dh, auth: phone.auth };
     const post = (o: { cookie?: string; password?: string }) => callWith(e, '/api/push/fcm', { method: 'POST', cookie: o.cookie, json: { ...body, ...(o.password ? { password: o.password } : {}) } });
     await refused(await post({ cookie: app.cookie }), 'err.password_needed');
     await refused(await post({ cookie: app.cookie, password: 'fout' }), 'err.wrong_password');

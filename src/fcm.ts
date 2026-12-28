@@ -3,29 +3,36 @@ import type { AppEnv, Env } from './index';
 import { boundKey } from './auth';
 import { confirmPassword } from './confirm';
 import { HttpError } from './errors';
+import { seal, toB64url, validSealKeys, type SealKeys } from './fcmseal';
 
 /**
  * Push naar de native Android-app via Firebase Cloud Messaging (FCM). Een browser krijgt een web push (src/push.ts);
  * de native app heeft geen browser en meldt hier zijn adres bij FCM. `sendToAll` stuurt elk adres van iemand dezelfde
  * inhoud als de web push, als data-bericht: de app bouwt er zelf de melding van.
  *
+ * Google kan die inhoud niet lezen (Q-123): `sendFcm` versleutelt hem voor de telefoon (src/fcmseal.ts) en is de enige
+ * plek die iets naar FCM stuurt. Een telefoon zonder gemelde sleutel krijgt niets; leesbaar versturen bestaat niet.
+ *
  * Het adres ("token" in de tabel en de route) is een installatie-ID van Firebase (FID, `kind: 'fid'`): daar gaat FCM
  * naartoe, registratietokens zijn verouderd. Een registratietoken (`kind: 'token'`) werkt ook nog; het soort bepaalt
  * in welk veld het adres naar FCM gaat.
  *
  * Alles staat uit tot de eigenaar het instelt: zonder FCM_PROJECT_ID, FCM_SENDER_ID, FCM_API_KEY, FCM_APPS en het
- * geheim FCM_SERVICE_ACCOUNT bestaat `fcm` niet in GET /api/config, geeft POST /api/push/fcm een 404 en leest of
+ * geheim FCM_PUSH_ACCOUNT bestaat `fcm` niet in GET /api/config, geeft POST /api/push/fcm een 404 en leest of
  * verstuurt niets hier iets. De stappen staan in ARCHITECTURE.md ("Firebase setup (owner)").
  */
 
-/** Wat de app nodig heeft om Firebase te starten (`fcm` in GET /api/config). Geen geheimen: het staat ook in elke APK. */
-export type FcmConfig = { projectId: string; senderId: string; apiKey: string; apps: Record<string, string> };
+/**
+ * Wat de app nodig heeft om Firebase te starten (`fcm` in GET /api/config). Geen geheimen: het staat ook in elke APK.
+ * `enc: 1`: deze Tick verstuurt alleen versleuteld; zonder dat meldt de app zich niet aan (een oudere server stuurde leesbaar).
+ */
+export type FcmConfig = { enc: 1; projectId: string; senderId: string; apiKey: string; apps: Record<string, string> };
 type ServiceAccount = { clientEmail: string; privateKey: string; keyId: string | null; tokenUri: string };
 export type FcmSetup = { config: FcmConfig; account: ServiceAccount };
 /** Het soort adres: een installatie-ID van Firebase (veld `fid` bij FCM) of een registratietoken (veld `token`). */
 export type FcmKind = 'fid' | 'token';
-/** Een gemeld adres met zijn soort en de taal van die app. */
-export type FcmToken = { token: string; locale: string | null; kind: FcmKind };
+/** Een gemeld adres met zijn soort, de taal van die app en de sleutels van die telefoon. */
+export type FcmToken = { token: string; locale: string | null; kind: FcmKind } & SealKeys;
 
 /** Hoogstens zoveel tokens per persoon (de oudste vervallen): een mens heeft een paar telefoons. */
 export const MAX_FCM_TOKENS = 10;
@@ -72,20 +79,22 @@ export function parseServiceAccount(raw: string | undefined): ServiceAccount | n
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
 
-/** De FCM-instellingen van deze Tick, of null zolang er iets ontbreekt of niet klopt: dan staat FCM helemaal uit. */
+/**
+ * De FCM-instellingen van deze Tick, of null zolang er iets ontbreekt of niet klopt: dan staat FCM helemaal uit.
+ * Het geheim heette eerst FCM_SERVICE_ACCOUNT. De nieuwe naam is opzet: code van voor de versleuteling (na een
+ * terugrol) vindt hem niet en stuurt dan niets, in plaats van leesbare tekst.
+ */
 export function fcmSetup(env: Env): FcmSetup | null {
   const projectId = text(env.FCM_PROJECT_ID);
   const senderId = text(env.FCM_SENDER_ID);
   const apiKey = text(env.FCM_API_KEY);
   if (!projectId || !senderId || !apiKey) return null;
   const apps = parseFcmApps(env.FCM_APPS);
-  const account = apps && parseServiceAccount(env.FCM_SERVICE_ACCOUNT);
-  return apps && account ? { config: { projectId, senderId, apiKey, apps }, account } : null;
+  const account = apps && parseServiceAccount(env.FCM_PUSH_ACCOUNT);
+  return apps && account ? { config: { enc: 1, projectId, senderId, apiKey, apps }, account } : null;
 }
 
-const b64url = (bytes: ArrayBuffer | Uint8Array) =>
-  btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const b64urlJson = (value: unknown) => b64url(new TextEncoder().encode(JSON.stringify(value)));
+const b64urlJson = (value: unknown) => toB64url(new TextEncoder().encode(JSON.stringify(value)));
 
 /** De sleutel uit het PEM-blok (PKCS#8); een geheim dat met letterlijke `\n` is geplakt, werkt ook. */
 function pemToDer(pem: string): Uint8Array {
@@ -100,7 +109,7 @@ export async function serviceJwt(account: ServiceAccount, nowMs: number): Promis
   const head = b64urlJson({ alg: 'RS256', typ: 'JWT', ...(account.keyId ? { kid: account.keyId } : {}) });
   const claims = b64urlJson({ iss: account.clientEmail, scope: SCOPE, aud: account.tokenUri, iat, exp: iat + 3600 });
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(`${head}.${claims}`));
-  return `${head}.${claims}.${b64url(signature)}`;
+  return `${head}.${claims}.${toB64url(signature)}`;
 }
 
 async function requestAccessToken(account: ServiceAccount, nowMs: number): Promise<{ token: string; expiresIn: number }> {
@@ -163,20 +172,27 @@ function fcmErrorCode(body: string): string {
 
 /**
  * Stuurt één data-bericht naar één adres (FCM HTTP v1), met hoge prioriteit zodat een slapende telefoon het meteen
- * krijgt. `payload` gaat als JSON in het veld `payload`: FCM kent alleen tekstwaarden. `ttl` (seconden): zo lang
- * bewaart FCM het voor een telefoon die offline is. `kind`: een installatie-ID gaat in het veld `fid`, een
- * registratietoken in `token` (`fid` neemt alleen installatie-ID's aan).
+ * krijgt. `payload` gaat versleuteld in het enige veld `enc`; lukt dat niet, dan gaat er niets uit (`failed`). `ttl`
+ * (seconden): zo lang bewaart FCM het voor een telefoon die offline is. `to.kind`: een installatie-ID gaat in het veld
+ * `fid`, een registratietoken in `token` (`fid` neemt alleen installatie-ID's aan).
  *
  * `ok` = aangenomen; `gone` = dit adres bestaat niet meer (app verwijderd of afgemeld, of het hoort bij een ander
  * Firebase-project) en kan weg; `failed` = nu niet gelukt. Gooit nooit.
  */
-export async function sendFcm(setup: FcmSetup, token: string, payload: unknown, ttl: number, kind: FcmKind = 'token'): Promise<'ok' | 'gone' | 'failed'> {
+export async function sendFcm(setup: FcmSetup, to: Omit<FcmToken, 'locale'>, payload: object, ttl: number): Promise<'ok' | 'gone' | 'failed'> {
+  let enc: string;
+  try {
+    enc = await seal(to, payload);
+  } catch {
+    console.warn('fcm: versleutelen mislukt'); // met opzet zonder details: geen sleutel of tekst in het logboek
+    return 'failed';
+  }
   try {
     const bearer = await accessToken(setup.account);
     const res = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(setup.config.projectId)}/messages:send`, {
       method: 'POST',
       headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ message: { [kind === 'fid' ? 'fid' : 'token']: token, data: { payload: JSON.stringify(payload) }, android: { priority: 'HIGH', ttl: `${Math.max(0, Math.round(ttl))}s` } } }),
+      body: JSON.stringify({ message: { [to.kind === 'fid' ? 'fid' : 'token']: to.token, data: { enc }, android: { priority: 'HIGH', ttl: `${Math.max(0, Math.round(ttl))}s` } } }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     if (res.ok) {
@@ -194,9 +210,9 @@ export async function sendFcm(setup: FcmSetup, token: string, payload: unknown, 
   return 'failed';
 }
 
-/** De adressen van één persoon, de nieuwste eerst. */
+/** De adressen van één persoon waar een melding heen kan (met sleutel), de nieuwste eerst. */
 export const fcmTokensOf = async (env: Env, userId: string): Promise<FcmToken[]> =>
-  (await env.DB.prepare('SELECT token, locale, kind FROM fcm_tokens WHERE user_id = ? ORDER BY created_at DESC, token LIMIT ?').bind(userId, MAX_FCM_TOKENS).all<FcmToken>()).results;
+  (await env.DB.prepare('SELECT token, locale, kind, p256dh, auth FROM fcm_tokens WHERE user_id = ? AND p256dh IS NOT NULL AND auth IS NOT NULL ORDER BY created_at DESC, token LIMIT ?').bind(userId, MAX_FCM_TOKENS).all<FcmToken>()).results;
 
 /** Het token is weg bij FCM: ook hier weg. */
 export const dropFcmToken = (env: Env, token: string) => env.DB.prepare('DELETE FROM fcm_tokens WHERE token = ?').bind(token).run();
@@ -224,6 +240,8 @@ fcmApi.post('/', async (c) => {
   // Het soort adres; zonder is het een registratietoken (het veld `token` van FCM neemt voorlopig beide aan).
   const kind = b.kind === undefined ? 'token' : b.kind;
   if (kind !== 'fid' && kind !== 'token') throw new HttpError(400, 'err.invalid_fcm_token');
+  // De sleutels waarmee de server voor deze telefoon versleutelt; zonder kan er niets naartoe.
+  if (!(await validSealKeys(b.p256dh, b.auth))) throw new HttpError(400, 'err.invalid_fcm_token');
   const auth = c.get('auth');
   // De app meldt zich met zijn sleutel, en dan gaat het adres met die sleutel weg. Vanuit een websessie van de app zou
   // het nergens aan hangen en blijven als de telefoon is verwijderd: dat kan alleen met het wachtwoord.
@@ -235,12 +253,13 @@ fcmApi.post('/', async (c) => {
   await db.batch([
     // Ongewijzigd opnieuw gemeld (de app start, het token is hetzelfde): geen schrijfactie.
     db.prepare(
-      'INSERT INTO fcm_tokens (token, user_id, key_id, app, locale, created_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
+      'INSERT INTO fcm_tokens (token, user_id, key_id, app, locale, created_at, kind, p256dh, auth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
       'ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, key_id = excluded.key_id, app = excluded.app, ' +
-      'locale = COALESCE(excluded.locale, locale), created_at = excluded.created_at, kind = excluded.kind ' +
+      'locale = COALESCE(excluded.locale, locale), created_at = excluded.created_at, kind = excluded.kind, ' +
+      'p256dh = excluded.p256dh, auth = excluded.auth ' +
       'WHERE user_id IS NOT excluded.user_id OR key_id IS NOT excluded.key_id OR app IS NOT excluded.app ' +
-      'OR kind IS NOT excluded.kind OR (excluded.locale IS NOT NULL AND locale IS NOT excluded.locale)',
-    ).bind(b.token, userId, keyId, b.app, locale, new Date().toISOString(), kind),
+      'OR kind IS NOT excluded.kind OR p256dh IS NOT excluded.p256dh OR auth IS NOT excluded.auth OR (excluded.locale IS NOT NULL AND locale IS NOT excluded.locale)',
+    ).bind(b.token, userId, keyId, b.app, locale, new Date().toISOString(), kind, b.p256dh, b.auth),
     // Een eigen sleutel is één installatie van de app: een nieuw token vervangt het vorige. (API_TOKEN, 'env-api',
     // kan op meer telefoons staan; daar geldt alleen de grens per persoon.)
     ...(keyId && !keyId.startsWith('env-') ? [db.prepare('DELETE FROM fcm_tokens WHERE key_id = ? AND token != ?').bind(keyId, b.token)] : []),

@@ -140,8 +140,8 @@ export type Env = {
   FCM_API_KEY?: string;
   /** JSON van Android-package naar de app-id van Firebase, bijv. `{"com.example.tick.next":"1:123:android:abc"}`. */
   FCM_APPS?: string | Record<string, string>;
-  /** Secret: het sleutelbestand (JSON) van een service-account dat via FCM mag versturen. */
-  FCM_SERVICE_ACCOUNT?: string;
+  /** Secret: het sleutelbestand (JSON) van een service-account dat via FCM mag versturen (heette FCM_SERVICE_ACCOUNT, zie fcmSetup). */
+  FCM_PUSH_ACCOUNT?: string;
 };
 
 export type TaskRow = {
