@@ -199,6 +199,8 @@ class AndroidReminderAlarm(context: Context) : ReminderAlarm {
  * @param lookup the task with this id as the phone has it, also when it is done or in the trash.
  * @param sync fetches the tasks from the server; false when that did not work.
  * @param firstSync when the first sync of this login finished (ms), or null: what passed before it does not ring late.
+ * @param before since when this app reminds in the place of the one before it (ms), or 0: what the server had sent by
+ *   then was shown by that app, and does not ring once more (docs/switch-over.md).
  * @param strings a text of the app by its resource id, with the value of its one variable when it has one.
  */
 class Reminders(
@@ -216,6 +218,7 @@ class Reminders(
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val debounceMs: Long = DEBOUNCE_MS,
+    private val before: () -> Long = { 0 },
 ) {
     val board: NoticeBoard = SessionBoard(board)
 
@@ -294,7 +297,9 @@ class Reminders(
         val open = openTasks.first()
         val now = Instant.ofEpochMilli(clock())
         val items = open.map { it.asReminderTask() }
-        val shown = ledger.all()
+        val from = before()
+        val told = items.mapNotNull { t -> t.remindAt?.takeIf { t.notified && it.toEpochMilli() < from }?.let { ReminderPlan.key(t.id, it) to it.toEpochMilli() } }
+        val shown = ledger.all() + told
         if (!board.allowed()) ledger.quietAt = clock()
         val since = firstSync()?.let { Instant.ofEpochMilli(maxOf(it, ledger.quietAt)) }
         val plan = ReminderPlan.plan(items, now, shown.keys, since)

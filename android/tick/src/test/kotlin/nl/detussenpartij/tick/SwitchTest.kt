@@ -1,10 +1,14 @@
 package nl.detussenpartij.tick
 
+import android.app.ActivityManager
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
@@ -28,6 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAppTask
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -67,6 +72,31 @@ class SwitchTest {
         if (BuildConfig.SWITCHED) assertTrue(BuildConfig.VERSION_NAME, Regex("""\d+(\.\d+)+(-.*)?""").matches(BuildConfig.VERSION_NAME) && "-m" !in BuildConfig.VERSION_NAME)
     }
 
+    // ---------- the window the current app left open ----------
+
+    private fun window(base: ComponentName, top: ComponentName = base): ActivityManager.AppTask {
+        val info = ActivityManager.RecentTaskInfo().apply {
+            baseActivity = base
+            topActivity = top
+        }
+        return ShadowAppTask.newInstance().also { shadowOf(it).setTaskInfo(info) }
+    }
+
+    @Test fun `the browser's window of the current app closes when nobody looks at it, and only that one`() {
+        val browser = ComponentName("com.android.chrome", "org.chromium.CustomTab")
+        val ours = ComponentName(app, NextActivity::class.java)
+        val old = window(browser)
+        val mine = window(ours)
+        val picking = window(ours, top = ComponentName("com.android.gallery", "Picker"))
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setAppTasks(listOf(old, mine, picking))
+        fun closed() = listOf(old, mine, picking).map { shadowOf(it).isFinishedAndRemoved }
+
+        OldWindow.close(app) { true }
+        assertEquals("somebody may be typing in it", listOf(false, false, false), closed())
+        OldWindow.close(app) { false }
+        assertEquals("not this app's own windows, also not while something is picked for it", listOf(true, false, false), closed())
+    }
+
     // ---------- the names the phone knows ----------
 
     private fun opens(intent: Intent) = app.packageManager.resolveActivity(intent.setPackage(app.packageName), 0)?.activityInfo
@@ -76,11 +106,16 @@ class SwitchTest {
         val launcher = app.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0)
         assertEquals("one icon, by the name the home screen knows", listOf("nl.detussenpartij.tick.TickLauncherActivity"), launcher.map { it.activityInfo.name })
         assertEquals(NextActivity::class.java.name, launcher.single().activityInfo.targetActivity)
-        assertEquals(LinkActivity::class.java.name, app.packageManager.getActivityInfo(android.content.ComponentName(app, "nl.detussenpartij.tick.MainActivity"), 0).targetActivity)
+        assertEquals(LinkActivity::class.java.name, app.packageManager.getActivityInfo(ComponentName(app, "nl.detussenpartij.tick.MainActivity"), 0).targetActivity)
         fun view(uri: String) = opens(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addCategory(Intent.CATEGORY_BROWSABLE))?.name
         assertEquals(PairActivity::class.java.name, view("tick://pair?code=abc"))
         assertEquals(LinkActivity::class.java.name, view("tick://settings"))
-        assertNull("the web app stays in the browser", view("https://tick.example.com/"))
+        // How a browser looks for the app that shows the notifications of a web app (`TrustedWebActivityServiceConnectionPool`
+        // of androidx.browser): first who can open its address, then the service in that app. Without the first one the
+        // browser shows them itself, next to the reminders of this app.
+        val site = if (BuildConfig.ANY_HOST) "https://tick.example.com" else BuildConfig.TICK_BASE
+        val open = app.packageManager.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(site)).setPackage(app.packageName), PackageManager.MATCH_DEFAULT_ONLY)
+        assertEquals(listOf("nl.detussenpartij.tick.TickLauncherActivity"), open.map { it.activityInfo.name })
         val service = app.packageManager.queryIntentServices(Intent("android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE").addCategory(Intent.CATEGORY_DEFAULT).setPackage(app.packageName), 0)
         assertEquals(listOf(TickDelegationService::class.java.name), service.map { it.serviceInfo.name })
     }
@@ -154,6 +189,13 @@ class SwitchTest {
         }
         store(token(app.packageName, print))
         assertEquals(R.drawable.ic_notify, call(TickDelegationService.SMALL_ICON_ID) { it.readInt() })
+    }
+
+    @Test fun `the browser gets the icon as a picture too - without that answer it stops altogether`() {
+        store(token(app.packageName, print))
+        val picture = call(TickDelegationService.SMALL_ICON) { it.readTypedObject(Bundle.CREATOR)?.getParcelable("android.support.customtabs.trusted.SMALL_ICON_BITMAP", Bitmap::class.java) } as Bitmap?
+        assertNotNull(picture)
+        assertTrue("${picture?.width}", picture!!.width in 24..192 && picture.width == picture.height)
     }
 
     @Test fun `the browser hears whether notifications are allowed, or it would end its subscription`() {

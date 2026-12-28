@@ -84,14 +84,16 @@ internal class TakeOver(
             return false
         }
         val mark = OldApp.mark(who, outbox)
+        // Also the one from before the first sync said whose this login is: a login of the old app may have no user id.
+        val marks = setOf(mark, OldApp.mark(who.copy(userId = ""), outbox))
         val left = OldApp.Left.of(OldApp.text(prefs, OldApp.LEFT))
-        if (left?.mark == mark) return false
+        if (left?.mark in marks) return false
         val now = clock()
         val tasks = OldApp.tasks(cache)
         seen(tasks, now)
         val taken = store.now { tx ->
             // Ended after this step the last time: only the rest is to be done.
-            OldApp.Left.of(tx.meta(Meta.TAKEN))?.takeIf { it.mark == mark } ?: fill(tx, who, tasks, outbox, left, mark, now)
+            OldApp.Left.of(tx.meta(Meta.TAKEN))?.takeIf { it.mark in marks } ?: fill(tx, who, tasks, outbox, left, mark, now)
         }
         rest(taken, linked = true)
         return true

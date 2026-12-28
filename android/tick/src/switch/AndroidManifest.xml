@@ -19,6 +19,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A browser hands the notifications of the web app only to an app that can open the addresses of that site
+                 (TickDelegationService). The same filter as in android/app: without autoVerify such links go on opening
+                 in the browser. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${tickWebScheme}" android:host="${tickWebHost}" />
+            </intent-filter>
         </activity-alias>
 
         <!-- A pinned shortcut "Phone settings" of the app before this one; the launcher starts it in the name of the app. -->

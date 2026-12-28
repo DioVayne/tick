@@ -65,6 +65,10 @@ android {
         buildConfigField 'String', 'LINK_SCHEME', "\"${tickLinkScheme}\""
         manifestPlaceholders.tickLinkScheme = tickLinkScheme
         buildConfigField 'boolean', 'SWITCHED', "${switched}"
+        // The addresses of the web app, for src/switch/AndroidManifest.xml: of one host, or of any (as in app/build.gradle).
+        def oneHost = tickBase && !preset.anyHost ? new URI(tickBase) : null
+        manifestPlaceholders.tickWebScheme = oneHost?.scheme ?: 'https'
+        manifestPlaceholders.tickWebHost = oneHost?.host ?: '*'
         // What comes after the numbers belongs to Tick Next; the check for a new version reads numbers only.
         if (switched) versionName = versionName.replaceFirst(/-.*$/, '')
     }

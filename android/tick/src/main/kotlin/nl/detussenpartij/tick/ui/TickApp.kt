@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BatteryChoice
 import nl.detussenpartij.tick.BuildConfig
+import nl.detussenpartij.tick.OldWindow
 import nl.detussenpartij.tick.core.crash.CrashAbout
 import nl.detussenpartij.tick.core.crash.CrashLog
 import nl.detussenpartij.tick.core.crash.CrashRecorder
@@ -108,6 +109,7 @@ class TickApp : Application() {
                 ComposerDrafts.clear()
             }
         }
+        if (BuildConfig.SWITCHED) OldWindow.watch()
         core.start()
         core.scope.launch { core.repository.serverConfig.collect(features::setServerConfig) }
         // Before Android 13 the app changes its language itself: what shows texts outside a screen (the names of

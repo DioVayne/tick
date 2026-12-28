@@ -52,6 +52,8 @@ class RemindersTest {
 
         /** Holds up the sync a push starts. */
         var slow: CompletableDeferred<Unit>? = null
+        /** Since when this app reminds in the place of the one before it. */
+        var updated = 0L
         val alarm = FakeAlarm()
         val reminders = Reminders(
             openTasks = rig.repo.openTasks,
@@ -82,6 +84,7 @@ class RemindersTest {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             clock = { rig.now },
             debounceMs = 0,
+            before = { updated },
         )
 
         fun at(minutes: Long): String = IsoTime.format(rig.now + minutes * 60_000L)
@@ -122,6 +125,21 @@ class RemindersTest {
         b.reminders.replan()
         assertEquals(1, b.board.shown.size)
         assertEquals(setOf(ReminderPlan.key("a", Instant.ofEpochMilli(b.rig.now - minute))), b.ledger.entries.keys)
+    }
+
+    @Test fun `after the update from the app before this one, what the server had sent by then does not ring again`() = runBlocking {
+        val b = Bench()
+        b.updated = b.rig.now
+        // Made after the last refresh of that app, so the takeover did not know them.
+        val sent = "notified" to kotlinx.serialization.json.JsonPrimitive(true)
+        b.given(b.reminder("told", -10, "title" to str("Told"), sent), b.reminder("not", -10, "title" to str("Not sent yet")))
+        b.reminders.replan()
+        assertEquals(listOf("Not sent yet"), b.board.shown.map { it.title })
+        // What comes due from here on is this app's.
+        b.rig.now += 30 * minute
+        b.given(b.reminder("after", -1, "title" to str("After"), sent))
+        b.reminders.replan()
+        assertEquals(listOf("Not sent yet", "After"), b.board.shown.map { it.title })
     }
 
     @Test fun `somebody else logs in between working a reminder out and showing it - nothing shows, no alarm, nothing remembered`() = runBlocking {

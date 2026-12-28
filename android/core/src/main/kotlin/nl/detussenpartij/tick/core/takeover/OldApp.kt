@@ -121,7 +121,8 @@ internal object OldApp {
             put("k", key(op))
             put("op", if (op.type == OpType.CREATE) CREATE else if (op.bodyJson.flag("done") == true) DONE else REOPEN)
             put("id", op.taskId)
-            put("body", if (op.type == OpType.CREATE) op.body else JsonObject(op.bodyJson - "done").toString())
+            // A plain tick has its moment only in `at` here, and this app adds it when it sends; that one sends the body as it is.
+            put("body", if (op.type == OpType.CREATE) op.body else JsonObject(mapOf("at" to JsonPrimitive(IsoTime.format(op.at))) + (op.bodyJson - "done")).toString())
             put("at", op.at)
             put("q", op.at)
             put("title", op.title)

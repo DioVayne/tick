@@ -7,6 +7,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
@@ -90,7 +92,17 @@ class TickDelegationService : Service() {
             CANCEL -> null.also { manager.cancel(args?.getString(TAG), args?.getInt(ID) ?: 0) }
             // The browser looks here for its own ones only: those of the app itself have other names.
             ACTIVE -> Bundle().apply { putParcelableArray(ACTIVE_ONES, manager.activeNotifications.filter { it.tag?.startsWith("p#") == true }.toTypedArray()) }
-            else -> null // no picture (it has the number), and none of the extra commands
+            // Never nothing: the browser reads this answer without looking whether there is one, and stops altogether.
+            SMALL_ICON -> Bundle().apply { putParcelable(ICON, icon()) }
+            else -> null // none of the extra commands
+        }
+
+        private fun icon(): Bitmap? = app.getDrawable(R.drawable.ic_notify)?.let { drawn ->
+            val size = (ICON_DP * app.resources.displayMetrics.density).toInt()
+            Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+                drawn.setBounds(0, 0, size, size)
+                drawn.draw(Canvas(it))
+            }
         }
 
         private fun result(yes: Boolean) = Bundle().apply { putBoolean(SUCCESS, yes) }
@@ -142,6 +154,8 @@ class TickDelegationService : Service() {
         const val NOTE = "android.support.customtabs.trusted.NOTIFICATION"
         const val CHANNEL_NAME = "android.support.customtabs.trusted.CHANNEL_NAME"
         const val ACTIVE_ONES = "android.support.customtabs.trusted.ACTIVE_NOTIFICATIONS"
+        const val ICON = "android.support.customtabs.trusted.SMALL_ICON_BITMAP"
+        const val ICON_DP = 24
         const val SUCCESS = "android.support.customtabs.trusted.NOTIFICATION_SUCCESS"
 
         /** The same channel the old app made for [name], with what the user chose for it. */

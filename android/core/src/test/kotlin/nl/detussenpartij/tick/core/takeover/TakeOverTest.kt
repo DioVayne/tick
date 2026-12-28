@@ -182,6 +182,24 @@ class TakeOverTest {
         assertEquals(1, arms)
     }
 
+    @Test fun `a login without a user id learns it at the first sync, and that is no reason to take over again`() {
+        val nameless = sam.copy(userId = "")
+        old(outbox = listOf(done(a, now - 5_000)))
+        val (store, _) = start(account = nameless)
+        val rig = Rig(account = nameless, wrap = { store }).also { it.now = now; home().forEach { t -> it.server.put(t) } }
+        assertEquals(SyncResult.Ok, runBlocking { rig.engine.sync() })
+        assertEquals("u1", rig.accounts.load()?.userId)
+        // Opened again elsewhere: a tick that is sent once more would be a fault somebody sees.
+        rig.server.tasks[a] = task(a, "title" to str("Bread"))
+        rig.now += 60_000
+        assertEquals(SyncResult.Ok, runBlocking { rig.engine.sync() })
+        val (again, over) = start()
+        assertNull(over.tookMs)
+        assertEquals(0, again.see { it.ops() }.size)
+        assertEquals(listOf("Bins", "Bread", "Milk"), again.titles())
+        assertEquals("https://tick.test|u1", again.see { it.meta(Meta.OWNER) })
+    }
+
     @Test fun `ended right after the database was filled, the next start only does the rest`() {
         old(outbox = listOf(done(a, now - 5_000)))
         val (first, _) = start()
@@ -295,15 +313,17 @@ class TakeOverTest {
             tx.addOp(OutboxOp(type = OpType.CREATE, taskId = fresh, at = now, title = "Tea", body = """{"id":"$fresh","title":"Tea"}""", task = task(fresh).toString()))
             tx.addOp(OutboxOp(type = OpType.UPDATE, taskId = b, at = now, body = """{"title":"Oat milk"}"""))
             tx.addOp(OutboxOp(type = OpType.DELETE, taskId = b, at = now))
+            tx.addOp(OutboxOp(type = OpType.UPDATE, taskId = c, at = now, title = "Bins", body = """{"done":true}"""))
             tx.removeTask(b)
         }
         runBlocking { back(store, takeOver).leave(list = false) }
         val left = OldApp.objects(prefs.getString("outbox", null))
-        assertEquals(listOf("done" to a, "create" to fresh), left.map { it.text("op") to it.text("id") })
+        assertEquals(listOf("done" to a, "create" to fresh, "done" to c), left.map { it.text("op") to it.text("id") })
         assertEquals("""{"at":"x","action":"android-5"}""", left[0].text("body"))
+        assertEquals("a plain tick has its moment in the change itself", """{"at":"${nl.detussenpartij.tick.core.model.IsoTime.format(now)}"}""", left[2].text("body"))
         assertEquals(listOf("Bread", "Bins").sorted(), OldApp.tasks(prefs.getString("cache", null)).map { it.title }.sorted())
         val (again, over) = start()
-        assertEquals("this app's own copy is no reason to take over", 4, again.see { it.ops() }.size)
+        assertEquals("this app's own copy is no reason to take over", 5, again.see { it.ops() }.size)
         assertNull(over.tookMs)
     }
 

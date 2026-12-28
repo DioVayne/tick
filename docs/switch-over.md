@@ -69,12 +69,13 @@ There is no database, and nothing about the theme or the language in the app.
 
 | What (line) | In the native app |
 |---|---|
-| `https://<address>` opens the app (65) | Not brought over. The filter has no `autoVerify`, so since Android 12 (the oldest the native app runs on) these links open in the browser already |
+| `https://<address>` opens the app (65) | Switch manifest: the same filter. Chrome only hands notifications to an app that can open the addresses of the site ([section 3](#3-reminders-no-one-twice-none-missed)). It has no `autoVerify`, so links go on opening in the browser |
 | `tick://settings` (130), `tick://sync` (241), `tick://pair` (147) | Switch manifest: the same links |
 | `tick://logout` (257) | Not brought over: the button only exists in the web app inside the current app |
 | Share to Tick, `.QuickAddActivity` (154) | The same |
 | `.TickDelegationService` (96): the web app's notifications and location | Notifications: the same name, see [section 3](#3-reminders-no-one-twice-none-missed). Location: not needed, there is no web app inside the app |
 | `.SetupActivity` (118), `.TickManageDataActivity` (84), the Browser Helper's screens (87, 112) | Not brought over: only the current app itself opens them |
+| The window with the web app, when it was open during the update | Chrome keeps it, and the icon would go on bringing back that page instead of the native app. `OldWindow` closes it at the takeover, or at a later round in the background when somebody was looking at it (Android 12: when the screen is off) |
 | Permissions (4 to 21) | The same ones, so what was allowed stays allowed. New: exact alarms, which Android 14 and later do not give by themselves; the walk past the permissions asks once |
 | Digital asset links (`src/index.ts`, `/.well-known/assetlinks.json`) | Nothing changes: the same package and key |
 
@@ -90,7 +91,7 @@ There is no database, and nothing about the theme or the language in the app.
 | Next round that reaches the server | Old logouts are finished (`Farewells`) |
 
 - **Ended half-way:** before the transaction is done nothing of it is there and the next start does it all; after it, only the rest is done again. The old data is only read, until the takeover is certain.
-- **Reminders of before** the takeover are written down as shown before the first task is in the database, so none of them rings a second time.
+- **Reminders of before** the takeover are written down as shown before the first task is in the database, so none of them rings a second time. One the phone did not know yet (made after the last refresh of the current app) does not ring either when the server had sent it before the takeover.
 - **Broken data** is left out per task and per change; the rest goes on. A tick whose text cannot be read is still sent as a tick.
 - **Somebody else** used the current app in between: nothing of the person before stays.
 - **It is not a flag but a mark** of whose data and which queue it was. After a return to the current app (section 4) and a second update, it takes over again, and only what is new.
@@ -117,6 +118,8 @@ There is no database, and nothing about the theme or the language in the app.
 | Anything else (shared, overdue, trigger) while this phone has no Firebase address | Yes, as now |
 | Anything else once it has one | Not again: the server sends it there too |
 
+- Chrome looks for the service only in an app that can open the address of that Tick, so the switch manifest has that filter. Without it Chrome shows everything itself.
+- Chrome takes every answer for granted: one that is missing (the icon as a picture) makes Chrome itself stop. `SwitchTest` has the calls.
 - Only the browser the current app used is answered, by its signature.
 - Chrome is told truthfully whether notifications are allowed. It keeps its subscription, so after a return everything is as before.
 - **Still twice:** somebody who allowed notifications for Tick in Chrome itself, as a website, next to the app. That is so today as well. Switching them off in Chrome ends it.
@@ -156,7 +159,27 @@ cd android
 - **Google Play:** upload the bundle as a new release in the open test, with the declarations of the current app (location text and video, and Data safety without the Firebase address). Google reviews it; that is the slow part and nothing here can shorten it. Phones update by themselves after it.
 - **The native app again after that:** another build with a number above `N`.
 
-MEASURED
+**How long it takes**, measured on the server `think` in December 2026: building the return build from scratch 43 seconds (own) and 9 more for the Play variant, installing it over the native app under a second, and it was linked with its widget and list at the first look, a few seconds later. That was a debug build. The signed release build, the upload and the review by Google were not measured.
+
+### What was tried
+
+With builds of our own (one debug key, a local server, invented people): 1.15.27, linked, then the switch build, then the return build (2.0.1, versionCode 1100), then a newer switch build (1200).
+
+| | Android 16 | Android 12 |
+|---|---|---|
+| Update without a connection and without opening the app: login, widget and its settings, waiting ticks (one of a repeating task) and a new task; later sent, each once | Yes | Yes, and a half-typed task in Quick add |
+| Place alert after the update, app never opened | Yes | Not tried |
+| Reminder at a time after the update | Once | Once, also when Chrome says it too |
+| Update with the web app open; the old window | Yes | Not tried |
+| Restart of the phone after the update, app never opened | Yes, the reminder rang | Not tried |
+| The walk, with exactly the missing steps, once | Yes | Nothing missing, no walk |
+| Log in again for a page of the Tick, with a change waiting | Yes, it was sent first | Not tried |
+| Return build: linked, widget, place alert, waiting ticks and new tasks | Yes | Play variant only |
+| Return, a new task there, and forward again | Yes, each once | Not tried |
+| Play variant, there and back | Yes | Yes, linked to an address of one's own, which stays |
+| Notifications handed over by the real Chrome | Not tried | Yes |
+
+The takeover itself took 0.05 to 0.8 seconds with a few tasks and 0.6 seconds with 400.
 
 ## 5. Open points
 

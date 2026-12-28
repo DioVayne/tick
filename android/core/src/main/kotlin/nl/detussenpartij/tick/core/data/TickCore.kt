@@ -183,6 +183,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         },
         strings = { id, arg -> if (arg == null) app.getString(id) else app.getString(id, arg) },
         scope = scope,
+        before = { takeOver?.since() ?: 0 },
     )
 
     /**
