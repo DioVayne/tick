@@ -44,8 +44,8 @@ android {
         applicationId tickAppId
         minSdk 31
         targetSdk 36
-        versionCode 1010
-        versionName '2.0.0-m6f'
+        versionCode 1011
+        versionName '2.0.0-m6g'
         // Start address (empty in the general app); on the emulator: -PtickBase=http://localhost:8787 (with adb reverse)
         buildConfigField 'String', 'TICK_BASE', "\"${tickBase}\""
         // The Play build leaves out what Google Play does not allow or what would need a new Data safety form (voice,
