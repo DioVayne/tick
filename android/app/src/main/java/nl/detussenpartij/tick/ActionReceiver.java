@@ -101,7 +101,13 @@ public class ActionReceiver extends BroadcastReceiver {
             } catch (Exception e) {
                 ticked.remove(id); // dan zet pas de server hem na Ongedaan maken terug
             }
-            Prefs.setTap(app, pending, remind, ops, ticked, null);
+            JSONObject line = Prefs.pendingLine(app);
+            try {
+                WidgetStatus.tapped(line, now); // de melding boven de rijen blijft staan zolang Ongedaan maken er staat
+            } catch (Exception e) {
+                line = null;
+            }
+            Prefs.setTap(app, pending, remind, ops, ticked, null, line);
             Sync.queued(app);
             Sync.tapped();
         }
@@ -168,7 +174,7 @@ public class ActionReceiver extends BroadcastReceiver {
                 Outbox.add(ops, Outbox.op(Outbox.REOPEN, id, TickBody.reopen(tickedAt, now), tickedAt, now,
                         task == null ? "" : task.optString("title"), null));
             }
-            Prefs.setTap(app, pending, remind, ops, ticked, back);
+            Prefs.setTap(app, pending, remind, ops, ticked, back, null);
             if (sent) Sync.queued(app);
             Sync.tapped();
         }

@@ -172,6 +172,40 @@ public class WidgetFrameTest {
         assertEquals(2, shown().size());
     }
 
+    /** Q-117: kwam er een melding boven de rijen, dan zakten ze en miste een tik op Ongedaan maken de knop. */
+    @Test
+    public void deRijenBlijvenOpHunPlekZolangOngedaanMakenErStaat() throws Exception {
+        String waiting = app.getResources().getQuantityString(R.plurals.outbox_waiting, 1, 1);
+        login("sleutel-sam", "Planten water geven", "Alex bellen");
+        draw();
+        long tapped = System.currentTimeMillis();
+        assertTrue(ActionReceiver.save(app, "t0", null, tapped));
+        JSONArray ops = Prefs.outbox(app); // het versturen mislukte: geen verbinding
+        Outbox.settle(ops, ops.getJSONObject(0).getString("k"), Outbox.Outcome.OFFLINE, tapped);
+        Prefs.setOutbox(app, ops);
+        Prefs.setSyncError(app, "Geen verbinding", true);
+        draw();
+        assertEquals(Arrays.asList("Planten water geven", "Alex bellen"), shown());
+        // Zes seconden later wel.
+        JSONObject line = Prefs.pendingLine(app).put("at", tapped - 7000).put("from", tapped - 7000);
+        app.getSharedPreferences("tick", 0).edit().putString("pendingLine", line.toString()).commit();
+        draw();
+        assertEquals(Arrays.asList(waiting, "Planten water geven", "Alex bellen"), shown());
+        // Weer een tik, en intussen is er verbinding: de melding gaat ook niet weg onder je vinger.
+        assertTrue(ActionReceiver.save(app, "t1", null, System.currentTimeMillis()));
+        Prefs.setOutbox(app, new JSONArray());
+        Prefs.setSyncError(app, null);
+        draw();
+        assertEquals(waiting, shown().get(0));
+        // Uitloggen telt wel meteen, en er blijft niets van over.
+        Api.forgetAccount(app);
+        draw();
+        assertEquals(Collections.singletonList(app.getString(R.string.status_pair)), shown());
+        login("sleutel-sanne", "Trein boeken");
+        draw();
+        assertEquals(Collections.singletonList("Trein boeken"), shown());
+    }
+
     @Test
     public void heelVeelTakenPassenErNietAllemaalInEnDatStaatEr() throws Exception {
         int many = 400;
