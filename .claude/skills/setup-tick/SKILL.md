@@ -58,16 +58,16 @@ Follow step 11 of SETUP.md:
 
 ## Android (only if wanted)
 Follow step 10 of SETUP.md. Default: the downloaded app, nothing to build or configure.
-1. Make sure this version is deployed (it serves `/api/hello` and vouches for the official app in `assetlinks.json`).
-2. Tell them: on the phone, download the APK from https://github.com/DioVayne/tick/releases/latest, open the app and type their Tick address (or in the phone's browser: **Settings → Devices → Connect the Android app**). After logging in the app links itself. Updates: a new APK from Releases, or Obtainium. Coming from their own build: install the official app next to it, connect it, then uninstall the old one.
+1. Make sure this version is deployed (it serves `/api/hello`, which the app asks first).
+2. Tell them: on the phone, download the APK from https://github.com/DioVayne/tick/releases/latest, open the app and type their Tick address (or in the phone's browser: **Settings → Devices → Connect the Android app**). After logging in, *Set up this phone* walks them past the permissions. For notifications only their Tick can send (sharing, overdue tasks, Home Assistant), offer "Notifications from your Tick to the app" in SETUP.md; they fetch the service-account key themselves and never paste it in the chat. Updates: a new APK from Releases, or Obtainium. Coming from their own build: install the official app next to it, connect it, then uninstall the old one.
 
 Only if they want to build it themselves (own package id, name or icon):
 1. Ask the user to make their own signing key with `keytool -genkeypair -v -keystore tick-release.jks -alias tick -keyalg RSA -keysize 2048 -validity 10000` (from `android/`). They choose the passwords; never invent or type them yourself.
 2. Write `android/tick.properties` with `tickBase` (their URL; optional) and `tickPackage` (ask for a unique id, for example `com.<name>.tick`; never `nl.detussenpartij.tick`). The user adds the four signing lines themselves: `tickKeystore`, `tickKeystorePassword`, `tickKeyAlias`, `tickKeyPassword`.
-3. Build with `gradlew testDebugUnitTest assembleRelease`. Without the signing lines only `assembleDebug` works.
+3. Build with `gradlew -PtickSwitch=on :logic:test :core:testDebugUnitTest :tick:testDebugUnitTest :tick:assembleRelease` (the switch only counts on the command line). Without the signing lines only `assembleDebug` works.
 4. Have the user run `keytool -list -v -keystore tick-release.jks -alias tick` and give you the **SHA256** line.
 5. Add `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256` (that fingerprint) to `vars` in `wrangler.jsonc` and deploy again, after asking.
-6. Tell them: if they have app 1.2 or older (debug key) installed, uninstall it first (Android refuses a different signing key; widget and location need setting up again; linking is automatic after login). Then install the APK and open it; after logging in the app links itself. The same APK works for others on the same Tick (same key). Remove an old Firefox web-app install of Tick or turn off its notifications. Without Chrome (or another TWA browser) the app opens with an address bar.
+6. Tell them: if they have app 1.2 or older (debug key) installed, uninstall it first (Android refuses a different signing key; widget and location need setting up again; then log in again). Then install the APK, open it and log in. The same APK works for others on the same Tick (same key). Turn off notifications for Tick in a browser on the same phone, or they come twice.
 
 If the JDK or the Android SDK is missing for a self-build, say so and suggest the downloaded app instead. Installing them is the user's call.
 

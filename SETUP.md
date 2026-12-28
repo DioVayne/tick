@@ -110,17 +110,20 @@ curl -X POST https://tick.example.com/api/inbox \
 `due` is a date (becomes 09:00 in your time zone), a local time (`2026-11-03T14:30`) or a time with a zone. `repeat` takes a rule such as `FREQ=WEEKLY;BYDAY=MO`.
 
 ## 10. Optional: Android app
-The app opens your Tick full-screen (a Trusted Web Activity) and adds a widget with your task list, quick add, and location reminders (notify me when I arrive at or leave a place). Notifications of the web app show up as notifications of the app.
+A real Android app for your Tick (Android 12 or newer): your tasks also without a connection, reminders the phone rings itself, a widget with your task list, quick add, and location reminders (notify me when I arrive at or leave a place). It needs no Chrome or other browser. What it does is in the [user guide](docs/android.md).
 
 **Download it (recommended).** No computer or Android SDK needed.
-1. Deploy this version of Tick first (step 5 or [Updating](#updating)): the app checks your address with `/api/hello`, and `/.well-known/assetlinks.json` vouches for the official app, so it opens without an address bar. You don't need to set anything for that.
+1. Deploy this version of Tick first (step 5 or [Updating](#updating)): the app checks your address with `/api/hello`. You don't need to set anything for that.
 2. On your phone, download the app from https://github.com/DioVayne/tick/releases/latest/download/Tick.apk and open it. Android asks once to allow installing apps from your browser.
-3. Open the app and type the address of your Tick (for example `tick.example.com`). Log in; the app links itself and turns on notifications.
+3. Open the app and type the address of your Tick (for example `tick.example.com`). Log in with your email address and password. **Set up this phone** then walks you past what Android has to allow: notifications, *Alarms & reminders*, location and battery use.
    Or the other way round: open your Tick in the phone's browser, log in and tap **Settings → Devices → Connect the Android app**. That opens the app with your address already filled in (or the download page if the app isn't installed yet).
 4. Add the widget from your home screen. Afterwards the phone shows up under **Settings → Devices** with its notification and location status.
-5. For location reminders turn on location notifications in the app and choose **Allow all the time** in the permission screen.
+5. For location reminders allow location **all the time**. What is allowed and what is not is in the app under **Settings › Advanced › What the phone must allow**.
+6. Optional: [notifications from your Tick to the app](#notifications-from-your-tick-to-the-app).
 
-Updates: the app checks once a day and shows a notification when there is a new version; tap it, then open the downloaded file. You can also download the newest APK yourself: https://github.com/DioVayne/tick/releases/latest/download/Tick.apk. [Obtainium](https://obtainium.imranr.dev) can do that for you: add `https://github.com/DioVayne/tick` as a source. To use another Tick later, open **Phone settings → Change address**; the app then forgets the tasks and location reminders of the old one.
+Updates: the app checks once a day and shows a notification when there is a new version; tap it, then open the downloaded file. You can also download the newest APK yourself: https://github.com/DioVayne/tick/releases/latest/download/Tick.apk. [Obtainium](https://obtainium.imranr.dev) can do that for you: add `https://github.com/DioVayne/tick` as a source. To use another Tick later, log out (**Settings › Account and devices › Log out**) and tap **Other address** on the login screen; the app then forgets the tasks and location reminders of the old one.
+
+Coming from app 1.15 or older: version 2 installs over it as an ordinary update. You stay logged in and your widgets stay; see [Coming from an older version](docs/android.md#coming-from-an-older-version).
 
 **Or build it yourself** (JDK 17+ and the Android SDK; for your own package id, name or icon, or if you'd rather not install someone else's APK):
 1. Make your own signing key, once (from `android/`; `keytool` comes with the JDK). Choose a password and keep the file and the password safe: an update must be signed with the same key.
@@ -137,35 +140,44 @@ Updates: the app checks once a day and shows a notification when there is a new 
    tickKeyAlias=tick
    tickKeyPassword=your-key-password
    ```
-   `tickPackage` must be a unique application id of your own (not `nl.detussenpartij.tick`, that is the official app). `tickBase` is optional: with it the app starts on your address, without it the app asks, like the downloaded one. `tickKeystore` is relative to `android/` (or an absolute path). Without the four signing lines `assembleDebug` still works, but `assembleRelease` refuses.
+   `tickPackage` must be a unique application id of your own (not `nl.detussenpartij.tick`, that is the official app). `tickBase` is optional: with it the app only logs in on your address, without it the app asks, like the downloaded one. `tickKeystore` is relative to `android/` (or an absolute path). Without the four signing lines `assembleDebug` still works, but `assembleRelease` refuses.
 3. Build (from `android/`; on Windows `gradlew.bat`):
    ```bash
-   ./gradlew testDebugUnitTest assembleRelease
+   ./gradlew -PtickSwitch=on :logic:test :core:testDebugUnitTest :tick:testDebugUnitTest :tick:assembleRelease
    ```
-   The APK is in the `tick-android-build` folder under your local app data (or the temp folder).
+   `-PtickSwitch=on` belongs on the command line, not in `tick.properties`. Without it you get *Tick Next*, a test version with `.next` behind your application id that installs next to the app instead of updating it. The APK is in `tick-android-build/tick/outputs/apk/release/` under your local app data (or the temp folder).
 4. Get the fingerprint of your key and copy the line after **SHA256**:
    ```bash
    keytool -list -v -keystore tick-release.jks -alias tick
    ```
-5. Add `"ANDROID_PACKAGE": "com.yourname.tick"` and `"ANDROID_CERT_SHA256": "AA:BB:…"` (that fingerprint) to `vars` in `wrangler.jsonc` and deploy again. With both, `/.well-known/assetlinks.json` also vouches for your build, so it opens without an address bar.
+5. Add `"ANDROID_PACKAGE": "com.yourname.tick"` and `"ANDROID_CERT_SHA256": "AA:BB:…"` (that fingerprint) to `vars` in `wrangler.jsonc` and deploy again. Then **Connect the Android app** in the browser opens your build, and `/.well-known/assetlinks.json` vouches for it.
 6. Install the APK and continue with step 3 above.
 
 Good to know:
 - **Switching from your own build to the downloaded app:** the official app has its own package id, so it installs next to your build. Install it, connect it (step 3), set up the widget and location again, then uninstall your own build. You can remove `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256` afterwards.
 - Coming from app 1.2 or older (signed with a debug key)? Uninstall it first — Android refuses to update an app signed with a different key. Set up the widget and location again afterwards; linking happens by itself after you log in.
 - To test a debug build, add the debug key's SHA-256 to `ANDROID_CERT_SHA256` after a comma.
-- Installed Tick in Firefox as a web app before? Remove that installation, or turn off its notifications, or you get every notification twice.
-- The app needs Chrome (or another browser that supports Trusted Web Activities). Without one it opens with an address bar. It also opens with an address bar if your Tick runs an older version without the official app in `assetlinks.json`.
+- Did you allow notifications for Tick in a browser on the same phone too? Turn them off there, or you get notifications twice.
+
+### Notifications from your Tick to the app
+Reminders at a time or a place come from the phone itself and need nothing here. What only your Tick knows reaches the app through Firebase Cloud Messaging, Google's notification service: a task or list someone shares with you or completes, the daily reminder for overdue tasks, Home Assistant triggers, and a new appointment that clashes with a task. This is off until you set it up; it is free and takes about fifteen minutes.
+1. Make a Firebase project and add the package name of your app: `nl.detussenpartij.tick` for the downloaded app, or your own `tickPackage`. Every step, and where to find each value, is under "Firebase setup (owner)" in [ARCHITECTURE.md](ARCHITECTURE.md).
+2. Fill in `FCM_PROJECT_ID`, `FCM_SENDER_ID`, `FCM_API_KEY` and `FCM_APPS` in your `wrangler.jsonc` (the block is in `wrangler.example.jsonc`).
+3. Store the service-account key as a secret, never in a file in this folder: `npx wrangler secret put FCM_PUSH_ACCOUNT < service-account.json`. Delete the file afterwards.
+4. `npm run db:migrate`, then `npm run deploy`. In the browser, **Settings → Notifications → Send test notification** should now arrive on the phone.
+
+Tick encrypts every message for the phone, so Google can't read it. Google does see that a notification is sent, when, roughly how large it is, and to which device.
 
 ### Releasing the Android app (maintainers)
 The official APK is built by [.github/workflows/android-release.yml](.github/workflows/android-release.yml) when you push a tag `android-v<versionName>`. It needs the project's release key, which only the maintainer holds:
 1. Once: make the key (`keytool -genkeypair -v -keystore tick-official.jks -alias tick -keyalg RSA -keysize 4096 -validity 10000`), keep it and its passwords in a password manager **and** an offline backup. Losing it means no more updates for anyone who installed the app; leaking it means someone can publish a fake update.
 2. Once: add four repository secrets (**Settings → Secrets and variables → Actions**): `TICK_KEYSTORE_BASE64` (the file as base64, e.g. `base64 -w0 tick-official.jks`), `TICK_KEYSTORE_PASSWORD`, `TICK_KEY_ALIAS`, `TICK_KEY_PASSWORD`.
 3. Once: put the key's SHA-256 fingerprint (`keytool -list -v -keystore tick-official.jks -alias tick`) in `OFFICIAL_APP.certs` in `src/assetlinks.ts`. The workflow refuses to publish an APK whose signature isn't there.
-4. Each release: raise `versionCode` and `versionName` in `android/app/build.gradle`, merge, then `git tag android-v1.5.0 && git push origin android-v1.5.0`. The workflow runs the JUnit tests, builds, checks the signature and attaches `Tick-1.5.0.apk` and `Tick.apk` to a new release. Installed apps notice the new version within a day.
+4. Each release: raise `versionCode` and `versionName` in `android/tick/build.gradle` (numbers only, such as `2.0.0`: a version with letters behind it is a test version, and installed apps don't see it), merge, then `git tag android-v2.0.0 && git push origin android-v2.0.0`. The workflow runs the tests, builds with `-PtickSwitch=on`, checks the signature, the package name and the version, and attaches `Tick-2.0.0.apk` and `Tick.apk` to a new release. Keep the tag form and the name `Tick.apk`: installed apps, also 1.15 and older, compare the tag of the newest release with their own version once a day and download that file. **Settings › Update Tick** in those older apps compares the `versionCode`, which `src/appupdate.ts` reads from `build.gradle` at the tag; it can lag up to six hours behind.
+5. Going back to the app before 2.0.0 is a release too, with a higher number: "The way back" in [docs/switch-over.md](docs/switch-over.md).
 
 ### Google Play app (maintainers)
-The Play app is a fixed build of the same code: package `nl.ticktodo.app` (can never change; never `nl.detussenpartij.tick`, that is the GitHub app), it starts on `https://app.ticktodo.nl`, and the address stays changeable under **Phone settings → Change address**. It does not look for updates on GitHub; Play updates it. Both apps can be installed side by side. It also leaves out two permissions Play only allows with a declaration (`src/play/AndroidManifest.xml`): `ACTIVITY_RECOGNITION` (so no *On time on the road*) and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (the battery button opens the app's settings). In Play Console declare background location (place reminders) with a demo video, and answer the health declaration with *no health features*.
+The Play app is a fixed build of the same code: package `nl.ticktodo.app` (can never change; never `nl.detussenpartij.tick`, that is the GitHub app), it starts on `https://app.ticktodo.nl`, and **Other address** on the login screen leads to any other Tick. It does not look for updates on GitHub; Play updates it. Both apps can be installed side by side. It also leaves out two permissions Play only allows with a declaration (`android/tick/src/play/AndroidManifest.xml`): `ACTIVITY_RECOGNITION` (so no *On time on the road*) and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (the battery button opens the app's settings). In Play Console declare background location (place reminders) with a demo video, answer the health declaration with *no health features*, and name **Device or other IDs** in Data safety (the push address from Firebase); the exact answers are in [store/google-play/switch-over.md](store/google-play/switch-over.md).
 
 Play App Signing: Google keeps the **app signing key** and signs what phones install; you keep an **upload key** and sign what you upload with it. Lose the upload key and Google can reset it; the app signing key can't be lost by you.
 
@@ -180,11 +192,11 @@ Play App Signing: Google keeps the **app signing key** and signs what phones ins
    tickKeyAlias=upload
    tickKeyPassword=your-key-password
    ```
-3. Each release: raise `versionCode` (and `versionName`) in `android/app/build.gradle`, then build the bundle (from `android/`; on Windows `gradlew.bat`):
+3. Each release: raise `versionCode` (and `versionName`) in `android/tick/build.gradle`, then build the bundle (from `android/`; on Windows `gradlew.bat`):
    ```bash
-   ./gradlew -PtickPreset=play testDebugUnitTest bundleRelease
+   ./gradlew -PtickSwitch=on -PtickPreset=play :logic:test :core:testDebugUnitTest :tick:testDebugUnitTest :tick:bundleRelease
    ```
-   The `.aab` is in `tick-android-build/app/outputs/bundle/release/` under your local app data (or the temp folder). Upload it in Play Console under **Test and release** (internal testing first). A `versionCode` can be used only once per app on Play.
+   The `.aab` is in `tick-android-build/tick/outputs/bundle/release/` under your local app data (or the temp folder). Upload it in Play Console under **Test and release** (internal testing first). A `versionCode` can be used only once per app on Play.
 4. Once, after the first upload: copy the SHA-256 of the **app signing key** from Play Console (**Test and release → App integrity → App signing**) into `PLAY_APP.certs` in `src/assetlinks.ts`, so every Tick vouches for the Play app (it can be pointed at any Tick). On app.ticktodo.nl also set `"ANDROID_PACKAGE": "nl.ticktodo.app"` and `"ANDROID_CERT_SHA256"` (the app signing key, plus the upload key after a comma for testing your own uploaded builds) in its `wrangler.jsonc`, deploy, and check `https://app.ticktodo.nl/.well-known/assetlinks.json`.
 
 ## 11. Optional: attachments

@@ -78,7 +78,7 @@
     // "MAX_ACCOUNT_MB": "100"
     // Only for an Android app you build yourself: its applicationId. The downloaded app (GitHub Releases) needs nothing here.
     // "ANDROID_PACKAGE": "com.example.tick"
-    // SHA-256 fingerprint(s) of your own signing key, comma-separated; needed to open your build without an address bar
+    // SHA-256 fingerprint(s) of your own signing key, comma-separated; with it assetlinks.json vouches for your build
     // "ANDROID_CERT_SHA256": "AA:BB:…"
     // Optional: "Forgot password?" by email, sent through Resend (resend.com). Set the key as a secret with
     // `npx wrangler secret put RESEND_API_KEY` (never here) and fill in a sender on a domain verified in Resend.
@@ -115,7 +115,7 @@
     // "DEMO": "true",
     // With DEMO: at most this many demos at the same time (default 200).
     // "DEMO_MAX": "200"
-    // Push notifications in the native Android app ("Tick Next"), through Firebase Cloud Messaging. Optional: without
+    // Push notifications in the Android app (2.0.0 and newer), through Firebase Cloud Messaging. Optional: without
     // all four values below plus the secret FCM_PUSH_ACCOUNT, nothing is sent through Firebase and the app shows
     // "not set up on this server" (reminders on the phone itself keep working). Steps and where to find each value:
     // "Firebase setup (owner)" in ARCHITECTURE.md. Every message is encrypted for the phone: Google can't read it.
@@ -125,7 +125,7 @@
     // "FCM_SENDER_ID": "123456789012",
     // "FCM_API_KEY": "AIza…",
     // Android package of each app that may register, with its Firebase app id (mobilesdk_app_id):
-    // "FCM_APPS": "{\"com.example.tick.next\":\"1:123456789012:android:0123456789abcdef\"}"
+    // "FCM_APPS": "{\"com.example.tick\":\"1:123456789012:android:0123456789abcdef\"}"
   },
   "observability": { "enabled": true }
 }
