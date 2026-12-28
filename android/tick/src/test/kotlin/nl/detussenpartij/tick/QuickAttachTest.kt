@@ -26,10 +26,12 @@ import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.feature.attachments.AttachWork
+import nl.detussenpartij.tick.feature.attachments.Pick
 import nl.detussenpartij.tick.feature.attachments.QuickAttach
 import nl.detussenpartij.tick.screenshots.Picked
 import nl.detussenpartij.tick.screenshots.SamplePictures
 import nl.detussenpartij.tick.ui.AppStage
+import nl.detussenpartij.tick.ui.lastToast
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -285,7 +287,7 @@ class QuickAttachTest {
         w.close()
     }
 
-    @Test fun `without a connection the task is kept, a photo of the camera too, and it says so of other files`() {
+    @Test fun `without a connection the task is kept with its photo and its file, and they follow by themselves`() {
         val w = open()
         w.view<EditText>(R.id.title).setText("Fix the bike")
         w.more()
@@ -303,10 +305,17 @@ class QuickAttachTest {
         w.view<View>(R.id.send).performClick()
         w.until("the window to close") { w.activity.isFinishing }
         w.close()
-        w.until("the message") { ShadowToast.shownToastCount() >= 2 }
+        val follows = app.getString(R.string.nat_later_follows)
+        w.until("the message") { ShadowToast.showedToast(lastToast(follows)) }
         assertTrue("the photo of the camera waits on the phone", File(app.filesDir, "photos").walkTopDown().any { it.isFile && it.length() > 1000 })
         assertEquals(emptyList<String>(), sent())
-        assertEquals("only what waits is kept", 0, kept())
+        assertEquals("the app has a copy: nothing is on loan any more", 0, kept())
+        assertEquals("kept with the task, whatever happens to the app", listOf(Pick.FIELD), runBlocking { rig.repo.later.all() }.map { it.field })
+        rig.server.offline = false
+        runBlocking { rig.repo.refresh() }
+        w.until("both files") { sent().size == 2 }
+        assertTrue("manual.txt" in sent())
+        w.until("nothing left") { runBlocking { rig.repo.later.all() }.isEmpty() && File(app.filesDir, "photos").walkTopDown().none { it.isFile } }
     }
 
     @Test fun `only on a Tick that keeps files, and only while the feature is on`() {

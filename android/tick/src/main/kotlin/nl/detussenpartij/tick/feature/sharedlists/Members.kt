@@ -39,6 +39,7 @@ import nl.detussenpartij.tick.core.sharing.WhoDesk
 import nl.detussenpartij.tick.core.sharing.WhoPick
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.openTick
 import nl.detussenpartij.tick.recipientHint
 import nl.detussenpartij.tick.trouble
 
@@ -128,6 +129,7 @@ internal fun MembersSheet(arg: String?) {
                     label = stringResource(R.string.slist_invite_label),
                     hint = recipientHint(others = offer.isNotEmpty()),
                     enabled = !busy,
+                    email = openTick(),
                     onDone = send,
                 )
                 Text(stringResource(R.string.slist_share_hint), style = TickTheme.type.meta, color = TickTheme.colors.muted)

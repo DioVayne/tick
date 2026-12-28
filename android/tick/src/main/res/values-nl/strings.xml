@@ -277,6 +277,13 @@
     <!-- {n} -->
     <string name="nat_unsent_photos">foto\'s (%1$s)</string>
     <!-- {n} -->
+    <string name="nat_unsent_files">bijlagen (%1$s)</string>
+    <!-- {n} -->
+    <string name="nat_unsent_invites">uitnodigingen voor nieuwe taken (%1$s)</string>
+    <!-- {n} -->
+    <string name="nat_unsent_triggers">Home Assistant-triggers van nieuwe taken (%1$s)</string>
+    <string name="nat_later_follows">Taak toegevoegd. Delen, Home Assistant-triggers en bijlagen volgen vanzelf zodra Tick bereikbaar is.</string>
+    <!-- {n} -->
     <string name="nat_unsent_typed">taken die nog niet zijn toegevoegd (%1$s)</string>
     <!-- {n} -->
     <string name="nat_unsent_spoken">opnames (%1$s)</string>
@@ -1125,7 +1132,6 @@
     <string name="nat_web_relogin_note">Wat je op deze telefoon gewijzigd hebt, wordt eerst verstuurd.</string>
     <string name="nat_web_relogin_button">Opnieuw inloggen</string>
     <string name="nat_web_file_again">De pagina is opnieuw geopend terwijl je koos. Kies het bestand nog een keer.</string>
-    <string name="add_later_offline">Taak toegevoegd. Delen, Home Assistant-triggers en bijlagen kunnen alleen met verbinding: voeg ze toe vanuit de taak als je weer online bent.</string>
     <string name="add_share">Samen doen met…</string>
     <string name="add_share_set">Samen met</string>
     <string name="nat_celebrate_switch">Een klein feestje bij afvinken</string>

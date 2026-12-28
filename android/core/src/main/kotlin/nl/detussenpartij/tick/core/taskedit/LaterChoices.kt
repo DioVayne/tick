@@ -1,0 +1,174 @@
+package nl.detussenpartij.tick.core.taskedit
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.account.SessionValue
+import nl.detussenpartij.tick.core.account.Sessions
+import nl.detussenpartij.tick.core.net.TickJson
+import nl.detussenpartij.tick.core.net.flag
+import nl.detussenpartij.tick.core.net.number
+import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.store.LocalStore
+import nl.detussenpartij.tick.core.store.Meta
+import nl.detussenpartij.tick.core.store.OpType
+import nl.detussenpartij.tick.core.store.StoreTx
+
+/**
+ * One choice that was made for a new task and is a call of its own ([AfterCreate]), as the phone stores it until the
+ * server has it.
+ *
+ * @property field which feature it is of: the name of its draft field.
+ * @property ready the feature did what it can do without the server ([AfterCreate.made]).
+ * @property tried when it was last sent (ms), and [tries] how often. Not 0: the server may have it already, although the
+ *   phone never heard so (the app was ended, the connection was gone).
+ * @property failed how often the server gave an error of its own.
+ * @property refused the server said no while nobody was there to hear why: only tried again when somebody is.
+ */
+data class LaterChoice(
+    val task: String,
+    val field: String,
+    val value: JsonElement,
+    val ready: Boolean = false,
+    val tried: Long = 0,
+    val tries: Int = 0,
+    val failed: Int = 0,
+    val refused: Boolean = false,
+) {
+    /** Not before this (ms): every try that did not work makes the wait twice as long. */
+    val due: Long get() = if (tries == 0) 0 else tried + pause
+
+    private val pause: Long get() = (FIRST_MS shl (tries - 1).coerceAtMost(20)).coerceAtMost(MOST_MS)
+
+    /** A clock that was set back does not make it wait for ever. */
+    fun isDue(now: Long): Boolean = tries == 0 || now !in tried until due
+
+    internal fun toJson(): JsonObject = buildJsonObject {
+        put("task", task)
+        put("field", field)
+        put("value", value)
+        if (ready) put("ready", true)
+        if (tries > 0) {
+            put("tried", tried)
+            put("tries", tries)
+        }
+        if (failed > 0) put("failed", failed)
+        if (refused) put("refused", true)
+    }
+
+    companion object {
+        const val FIRST_MS = 10_000L
+        const val MOST_MS = 6 * 60 * 60_000L
+
+        internal fun of(o: JsonObject): LaterChoice? {
+            return LaterChoice(
+                task = o.text("task") ?: return null,
+                field = o.text("field") ?: return null,
+                value = o["value"] ?: return null,
+                ready = o.flag("ready") == true,
+                tried = o.number("tried")?.toLong() ?: 0,
+                tries = o.number("tries")?.toInt() ?: 0,
+                failed = o.number("failed")?.toInt() ?: 0,
+                refused = o.flag("refused") == true,
+            )
+        }
+    }
+}
+
+/**
+ * The choices for new tasks that the server does not have yet ([Meta.LATER]). They are written in the step that makes the
+ * task and takes its draft away (`TickRepository.addTask`), so the app can be ended at any moment: there is the draft, or
+ * the task with everything that was chosen for it. Each goes when the server has it, or when the person was told that it
+ * cannot be done.
+ *
+ * It stands next to the tasks of the account and goes with them: logging out or somebody else's login removes it, and
+ * after the server ended a login it waits for the same person. [AfterCreates] does the work.
+ */
+class LaterChoices internal constructor(private val store: LocalStore, sessions: Sessions, private val soon: (Long) -> Unit = {}) {
+    /** Everything that waits, in the order it was chosen. */
+    suspend fun all(): List<LaterChoice> = store.read(::read)
+
+    /** How many things of [field] wait, as [count] counts them; also when nobody is logged in. Those of a task that was deleted do not. */
+    suspend fun waiting(field: String, count: (LaterChoice) -> Int = { 1 }): Int = store.read { tx ->
+        read(tx).filter { it.field == field && tx.task(it.task)?.deleted != true }.sumOf(count)
+    }
+
+    /** What is chosen by hand in the task itself takes the place of what waits for it. */
+    suspend fun drop(mark: SessionMark, task: String, field: String) = change(mark, task, field) { null }
+
+    /** In the step that makes [task]. */
+    internal fun into(tx: StoreTx, task: String, chosen: Map<String, JsonElement>) {
+        if (chosen.isNotEmpty()) write(tx, read(tx) + chosen.map { (field, value) -> LaterChoice(task, field, value) })
+    }
+
+    /** [how] the choice changes; null: it is done. Gives what it is now, or null when it is not there (any more) or not for [mark]. */
+    internal suspend fun change(mark: SessionMark, task: String, field: String, how: (LaterChoice) -> LaterChoice?): LaterChoice? = store.write(mark) { tx ->
+        val all = read(tx)
+        val at = all.indexOfFirst { it.task == task && it.field == field }
+        if (at < 0) return@write null
+        val next = how(all[at])
+        if (next != all[at]) write(tx, all.toMutableList().apply { if (next == null) removeAt(at) else set(at, next) })
+        next
+    }
+
+    /** Is the task still to be made on the server: its creation waits in the outbox, or was set aside? */
+    internal suspend fun creating(task: String): Boolean = store.read { tx -> tx.ops().any { it.type == OpType.CREATE && it.taskId == task } }
+
+    /** The server did not want the task itself: the person knows, and decides about it. */
+    internal suspend fun setAside(task: String): Boolean = store.read { tx -> tx.ops().any { it.type == OpType.CREATE && it.taskId == task && !it.waiting } }
+
+    /**
+     * What waits for its next try gets one with the first round after that. When that is within a minute the app asks for
+     * a round itself, as long as it runs: a server with a short failure, or an app that was ended a moment ago.
+     */
+    internal suspend fun askSoon(now: Long) {
+        val next = all().filter { it.tries > 0 && !it.refused }.minOfOrNull { it.due - now } ?: return
+        if (next in 1..SOON_MS) soon(next)
+    }
+
+    private fun read(tx: StoreTx): List<LaterChoice> = try {
+        (tx.meta(Meta.LATER)?.let { TickJson.parseToJsonElement(it) } as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(LaterChoice::of) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun write(tx: StoreTx, all: List<LaterChoice>) = tx.setMeta(Meta.LATER, if (all.isEmpty()) null else JsonArray(all.map { it.toJson() }).toString())
+
+    // ---------- in this run of the app ----------
+
+    // The tasks that were made in this run, with when: whoever made one is there to hear how it went.
+    private val made = SessionValue<Map<String, Long>>(sessions, emptyMap())
+
+    internal fun justMade(mark: SessionMark, task: String) = made.update(mark) { all -> all.filterValues { now() - it < THERE_MS } + (task to now()) }
+
+    internal fun isJustMade(task: String): Boolean = made.value[task]?.let { now() - it < THERE_MS } == true
+
+    private fun now() = System.nanoTime() / 1_000_000
+
+    /**
+     * One at a time carries things out for a login: two at once would each send the same choice. Whoever comes meanwhile
+     * ([again]) leaves it to the one that is busy, who then looks once more.
+     */
+    internal class Turn(val mark: SessionMark) {
+        val busy = Mutex()
+
+        /** Making the choices ready is short, and does not wait for an upload that is under way. */
+        val readying = Mutex()
+        @Volatile var again = false
+    }
+
+    private var turn: Turn? = null
+
+    internal fun turn(mark: SessionMark): Turn = synchronized(this) { turn?.takeIf { it.mark === mark } ?: Turn(mark).also { turn = it } }
+
+    private companion object {
+        const val SOON_MS = 60_000L
+
+        /** So long after Save somebody is thought to be there still, also when no screen of the app is (Quick add). */
+        const val THERE_MS = 5 * 60_000L
+    }
+}

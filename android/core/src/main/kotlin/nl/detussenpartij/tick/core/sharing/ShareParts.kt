@@ -17,12 +17,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -191,6 +196,8 @@ fun ConfirmBox(
  * @param label what the group is called ("With whom"); [hint] stands in the empty field.
  * @param picked the name of who is chosen now, to mark their chip (the composer, where choosing is not sending).
  * @param error what went wrong the last time, in red under the field; it is read out when it appears.
+ * @param email only an e-mail address will do in the field: the keyboard for one.
+ * @param refuse why what was typed will not do, in the place of [error]; null when it will. What was typed then stays.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -203,18 +210,28 @@ fun PeoplePick(
     modifier: Modifier = Modifier,
     picked: String? = null,
     error: String? = null,
+    email: Boolean = false,
+    refuse: (String) -> String? = { null },
     onPerson: (Person) -> Unit,
     onTyped: (String) -> Unit,
 ) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    var refused by rememberSaveable { mutableStateOf<String?>(null) }
     val go = {
         val text = typed.text.trim()
         if (text.isNotEmpty() && !busy) {
-            onTyped(text)
-            typed = TextFieldValue("")
+            refused = refuse(text)
+            if (refused == null) {
+                onTyped(text)
+                typed = TextFieldValue("")
+            }
         }
+    }
+    val change = { next: TextFieldValue ->
+        if (next.text != typed.text) refused = null
+        typed = next
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = type.meta, color = colors.muted)
@@ -240,17 +257,25 @@ fun PeoplePick(
         }
         // With large text the field gets the whole width and the button a row of its own.
         if (largeText()) {
-            TickField(typed, { typed = it }, label = hint, modifier = Modifier.fillMaxWidth(), maxLength = 254, onDone = go)
+            TickField(typed, change, label = hint, modifier = Modifier.fillMaxWidth(), maxLength = 254, email = email, onDone = go)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 ShareButton(send, primary = true, enabled = typed.text.isNotBlank() && !busy, onClick = go)
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TickField(typed, { typed = it }, label = hint, modifier = Modifier.weight(1f), maxLength = 254, onDone = go)
+                TickField(typed, change, label = hint, modifier = Modifier.weight(1f), maxLength = 254, email = email, onDone = go)
                 ShareButton(send, primary = true, enabled = typed.text.isNotBlank() && !busy, onClick = go)
             }
         }
-        if (error != null) Text(error, style = type.label, color = colors.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+        (refused ?: error)?.let { why ->
+            // The field stands just above the keyboard: what comes under it is scrolled into view.
+            val inView = remember { BringIntoViewRequester() }
+            LaunchedEffect(why) {
+                withFrameNanos { }
+                inView.bringIntoView()
+            }
+            Text(why, style = type.label, color = colors.danger, modifier = Modifier.bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Assertive })
+        }
     }
 }
 

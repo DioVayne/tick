@@ -29,6 +29,7 @@ import nl.detussenpartij.tick.core.sharing.Person
 import nl.detussenpartij.tick.core.sharing.ShareMode
 import nl.detussenpartij.tick.core.sharing.WhoDesk
 import nl.detussenpartij.tick.core.sharing.WhoPick
+import nl.detussenpartij.tick.openTick
 import nl.detussenpartij.tick.recipientHint
 
 /** What the share window of a task holds: whether it is open, whom it is for and in which form. Kept over a rotation. */
@@ -102,6 +103,7 @@ internal fun ShareWindow(
             label = stringResource(R.string.share_to_label),
             hint = recipientHint(others = people.isNotEmpty()),
             enabled = !busy,
+            email = openTick(),
             onChange = ::ready,
             onDone = send,
         )

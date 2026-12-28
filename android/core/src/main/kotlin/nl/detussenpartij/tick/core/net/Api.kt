@@ -105,6 +105,11 @@ sealed interface ApiResult {
      * @property retryAfterMs how long the answer says to wait ([RetryAfter]), or null.
      */
     data class Failed(val status: Int, val error: ServerError, val retryAfterMs: Long? = null) : ApiResult
+
+    companion object {
+        /** An answer of this kind says nothing about what was asked: the server failed, or it was too busy. */
+        fun passing(status: Int): Boolean = status >= 500 || status in setOf(401, 408, 425, 429)
+    }
 }
 
 /** How a call proves who it is. */

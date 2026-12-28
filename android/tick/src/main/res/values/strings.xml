@@ -277,6 +277,13 @@
     <!-- {n} -->
     <string name="nat_unsent_photos">photos (%1$s)</string>
     <!-- {n} -->
+    <string name="nat_unsent_files">attachments (%1$s)</string>
+    <!-- {n} -->
+    <string name="nat_unsent_invites">invitations for new tasks (%1$s)</string>
+    <!-- {n} -->
+    <string name="nat_unsent_triggers">Home Assistant triggers of new tasks (%1$s)</string>
+    <string name="nat_later_follows">Task added. Sharing, Home Assistant triggers and attachments follow by themselves as soon as Tick can be reached.</string>
+    <!-- {n} -->
     <string name="nat_unsent_typed">tasks not added yet (%1$s)</string>
     <!-- {n} -->
     <string name="nat_unsent_spoken">recordings (%1$s)</string>
@@ -1125,7 +1132,6 @@
     <string name="nat_web_relogin_note">What you changed on this phone is sent first.</string>
     <string name="nat_web_relogin_button">Log in again</string>
     <string name="nat_web_file_again">The page was opened again while you were choosing. Choose the file once more.</string>
-    <string name="add_later_offline">Task added. Sharing, Home Assistant triggers and attachments need a connection: add them from the task once you are online.</string>
     <string name="add_share">Do it together with…</string>
     <string name="add_share_set">Together with</string>
     <string name="nat_celebrate_switch">A small party when you tick off</string>

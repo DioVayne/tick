@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +82,8 @@ fun Modifier.fieldBox(): Modifier {
 /**
  * One line of text to type, in a box ([fieldBox], a name, a search): [hint] stands in it while it is empty and [label] is
  * what a screen reader calls it. With large text a long hint makes the box higher ([FieldHint]). [onDone] is the
- * keyboard's own button. With [focus] the keyboard comes up at once. At most [maxLength] characters are taken.
+ * keyboard's own button. With [focus] the keyboard comes up at once, with [email] the one for an e-mail address. At most
+ * [maxLength] characters are taken.
  */
 @Composable
 fun TickField(
@@ -93,6 +95,7 @@ fun TickField(
     maxLength: Int = Int.MAX_VALUE,
     focus: Boolean = false,
     action: ImeAction = ImeAction.Done,
+    email: Boolean = false,
     onDone: () -> Unit = {},
 ) {
     val colors = TickTheme.colors
@@ -110,7 +113,8 @@ fun TickField(
             modifier = Modifier.fillMaxWidth().focusRequester(requester).semantics { contentDescription = label },
             textStyle = type.body.copy(color = colors.text),
             cursorBrush = SolidColor(colors.accent),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = action),
+            keyboardOptions = if (email) KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = action)
+            else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = action),
             keyboardActions = KeyboardActions(onDone = { onDone() }, onSearch = { onDone() }),
             singleLine = true,
         )

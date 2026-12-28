@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.ui
 import nl.detussenpartij.tick.core.feature.BuildFlags
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.KeepsUnsent
+import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.account.AccountFeature
 import nl.detussenpartij.tick.feature.ai.AiFeature
@@ -55,6 +56,9 @@ import nl.detussenpartij.tick.feature.welcome.WelcomeFeature
 object FeatureList {
     /** The features that keep something on the phone that the server does not have: asked before anything throws it away. */
     val keeps: List<KeepsUnsent> get() = all.filterIsInstance<KeepsUnsent>()
+
+    /** The features that do something with a new task once the server has it. */
+    val afterCreates: List<AfterCreate> get() = all.filterIsInstance<AfterCreate>()
 
     val all: List<Feature> = listOf(
         AccountFeature,

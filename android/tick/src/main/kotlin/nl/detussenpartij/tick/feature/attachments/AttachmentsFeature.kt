@@ -19,6 +19,7 @@ import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.taskedit.EditIcons
+import nl.detussenpartij.tick.core.taskedit.Later
 import nl.detussenpartij.tick.core.tasklist.RowMark
 
 /**
@@ -79,26 +80,23 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
      * The new task is on the server: what was picked in the composer goes to it (`afterCreate` in
      * public/composer.js). A failure is a message per file, as when adding from the task itself.
      */
-    override suspend fun created(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
-        AttachHub.of(context, repo).uploads.add(taskId, Pick.list(value))
-    }
+    override suspend fun send(context: Context, repo: TickRepository, later: Later): AfterCreate.Sent = AttachHub.of(context, repo).uploads.send(later)
 
-    /** A photo that was taken for it belongs to the task from here on, also when the server is out of reach for days. */
-    override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
-        repo.attachments.batch { mine -> AttachHub.of(context, repo).kept.keep(mine, Pick.list(value), taskId) }
-    }
+    /**
+     * What was picked belongs to the task from here on, also when the server is out of reach for days: a photo that was
+     * taken for it, and a copy of what is of another app.
+     */
+    override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement): JsonElement? =
+        repo.attachments.batch { mine -> Pick.json(AttachHub.of(context, repo).own(mine, taskId, Pick.list(value))) }
 
-    /** Files that are elsewhere on the phone are added again later, from the task: the app need not read these any more. */
-    override suspend fun missed(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
-        AttachHub.of(context, repo).uris.let { uris -> Pick.list(value).forEach(uris::giveBack) }
-    }
-
-    /** The photos that wait on the phone ([KeptPhotos]). */
+    /** The photos and files that wait on the phone ([KeptPhotos]), and those that wait where they are. */
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? {
-        val kept = AttachHub.of(context, repo).kept
-        if (kept.waiting() == 0) return null
+        val hub = AttachHub.of(context, repo)
         // What waited too long, and is not shown any more, goes first.
-        repo.sessions.peek()?.let { kept.look(it) }
-        return kept.waiting().takeIf { it > 0 }?.let { Unsent(it, R.string.nat_unsent_photos) }
+        if (hub.kept.waiting() > 0) repo.sessions.peek()?.let { hub.kept.look(it) }
+        val kept = hub.kept.whatWaits()
+        val lent = hub.lent()
+        val count = kept.size + lent.size
+        return if (count == 0) null else Unsent(count, if (lent.isEmpty() && kept.all { it.picture }) R.string.nat_unsent_photos else R.string.nat_unsent_files)
     }
 }

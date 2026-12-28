@@ -270,8 +270,8 @@ public class QuickAddActivity extends ComponentActivity {
         /** Tekent de lijst in slot, met before (null: niets) er al in; changed na elke verandering. */
         Picked open(QuickAddActivity popup, ViewGroup slot, String before, Runnable changed);
 
-        /** De taak staat in de gegevenslaag: wat er gekozen was gaat erheen, voor de login van de popup. */
-        void send(android.content.Context app, SessionMark who, String taskId, String picked);
+        /** De taak staat in de gegevenslaag, met wat er gekozen was: dat gaat er nu heen, voor de login van de popup. */
+        void send(android.content.Context app, SessionMark who, String taskId);
 
         /** Het concept is weggegooid. */
         void drop(android.content.Context app, String picked);
@@ -1185,10 +1185,11 @@ public class QuickAddActivity extends ComponentActivity {
         new Thread(LegacyTasks.pin(who, () -> {
             String id = null;
             try {
-                id = LegacyTasks.of(app).add(text, inList, remind, more.toString());
-                if (id != null) TaskWidgetProvider.updateAll(app);
                 Files f = files;
-                if (id != null && job.sent.files != null && f != null) f.send(app, who, id, job.sent.files);
+                // In één stap met de taak bewaard: wordt de app nu gestopt, dan zijn de bestanden er nog.
+                id = LegacyTasks.of(app).add(text, inList, remind, more.toString(), f == null ? null : job.sent.files);
+                if (id != null) TaskWidgetProvider.updateAll(app);
+                if (id != null && job.sent.files != null && f != null) f.send(app, who, id);
             } catch (RuntimeException e) {
                 android.util.Log.w("Tick", "Snel toevoegen mislukt", e);
             }

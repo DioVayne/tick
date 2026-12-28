@@ -490,6 +490,7 @@ private fun KeptRow(hub: AttachHub, photo: KeptPhoto, onRetry: () -> Unit, onDel
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(colors.line)) {
                 picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                if (!photo.picture) Icon(EditIcons.Clip, contentDescription = null, tint = colors.muted, modifier = Modifier.align(Alignment.Center).size(20.dp))
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(stringResource(R.string.nat_att_not_sent), style = TickTheme.type.row, color = colors.danger)

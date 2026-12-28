@@ -69,6 +69,8 @@ import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.TimelineScope
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
+import nl.detussenpartij.tick.isEmail
+import nl.detussenpartij.tick.openTick
 import nl.detussenpartij.tick.recipientHint
 import nl.detussenpartij.tick.reportsOn
 import nl.detussenpartij.tick.trouble
@@ -150,6 +152,8 @@ private fun NewShareLine(scope: TimelineScope) {
     val draft = scope.fields[ShareFeature.DRAFT] as? JsonObject
     val chosen = draft?.text("name")
     var open by rememberSaveable { mutableStateOf(false) }
+    val byEmail = openTick()
+    val emailNeeded = stringResource(R.string.err_share_email_needed)
     // The form that is chosen before anyone is: kept here until a person is picked, then in the draft.
     var pending by rememberSaveable { mutableStateOf(ShareMode.SHARED) }
     val mode = if (draft != null) ShareDraft.mode(draft) else pending
@@ -186,6 +190,9 @@ private fun NewShareLine(scope: TimelineScope) {
                     send = stringResource(R.string.dp_done),
                     busy = false,
                     picked = chosen,
+                    email = byEmail,
+                    // Said here and now, not only once the task is made (`pickShare` in public/composer.js).
+                    refuse = { typed -> emailNeeded.takeIf { byEmail && !isEmail(typed) } },
                     onPerson = { scope.put(ShareFeature.DRAFT, ShareDraft.of(it, mode)); open = false },
                     onTyped = { scope.put(ShareFeature.DRAFT, ShareDraft.of(it, mode)); open = false },
                 )

@@ -158,7 +158,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     val repo = LocalRepository.current
     val editScope = LocalEditScope.current
     val context = LocalContext.current.applicationContext
-    val laterOffline = stringResource(R.string.add_later_offline)
+    val laterFollows = stringResource(R.string.nat_later_follows)
     val zone = rememberTickZone()
     val prefs = rememberDayPrefs()
     val words = rememberTimelineText()
@@ -231,7 +231,8 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     /** [stay]: the field stays, empty, for the next task (Enter). */
     fun save(open: Boolean = false, stay: Boolean = false) {
         val saving = repo.drafts.saving()
-        val task = state.save(now(), zone, prefs)
+        val hooks = features?.enabled().orEmpty().filterIsInstance<AfterCreate>()
+        val task = state.save(now(), zone, prefs)?.let { t -> t.copy(later = t.later.filterKeys { field -> hooks.any { it.draftField == field } }) }
         if (task == null) {
             saving.over()
             focus.requestFocus()
@@ -243,12 +244,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         peek = false
         edits.add(task, saving) { id ->
             // What is not a field of the task (triggers, attachments): once the server has the task (AfterCreate).
-            if (task.later.isNotEmpty()) {
-                val hooks = features?.enabled().orEmpty().filterIsInstance<AfterCreate>()
-                editScope.launch {
-                    AfterCreates.run(context, repo, id, task.later, hooks) { Tell.show(context, laterOffline) }
-                }
-            }
+            if (task.later.isNotEmpty()) editScope.launch { AfterCreates.run(context, repo, id, hooks) { Tell.show(context, laterFollows, ok = true) } }
             // Closed meanwhile: whoever left does not get the task after all.
             if (open && close()) nav.open(Dest.TASK, id)
         }

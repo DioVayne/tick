@@ -5,7 +5,9 @@ import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -40,10 +42,13 @@ import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncTriggers
+import nl.detussenpartij.tick.core.taskedit.AfterCreate
+import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.logic.ReminderTask
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The data layer of the app in one place: `TickCore.get(context).repository` is what screens use.
@@ -57,6 +62,9 @@ class TickCore private constructor(context: Context, setup: Setup) {
 
     /** Work that outlives a screen (sending a change, a sync round). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // The round that is asked for in a moment, while it is waited for.
+    private val soonAgain = AtomicReference<Job?>()
 
     private val sessions = Sessions(PrefsAccountStore(app, setup.defaultBase))
     private val store = RoomStore { TickDatabase.open(app) }
@@ -89,6 +97,15 @@ class TickCore private constructor(context: Context, setup: Setup) {
         onEntered = { SyncHooks.runLoggedIn(app) },
         besides = { repo -> KeepsUnsent.all(setup.keeps(), app, repo) },
         sending = { Aftermath.sending(app)::end },
+        carryOut = { repo -> AfterCreates.rest(app, repo, setup.afterCreates()) },
+        soon = { ms ->
+            // One at a time: the last one that was asked for looks at everything that waits.
+            soonAgain.getAndSet(scope.launch {
+                delay(ms)
+                soonAgain.set(null)
+                engine.sync(Parts.TASKS)
+            })?.cancel()
+        },
     )
 
     /** "What's new" seen, on the account too: the dot is gone on every device once the news was read on one. */
@@ -107,6 +124,8 @@ class TickCore private constructor(context: Context, setup: Setup) {
                 // the invitations wait for the next round
             }
             SyncHooks.runAfterSync(app, round)
+            // Last: it is a round of its own for what was chosen for new tasks and is not on the server yet.
+            if (round.result == SyncResult.Ok) AfterCreates.afterRound(app, repository, setup.afterCreates, scope)
         }
     }
 
@@ -177,7 +196,13 @@ class TickCore private constructor(context: Context, setup: Setup) {
         if (!started.compareAndSet(false, true)) return
         reminders.start()
         // Android ended the process before a change was sent, and a job brought the app back for it.
-        Aftermath.resume += { runBlocking { engine.sendWaiting() } }
+        Aftermath.resume += {
+            runBlocking {
+                engine.sendWaiting()
+                // What was chosen for a new task follows a round that went well.
+                if (repository.later.all().isNotEmpty()) engine.sync(Parts.TASKS)
+            }
+        }
         repository.drafts.start(app as? Application)
         scope.launch { repository.load() }
         // Not needed for the first screen, but on the main thread as soon as a page of the Tick opens.
@@ -196,12 +221,15 @@ class TickCore private constructor(context: Context, setup: Setup) {
      *   ticked repeating task then waits for the server to move on).
      * @property keeps the features that keep something on the phone that the server does not have: what a login of
      *   somebody else asks about first, besides the changes in the outbox.
+     * @property afterCreates what features do with a new task once the server has it, for what waits from an earlier run
+     *   of the app: every feature that can, also one that is switched off by now.
      */
     data class Setup(
         val defaultBase: String = "",
         val deviceSuffix: String = " (Tick Next)",
         val repeatEngine: RepeatEngine? = LogicRepeatEngine,
         val keeps: () -> List<KeepsUnsent> = { emptyList() },
+        val afterCreates: () -> List<AfterCreate> = { emptyList() },
     )
 
     companion object {

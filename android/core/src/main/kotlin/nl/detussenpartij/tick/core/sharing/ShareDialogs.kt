@@ -116,10 +116,10 @@ class WhoDesk(id: String? = null, typed: String = "", touched: Boolean = false, 
     }
 }
 
-/** The people of this Tick as chips, and under them the field for a name or an e-mail address. */
+/** The people of this Tick as chips, and under them the field for a name or an e-mail address ([email]: only an address). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WhoPick(desk: WhoDesk, people: List<Person>, label: String, hint: String, enabled: Boolean, onChange: () -> Unit = {}, onDone: () -> Unit) {
+fun WhoPick(desk: WhoDesk, people: List<Person>, label: String, hint: String, enabled: Boolean, email: Boolean = false, onChange: () -> Unit = {}, onDone: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val chosen = desk.who(people)?.id
@@ -163,6 +163,7 @@ fun WhoPick(desk: WhoDesk, people: List<Person>, label: String, hint: String, en
             label = hint,
             modifier = Modifier.fillMaxWidth(),
             maxLength = 254,
+            email = email,
             onDone = onDone,
         )
         desk.error?.let { Text(it, style = type.label, color = colors.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }

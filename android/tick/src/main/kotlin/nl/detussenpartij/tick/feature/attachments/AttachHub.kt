@@ -13,10 +13,12 @@ import android.util.LruCache
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.attachments.AttachResult
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.attachments.Attachments
@@ -147,10 +149,29 @@ internal class AttachHub private constructor(context: Context, val repo: TickRep
     val kept = KeptPhotos(repo.attachments, app.filesDir, app.cacheDir, knows = { repo.task(it) != null })
     val uploads = AttachUploads(repo.attachments, reader, kept, offline = { repo.syncState.first().offline }, say = { app.say(it) })
 
+    /** What was picked for the new task [task], as it is to be sent: a copy of what the app only has on loan ([KeptPhotos.copy]). */
+    suspend fun own(mark: SessionMark, task: String, picks: List<Pick>): List<Pick> {
+        val maxBytes = repo.attachments.maxUploadMb() * 1024L * 1024L
+        return kept.keep(mark, picks, task).mapIndexed { i, pick ->
+            if (pick.own) return@mapIndexed pick
+            val about = uris.look(pick)
+            // A photo is made smaller before it goes; anything else larger than the server takes is refused anyway.
+            val most = if (about.mime.startsWith("image/")) maxOf(PICTURE_BYTES, maxBytes) else maxBytes
+            if (about.size != null && about.size > most) return@mapIndexed pick
+            kept.copy(mark, task, i, pick, about.name, about.mime, most) { uris.stream(pick) }?.also { uris.giveBack(pick) } ?: pick
+        }
+    }
+
+    /** What waits for a new task and is still only lent to the app. */
+    suspend fun lent(): List<Pick> = repo.later.all().filter { it.field == Pick.FIELD }.flatMap { Pick.list(it.value) }.filterNot { it.own }
+
     /** A picture of something that was picked, for a square of [side] pixels; null when it cannot be shown. */
     suspend fun small(pick: Pick, side: Int): Bitmap? = images.small(side) { uris.stream(pick) }
 
     companion object {
+        /** A photo of a camera is not larger than this. */
+        private const val PICTURE_BYTES = 64L * 1024 * 1024
+
         private val hubs = WeakHashMap<TickRepository, AttachHub>()
 
         @Synchronized
@@ -159,7 +180,12 @@ internal class AttachHub private constructor(context: Context, val repo: TickRep
                 // What a stopped app left half-way goes, off the main thread.
                 thread(name = "tick-attachments-sweep", isDaemon = true) {
                     hub.kept.sweep()
-                    hub.uris.giveBackOld(before = System.currentTimeMillis() - KeptPhotos.LOOSE_MS)
+                    try {
+                        val waits = runBlocking { hub.lent() }.mapTo(HashSet()) { it.uri }
+                        hub.uris.giveBackOld(before = System.currentTimeMillis() - KeptPhotos.LOOSE_MS, but = waits)
+                    } catch (_: Exception) {
+                        // the store does not open: another time
+                    }
                 }
             }
         }
