@@ -165,8 +165,10 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null, start
     val known = fixedBase.ifEmpty { (account as? AccountState.LoggedOut)?.base.orEmpty() }
     var base by rememberSaveable { mutableStateOf(known) }
     var step by rememberSaveable { mutableStateOf(preview?.step ?: if (known.isEmpty()) LoginStep.Address else LoginStep.Password) }
+    // What a Tick offers, with the address that said so: an answer never counts for another address.
+    var told by remember { mutableStateOf(preview?.let { base to it.offers }) }
     // What this Tick offers; null until it answered (the address was known already, so nobody asked yet).
-    var offers by remember { mutableStateOf(preview?.offers) }
+    val offers = told?.takeIf { it.first == base }?.second
     // The page of the Tick that is open over the login, by its path.
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     val noted = remember { mutableStateOf(preview?.note) }
@@ -218,7 +220,10 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null, start
         error = null
         step = to
     }
-    LaunchedEffect(base) { if (offers == null && base.isNotEmpty()) offers = repo.loginOffers(base) }
+    LaunchedEffect(base) {
+        val asked = base
+        if (asked.isNotEmpty() && told?.first != asked) told = asked to repo.loginOffers(asked)
+    }
 
     fun ended(end: PublicEnd) {
         val was = page
@@ -256,7 +261,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null, start
                         startBase = startBase,
                         onFound = {
                             base = it.base
-                            offers = it.offers
+                            told = it.base to it.offers
                             note = null
                             go(LoginStep.Password)
                         },
@@ -444,6 +449,8 @@ private fun ColumnScope.PasswordStep(
     if (wrong == null) NoteLine(note)
     Submit(stringResource(if (signingIn) R.string.nat_signing_in else R.string.login_submit), enabled = !signingIn, onClick = ::submit)
     ErrorLine(wrong)
+    // The administrator of a Tick from before the accounts: the empty field above is right for them.
+    if (offers?.emptyEmail == true) HintLine(stringResource(R.string.login_empty_email_hint))
     val forgot = stringResource(R.string.login_forgot)
     val signup = stringResource(R.string.login_no_account) + " " + stringResource(R.string.login_signup)
     when {
@@ -457,7 +464,7 @@ private fun ColumnScope.PasswordStep(
         else -> {
             if (offers.forgot) Link(forgot) { onPage(WebAddress.FORGOT_PATH) }
             if (offers.signup) Link(signup) { onPage(WebAddress.SIGNUP_PATH) }
-            else Text(stringResource(R.string.login_closed_signup), style = TickTheme.type.label, color = TickTheme.colors.text.copy(alpha = 0.7f), modifier = Modifier.fillMaxWidth())
+            else HintLine(stringResource(R.string.login_closed_signup))
             // A demo account cannot be linked to an app, so the demo is the web app, in the browser; the line says so.
             if (offers.demo) Link(stringResource(R.string.nat_login_demo), note = stringResource(R.string.nat_opens_in_browser)) { WebHost.openInBrowser(context, base + WebAddress.DEMO_PATH) }
         }
@@ -605,6 +612,12 @@ private fun NoteLine(note: Message?) {
         color = TickTheme.colors.text,
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     )
+}
+
+/** A quiet line under the button (`p.hint` in public/login.css). */
+@Composable
+private fun HintLine(text: String) {
+    Text(text, style = TickTheme.type.label, color = TickTheme.colors.text.copy(alpha = 0.7f), modifier = Modifier.fillMaxWidth())
 }
 
 @Composable

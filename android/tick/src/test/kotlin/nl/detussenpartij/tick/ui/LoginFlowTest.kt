@@ -37,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.net.URI
 
 /**
@@ -62,6 +63,12 @@ class LoginFlowTest {
         /** Who the password is of; null: it is wrong. */
         @Volatile var user: String? = null
         val asked = ArrayList<String>()
+
+        /** What `/api/hello` says at another address than [base]; null: nothing answers there. */
+        @Volatile var elsewhere: String? = hello
+
+        /** The bodies of the logins. */
+        val typed = ArrayList<String?>()
         val cookies = ArrayList<String?>()
 
         override fun send(request: HttpRequest): HttpResponse {
@@ -69,7 +76,7 @@ class LoginFlowTest {
             val post = request.method == "POST"
             return when {
                 revoked && request.headers["Authorization"] != null -> HttpResponse(401, """{"error":"no","key":"err.unauthorized","vars":{}}""")
-                path == "/api/hello" -> HttpResponse(200, hello)
+                path == "/api/hello" -> HttpResponse(200, if (request.url.startsWith(SampleTick.BASE)) hello else elsewhere ?: throw IOException("no route"))
                 post && path == "/api/pair" -> {
                     asked += "pair ${request.body}"
                     cookies += request.headers["Cookie"]
@@ -87,6 +94,7 @@ class LoginFlowTest {
                 }
                 post && path == "/login" -> {
                     asked += "login"
+                    typed += request.body
                     if (user == null) HttpResponse(401, """{"error":"no","key":"err.login_failed","vars":{}}""")
                     else HttpResponse(200, """{"ok":true}""", mapOf("set-cookie" to listOf("tick_session=1798761600000.abc.1.sid; Path=/; HttpOnly")))
                 }
@@ -185,6 +193,80 @@ class LoginFlowTest {
             click(s(R.string.login_submit))
             assertTrue("${all()}", has(s(R.string.err_required, s(R.string.login_password))))
             assertFalse("login" in server.asked)
+        }
+    }
+
+    // ---------- an administrator without an email address (a Tick from before the accounts) ----------
+
+    private fun hello(emptyEmail: String?) = "{\"app\":\"tick\",\"signup\":false,\"forgot\":false,\"demo\":false" + (if (emptyEmail == null) "" else ",\"emptyEmail\":$emptyEmail") + "}"
+
+    @Test fun `the hint about the empty email address is there when the Tick says so, and only then`() {
+        for (lang in listOf("en", "nl")) for ((value, shown) in listOf("true" to true, "false" to false, null to false, "\"true\"" to false, "1" to false)) {
+            val tick = tick()
+            server.hello = hello(value)
+            login(tick, lang) {
+                assertTrue("the answer is there: ${all()}", has(s(R.string.login_closed_signup)))
+                assertEquals("$lang, emptyEmail = $value: ${all()}", shown, has(s(R.string.login_empty_email_hint)))
+                if (shown) {
+                    val hint = spot(s(R.string.login_empty_email_hint))
+                    assertTrue("under the button", hint.top >= spot(s(R.string.login_submit)).bottom)
+                    assertTrue("above the rest", hint.bottom <= spot(s(R.string.login_closed_signup)).top)
+                    // The key asks for no email address.
+                    click(s(R.string.nat_use_key))
+                    assertFalse(has(s(R.string.login_empty_email_hint)))
+                }
+            }
+        }
+    }
+
+    @Test fun `with the email field left empty the login goes to the Tick, which lets the administrator in`() {
+        val tick = tick()
+        server.hello = hello("true")
+        server.user = "u1"
+        login(tick) {
+            type(s(R.string.login_password), "secret")
+            click(s(R.string.login_submit))
+            until("logged in") { tick.repo.account.value is AccountState.LoggedIn }
+            assertEquals(listOf<String?>("{\"email\":\"\",\"password\":\"secret\"}"), server.typed)
+        }
+    }
+
+    @Test fun `the hint of one Tick is not there for another, also when that one cannot be reached`() {
+        val hint = s(R.string.login_empty_email_hint)
+        starts(base) {
+            server.hello = hello("true")
+            server.elsewhere = null
+            turn(891)
+            until("the first Tick has it") { has(hint) }
+            goTo("other.example.com")
+            assertTrue("${all()}", has(s(R.string.nat_address_unreachable, "other.example.com")))
+            assertFalse("${all()}", has(hint))
+            turn(411)
+            assertFalse("${all()}", has(hint))
+            server.elsewhere = hello(null)
+            click(s(R.string.nat_continue))
+            until("the second Tick") { has(s(R.string.login_password)) && has("other.example.com") }
+            assertFalse("${all()}", has(hint))
+            // And the first one again.
+            goTo("tick.example.com")
+            until("back on the first") { has(hint) }
+        }
+    }
+
+    /** The answer of the first Tick takes long; by then the person is at another one. */
+    @Test fun `a late answer of the first Tick does not count for the second`() {
+        starts(base) { tick ->
+            server.hello = hello("true")
+            server.elsewhere = hello("false")
+            val gate = tick.slow { it.url == "$base/api/hello" }
+            turn(891)
+            gate.arrived()
+            goTo("other.example.com")
+            until("the second Tick") { has(s(R.string.login_password)) && has("other.example.com") }
+            gate.release()
+            settle()
+            assertTrue("${all()}", has(s(R.string.login_closed_signup)))
+            assertFalse("${all()}", has(s(R.string.login_empty_email_hint)))
         }
     }
 

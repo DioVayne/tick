@@ -251,6 +251,29 @@ class LoginTest {
         assertEquals(LoginOffers.UNKNOWN, login.offers("http://tick.test"))
     }
 
+    @Test fun `a Tick whose administrator has no email address yet says so, and only a plain true counts`() {
+        val rest = "\"signup\":false,\"forgot\":true,\"demo\":false"
+        val without = LoginOffers(known = true, forgot = true)
+        transport.handler = { json("{\"app\":\"tick\",$rest,\"emptyEmail\":true}") }
+        assertEquals(AddressCheck.Ok(base, without.copy(emptyEmail = true)), login.checkAddress(base))
+        assertEquals(without.copy(emptyEmail = true), login.offers(base))
+        for (value in listOf("false", "\"true\"", "1", "null", "{}", "[true]")) {
+            transport.handler = { json("{\"app\":\"tick\",$rest,\"emptyEmail\":$value}") }
+            assertEquals(value, AddressCheck.Ok(base, without), login.checkAddress(base))
+            assertEquals(value, without, login.offers(base))
+        }
+        transport.handler = { json("{\"app\":\"tick\",$rest}") }
+        assertEquals("every Tick of today", without, login.offers(base))
+    }
+
+    @Test fun `an empty email address goes to the server as the web page sends it`() {
+        for (typed in listOf("", "  ")) {
+            transport.requests.clear()
+            assertEquals(LoginResult.Ok(Account(base, "tick_newkey", "u1")), login.withPassword(base, typed, "correct horse"))
+            assertEquals("{\"email\":\"\",\"password\":\"correct horse\"}", transport.requests.first().body)
+        }
+    }
+
     // ---------- a session the Tick's own page made (an account made inside the app) ----------
 
     private val webCookie = "tick_session=1798761600000.3f0b2c1a-aaaa-bbbb-cccc-0123456789ab.1.sid123." + "ab12".repeat(16)

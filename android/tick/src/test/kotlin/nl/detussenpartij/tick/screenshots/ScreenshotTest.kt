@@ -121,6 +121,10 @@ class ScreenshotTest {
         shot("login-offers", "nl", false, SampleTick(loggedIn = false), fontScale = 1.5f) { LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, email = "sam@example.com", offers = all)) }
         // A Tick of your own offers none of it.
         shot("login-offers-none", "nl", false, SampleTick(loggedIn = false)) { LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, email = "sam@example.com", offers = LoginOffers(known = true))) }
+        // The administrator has no email address yet.
+        val empty = LoginOffers(known = true, emptyEmail = true)
+        for ((lang, night) in listOf("nl" to false, "en" to true)) shot("login-empty-email", lang, night, SampleTick(loggedIn = false)) { LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, offers = empty)) }
+        shot("login-empty-email", "nl", false, SampleTick(loggedIn = false), fontScale = 1.5f) { LoginScreen(SampleTick.BASE, LoginPreview(LoginStep.Password, offers = empty)) }
     }
 
     @Test fun `login, back from asking a new password`() {

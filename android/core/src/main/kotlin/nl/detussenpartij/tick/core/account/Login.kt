@@ -19,8 +19,16 @@ import nl.detussenpartij.tick.logic.TextCut
  * `/signup`, `/forgot` and `/demo` (which are not there otherwise).
  *
  * @property known the server said so. An older Tick only says it is a Tick: then the app does not know.
+ * @property emptyEmail the administrator has no email address yet and logs in with an empty one; the login page says so
+ *   (`login.empty_email_hint`). False on a Tick that does not name it.
  */
-data class LoginOffers(val known: Boolean = false, val signup: Boolean = false, val forgot: Boolean = false, val demo: Boolean = false) {
+data class LoginOffers(
+    val known: Boolean = false,
+    val signup: Boolean = false,
+    val forgot: Boolean = false,
+    val demo: Boolean = false,
+    val emptyEmail: Boolean = false,
+) {
     companion object {
         val UNKNOWN = LoginOffers()
     }
@@ -102,7 +110,7 @@ class Login(private val api: Api, private val deviceName: String) {
     private fun offers(hello: JsonObject?): LoginOffers {
         if (hello == null || OFFERS.none { hello[it] is JsonPrimitive }) return LoginOffers.UNKNOWN
         fun yes(key: String) = (hello[key] as? JsonPrimitive)?.let { !it.isString && it.content == "true" } == true
-        return LoginOffers(known = true, signup = yes("signup"), forgot = yes("forgot"), demo = yes("demo"))
+        return LoginOffers(known = true, signup = yes("signup"), forgot = yes("forgot"), demo = yes("demo"), emptyEmail = yes("emptyEmail"))
     }
 
     /**
