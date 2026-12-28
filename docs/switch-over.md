@@ -156,6 +156,7 @@ cd android
 ```
 
 - **GitHub:** publish the file as `Tick.apk` under the tag `android-vX`. The native app looks once a day and says that there is a new version; "Check for updates" finds it at once. The user downloads and installs it as always.
+- **The tag goes on a commit made from `android-v1.15.27`, never on `main` after the switch-over.** GitHub builds with the workflow of the tagged commit: there that is the current app, on `main` it is the native one. The check for a new version on the server (`src/appupdate.ts`) also looks at the tagged commit.
 - **Google Play:** upload the bundle as a new release in the open test, with the declarations of the current app (location text and video, and Data safety without the Firebase address). Google reviews it; that is the slow part and nothing here can shorten it. Phones update by themselves after it.
 - **The native app again after that:** another build with a number above `N`.
 
