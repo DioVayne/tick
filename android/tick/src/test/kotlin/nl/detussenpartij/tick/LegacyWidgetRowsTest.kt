@@ -42,6 +42,8 @@ import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 /**
  * The widget on the data layer of `:core`: its rows are the rows the old app made of the same tasks, a ticked row
@@ -157,6 +159,26 @@ class LegacyWidgetRowsTest {
         return WidgetSections.plan(items, view, now, look.sections()).map { e ->
             row(if (e.header) made.section(e.section) else made.task(items[e.task], 0L, e.groupEnd, e.first))
         }
+    }
+
+    // ---------- a tap while the rows are read ----------
+
+    @Test fun `a tick or an undo while the rows are being read does not take the row away`() {
+        fill()
+        val before = rows().map { it.title }
+        val tapped = System.currentTimeMillis()
+        // The tap comes when the open tasks have been read, and what is held has not.
+        fun during(tap: () -> Unit): List<Row> {
+            val once = AtomicBoolean(true)
+            rig.onRead = { if (once.getAndSet(false)) thread(block = tap).join() }
+            return rows().also { rig.onRead = {} }
+        }
+        val ticked = during { ActionReceiver.tick(app, "soon", tapped, null) }
+        assertEquals("ticked meanwhile", before, ticked.map { it.title })
+        assertEquals(listOf("Finish the slides"), ticked.filter { it.struck && it.undo }.map { it.title })
+        val undone = during { ActionReceiver.undo(app, "soon", tapped) }
+        assertEquals("undone meanwhile", before, undone.map { it.title })
+        assertEquals("and it is open again", emptyList<String>(), undone.filter { it.struck || it.undo }.map { it.title })
     }
 
     // ---------- the same rows as the old app ----------

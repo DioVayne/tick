@@ -6,7 +6,6 @@ import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import android.os.Looper
 import android.os.PowerManager
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.net.HttpResponse
@@ -46,6 +45,8 @@ class WidgetSaverTest {
         rig.now = System.currentTimeMillis()
         LegacyTasks.override = rig.tasks
         WidgetDraw.holdMs = 0
+        // Long: a test plays Android's part and brings the job, or shows that it is not waited for.
+        WidgetRefresh.openMs = 60_000
         ShadowToast.reset()
         ReflectionHelpers.callInstanceMethod<Any>(
             AppWidgetManager.getInstance(app), "bindAppWidgetId",
@@ -57,23 +58,17 @@ class WidgetSaverTest {
 
     @After fun tearDown() {
         until("the refresh of this test is over") { !WidgetRefresh.busy }
+        // What still goes on after a tap or a refresh would find another server once the fakes are gone.
+        rig.end()
         saver(false)
         WidgetRefresh.reset()
         WidgetDraw.reset()
         Aftermath.reset()
         LegacyWidget.unwatch()
         LegacyTasks.override = null
-        rig.end()
     }
 
-    private fun until(what: String, ms: Long = 10_000, done: () -> Boolean) {
-        val end = System.currentTimeMillis() + ms
-        while (!done()) {
-            assertTrue(what, System.currentTimeMillis() < end)
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-    }
+    private fun until(what: String, ms: Long = 10_000, done: () -> Boolean) = waitFor(what, ms, done)
 
     private fun saver(on: Boolean) = shadowOf(app.getSystemService(PowerManager::class.java)).setIsPowerSaveMode(on)
 
@@ -195,13 +190,12 @@ class WidgetSaverTest {
 
     /** A job that waits for a network says nothing: without one it does not start. */
     @Test fun `with battery saver on and no network at all the button says so quickly, and leaves no job`() {
+        assertTrue("quickly", WidgetRefresh.OPEN_MS <= 2_000)
+        WidgetRefresh.openMs = 100
         saver(true)
         rig.server.offline = true
-        val start = System.currentTimeMillis()
         tap()
         until("the outcome") { ShadowToast.shownToastCount() == 2 }
-        val took = System.currentTimeMillis() - start
-        assertTrue("after $took ms", took < 4_000)
         assertEquals(TaskListService.Factory.syncError(app, rig.tasks.widget(System.currentTimeMillis())), ShadowToast.getTextOfLatestToast())
         until("over") { !WidgetRefresh.busy }
         assertEquals("else it would refresh much later, when nobody waits for it", null, job())
@@ -211,7 +205,7 @@ class WidgetSaverTest {
         saver(true)
         (shadowOf(scheduler) as ShadowJobScheduler.ShadowJobSchedulerImpl).failExpeditedJob(true)
         tap()
-        until("the outcome", 1_500) { ShadowToast.shownToastCount() == 2 }
+        until("the outcome, without waiting for a job") { ShadowToast.shownToastCount() == 2 }
         assertEquals(app.getString(R.string.nat_widget_refreshed), ShadowToast.getTextOfLatestToast())
         assertEquals(null, job())
     }
@@ -220,7 +214,7 @@ class WidgetSaverTest {
         saver(true)
         shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true)
         tap()
-        until("the outcome", 1_500) { ShadowToast.shownToastCount() == 2 }
+        until("the outcome, without waiting for a job") { ShadowToast.shownToastCount() == 2 }
         assertEquals(app.getString(R.string.nat_widget_refreshed), ShadowToast.getTextOfLatestToast())
         assertEquals(null, job())
     }

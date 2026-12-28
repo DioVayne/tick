@@ -32,6 +32,9 @@ class FeatureRegistry(
     private val lock = Any()
     private var ctx = FeatureContext(build, server, user)
     private var background = false
+
+    // Asked for before the user's switches were read ([startBackground]).
+    private var asked = false
     private var running = emptyList<Feature>()
 
     // Worked out on first use, not when the registry is made: it reads the user's switches ([load]).
@@ -56,6 +59,7 @@ class FeatureRegistry(
     fun load() {
         enabled()
         loadedState.value = true
+        synchronized(lock) { if (asked) startBackground() }
     }
 
     /** The three layers as they are now. */
@@ -96,9 +100,14 @@ class FeatureRegistry(
      * alarm, places the phone watches, a share target) must go too, also when the switch was turned off at a moment
      * that nobody heard it. Only the user's switch counts for this: what the server says may not be known yet, and
      * what is not in this build has nothing to stop.
+     *
+     * The screen asks on the main thread, a moment after its first frame, and a busy phone may not have read the user's
+     * switches by then. Then nobody waits for the disk here: the work starts as soon as [load] is done, on its thread.
      */
     fun startBackground() = synchronized(lock) {
         if (background) return
+        asked = !user.ready
+        if (asked) return
         background = true
         all.filter { it.userSwitchable && it.id !in build.compiledOut && !user.isOn(it.id) }.forEach { it.stop() }
         refresh()

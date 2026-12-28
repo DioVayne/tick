@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   A round that is over sooner is drawn once more when the home screen lets go after the tap ([WidgetDraw.afterHold]).
  * - **With battery saver on** Android closes the network for an app in the background, and since Android 15 only an
  *   expedited job that asks for the network opens it. So then the button asks for [WidgetRefreshJob] first, as such a
- *   job, and the round begins when that is there ([open]). It is not there after [OPEN_MS]: there is no network at all
+ *   job, and the round begins when that is there ([open]). It is not there after [openMs]: there is no network at all
  *   (or no time left for such jobs), and the round goes as it is and says so.
  * - **The alarm** ([quietly]) says nothing. A round that takes longer goes on for as long as the process lives; the
  *   periodic job of `:core` comes by anyway.
@@ -47,6 +47,9 @@ internal object WidgetRefresh {
 
     /** How long [Aftermath] keeps the app awake for a refresh; a test makes it short. */
     @Volatile var waitMs: Long = WAIT_MS
+
+    /** How long the button waits for that job; a test makes it short, or so long that a busy machine is in time. */
+    @Volatile var openMs: Long = OPEN_MS
 
     private val pool: ExecutorService = Executors.newCachedThreadPool { r -> Thread(r, "tick-widget-refresh").apply { isDaemon = true } }
 
@@ -151,7 +154,7 @@ internal object WidgetRefresh {
         // The job keeps the app awake too, so it is not asked for once more after [waitMs].
         if (!round.handedOver.compareAndSet(false, true)) return false
         synchronized(lock) { forJob = round }
-        if (WidgetRefreshJob.schedule(app, network = true) && round.opened.await(OPEN_MS, TimeUnit.MILLISECONDS)) return true
+        if (WidgetRefreshJob.schedule(app, network = true) && round.opened.await(openMs, TimeUnit.MILLISECONDS)) return true
         // Taken back: it would come when there is a network again, long after the tap. Unless it came just now.
         val late = synchronized(lock) { (forJob !== round).also { if (!it) forJob = null } }
         if (late) return true
@@ -191,6 +194,7 @@ internal object WidgetRefresh {
     /** After a test. */
     fun reset() {
         waitMs = WAIT_MS
+        openMs = OPEN_MS
         synchronized(lock) {
             running = null
             forJob = null

@@ -49,6 +49,8 @@ class WidgetFeaturesTest {
     private val calendars = ServerConfig(flags = mapOf("calendarFeeds" to true))
 
     private val drawThread = WidgetDraw.thread
+    private val worker = LegacyWidget.worker
+    private val application = LegacyWidget.application
 
     @Before fun setUp() {
         WidgetDraw.thread = InlineWorker
@@ -59,7 +61,8 @@ class WidgetFeaturesTest {
 
     @After fun tearDown() {
         LegacyWidget.unwatch()
-        LegacyWidget.application = { null }
+        LegacyWidget.worker = worker
+        LegacyWidget.application = application
         LegacyTasks.override = null
         WidgetDraw.thread = drawThread
     }
@@ -108,6 +111,7 @@ class WidgetFeaturesTest {
         place()
         val user = PrefsUserSwitches(app)
         val r = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(false), user)
+        r.load() // as the app does when it starts
         r.startBackground()
         assertEquals(1, alarms())
         assertEquals(View.VISIBLE, buttons())
@@ -127,6 +131,7 @@ class WidgetFeaturesTest {
     @Test fun `switching Quick add off in Settings takes away its shortcut and the share target`() {
         val user = PrefsUserSwitches(app)
         val r = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(false), user)
+        r.load() // as the app does when it starts
         r.startBackground()
         assertEquals(setOf("quick_add", "phone_settings"), shortcuts())
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, shareTarget())

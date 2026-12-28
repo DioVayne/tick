@@ -60,14 +60,7 @@ class WidgetRefreshTest {
     }
 
     /** Lets the main thread do its work until [done] (at most five seconds). */
-    private fun until(what: String, done: () -> Boolean) {
-        val end = System.currentTimeMillis() + 5_000
-        while (!done()) {
-            assertTrue(what, System.currentTimeMillis() < end)
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-    }
+    private fun until(what: String, done: () -> Boolean) = waitFor(what, 5_000, done)
 
     /** The button in the widget, and how long the main thread was busy with it. */
     private fun tap(): Long {

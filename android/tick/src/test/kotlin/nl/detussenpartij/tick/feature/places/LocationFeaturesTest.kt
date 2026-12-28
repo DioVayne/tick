@@ -119,6 +119,7 @@ class LocationFeaturesTest {
         geofences.registered.clear()
 
         // Until the first screen is drawn the registry starts nothing.
+        r.load()
         assertEquals(emptyList<String>(), geofences.calls)
         r.startBackground()
         settle()

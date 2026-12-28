@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.ui
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -45,6 +46,8 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The main thread draws; the phone's storage is for the others. From the start of the process until a screen is there
@@ -57,13 +60,15 @@ import java.util.concurrent.CopyOnWriteArrayList
 class StartDiskTest {
     private val app: TickApp get() = RuntimeEnvironment.getApplication() as TickApp
 
-    private fun until(what: String, frames: BroadcastFrameClock? = null, done: () -> Boolean) {
+    /** [screen]: is about to draw every time. Nothing really draws here, and the app counts from its first frame. */
+    private fun until(what: String, frames: BroadcastFrameClock? = null, screen: Activity? = null, done: () -> Boolean) {
         for (i in 1..400) {
             if (done()) return
             Thread.sleep(10)
             Snapshot.sendApplyNotifications()
             frames?.sendFrame(i * 16_000_000L)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+            screen?.window?.decorView?.viewTreeObserver?.dispatchOnPreDraw()
         }
         throw AssertionError("not in time: $what")
     }
@@ -79,13 +84,34 @@ class StartDiskTest {
         assertEquals(emptyList<String>(), WatchedPrefs.onMain.distinct())
     }
 
-    private fun opened(screen: String) {
+    /**
+     * As in a new process. Android keeps every file that was read once, and Robolectric made the app before this test
+     * began: then the files the app reads at its start are there already, and nobody is seen waiting for them.
+     */
+    private fun nothingInMemory() {
+        val files = Class.forName("android.app.ContextImpl")
+        synchronized(files) { ReflectionHelpers.getStaticField<MutableMap<*, *>?>(files, "sSharedPrefsCache")?.clear() }
+    }
+
+    /** Did the features start what they do behind the screens? That begins a moment after the first frame. */
+    private fun working(): Boolean = ReflectionHelpers.getField(app.features, "background")
+
+    /** [slow]: nothing can be read for longer than the app waits for anything; every thread for that is busy. */
+    private fun opened(screen: String, slow: Boolean = false) {
         app.getSharedPreferences(PrefsAccountStore.FILE, Context.MODE_PRIVATE).edit()
             .putString(PrefsAccountStore.BASE, "http://127.0.0.1:9").putString(PrefsAccountStore.TOKEN, "tick_test").putString(PrefsAccountStore.USER_ID, "sam").commit()
         ReflectionHelpers.setStaticField(TickCore::class.java, "instance", null)
+        nothingInMemory()
         // Read on a thread of its own, as in the app (another test may have changed that).
         NewsState.reader = Dispatchers.IO
         NewsState.forget()
+        val free = CountDownLatch(1)
+        if (slow) {
+            val threads = maxOf(64, Runtime.getRuntime().availableProcessors()) // as many as Dispatchers.IO has
+            val busy = CountDownLatch(threads)
+            repeat(threads) { CoroutineScope(Dispatchers.IO).launch { busy.countDown(); free.await() } }
+            assertTrue("every thread is busy", busy.await(10, TimeUnit.SECONDS))
+        }
         WatchedPrefs.onMain.clear()
         app.onCreate()
         val clock = BroadcastFrameClock()
@@ -96,12 +122,21 @@ class StartDiskTest {
         try {
             controller.get().window.decorView.compositionContext = recomposer
             controller.setup()
-            until("logged in", clock) { app.data.repository.account.value is AccountState.LoggedIn }
-            until("$screen is open", clock) { OpenRequests.request.value == null }
+            if (slow) {
+                var frames = 0
+                until("longer than the app waits for anything", clock, controller.get()) { frames++ > 150 }
+                assertEquals(emptyList<String>(), WatchedPrefs.onMain.distinct())
+                assertFalse("the work behind the screens waits for the switches", working())
+                free.countDown()
+            }
+            until("logged in", clock, controller.get()) { app.data.repository.account.value is AccountState.LoggedIn }
+            until("$screen is open", clock, controller.get()) { OpenRequests.request.value == null }
+            until("the work behind the screens has begun", clock, controller.get(), ::working)
             var more = 0
-            until("the screen had its time", clock) { more++ > 60 }
+            until("the screen had its time", clock, controller.get()) { more++ > 60 }
             assertEquals(emptyList<String>(), WatchedPrefs.onMain.distinct())
         } finally {
+            free.countDown()
             controller.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
             scope.cancel()
@@ -112,6 +147,9 @@ class StartDiskTest {
     @Test fun `starting on the tasks`() = opened(Dest.TASKS)
 
     @Test fun `starting on Settings`() = opened(Dest.SETTINGS)
+
+    /** The work behind the screens starts a moment after the first frame. It must not read the switches itself then. */
+    @Test fun `starting while nothing can be read yet`() = opened(Dest.TASKS, slow = true)
 
     /** The page of [feature] comes on the screen and says [text]; what it keeps itself is not read by the main thread. */
     private fun page(feature: String, file: String, text: Int) {

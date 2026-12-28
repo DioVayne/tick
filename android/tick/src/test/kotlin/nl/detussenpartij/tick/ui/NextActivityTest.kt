@@ -60,13 +60,7 @@ import java.time.Duration
 class NextActivityTest {
     private val app: TickApp get() = RuntimeEnvironment.getApplication() as TickApp
 
-    // Tests of the phone's parts leave these empty; here they ask the app, as on a phone.
-    private val applications = Triple(LegacyWidget.application, LegacyLocation.application, LegacyPhone.application)
-
     @Before fun setUp() {
-        LegacyWidget.application = { TickCore.peek()?.context }
-        LegacyLocation.application = { TickCore.peek()?.context }
-        LegacyPhone.application = { TickCore.peek()?.context }
         // Somebody is logged in, on an address where nothing answers.
         app.getSharedPreferences(PrefsAccountStore.FILE, Context.MODE_PRIVATE).edit()
             .putString(PrefsAccountStore.BASE, "http://127.0.0.1:9").putString(PrefsAccountStore.TOKEN, "tick_test").putString(PrefsAccountStore.USER_ID, "sam").commit()
@@ -86,9 +80,6 @@ class NextActivityTest {
         scopes.forEach { it.cancel() }
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("no screen listens any more", listeners, Party.tries.subscriptionCount.value)
-        LegacyWidget.application = applications.first
-        LegacyLocation.application = applications.second
-        LegacyPhone.application = applications.third
         ReflectionHelpers.setStaticField(TickCore::class.java, "instance", null)
         OpenRequests.request.value?.let { OpenRequests.done(it) }
     }

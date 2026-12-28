@@ -88,9 +88,9 @@ internal object WidgetAfter {
         }
     }
 
-    /** After a test: nothing of it goes on in the next. */
-    fun reset() {
-        pool.shutdownNow()
+    /** After a test: nothing of it goes on in the next. Gives what was going on, so the test can wait until that has stopped. */
+    fun reset(): ExecutorService = pool.also {
+        it.shutdownNow()
         pool = threads()
     }
 }

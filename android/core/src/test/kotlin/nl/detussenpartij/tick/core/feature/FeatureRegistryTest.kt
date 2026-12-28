@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
 
 class FeatureRegistryTest {
     /** A feature that records its background work. */
@@ -154,6 +156,34 @@ class FeatureRegistryTest {
         assertEquals(listOf("start", "stop"), widget.log)
         assertEquals(listOf("start", "stop"), voice.log)
         assertEquals(listOf("start"), tasks.log)
+    }
+
+    /** On a busy phone the first screen asks for the background work before the switches are read; it asks on the main thread. */
+    @Test fun `the background work waits for the switches, and who asks for it does not read them`() {
+        val tasks = Fake("tasks")
+        val places = Fake("places")
+        val readers = CopyOnWriteArrayList<Thread>()
+        val users = object : UserSwitches by MemoryUserSwitches(off = setOf("places")) {
+            @Volatile override var ready = false
+
+            override fun isOn(featureId: String): Boolean {
+                readers += Thread.currentThread()
+                ready = true
+                return featureId != "places"
+            }
+        }
+        val r = FeatureRegistry(listOf(tasks, places), BuildFlags(), users)
+        r.startBackground()
+        assertEquals("nothing is read", emptyList<Thread>(), readers)
+        assertEquals("and nothing starts", emptyList<String>(), tasks.log + places.log)
+
+        thread { r.load() }.join()
+        assertEquals(listOf("start"), tasks.log)
+        assertEquals(listOf("stop"), places.log)
+        assertTrue("on the thread that reads", Thread.currentThread() !in readers)
+        r.load()
+        r.startBackground()
+        assertEquals("once", listOf("start"), tasks.log)
     }
 
     /** Android brought the app back on Settings and Reminders was switched off there before any background work ran. */

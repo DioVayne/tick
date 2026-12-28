@@ -66,21 +66,15 @@ class WidgetTapTest {
     }
 
     @After fun tearDown() {
+        // First of all: what still goes on would find another server, or ask for a job after this.
+        rig.end()
         Aftermath.resume -= sends
         Aftermath.reset()
         LegacyWidget.unwatch()
         LegacyTasks.override = null
-        rig.end()
     }
 
-    private fun until(what: String, ms: Long = 5_000, done: () -> Boolean) {
-        val end = System.currentTimeMillis() + ms
-        while (!done()) {
-            assertTrue(what, System.currentTimeMillis() < end)
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-    }
+    private fun until(what: String, ms: Long = 5_000, done: () -> Boolean) = waitFor(what, ms, done)
 
     private fun open(): Set<String> = JSONArray(rig.tasks.cache()).let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("id") }.toSet() }
 

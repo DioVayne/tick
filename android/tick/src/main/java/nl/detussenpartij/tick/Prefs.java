@@ -190,6 +190,25 @@ final class Prefs {
         return sp(c).getString("pendingShown", "[]");
     }
 
+    /** Wat er nu vastgehouden wordt, in een keer gelezen: pending en pendingShown, als tekst. */
+    static final class Held {
+        final String pending;
+        final String shown;
+
+        private Held(String pending, String shown) {
+            this.pending = pending;
+            this.shown = shown;
+        }
+
+        boolean same(Held other) {
+            return pending.equals(other.pending) && shown.equals(other.shown);
+        }
+    }
+
+    static synchronized Held held(Context c) {
+        return new Held(pending(c).toString(), pendingShown(c));
+    }
+
     /** De melding die elke widget het laatst toonde en wanneer er het laatst is afgevinkt: zie WidgetStatus.hold. */
     static synchronized JSONObject pendingLine(Context c) {
         try {
