@@ -215,7 +215,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
     /**
      * What the app tells the data layer about itself, before the first [get].
      *
-     * @property defaultBase the address this build is fixed on (the app's `TICK_BASE`), or empty: the user types one.
+     * @property defaultBase the address this build starts on (the app's `TICK_BASE`), or empty: the user types one.
      * @property deviceSuffix what comes after the phone's model in the name of the key, as shown under Devices.
      * @property repeatEngine the repeat rules: `:logic`'s port of public/repeat.js. Null switches them off on the phone (a
      *   ticked repeating task then waits for the server to move on).

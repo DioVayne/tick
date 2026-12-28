@@ -48,6 +48,9 @@ android {
         versionName '2.0.0-m6g'
         // Start address (empty in the general app); on the emulator: -PtickBase=http://localhost:8787 (with adb reverse)
         buildConfigField 'String', 'TICK_BASE', "\"${tickBase}\""
+        // May the login go to another address than that one? Not in a build of your own with tickBase; always in the
+        // general app, and in the Play app, which only starts there (feature/account/BuildAddress).
+        buildConfigField 'boolean', 'ANY_HOST', (!tickBase || preset.anyHost) ? 'true' : 'false'
         // The Play build leaves out what Google Play does not allow or what would need a new Data safety form (voice,
         // driving detection, the direct battery question); see FeatureList.
         buildConfigField 'boolean', 'PLAY_STORE', tickPreset == 'play' ? 'true' : 'false'

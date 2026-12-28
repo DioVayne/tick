@@ -27,8 +27,8 @@ object AccountFeature : Feature {
         Destination(
             id = Dest.LOGIN,
             label = { stringResource(R.string.login_submit) },
-            // The argument is the address the build is fixed on; empty in the general app.
-            content = { arg -> LoginScreen(fixedBase = arg.orEmpty()) },
+            // The argument is the address the build is fixed on; empty when the user may choose one.
+            content = { arg -> LoginScreen(fixedBase = arg.orEmpty(), startBase = BuildAddress.START) },
         ),
     )
 }

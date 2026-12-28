@@ -87,6 +87,16 @@ class ScreenshotTest {
         }
     }
 
+    /** The Google Play app: it starts on its own Tick, and leads to any other. */
+    @Test fun `login, a build that starts on an address`() {
+        val start = "https://app.ticktodo.nl"
+        val all = LoginOffers(known = true, signup = true, forgot = true, demo = true)
+        for (lang in listOf("en", "nl")) for (night in listOf(false, true)) {
+            shot("login-start", lang, night, SampleTick(loggedIn = false, lastBase = start)) { LoginScreen("", LoginPreview(LoginStep.Password, offers = all), startBase = start) }
+            shot("login-start-other", lang, night, SampleTick(loggedIn = false, lastBase = start)) { LoginScreen("", LoginPreview(LoginStep.Address, address = "tick.example.com"), startBase = start) }
+        }
+    }
+
     @Test fun `login, a wrong password`() {
         for ((lang, night) in listOf("nl" to false, "en" to false, "en" to true)) wrongPassword(lang, night)
     }

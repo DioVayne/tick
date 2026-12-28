@@ -4,11 +4,11 @@ What has to happen around version 2.0.0, the native app (`android/tick`) that re
 
 ## Before anything is uploaded
 
-These block the switch-over, or cost people something. The first four come before the first upload.
+These block the switch-over, or cost people something. The first four come before the first upload; number 1 is done.
 
 | # | What | Why | Who |
 |---|---|---|---|
-| 1 | **The Play app must accept another address.** `LoginScreen` hides **Other address** when the build has a start address (`fixedBase`), and the Play build has one: app.ticktodo.nl. | The current Play app can point to any Tick (*Phone settings › Change address*), and the store text promises it. Somebody who uses the Play app with their own Tick stays logged in after the update, but every new login, also "Log in again" for a page in Settings, only offers app.ticktodo.nl. | App change (advice), or the owner drops the promise (see [Store listing](#5-store-listing)) |
+| 1 | **Done (2026-12-28): the Play app accepts another address.** The login starts on app.ticktodo.nl, and **Other address** leads to any other Tick and back. A new login starts with the address used last. | The current Play app can point to any Tick (*Phone settings › Change address*), and the store text promises it. | Nothing left to do; the store text about it changes (see [Store listing](#5-store-listing)) |
 | 2 | **Firebase works on both Ticks.** Steps: `docs/superpowers/specs/2026-12-28-firebase-stappen.md`. | Without it the phone no longer gets the overdue round, Home Assistant triggers, calendar clashes and everything about sharing. Today those come through Chrome. | Owner, then Manager |
 | 3 | **What goes through Firebase is encrypted for the phone** (Q-123 on the server, the app side in `core/notify/PushCrypto.kt`), and the privacy page says what the push service can still see (see [Privacy page](#3-privacy-page)). | The page promises that the push service cannot read notifications. No `FCM_*` value on any server before both sides are live. | Manager and builders |
 | 4 | **The Chrome subscription of the old app is removed** for people who update (plan, section 4 point 5). No code for it was found in `src/`. | Otherwise reminders come twice: from the app and from Chrome. | Manager checks |
@@ -93,12 +93,12 @@ These sentences are true only once notifications through Firebase are encrypted 
 
 1. The line about your own address:
 
-   | | Now | If the Play app gets **Other address** (advice) | If it does not |
-   |---|---|---|---|
-   | NL | Koppel deze app aan jouw adres via Telefooninstellingen | Vul bij het inloggen je eigen adres in | Remove, and add: Voor je eigen Tick is er een aparte app op GitHub |
-   | EN | Point this app to your address in Phone settings | Enter your own address when you log in | Remove, and add: For your own Tick there is a separate app on GitHub |
+   | | Now | New |
+   |---|---|---|
+   | NL | Koppel deze app aan jouw adres via Telefooninstellingen | Vul bij het inloggen je eigen adres in |
+   | EN | Point this app to your address in Phone settings | Enter your own address when you log in |
 
-   Without the change, the second paragraph ("koppel de app daaraan" / "point the app to it") must go as well.
+   The second paragraph ("koppel de app daaraan" / "point the app to it") stays.
 2. Add under *Herinnerd op tijd* / *Reminded on time*: **Je telefoon geeft de herinnering zelf, ook zonder internet** / **Your phone rings the reminder itself, also without internet**.
 3. Everything else in the text still holds.
 4. Renew the seven screenshots in both languages (`nl/` and `en/`). They show the web app inside the current app:
@@ -193,7 +193,7 @@ Proposals only: the owner edits these texts live. Write the live edits back firs
 - Answers with a path through Settings (`faq-14`, `faq-23` and the one about exporting) describe the browser. In the app the path is **Account en apparaten › Importen en reservekopie** and **› Naam, e-mail en wachtwoord**. Advice: add "in de browser" / "in the browser" where only one path is named.
 
 ### Your own server
-Lines 967 and further (NL), 971 and further (EN), "Je eigen server": no change if the Play app gets **Other address**. If it does not, add that your own Tick needs the app from GitHub.
+Lines 967 and further (NL), 971 and further (EN), "Je eigen server": no change, the Play app can log in on your own Tick (**Other address**).
 
 ### Screenshots
 All pictures in `site/public/img/app/` show the web app. That stays right for the browser and the iPhone. These stories are about Android or a phone and should show the new app (`nl-` and `en-`):

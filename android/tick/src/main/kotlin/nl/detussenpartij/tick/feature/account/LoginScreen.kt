@@ -139,9 +139,10 @@ internal object LoginDraft {
 }
 
 /**
- * Logging in. First the address of the Tick, unless the build is fixed on one ([fixedBase]) or the phone still knows
- * the address used last; then email address and password, or (the way out when that is not possible) a key made in
- * the web app.
+ * Logging in. First the address of the Tick, unless the build is fixed on one ([fixedBase]) or the phone knows one:
+ * the address used last, or the one the build starts on ([startBase], the Google Play app; `PrefsAccountStore`). Then
+ * email address and password, or (the way out when that is not possible) a key made in the web app. Unless the build
+ * is fixed, "Other address" leads to the step with the address, and that step back to [startBase].
  *
  * What the Tick offers someone without a login it says itself (`GET /api/hello`, [LoginOffers]): making an account
  * and a forgotten password open the Tick's own page inside the app, without a session ([PublicWebPage]); the demo
@@ -154,7 +155,7 @@ internal object LoginDraft {
  * @param preview what a screenshot test opens the screen on; otherwise the step follows from whether an address is known.
  */
 @Composable
-internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
+internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null, startBase: String = "") {
     ReportDrawn()
     val colors = TickTheme.colors
     val repo = LocalRepository.current
@@ -252,6 +253,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null) {
                     LoginStep.Address -> AddressStep(
                         typed = preview?.address ?: LoginText.host(base),
                         startError = preview?.error,
+                        startBase = startBase,
                         onFound = {
                             base = it.base
                             offers = it.offers
@@ -330,7 +332,7 @@ internal fun LoseDialog(text: String, onBack: () -> Unit, onGo: () -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound: (AddressCheck.Ok) -> Unit) {
+private fun ColumnScope.AddressStep(typed: String, startError: Message?, startBase: String, onFound: (AddressCheck.Ok) -> Unit) {
     val repo = LocalRepository.current
     var address by rememberSaveable { mutableStateOf(typed) }
     var error by remember { mutableStateOf(startError) }
@@ -338,14 +340,14 @@ private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound
     val errand = rememberErrand<(AddressCheck) -> Unit>("login-address") { { if (it is AddressCheck.Ok) onFound(it) else error = LoginText.address(it) } }
     val busy = errand.busy
     val label = stringResource(R.string.set_address)
-    fun check() {
+    fun check(input: String = address) {
         if (errand.busy) return
-        if (address.isBlank()) {
+        if (input.isBlank()) {
             error = Message(R.string.err_required, listOf(label))
             return
         }
         error = null
-        errand.run({ repo.checkAddress(address) }) { result, here, _ -> here(result) }
+        errand.run({ repo.checkAddress(input) }) { result, here, _ -> here(result) }
     }
     Title(stringResource(R.string.nat_connect_title))
     Intro(stringResource(R.string.nat_connect_intro))
@@ -358,8 +360,15 @@ private fun ColumnScope.AddressStep(typed: String, startError: Message?, onFound
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { check() }),
     )
-    Submit(stringResource(if (busy) R.string.nat_checking else R.string.nat_continue), enabled = !busy, onClick = ::check)
+    Submit(stringResource(if (busy) R.string.nat_checking else R.string.nat_continue), enabled = !busy) { check() }
     ErrorLine(error)
+    // The way back to the Tick this build starts on.
+    if (startBase.isNotEmpty()) Link(LoginText.host(startBase)) {
+        if (!busy) {
+            address = LoginText.host(startBase)
+            check(startBase)
+        }
+    }
 }
 
 /**

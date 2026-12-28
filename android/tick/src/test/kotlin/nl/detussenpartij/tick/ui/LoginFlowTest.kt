@@ -7,6 +7,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.nav.Dest
@@ -16,6 +17,7 @@ import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.taskedit.ForLogin
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.web.WebHost
+import nl.detussenpartij.tick.feature.account.BuildAddress
 import nl.detussenpartij.tick.feature.account.LoginDraft
 import nl.detussenpartij.tick.feature.account.LoginScreen
 import nl.detussenpartij.tick.feature.attachments.AttachHub
@@ -183,6 +185,94 @@ class LoginFlowTest {
             click(s(R.string.login_submit))
             assertTrue("${all()}", has(s(R.string.err_required, s(R.string.login_password))))
             assertFalse("login" in server.asked)
+        }
+    }
+
+    // ---------- a build that starts on an address, and may go to another (the Google Play app) ----------
+
+    private val start = "https://start.example.com"
+
+    /** Nobody is logged in; the phone knows [last]: the address used last, or the one the build starts on. */
+    private fun starts(last: String, fixed: String = "", lang: String = "en", act: AppStage.(SampleTick) -> Unit) {
+        val tick = SampleTick(lang, loggedIn = false, lastBase = last, wrap = { inner -> LoginServer(inner).also { server = it } })
+        appStage(tick, lang, content = { LoginScreen(fixedBase = fixed, startBase = start) }) { act(tick) }
+    }
+
+    private fun AppStage.goTo(address: String) {
+        click(s(R.string.nat_other_address))
+        type(s(R.string.set_address), address)
+        click(s(R.string.nat_continue))
+    }
+
+    @Test fun `it starts on its own address, leads to another, and back`() {
+        for (lang in listOf("en", "nl")) starts(start, lang = lang) { tick ->
+            assertTrue("no address is asked first: ${all()}", has(s(R.string.login_password)) && has("start.example.com"))
+            goTo("tick.example.com")
+            assertTrue("${all()}", has(s(R.string.login_password)) && has("tick.example.com"))
+            assertEquals(AccountState.LoggedOut(base), tick.repo.account.value)
+            // The page of a forgotten password is that of the address that was typed.
+            click(s(R.string.login_forgot))
+            assertEquals("$base/forgot?app=native&theme=light", shadowOf(view(WebView::class.java)).lastLoadedUrl)
+            back()
+            click(s(R.string.nat_other_address))
+            click("start.example.com")
+            assertTrue("back on the first: ${all()}", has(s(R.string.login_password)) && has("start.example.com") && !has("tick.example.com"))
+            assertEquals(AccountState.LoggedOut(start), tick.repo.account.value)
+        }
+    }
+
+    @Test fun `it starts with the address used last, also after logging out`() {
+        starts(base) { assertTrue("${all()}", has(s(R.string.login_password)) && has("tick.example.com")) }
+        val tick = SampleTick("en", wrap = { inner -> LoginServer(inner).also { server = it } })
+        assertTrue(runBlocking { tick.repo.logout(agreed = 0) })
+        appStage(tick, "en", content = { LoginScreen(fixedBase = "", startBase = start) }) { assertTrue("${all()}", has(s(R.string.login_password)) && has("tick.example.com")) }
+    }
+
+    @Test fun `another address is taken over https only`() {
+        starts(start) { tick ->
+            goTo("http://tick.example.com")
+            assertTrue("${all()}", has(s(R.string.nat_address_invalid)))
+            assertEquals("nothing changed", AccountState.LoggedOut(start), tick.repo.account.value)
+        }
+    }
+
+    @Test fun `a build that is fixed on its address stays there`() {
+        assertEquals("a build of your own", start, BuildAddress.fixed(start, anyHost = false))
+        assertEquals("the Google Play app", "", BuildAddress.fixed(start, anyHost = true))
+        assertEquals("this build", BuildConfig.PLAY_STORE || BuildConfig.TICK_BASE.isEmpty(), BuildConfig.ANY_HOST)
+        starts(start, fixed = start) {
+            assertTrue("${all()}", has(s(R.string.login_password)))
+            assertFalse(has(s(R.string.nat_other_address)))
+        }
+    }
+
+    /** The server ended the login while a change was not sent. Even the same user id is somebody else on another Tick. */
+    @Test fun `a login on another address asks about what was not sent, and going back to the first one keeps it`() {
+        for (lang in listOf("en", "nl")) {
+            val tick = SampleTick(lang, wrap = { inner -> LoginServer(inner).also { server = it } })
+            tick.server.offline = true
+            runBlocking { tick.repo.addTask("Buy stamps for the cards") }
+            tick.server.offline = false
+            server.revoked = true
+            runBlocking { tick.repo.refresh() }
+            server.revoked = false
+            server.user = "u1"
+            appStage(tick, lang, dialogs = true, content = { LoginScreen(fixedBase = "", startBase = start) }) {
+                goTo("start.example.com")
+                assertEquals("nothing is lost by looking", 1, tick.unsent())
+                fill()
+                until("the question") { has(s(R.string.nat_lose_title)) }
+                assertTrue("${all()}", has(s(R.string.nat_lose_other, s(R.string.nat_unsent_changes, "1"))))
+                click(s(R.string.dialog_cancel))
+                assertEquals(1, tick.unsent())
+                assertEquals(AccountState.LoggedOut(start), tick.repo.account.value)
+                goTo("tick.example.com")
+                fill()
+                until("logged in") { tick.repo.account.value == AccountState.LoggedIn(base, "u1") }
+                assertFalse("asked nothing: ${all()}", has(s(R.string.nat_lose_title)))
+                assertTrue(runBlocking { tick.repo.openTasks.first() }.any { it.title == "Buy stamps for the cards" })
+                assertEquals("and sent", 0, tick.unsent())
+            }
         }
     }
 

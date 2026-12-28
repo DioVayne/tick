@@ -189,7 +189,7 @@ import java.io.Serializable
  * The whole app, from the first frame: the look the user chose, then by who is logged in nothing yet (the login is
  * still being read: an empty page, no spinner that flashes), the login screens, or the [Shell] with the tasks.
  *
- * @param fixedBase the address this build is fixed on (`BuildConfig.TICK_BASE`), or empty: the login asks for one.
+ * @param fixedBase the only address this build logs in on (`BuildAddress.fixed`), or empty: the user may choose one.
  */
 @Composable
 fun AppRoot(
