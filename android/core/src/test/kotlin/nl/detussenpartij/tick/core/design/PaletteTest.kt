@@ -132,4 +132,19 @@ class PaletteTest {
             assertTrue("Retro $name: white on a message is ${contrast(Color.White, c.toastBg)}", contrast(Color.White, c.toastBg) >= 4.5)
         }
     }
+
+    /**
+     * The menu of a held task stands out from what is behind it: its words read well (4.5 to 1), its line and its
+     * icons are 3 to 1 or more against the page, the rows and the menu itself, and its colour is one no row has.
+     */
+    @Test fun `the small menu is readable and stands out in every look`() {
+        for (palette in TickPalettes.all) for (c in listOf(palette.light, palette.dark)) {
+            val name = palette.id + if (c.isDark) " dark" else " light"
+            for ((word, ink) in mapOf("text" to c.text, "Delete" to c.menuDanger)) assertTrue("$name: $word is ${contrast(ink, c.menu)}", contrast(ink, c.menu) >= 4.5)
+            // The held task is lit with a trace of the accent colour, under the same line.
+            val behind = mapOf("page" to c.bg, "card" to c.card, "row" to c.fill, "held row" to mix(c.fill, c.accent, 0.12f), "menu" to c.menu)
+            for ((what, back) in behind) assertTrue("$name: the line on the $what is ${contrast(c.menuLine, back)}", contrast(c.menuLine, back) >= 3.0)
+            assertTrue("$name: a colour of its own", c.menu !in listOf(c.bg, c.card, c.fill, c.side, c.sel, c.hover))
+        }
+    }
 }

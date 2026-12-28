@@ -473,9 +473,9 @@ private fun Modifier.atMostOfRow(before: Dp): Modifier = layout { measurable, co
 }
 
 /** A thin line around the card this row is a part of: the sides, and the top or the bottom where the card has them. */
-private fun Modifier.edged(edge: Edge, line: Color): Modifier = drawWithContent {
+internal fun Modifier.edged(edge: Edge, line: Color, width: Dp = 1.dp): Modifier = drawWithContent {
     drawContent()
-    val w = 1.dp.toPx()
+    val w = width.toPx()
     val round = CARD.toPx() - w / 2
     // Where the card goes on, the line runs on outside the row, which cuts it off.
     val up = if (edge == Edge.First || edge == Edge.Only) 0f else 2 * round

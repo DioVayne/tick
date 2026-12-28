@@ -18,8 +18,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +48,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickMenu
+import nl.detussenpartij.tick.core.design.TickMenuItem
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.logic.MonthMode
 import nl.detussenpartij.tick.logic.RepeatUnit
@@ -245,15 +245,12 @@ private fun UnitMenu(state: RepeatPickerState, words: RepeatText) {
             Text(words.unit(state.unit, state.count), style = type.body, color = colors.text, maxLines = 1)
             Icon(PickerIcons.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp).rotate(90f))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.card) {
+        TickMenu(open, onDismiss = { open = false }) {
             for (unit in RepeatUnit.entries) {
-                DropdownMenuItem(
-                    text = { Text(words.unit(unit, state.count), style = type.body, color = colors.text, fontWeight = if (unit == state.unit) FontWeight.SemiBold else null) },
-                    onClick = {
-                        state.pickUnit(unit)
-                        open = false
-                    },
-                )
+                TickMenuItem(words.unit(unit, state.count), chosen = unit == state.unit) {
+                    state.pickUnit(unit)
+                    open = false
+                }
             }
         }
     }

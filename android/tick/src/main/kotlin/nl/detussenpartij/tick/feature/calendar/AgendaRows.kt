@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,7 +51,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.MENU_LINE
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickMenu
+import nl.detussenpartij.tick.core.design.TickMenuItem
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.logic.DayPart
@@ -130,6 +129,8 @@ internal fun TaskLine(line: AgendaLine.OfTask, modifier: Modifier = Modifier, on
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(TickTheme.shapes.control)
+                    // The task the open menu belongs to, as a held row of a list.
+                    .then(if (menu) Modifier.background(colors.accent.copy(alpha = 0.12f)).border(MENU_LINE, colors.menuLine, TickTheme.shapes.control) else Modifier)
                     .combinedClickable(
                         enabled = onOpen != null || onTick != null,
                         role = Role.Button,
@@ -144,15 +145,11 @@ internal fun TaskLine(line: AgendaLine.OfTask, modifier: Modifier = Modifier, on
                 Text(words(line.time, line.task.title), style = type.body, color = colors.text, maxLines = if (largeText()) 3 else 1, overflow = TextOverflow.Ellipsis)
             }
             if (onTick != null) {
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = colors.card) {
-                    DropdownMenuItem(
-                        text = { Text(tick, style = type.row, color = colors.text) },
-                        leadingIcon = { Icon(TickIcons.Check, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp)) },
-                        onClick = {
-                            menu = false
-                            onTick()
-                        },
-                    )
+                TickMenu(menu, onDismiss = { menu = false }, held = true) {
+                    TickMenuItem(tick, TickIcons.Check) {
+                        menu = false
+                        onTick()
+                    }
                 }
             }
         }
