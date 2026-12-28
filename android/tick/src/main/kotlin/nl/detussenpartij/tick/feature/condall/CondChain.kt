@@ -67,6 +67,7 @@ import nl.detussenpartij.tick.logic.Lapse
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import nl.detussenpartij.tick.why
 
 /**
  * The chain of [task] for the detail panel (`condState` and `chain` in public/condall.js), or null when there is
@@ -139,7 +140,7 @@ internal fun condChain(task: Task, readOnly: Boolean): TimelineChain? {
                             val said = when (val res = repo.conditions.setAll(task.id, all)) {
                                 is Online.Ok -> null
                                 Online.Offline -> offlineText
-                                is Online.Refused -> res.message?.takeIf { it.isNotBlank() } ?: failedText
+                                is Online.Refused -> context.why(res.error) ?: failedText
                             }
                             if (said != null) Tell.show(context, said)
                         }

@@ -115,7 +115,7 @@ class SyncEngine(
     /** What a change does to the tasks on the phone. */
     val rules = LocalRules(repeat = { repeatEngine }, zone = { zone }, defaultTime = { defaultTime }, me = { me }, clock = clock)
 
-    private data class Status(val syncing: Boolean = false, val offline: Boolean = false, val errorKey: String? = null, val errorMessage: String? = null, val refreshFailed: Boolean = false)
+    private data class Status(val syncing: Boolean = false, val offline: Boolean = false, val errorKey: String? = null, val errorMessage: String? = null, val errorVars: Map<String, String> = emptyMap(), val refreshFailed: Boolean = false)
 
     private val status = MutableStateFlow(Status())
     private val lock = Any()
@@ -206,10 +206,11 @@ class SyncEngine(
             offline = s.offline,
             errorKey = s.errorKey,
             errorMessage = s.errorMessage,
+            errorVars = s.errorVars,
             waiting = ops.count { it.waiting },
             aside = ops.filter { !it.waiting }.map { op ->
                 val a = op.aside!!
-                AsideChange(op.seq, op.type, op.taskId, op.title, a.status, a.key, a.message, a.at)
+                AsideChange(op.seq, op.type, op.taskId, op.title, a.status, a.key, a.message, a.at, a.vars)
             },
             waitingSince = ops.filter { it.waiting }.minOfOrNull { it.at },
             refreshFailed = s.refreshFailed,
@@ -501,7 +502,7 @@ class SyncEngine(
             retryAt = 0
             askedUntil = 0
             trouble.value = null
-            status.update { it.copy(offline = false, errorKey = null, errorMessage = null, refreshFailed = false) }
+            status.update { it.copy(offline = false, errorKey = null, errorMessage = null, errorVars = emptyMap(), refreshFailed = false) }
         }
         return if (ended) SyncResult.NoAccount else SyncResult.Ok
     }
@@ -641,8 +642,8 @@ class SyncEngine(
     }
 
     private fun aside(res: ApiResult, at: Long): Aside = when (res) {
-        is ApiResult.Refused -> Aside(res.status, res.error.key, res.error.message, at)
-        is ApiResult.Failed -> Aside(res.status, res.error.key, res.error.message, at)
+        is ApiResult.Refused -> Aside(res.status, res.error.key, res.error.message, at, res.error.vars)
+        is ApiResult.Failed -> Aside(res.status, res.error.key, res.error.message, at, res.error.vars)
         else -> Aside(0, null, null, at)
     }
 
@@ -826,7 +827,7 @@ class SyncEngine(
                 askedUntil = if (asked != null) now + asked.coerceAtMost(MAX_SERVER_BACKOFF_MS) else retryAt
             }
             trouble.value = Trouble(now, if (offline) null else trouble.value?.erringSince ?: now, trouble.value?.at)
-            status.update { it.copy(offline = offline, errorKey = key, errorMessage = if (offline) null else error.message, refreshFailed = offline && (byUser || it.refreshFailed)) }
+            status.update { it.copy(offline = offline, errorKey = key, errorMessage = if (offline) null else error.message, errorVars = error.vars, refreshFailed = offline && (byUser || it.refreshFailed)) }
         }
         if (!here) return SyncResult.NoAccount
         if (waits()) mark.ifLive(onWaiting)
@@ -872,7 +873,7 @@ class SyncEngine(
             askedAt = failedAt
             askedUntil = retryAt
             trouble.value = Trouble(failedAt, trouble.value?.erringSince ?: failedAt, trouble.value?.at)
-            status.update { it.copy(errorKey = SyncState.LOAD_FAILED, errorMessage = e.javaClass.simpleName) }
+            status.update { it.copy(errorKey = SyncState.LOAD_FAILED, errorMessage = e.javaClass.simpleName, errorVars = emptyMap()) }
         }
         return SyncResult.Failed(SyncState.LOAD_FAILED)
     }

@@ -13,12 +13,14 @@ const KEYS = Object.values(import.meta.glob<string>('../android/tick/i18n-keys.t
 const xml = import.meta.glob<string>('../android/tick/src/main/res/values*/strings.xml', { query: '?raw', import: 'default', eager: true });
 const EN = xml['../android/tick/src/main/res/values/strings.xml'];
 const NL = xml['../android/tick/src/main/res/values-nl/strings.xml'];
+const KT = Object.values(import.meta.glob<string>('../android/tick/src/main/kotlin/nl/detussenpartij/tick/ServerTexts.kt', { query: '?raw', import: 'default', eager: true }))[0];
 
 describe('Android texts (tools/i18n-android.mjs)', () => {
-  it('the committed strings.xml files are what the key list gives now (else: node tools/i18n-android.mjs)', () => {
+  it('the committed files are what the key list gives now (else: node tools/i18n-android.mjs)', () => {
     const out = generate(KEYS);
     expect(EN, 'android/tick/src/main/res/values/strings.xml is stale').toBe(out.en);
     expect(NL, 'android/tick/src/main/res/values-nl/strings.xml is stale').toBe(out.nl);
+    expect(KT, 'ServerTexts.kt is stale').toBe(out.kt);
   });
 
   it('every listed key exists in both languages and is in both files', () => {
@@ -42,6 +44,19 @@ describe('Android texts (tools/i18n-android.mjs)', () => {
 
   it('reads the key list: one key per line, # starts a comment', () => {
     expect(parseKeys('# top\n\na.b\n  c.d_e  # why\r\n#x.y\n')).toEqual(['a.b', 'c.d_e']);
+  });
+
+  it('a line x.* means every key that starts with x.', () => {
+    const strings = { en: { 'x.a': 'A', 'x.b_c': 'B', 'xy.a': 'C' }, nl: { 'x.a': 'A', 'x.b_c': 'B', 'xy.a': 'C' } };
+    expect(parseKeys('xy.a\nx.*  # all\n', strings)).toEqual(['xy.a', 'x.a', 'x.b_c']);
+    expect(() => parseKeys('x.a\nx.*\n', strings)).toThrow('"x.a" is listed twice');
+    expect(() => parseKeys('z.*\n', strings)).toThrow('no key in public/i18n.js starts with "z."');
+  });
+
+  it('the app has a text of its own for every error of the server, with its variables in order', () => {
+    const errors = Object.keys(STRINGS.en).filter((k) => k.startsWith('err.'));
+    expect(errors.length).toBeGreaterThan(100);
+    for (const key of errors) expect(KT).toContain(`    "${key}" to ServerSentence(R.string.${resourceName(key)}${variables(STRINGS.en[key]).map((v) => `, "${v}"`).join('')}),`);
   });
 
   it('names: dots become underscores, and a name means one key', () => {

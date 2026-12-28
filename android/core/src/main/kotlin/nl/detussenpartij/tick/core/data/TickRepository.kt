@@ -1031,9 +1031,9 @@ class TickRepository(
         return when (val res = engine.api.call(mark, method, path, body, readTimeoutMs = readTimeoutMs)) {
             is ApiResult.Ok -> Online.Ok(mark.done(res))
             ApiResult.Offline -> Online.Offline
-            is ApiResult.Refused -> Online.Refused(res.error.key, res.error.message)
-            is ApiResult.Failed -> Online.Refused(res.error.key, res.error.message)
-            is ApiResult.Unauthorized -> Online.Refused(res.error.key, res.error.message)
+            is ApiResult.Refused -> Online.Refused(res.error)
+            is ApiResult.Failed -> Online.Refused(res.error)
+            is ApiResult.Unauthorized -> Online.Refused(res.error)
         }
     }
 

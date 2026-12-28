@@ -426,7 +426,7 @@ class AccountSettingsFlowTest {
         screen(refused, content = { DevicesScreen() }) {
             click("Remove, Safari on iPhone")
             click("Remove")
-            assertEquals("Not allowed with this sign-in", toast())
+            assertEquals("not allowed with this sign-in", toast())
             assertTrue(has("Safari on iPhone"))
         }
     }

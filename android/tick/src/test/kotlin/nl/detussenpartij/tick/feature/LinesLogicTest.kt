@@ -141,7 +141,8 @@ class LinesLogicTest {
         val context = context("en")
         assertNull(HaTriggerFeature.failure(context, Online.Ok(1)))
         assertEquals(context.getString(R.string.map_online_only), HaTriggerFeature.failure(context, Online.Offline))
-        assertEquals("not found", HaTriggerFeature.failure(context, Online.Refused("err.not_found", "not found")))
+        assertEquals("not found", HaTriggerFeature.failure(context, Online.Refused("err.not_found", "niet gevonden")))
+        assertEquals("Not today", HaTriggerFeature.failure(context, Online.Refused("err.x", "Not today")))
         assertEquals(context.getString(R.string.map_something_wrong), HaTriggerFeature.failure(context, Online.Refused("err.x", "")))
     }
 

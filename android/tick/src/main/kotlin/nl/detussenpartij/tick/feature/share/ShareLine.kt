@@ -62,7 +62,6 @@ import nl.detussenpartij.tick.core.sharing.ShareMode
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.SharingState
 import nl.detussenpartij.tick.core.sharing.TaskShare
-import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.RowAction
 import nl.detussenpartij.tick.core.taskedit.StepColors
@@ -70,7 +69,9 @@ import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.TimelineScope
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
+import nl.detussenpartij.tick.recipientHint
 import nl.detussenpartij.tick.reportsOn
+import nl.detussenpartij.tick.trouble
 
 /** Whom a new task is shared with and how, as the composer keeps it in its draft until the task is made. */
 internal object ShareDraft {
@@ -180,7 +181,7 @@ private fun NewShareLine(scope: TimelineScope) {
                 PeoplePick(
                     people = state.people,
                     label = stringResource(R.string.share_to_label),
-                    hint = stringResource(if (state.people.isEmpty()) R.string.share_to_placeholder else R.string.share_to_placeholder_other),
+                    hint = recipientHint(others = state.people.isNotEmpty()),
                     // Not "Save": that is the button of the composer itself, right above.
                     send = stringResource(R.string.dp_done),
                     busy = false,
@@ -254,7 +255,7 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
             // when the window is opened again; nothing happened yet.
             Invited.Confirm -> here.converting.value = Asked(who, mode)
             is Invited.Failed -> {
-                val why = res.why.trouble(offline)
+                val why = context.trouble(res.why, offline)
                 here.desk.who.error = why
                 if (!shown) why?.let(context::toast)
             }
@@ -263,7 +264,7 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
 
     fun stop(member: ShareMember) = errand.run({ repo.sharing.stop(member.shareId) }) { res, here, _ ->
         here.asking.value = null
-        res.trouble(offline)?.let(context::toast)
+        context.trouble(res, offline)?.let(context::toast)
     }
 
     val editable = owner && !readOnly

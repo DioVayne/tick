@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.text
 import org.json.JSONArray
@@ -123,7 +124,7 @@ class LegacyWidgetTasksTest {
         val w = rig.tasks.widget(rig.now)
         assertTrue(w.error)
         assertFalse(w.offline)
-        assertEquals("The database is busy", w.errorText)
+        assertEquals(ServerError("err.busy", emptyMap(), "The database is busy"), w.reason)
         assertEquals("the phone keeps what it had", listOf("a"), ids(w.cache))
     }
 

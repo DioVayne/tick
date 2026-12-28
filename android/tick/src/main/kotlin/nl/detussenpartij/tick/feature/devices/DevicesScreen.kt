@@ -55,6 +55,7 @@ import nl.detussenpartij.tick.core.web.rememberRelogin
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import nl.detussenpartij.tick.reason
 
 /** How the screen stands. */
 internal sealed interface DevicesView {
@@ -135,9 +136,6 @@ internal object DevicesText {
         browsers = answer.browsers.map { browser(context, it, times) },
     )
 
-    /** Why something that needs the server did not happen. */
-    fun failed(res: Online.Refused): String = res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty()
-
     private const val SEP = " · "
     private const val MONTH_MS = 30L * 24 * 60 * 60_000
 }
@@ -172,7 +170,7 @@ internal fun DevicesScreen() {
         access == SettingsAccess.NEEDS_LOGIN -> DevicesView.NeedsLogin
         access == SettingsAccess.WEB_ONLY -> DevicesView.WebOnly
         a is DevicesAnswer.Ok -> DevicesText.listed(context, a, Instant.ofEpochMilli(clock()), times).copy(removing = removing.about as? String)
-        a is DevicesAnswer.Failed -> DevicesView.Failed(a.message?.takeIf { it.isNotBlank() } ?: a.key.orEmpty())
+        a is DevicesAnswer.Failed -> DevicesView.Failed(context.reason(a.error))
         a == DevicesAnswer.Offline -> DevicesView.Offline
         else -> DevicesView.Loading
     }
@@ -191,7 +189,7 @@ internal fun DevicesScreen() {
                 when (res) {
                     is Online.Ok -> Unit
                     Online.Offline -> Tell.show(context.applicationContext, R.string.set_online_only)
-                    is Online.Refused -> Tell.show(context.applicationContext, DevicesText.failed(res))
+                    is Online.Refused -> Tell.show(context.applicationContext, context.reason(res.error))
                 }
             }
         },

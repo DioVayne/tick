@@ -5,11 +5,12 @@
 //
 //   android/tick/src/main/res/values/strings.xml      English (the default)
 //   android/tick/src/main/res/values-nl/strings.xml   Dutch
+//   android/tick/src/main/kotlin/…/ServerTexts.kt      which text belongs to which error key of the server
 //
-// Both files are generated and committed (the Gradle build needs no Node); test/i18n-android.test.ts fails when
+// The files are generated and committed (the Gradle build needs no Node); test/i18n-android.test.ts fails when
 // they are stale. Never edit them by hand.
 //
-//   node tools/i18n-android.mjs           write both files
+//   node tools/i18n-android.mjs           write the files
 //   node tools/i18n-android.mjs --check   exit 1 when a committed file differs from what the keys give now
 //
 // The rules:
@@ -20,6 +21,8 @@
 //   Dutch uses the same numbers, whatever the word order. The names are in a comment above the string. Pass the
 //   values in that order: `stringResource(R.string.today_open_count_late, n, late)`. A text with variables gets
 //   `%%` for a literal percent sign.
+// - A line `err.*` means every key that starts with `err.`: the server answers an error with one of those keys, and the
+//   app says it in its own language (`errorText` in i18n.js). A new one in i18n.js comes along by itself.
 // - Plurals: i18n.js has no plural forms, it has two keys (`x_one` for exactly 1 next to `x` or `x_many`) and the
 //   code picks one with `n === 1`. The app does the same; each key is an ordinary <string>.
 // - Everything else is escaped for a strings.xml (quotes, apostrophes, line breaks, &, <, leading or double spaces).
@@ -30,7 +33,8 @@ import { STRINGS } from '../public/i18n.js';
 
 /** The key list and the generated files, from the repo root. */
 export const KEYS_FILE = 'android/tick/i18n-keys.txt';
-export const OUTPUT = { en: 'android/tick/src/main/res/values/strings.xml', nl: 'android/tick/src/main/res/values-nl/strings.xml' };
+export const OUTPUT = { en: 'android/tick/src/main/res/values/strings.xml', nl: 'android/tick/src/main/res/values-nl/strings.xml',
+  kt: 'android/tick/src/main/kotlin/nl/detussenpartij/tick/ServerTexts.kt' };
 
 const JAVA_WORDS = new Set(['abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'class', 'const', 'continue',
   'default', 'do', 'double', 'else', 'enum', 'extends', 'final', 'finally', 'float', 'for', 'goto', 'if', 'implements', 'import',
@@ -51,18 +55,23 @@ export function resourceName(key) {
 }
 
 /**
- * The keys in a key list file, in order.
+ * The keys in a key list file, in order; `x.*` becomes every key of `strings` that starts with `x.`.
  * @param {string} text
+ * @param {{ en: Record<string, string> }} [strings] defaults to public/i18n.js
  * @returns {string[]}
  */
-export function parseKeys(text) {
+export function parseKeys(text, strings = STRINGS) {
   const keys = [];
   for (const [i, raw] of text.split(/\r?\n/).entries()) {
     const line = raw.replace(/#.*/, '').trim();
     if (!line) continue;
     if (/\s/.test(line)) throw new Error(`${KEYS_FILE}:${i + 1}: one key per line, got "${line}"`);
-    if (keys.includes(line)) throw new Error(`${KEYS_FILE}:${i + 1}: "${line}" is listed twice`);
-    keys.push(line);
+    const named = line.endsWith('.*') ? Object.keys(strings.en).filter((k) => k.startsWith(line.slice(0, -1))) : [line];
+    if (!named.length) throw new Error(`${KEYS_FILE}:${i + 1}: no key in public/i18n.js starts with "${line.slice(0, -1)}"`);
+    for (const key of named) {
+      if (keys.includes(key)) throw new Error(`${KEYS_FILE}:${i + 1}: "${key}" is listed twice`);
+      keys.push(key);
+    }
   }
   return keys;
 }
@@ -108,13 +117,13 @@ export function androidText(text, vars) {
 }
 
 /**
- * strings.xml for both languages.
+ * strings.xml for both languages, and the Kotlin table with the texts of the server's errors.
  * @param {string} keysText the content of the key list file
  * @param {{ en: Record<string, string>, nl: Record<string, string> }} [strings] defaults to public/i18n.js
- * @returns {{ en: string, nl: string }}
+ * @returns {{ en: string, nl: string, kt: string }}
  */
 export function generate(keysText, strings = STRINGS) {
-  const keys = parseKeys(keysText);
+  const keys = parseKeys(keysText, strings);
   // A name must mean one key, also next to keys the app does not use (yet).
   const owner = new Map();
   for (const k of new Set([...Object.keys(strings.en), ...Object.keys(strings.nl)])) {
@@ -152,7 +161,24 @@ export function generate(keysText, strings = STRINGS) {
     lines.push('</resources>', '');
     return lines.join('\n');
   };
-  return { en: file('en'), nl: file('nl') };
+  return { en: file('en'), nl: file('nl'), kt: serverTexts(rows.filter((r) => r.key.startsWith('err.'))) };
+}
+
+/**
+ * The Kotlin table from an error key of the server to the app's own text, with the variables in argument order.
+ * @param {{ key: string, name: string, vars: string[] }[]} rows
+ * @returns {string}
+ */
+function serverTexts(rows) {
+  return `// Generated by tools/i18n-android.mjs from public/i18n.js and android/tick/i18n-keys.txt. Do not edit:
+// run node tools/i18n-android.mjs
+package nl.detussenpartij.tick
+
+/** The app's own text for every error key of the server; see [ServerText]. */
+internal val SERVER_TEXTS: Map<String, ServerSentence> = mapOf(
+${rows.map(({ key, name, vars }) => `    "${key}" to ServerSentence(${[`R.string.${name}`, ...vars.map((v) => `"${v}"`)].join(', ')}),`).join('\n')}
+)
+`;
 }
 
 async function main() {
@@ -163,7 +189,7 @@ async function main() {
   const check = process.argv.includes('--check');
   const out = generate(fs.readFileSync(path.join(root, KEYS_FILE), 'utf8'));
   let stale = 0;
-  for (const lang of /** @type {const} */ (['en', 'nl'])) {
+  for (const lang of /** @type {const} */ (['en', 'nl', 'kt'])) {
     const file = path.join(root, OUTPUT[lang]);
     const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
     if (old === out[lang]) continue;

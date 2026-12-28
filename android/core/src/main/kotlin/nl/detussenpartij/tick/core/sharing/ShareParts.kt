@@ -43,23 +43,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.BarButton
 import nl.detussenpartij.tick.core.design.BarButtonSize
 import nl.detussenpartij.tick.core.design.BarRow
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
-
-/**
- * What to tell when something that needs the server did not happen; null when it went well. Without a connection:
- * [offline] ("Sharing only works while online."); refused: the server's own reason, as the web app shows it.
- */
-fun Online.trouble(offline: String): String? = when (this) {
-    is Online.Ok -> null
-    Online.Offline -> offline
-    is Online.Refused -> message?.takeIf { it.isNotBlank() } ?: key.orEmpty()
-}
 
 /** The icons of sharing, the same paths as public/icons.js. */
 object ShareIcons {

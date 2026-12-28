@@ -15,6 +15,7 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
+import nl.detussenpartij.tick.why
 
 /**
  * Home Assistant triggers (public/hatrigger.js): "Notify when Sam comes home". A task can wait for one or more
@@ -56,10 +57,10 @@ object HaTriggerFeature : Feature, AfterCreate {
     /** The ids in a draft field. */
     internal fun ids(value: JsonElement?): List<String> = (value as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
 
-    /** What to say when a choice was not saved; null when it was. The web app shows the server's own words. */
+    /** What to say when a choice was not saved; null when it was. The web app shows the server's reason. */
     internal fun failure(context: Context, res: Online): String? = when (res) {
         is Online.Ok -> null
         Online.Offline -> context.getString(R.string.map_online_only)
-        is Online.Refused -> res.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.map_something_wrong)
+        is Online.Refused -> context.why(res.error) ?: context.getString(R.string.map_something_wrong)
     }
 }

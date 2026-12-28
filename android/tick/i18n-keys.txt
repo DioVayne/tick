@@ -81,7 +81,8 @@ login.forgot
 login.no_account
 login.signup
 login.closed_signup
-err.required
+# Every error the server can answer with: said in the language of the app (ServerText.kt)
+err.*
 nat.signing_in
 nat.login_offline
 nat.login_error
@@ -93,10 +94,6 @@ nat.key_intro
 nat.key_wrong
 set.advanced
 set.key
-err.login_failed
-err.too_many_attempts
-err.account_suspended
-err.account_suspended_plain
 
 # feature/settings
 set.title
@@ -131,10 +128,6 @@ nat.aside_note
 nat.aside_drop
 render.retry
 store.change_refused
-err.unauthorized
-err.forbidden
-err.not_found
-err.server
 nat.about
 nat.version
 nat.start_times
@@ -405,7 +398,6 @@ ui.new_list_name
 slist.clear
 slist.cleared
 slist.cleared_one
-err.list_shared_merge
 api.offline
 swipe.deleted
 swipe.moved
@@ -716,7 +708,6 @@ mgr.intro
 set.online_only
 set.saved
 set.save_failed
-err.invalid_review_days
 nat.web_only
 # Milestone 4C: calendars on this phone, voice add, the update check, a pairing link and "Tick on this phone".
 # Texts the web app has too (voice add says the same there):
@@ -735,12 +726,6 @@ voice.add
 voice.added
 ai.left_pct
 voice.offline
-err.voice_limit
-err.voice_ai_quota
-err.voice_ai_failed
-err.voice_too_big
-err.voice_empty
-err.voice_format
 # Texts of the app alone:
 nat.phonecal_title
 nat.phonecal_help
@@ -864,6 +849,8 @@ share.sent
 share.to_label
 share.to_placeholder
 share.to_placeholder_other
+share.to_placeholder_email
+share.to_placeholder_email_other
 share.waiting_for
 share.you
 slist.accepted_toast
@@ -1031,10 +1018,6 @@ att.bytes
 att.kb
 att.mb
 add.attach
-err.file_too_big
-err.storage_full
-err.too_many_files
-err.length_required
 nat.att_camera
 nat.att_photos
 nat.att_files
@@ -1456,10 +1439,6 @@ smaller.step
 smaller.add
 smaller.added
 smaller.offline
-err.ai_limit
-err.ai_quota
-err.ai_failed
-err.smaller_done
 # Tidy up with AI (feature/aimanager)
 aim.add_do
 aim.add_only

@@ -42,6 +42,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
+import nl.detussenpartij.tick.why
 
 /** What the search shows under its field. */
 internal sealed interface SearchView {
@@ -202,7 +203,7 @@ internal fun rememberPlaceActions(desk: PlaceDesk): PlaceActions {
                     desk.search = when (res) {
                         is GeoSearch.Results -> SearchView.Results(typed, res.places)
                         GeoSearch.Offline -> SearchView.Offline
-                        is GeoSearch.Failed -> SearchView.Failed(res.message)
+                        is GeoSearch.Failed -> SearchView.Failed(context.why(res.error))
                     }
                 }
             }
@@ -246,7 +247,7 @@ internal fun PlaceBack(desk: PlaceDesk, onDismiss: () -> Unit) {
 internal fun Context.whyNot(res: Online): String? = when (res) {
     is Online.Ok -> null
     Online.Offline -> getString(R.string.map_online_only)
-    is Online.Refused -> if (res.key == "err.place_exists") getString(R.string.map_favorite_exists) else res.message?.takeIf { it.isNotBlank() } ?: getString(R.string.map_something_wrong)
+    is Online.Refused -> if (res.key == "err.place_exists") getString(R.string.map_favorite_exists) else why(res.error) ?: getString(R.string.map_something_wrong)
 }
 
 internal fun Context.mayLocate(): Boolean = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED

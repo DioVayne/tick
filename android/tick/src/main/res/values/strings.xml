@@ -81,8 +81,177 @@
     <string name="login_no_account">New to Tick?</string>
     <string name="login_signup">Create account</string>
     <string name="login_closed_signup">No account yet? Ask the administrator of this Tick for access.</string>
+    <string name="err_invalid_json">invalid JSON</string>
     <!-- {field} -->
     <string name="err_required">%1$s is required</string>
+    <!-- {field}, {max} -->
+    <string name="err_too_long">%1$s is longer than %2$s characters</string>
+    <string name="err_own_parent">a task cannot be its own parent</string>
+    <string name="err_parent_missing">parent does not exist</string>
+    <string name="err_id_taken">This id is already in use.</string>
+    <string name="err_busy">This task is being changed from several places at once. Try again in a moment.</string>
+    <string name="err_subtask_no_children">a subtask cannot have subtasks</string>
+    <string name="err_has_children">a task with subtasks cannot become a subtask</string>
+    <string name="err_id_uuid">id must be a UUID</string>
+    <string name="err_only_parents_repeat">only top-level tasks can repeat</string>
+    <string name="err_only_parents_pin">only top-level tasks can be pinned</string>
+    <string name="err_not_found">not found</string>
+    <string name="err_voice_limit">Your AI budget for today is used up. At midnight you can record again; you can always type.</string>
+    <string name="err_voice_ai_quota">Speech recognition has reached its limit for today. Please try again tomorrow, or type your task.</string>
+    <string name="err_voice_ai_failed">Your recording could not be turned into tasks. Please try again, or type your task.</string>
+    <string name="err_voice_too_big">That recording is too long. Keep it under a minute.</string>
+    <string name="err_voice_empty">Nothing was heard in the recording. Try again a bit closer to the microphone.</string>
+    <string name="err_voice_format">This kind of recording is not supported.</string>
+    <string name="err_ai_limit">Your AI budget for today is used up. At midnight it is full again.</string>
+    <string name="err_ai_quota">The AI has reached its limit for today. Please try again tomorrow.</string>
+    <string name="err_ai_failed">That did not work. Please try again.</string>
+    <string name="err_smaller_done">This task is already done.</string>
+    <!-- {field} -->
+    <string name="err_must_be_number">%1$s must be a number</string>
+    <!-- {field} -->
+    <string name="err_must_be_bool">%1$s must be true or false</string>
+    <string name="err_nothing_to_change">nothing to change</string>
+    <string name="err_inbox_rename">Inbox cannot be renamed</string>
+    <string name="err_inbox_delete">Inbox cannot be deleted</string>
+    <string name="err_tasks_option">tasks must be \'inbox\' or \'delete\'</string>
+    <string name="err_invalid_subscription">invalid subscription</string>
+    <string name="err_invalid_fcm_token">invalid push token or unknown app</string>
+    <string name="err_unauthorized">not logged in</string>
+    <string name="err_forbidden">not allowed with this sign-in</string>
+    <string name="err_place_exists">a favorite with this name already exists</string>
+    <string name="err_query_length">q must be 2 to 200 characters</string>
+    <string name="err_geocode_busy">too many searches, try again shortly</string>
+    <string name="err_geocode_failed">search is unavailable right now</string>
+    <string name="err_server">server error</string>
+    <string name="err_too_many_attempts">Too many attempts. Wait a minute and try again.</string>
+    <string name="err_wrong_password">Incorrect password.</string>
+    <string name="err_login_failed">Unknown email address or wrong password.</string>
+    <!-- {min} -->
+    <string name="err_password_short">The new password must be at least %1$s characters</string>
+    <!-- {field}, {min}, {max} -->
+    <string name="err_range">%1$s must be a number between %2$s and %3$s</string>
+    <!-- {field}, {min}, {max} -->
+    <string name="err_int_range">%1$s must be a whole number between %2$s and %3$s</string>
+    <string name="err_location_type">location must be an object or null</string>
+    <!-- {max} -->
+    <string name="err_too_many_places">A task can have at most %1$s places</string>
+    <string name="err_trigger">location.trigger must be enter or exit</string>
+    <string name="err_expected_object">expected an object</string>
+    <string name="err_repeat_type">repeat must be a string or null</string>
+    <!-- {value} -->
+    <string name="err_invalid_rule">invalid repeat rule: %1$s</string>
+    <string name="err_repeat_ended">the end date of the repeat has already passed</string>
+    <!-- {value} -->
+    <string name="err_invalid_date">invalid date: %1$s</string>
+    <string name="err_invalid_timezone">unknown time zone</string>
+    <string name="err_invalid_time">invalid time (use HH:MM)</string>
+    <string name="err_invalid_week_start">week start must be mon or sun</string>
+    <string name="err_invalid_drive_mode">driveMode must be true or false</string>
+    <string name="err_invalid_tickmanager">tickmanager must be true or false</string>
+    <string name="err_invalid_celebration">celebration must be confetti, animals, pixel or off</string>
+    <string name="err_invalid_news_seen">newsSeen must be a date (YYYY-MM-DD)</string>
+    <string name="err_invalid_review_days">The number of days must be a whole number from 1 to 365</string>
+    <string name="err_invalid_locale">language must be en or nl</string>
+    <string name="err_admin_only">Only the administrator can change this.</string>
+    <string name="err_invalid_webhook">webhook must be an https:// URL (max 2000 characters)</string>
+    <string name="err_no_webhook">no webhook is set</string>
+    <string name="err_invalid_name">Enter a name (at most 60 characters).</string>
+    <string name="err_invalid_email">Enter a valid email address.</string>
+    <string name="err_email_taken">This email address already has an account.</string>
+    <string name="err_cannot_delete_self">You cannot delete your own account.</string>
+    <string name="err_last_admin">You\'re the administrator of this Tick, so you can\'t delete your own account.</string>
+    <string name="err_invalid_key_name">name must be 1 to 60 characters</string>
+    <string name="err_invalid_key_kind">kind must be full or inbox</string>
+    <string name="err_invalid_pair_code">This pairing code is invalid or has expired</string>
+    <string name="err_hatrigger_invalid">This Home Assistant trigger is not valid</string>
+    <string name="err_hatrigger_unknown">Tick does not know this Home Assistant trigger; reload the Tick integration in Home Assistant</string>
+    <!-- {max} -->
+    <string name="err_hatrigger_too_many">At most %1$s tasks can have a Home Assistant trigger</string>
+    <!-- {max} -->
+    <string name="err_condall_too_many">At most %1$s tasks can use \"Only when all match\"</string>
+    <string name="err_invalid_off">off must be true or false</string>
+    <string name="err_backup_invalid">this is not a valid Tick backup file</string>
+    <string name="err_ticktick_invalid">this is not a TickTick backup (CSV), or it is larger than 10 MB</string>
+    <string name="err_todoist_invalid">this is not a Todoist export (CSV per project), or it is larger than 10 MB</string>
+    <string name="err_import_none">there is no import to undo</string>
+    <string name="err_invalid_device">name must be 1 to 100 characters, notifications true or false, location always, foreground or off</string>
+    <string name="err_link_invalid">This link no longer works. Ask for a new one.</string>
+    <!-- {max} -->
+    <string name="err_share_limit">With the free version you can share with up to %1$s people. You can keep sharing with the people you already share with.</string>
+    <string name="err_share_limit_one">With the free version you can share with 1 person. You can keep sharing with the person you already share with.</string>
+    <string name="err_verify_first">Confirm your email address first; then you can share. Check your inbox for the email from Tick.</string>
+    <string name="err_share_unavailable">Sharing isn\'t available on this Tick.</string>
+    <string name="err_share_email_needed">Type the full email address of the person you want to share with.</string>
+    <string name="err_demo_blocked">That isn\'t possible in the demo. Create an account to use it.</string>
+    <string name="err_demo_full">Lots of people are trying the demo right now. Try again in a few minutes.</string>
+    <string name="err_demo_minutes">Choose 30, 60 or 120 minutes</string>
+    <string name="err_already_verified">Your email address is already confirmed.</string>
+    <string name="err_calendar_no_free">No free half hour in your calendar in the next two weeks.</string>
+    <string name="err_inbox_share">Inbox cannot be shared.</string>
+    <string name="err_list_unknown">You have no list with that name.</string>
+    <string name="err_list_changed">Another list, shared with others, now has the name of the list you chose. Nothing was changed.</string>
+    <string name="err_invalid_list_id">This is not a valid list id.</string>
+    <!-- {max} -->
+    <string name="err_invalid_ids">ids must be a list of at most %1$s task ids</string>
+    <string name="err_shared_list_owner_only">Only the owner of this list can do that.</string>
+    <string name="err_list_member_exists">That person is already in this list or has been invited.</string>
+    <string name="err_list_mode">A list can only be shared as shared.</string>
+    <string name="err_shared_list_owner_leave">The owner cannot leave the list. Delete it instead.</string>
+    <string name="err_shared_list_leave">Only the owner can delete a shared list. Leave it instead.</string>
+    <string name="err_shared_task_to_list">A task that is shared on its own cannot move into a shared list.</string>
+    <string name="err_share_in_shared_list">This task is in a shared list, so everyone in the list already shares it. You can send a copy.</string>
+    <string name="err_share_is_list">This person shares the task through the shared list. To stop, leave the list or remove them from it.</string>
+    <!-- {name} -->
+    <string name="err_claimed">%1$s is already on this.</string>
+    <string name="err_claim_shared_list">Only an open task in a shared list can be taken on.</string>
+    <string name="err_watch_shared_list">Only a task in a shared list can have its own notification.</string>
+    <string name="err_list_shared_merge">A shared list cannot be merged with another list. Pick a name you do not use yet.</string>
+    <string name="err_share_owner_only">Only the owner of this task can share it.</string>
+    <string name="err_share_subtask">Share the whole task, not a subtask.</string>
+    <string name="err_share_is_shared">A shared task cannot become a subtask.</string>
+    <string name="err_share_user_unknown">There is no account with that name or email address.</string>
+    <string name="err_share_user_ambiguous">More than one account has that name. Use the email address.</string>
+    <!-- {email} -->
+    <string name="err_account_suspended">This account has been suspended. Questions? Email %1$s.</string>
+    <string name="err_account_suspended_plain">This account has been suspended.</string>
+    <string name="err_suspend_admin">An administrator cannot be suspended.</string>
+    <string name="err_account_deleted">This account has been deleted.</string>
+    <string name="err_report_own">You cannot report something you shared yourself.</string>
+    <string name="err_report_reason">Choose a reason.</string>
+    <string name="err_share_self">You cannot share a task with yourself.</string>
+    <string name="err_share_exists">This task is already shared with that person.</string>
+    <string name="err_copy_exists">They already have a copy of this task.</string>
+    <string name="err_copy_exists_shared">They already have their own copy of this task. To share it instead, they delete their copy first.</string>
+    <string name="err_share_to_copy_confirm">This person is already on this task. Confirm to give them their own copy instead.</string>
+    <string name="err_share_gone">This task no longer exists.</string>
+    <!-- {max} -->
+    <string name="err_file_too_big">This file is too big (at most %1$s MB).</string>
+    <!-- {max} -->
+    <string name="err_storage_full">Your storage is full (at most %1$s MB of attachments). Delete some attachments to make room.</string>
+    <!-- {max} -->
+    <string name="err_too_many_files">A task can have at most %1$s attachments.</string>
+    <string name="err_length_required">The size of the file is missing.</string>
+    <string name="err_not_an_image">This is not an image the app can show.</string>
+    <string name="err_share_mode">Choose shared or copy.</string>
+    <string name="err_duration">A duration is a whole number of minutes (1 to 1440).</string>
+    <string name="err_move_code_format">That is not a moving code. Copy the whole line from your old Tick.</string>
+    <string name="err_move_code_invalid">This moving code is wrong or has expired. Make a new one on your old Tick.</string>
+    <string name="err_move_unreachable">The other Tick can\'t be reached. Check the code and try again.</string>
+    <string name="err_move_not_supported">The other Tick can\'t do this yet. It has to be updated first.</string>
+    <string name="err_move_version">The other Tick is newer than this one. Update this Tick first.</string>
+    <!-- {status} -->
+    <string name="err_move_failed">The other Tick gave an error (%1$s). Try again later.</string>
+    <string name="err_move_too_big">There is too much to move in one go (more than 50 MB).</string>
+    <string name="err_move_file_failed">An attachment could not be copied.</string>
+    <string name="err_calendar_url">Paste the secret iCal address of your calendar (it starts with https:// or webcal://).</string>
+    <string name="err_calendar_exists">This calendar is already linked.</string>
+    <!-- {max} -->
+    <string name="err_calendar_free_too_many">You can mark at most %1$s appointment names as not busy.</string>
+    <!-- {max} -->
+    <string name="err_calendar_too_many">You can link at most %1$s calendars.</string>
+    <string name="err_app_key_only">Only the Tick app itself can open this.</string>
+    <string name="err_password_needed">Enter your password to do this.</string>
+    <string name="err_no_password">Your account has no password, so you can\'t do this in the app. Open Tick in a browser and do it there.</string>
     <string name="nat_signing_in">Signing in…</string>
     <string name="nat_login_offline">No connection. Check your internet and try again.</string>
     <string name="nat_login_error">Signing in failed. Try again.</string>
@@ -94,11 +263,6 @@
     <string name="nat_key_wrong">This key does not work. Check that you copied all of it.</string>
     <string name="set_advanced">Advanced</string>
     <string name="set_key">Key</string>
-    <string name="err_login_failed">Unknown email address or wrong password.</string>
-    <string name="err_too_many_attempts">Too many attempts. Wait a minute and try again.</string>
-    <!-- {email} -->
-    <string name="err_account_suspended">This account has been suspended. Questions? Email %1$s.</string>
-    <string name="err_account_suspended_plain">This account has been suspended.</string>
     <string name="set_title">Settings</string>
     <string name="set_account">Account</string>
     <string name="set_address">Address</string>
@@ -140,10 +304,6 @@
     <string name="render_retry">Try again</string>
     <!-- {reason} -->
     <string name="store_change_refused">Change refused: %1$s</string>
-    <string name="err_unauthorized">not logged in</string>
-    <string name="err_forbidden">not allowed with this sign-in</string>
-    <string name="err_not_found">not found</string>
-    <string name="err_server">server error</string>
     <string name="nat_about">About Tick</string>
     <!-- {name}, {code} -->
     <string name="nat_version">Version %1$s (build %2$s)</string>
@@ -458,7 +618,6 @@
     <!-- {n} -->
     <string name="slist_cleared">%1$s tasks moved to the trash.</string>
     <string name="slist_cleared_one">1 task moved to the trash.</string>
-    <string name="err_list_shared_merge">A shared list cannot be merged with another list. Pick a name you do not use yet.</string>
     <string name="api_offline">no connection</string>
     <string name="swipe_deleted">Deleted.</string>
     <!-- {list} -->
@@ -840,7 +999,6 @@
     <string name="set_saved">Saved</string>
     <!-- {reason} -->
     <string name="set_save_failed">Saving failed: %1$s</string>
-    <string name="err_invalid_review_days">The number of days must be a whole number from 1 to 365</string>
     <string name="nat_web_only">For now this can only be changed in Tick in your browser.</string>
     <string name="voice_recording">Listening…</string>
     <string name="voice_hint">Say one or more tasks, in Dutch or English. Tap Done when you are finished (at most one minute).</string>
@@ -860,12 +1018,6 @@
     <!-- {pct} -->
     <string name="ai_left_pct">You have %1$s%% of today\'s AI budget left.</string>
     <string name="voice_offline">Speaking tasks needs a connection.</string>
-    <string name="err_voice_limit">Your AI budget for today is used up. At midnight you can record again; you can always type.</string>
-    <string name="err_voice_ai_quota">Speech recognition has reached its limit for today. Please try again tomorrow, or type your task.</string>
-    <string name="err_voice_ai_failed">Your recording could not be turned into tasks. Please try again, or type your task.</string>
-    <string name="err_voice_too_big">That recording is too long. Keep it under a minute.</string>
-    <string name="err_voice_empty">Nothing was heard in the recording. Try again a bit closer to the microphone.</string>
-    <string name="err_voice_format">This kind of recording is not supported.</string>
     <string name="nat_phonecal_title">Calendars on this phone</string>
     <string name="nat_phonecal_help">Tick can use the calendars that are already on this phone (Google, Samsung, Outlook app), without an address. Tick then knows when you\'re busy, also on your computer. Only the title and times of the next 6 weeks go to your Tick, about every 15 minutes. Tick only reads: it never changes anything in your calendar.</string>
     <string name="nat_phonecal_button">Use calendars on this phone</string>
@@ -1005,6 +1157,8 @@
     <string name="share_to_label">With whom</string>
     <string name="share_to_placeholder">Account name or email address</string>
     <string name="share_to_placeholder_other">Or type a name or email address</string>
+    <string name="share_to_placeholder_email">Email address</string>
+    <string name="share_to_placeholder_email_other">Or type an email address</string>
     <!-- {names} -->
     <string name="share_waiting_for">Waiting for %1$s</string>
     <string name="share_you">You</string>
@@ -1229,13 +1383,6 @@
     <!-- {n} -->
     <string name="att_mb">%1$s MB</string>
     <string name="add_attach">Photo or file</string>
-    <!-- {max} -->
-    <string name="err_file_too_big">This file is too big (at most %1$s MB).</string>
-    <!-- {max} -->
-    <string name="err_storage_full">Your storage is full (at most %1$s MB of attachments). Delete some attachments to make room.</string>
-    <!-- {max} -->
-    <string name="err_too_many_files">A task can have at most %1$s attachments.</string>
-    <string name="err_length_required">The size of the file is missing.</string>
     <string name="nat_att_camera">Take a photo</string>
     <string name="nat_att_photos">Choose photos</string>
     <string name="nat_att_files">Choose files</string>
@@ -1685,10 +1832,6 @@
     <!-- {n} -->
     <string name="smaller_added">%1$s subtasks added</string>
     <string name="smaller_offline">Splitting with AI needs a connection.</string>
-    <string name="err_ai_limit">Your AI budget for today is used up. At midnight it is full again.</string>
-    <string name="err_ai_quota">The AI has reached its limit for today. Please try again tomorrow.</string>
-    <string name="err_ai_failed">That did not work. Please try again.</string>
-    <string name="err_smaller_done">This task is already done.</string>
     <string name="aim_add_do">Add and do the first step</string>
     <string name="aim_add_only">Just add</string>
     <string name="aim_after">Then you choose what happens to it, as always.</string>

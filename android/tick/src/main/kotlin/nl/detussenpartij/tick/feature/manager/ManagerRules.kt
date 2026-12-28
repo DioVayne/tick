@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.ServerText
 import nl.detussenpartij.tick.Words
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
@@ -93,7 +94,7 @@ internal object ManagerText {
     fun failed(res: Online): Words? = when (res) {
         is Online.Ok -> null
         Online.Offline -> Words(R.string.set_save_failed, listOf(Words(R.string.set_online_only)))
-        is Online.Refused -> if (res.key == "err.forbidden") Words(R.string.nat_web_only) else Words(R.string.set_save_failed, listOf(res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty()))
+        is Online.Refused -> if (res.key == "err.forbidden") Words(R.string.nat_web_only) else Words(R.string.set_save_failed, listOf(ServerText.reason(res.error, ::Words)))
     }
 }
 

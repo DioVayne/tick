@@ -140,7 +140,7 @@ class TaskLinesTest {
             lines.server.geocodeBusy = true
             type(s(R.string.map_search_label), "mill")
             click(s(R.string.map_search_button))
-            assertTrue(all().toString(), has("The address search is busy. Try again in a moment."))
+            assertTrue(all().toString(), has(s(R.string.err_geocode_busy)))
             lines.tick.server.offline = true
             type(s(R.string.map_search_label), "mill lane")
             click(s(R.string.map_search_button))

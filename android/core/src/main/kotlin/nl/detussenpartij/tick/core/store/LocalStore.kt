@@ -49,7 +49,7 @@ enum class OpType(val key: String) {
  * Why a change was set aside: the server refused it ([status] 4xx, with its i18n [key] and [message]), or kept failing
  * on it while the rest worked ([status] 5xx). [at] is when.
  */
-data class Aside(val status: Int, val key: String?, val message: String?, val at: Long)
+data class Aside(val status: Int, val key: String?, val message: String?, val at: Long, val vars: Map<String, String> = emptyMap())
 
 /**
  * One change waiting to go to the server.

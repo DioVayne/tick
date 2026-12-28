@@ -44,12 +44,12 @@ import nl.detussenpartij.tick.core.sharing.ConfirmBox
 import nl.detussenpartij.tick.core.sharing.ShareButton
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.SharingState
-import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import java.time.ZoneId
+import nl.detussenpartij.tick.trouble
 
 /**
  * Under the open tasks of a shared list: what was ticked off, by whom and when, newest first (`doneBlock` in
@@ -105,7 +105,7 @@ internal fun TickedBlock(view: String) {
                     errand.run({ repo.clearDone(name, seen) }) { res, _, _ ->
                         val n = (res as? Online.Ok)?.count ?: 0
                         val waits = (res as? Online.Refused)?.key == TickRepository.CHANGE_WAITS
-                        context.toast(if (waits) context.getString(R.string.nat_change_waits) else res.trouble(offline) ?: if (n == 1) context.getString(R.string.slist_cleared_one) else context.getString(R.string.slist_cleared, n), ok = res is Online.Ok)
+                        context.toast(if (waits) context.getString(R.string.nat_change_waits) else context.trouble(res, offline) ?: if (n == 1) context.getString(R.string.slist_cleared_one) else context.getString(R.string.slist_cleared, n), ok = res is Online.Ok)
                     }
                 },
                 onCancel = { asking = false },

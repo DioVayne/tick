@@ -126,6 +126,16 @@ object StoreContract {
             assertTrue(store.write { it.updateOp(failed) })
             assertEquals(failed, store.read { it.ops() }.last())
             assertFalse(failed.waiting)
+            // With what goes into the app's own sentence, and a sentence of the server that only looks like an answer.
+            for (aside in listOf(
+                Aside(400, "err.too_long", "Too long", 100, mapOf("field" to "title", "max" to "500")),
+                Aside(400, "err.too_long", null, 100, mapOf("max" to "500")),
+                Aside(502, null, "{\"error\":\"x\"}", 100),
+                Aside(502, null, "{x", 100),
+            )) {
+                store.write { it.updateOp(failed.copy(aside = aside)) }
+                assertEquals(aside, store.read { it.ops() }.last().aside)
+            }
             store.write { it.removeOp(second.seq) }
             assertFalse("gone means gone", store.write { it.updateOp(failed) })
             val third = store.write { it.addOp(OutboxOp(type = OpType.DELETE, taskId = "b", at = 12)) }

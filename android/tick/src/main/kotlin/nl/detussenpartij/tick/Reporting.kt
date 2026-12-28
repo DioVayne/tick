@@ -58,7 +58,6 @@ import nl.detussenpartij.tick.core.sharing.ConfirmBox
 import nl.detussenpartij.tick.core.sharing.ReportTarget
 import nl.detussenpartij.tick.core.sharing.ShareButton
 import nl.detussenpartij.tick.core.sharing.Sharing
-import nl.detussenpartij.tick.core.sharing.trouble
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.TaskView
 
@@ -70,7 +69,23 @@ internal const val REPORT_FLAG = "openSignup"
 
 /** Does this Tick have reporting and blocking? */
 @Composable
-internal fun reportsOn(): Boolean {
+internal fun reportsOn(): Boolean = openTick()
+
+/**
+ * What the field for whom to share with asks for (`recipientField` in public/verifybar.js):
+ * on a public Tick an e-mail address, as nobody may try out there which names exist; else a name will do too.
+ *
+ * @param others there are people to choose from above the field.
+ */
+@Composable
+internal fun recipientHint(others: Boolean): String = stringResource(
+    if (openTick()) if (others) R.string.share_to_placeholder_email_other else R.string.share_to_placeholder_email
+    else if (others) R.string.share_to_placeholder_other else R.string.share_to_placeholder,
+)
+
+/** Can anybody make an account on this Tick (`CONFIG.openSignup`)? */
+@Composable
+private fun openTick(): Boolean {
     val features = LocalFeatures.current ?: return false
     // Read again when the features change, which is also when the server's answer changed.
     val enabled by features.enabledFlow.collectAsStateWithLifecycle()
@@ -113,7 +128,7 @@ internal fun ReportThing(target: ReportTarget, title: String, name: String?, onD
     fun send(@StringRes done: Int, call: suspend () -> Online) {
         if (!errand.busy) trouble.value = null
         errand.run(call) { res, here, shown ->
-            val why = res.trouble(offline)
+            val why = context.trouble(res, offline)
             here.error.value = why
             if (why == null || !shown) Tell.show(context.applicationContext, why ?: context.getString(done, who), ok = why == null)
             if (why == null) here.onDone()
