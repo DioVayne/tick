@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.job
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -25,6 +27,7 @@ import nl.detussenpartij.tick.core.account.MemoryAccountStore
 import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.feature.KeepsUnsent
+import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
@@ -32,6 +35,7 @@ import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.SyncEngine
@@ -42,6 +46,8 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import kotlin.concurrent.thread
 
@@ -172,6 +178,12 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
     val accounts = MemoryAccountStore(account)
     val sessions = Sessions(accounts)
     val store = MemoryStore()
+
+    /** Called when somebody has read the open tasks, just before they get them: what changes right then is too late for that read. */
+    @Volatile var onRead: () -> Unit = {}
+    private val read = object : LocalStore by store {
+        override fun openTasks(): Flow<List<Task>> = store.openTasks().onEach { onRead() }
+    }
     private val api = Api(server)
     private var ids = 0
     private val newId = { "00000000-0000-4000-8000-%012d".format(++ids) }
@@ -179,7 +191,7 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     var wiped = 0
     val repo = TickRepository(
-        sessions, store, engine, Login(api, "Test phone (Tick Next)"),
+        sessions, read, engine, Login(api, "Test phone (Tick Next)"),
         scope = scope, io = dispatcher, clock = { now }, newId = newId,
         onWiped = { wiped++ },
         besides = { KeepsUnsent.all(FeatureList.keeps, RuntimeEnvironment.getApplication(), it) },
@@ -194,9 +206,13 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
      * Ends what the test left running, and waits for it. A tick on the phone (`tasks.done`) syncs by itself, and what
      * follows that round (`LocationSync`) runs on a thread of its own: it can still be busy when the test is over, and
      * would then ask the fakes of the next test (they are found through static fields).
+     *
+     * The threads of the widget are waited for as well. A tap that was still being handled asked for a drawing after its
+     * test was over; [WidgetDraw] takes everybody who asks before that drawing begins along with it, so the first
+     * drawing of the next test was one for the phone of this test, and its own widget stayed empty.
      */
     fun end() {
-        WidgetAfter.reset() // what still follows a tap in the widget goes on for six seconds
+        widgetAtRest(::waitFor)
         val work = scope.coroutineContext.job
         work.cancel()
         waitFor { work.isCompleted }
@@ -207,11 +223,30 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
     }
 }
 
+/** Nothing of a tap in the widget goes on any more: the tap itself, what follows it and the drawings. [wait] waits for each. */
+internal fun widgetAtRest(wait: (() -> Boolean) -> Unit) {
+    // These threads do one thing after the other: when this is done, so is all that was in line before it.
+    fun emptied(thread: Executor) {
+        val last = CountDownLatch(1)
+        thread.execute(last::countDown)
+        wait { last.count == 0L }
+    }
+    emptied(WidgetAfter.TAPS) // a tap that is handled still asks for a drawing and for what follows
+    val after = WidgetAfter.reset() // that goes on for six seconds
+    wait { after.isTerminated }
+    emptied(WidgetDraw.thread)
+}
+
+/** What the other threads are doing in the app now, for the message when a test waited in vain. */
+internal fun atWork(): String = Thread.getAllStackTraces()
+    .filter { (thread, at) -> thread !== Thread.currentThread() && at.any { it.className.startsWith("nl.detussenpartij") } }
+    .map { (thread, at) -> "\n${thread.name}, ${thread.state}\n" + at.joinToString("\n") { "    $it" } }.joinToString("")
+
 /** Waits until work on another thread is [over], while the main thread takes Android's answers. */
 fun waitFor(over: () -> Boolean) {
     val until = System.currentTimeMillis() + 10_000
     while (!over()) {
-        check(System.currentTimeMillis() < until) { "work on another thread does not end" }
+        check(System.currentTimeMillis() < until) { "work on another thread does not end" + atWork() }
         shadowOf(Looper.getMainLooper()).idle()
         Thread.sleep(1)
     }
@@ -317,6 +352,12 @@ object InlineWorker : java.util.concurrent.AbstractExecutorService() {
 object LegacyFakes {
     private val rigs = LinkedHashSet<LegacyRig>()
 
+    // As the app has them. A later test with the real app would else do the work of the places on the main thread.
+    private val places = LegacyLocation.worker
+    private val phone = LegacyPhone.worker
+    private val placesApp = LegacyLocation.application
+    private val phoneApp = LegacyPhone.application
+
     /** What a test with the real app (`TickApp`) still had in line runs before the fakes are there. */
     private fun finish(worker: ExecutorService) {
         val last = worker.submit {}
@@ -347,11 +388,13 @@ object LegacyFakes {
     fun reset() {
         rigs.forEach { it.end() }
         rigs.clear()
-        LegacyPhone.application = { null }
+        LegacyPhone.worker = phone
+        LegacyPhone.application = phoneApp
+        LegacyLocation.worker = places
+        LegacyLocation.application = placesApp
         LegacyTasks.override = null
         Geo.testClient = null
         Road.testClient = null
         Road.testLocation = null
-        LegacyLocation.application = { null }
     }
 }

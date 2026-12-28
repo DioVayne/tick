@@ -49,6 +49,7 @@ class LegacyWidgetTest {
     private val draw = LegacyWidget.redraw
     private val source = LegacyWidget.source
     private val worker = LegacyWidget.worker
+    private val application = LegacyWidget.application
     private val drawThread = WidgetDraw.thread
     private val draws = AtomicInteger()
 
@@ -78,7 +79,7 @@ class LegacyWidgetTest {
         LegacyWidget.worker = worker
         WidgetDraw.thread = drawThread
         LegacyWidget.debounceMs = LegacyWidget.DEBOUNCE_MS
-        LegacyWidget.application = { null }
+        LegacyWidget.application = application
         LegacyTasks.override = null
     }
 

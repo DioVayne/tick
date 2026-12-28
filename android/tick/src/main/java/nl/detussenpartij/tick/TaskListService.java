@@ -44,12 +44,16 @@ public class TaskListService extends RemoteViewsService {
      * het venster om is.
      */
     static JSONArray shown(Context c, String cache, long now) throws org.json.JSONException {
+        return shown(Prefs.held(c), cache, now);
+    }
+
+    private static JSONArray shown(Prefs.Held kept, String cache, long now) throws org.json.JSONException {
         JSONArray open = new JSONArray(cache);
-        Set<String> held = UndoPlan.held(Prefs.pending(c), now);
+        Set<String> held = UndoPlan.held(new JSONObject(kept.pending), now);
         if (held.isEmpty()) return open;
         JSONArray then;
         try {
-            then = new JSONArray(Prefs.pendingShown(c));
+            then = new JSONArray(kept.shown);
         } catch (org.json.JSONException e) {
             return open;
         }
@@ -76,6 +80,8 @@ public class TaskListService extends RemoteViewsService {
         private SessionMark login;
         /** De functie widget staat uit: geen taken, alleen een regel die dat zegt. */
         private boolean off;
+        /** Zo vaak leest load() hooguit opnieuw omdat er intussen getikt is; elke tik laat daarna toch weer tekenen. */
+        private static final int AGAIN = 3;
 
         Factory(Context ctx, int widgetId) {
             this.ctx = ctx;
@@ -123,7 +129,16 @@ public class TaskListService extends RemoteViewsService {
             }
             // De login van voor het lezen: is die straks voorbij, dan onthoudt decideStatus er niets van.
             login = LegacyTasks.mark(ctx);
-            data = LegacyTasks.of(ctx).widget(now);
+            // De open taken en de vastgehouden rijen staan apart. Een tik of Ongedaan maken precies tussen het lezen van
+            // die twee gaf een lijst zonder die rij: niet meer vastgehouden, en nog niet (of niet meer) open. Dus wat er
+            // vastgehouden werd voor en na het lezen van de taken moet hetzelfde zijn, en anders nog eens.
+            Prefs.Held held = Prefs.held(ctx);
+            for (int i = 0; ; i++) {
+                data = LegacyTasks.of(ctx).widget(now);
+                Prefs.Held after = Prefs.held(ctx);
+                if (after.same(held) || i == AGAIN) break;
+                held = after;
+            }
             if (!data.paired) {
                 // Niemand ingelogd: alleen de regel "Log in", wat er ook nog op de telefoon staat.
                 entries = new ArrayList<>();
@@ -132,9 +147,9 @@ public class TaskListService extends RemoteViewsService {
                 decideStatus();
                 return;
             }
-            JSONObject pending = Prefs.pending(ctx);
             try {
-                JSONArray arr = shown(ctx, data.cache, now);
+                JSONObject pending = new JSONObject(held.pending);
+                JSONArray arr = shown(held, data.cache, now);
                 subtasks = WidgetFilter.openSubtasks(arr);
                 listNames = WidgetFilter.listNames(arr);
                 for (JSONObject o : WidgetFilter.select(arr, view, ZonedDateTime.now())) {

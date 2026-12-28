@@ -99,7 +99,8 @@ internal fun appStage(
     OpenRequests.task.value?.let { OpenRequests.opened(it) }
     OpenRequests.request.value?.let { OpenRequests.done(it) }
     val frames = BroadcastFrameClock()
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + frames)
+    val time = StageTime()
+    val scope = CoroutineScope(SupervisorJob() + time + frames)
     // As in the app: an answer that comes from another thread goes on on the main thread.
     val edits = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val recomposer = Recomposer(scope.coroutineContext)
@@ -123,7 +124,7 @@ internal fun appStage(
     }
     val controller = Robolectric.buildActivity(StageHost::class.java).setup()
     try {
-        AppStage(controller, frames, dialogs, lang).apply {
+        AppStage(controller, frames, dialogs, lang, time).apply {
             settle()
             act()
         }
@@ -169,6 +170,7 @@ internal class AppStage(
     private val frames: BroadcastFrameClock,
     private val dialogs: Boolean = false,
     private val lang: String = "en",
+    private val time: StageTime? = null,
 ) {
     val activity: ComponentActivity get() = controller.get()
     private var frame = 0L
@@ -189,6 +191,7 @@ internal class AppStage(
         Snapshot.sendApplyNotifications()
         frame += 16_000_000
         frames.sendFrame(frame)
+        time?.frame()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
         roots().forEach { it.measureAndLayoutForTest() }
         Thread.sleep(1)
@@ -197,6 +200,7 @@ internal class AppStage(
     /** Waits [ms] of real time (a title is saved when typing has rested that long), then lets the screen come to rest. */
     fun rest(ms: Long) {
         Thread.sleep(ms)
+        time?.waited(ms)
         settle()
     }
 
@@ -459,7 +463,6 @@ internal class AppStage(
             event.recycle()
         }
         touch(MotionEvent.ACTION_DOWN)
-        // In real time: that is how the app waits for it here.
         if (hold) rest(ViewConfiguration.getLongPressTimeout() + 150L)
         touch(MotionEvent.ACTION_UP)
         settle()

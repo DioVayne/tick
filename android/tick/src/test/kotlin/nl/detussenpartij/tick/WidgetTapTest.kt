@@ -66,17 +66,18 @@ class WidgetTapTest {
     }
 
     @After fun tearDown() {
+        // First of all: what still goes on would find another server, or ask for a job after this.
+        rig.end()
         Aftermath.resume -= sends
         Aftermath.reset()
         LegacyWidget.unwatch()
         LegacyTasks.override = null
-        rig.end()
     }
 
     private fun until(what: String, ms: Long = 5_000, done: () -> Boolean) {
         val end = System.currentTimeMillis() + ms
         while (!done()) {
-            assertTrue(what, System.currentTimeMillis() < end)
+            if (System.currentTimeMillis() >= end) throw AssertionError("not in time: $what" + atWork())
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(5)
         }

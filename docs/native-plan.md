@@ -255,6 +255,8 @@ After the trial of 2.0.0-m6e (2026-12-27): a tap in the widget or on a notificat
 
 After the next trial (2026-12-27): when Android ends the app right after a tap (widget, notification, or a change in the open app) before a slow server has it, the app now comes back by itself after about ten seconds, sends the change and takes the row away (job 105). Android 16 left it for minutes before. How: `ARCHITECTURE.md`, "Coming back after the process was ended".
 
+Looking for why five tests failed now and then (2026-12-28) turned up two faults in the app. A tick or an undo exactly while the widget read its rows gave one drawing without that row; and on a phone that was very busy at the start, the main thread read the switches of the features itself. Both are repaired. The tests no longer keep the app of every earlier test in memory, and a busy server no longer turns a tap into a long press. How: `ARCHITECTURE.md`, "Tests of the app that share a process".
+
 The trial of 2.0.0-m6d (2026-12-26), the widget and what stands in too little room: the widget no longer freezes on the tasks of whoever was logged in before (the rows go along with it, no service in between); the map and the week grid from the panel of a task lie over the whole window on a tablet and a phone on its side; a message too long for a toast stands in the app in full; one bad certificate on a map tile no longer takes the map away; the "© OpenStreetMap" line is readable in the dark; the widget chooser shows the widget. How: `ARCHITECTURE.md`.
 
 The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, web pages, back, the language of the widget, sending again after the server was away.
