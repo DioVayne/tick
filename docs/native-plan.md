@@ -305,7 +305,9 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 **After the switch-over: not built**
 - Sharing pictures to Tick; the bar "confirm your e-mail address" (a task of its own); a switch per account instead of per phone for the AI features; reporting a task of somebody else, demo and administration open in the browser or as a web page.
 
-**Small losses, accepted so far** (each only when the app is ended in that very moment): the last letters of a draft typed within a second; an undo within about 0.1 s; a description typed less than 0.8 s before the server ends the login; a voice recording that is still running.
+**After the switch-over: small losses** (each only when the app is ended, or the login ends, in that very moment; accepted until then)
+- A voice recording that is still running (first of this list).
+- The last letters of a draft typed within a second; an undo within about 0.1 s; a description typed less than 0.8 s before the server ends the login.
 
 ## 6. Server changes (all additive; PWA and old apps unaffected)
 
