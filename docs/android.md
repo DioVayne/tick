@@ -46,7 +46,7 @@ A task with none of these has no second line, so more tasks fit. When the line u
 
 **Messages at the top.** Normally the widget shows only your tasks. A line at the top appears only when something needs you, and you can tap it:
 - *Link Tick to see your tasks* (the phone isn't linked): opens Tick to link it;
-- *No connection* or *Not updated: server error …*, with *try again* on the right: tap to refresh right away;
+- *No connection* (after you refreshed and it didn't work) or *Not updated: server error …*, with *try again* on the right: tap to refresh right away;
 - *2 changes waiting for connection*, with *try again* (see below);
 - *Nothing planned for today* (or *Nothing to do* / *Nothing in this list*), with *Add a task*: opens quick add.
 

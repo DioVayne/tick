@@ -6,8 +6,6 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.os.PowerManager;
-import android.net.NetworkCapabilities;
-import android.net.ConnectivityManager;
 import android.app.Application;
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;
@@ -20,7 +18,6 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.robolectric.shadows.ShadowNetworkCapabilities;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
@@ -104,7 +101,7 @@ public class AfterTapTest {
         return p;
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void afvinkenEnOngedaanMakenGebeurenBinnenDeTikZelf() {
         tap("t0", null, 0);
         tap("t1", null, 0);
@@ -123,7 +120,7 @@ public class AfterTapTest {
      * Android kan de app op elk moment stoppen: op schijf staat dan wat de laatste commit bewaarde. Een tik mag daarom
      * nooit half bewaard zijn (de rij weer open, maar het afvinken nog in de wachtrij: dan gaat hij later toch af).
      */
-    @Test
+    @Test(timeout = 60_000)
     public void eenTikStaatInEenKeerOpSchijf() {
         java.util.List<String> half = new java.util.ArrayList<>();
         android.content.SharedPreferences.OnSharedPreferenceChangeListener watch = (sp, key) -> {
@@ -145,7 +142,7 @@ public class AfterTapTest {
         assertEquals(0, Prefs.outbox(app).length());
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void nogEenTikOpHetzelfdeBolletjeDoetNiets() {
         tap("t0", null, 0);
         long at = Prefs.pending(app).optLong("t0");
@@ -155,7 +152,7 @@ public class AfterTapTest {
         tap("t0", WidgetClickActivity.ACTION_UNDO, at);
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void naUitloggenDoetEenTikOpEenOudeRijNiets() {
         Api.forgetAccount(app);
         tap("t0", null, 0);
@@ -164,7 +161,7 @@ public class AfterTapTest {
         assertEquals(0, Prefs.outbox(app).length());
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void eenLijstVanVoorDeTikWordtNietBewaard() throws Exception {
         long seen = Sync.taps();
         tap("t0", null, 0);
@@ -175,7 +172,7 @@ public class AfterTapTest {
         assertTrue(Sync.saveServerList(app, tasks("t0", "t1"), "sleutel-sam", Sync.taps()));
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void deBroadcastEindigtZodraDeJobErIsEnDeJobAlsAllesKlaarIs() {
         AtomicInteger ended = new AtomicInteger();
         long now = System.currentTimeMillis();
@@ -197,7 +194,7 @@ public class AfterTapTest {
         assertFalse("niet meer nodig", planned());
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void zonderJobEindigtDeBroadcastAlsHetWerkKlaarIs() {
         AtomicInteger ended = new AtomicInteger();
         AfterTap.tick(app, System.currentTimeMillis() - 20_000, ended::incrementAndGet);
@@ -216,7 +213,7 @@ public class AfterTapTest {
     }
 
     /** Q-115: met de batterijbesparing aan opent alleen een expedited job die zelf om netwerk vraagt het netwerk. */
-    @Test
+    @Test(timeout = 60_000)
     public void lukteHetVersturenNietDanVraagtEenJobMeteenOmNetwerk() {
         tap("t0", null, 0);
         until("gepland", () -> flush() != null && flush().isExpedited());
@@ -229,7 +226,7 @@ public class AfterTapTest {
         assertTrue("ook niet het verversen erna", flush().isExpedited());
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void deJobPlantZichzelfNaAfloopEnWordtOnderwegNietGestopt() throws Exception {
         long now = System.currentTimeMillis();
         assertTrue(ActionReceiver.save(app, "t0", null, now));
@@ -249,7 +246,7 @@ public class AfterTapTest {
         assertEquals("twee keer geprobeerd", 2, Prefs.outbox(app).getJSONObject(0).getInt("tries"));
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void eenTikTerwijlDeJobLooptGaatErnaMeteenNogEens() {
         assertTrue(ActionReceiver.save(app, "t0", null, System.currentTimeMillis()));
         SyncJob.flushNow(app);
@@ -262,7 +259,7 @@ public class AfterTapTest {
     }
 
     /** Met de besparing aan niet wachten tot het verbinden mislukt: dat duurt soms 10 seconden. */
-    @Test
+    @Test(timeout = 60_000)
     public void metDeBatterijbesparingAanStaatDeJobErMeteen() {
         SyncJob.openNetwork(app);
         assertTrue("zonder besparing niets extra", flush() == null);
@@ -274,23 +271,26 @@ public class AfterTapTest {
         assertTrue(flush() != null);
     }
 
-    /** De telefoon heeft internet, alleen de app niet: dan is "Geen verbinding" niet waar. */
-    @Test
-    public void alleenDeAppGeenNetwerkIsGeenMelding() {
-        ConnectivityManager cm = app.getSystemService(ConnectivityManager.class);
-        NetworkCapabilities can = ShadowNetworkCapabilities.newInstance();
-        shadowOf(can).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-        shadowOf(cm).setNetworkCapabilities(cm.getAllNetworks()[0], can);
-        shadowOf(cm).setDefaultNetworkActive(false);
-        saver(true);
+    /** Met de besparing aan heeft de app in rust nooit netwerk, en de telefoon wel: dan is "Geen verbinding" niet waar. */
+    @Test(timeout = 60_000)
+    public void geenVerbindingStaatErAlleenNaVerversenDoorDeGebruiker() {
         Sync.refresh(app);
         assertEquals("", Prefs.syncError(app));
-        Sync.refresh(app, true, false);
-        assertTrue("wie erom vraagt, hoort het wel", Prefs.syncOffline(app));
-        Prefs.setSyncError(app, null);
-        saver(false);
+        SyncJob.refreshOpen(app);
+        assertTrue(Prefs.syncOffline(app));
         Sync.refresh(app);
-        assertTrue("zonder besparing is het een echte fout", Prefs.syncOffline(app));
+        assertTrue("tot een ronde lukt", Prefs.syncOffline(app));
+    }
+
+    /** De job loopt hier niet: dan toch binnen een paar seconden de uitkomst, en geen gewone job erbij. */
+    @Test(timeout = 60_000)
+    public void verversenWachtNietLangOpDeJob() {
+        saver(true);
+        long from = System.nanoTime();
+        SyncJob.refreshOpen(app);
+        assertTrue(Prefs.syncOffline(app));
+        assertTrue((System.nanoTime() - from) / 1e9 < 8);
+        assertTrue("staat klaar voor als er weer verbinding is", flush().isExpedited());
     }
 
     private void saver(boolean on) {
@@ -303,7 +303,7 @@ public class AfterTapTest {
         }
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void inEenNieuwProcesMaaktDeJobHetAf() throws Exception {
         Prefs.setPending(app, new JSONObject().put("t0", System.currentTimeMillis() - 5000));
         SyncJob service = Robolectric.setupService(SyncJob.class);
@@ -315,7 +315,7 @@ public class AfterTapTest {
         assertFalse("een keer", service.onStartJob(params()));
     }
 
-    @Test
+    @Test(timeout = 60_000)
     public void trektAndroidDeJobInDanKomtHijTerugZolangErIetsLoopt() {
         AfterTap.undo(app, System.currentTimeMillis());
         SyncJob service = Robolectric.setupService(SyncJob.class);

@@ -97,14 +97,28 @@ final class Outbox {
         return false;
     }
 
+    /** Wat er mee mag van wat nog even zou wachten (`next`). Een wachttijd die de server vroeg (`until`) geldt altijd. */
+    enum Push {
+        /** Niets: alleen wat aan de beurt is. */
+        DUE,
+        /** Wat wacht omdat er geen verbinding was: job 4, die een netwerk krijgt dat de app zelf niet had. */
+        OFFLINE,
+        /** Alles: de gebruiker deed net iets of vroeg erom. */
+        ALL
+    }
+
+    static JSONObject next(JSONArray ops, long now, boolean force, Set<String> skip) {
+        return next(ops, now, force ? Push.ALL : Push.DUE, skip);
+    }
+
     /**
      * Het volgende item om te versturen, of null. Per taak in volgorde: zolang een eerder item van dezelfde taak nog
      * staat (of in `skip` zit, omdat het net mislukte), komt een later item van die taak niet aan de beurt. Een item
-     * dat nog moet wachten (next) slaat de wachtrij over, tenzij force (de gebruiker deed net iets of vroeg erom).
+     * dat nog moet wachten (next) slaat de wachtrij over, tenzij push anders zegt.
      * Een subtaak (create met parent_id, uit ingesproken taken) wacht ook op zijn hoofdtaak als die nog in de wachtrij
      * staat: de server kent de hoofdtaak anders nog niet.
      */
-    static JSONObject next(JSONArray ops, long now, boolean force, Set<String> skip) {
+    static JSONObject next(JSONArray ops, long now, Push push, Set<String> skip) {
         Set<String> blocked = new HashSet<>(skip);
         Set<String> earlier = new HashSet<>();
         for (int i = 0; i < ops.length(); i++) {
@@ -117,7 +131,9 @@ final class Outbox {
                 blocked.add(id);
                 continue;
             }
-            if (!force && dueAt(o, now) > now) {
+            boolean waits = dueAt(o, now) > now;
+            boolean may = push == Push.ALL || (push == Push.OFFLINE && !o.optBoolean("server"));
+            if (waits && (!may || o.optLong("until") > now)) {
                 blocked.add(id);
                 continue;
             }
@@ -207,6 +223,19 @@ final class Outbox {
      * kon worden, of een reopen op een taak die weg is, heeft geen zin meer).
      */
     static List<JSONObject> settle(JSONArray ops, String key, Outcome o, long now) {
+        return settle(ops, key, o, now, 0);
+    }
+
+    /**
+     * Zo lang (ms) wil de server dat we wachten, hooguit een uur; 0 als hij niets vroeg. Een 429 zonder Retry-After vraagt
+     * ook om wachten: dan de eerste wachttijd.
+     */
+    static long asked(int code, long retryAfter) {
+        return Math.min(MAX_SERVER_BACKOFF_MS, retryAfter > 0 ? retryAfter : code == 429 ? BACKOFF_MS : 0);
+    }
+
+    /** asked: zie asked. */
+    static List<JSONObject> settle(JSONArray ops, String key, Outcome o, long now, long asked) {
         List<JSONObject> removed = new ArrayList<>();
         int at = indexOf(ops, key);
         if (at < 0) return removed;
@@ -232,7 +261,9 @@ final class Outbox {
                 try {
                     int tries = op.optInt("tries") + 1;
                     op.put("tries", tries);
-                    op.put("next", now + backoff(tries, o));
+                    op.put("next", now + Math.max(asked, backoff(tries, o)));
+                    op.put("server", o == Outcome.RETRY);
+                    op.put("until", asked > 0 ? now + asked : 0);
                     op.put("sending", false);
                 } catch (Exception ignored) {
                 }

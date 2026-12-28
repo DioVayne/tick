@@ -63,7 +63,7 @@ final class AfterTap {
         drawing.start();
         new Thread(() -> {
             try {
-                safely(() -> send(app));
+                safely(() -> send(app, Outbox.Push.ALL));
                 drawing.join();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -74,16 +74,16 @@ final class AfterTap {
     }
 
     /** Verstuurt de wachtrij. Geen verbinding: dan meteen job 4, want die krijgt een netwerk dat de app zelf niet heeft. */
-    private static void send(Context app) {
-        if (!Sync.flush(app, true)) SyncJob.flushNow(app);
+    private static void send(Context app, Outbox.Push push) {
+        if (!Sync.flush(app, push)) SyncJob.flushNow(app);
     }
 
     /** Wacht hooguit most ms tot alles na de tikken klaar is, ook het verversen. false: er liep niets. */
     static synchronized boolean await(long most) {
         if (going == 0) return false;
-        long end = SystemClock.elapsedRealtime() + most;
+        long end = System.nanoTime() / 1_000_000 + most;
         try {
-            for (long left = most; going > 0 && left > 0; left = end - SystemClock.elapsedRealtime()) AfterTap.class.wait(left);
+            for (long left = most; going > 0 && left > 0; left = end - System.nanoTime() / 1_000_000) AfterTap.class.wait(left);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -180,7 +180,7 @@ final class AfterTap {
                 going++;
                 new Thread(() -> {
                     Log.i("Tick", "Afmaken na een gestopte app");
-                    safely(() -> send(app));
+                    safely(() -> send(app, Outbox.Push.OFFLINE));
                     safely(() -> clear(app, latest(Prefs.pending(app))));
                     end(app);
                 }).start();

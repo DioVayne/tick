@@ -6,12 +6,8 @@ import android.app.job.JobScheduler;
 import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.os.PersistableBundle;
 import android.os.PowerManager;
-import android.os.SystemClock;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -42,7 +38,9 @@ public class SyncJob extends JobService {
     private static final long NAME_MS = 2_500;
     /** Zo lang houdt job 4 het netwerk hooguit open voor wat er na een tik nog loopt. */
     private static final long HOLD_MS = 60_000;
-    /** In de extras van job 4: meteen, ook wat nog even zou wachten. */
+    /** Zo lang wacht een verversing van de gebruiker hooguit tot job 4 loopt. */
+    private static final long START_MS = 2_000;
+    /** In de extras van job 4: meteen, ook wat nog even zou wachten omdat er geen verbinding was. */
     private static final String NOW = "now";
 
     /** Loopt job 4 in dit proces? En moet hij daarna meteen nog eens? Allebei alleen binnen synchronized (SyncJob.class). */
@@ -125,61 +123,55 @@ public class SyncJob extends JobService {
      * tijdens het verbinden, dan merkt de app dat pas na 10 s; gaat het intussen open, dan komt de verbinding alsnog.
      */
     static void openNetwork(Context c) {
-        if (c.getSystemService(PowerManager.class).isPowerSaveMode()) flushNow(c);
+        if (closed(c)) flushNow(c);
     }
 
-    /** Heeft de telefoon verbinding, maar sluit de batterijbesparing die af voor de app op de achtergrond? */
-    static boolean networkClosed(Context c) {
-        try {
-            if (!c.getSystemService(PowerManager.class).isPowerSaveMode()) return false;
-            ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
-            if (cm.getActiveNetwork() != null) return false; // null als Android hem voor deze app afsluit
-            for (Network n : cm.getAllNetworks()) {
-                NetworkCapabilities can = cm.getNetworkCapabilities(n);
-                if (can != null && can.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return true;
-            }
-        } catch (RuntimeException e) {
-            Log.w("Tick", "Netwerk nakijken mislukt", e);
-        }
-        return false;
+    /** Sluit Android nu het netwerk voor de app op de achtergrond? Niet als Tick uitgezonderd is van de batterijbeperking. */
+    private static boolean closed(Context c) {
+        PowerManager pm = c.getSystemService(PowerManager.class);
+        return pm.isPowerSaveMode() && !pm.isIgnoringBatteryOptimizations(c.getPackageName());
     }
 
     /**
-     * Verversen omdat de gebruiker erom vroeg. Met de batterijbesparing aan houdt job 4 het netwerk open tot dit klaar is,
-     * en geen verbinding telt pas na een tweede poging (NAME_MS).
+     * Verversen omdat de gebruiker erom vroeg. Met de batterijbesparing aan eerst job 4, en pas beginnen als die loopt; hij
+     * houdt het netwerk open tot dit klaar is. Loopt hij niet binnen START_MS (geen verbinding), dan toch, zodat de
+     * gebruiker dat snel hoort.
      */
     static void refreshOpen(Context c) {
-        boolean saver = c.getSystemService(PowerManager.class).isPowerSaveMode();
-        if (saver) {
-            synchronized (SyncJob.class) {
-                refreshing++;
-            }
+        if (!closed(c)) {
+            Sync.refresh(c, true, true);
+            return;
+        }
+        synchronized (SyncJob.class) {
+            refreshing++;
         }
         try {
-            if (saver) flushNow(c);
+            flushNow(c);
+            awaitStart();
             Sync.refresh(c, true, true);
-            if (saver && Prefs.syncOffline(c)) {
-                Thread.sleep(NAME_MS);
-                Sync.refresh(c, true, true);
+        } finally {
+            synchronized (SyncJob.class) {
+                refreshing--;
+                SyncJob.class.notifyAll();
             }
+        }
+    }
+
+    private static synchronized void awaitStart() {
+        long end = System.nanoTime() / 1_000_000 + START_MS;
+        try {
+            for (long left = START_MS; !flushing && left > 0; left = end - System.nanoTime() / 1_000_000) SyncJob.class.wait(left);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } finally {
-            if (saver) {
-                synchronized (SyncJob.class) {
-                    refreshing--;
-                    SyncJob.class.notifyAll();
-                }
-            }
         }
     }
 
     /** Wacht hooguit most ms tot refreshOpen klaar is. false: het liep niet. */
     private static synchronized boolean awaitRefresh(long most) {
         if (refreshing == 0) return false;
-        long end = SystemClock.elapsedRealtime() + most;
+        long end = System.nanoTime() / 1_000_000 + most;
         try {
-            for (long left = most; refreshing > 0 && left > 0; left = end - SystemClock.elapsedRealtime()) SyncJob.class.wait(left);
+            for (long left = most; refreshing > 0 && left > 0; left = end - System.nanoTime() / 1_000_000) SyncJob.class.wait(left);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -211,7 +203,7 @@ public class SyncJob extends JobService {
     private static void flush(Context app, boolean now) {
         Log.i("Tick", "SyncJob 4: wachtrij versturen");
         if (Prefs.token(app).isEmpty()) return;
-        if (now && !Sync.flush(app, true)) {
+        if (now && !Sync.flush(app, Outbox.Push.OFFLINE)) {
             // De ronde na de tik vond de server niet, en Android geeft dat antwoord nog even zonder te kijken.
             try {
                 Thread.sleep(NAME_MS);
@@ -219,7 +211,7 @@ public class SyncJob extends JobService {
                 Thread.currentThread().interrupt();
                 return;
             }
-            Sync.flush(app, true);
+            Sync.flush(app, Outbox.Push.OFFLINE);
         }
         // Loopt er na een tik nog iets, dan ververst dat straks zelf (AfterTap); tot dan houdt deze job het netwerk open.
         if (now && (AfterTap.await(HOLD_MS) | awaitRefresh(HOLD_MS))) return;
@@ -311,6 +303,7 @@ public class SyncJob extends JobService {
         if (params.getJobId() == FLUSH) {
             synchronized (SyncJob.class) {
                 flushing = true;
+                SyncJob.class.notifyAll(); // awaitStart
             }
             new Thread(() -> {
                 try {
