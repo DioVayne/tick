@@ -112,7 +112,7 @@ internal fun ManagerScreen() {
     val front = tidyFront()
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.pad).padding(top = sp.pad, bottom = 96.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.pad).padding(top = sp.hair, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(sp.block),
     ) {
         // After how many days a task is old, and at which lists Tidy up looks.

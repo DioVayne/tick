@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -87,6 +88,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -130,6 +132,7 @@ import nl.detussenpartij.tick.core.design.backdrop
 import nl.detussenpartij.tick.core.design.barOnPhoto
 import nl.detussenpartij.tick.core.design.buttonOnPhoto
 import nl.detussenpartij.tick.core.design.covered
+import nl.detussenpartij.tick.core.design.lineOnPhoto
 import nl.detussenpartij.tick.core.design.mix
 import nl.detussenpartij.tick.core.design.photoCard
 import nl.detussenpartij.tick.core.design.sideOnPhoto
@@ -345,6 +348,7 @@ fun Shell(
     val counts by remember(data) { data.counts() }.collectAsStateWithLifecycle(Counts())
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
+    val net = rememberNetLine(sync)
     val scope = rememberCoroutineScope()
     val holder = rememberSaveableStateHolder()
     val menuPlace = rememberSaveable(saver = MenuPlace.Saver) { MenuPlace() }
@@ -657,6 +661,7 @@ fun Shell(
                                 if (frame == Frame.Floating && !screen.alone && hasToday && hasTasks && !ShellNav.isSearch(shown)) switch(TickTheme.colors.fill, false, Modifier.padding(end = 2.dp))
                             },
                             menuMark = menuMark,
+                                    net = net,
                                     buttons = buildList {
                                         // Searching starts from a screen with tasks, or from the trash.
                                         val search = ShellNav.search(named)?.takeIf { it.id in byId }
@@ -684,7 +689,6 @@ fun Shell(
                                     .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(if (!bar) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal))
                                     .photoCard(loose = frame != Frame.Bar),
                             ) {
-                                NetLine(sync)
                                 // The whole card for a new task can be scrolled into view while the keyboard is there.
                                 Box(Modifier.weight(1f).fillMaxWidth().then(if (inList != null) Modifier.aboveKeyboard() else Modifier)) {
                                     holder.SaveableStateProvider(ShownKey(shown.key())) { CompositionLocalProvider(LocalTitleBar provides titleBar, LocalTopCard provides card, LocalOverScreen provides overScreen, LocalBarWish provides barWish, LocalTrayRoom provides if (floating) 66.dp else 0.dp) { InPlace(shown, searched) { screen.content(shown.arg) } } }
@@ -873,64 +877,66 @@ private class BarButton(
  * The top bar: the way back on a screen inside another (or with [onMenu] the drawer, on a screen without the bottom bar), the title, the mark of the sync and the [buttons], each 48 dp.
  * When it is narrow or the text is large the title gives way (…); the buttons always stay. With [onTitle] the title is
  * a button, with ▾ behind it (`.titlebtn` in public/style.css): the menu of the list. Where it stands goes to
- * [menuPlace], for the menu that opens under it. [field] takes the place of the title (the search).
+ * [menuPlace], for the menu that opens under it. [field] takes the place of the title (the search). Under all that is
+ * the place of [net], always as high, so nothing under the bar moves when it comes or goes ([NetPlace]).
  */
 @Composable
-private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, field: (@Composable () -> Unit)?, onTitle: (() -> Unit)?, menuPlace: MenuPlace, mark: @Composable () -> Unit, menuMark: BarMark?, buttons: List<BarButton>, modifier: Modifier = Modifier, bare: Boolean = false) {
+private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, field: (@Composable () -> Unit)?, onTitle: (() -> Unit)?, menuPlace: MenuPlace, mark: @Composable () -> Unit, menuMark: BarMark?, net: NetLine?, buttons: List<BarButton>, modifier: Modifier = Modifier, bare: Boolean = false) {
     val sp = TickTheme.spacing
     val photo = LocalBackdrop.current != null
-    Row(
+    Column(
         modifier
             .fillMaxWidth()
             .then(if (photo && bare) Modifier else Modifier.background(barOnPhoto(TickTheme.colors.bg)))
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .heightIn(min = 52.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
-        val start = onBack ?: onMenu
-        if (start != null) {
-            val name = stringResource(if (onBack != null) R.string.nat_back else R.string.ui_menu)
-            val news = menuMark.takeIf { onBack == null }
-            val says = news?.description?.let { "$name: $it" } ?: name
-            Box(
-                Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = start).semantics { contentDescription = says },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(BAR_SQUARE).buttonOnPhoto())
-                Icon(if (onBack != null) TickIcons.Back else TickIcons.Menu, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
-                if (news != null) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(TickTheme.colors.accent))
+        Row(Modifier.fillMaxWidth().heightIn(min = BAR_BUTTON), verticalAlignment = Alignment.CenterVertically) {
+            val start = onBack ?: onMenu
+            if (start != null) {
+                val name = stringResource(if (onBack != null) R.string.nat_back else R.string.ui_menu)
+                val news = menuMark.takeIf { onBack == null }
+                val says = news?.description?.let { "$name: $it" } ?: name
+                Box(
+                    Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = start).semantics { contentDescription = says },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(BAR_SQUARE).buttonOnPhoto())
+                    Icon(if (onBack != null) TickIcons.Back else TickIcons.Menu, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(22.dp))
+                    if (news != null) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(TickTheme.colors.accent))
+                }
+            } else {
+                // The title itself starts at the edge of the page; the empty edge of its button lies before that.
+                Spacer(Modifier.width(if (field != null || photo) sp.pad else sp.page - TITLE_EDGE))
             }
-        } else {
-            // The title itself starts at the edge of the page; the empty edge of its button lies before that.
-            Spacer(Modifier.width(if (field != null || photo) sp.pad else sp.page - TITLE_EDGE))
-        }
-        if (field != null) Box(Modifier.weight(1f)) { field() } else Box(Modifier.weight(1f).onGloballyPositioned { menuPlace.title = Rect(it.positionInRoot(), it.size.toSize()) }) {
-            Row(
-                Modifier
-                    .then(
-                        if (onTitle == null) Modifier else Modifier.heightIn(min = BAR_BUTTON).clip(TickTheme.shapes.control)
-                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.lists_menu), onClick = onTitle),
+            if (field != null) Box(Modifier.weight(1f)) { field() } else Box(Modifier.weight(1f).onGloballyPositioned { menuPlace.title = Rect(it.positionInRoot(), it.size.toSize()) }) {
+                Row(
+                    Modifier
+                        .then(
+                            if (onTitle == null) Modifier else Modifier.heightIn(min = BAR_BUTTON).clip(TickTheme.shapes.control)
+                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.lists_menu), onClick = onTitle),
+                        )
+                        .semantics(mergeDescendants = true) { }
+                        .padding(horizontal = if (photo) 0.dp else TITLE_EDGE)
+                        .titleOnPhoto(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = TickTheme.type.title,
+                        color = TickTheme.colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                     )
-                    .semantics(mergeDescendants = true) { }
-                    .padding(horizontal = if (photo) 0.dp else TITLE_EDGE)
-                    .titleOnPhoto(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = TickTheme.type.title,
-                    color = TickTheme.colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).semantics { heading() },
-                )
-                if (onTitle != null) TitleArrow()
+                    if (onTitle != null) TitleArrow()
+                }
             }
+            mark()
+            for (button in buttons) BarAction(button.icon, button.label, button.selected, button.dot, button.onClick)
+            // With the empty edge of the last button: its square stands 8 dp from the side, as in the web app.
+            Spacer(Modifier.width(sp.hair))
         }
-        mark()
-        for (button in buttons) BarAction(button.icon, button.label, button.selected, button.dot, button.onClick)
-        // With the empty edge of the last button: its square stands 8 dp from the side, as in the web app.
-        Spacer(Modifier.width(sp.hair))
+        NetPlace(net)
     }
 }
 
@@ -1007,7 +1013,7 @@ internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = nu
 /**
  * The mark at the end of the top bar: nothing while all is well (see [ShellNav.syncMark]). A refused change asks for
  * attention: red, and a tap opens Settings, where it can be tried again or dropped. Fetching that takes long has a small
- * turning ring. What there is to say about the connection stands under the bar ([NetLine]).
+ * turning ring. What there is to say about the connection stands at the foot of the bar ([NetPlace]).
  */
 @Composable
 private fun SyncMarkView(sync: SyncState, onRefused: () -> Unit) {
@@ -1032,11 +1038,11 @@ private fun SyncMarkView(sync: SyncState, onRefused: () -> Unit) {
 }
 
 /**
- * The line under the top bar on every screen (`#net` and `renderNet` in public/render.js): there is no connection, and
- * whether something made here still waits for it; or a change that takes long to be sent. Nothing while all is well.
+ * What the line at the foot of the top bar says now (`renderNet` in public/render.js): there is no connection, and
+ * whether something made here still waits for it; or a change that takes long to be sent. Null while all is well.
  */
 @Composable
-private fun NetLine(sync: SyncState) {
+private fun rememberNetLine(sync: SyncState): NetLine? {
     var slowSave by remember { mutableStateOf(false) }
     LaunchedEffect(sync.waiting > 0, sync.offline) {
         slowSave = false
@@ -1045,14 +1051,36 @@ private fun NetLine(sync: SyncState) {
             slowSave = true
         }
     }
-    val line = ShellNav.netLine(sync, slowSave) ?: return
-    Text(
-        text = stringResource(line.text),
-        style = TickTheme.type.meta,
-        color = if (line == NetLine.Saving) TickTheme.colors.muted else TickTheme.colors.bell,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(start = TickTheme.spacing.page, end = TickTheme.spacing.page, bottom = TickTheme.spacing.gap).semantics { liveRegion = LiveRegionMode.Polite },
-    )
+    return ShellNav.netLine(sync, slowSave)
+}
+
+/**
+ * Where that line stands on every screen (`#net` in public/style.css): the lowest 1rem of the top bar, which is there
+ * with or without a [line], and grows with the letters. One line, cut off with …; nothing to tap, and under the 48 dp of
+ * the buttons. The place itself is always there, so a screen reader hears each change once, and nothing when only the
+ * screen changes. On a photo the words have a surface of their own.
+ */
+@Composable
+private fun NetPlace(line: NetLine?) {
+    val type = TickTheme.type
+    val colors = TickTheme.colors
+    val text = line?.let { stringResource(it.text) }
+    Box(
+        Modifier.fillMaxWidth().height(with(LocalDensity.current) { type.rem.toDp() }).padding(horizontal = TickTheme.spacing.pad).semantics {
+            liveRegion = LiveRegionMode.Polite
+            if (text != null) contentDescription = text
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (text != null) Text(
+            text = text,
+            style = type.rowMeta.copy(lineHeight = type.rem),
+            color = if (line == NetLine.Saving) colors.muted else colors.bell,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.lineOnPhoto().clearAndSetSemantics { },
+        )
+    }
 }
 
 /** The words of the line. */

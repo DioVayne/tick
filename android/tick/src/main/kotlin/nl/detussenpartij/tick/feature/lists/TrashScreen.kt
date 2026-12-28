@@ -113,7 +113,7 @@ internal fun TrashScreen(search: Boolean = false) {
         },
         modifier = Modifier.fillMaxSize().then(if (search) Modifier.aboveKeyboard() else Modifier),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = sp.pad, end = sp.pad, top = sp.tight, bottom = 80.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = sp.pad, end = sp.pad, top = sp.hair, bottom = 80.dp)) {
             val instead = TrashRows.instead(state) ?: R.string.render_nothing_found.takeIf { rows.isEmpty() }
             // Before the first answer there is nothing to explain yet: only "Loading…" or that it needs a connection.
             val known = state.status == TrashState.Status.OK || state.tasks.isNotEmpty()

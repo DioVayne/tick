@@ -1,9 +1,14 @@
 package nl.detussenpartij.tick.ui
 
 import android.content.Intent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.Tell
+import nl.detussenpartij.tick.core.design.TellNote
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.AddOnDay
 import nl.detussenpartij.tick.core.nav.Dest
@@ -49,7 +54,10 @@ class TaskEditTest {
     private fun stack(vararg over: Screen) = BackStack(listOf<Screen>(Screen.Destination(Dest.TASKS, TaskView.All.arg)) + over)
 
     private fun app(tick: SampleTick, lang: String, stack: BackStack = stack(), act: AppStage.() -> Unit) =
-        appStage(tick, lang, content = { Shell(tick.features, stack) }, act = act)
+        appStage(tick, lang, content = {
+            Shell(tick.features, stack)
+            TellNote(R.string.nat_ok, null)
+        }, act = act)
 
     // ---------- the composer ----------
 
@@ -254,7 +262,11 @@ class TaskEditTest {
             assertEquals("Oat milk, **not** soy", tick.stored("shopping")!!.description)
 
             // A copy opens in the place of the task, with all subtasks open again.
+            val said = ArrayList<Pair<String, Boolean>>()
+            val ear = CoroutineScope(Dispatchers.Unconfined).launch { Tell.note.collect { note -> note?.let { said += it.text to it.ok } } }
             click(s(R.string.detail_duplicate))
+            ear.cancel()
+            assertEquals("said as what it is, something that went well (`ok` in public/detail.js): ${saidLast()}", listOf(s(R.string.detail_duplicated) to true), said)
             val copy = tick.open().single { it.title == title && it.id != "shopping" }
             assertEquals(at, copy.remindAt)
             assertEquals("Oat milk, **not** soy", copy.description)

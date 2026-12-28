@@ -309,6 +309,9 @@ object WebHost {
         "(function(){var d=Array.prototype.slice.call(document.querySelectorAll('dialog[open]')).pop();if(!d)return false;" +
             "if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close();return true})()"
 
+    /** How long a page that will say itself that it is ready may take before it is read as an older one, in ms. */
+    private const val SIGN_MS = 5_000
+
     /** Is [question] true in the page? A fixed text of the app, never anything from outside; only yes or no comes back. */
     internal suspend fun holds(view: WebView, question: String): Boolean = ask(view, question) == "true"
 
@@ -328,27 +331,40 @@ object WebHost {
 
     /**
      * `p` is the page with the one block (`single` in public/settingsview.js). It draws itself twice: at once with
-     * what the browser remembers, everything switched off, and again when the server has answered (`openSettings`).
-     * Between the two it is empty or grey, and one block says "only online" already. The field of the webhook tells them
-     * apart, because it is in the page whichever block is open (`advancedBlock`, `paintWebhook`): it can be used once
-     * the server answered; there is a line above it that says "only online" once it did not; and until then neither.
-     * `up` is 1 with an answer, 0 without a connection and null while it is not known. A page that is built another
-     * way (no such field) counts as answered.
+     * what the browser remembers, everything switched off, and again when the server has answered (`openSettings`);
+     * some blocks then ask the server once more. A Tick since Q-119 says itself when all of that is done, also when it
+     * failed or there is no connection: `data-ready="1"` (`public/setready.js`). `sign` is that word.
+     *
+     * An older Tick never says it. `wait` tells the two apart, so an old page need not be waited for in vain: the page
+     * of a new one names the script in its head, from the first moment and whether or not it has run. Should the sign
+     * still not come (a page and a script of two versions, one request that hangs), then after [SIGN_MS] the page is
+     * read as an older one.
+     */
+    private const val SETTINGS_SIGN =
+        "var p=document.querySelector('.set-single');if(!p)return false;" +
+            "p.seen=p.seen||Date.now();var sign=p.dataset.ready==='1'," +
+            "wait=!!document.querySelector('link[href=\"/setready.js\"]')&&Date.now()-p.seen<$SIGN_MS;"
+
+    /**
+     * An older page. Between its two times it is empty or grey, and one block says "only online" already. The field of
+     * the webhook tells them apart, because it is in the page whichever block is open (`advancedBlock`,
+     * `paintWebhook`): it can be used once the server answered; there is a line above it that says "only online" once
+     * it did not; and until then neither. `up` is 1 with an answer, 0 without a connection and null while it is not
+     * known. A page that is built another way (no such field) counts as answered.
      */
     private const val SETTINGS_UP =
-        "var p=document.querySelector('.set-single');if(!p)return false;" +
-            "var k=p.querySelector('.set-keys'),a=k&&k.closest('.set-block'),u=a&&a.querySelector('input.set-url[type=url]')," +
+        "var k=p.querySelector('.set-keys'),a=k&&k.closest('.set-block'),u=a&&a.querySelector('input.set-url[type=url]')," +
             "n=u&&u.disabled?u.closest('.set-inline').previousElementSibling:null," +
             "up=!u||!u.disabled?1:n&&n.textContent?0:null;"
 
     /**
      * The one block of the web app's Settings a page was opened for is there with all that is in it, and it can be used;
-     * or it says itself that there is no connection. Some blocks ask the server once more for what is in them
-     * (`paintCalendar` and `paintKeys` are empty until then, `paintHaSettings` keeps the one line it had: `was`).
-     * Fixed text, and only yes or no comes back.
+     * or it says itself that there is no connection. In an older page ([SETTINGS_UP]) some blocks are empty, or keep the
+     * one line they had (`was`), until the server has answered once more (`paintCalendar`, `paintKeys`,
+     * `paintHaSettings`). Fixed text, and only yes or no comes back.
      */
     const val SETTINGS_READY =
-        "(function(){" + SETTINGS_UP +
+        "(function(){" + SETTINGS_SIGN + "if(sign)return true;if(wait)return false;" + SETTINGS_UP +
             "var o=p.querySelector('.set-only');if(!o||!o.open)return false;" +
             "var b=o.contains(k)?k:o.querySelector('.set-body');if(!b)return true;" +
             "if(up===null){p.was=b.textContent;return false}if(up===0)return true;" +
@@ -361,19 +377,23 @@ object WebHost {
      * own (it is not in `NATIVE_SECTIONS` of public/native.js): the page is opened for another block, and this puts
      * the one with the photo in its place, with the web app's own classes for "only this block" (`single`). The rest
      * of "Display" is the look of a browser, which the app has itself: hidden, also after the row was drawn again.
-     * Asked again after the page was made again (the phone was turned): it does no harm twice. As the other blocks it
-     * is not shown before the server has answered: whether there is a photo to remove comes with that. Fixed text, and
-     * only yes or no comes back.
+     * Asked again after the page was made again (the phone was turned): it does no harm twice.
+     *
+     * As the other blocks it is not shown before the server has answered: whether there is a photo to remove comes with
+     * that. The sign is about the blocks that are open, and goes for a moment when one opens or closes. So the photo's
+     * takes the place of the other at once, that one is closed, and only a sign that is seen after that counts. An older
+     * page is only touched when it is known how it stands. Fixed text, and only yes or no comes back.
      */
     const val BACKGROUND_READY =
-        "(function(){" + SETTINGS_UP + "if(up===null)return false;" +
+        "(function(){" + SETTINGS_SIGN + SETTINGS_UP +
             "var i=p.querySelector('.set-block input[type=file][accept^=\"image\"]');if(!i)return false;" +
-            "var b=i.closest('.set-block');if(b.classList.contains('set-only'))return b.open;" +
-            "p.querySelectorAll('.set-only').forEach(function(e){e.classList.remove('set-only')});" +
+            "var b=i.closest('.set-block');if(b.classList.contains('set-only'))return b.open&&(sign||!wait&&up!==null);" +
+            "if(!sign&&!wait&&up===null)return false;" +
+            "p.querySelectorAll('.set-only').forEach(function(e){e.classList.remove('set-only');e.open=false});" +
             "p.querySelectorAll('.set-only-group').forEach(function(e){e.classList.remove('set-only-group')});" +
             "b.classList.add('set-only');b.closest('.set-group').classList.add('set-only-group');b.open=true;" +
             "try{var s=new CSSStyleSheet();s.replaceSync('.set-only .set-body>:not(:has(input[type=file])){display:none!important}.set-only .set-body>*{border-top:0!important}');" +
-            "document.adoptedStyleSheets=document.adoptedStyleSheets.concat(s)}catch(e){}return true})()"
+            "document.adoptedStyleSheets=document.adoptedStyleSheets.concat(s)}catch(e){}return !sign&&!wait})()"
 
     /**
      * Opens [url] in the phone's browser. Only a plain web address ([WebTarget.EXTERNAL]); the intent names no app and

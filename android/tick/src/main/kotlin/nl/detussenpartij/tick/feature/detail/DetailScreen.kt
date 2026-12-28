@@ -373,8 +373,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     duplicate = if (task.parentId == null) ({
                         val text = context.getString(R.string.detail_duplicated)
                         edits.duplicate(task, model.kids) { id ->
-                            // Red, as the web app has it.
-                            Tell.show(context.applicationContext, text)
+                            Tell.show(context.applicationContext, text, ok = true)
                             // The copy opens in the place of the task it was made of; not when that was closed meanwhile.
                             if (place != null) nav.replace(place.id, place.arg, id)
                         }

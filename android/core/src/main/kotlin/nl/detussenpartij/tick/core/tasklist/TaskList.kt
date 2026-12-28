@@ -205,7 +205,7 @@ fun TaskList(
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize().then(if (more != null) Modifier.followHeldRow(gestures) else Modifier),
-            contentPadding = PaddingValues(top = sp.tight, bottom = 80.dp),
+            contentPadding = PaddingValues(top = sp.hair, bottom = 80.dp),
         ) {
             for (part in parts.above) item(key = "part:" + part.id, contentType = "part") { part.content(parts.view) }
             if (top != null) {
