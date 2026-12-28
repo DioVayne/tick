@@ -99,6 +99,7 @@ class SessionGuardTest {
             known("the refresh button: a round carries its mark, and only that login's next tap joins it", "WidgetRefresh.running", "WidgetRefresh.forJob")
             known("which tap was undone already (task and moment), so that an old row does it no second time; it brings nothing back", "ActionReceiver.UNDONE")
             known("only that something goes on, to keep the app awake; the work itself is pinned to its login", "Aftermath.going", "Aftermath.asked", "Aftermath.planned", "Aftermath.began", "Aftermath.resumed", "Aftermath.job")
+            known("only that job 102 is running; what it sends is of who is there by then", "SyncJobService.flushing")
             known("the id of a task or a screen to open: a task the phone does not have opens nothing", "OpenRequests.pending", "OpenRequests.waiting")
             known("only a moment to look again: it fetches the tasks of who is there by then, and keeps nothing", "AiDurationFeature.watch")
             known("where this phone is and whether it is driving, nothing of an account", "DriveState.detector", "DriveState.snoozed", "DriveState.shown", "DriveState.where",

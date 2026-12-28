@@ -216,8 +216,11 @@ class SyncEngine(
 
     /** A round for the changes that wait, when there are any; asks the server nothing when there are none. */
     suspend fun sendWaiting() {
-        if (store.read { tx -> tx.ops().any { it.waiting } }) sync(Parts.NONE)
+        if (waits()) sync(Parts.NONE)
     }
+
+    /** Is there a change that still has to be sent? */
+    suspend fun waits(): Boolean = store.read { tx -> tx.ops().any { it.waiting } }
 
     /**
      * A request to the server as the logged-in account, for what is not a change of a task (a feature that reports
@@ -357,7 +360,7 @@ class SyncEngine(
         // Not simply "before retryAt": a clock that was ahead and is set back would hold up the rounds for that long.
         if (!byUser && clock() in failedAt until retryAt) {
             // Held back, but not forgotten: a change that waits is sent by the flush job, also when nothing else happens.
-            if (store.read { tx -> tx.ops().any { it.waiting } }) mark.ifLive(onWaiting)
+            if (waits()) mark.ifLive(onWaiting)
             return SyncResult.Skipped
         }
         mark.ifLive { status.update { it.copy(syncing = true) } }
@@ -703,7 +706,7 @@ class SyncEngine(
             status.update { it.copy(offline = offline, errorKey = key, errorMessage = if (offline) null else error.message) }
         }
         if (!here) return SyncResult.NoAccount
-        if (store.read { tx -> tx.ops().any { it.waiting } }) mark.ifLive(onWaiting)
+        if (waits()) mark.ifLive(onWaiting)
         return if (offline) SyncResult.Offline else SyncResult.Failed(key ?: SyncState.LOAD_FAILED)
     }
 
