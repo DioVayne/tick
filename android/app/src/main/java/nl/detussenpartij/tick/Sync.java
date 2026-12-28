@@ -123,7 +123,9 @@ final class Sync {
 
     /**
      * Bewaart de lijst van de server als cache, maar net afgevinkte taken (nog in het ongedaan-venster) blijven zoals
-     * en waar ze stonden, zodat de widget niet onder je vinger verschuift. Zie UndoPlan.merge.
+     * en waar ze stonden, zodat de widget niet onder je vinger verschuift. Zie UndoPlan.merge. Hetzelfde voor een taak
+     * waarvan Ongedaan maken nog in de wachtrij staat: anders stond een herhalende taak op de volgende keer, noemde een
+     * nieuwe tik die, en sloeg de server hem over.
      * token: de sleutel waarmee json is opgehaald. Geldt die niet meer (uitgelogd, iemand anders gekoppeld), dan bewaart
      * dit niets en geeft het false: de widget toont nooit de taken van wie er was. Hetzelfde als er sinds het aanvragen
      * is afgevinkt of teruggezet; seen: taps() van voor het aanvragen.
@@ -131,6 +133,7 @@ final class Sync {
     static boolean saveServerList(Context c, String json, String token, long seen) {
         try {
             java.util.Set<String> held = UndoPlan.held(Prefs.pending(c), System.currentTimeMillis());
+            held.addAll(Outbox.reopenIds(Prefs.outbox(c)));
             if (!held.isEmpty()) {
                 json = UndoPlan.merge(new JSONArray(Prefs.cache(c)), new JSONArray(json), held).toString();
             }

@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -46,6 +47,52 @@ final class UndoPlan {
         if (pendingAt > 0 && pendingAt != at) return 0;
         if (now - at > UNDO_WINDOW_MS + UNDO_GRACE_MS) return 0;
         return at;
+    }
+
+    /**
+     * Onthoudt de taak zoals hij was bij de tik op moment now (Prefs.ticked: id -> {at, before: de taak ervoor in de
+     * lijst, task}), zolang Ongedaan maken nog kan: na het venster heeft de telefoon hem niet meer, of al op de volgende
+     * keer. before is "" als hij bovenaan stond.
+     */
+    static void remember(JSONObject ticked, JSONArray cache, String id, long now) throws JSONException {
+        List<String> old = new ArrayList<>();
+        for (Iterator<String> ids = ticked.keys(); ids.hasNext(); ) {
+            String x = ids.next();
+            JSONObject t = ticked.optJSONObject(x);
+            long age = t == null ? -1 : now - t.optLong("at");
+            if (age < 0 || age > UNDO_WINDOW_MS + UNDO_GRACE_MS) old.add(x);
+        }
+        for (String x : old) ticked.remove(x);
+        String before = "";
+        for (int i = 0; i < cache.length(); i++) {
+            JSONObject t = cache.optJSONObject(i);
+            if (t == null) continue;
+            if (id.equals(t.optString("id"))) {
+                ticked.put(id, new JSONObject().put("at", now).put("before", before).put("task", t));
+                return;
+            }
+            before = t.optString("id");
+        }
+        ticked.remove(id);
+    }
+
+    /**
+     * De lijst met de taak weer zoals hij was bij de afvinktik op tickedAt (remember). Null: er valt niets terug te
+     * zetten, want zo staat hij er nog, of die tik is niet onthouden (een vorige versie van de app).
+     */
+    static JSONArray back(JSONArray cache, JSONObject ticked, String id, long tickedAt) {
+        JSONObject was = ticked.optJSONObject(id);
+        JSONObject task = was == null || was.optLong("at") != tickedAt ? null : was.optJSONObject("task");
+        if (task == null) return null;
+        List<JSONObject> out = new ArrayList<>();
+        for (int i = 0; i < cache.length(); i++) if (cache.optJSONObject(i) != null) out.add(cache.optJSONObject(i));
+        int at = indexOf(out, id);
+        if (at < 0) out.add(indexOf(out, was.optString("before")) + 1, task);
+        else if (TickBody.occurrence(out.get(at)).equals(TickBody.occurrence(task))) return null;
+        else out.set(at, task);
+        JSONArray arr = new JSONArray();
+        for (JSONObject t : out) arr.put(t);
+        return arr;
     }
 
     /** Net afgevinkte taken die nog in het venster zitten (doorgestreept, met Ongedaan maken). */

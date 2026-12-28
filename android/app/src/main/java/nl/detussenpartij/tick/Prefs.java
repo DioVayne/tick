@@ -126,7 +126,7 @@ final class Prefs {
 
     /** Wist de gegevens van de vorige gebruiker: cache, wachtrijen, concept, getoonde locatiemeldingen en geofence-handtekening. */
     static synchronized void wipeAccountData(Context c) {
-        sp(c).edit().putString("cache", "[]").remove("pending").remove("pendingRemind")
+        sp(c).edit().putString("cache", "[]").remove("pending").remove("pendingRemind").remove("ticked")
                 .remove("locFired").remove("locSynced").remove("locRearm").remove("geoSig").remove("geoIds").remove("condInitial")
                 .remove("roadMode").remove("roadModeAt").remove("roadRadii")
                 .remove("geoLog").remove("netOutside").remove("geoFullAt")
@@ -325,11 +325,24 @@ final class Prefs {
 
     /**
      * Een tik (afvinken of ongedaan maken) in een keer op schijf. Los van elkaar kon de app er tussenin stoppen: de rij
-     * stond dan weer open, maar het afvinken lag nog in de wachtrij en ging later toch naar de server.
+     * stond dan weer open, maar het afvinken lag nog in de wachtrij en ging later toch naar de server. ticked: de taken
+     * zoals ze waren bij de tik; cache: de lijst als die mee verandert, anders null.
      */
-    static synchronized void setTap(Context c, JSONObject pending, JSONObject remind, JSONArray ops) {
-        sp(c).edit().putString("pending", pending.toString()).putString("pendingRemind", remind.toString())
-                .putString("outbox", ops.toString()).commit();
+    static synchronized void setTap(Context c, JSONObject pending, JSONObject remind, JSONArray ops, JSONObject ticked, JSONArray cache) {
+        SharedPreferences.Editor e = sp(c).edit().putString("pending", pending.toString())
+                .putString("pendingRemind", remind.toString()).putString("outbox", ops.toString())
+                .putString("ticked", ticked.toString());
+        if (cache != null) e.putString("cache", cache.toString());
+        e.commit();
+    }
+
+    /** Net afgevinkte taken zoals ze waren bij de tik: zie UndoPlan.remember. */
+    static synchronized JSONObject ticked(Context c) {
+        try {
+            return new JSONObject(sp(c).getString("ticked", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
     }
 
     /** Laatste wijziging die de server afwees (tekst voor de widget), en wanneer (ms); leeg/0 als er geen is. */

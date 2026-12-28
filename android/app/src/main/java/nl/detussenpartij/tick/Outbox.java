@@ -276,10 +276,22 @@ final class Outbox {
 
     /** Taken met een afvinktik in de wachtrij: Sync laat die in Prefs.pending staan (dus verborgen) tot hij weg is. */
     static Set<String> doneIds(JSONArray ops) {
+        return ids(ops, DONE);
+    }
+
+    /**
+     * Taken met een Ongedaan maken in de wachtrij. De server heeft ze dan nog afgevinkt (een herhalende al op de volgende
+     * keer), dus blijven ze zoals de telefoon ze heeft (Sync.saveServerList).
+     */
+    static Set<String> reopenIds(JSONArray ops) {
+        return ids(ops, REOPEN);
+    }
+
+    private static Set<String> ids(JSONArray ops, String kind) {
         Set<String> out = new HashSet<>();
         for (int i = 0; i < ops.length(); i++) {
             JSONObject o = ops.optJSONObject(i);
-            if (o != null && DONE.equals(o.optString("op"))) out.add(o.optString("id"));
+            if (o != null && kind.equals(o.optString("op"))) out.add(o.optString("id"));
         }
         return out;
     }
