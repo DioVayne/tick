@@ -140,6 +140,9 @@ object Meta {
     /** What was chosen for new tasks and is a call of its own, until the server has it: [nl.detussenpartij.tick.core.taskedit.LaterChoices]. */
     const val LATER = "later"
 
+    /** What was taken over from the app before this one: [nl.detussenpartij.tick.core.takeover.OldApp.Left]. */
+    const val TAKEN = "taken"
+
     /** What stays when the server ended the login: whose it is, the id its numbers belong to, what the person was typing, and what goes with the tasks that were not sent. */
     val STAYS = listOf(OWNER, DEVICE, DRAFT, LATER)
 }

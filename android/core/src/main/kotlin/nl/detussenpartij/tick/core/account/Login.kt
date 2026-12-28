@@ -260,6 +260,10 @@ class Login(private val api: Api, private val deviceName: String) {
         }
     }
 
+    /** One request with the key of [account], a login that is over on this phone: for a logout the app before this one did not finish. */
+    internal fun last(account: Account, method: String, path: String, body: kotlinx.serialization.json.JsonObject? = null): ApiResult =
+        api.call(account.base, method, path, body, Auth.Key(account.token))
+
     /** Takes the push address [push] off the server with the key of [account]: for a Tick that cannot [end] the key. */
     fun dropPush(account: Account, push: String) {
         api.call(

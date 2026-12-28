@@ -45,6 +45,9 @@ enum class FirstUse(internal val kept: String?) {
             TIP, KNOWN -> Unit
         }
 
+        /** The list of the app before this one was taken over. */
+        internal fun known(tx: StoreTx) = tx.keep(KNOWN)
+
         /** A task was opened: the tip has done its work. */
         internal fun opened(tx: StoreTx) {
             if (of(tx) == TIP) tx.keep(KNOWN)

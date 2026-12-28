@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only with -PtickSwitch=on (tick/build.gradle): the app comes in the place of the one before it (android/app), as an
+     update. Here are the names the phone, the web app and the browser know that app by, and that Tick Next must not
+     answer to while both are installed. docs/switch-over.md has the whole list. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- The home screen remembers the app by this name, and so do old widgets and notifications: it is the way in
+             now, and the screen behind it loses its own. -->
+        <activity android:name=".ui.NextActivity" android:exported="true">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+        <activity-alias
+            android:name=".TickLauncherActivity"
+            android:targetActivity=".ui.NextActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- A browser hands the notifications of the web app only to an app that can open the addresses of that site
+                 (TickDelegationService). The same filter as in android/app: without autoVerify such links go on opening
+                 in the browser. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${tickWebScheme}" android:host="${tickWebHost}" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- A pinned shortcut "Phone settings" of the app before this one; the launcher starts it in the name of the app. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".ui.LinkActivity"
+            android:exported="false" />
+
+        <!-- The pairing link of the web app, as the app before this one answered it. -->
+        <activity android:name=".PairActivity" android:exported="true" tools:replace="android:exported">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tick" android:host="pair" />
+            </intent-filter>
+        </activity>
+
+        <!-- The notifications the browser still hands to the app; it answers only the browser the old app used. -->
+        <service android:name=".TickDelegationService" android:exported="true">
+            <intent-filter>
+                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

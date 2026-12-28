@@ -31,10 +31,13 @@ package nl.detussenpartij.tick;
  *     De andere snelkoppeling heeft id {@code phone_settings} en opent de app zelf.
  * <li>{@code .PairActivity}: de koppellink {@code tick://pair?code=…&base=…&nonce=…}. In de oude app exported met
  *     een intent-filter (VIEW, DEFAULT, BROWSABLE, schema {@code tick}, host {@code pair}); hier zolang de apps naast
- *     elkaar staan ZONDER filter en niet exported. De overstap zet het filter terug. De oude app had ook
+ *     elkaar staan ZONDER filter en niet exported. De overstap zet het filter terug (src/switch). De oude app had ook
  *     {@code .MainActivity} ({@code tick://settings}, met {@code ?show=phonecal} naar het agendablok) en
- *     {@code .SyncActivity} ({@code tick://sync}); die zijn niet meegekomen: het eerste is het scherm
- *     "Tick op deze telefoon" (functie {@code phone}) en Instellingen, het tweede doet de gegevenslaag zelf.
+ *     {@code .SyncActivity} ({@code tick://sync}); die links doet LinkActivity, en de naam {@code .MainActivity}
+ *     (een vastgezette snelkoppeling) wijst na de overstap daarheen.
+ * <li>{@code .TickLauncherActivity}: het icoon op het startscherm, en waar oude widgets en meldingen naartoe wijzen.
+ *     Na de overstap een andere naam voor NextActivity (src/switch).
+ * <li>{@code .TickDelegationService}: de meldingen die de browser aan de app geeft; alleen na de overstap.
  * </ul>
  *
  * <p><b>Meldingen</b>: kanaal {@code updates} (Updates.CHANNEL), meldings-id en request-code {@code 0x7ac0}: de
@@ -78,22 +81,22 @@ package nl.detussenpartij.tick;
  * </ul>
  * Bestand {@code tick_placecheck}: {@code requested}, {@code fired}, {@code shown}, {@code locked} (de proefmelding).
  *
- * <p><b>Wat anders is dan in de oude app</b> (en dus bij de overstap niet meegaat):
+ * <p><b>Wat anders is dan in de oude app</b> (de overstap zelf: core/takeover en docs/switch-over.md):
  * <ul>
  * <li>De taken stonden als tekst in {@code tick}/{@code cache}, de wachtrij in {@code outbox} en {@code pending}; hier
- *     staan ze in de database van :core. Na de overstap haalt de eerste sync ze op; tot dan staan de geofences van de
- *     oude app er nog (Android bewaart ze per pakket) en na die sync zet LocationSync ze opnieuw.
+ *     staan ze in de database van :core. De overstap zet ze daarin over; de oude teksten blijven staan, en deze app
+ *     houdt ze bij voor de weg terug.
  * <li>Het bestand {@code tick_features} (testfeatures van de server) wordt niet meer gelezen: dat doet het register
  *     van functies. De schakelaar van de gebruiker staat in {@code tick_features_user} (sleutel {@code places}).
- * <li>De jobs van de oude app hadden id 1 tot en met 4; :core gebruikt 101 en 102, de verversknop van de widget 103 (WidgetRefreshJob)
- *     en wat er na een tik nog loopt 104, met 105 om terug te komen als de app intussen gestopt is (Aftermath). Bij de
- *     overstap de oude opzeggen.
+ * <li>De jobs van de oude app hadden id 1 tot en met 7; :core gebruikt 101 en 102, de verversknop van de widget 103 (WidgetRefreshJob)
+ *     en wat er na een tik nog loopt 104, met 105 om terug te komen als de app intussen gestopt is (Aftermath). De
+ *     overstap zegt de oude op.
  * <li>De widget las {@code cache}, {@code syncError}, {@code syncOffline} en {@code outboxNote*}; hier komt dat uit de
  *     gegevenslaag (LegacyTasks.widget). {@code pendingRemind} (herinneringen van net afgevinkte taken) wordt niet meer
  *     geschreven, wel opgeruimd; nieuw is {@code pendingShown}: de lijst zoals de widget hem toonde bij de laatste
  *     tik, zodat een afgevinkte rij op zijn plek blijft staan terwijl de gegevenslaag de taak al weg heeft, en
  *     {@code pendingLine}: de melding die er toen boven stond, zodat ook die niet verandert.
- * <li>Een tik in de widget opende de web-app op {@code /?app=android&task=<id>} of {@code &list=<naam>} (StartUrl, niet meegekomen); hier
+ * <li>Een tik in de widget opende de web-app op {@code /?app=android&task=<id>} of {@code &list=<naam>} (StartUrl, niet meegekomen; na de overstap leest OpenRequests het nog); hier
  *     opent hij de app zelf met de extra's {@code tick.open.task} en {@code tick.open.list} (Launch, Notices).
  * </ul>
  */
@@ -120,6 +123,15 @@ final class LegacyInvariants {
     static final String[] WIDGET_KEPT = {"widget_%d_view", "widget_%d_list", "widget_%d_font", "widget_%d_spacing", "widget_%d_mode", "quickKeepOpen"};
     /** Sleutels van de widget en snel toevoegen die bij het account horen en weggaan als dat vergeten wordt. */
     static final String[] WIDGET_WIPED = {"pending", "pendingShown", "pendingLine", "quickDraft", "voiceKept", "agenda", "lastSync"};
+    /**
+     * Wat alleen de app van voor de overstap van het account bewaarde, en nextLeft: wat deze app daarover weet
+     * (core/takeover). Gaat weg als het account vergeten wordt, zodat een volgende login niets van een ander overneemt.
+     * Niet erbij: farewell (een afscheid dat de server nog moet horen) en nextSince (van het toestel).
+     */
+    static final String[] OLD_WIPED = {
+        "cache", "outbox", "ticked", "outboxNote", "outboxNoteAt", "widgetLists", "widgetListsAt", "syncError", "syncOffline",
+        "logoutSecret", "nextLeft",
+    };
     /** De ids van de snelkoppelingen onder het app-icoon. */
     static final String[] SHORTCUTS = {"quick_add", "phone_settings"};
 

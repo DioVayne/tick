@@ -46,6 +46,10 @@ import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncTriggers
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
+import nl.detussenpartij.tick.core.takeover.BrowserNotes
+import nl.detussenpartij.tick.core.takeover.Farewells
+import nl.detussenpartij.tick.core.takeover.TakeOver
+import nl.detussenpartij.tick.core.takeover.WayBack
 import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.logic.ReminderTask
@@ -69,8 +73,14 @@ class TickCore private constructor(context: Context, setup: Setup) {
     // The round that is asked for in a moment, while it is waited for.
     private val soonAgain = AtomicReference<Job?>()
 
-    private val sessions = Sessions(PrefsAccountStore(app, setup.defaultBase))
-    private val store = RoomStore { TickDatabase.open(app) }
+    private val accounts = PrefsAccountStore(app, setup.defaultBase)
+    private val sessions = Sessions(accounts)
+
+    /** Only in the build that comes in the place of the app before it (docs/switch-over.md): what that one kept. */
+    private val takeOver = if (setup.takesOver) TakeOver(app, account = { accounts.load() }) else null
+
+    // The takeover is part of opening the database: whatever reads a task first in this process waits for it.
+    private val store = RoomStore { TickDatabase.open(app).also { db -> takeOver?.into(RoomStore { db }) } }
     private val api = Api(UrlConnectionTransport())
     private val pushKeys = PushKeyring(PrefsPushKeyStore(app))
 
@@ -80,11 +90,13 @@ class TickCore private constructor(context: Context, setup: Setup) {
         engine.onWaiting = { SyncJobs.scheduleFlush(app) }
     }
 
+    private val login = Login(api, Login.deviceName(Build.MODEL, setup.deviceSuffix))
+
     val repository: TickRepository = TickRepository(
         sessions = sessions,
         store = store,
         engine = engine,
-        login = Login(api, Login.deviceName(Build.MODEL, setup.deviceSuffix)),
+        login = login,
         scope = scope,
         onAccount = { loggedIn -> if (loggedIn) SyncJobs.schedulePeriodic(app) else SyncJobs.cancel(app) },
         // The page host of `core/web` first (its cookie and storage belong to the account), then what features added.
@@ -171,6 +183,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         },
         strings = { id, arg -> if (arg == null) app.getString(id) else app.getString(id, arg) },
         scope = scope,
+        before = { takeOver?.since() ?: 0 },
     )
 
     /**
@@ -202,6 +215,18 @@ class TickCore private constructor(context: Context, setup: Setup) {
         register = push::again,
     )
 
+    /** What the browser still says for the app before this one; null in an app that did not come in its place. */
+    val browserNotes: BrowserNotes? = takeOver?.let { before ->
+        BrowserNotes(
+            ledger = PrefsReminderLedger(app),
+            task = { repository.task(it)?.asReminderTask() },
+            sync = ::fetchTasks,
+            ring = { reminders.replan() },
+            pushes = { store.read { it.meta(Meta.PUSH) } != null },
+            since = before::since,
+        )
+    }
+
     private val started = AtomicBoolean()
 
     /**
@@ -222,11 +247,39 @@ class TickCore private constructor(context: Context, setup: Setup) {
         }
         repository.drafts.start(app as? Application)
         scope.launch { repository.load() }
+        takeOver?.let { before -> afterTakeOver(before) }
         // Not needed for the first screen, but on the main thread as soon as a page of the Tick opens.
         scope.launch { WebHost.ahead(app) }
         // Before the triggers: the round of the first screen should know that the app is open.
         (app as? Application)?.let { SendWhileOpen(it, engine, scope).start() }
         (app as? Application)?.let { SyncTriggers(it, engine, scope, ready = repository::load).start() }
+    }
+
+    /** What goes on after a takeover: logouts the app before this one did not finish, and the way back to it. */
+    private fun afterTakeOver(before: TakeOver) {
+        val farewells = Farewells(app, login)
+        val finish = {
+            if (farewells.waits()) {
+                val sending = Aftermath.sending(app)
+                try {
+                    // Job 102 waits for a network, and the app that starts for it comes here again.
+                    if (!farewells.run()) SyncJobs.scheduleFlush(app)
+                } finally {
+                    sending.end()
+                }
+            }
+        }
+        // After the login was read: that takes the jobs away when nobody is logged in.
+        scope.launch {
+            repository.load()
+            finish()
+        }
+        val back = WayBack(app, store, sessions) { before.settled }
+        back.start(scope)
+        SyncHooks.afterPeriodic += {
+            back.leave(list = true)
+            finish()
+        }
     }
 
     /**
@@ -240,6 +293,8 @@ class TickCore private constructor(context: Context, setup: Setup) {
      *   somebody else asks about first, besides the changes in the outbox.
      * @property afterCreates what features do with a new task once the server has it, for what waits from an earlier run
      *   of the app: every feature that can, also one that is switched off by now.
+     * @property takesOver this build is installed in the place of the app before it and takes over what that one kept
+     *   (`-PtickSwitch=on`, docs/switch-over.md). Never in an app that lives next to it.
      */
     data class Setup(
         val defaultBase: String = "",
@@ -247,6 +302,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         val repeatEngine: RepeatEngine? = LogicRepeatEngine,
         val keeps: () -> List<KeepsUnsent> = { emptyList() },
         val afterCreates: () -> List<AfterCreate> = { emptyList() },
+        val takesOver: Boolean = false,
     )
 
     companion object {

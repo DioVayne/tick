@@ -115,7 +115,7 @@ class SessionGuardTest {
             known("of this start of the app", "StartTimer.processStart", "StartTimer.firstFrame", "StartTimer.fullyDrawn", "AppLocale.chosen", "AppLocale.told", "WebHost.live")
             known("wiring: the one instance, hooks, threads, and what a test puts in the place of the phone",
                 "TickCore.setup", "TickCore.instance", "NoticeBoard.texts", "NewsSeen.account", "PlaceMap.screen",
-                "SyncHooks.afterSync", "SyncHooks.afterPeriodic", "SyncHooks.accountWiped", "SyncHooks.keyReplaced", "SyncHooks.loggedIn", "SyncHooks.appFront",
+                "SyncHooks.afterSync", "SyncHooks.afterPeriodic", "SyncHooks.accountWiped", "SyncHooks.takenOver", "SyncHooks.keyReplaced", "SyncHooks.loggedIn", "SyncHooks.appFront",
                 "LegacyLocation.worker", "LegacyLocation.application", "LegacyLocation.installed", "LegacyLocation.watchDelayMs", "LegacyLocation.applyPlaces",
                 "LegacyTasks.override", "LegacyTasks.own",
                 "LegacyWidget.source", "LegacyWidget.debounceMs", "LegacyWidget.redraw", "LegacyWidget.worker", "LegacyWidget.application", "LegacyWidget.installed",

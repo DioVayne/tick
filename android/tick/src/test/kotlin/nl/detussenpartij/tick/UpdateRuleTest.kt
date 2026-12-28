@@ -3,6 +3,7 @@ package nl.detussenpartij.tick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 
 /**
@@ -16,6 +17,7 @@ class UpdateRuleTest {
     }
 
     @Test fun `Tick Next, which lives next to that app, is never offered its file`() {
+        assumeFalse("about Tick Next, not the build of the switch-over (SwitchTest)", BuildConfig.SWITCHED)
         assertFalse(UpdateRule.offers(false, "nl.detussenpartij.tick.next"))
         assertFalse("this very build", UpdateRule.offers(BuildConfig.PLAY_STORE, BuildConfig.APPLICATION_ID))
         assertTrue("which is Tick Next", BuildConfig.APPLICATION_ID.endsWith(".next"))

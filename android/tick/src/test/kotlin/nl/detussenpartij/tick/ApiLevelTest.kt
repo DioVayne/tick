@@ -86,7 +86,7 @@ class ApiLevelTest {
         val BY_THE_BUILD = setOf("java/lang/invoke/StringConcatFactory", "java/lang/invoke/LambdaMetafactory", "java/lang/runtime/ObjectMethods")
 
         /** `<class>: <what it calls>` that stands behind a check of the version of the phone; looked at one by one. */
-        val BEHIND_A_CHECK = listOf("core/design/AppLocale: android/app/LocaleManager")
+        val BEHIND_A_CHECK = listOf("core/design/AppLocale: android/app/LocaleManager", "OldWindow: android/app/ActivityManager\$RecentTaskInfo.isVisible")
 
         /** Always there, but left out of the table: `StringBuilder` has it from a class that is not public. */
         val NOT_IN_THE_TABLE = setOf(Use("java/lang/StringBuilder", "setLength(I)V"))

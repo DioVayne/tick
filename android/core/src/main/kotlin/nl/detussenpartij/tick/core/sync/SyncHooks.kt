@@ -68,6 +68,15 @@ object SyncHooks {
     /** Somebody logged in (the same person or another one): what [accountWiped] stopped may start again. Called on a background thread. */
     val loggedIn = CopyOnWriteArrayList<(Context) -> Unit>()
 
+    /**
+     * This app came in the place of the one before it, and took over what that one kept (docs/switch-over.md): what a
+     * feature does once for the person who had that app. May run twice when the app is ended right then. Called on a
+     * background thread while the database is opened: do not read tasks here.
+     */
+    val takenOver = CopyOnWriteArrayList<(Context) -> Unit>()
+
+    fun runTakenOver(context: Context) = now(takenOver) { it(context) }
+
     suspend fun runAfterSync(context: Context, round: SyncRound) = each(afterSync) { it(context, round) }
 
     suspend fun runAfterPeriodic(context: Context) = each(afterPeriodic) { it(context) }

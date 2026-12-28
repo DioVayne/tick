@@ -41,7 +41,9 @@ class ManifestTest {
         val open = listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { app.all(it) }
             .filter { it.android("exported") == "true" && it.android("permission") == null }
             .map { it.android("name")!!.removePrefix("nl.detussenpartij.tick.") }
-        assertEquals(listOf("BootReceiver", "QuickAddActivity", "SettingsActivity", "ui.LinkActivity", "ui.NextActivity"), open.sorted())
+        // The names of the app before it, in the build that comes in its place (src/switch): the launcher, pairing and the browser.
+        val switched = if (BuildConfig.SWITCHED) listOf("PairActivity", "TickDelegationService", "TickLauncherActivity") else emptyList()
+        assertEquals((listOf("BootReceiver", "QuickAddActivity", "SettingsActivity", "ui.LinkActivity", "ui.NextActivity") + switched).sorted(), open.sorted())
         for (tag in listOf("activity", "service", "receiver", "provider")) for (part in app.all(tag)) {
             if (part.all("intent-filter").isNotEmpty()) assertNotNull("${part.android("name")} says whether it is exported", part.android("exported"))
         }

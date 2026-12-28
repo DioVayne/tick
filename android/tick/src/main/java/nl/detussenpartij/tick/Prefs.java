@@ -82,6 +82,8 @@ final class Prefs {
                 .remove("lastSync")
                 // Agenda's van deze telefoon (PhoneCal): de vinkjes zijn van het account.
                 .remove("phoneCalsSent").remove("phoneCalsError").remove("phoneCalsOffSent");
+        // Wat de app van voor de overstap van het account bewaarde (docs/switch-over.md); er is er geen, dan doet dit niets.
+        for (String key : LegacyInvariants.OLD_WIPED) e.remove(key);
         if (!mayReturn) {
             e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty").remove("voiceKept");
             File[] spoken = voiceDir(c).listFiles();

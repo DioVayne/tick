@@ -152,6 +152,15 @@ class WelcomeTest {
         assertTrue(WelcomeStore(app).due("aaaa"))
     }
 
+    @Test fun `the update from the app before this one makes the walk due once, for whoever is logged in`() {
+        assertEquals("welcome", WelcomeFeature.id)
+        SyncHooks.runTakenOver(app)
+        assertTrue(WelcomeStore(app).due("aaaa"))
+        WelcomeStore(app).done("aaaa")
+        SyncHooks.runTakenOver(app)
+        assertFalse("taken over again after a return: not a second time", WelcomeStore(app).due("aaaa"))
+    }
+
     // ---------- the screen ----------
 
     private fun reset() {

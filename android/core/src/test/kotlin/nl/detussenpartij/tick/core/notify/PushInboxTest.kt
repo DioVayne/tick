@@ -70,6 +70,24 @@ class PushInboxTest {
 
     private val hello = """{"title":"Tick","body":"Hello","to":"u1"}"""
 
+    @Test fun `a login of the app before this one, without a user id - its keys and pushes come right at the first sync`() = runBlocking {
+        val p = Phone(Rig.ACCOUNT.copy(userId = ""))
+        p.registrar.again()
+        val before = p.known()
+        assertNotNull("until then a push for u1 shows as well", p.inbox.arrived(PushSeal.seal(hello, before)))
+        assertTrue(p.rig.engine.sync() is SyncResult.Ok)
+        assertEquals("u1", p.rig.accounts.load()?.userId)
+        p.registrar.again() // the login changed, so the registrar looks again by itself (PushRegistrar.start)
+        assertEquals("the keys are of this person now, and the server was told", 2, p.posts().size)
+        assertNotNull(p.inbox.arrived(PushSeal.seal(hello, p.known())))
+        p.registrar.again()
+        assertEquals("once", 2, p.posts().size)
+        assertEquals(2, p.shown.size)
+        // One that was under way with the old keys: does not show, but the tasks are fetched.
+        assertNull(p.inbox.arrived(PushSeal.seal(hello, before)))
+        assertEquals(1, p.syncs)
+    }
+
     @Test fun `what the server closes for the keys it was told opens and shows`() = runBlocking {
         val p = Phone()
         p.registrar.again()

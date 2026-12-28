@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BatteryChoice
 import nl.detussenpartij.tick.BuildConfig
+import nl.detussenpartij.tick.OldWindow
 import nl.detussenpartij.tick.core.crash.CrashAbout
 import nl.detussenpartij.tick.core.crash.CrashLog
 import nl.detussenpartij.tick.core.crash.CrashRecorder
@@ -77,7 +78,14 @@ class TickApp : Application() {
         // The data layer: making it reads nothing; it reads the login and syncs on its own background thread, and
         // from there tells the registry what the server allows (layer 2 of the feature switches). A ticked repeating
         // task moves on at once: TickCore's default is the repeat rules of :logic.
-        TickCore.setup = TickCore.Setup(defaultBase = BuildConfig.TICK_BASE, keeps = { FeatureList.keeps }, afterCreates = { FeatureList.afterCreates })
+        TickCore.setup = TickCore.Setup(
+            defaultBase = BuildConfig.TICK_BASE,
+            // The app that comes in the place of the current one (docs/switch-over.md) is Tick itself, and takes over.
+            deviceSuffix = if (BuildConfig.SWITCHED) "" else " (Tick Next)",
+            takesOver = BuildConfig.SWITCHED,
+            keeps = { FeatureList.keeps },
+            afterCreates = { FeatureList.afterCreates },
+        )
         val core = TickCore.get(this)
         // What was kept of the last stop is read on the data layer's background thread; the first screen waits for it.
         crashes = CrashLog(recorder, core.scope)
@@ -101,6 +109,7 @@ class TickApp : Application() {
                 ComposerDrafts.clear()
             }
         }
+        if (BuildConfig.SWITCHED) OldWindow.watch()
         core.start()
         core.scope.launch { core.repository.serverConfig.collect(features::setServerConfig) }
         // Before Android 13 the app changes its language itself: what shows texts outside a screen (the names of
