@@ -1,18 +1,18 @@
 # The switch-over to the native app: Google Play and website
 
-What has to happen around version 2.0.0, the native app (`android/tick`) that replaces the current one (`android/app`) as an ordinary update. Nothing here has been done yet. Google's pages were read on 2026-12-28; the links are at the bottom. Menu names in Play Console can differ a little. Answers marked *check* depend on what is filled in there now, which this file cannot see.
+What has to happen around version 2.0.0, the native app (`android/tick`) that replaces the current one (`android/app`) as an ordinary update. Nothing has been uploaded or changed in Play Console yet. Google's pages were read on 2026-12-28; the links are at the bottom. Menu names in Play Console can differ a little. Answers marked *check* depend on what is filled in there now, which this file cannot see.
 
 ## Before anything is uploaded
 
-These block the switch-over, or cost people something. The first four come before the first upload; number 1 is done.
+These block the switch-over, or cost people something. The first four come before the first upload; numbers 1, 4 and 5 are done. The update itself (what is taken over, and the way back) is in [docs/switch-over.md](../../docs/switch-over.md).
 
 | # | What | Why | Who |
 |---|---|---|---|
 | 1 | **Done (2026-12-28): the Play app accepts another address.** The login starts on app.ticktodo.nl, and **Other address** leads to any other Tick and back. A new login starts with the address used last. | The current Play app can point to any Tick (*Phone settings › Change address*), and the store text promises it. | Nothing left to do; the store text about it changes (see [Store listing](#5-store-listing)) |
-| 2 | **Firebase works on both Ticks.** Steps: `docs/superpowers/specs/2026-12-28-firebase-stappen.md`. | Without it the phone no longer gets the overdue round, Home Assistant triggers, calendar clashes and everything about sharing. Today those come through Chrome. | Owner, then Manager |
-| 3 | **What goes through Firebase is encrypted for the phone** (Q-123 on the server, the app side in `core/notify/PushCrypto.kt`), and the privacy page says what the push service can still see (see [Privacy page](#3-privacy-page)). | The page promises that the push service cannot read notifications. No `FCM_*` value on any server before both sides are live. | Manager and builders |
-| 4 | **The Chrome subscription of the old app is removed** for people who update (plan, section 4 point 5). No code for it was found in `src/`. | Otherwise reminders come twice: from the app and from Chrome. | Manager checks |
-| 5 | **"Alarms & reminders" after the update.** Android 14 and newer does not grant it by itself, and the walk *Set up this phone* only comes after a new login, not after an update. | Reminders can then come some minutes late until the person finds the setting. Advice: start the walk once after the update as well. | App change (advice) |
+| 2 | **Firebase works on both Ticks**, with the real application ids in `FCM_APPS` (not only those ending in `.next`). Steps: `docs/superpowers/specs/2026-12-28-firebase-stappen.md`. | Without it shared tasks, the overdue round, Home Assistant triggers and calendar clashes only keep coming for people who update, through the subscription their Chrome still has. A new phone gets none of them. | Owner, then Manager |
+| 3 | **What goes through Firebase is encrypted for the phone.** Built on both sides (Q-123 is live on the server; the app side is in `core/notify/PushCrypto.kt`). Left: the privacy page says what the push service can still see (see [Privacy page](#3-privacy-page)). | The page promises that the push service cannot read notifications. No `FCM_*` value on any server before a test version with the app side is there. | Manager |
+| 4 | **Done (2026-12-28): no reminder comes twice.** The subscription in Chrome stays, but Chrome hands its notifications to the app, which leaves out what it says itself ([docs/switch-over.md](../../docs/switch-over.md), section 3). No server change. | Otherwise reminders come twice: from the app and from Chrome. | Still to see on a real phone |
+| 5 | **Done (2026-12-28): the walk *Set up this phone* comes once after the update**, only with the steps that are missing. | Android 14 and newer does not grant "Alarms & reminders" by itself, and reminders could then come some minutes late. | Still to see on a real phone |
 | 6 | **The build steps point to the new app.** `.github/workflows/android-release.yml`, `SETUP.md` (step 10 and the two maintainer parts) and `README.md` in this folder still name `android/app`, Chrome and *Change address*. | A tag would build the old app. | Manager |
 
 ## What changes in the app
