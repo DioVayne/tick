@@ -39,6 +39,8 @@ import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.core.sync.SyncResult
+import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.ui.FeatureList
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -197,6 +199,11 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
         besides = { KeepsUnsent.all(FeatureList.keeps, RuntimeEnvironment.getApplication(), it) },
         sending = { Aftermath.sending(RuntimeEnvironment.getApplication())::end },
     )
+
+    init {
+        // As TickCore does.
+        engine.onRound = { round -> if (round.result == SyncResult.Ok) AfterCreates.afterRound(RuntimeEnvironment.getApplication(), repo, { FeatureList.afterCreates }, scope) }
+    }
 
     /** How often the job that sends what waits was asked for. */
     var flushes = 0

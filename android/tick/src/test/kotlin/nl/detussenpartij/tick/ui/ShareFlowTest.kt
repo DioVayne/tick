@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.sharing.Claim
@@ -142,7 +143,7 @@ class ShareFlowTest {
         }
     }
 
-    @Test fun `a new task is shared right after it is made, and without a connection the app says sharing has to wait`() = both { lang ->
+    @Test fun `a new task is shared right after it is made, and without a connection the app says that it follows, and it does`() = both { lang ->
         val share = ShareTick(lang)
         app(share, lang) {
             click(s(R.string.ui_new_task))
@@ -166,8 +167,13 @@ class ShareFlowTest {
             click(s(R.string.add_share))
             click("Sanne")
             click(s(R.string.ui_add))
-            assertEquals(lastToast(s(R.string.add_later_offline)), toast())
+            assertEquals(lastToast(s(R.string.nat_later_follows)), toast())
             assertNull(share.open().first { it.title == "Pack the bags" }.let(TaskShare::of))
+            share.tick.server.offline = false
+            runBlocking { share.tick.repo.refresh() }
+            settle()
+            assertEquals(listOf("POST /api/tasks", "POST /api/shares"), share.share.asked)
+            assertEquals(s(R.string.share_sent, "Sanne"), toast())
         }
     }
 
@@ -382,6 +388,70 @@ class ShareFlowTest {
         app(alone, lang, tasks(), Screen.Destination(Dest.TASK, "passport")) {
             click(s(R.string.add_share))
             assertTrue("only the field: ${all()}", has(email) && !has(orEmail))
+        }
+    }
+
+    /** `pickShare` in public/composer.js: what is typed is judged at once, not after the task was made. */
+    @Test fun `on a public Tick a new task takes only an e-mail address in its field, and says so there`() = both { lang ->
+        val orEmail = if (lang == "nl") "Of typ een e-mailadres" else "Or type an email address"
+        val why = if (lang == "nl") "Typ het volledige e-mailadres van wie je wilt delen." else "Type the full email address of the person you want to share with."
+        val share = ShareTick(lang) { public = true }
+        app(share, lang) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Plan the trip")
+            click(s(R.string.add_share))
+            type(orEmail, "Sanne")
+            enter(orEmail)
+            assertTrue("the reason, under the field: ${all()}", has(why))
+            assertEquals("what was typed stays", "Sanne", text(orEmail))
+            assertFalse("nobody is chosen: ${all()}", has(s(R.string.add_share_set) + " Sanne"))
+            type(orEmail, "sanne@example")
+            assertFalse("typing on takes the reason away: ${all()}", has(why))
+            click(s(R.string.dp_done))
+            assertTrue("no whole address either: ${all()}", has(why))
+            type(orEmail, " sanne@example.com ")
+            enter(orEmail)
+            assertTrue("chosen: ${all()}", has(s(R.string.add_share_set) + " sanne@example.com"))
+            // Somebody from the buttons goes by id, as always.
+            click(s(R.string.add_share_set) + " sanne@example.com")
+            click("Alex")
+            click(s(R.string.ui_add))
+            assertEquals("u2", share.share.invited.single().text("to_user"))
+        }
+    }
+
+    /** The field stands just above the keyboard, so what comes under it would be behind that. */
+    @Test fun `the reason why a name will not do is in view above the keyboard`() {
+        val share = ShareTick("en") { public = true }
+        app(share, "en") {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Plan the trip")
+            click(s(R.string.add_share))
+            for (high in listOf(300f, 340f, 380f, 420f)) {
+                type("Or type an email address", "Sanne")
+                keyboard(high)
+                settle()
+                enter("Or type an email address")
+                settle()
+                val line = spot(s(R.string.err_share_email_needed))
+                assertTrue("with a keyboard of $high dp: $line", line.height >= 13f)
+                keyboard(0f)
+                type("Or type an email address", "")
+            }
+        }
+    }
+
+    @Test fun `on a Tick of your own a new task takes a name in its field`() = both { lang ->
+        val share = ShareTick(lang)
+        app(share, lang) {
+            click(s(R.string.ui_new_task))
+            type(s(R.string.ui_new_task), "Plan the trip")
+            click(s(R.string.add_share))
+            type(s(R.string.share_to_placeholder_other), "Sanne")
+            enter(s(R.string.share_to_placeholder_other))
+            assertTrue("chosen: ${all()}", has(s(R.string.add_share_set) + " Sanne"))
+            click(s(R.string.ui_add))
+            assertEquals("Sanne", share.share.invited.single().text("to"))
         }
     }
 

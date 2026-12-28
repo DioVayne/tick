@@ -75,15 +75,14 @@ internal object QuickAttach : QuickAddActivity.Files {
     }
 
     /**
-     * The task [taskId] was made in the window: what was picked goes to it, exactly as after the composer
-     * ([AttachmentsFeature]). For the login [who] of that window: nothing more happens once that has ended.
+     * The task [taskId] was made in the window, and what was picked was stored with it: that goes to it now, exactly as
+     * after the composer ([AttachmentsFeature]). For the login [who] of that window: nothing more happens once that has ended.
      */
-    override fun send(context: Context, who: SessionMark, taskId: String, picked: String) {
-        val value = parse(picked) ?: return
+    override fun send(context: Context, who: SessionMark, taskId: String) {
         val app = context.applicationContext
         scope.launch(who) {
-            AfterCreates.run(app, LegacyTasks.of(app).repo, taskId, mapOf(Pick.FIELD to value), listOf(AttachmentsFeature)) {
-                Tell.show(app, R.string.add_later_offline)
+            AfterCreates.run(app, LegacyTasks.of(app).repo, taskId, listOf(AttachmentsFeature)) {
+                Tell.show(app, R.string.nat_later_follows, ok = true)
             }
         }
     }

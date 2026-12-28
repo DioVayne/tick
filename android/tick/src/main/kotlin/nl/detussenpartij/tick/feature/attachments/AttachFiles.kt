@@ -73,7 +73,7 @@ internal class UriReader(context: Context) : PickReader {
     private val app = context.applicationContext
     private val root: File get() = AttachPaths.root(app.cacheDir)
 
-    private class Meta(val name: String, val size: Long?, val mime: String)
+    class Meta(val name: String, val size: Long?, val mime: String)
 
     private fun open(uri: Uri): InputStream = app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("no stream")
 
@@ -94,11 +94,14 @@ internal class UriReader(context: Context) : PickReader {
             // a provider without these columns: the address itself has to do
         }
         val shown = name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "file"
-        val mime = (try { app.contentResolver.getType(uri) } catch (_: Exception) { null })
+        val mime = pick.mime ?: (try { app.contentResolver.getType(uri) } catch (_: Exception) { null })
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(shown.substringAfterLast('.', "").lowercase())
             ?: "application/octet-stream"
         return Meta(shown, size, mime.lowercase())
     }
+
+    /** What the phone says of [pick]: its name, size and kind. */
+    suspend fun look(pick: Pick): Meta = withContext(AttachWork.io) { meta(pick) }
 
     override suspend fun name(pick: Pick): String = pick.name ?: withContext(AttachWork.io) { meta(pick).name }
 
@@ -142,9 +145,9 @@ internal class UriReader(context: Context) : PickReader {
         }
     }
 
-    /** [pick] is not needed any more: the app can no longer read it. A photo of the camera is the app's own. */
+    /** [pick] is not needed any more: the app can no longer read it. What the app keeps itself is its own. */
     fun giveBack(pick: Pick) {
-        if (!pick.camera) giveBack(Uri.parse(pick.uri))
+        if (!pick.own) giveBack(Uri.parse(pick.uri))
     }
 
     private fun giveBack(uri: Uri) {
@@ -155,8 +158,9 @@ internal class UriReader(context: Context) : PickReader {
         }
     }
 
-    /** Gives back what was picked before [before] and never used: the task it was for was not made. */
-    fun giveBackOld(before: Long) = app.contentResolver.persistedUriPermissions.filter { it.persistedTime < before }.forEach { giveBack(it.uri) }
+    /** Gives back what was picked before [before] and never used: the task it was for was not made. Not what still waits ([but]). */
+    fun giveBackOld(before: Long, but: Set<String> = emptySet()) =
+        app.contentResolver.persistedUriPermissions.filter { it.persistedTime < before && it.uri.toString() !in but }.forEach { giveBack(it.uri) }
 
     override suspend fun read(pick: Pick, key: String, maxBytes: Long): Read = withContext(AttachWork.io) {
         try {

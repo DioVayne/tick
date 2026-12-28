@@ -43,6 +43,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.conditions.CondRules
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -141,7 +142,12 @@ private fun TriggerLine() {
     // request replaces the whole choice, so the last one to arrive has to be the last one tapped.
     fun send() {
         val sent = TriggerWishes.of(login, task.id) ?: return
-        errand.run({ repo.triggers.link(task.id, sent.ids) }) { res, screen, shown ->
+        errand.run({
+            repo.triggers.link(task.id, sent.ids).also {
+                // What was chosen when the task was made and still waits is not what counts any more.
+                if (it is Online.Ok && login != null) repo.later.drop(login, task.id, HaTriggerFeature.DRAFT)
+            }
+        }) { res, screen, shown ->
             if (TriggerWishes.of(login, task.id) !== sent) return@run send()
             val why = HaTriggerFeature.failure(context, res)
             if (why == null && shown) sent.saved = true else TriggerWishes.done(login, task.id)

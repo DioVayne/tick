@@ -14,6 +14,8 @@ import nl.detussenpartij.tick.core.drive.DriveFix
 import nl.detussenpartij.tick.core.drive.DriveRules
 import nl.detussenpartij.tick.core.places.Spot
 import nl.detussenpartij.tick.core.places.TaskPlace
+import nl.detussenpartij.tick.core.taskedit.AfterCreate
+import nl.detussenpartij.tick.core.taskedit.Later
 import nl.detussenpartij.tick.feature.condall.CondText
 import nl.detussenpartij.tick.feature.drive.DriveState
 import nl.detussenpartij.tick.feature.hatrigger.HaTriggerFeature
@@ -129,11 +131,16 @@ class LinesLogicTest {
         assertEquals(listOf("t1", "t3"), HaTriggerFeature.ids(JsonArray(listOf(JsonPrimitive("t1"), JsonPrimitive(3), JsonPrimitive("t3")))))
         assertEquals(emptyList<String>(), HaTriggerFeature.ids(JsonNull))
 
-        // A trigger that is gone meanwhile is left out; nothing known: nothing asked.
-        HaTriggerFeature.created(context, lines.tick.repo, "passport", JsonArray(listOf(JsonPrimitive("t2"), JsonPrimitive("gone"))))
-        assertEquals("""PUT /api/hatrigger/tasks/passport {"ids":["t2"]}""", lines.server.asked.last())
+        // A trigger that is gone meanwhile is left out, and it says so.
+        val id = lines.tick.repo.addTask("Sweep the path")!!
+        fun choice(vararg ids: String) = Later(id, JsonArray(ids.map(::JsonPrimitive)))
+        assertEquals(AfterCreate.Sent.DONE, HaTriggerFeature.send(context, lines.tick.repo, choice("gone")))
+        assertTrue(lines.server.asked.none { it.startsWith("PUT") })
+        assertEquals(AfterCreate.Sent.DONE, HaTriggerFeature.send(context, lines.tick.repo, choice("t2", "gone")))
+        assertEquals("""PUT /api/hatrigger/tasks/$id {"ids":["t2"]}""", lines.server.asked.last { it.startsWith("PUT") })
+        // What the task has by now stays.
         val before = lines.server.asked.size
-        HaTriggerFeature.created(context, lines.tick.repo, "passport", JsonArray(listOf(JsonPrimitive("gone"))))
+        assertEquals(AfterCreate.Sent.DONE, HaTriggerFeature.send(context, lines.tick.repo, choice("t1")))
         assertEquals(before, lines.server.asked.size)
     }
 

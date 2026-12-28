@@ -83,9 +83,12 @@ internal fun recipientHint(others: Boolean): String = stringResource(
     else if (others) R.string.share_to_placeholder_other else R.string.share_to_placeholder,
 )
 
-/** Can anybody make an account on this Tick (`CONFIG.openSignup`)? */
+/** What the server takes for an e-mail address (`EMAIL_RE` in src/account.ts). */
+internal fun isEmail(text: String): Boolean = Regex("""[^\s@]+@[^\s@]+\.[^\s@]+""").matches(text)
+
+/** Can anybody make an account on this Tick (`CONFIG.openSignup`)? Then people are found by their e-mail address only. */
 @Composable
-private fun openTick(): Boolean {
+internal fun openTick(): Boolean {
     val features = LocalFeatures.current ?: return false
     // Read again when the features change, which is also when the server's answer changed.
     val enabled by features.enabledFlow.collectAsStateWithLifecycle()

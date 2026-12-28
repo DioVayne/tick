@@ -31,6 +31,7 @@ import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncJobs
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.tasklist.ListFollow
+import nl.detussenpartij.tick.feature.attachments.Pick
 import org.json.JSONObject
 
 /**
@@ -260,12 +261,14 @@ class LegacyTasks(
      * A new task from Quick add: in the open tasks at once (so in the widget), sent now or when there is a connection
      * again. [list] null or empty is Inbox; [remindAt] is an ISO time or null; [more] is a JSON object with the other
      * fields the server takes on creation (`description`, `repeat` as a rule, `location`). Returns the id of the task,
-     * or null when it could not be kept (no title, nobody logged in, the database).
+     * or null when it could not be kept (no title, nobody logged in, the database). [files]: what was picked to attach
+     * (a JSON list, `QuickAddActivity.Files`), or null: kept with the task until the server has it.
      */
-    fun add(title: String, list: String?, remindAt: String?, more: String): String? = try {
+    @JvmOverloads
+    fun add(title: String, list: String?, remindAt: String?, more: String, files: String? = null): String? = try {
         mine {
             val extra = TickJson.parseToJsonElement(more.ifBlank { "{}" }) as? JsonObject ?: JsonObject(emptyMap())
-            repo.addTask(title, list?.takeIf { it.isNotBlank() } ?: Task.INBOX, IsoTime.parse(remindAt), more = extra)
+            repo.addTask(title, list?.takeIf { it.isNotBlank() } ?: Task.INBOX, IsoTime.parse(remindAt), more = extra, later = listOfNotNull(files?.let { Pick.FIELD to TickJson.parseToJsonElement(it) }).toMap())
         }
     } catch (e: Exception) {
         Log.w(TAG, "Taak toevoegen mislukt", e)

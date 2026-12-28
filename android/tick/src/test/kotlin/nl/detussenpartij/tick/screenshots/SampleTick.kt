@@ -39,6 +39,8 @@ import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.core.sync.SyncResult
+import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.TaskActions
 import nl.detussenpartij.tick.feature.news.NewsState
@@ -80,21 +82,25 @@ internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
  * @param wrap a server in front of the sample one, that answers more than it does (see `PlanServer`).
  * @param kind the kind of the key that is logged in: `Account.KIND_APP` for the key of the app itself, empty for a
  *   login from before that existed (or a pasted key).
- * @param store where the phone keeps it; a test can give one that takes its time.
+ * @param store where the phone keeps it; a test can give one that takes its time, or that an earlier run left ([firstId]:
+ *   this run gives its new tasks other ids; [at]: what time it is by now).
  */
-internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "", private val store: LocalStore = MemoryStore()) {
+internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn: Boolean = true, wrap: (SampleServer) -> HttpTransport = { it }, kind: String = "", private val store: LocalStore = MemoryStore(), firstId: Int = 0, at: Long = NOW) {
     val server = SampleServer(if (empty) emptyList() else SampleData.tasks(lang))
     private val accounts = MemoryAccountStore(if (loggedIn) Account(BASE, "tick_sample", "u1", kind) else null, base = "")
     private val sessions = Sessions(accounts)
     private val gate = Gate(wrap(server))
     private val api = Api(gate)
     private val io = SwitchDispatcher()
-    private var ids = 0
+    private var ids = firstId
+
+    /** What the clock of the data layer says; stands still unless a test moves it. */
+    @Volatile var now = at
     private val newId = { "00000000-0000-4000-8000-%012d".format(++ids) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private val engine = SyncEngine(api, sessions, store, clock = { NOW }, io = io, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
+    val engine = SyncEngine(api, sessions, store, clock = { now }, io = io, newId = newId).also { it.repeatEngine = LogicRepeatEngine }
 
-    val repo = TickRepository(sessions, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = io, clock = { NOW }, newId = newId, besides = { KeepsUnsent.all(FeatureList.keeps, RuntimeEnvironment.getApplication(), it) })
+    val repo = TickRepository(sessions, store, engine, Login(api, "Screenshots (Tick Next)"), scope = scope, io = io, clock = { now }, newId = newId, besides = { KeepsUnsent.all(FeatureList.keeps, RuntimeEnvironment.getApplication(), it) }, carryOut = { AfterCreates.rest(RuntimeEnvironment.getApplication(), it, FeatureList.afterCreates) })
     val actions = TaskActions(repo, scope, clock = { NOW }, autoExpire = false)
     val listActions = ListActions(repo, scope, clock = { NOW }, autoExpire = false)
     val features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
@@ -113,6 +119,8 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
     var places = LegacyLocation.PlacesState(notifications = true, channelBlocked = false, fine = true, background = true, systemLocation = true)
 
     init {
+        // As TickCore does.
+        engine.onRound = { round -> if (round.result == SyncResult.Ok) AfterCreates.afterRound(RuntimeEnvironment.getApplication(), repo, { FeatureList.afterCreates }, scope) }
         runBlocking {
             repo.load()
             if (loggedIn) repo.refresh()
@@ -267,6 +275,16 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
     @Volatile var taken: String? = null
 
     private val listIds = HashMap<String, String>()
+
+    /** The id of the task with this title, wherever it is. */
+    @Synchronized
+    fun id(title: String): String? = tasks.values.firstOrNull { it.text("title") == title }?.text("id")
+
+    /** The task with this title is gone for good. */
+    @Synchronized
+    fun forget(title: String) {
+        id(title)?.let(tasks::remove)
+    }
 
     /** Another device gives the list [from] the name [to]: it keeps its id. */
     @Synchronized

@@ -19,6 +19,12 @@ sealed interface Online {
     data class Refused(val error: ServerError) : Online {
         constructor(key: String?, message: String?) : this(ServerError(key, message = message))
 
+        /** It says nothing about what was asked, only that it did not work now (a server that failed, too much at once): the same may work later. */
+        var passing: Boolean = false
+            private set
+
+        internal fun passing(yes: Boolean) = apply { passing = yes }
+
         /** The server's i18n key (`err.…`), when it gave one. */
         val key: String? get() = error.key
     }

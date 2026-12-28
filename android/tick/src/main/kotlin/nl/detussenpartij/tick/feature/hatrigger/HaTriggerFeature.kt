@@ -12,9 +12,12 @@ import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
 import nl.detussenpartij.tick.core.feature.TimelineLine
+import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
+import nl.detussenpartij.tick.core.taskedit.Later
 import nl.detussenpartij.tick.why
 
 /**
@@ -27,7 +30,7 @@ import nl.detussenpartij.tick.why
  * itself is always there and has no switch: without Home Assistant it draws nothing and asks the server one small
  * question when a task or the composer opens. Sharing your triggers is in Tick in the browser.
  */
-object HaTriggerFeature : Feature, AfterCreate {
+object HaTriggerFeature : Feature, AfterCreate, KeepsUnsent {
     override val id = "hatrigger"
     override val name: (@Composable () -> String) = { stringResource(R.string.hatrigger_settings) }
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_hatrigger) }
@@ -43,14 +46,38 @@ object HaTriggerFeature : Feature, AfterCreate {
     /** The draft field the composer's line keeps the chosen trigger ids in. */
     override val draftField: String get() = DRAFT
 
-    /** `linkTriggers` in hatrigger.js: the choice is saved once the server has the new task. */
-    override suspend fun created(context: Context, repo: TickRepository, taskId: String, value: JsonElement) {
-        val known = repo.triggers.state.first().triggers.map { it.id }.toSet()
-        val ids = ids(value).filter { it in known }
-        if (ids.isEmpty()) return
-        val failed = failure(context, repo.triggers.link(taskId, ids)) ?: return
-        Tell.show(context, failed)
+    /**
+     * `linkTriggers` in hatrigger.js: the choice is saved once the server has the new task. A repeat would replace the
+     * whole choice and make a trigger that went off ready again, so a task that has triggers by now is left as it is: this
+     * choice, or a newer one that was made in the task itself.
+     */
+    override suspend fun send(context: Context, repo: TickRepository, later: Later): AfterCreate.Sent {
+        val chosen = ids(later.value)
+        if (chosen.isEmpty()) return AfterCreate.Sent.DONE
+        var known = repo.triggers.state.first()
+        if (later.again || known.chosen(chosen).size < chosen.size) {
+            val res = repo.triggers.refresh()
+            if (res !is Online.Ok) return ended(context, later, res)
+            known = repo.triggers.state.first()
+        }
+        if (known.links[later.taskId]?.ids.orEmpty().isNotEmpty()) return AfterCreate.Sent.DONE
+        val ids = known.chosen(chosen).map { it.id }
+        // Gone from Home Assistant, or not shared any more.
+        val gone = { Tell.show(context, R.string.err_hatrigger_unknown) }
+        if (ids.isEmpty()) return later.refused(gone)
+        val sent = ended(context, later, repo.triggers.link(later.taskId, ids))
+        if (sent == AfterCreate.Sent.DONE && later.known && ids.size < chosen.size) gone()
+        return sent
     }
+
+    private fun ended(context: Context, later: Later, res: Online): AfterCreate.Sent = when {
+        res is Online.Ok -> AfterCreate.Sent.DONE
+        res is Online.Offline -> AfterCreate.Sent.OFFLINE
+        res is Online.Refused && res.passing && !later.last -> AfterCreate.Sent.TROUBLE
+        else -> later.refused { failure(context, res)?.let { Tell.show(context, it) } }
+    }
+
+    override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = Unsent(repo.later.waiting(DRAFT), R.string.nat_unsent_triggers)
 
     const val DRAFT = "@hatrigger"
 

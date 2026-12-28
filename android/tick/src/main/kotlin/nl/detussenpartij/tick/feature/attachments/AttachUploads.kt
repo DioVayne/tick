@@ -11,9 +11,13 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.SessionLock
 import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.attachments.AttachResult
 import nl.detussenpartij.tick.core.attachments.Attachments
 import nl.detussenpartij.tick.core.net.flag
+import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.taskedit.AfterCreate.Sent
+import nl.detussenpartij.tick.core.taskedit.Later
 import java.io.File
 import java.util.UUID
 
@@ -28,12 +32,21 @@ internal object AttachWork {
  *
  * @property name what it is called, once known.
  * @property camera a photo the camera made for this app: kept until the server has it ([KeptPhotos]).
+ * @property mime only of a copy the app made of a file of another app, for a new task that waits for the server: what
+ *   kind of file it is. Kept as a photo of the camera is.
+ * @property had set when it was sent and nobody knows how that ended, for what is not kept by the app itself: how many
+ *   files like it the task had before.
  */
-internal data class Pick(val uri: String, val name: String? = null, val camera: Boolean = false) {
+internal data class Pick(val uri: String, val name: String? = null, val camera: Boolean = false, val mime: String? = null, val had: Int? = null) {
+    /** The app has the file itself ([KeptPhotos]); anything else is only lent to it. */
+    val own: Boolean get() = camera || mime != null
+
     fun toJson(): JsonObject = buildJsonObject {
         put("uri", uri)
         name?.let { put("name", it) }
         if (camera) put("camera", true)
+        mime?.let { put("mime", it) }
+        had?.let { put("had", it) }
     }
 
     companion object {
@@ -41,7 +54,7 @@ internal data class Pick(val uri: String, val name: String? = null, val camera: 
         const val FIELD = "@attachments"
 
         fun list(value: JsonElement?): List<Pick> = (value as? JsonArray)?.mapNotNull { el ->
-            (el as? JsonObject)?.let { o -> o.text("uri")?.let { Pick(it, o.text("name"), o.flag("camera") == true) } }
+            (el as? JsonObject)?.let { o -> o.text("uri")?.let { Pick(it, o.text("name"), o.flag("camera") == true, o.text("mime"), o.number("had")?.toInt()) } }
         }.orEmpty()
 
         /** The picks as a draft field; null (nothing to keep) when there are none. */
@@ -94,8 +107,9 @@ internal data class Upload(val key: String, val name: String, val progress: Floa
  * for the whole app, so an upload goes on when its screen closes, and the panel of the task shows it again when it
  * is opened.
  *
- * Files go one after the other. Nothing is queued for later: without a connection [add] says so and stops. A photo that
- * was taken for the task is not lost with that: it stays with the task until it is sent ([KeptPhotos]).
+ * Files go one after the other. What is added to a task that is there already is not queued for later: without a
+ * connection [add] says so and stops. A photo that was taken for the task is not lost with that: it stays with the task
+ * until it is sent ([KeptPhotos]). What was picked for a new task does wait, and goes with [send].
  *
  * @param offline is the phone without a connection, as far as the sync knows?
  * @param say shows a message (a toast).
@@ -132,8 +146,8 @@ internal class AttachUploads(
         // Only online, like sharing: also for a task the server does not have yet.
         if (offline() || !data.ready(taskId)) {
             kept.look(mine)
-            picks.filterNot { it.camera }.forEach { reader.done(it, null) }
-            if (picks.any { !it.camera }) say(Say(R.string.att_offline))
+            picks.filterNot { it.own }.forEach { reader.done(it, null) }
+            if (picks.any { !it.own || it.mime != null }) say(Say(R.string.att_offline))
             if (picks.any { it.camera }) say(Say(R.string.nat_att_photo_kept))
             return
         }
@@ -143,8 +157,8 @@ internal class AttachUploads(
         try {
             for ((pick, item) in items) {
                 try {
-                    val reason = oneAtATime.withLock(mine) { one(mine, taskId, pick, item, maxMb) }
-                    if (reason != null) say(AttachText.failed(item.name, reason))
+                    val end = oneAtATime.withLock(mine) { one(mine, taskId, pick, item, maxMb) }
+                    if (end != null) say(AttachText.failed(item.name, end.reason))
                 } finally {
                     change(mine, taskId) { list -> list.filter { it.key != item.key } }
                 }
@@ -155,33 +169,90 @@ internal class AttachUploads(
         }
     }
 
-    // One file: made ready, checked against the largest size, sent. Null when it is on the task; else the reason.
-    private suspend fun one(mine: SessionMark, taskId: String, pick: Pick, item: Upload, maxMb: Int): Any? {
+    /**
+     * Sends what was picked for a new task, now that the server has it. As [add], but what does not get there stays in
+     * [later], and is looked up on the server before it is sent once more.
+     */
+    suspend fun send(later: Later): Sent = data.batch { mine ->
+        val taskId = later.taskId
+        var left = Pick.list(later.value)
+        suspend fun put(next: List<Pick>) {
+            left = next
+            later.keep(Pick.json(next) ?: JsonArray(emptyList()))
+        }
+        val maxMb = data.maxUploadMb()
+        val items = left.map { it to Upload(newKey(), reader.name(it), photo = kept.key(it)) }
+        change(mine, taskId) { it + items.map { (_, upload) -> upload } }
+        var ended = Sent.DONE
+        try {
+            for ((pick, item) in items) {
+                val end = oneAtATime.withLock(mine) { one(mine, taskId, pick, item, maxMb, tried = { had -> put(left.map { if (it == pick) it.copy(had = had) else it }) }) }
+                change(mine, taskId) { list -> list.filter { it.key != item.key } }
+                if (end?.how == Sent.OFFLINE) return@batch Sent.OFFLINE
+                val how = when {
+                    end == null -> Sent.DONE
+                    end.how == Sent.TROUBLE && !later.last -> Sent.TROUBLE
+                    else -> later.refused { say(AttachText.failed(item.name, end.reason)) }
+                }
+                if (how == Sent.DONE) {
+                    // A photo of the camera that was refused stays with the task: nobody else has it.
+                    if (end != null && !pick.camera) kept.forget(pick)
+                    if (!pick.own) reader.done(pick, null)
+                    put(left.filterNot { it.uri == pick.uri })
+                } else if (ended != Sent.TROUBLE) ended = how
+            }
+        } finally {
+            change(mine, taskId) { list -> list.filter { up -> items.none { it.second.key == up.key } } }
+            kept.look(mine)
+            data.refresh()
+        }
+        ended
+    }
+
+    /** Why a file is not on the task, and whether it may still get there ([Sent]). */
+    private class End(val reason: Any, val how: Sent = Sent.REFUSED)
+
+    // One file: made ready, checked against the largest size, sent. Null when it is on the task, or when the app's own
+    // file is gone (sent from the task itself meanwhile, or thrown away there). [tried] is told before one goes that the
+    // app only has on loan, with how many like it the task has.
+    private suspend fun one(mine: SessionMark, taskId: String, pick: Pick, item: Upload, maxMb: Int, tried: (suspend (Int) -> Unit)? = null): End? {
+        if (pick.own && !kept.has(mine, pick)) return null
         var out: Outgoing? = null
         // Sent before without hearing how that ended: what the task has now says whether it arrived.
-        val again = pick.camera && kept.trying(mine, pick)
-        if (again) data.refresh()
+        val before = if (pick.own) kept.tried(mine, pick) else pick.had
+        if (before != null && !data.refresh() && tried != null) return End(Say(R.string.att_offline), Sent.OFFLINE)
         try {
             return when (val read = reader.read(pick, item.key, maxMb * 1024L * 1024L)) {
-                Read.TooBig -> AttachText.tooBig(maxMb)
-                Read.Unreadable -> Say(R.string.nat_att_unreadable)
-                Read.NotCleaned -> Say(R.string.nat_att_not_cleaned)
+                Read.TooBig -> End(AttachText.tooBig(maxMb))
+                Read.Unreadable -> End(Say(R.string.nat_att_unreadable))
+                Read.NotCleaned -> End(Say(R.string.nat_att_not_cleaned))
                 is Read.Ready -> {
                     out = read.out
                     // After making it ready, as the web app: a large photo that was made smaller may fit.
-                    if (read.out.file.length() > maxMb * 1024L * 1024L) return AttachText.tooBig(maxMb)
-                    if (again && data.has(taskId, read.out.name, read.out.file.length())) {
+                    if (read.out.file.length() > maxMb * 1024L * 1024L) return End(AttachText.tooBig(maxMb))
+                    val there = data.count(taskId, read.out.name, read.out.file.length())
+                    if (before != null && there > before) {
                         kept.forget(pick)
                         return null
                     }
+                    if (before == null) if (pick.own) kept.trying(mine, pick, there) else tried?.invoke(there)
                     val result = data.upload(taskId, read.out.file, read.out.name, read.out.mime, read.out.width, read.out.height) { p ->
                         change(mine, taskId) { list -> list.map { if (it.key == item.key) it.copy(progress = p) else it } }
                     }
-                    AttachText.reason(result).also { if (it == null) kept.forget(pick) }
+                    val reason = AttachText.reason(result)
+                    if (reason == null) kept.forget(pick)
+                    reason?.let {
+                        End(it, when {
+                            result == AttachResult.Offline -> Sent.OFFLINE
+                            result is AttachResult.Refused && result.passing -> Sent.TROUBLE
+                            else -> Sent.REFUSED
+                        })
+                    }
                 }
             }
         } finally {
-            reader.done(pick, out)
+            // What is lent to the app for a new task stays so until that is over.
+            if (tried == null || pick.own) reader.done(pick, out) else out?.takeIf { it.temp }?.file?.delete()
         }
     }
 

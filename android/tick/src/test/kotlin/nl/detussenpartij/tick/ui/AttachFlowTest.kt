@@ -532,7 +532,7 @@ class AttachFlowTest {
         }
     }
 
-    @Test fun `a new task that was made without a connection keeps the photo that was taken for it`() {
+    @Test fun `a new task that was made without a connection keeps the photo that was taken for it, and sends it by itself`() {
         val rig = Rig("en")
         val pickers = FakePickers(context)
         pickers.photo = SamplePictures.jpeg(640, 480)
@@ -553,8 +553,8 @@ class AttachFlowTest {
             rig.tick.server.offline = false
             runBlocking { rig.tick.repo.refresh() }
             settle()
-            click("Send $name again")
             assertEquals(listOf(name), rig.onServer(made.id))
+            assertFalse(all().toString(), has("Not sent yet"))
         }
     }
 

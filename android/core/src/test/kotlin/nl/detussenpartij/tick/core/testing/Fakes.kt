@@ -468,6 +468,9 @@ class Rig(
     /** How many stored changes are on their way to the server now. */
     @Volatile var sending = 0
 
+    /** After how many ms the data layer asked for a round of its own. */
+    val soon = ArrayList<Long>()
+
     /** What features keep on this phone that the server does not have, until the data of the account goes. */
     @Volatile var keeps: List<Unsent> = emptyList()
     val repo = TickRepository(
@@ -480,6 +483,7 @@ class Rig(
         },
         onEntered = { entered++ },
         besides = { keeps },
+        soon = { soon += it },
         sending = {
             sending++
             { sending-- }

@@ -106,6 +106,10 @@ nat.logout_note
 nat.logout_unsent
 nat.unsent_changes
 nat.unsent_photos
+nat.unsent_files
+nat.unsent_invites
+nat.unsent_triggers
+nat.later_follows
 nat.unsent_typed
 nat.unsent_spoken
 nat.logout_stopped
@@ -821,7 +825,6 @@ nat.web_relogin_button
 nat.web_file_again
 
 # Milestone 5: sharing (feature/share, feature/sharedlists, feature/celebrate, core/sharing)
-add.later_offline
 add.share
 add.share_set
 nat.celebrate_switch

@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -80,6 +81,7 @@ import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.DraftKeeper
+import nl.detussenpartij.tick.core.taskedit.LaterChoices
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebLink
 import nl.detussenpartij.tick.logic.TextCut
@@ -130,6 +132,10 @@ class TickRepository(
     private val besides: suspend (TickRepository) -> List<Unsent> = { emptyList() },
     /** Called when a stored change is about to be sent; what it gives is called when the round that takes it along is over, however that went (`Aftermath.sending`). */
     private val sending: () -> () -> Unit = { {} },
+    /** Carries out what was chosen for new tasks and waits ([later]): before a logout, after what waits was sent. */
+    private val carryOut: suspend (TickRepository) -> Unit = {},
+    /** Asks for a round of the sync after so many ms, if the app still runs then: for a choice that is to be tried again ([later]). */
+    soon: (Long) -> Unit = {},
 ) {
     private val accountState = MutableStateFlow<AccountState>(AccountState.Loading)
     private val appKey = MutableStateFlow(false)
@@ -329,6 +335,13 @@ class TickRepository(
     /** The task that is being made, kept on the phone until it is saved or thrown away. */
     val drafts = DraftKeeper(store, scope)
 
+    /** What was chosen for new tasks and is a call of its own, until the server has it. */
+    val later = LaterChoices(store, sessions, soon)
+
+    internal fun now(): Long = clock()
+
+    internal suspend fun <T> offMain(work: suspend () -> T): T = withContext(io) { work() }
+
     /** What features keep of a person on this phone that the server does not have, of whoever was here last when nobody is logged in. */
     suspend fun unsentBesides(): List<Unsent> = withContext(io) { besides(this@TickRepository) }
 
@@ -480,7 +493,9 @@ class TickRepository(
         leavingState.value = true
         try {
             load()
-            if (sessions.current() != null && store.read { tx -> tx.ops().any { it.waiting } }) atMost(SEND_FIRST_MS) { engine.sync(Parts.NONE, byUser = true) }
+            if (sessions.current() != null && (store.read { tx -> tx.ops().any { it.waiting } } || later.all().isNotEmpty())) atMost(SEND_FIRST_MS) {
+                if (engine.sync(Parts.NONE, byUser = true) == SyncResult.Ok) carryOut(this)
+            }
             switching.withLock {
                 drop()
                 // The server took the key back in this very moment: the phone is logged out, what was not sent is kept.
@@ -598,7 +613,9 @@ class TickRepository(
      * Returns the id of the new task (it is in [openTasks] at once), or null when the title is empty or nobody is logged in.
      *
      * [subtasks] come under it in the same step. [draft]: it was made in the composer, whose stored draft goes in that step
-     * too ([DraftKeeper]). So the app can be ended at any moment: all of it is there, or the draft still is.
+     * too ([DraftKeeper]). [later]: what was chosen for it that is a call of its own (the `@` fields of the draft), kept
+     * until the server has it ([LaterChoices]). So the app can be ended at any moment: all of it is there, or the draft
+     * still is.
      */
     suspend fun addTask(
         title: String,
@@ -608,11 +625,13 @@ class TickRepository(
         more: JsonObject = JsonObject(emptyMap()),
         subtasks: List<String> = emptyList(),
         draft: Boolean = false,
+        later: Map<String, JsonElement> = emptyMap(),
     ): String? {
         val name = title.trim()
         if (name.isEmpty()) return null
         return change({ tx -> newTask(tx, name, list, remindAt, parentId, more) }) { tx, mark, task, add ->
             for (sub in subtasks) sub.trim().takeIf { it.isNotEmpty() }?.let { add(newTask(tx, it, parentId = task.taskId)) }
+            this.later.into(tx, task.taskId, later)
             if (draft) drafts.into(tx, mark)
         }?.taskId
     }
@@ -1049,9 +1068,9 @@ class TickRepository(
         return when (val res = engine.api.call(mark, method, path, body, readTimeoutMs = readTimeoutMs)) {
             is ApiResult.Ok -> Online.Ok(mark.done(res))
             ApiResult.Offline -> Online.Offline
-            is ApiResult.Refused -> Online.Refused(res.error)
-            is ApiResult.Failed -> Online.Refused(res.error)
-            is ApiResult.Unauthorized -> Online.Refused(res.error)
+            is ApiResult.Refused -> Online.Refused(res.error).passing(ApiResult.passing(res.status))
+            is ApiResult.Failed -> Online.Refused(res.error).passing(true)
+            is ApiResult.Unauthorized -> Online.Refused(res.error).passing(true)
         }
     }
 

@@ -21,6 +21,7 @@ import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncEngine
+import nl.detussenpartij.tick.core.sync.SyncResult
 import java.io.File
 import java.net.URLEncoder
 import java.time.Instant
@@ -92,7 +93,10 @@ sealed interface AttachResult {
     data object NotSaved : AttachResult
 
     /** The server said no, or failed: [error] has its i18n key (`err.file_too_big`, …), its numbers and its own text. */
-    data class Refused(val status: Int, val error: ServerError) : AttachResult
+    data class Refused(val status: Int, val error: ServerError) : AttachResult {
+        /** It says nothing about the file: the same may work later. A 413 of a server before Tick does: too big is too big. */
+        val passing: Boolean get() = ApiResult.passing(status) || (error.key == null && status != 413)
+    }
 }
 
 /**
@@ -140,9 +144,11 @@ class Attachments internal constructor(
 
     private suspend fun waits(taskId: String): Boolean = store.read { tx -> tx.ops().any { it.type == OpType.CREATE && it.taskId == taskId } }
 
-    /** Does the task on this phone have an attachment with this name and size? */
-    suspend fun has(taskId: String, name: String, size: Long): Boolean =
-        store.read { tx -> tx.task(taskId)?.let(Attachment::of) }.orEmpty().any { it.name == name && it.size == size }
+    /** How many attachments with this name and size does the task on this phone have? The name as the server keeps it ([cleanName]). */
+    suspend fun count(taskId: String, name: String, size: Long): Int {
+        val kept = cleanName(name)
+        return store.read { tx -> tx.task(taskId)?.let(Attachment::of) }.orEmpty().count { it.name == kept && it.size == size }
+    }
 
     /**
      * Sends [file] as a new attachment of the task (`POST /api/tasks/:id/attachments`: the body is the file itself,
@@ -203,10 +209,8 @@ class Attachments internal constructor(
         result(engine.api.download(mark, "/api/attachments/" + enc(attachmentId), into))
     }
 
-    /** Fetches the tasks again, as `load()` after an upload or a delete in the web app: the server has the last word. */
-    suspend fun refresh() {
-        engine.sync(Parts.TASKS + Parts(done = true), byUser = true)
-    }
+    /** Fetches the tasks again, as `load()` after an upload or a delete in the web app: the server has the last word. False: that did not work. */
+    suspend fun refresh(): Boolean = engine.sync(Parts.TASKS + Parts(done = true), byUser = true) == SyncResult.Ok
 
     // The task's own `attachments` on the phone, changed in place. No outbox entry: see the class comment.
     private suspend fun edit(mark: SessionMark, taskId: String, change: (List<JsonObject>) -> List<JsonObject>) {
@@ -226,6 +230,12 @@ class Attachments internal constructor(
     }
 
     companion object {
+        /** What the server makes of the name of a file (`cleanName` in src/attachments.ts). */
+        fun cleanName(name: String): String =
+            name.split('/', '\\').last().replace(Regex("[\\u0000-\\u001f\\u007f]"), "").trim().take(MAX_NAME).trim().ifEmpty { "file" }
+
+        private const val MAX_NAME = 200
+
         /** The server's own default when `MAX_UPLOAD_MB` is not set (`maxUpload` in src/attachments.ts). */
         const val DEFAULT_MAX_MB = 10
 

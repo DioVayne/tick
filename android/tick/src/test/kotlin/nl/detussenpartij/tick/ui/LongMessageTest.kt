@@ -38,11 +38,11 @@ class LongMessageTest {
                 click(s(R.string.add_share))
                 click("Sanne")
                 click(s(R.string.ui_add))
-                assertTrue("$lang $scale: ${all()}", has(s(R.string.add_later_offline)))
-                assertFalse("$lang $scale: ${cut()}", s(R.string.add_later_offline) in cut())
+                assertTrue("$lang $scale: ${all()}", has(s(R.string.nat_later_follows)))
+                assertFalse("$lang $scale: ${cut()}", s(R.string.nat_later_follows) in cut())
                 assertNull("not also in a toast, where it is cut", ShadowToast.getTextOfLatestToast())
                 click(s(R.string.nat_ok))
-                assertFalse(has(s(R.string.add_later_offline)))
+                assertFalse(has(s(R.string.nat_later_follows)))
             }
         }
     }
@@ -61,7 +61,7 @@ class LongMessageTest {
 
     @Test fun `outside the app a long message is said in toasts after each other, each of which fits`() {
         val app = RuntimeEnvironment.getApplication()
-        for (lang in listOf("en", "nl")) for (text in listOf(R.string.add_later_offline, R.string.nat_quick_place_no_permission, R.string.nat_change_waits, R.string.nat_lose_kept)) {
+        for (lang in listOf("en", "nl")) for (text in listOf(R.string.nat_later_follows, R.string.nat_quick_place_no_permission, R.string.nat_change_waits, R.string.nat_lose_kept)) {
             RuntimeEnvironment.setQualifiers("+$lang")
             val pieces = Tell.pieces(app, s(text))
             assertTrue("$lang: $pieces", pieces.size in 1..Tell.PIECES)
@@ -73,24 +73,24 @@ class LongMessageTest {
     @Test fun `a new message takes the place of the one before`() {
         val tick = SampleTick("en")
         appStage(tick, "en", content = { AppRoot(tick.features, tick.repo, tick.actions, tick.look) }) {
-            Tell.show(activity, s(R.string.add_later_offline))
+            Tell.show(activity, s(R.string.nat_later_follows))
             settle()
-            assertTrue(has(s(R.string.add_later_offline)))
+            assertTrue(has(s(R.string.nat_later_follows)))
             Tell.show(activity, s(R.string.nat_quick_place_no_permission))
             settle()
-            assertTrue(has(s(R.string.nat_quick_place_no_permission)) && !has(s(R.string.add_later_offline)))
+            assertTrue(has(s(R.string.nat_quick_place_no_permission)) && !has(s(R.string.nat_later_follows)))
         }
     }
 
     @Test fun `a message goes with the login it was said to, and what the login screen says stays`() {
         val tick = SampleTick("en")
         appStage(tick, "en", content = { AppRoot(tick.features, tick.repo, tick.actions, tick.look) }) {
-            Tell.show(activity, s(R.string.add_later_offline))
+            Tell.show(activity, s(R.string.nat_later_follows))
             settle()
-            assertTrue(has(s(R.string.add_later_offline)))
+            assertTrue(has(s(R.string.nat_later_follows)))
             runBlocking { tick.repo.logout(agreed = 99) }
             settle()
-            assertFalse("logged out: ${all()}", has(s(R.string.add_later_offline)))
+            assertFalse("logged out: ${all()}", has(s(R.string.nat_later_follows)))
             Tell.show(activity, s(R.string.nat_quick_place_no_permission))
             settle()
             assertTrue("said on the login screen: ${all()}", has(s(R.string.nat_quick_place_no_permission)))

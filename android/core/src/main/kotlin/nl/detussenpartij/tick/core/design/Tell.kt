@@ -123,8 +123,11 @@ object Tell {
     val note: StateFlow<Note?> = said
 
     // Is a screen that draws the note there, and is it in front? Main thread only.
-    internal var hosts = 0
-    internal var present = 0
+    @Volatile internal var hosts = 0
+    @Volatile internal var present = 0
+
+    /** Is a screen of the app there to say something on? */
+    val heard: Boolean get() = hosts > 0 || present > 0
 
     /** The questions that are open in a window of their own ([TellOver]), the one on top last: the note is drawn there then. */
     internal val windows = mutableStateListOf<Any>()
@@ -132,11 +135,15 @@ object Tell {
     /** The word on the button of a long one, in the language of the app. */
     internal var word = ""
 
-    /** Says [text], red unless [ok]; on the main thread. */
+    /** Says [text], red unless [ok]; from any thread. */
     @JvmStatic
     @JvmOverloads
     fun show(context: Context, text: String, ok: Boolean = false) {
         if (text.isBlank()) return
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Handler(Looper.getMainLooper()).post { show(context, text, ok) }
+            return
+        }
         when {
             hosts > 0 -> note(context, text, ok)
             // The app comes back this very moment (an answer to a question of Android arrives just before it is in front).
