@@ -34,7 +34,7 @@ enum class SyncMark {
     Syncing,
 }
 
-/** What the line under the top bar says about the connection (`renderNet` in public/render.js). */
+/** What the line at the foot of the top bar says about the connection (`renderNet` in public/render.js). */
 enum class NetLine {
     Offline,
 
@@ -237,7 +237,7 @@ object ShellNav {
         else -> SyncMark.None
     }
 
-    /** What the line under the top bar says, or null: nothing. Sending only when it takes long ([slowSave]). */
+    /** What the line at the foot of the top bar says, or null: nothing. Sending only when it takes long ([slowSave]). */
     fun netLine(s: SyncState, slowSave: Boolean): NetLine? = when {
         s.offline -> if (s.waiting > 0) NetLine.OfflineWaiting else NetLine.Offline
         s.waiting > 0 && slowSave -> NetLine.Saving

@@ -201,7 +201,7 @@ internal fun KindRound(kind: AiSort.Kind) {
                 .aboveKeyboard()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = sp.pad)
-                .padding(top = sp.pad, bottom = 96.dp),
+                .padding(top = sp.hair, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Only a card has the screen to itself (`.mgr-round`).

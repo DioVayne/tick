@@ -146,7 +146,7 @@ internal fun HelpScreen() {
         HelpCards.visible(enabled.map { it.id }.toSet(), FeatureRegistry.destinations(enabled).map { it.id }.toSet())
     }
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.pad).padding(top = sp.tight, bottom = 32.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.pad).padding(top = sp.hair, bottom = 32.dp),
     ) {
         Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(sp.page)) {
             Text(stringResource(R.string.help_intro), style = TickTheme.type.body, color = TickTheme.colors.muted, modifier = Modifier.headingOnPhoto().padding(horizontal = sp.tight))
