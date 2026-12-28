@@ -21,9 +21,7 @@ class LetGo : ShadowProvider {
     override fun reset(classes: ClassTracker?) {
         // First what still works for that app. The main thread does nothing more for it, so this does not wait for ever.
         val wait = { over: () -> Boolean ->
-            val until = System.nanoTime() + 5_000_000_000
-            while (!over() && System.nanoTime() < until) Thread.sleep(1)
-            if (!over()) println("LetGo: what the test left does not end" + atWork())
+            if (!waited(5_000, over)) println("LetGo: what the test left does not end" + atWork())
         }
         widgetAtRest(wait)
         for (worker in listOf(LegacyWidget.worker, LegacyLocation.worker, LegacyPhone.worker)) worker.submit {}.let { last -> wait { last.isDone } }

@@ -1062,10 +1062,11 @@ Tests: `CalendarLogicTest` (keys, clock changes), `PlanDataTest` (a failing sum 
 - Texts: `nat.show_failed`, `nat.crash_title`, `nat.crash_note`, `nat.crash_copy`, `nat.crash_copied`, `nat.crash_dismiss`. Tests: `CrashRecorderTest` (`:core`), `CrashFlowTest` and `CrashScreenshotTest` (`:tick`).
 
 ### Tests of the app that share a process
-All test classes of `:tick` run in one process, one after the other, and what an app keeps in static fields goes on from one test into the next. Four things keep them apart:
+All test classes of `:tick` run in one process, one after the other, and what an app keeps in static fields goes on from one test into the next. What keeps them apart and steady:
 - **After every test its app stops** (`LetGo`, found by Robolectric through `META-INF/services/org.robolectric.internal.ShadowProvider` in the test resources): it waits for the threads of the widget, the places and the phone's calendars, ends the scope of `TickCore` and lets go of it. Something new that lives as long as the process and holds the app, its data layer or a screen has to be let go of there too, or every app of a round stays in memory.
 - **The time of a screen in a test is that of the test** (`StageTime`, used by `appStage`): what the app waits for with `delay` or a pointer timeout comes while the test draws frames (`settle`, `rest`), on the test's own thread, and stands still while the test does not get its turn. So a tap does not become a long press on a busy machine. To let time go by, use `rest(ms)`, not `Thread.sleep`.
 - **A test that taps in the widget** ends its `LegacyRig` with `end()` before it takes its fakes away.
+- **Waiting for another thread** goes with `waitFor` (`LegacyRig.kt`): it counts the turns of the test, not the clock, because a server short of memory lets a whole process stand still for seconds. When it waited in vain it says what the app's threads were doing; nothing there means that nobody was busy.
 - **A test that puts its own worker, application or client in a static field puts the old one back**, not null and not its own. `InlineWorker` left behind did the work of the places on the main thread of every later test with the real app; `StartDiskTest` then saw a file being read there.
 
 ### Trying the app on an emulator

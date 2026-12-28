@@ -6,7 +6,6 @@ import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import android.os.Looper
 import android.os.PowerManager
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.net.HttpResponse
@@ -69,14 +68,7 @@ class WidgetSaverTest {
         LegacyTasks.override = null
     }
 
-    private fun until(what: String, ms: Long = 10_000, done: () -> Boolean) {
-        val end = System.currentTimeMillis() + ms
-        while (!done()) {
-            assertTrue(what, System.currentTimeMillis() < end)
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-    }
+    private fun until(what: String, ms: Long = 10_000, done: () -> Boolean) = waitFor(what, ms, done)
 
     private fun saver(on: Boolean) = shadowOf(app.getSystemService(PowerManager::class.java)).setIsPowerSaveMode(on)
 

@@ -74,14 +74,7 @@ class WidgetTapTest {
         LegacyTasks.override = null
     }
 
-    private fun until(what: String, ms: Long = 5_000, done: () -> Boolean) {
-        val end = System.currentTimeMillis() + ms
-        while (!done()) {
-            if (System.currentTimeMillis() >= end) throw AssertionError("not in time: $what" + atWork())
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
-    }
+    private fun until(what: String, ms: Long = 5_000, done: () -> Boolean) = waitFor(what, ms, done)
 
     private fun open(): Set<String> = JSONArray(rig.tasks.cache()).let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("id") }.toSet() }
 

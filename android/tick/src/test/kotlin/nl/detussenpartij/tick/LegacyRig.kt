@@ -212,7 +212,7 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
      * drawing of the next test was one for the phone of this test, and its own widget stayed empty.
      */
     fun end() {
-        widgetAtRest(::waitFor)
+        widgetAtRest { waitFor(over = it) }
         val work = scope.coroutineContext.job
         work.cancel()
         waitFor { work.isCompleted }
@@ -242,14 +242,26 @@ internal fun atWork(): String = Thread.getAllStackTraces()
     .filter { (thread, at) -> thread !== Thread.currentThread() && at.any { it.className.startsWith("nl.detussenpartij") } }
     .map { (thread, at) -> "\n${thread.name}, ${thread.state}\n" + at.joinToString("\n") { "    $it" } }.joinToString("")
 
-/** Waits until work on another thread is [over], while the main thread takes Android's answers. */
-fun waitFor(over: () -> Boolean) {
-    val until = System.currentTimeMillis() + 10_000
-    while (!over()) {
-        check(System.currentTimeMillis() < until) { "work on another thread does not end" + atWork() }
-        shadowOf(Looper.getMainLooper()).idle()
+/**
+ * Waits at most [ms] of this test's own time until [over] is true, and says whether it is. That is counted in turns, not
+ * by the clock: on a machine short of memory the whole process stands still for seconds now and then, and the clock then
+ * said "too late" before the work, or this test, had had one turn.
+ */
+internal fun waited(ms: Long, over: () -> Boolean): Boolean {
+    repeat(ms.toInt()) {
+        if (over()) return true
         Thread.sleep(1)
     }
+    return over()
+}
+
+/** Waits until [over] is true, while the main thread takes Android's answers. */
+fun waitFor(what: String = "work on another thread ends", ms: Long = 10_000, over: () -> Boolean) {
+    val done = waited(ms) {
+        shadowOf(Looper.getMainLooper()).idle()
+        over()
+    }
+    if (!done) throw AssertionError("not in time: $what" + atWork())
 }
 
 /**
