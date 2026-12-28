@@ -3,6 +3,7 @@ import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashKey } from '../src/keys';
 import worker, { type Env } from '../src/index';
+import { translate } from '../public/i18n.js';
 import { BASE, callWith, createUser, json, openEnv, randomIp, session } from './helpers';
 
 // Q-95 (mijlpaal 6C): account maken, wachtwoord vergeten en de demo vanaf het inlogscherm van de native app. De app
@@ -41,7 +42,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('GET /api/hello: wat deze Tick vóór het inloggen aanbiedt', () => {
   it('een besloten Tick zonder mail en demo biedt niets aan', async () => {
-    expect(await hello(env)).toEqual({ app: 'tick', signup: false, forgot: false, demo: false });
+    expect(await hello(env)).toEqual({ app: 'tick', signup: false, forgot: false, demo: false, emptyEmail: true });
   });
 
   it('zelfde voorwaarden als de pagina\'s zelf: /signup, /forgot en /demo', async () => {
@@ -53,7 +54,24 @@ describe('GET /api/hello: wat deze Tick vóór het inloggen aanbiedt', () => {
       expect(h.forgot, 'forgot').toBe((await page(e, '/forgot')) === 200);
       expect(h.demo, 'demo').toBe((await page(e, '/demo')) === 200);
     }
-    expect(await hello(openDemoEnv)).toEqual({ app: 'tick', signup: true, forgot: true, demo: true });
+    expect(await hello(openDemoEnv)).toEqual({ app: 'tick', signup: true, forgot: true, demo: true, emptyEmail: false });
+  });
+
+  it('emptyEmail: alleen zolang een beheerder geen e-mailadres heeft en de Tick niet openbaar is, net als de hint op /login', async () => {
+    const hint = async (e: Env) => (await (await callWith(e, '/login', { accept: 'text/html', lang: 'en' })).text()).includes(translate('en', 'login.empty_email_hint'));
+    const both = async (e: Env) => [(await hello(e)).emptyEmail, await hint(e)];
+    expect(await both(env)).toEqual([true, true]);
+    expect(await both(openEnv)).toEqual([false, false]);
+    const { results } = await env.DB.prepare("SELECT id FROM users WHERE role = 'admin' AND email IS NULL").all<{ id: string }>();
+    const member = await createUser();
+    await env.DB.prepare('UPDATE users SET email = NULL WHERE id = ?').bind(member.id).run(); // een gewoon lid zonder adres telt niet
+    try {
+      for (const { id } of results) await env.DB.prepare('UPDATE users SET email = ? WHERE id = ?').bind(fresh(), id).run();
+      expect(await both(env)).toEqual([false, false]);
+      expect(await both(openEnv)).toEqual([false, false]);
+    } finally {
+      for (const { id } of results) await env.DB.prepare('UPDATE users SET email = NULL WHERE id = ?').bind(id).run();
+    }
   });
 
   it('de beheerder zet de demo uit: dan biedt de app hem ook niet meer aan', async () => {
@@ -67,7 +85,8 @@ describe('GET /api/hello: wat deze Tick vóór het inloggen aanbiedt', () => {
   it('werkt zonder inlog en verraadt niets over accounts', async () => {
     const res = await callWith(openEnv, '/api/hello');
     expect(res.status).toBe(200);
-    expect(Object.keys(await json(res)).sort()).toEqual(['app', 'demo', 'forgot', 'signup']);
+    expect(Object.keys(await json(res)).sort()).toEqual(['app', 'demo', 'emptyEmail', 'forgot', 'signup']);
+    expect((await json<Record<string, unknown>>(await callWith(env, '/api/hello'))).emptyEmail).toBe(true); // alleen ja of nee
   });
 });
 

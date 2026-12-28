@@ -245,22 +245,27 @@ async function asset(c: Context<AppEnv>) {
   return new Response(res.body, res);
 }
 
+/**
+ * De overgang: zolang de beheerder geen e-mailadres heeft, zegt het inlogscherm dat het veld leeg mag (verraadt één bit).
+ * Op een openbare Tick geen hint voor de beheerder: gebruikers zien daar geen beheerder.
+ */
+const emptyEmailHint = async (e: Env): Promise<boolean> =>
+  !openSignup(e) && !!(await e.DB.prepare("SELECT 1 FROM users WHERE role = 'admin' AND email IS NULL").first());
+
 // Zonder inlog: de Android-app kijkt hiermee of het ingetypte adres een Tick is. Q-95: de native app leest er ook uit wat
 // deze Tick vóór het inloggen aanbiedt (account maken, wachtwoord vergeten, de demo), onder dezelfde voorwaarden als
-// de pagina's /signup, /forgot en /demo zelf (die anders 404 geven). Een oudere app leest alleen `app`.
+// de pagina's /signup, /forgot en /demo zelf (die anders 404 geven), en of het e-mailveld leeg mag, net als /login (Q-124).
+// Een oudere app leest alleen `app`.
 app.get('/api/hello', async (c) => c.json({
   app: 'tick',
   signup: openSignup(c.env),
   forgot: mailEnabled(c.env),
   demo: demoAllowed(c.env) && (await demoSettings(c.env.DB)).on,
+  emptyEmail: await emptyEmailHint(c.env),
 }));
 app.get('/.well-known/assetlinks.json', (c) => c.json(assetLinks(c.env.ANDROID_PACKAGE, c.env.ANDROID_CERT_SHA256)));
-app.get('/login', async (c) => {
-  // De overgang: zolang de beheerder geen e-mailadres heeft, zegt de pagina dat het veld leeg mag (verraadt één bit).
-  const hint = !!(await c.env.DB.prepare("SELECT 1 FROM users WHERE role = 'admin' AND email IS NULL").first());
-  // Op een openbare Tick geen hint voor de beheerder: gebruikers zien daar geen beheerder.
-  return c.html(loginPage(c.get('lang'), hint && !openSignup(c.env), c.req.query('deleted') === '1', mailEnabled(c.env), openSignup(c.env)));
-});
+app.get('/login', async (c) =>
+  c.html(loginPage(c.get('lang'), await emptyEmailHint(c.env), c.req.query('deleted') === '1', mailEnabled(c.env), openSignup(c.env))));
 // Zonder inlog: uitleg over je account verwijderen, voor de link die Google Play vraagt.
 app.get('/delete-account', (c) => c.html(deleteAccountPage(c.get('lang'), contactEmail(c.env.ADMIN_CONTACT), mailEnabled(c.env), openSignup(c.env))));
 app.get('/privacy', (c) => c.html(privacyPage(c.get('lang'), contactEmail(c.env.ADMIN_CONTACT), c.env.OPERATOR_NAME, mailProviders(c.env), openSignup(c.env), calendarOn(c.env))));
