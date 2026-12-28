@@ -10,6 +10,7 @@ import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.screenshots.AttachServer
 import nl.detussenpartij.tick.screenshots.NOW
+import nl.detussenpartij.tick.screenshots.Picked
 import nl.detussenpartij.tick.screenshots.SamplePictures
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.After
@@ -39,6 +40,7 @@ class KeptPhotosTest {
     private val jpeg = SamplePictures.jpeg(640, 480)
 
     @Before @After fun empty() {
+        Picked.reset()
         photos.deleteRecursively()
         AttachPaths.root(context.cacheDir).deleteRecursively()
     }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.TaskArg
@@ -101,10 +102,25 @@ object OpenRequests {
     fun accept(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         try {
+            if (BuildConfig.SWITCHED) fromOldApp(intent)
             take(intent)
         } catch (_: RuntimeException) {
             // Extras another app filled with something that cannot be read here: a plain start.
         }
+    }
+
+    /**
+     * What a widget or a notification of the app before this one still asks, until it is drawn again: the address of the
+     * web app with `task` or `list` in it (`StartUrl.java` there). Only those two are read, as the extras they are now;
+     * the address itself is not used.
+     */
+    internal fun fromOldApp(intent: Intent) {
+        val url = intent.dataString?.takeIf { it.startsWith("http") } ?: return
+        val asked = short(url).substringBefore('#').substringAfter('?', "").split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        if (asked["app"] != "android") return
+        intent.data = null
+        asked["task"]?.let(UrlText::decode)?.let { intent.putExtra(Notices.EXTRA_TASK, it) }
+        asked["list"]?.let(UrlText::decode)?.let { intent.putExtra(Notices.EXTRA_LIST, it) }
     }
 
     private fun take(intent: Intent) {

@@ -24,6 +24,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -183,6 +184,7 @@ class LegacyPhoneTest {
     // ---------- the pairing link ----------
 
     @Test fun `nothing outside the app reaches the pairing link while Tick Next lives next to the current app`() {
+        assumeFalse("about Tick Next, not the build of the switch-over (SwitchTest)", BuildConfig.SWITCHED)
         val pm = app.packageManager
         val info = pm.getPackageInfo(app.packageName, PackageManager.GET_ACTIVITIES).activities!!.single { it.name == PairActivity::class.java.name }
         assertFalse("not exported", info.exported)

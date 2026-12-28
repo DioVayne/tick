@@ -1,0 +1,182 @@
+package nl.detussenpartij.tick.core.takeover
+
+import android.app.NotificationManager
+import android.app.job.JobScheduler
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.Owner
+import nl.detussenpartij.tick.core.data.FirstUse
+import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.notify.PrefsReminderLedger
+import nl.detussenpartij.tick.core.store.Meta
+import nl.detussenpartij.tick.core.store.OpType
+import nl.detussenpartij.tick.core.store.OutboxOp
+import nl.detussenpartij.tick.core.store.StoreTx
+import nl.detussenpartij.tick.core.store.room.RoomStore
+import nl.detussenpartij.tick.core.sync.LocalRules
+import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
+import nl.detussenpartij.tick.core.sync.Me
+import nl.detussenpartij.tick.core.sync.Steps
+import nl.detussenpartij.tick.core.sync.SyncHooks
+import nl.detussenpartij.tick.logic.ReminderPlan
+import java.time.Instant
+
+/**
+ * The switch-over on the phone: this app was installed as an update of the one before it, and takes the open tasks and
+ * the waiting changes that one kept ([OldApp]) into its own database. docs/switch-over.md says what else there is and
+ * why most of it needs nothing.
+ *
+ * [into] runs while the database is opened for the first time in a process, on the background thread that asked for it.
+ * So whatever starts the app first (a screen, the widget, a job, an alarm, a place, a button of a notification, the
+ * update itself) waits for it, and nothing is read, sent or drawn before the takeover is done.
+ *
+ * Once, and an app that is ended half-way does it again without anything twice: tasks, changes and the mark that says
+ * they were taken over ([Meta.TAKEN]) go into the database in one step. The old data stays as it is until then, and is
+ * only read. What comes after that step ([rest]) may be done twice.
+ */
+internal class TakeOver(
+    context: Context,
+    private val account: () -> Account?,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val app = context.applicationContext
+    private val prefs: SharedPreferences by lazy { app.getSharedPreferences(OldApp.FILE, Context.MODE_PRIVATE) }
+
+    /** Did [into] get to its end in this process? Until then nobody writes over the old data ([WayBack]). */
+    @Volatile var settled = false
+        private set
+
+    /** How long the takeover took (ms), when there was one in this process: for the trials. */
+    @Volatile var tookMs: Long? = null
+        private set
+
+    /** Since when this app does the reminders, in place of the server and the browser (ms); 0: not known. Reads the disk. */
+    fun since(): Long = prefs.all[OldApp.SINCE] as? Long ?: 0
+
+    /** Never throws: when it cannot be done now the app starts all the same, and the next start tries again. */
+    fun into(store: RoomStore) {
+        val began = System.nanoTime()
+        try {
+            if (take(store)) {
+                tookMs = (System.nanoTime() - began) / 1_000_000
+                Log.i(TAG, "taken over in $tookMs ms")
+            }
+            settled = true
+        } catch (e: Exception) {
+            // Without what was in the data: only what kind of trouble.
+            Log.w(TAG, "taking over did not work, next start again: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun take(store: RoomStore): Boolean {
+        val outbox = OldApp.text(prefs, OldApp.OUTBOX)
+        val cache = OldApp.text(prefs, OldApp.CACHE)
+        val who = account()
+        if (who == null || (outbox == null && cache == null)) {
+            // Logged out in the old app, or it never fetched anything, or this app is the first one on this phone: at
+            // most its jobs and its channel are left (and a goodbye, see Farewells).
+            if (!prefs.contains(OldApp.SINCE)) rest(null, linked = who != null)
+            return false
+        }
+        val mark = OldApp.mark(who, outbox)
+        val left = OldApp.Left.of(OldApp.text(prefs, OldApp.LEFT))
+        if (left?.mark == mark) return false
+        val now = clock()
+        val tasks = OldApp.tasks(cache)
+        seen(tasks, now)
+        val taken = store.now { tx ->
+            // Ended after this step the last time: only the rest is to be done.
+            OldApp.Left.of(tx.meta(Meta.TAKEN))?.takeIf { it.mark == mark } ?: fill(tx, who, tasks, outbox, left, mark, now)
+        }
+        rest(taken, linked = true)
+        return true
+    }
+
+    /**
+     * Whatever was due before this moment was the task of the old app: the server sent it and the browser showed it.
+     * It does not ring once more. Before the database is filled: this app never sees a due reminder without its mark.
+     */
+    private fun seen(tasks: List<Task>, now: Long) = PrefsReminderLedger(app).seen(
+        tasks.mapNotNull { t -> t.remindAt?.takeIf { it.toEpochMilli() <= now }?.let { ReminderPlan.key(t.id, it) to it.toEpochMilli() } }.toMap(),
+    )
+
+    private fun fill(tx: StoreTx, who: Account, tasks: List<Task>, outbox: String?, left: OldApp.Left?, mark: String, now: Long): OldApp.Left {
+        if (Owner.whose(tx.meta(Meta.OWNER), who) == Owner.Whose.OTHER) {
+            // This app was here before, with somebody else: nothing of that person stays.
+            tx.allTasks().forEach { tx.removeTask(it.id) }
+            tx.ops().forEach { tx.removeOp(it.seq) }
+            tx.replaceLists(emptyList())
+            for (key in ALL_META) tx.setMeta(key, null)
+        }
+        val items = OldApp.items(outbox, now)
+        // This app was here before: a change it left in the old queue and that is no longer there was sent (or dropped)
+        // by the old app. The others keep their place, so a change to a new task still goes after the task itself.
+        val here = tx.ops().associateBy { it.seq }
+        val still = items.mapNotNull { item -> left?.ops?.get(item.key)?.takeIf { it in here }?.let { item.key to it } }.toMap()
+        left?.ops?.values?.filter { it in here && it !in still.values }?.forEach(tx::removeOp)
+
+        // Which list is the newest: the old app's, except when a takeover that failed before let this app fetch one.
+        val oldSync = prefs.all[OldApp.LAST_SYNC] as? Long ?: 0
+        val rules = LocalRules(repeat = { LogicRepeatEngine }, me = { Me(who.userId.ifEmpty { null }) }, clock = { now })
+        val ours = tx.meta(Meta.LAST_SYNC)?.toLongOrNull() ?: 0
+        val fresh = oldSync >= ours
+        if (fresh) {
+            val ids = tasks.mapTo(HashSet()) { it.id }
+            tx.allTasks().filter { !it.done && !it.deleted && it.id !in ids }.forEach { tx.removeTask(it.id) }
+            tasks.forEach(tx::putTask)
+            if (oldSync > 0) tx.setMeta(Meta.LAST_SYNC, oldSync.toString())
+        }
+        fun apply(op: OutboxOp) = try {
+            Steps.with(tx, now) { rules.apply(tx, op, it) }
+        } catch (_: RuntimeException) {
+            // The change itself is what counts: it is sent, and the next refresh shows what became of it.
+        }
+        // Ticked in the widget and sent, but the list is from before that.
+        val waiting = items.mapTo(HashSet()) { it.op.taskId }
+        if (fresh) for ((id, at) in OldApp.ticks(OldApp.text(prefs, OldApp.PENDING))) if (id !in waiting) {
+            val body = mapOf("done" to JsonPrimitive(true), "at" to JsonPrimitive(IsoTime.format(at)), "action" to JsonPrimitive("android-$at"))
+            apply(OutboxOp(type = OpType.UPDATE, taskId = id, at = at, body = JsonObject(body).toString()))
+        }
+        if (fresh) tx.ops().filter { it.waiting }.forEach(::apply)
+        val taken = LinkedHashMap(still)
+        for (item in items) if (item.key !in still) {
+            apply(item.op)
+            taken[item.key] = tx.addOp(item.op).seq
+        }
+
+        tx.setMeta(Meta.OWNER, Owner.of(who))
+        // From here on this app reminds.
+        if (tx.meta(Meta.FIRST_SYNC) == null) tx.setMeta(Meta.FIRST_SYNC, now.toString())
+        if (tasks.isNotEmpty()) FirstUse.known(tx)
+        return OldApp.Left(mark, taken).also { tx.setMeta(Meta.TAKEN, it.text()) }
+    }
+
+    /** What the old app registered with Android and this one does not use, and what features do when a login came along ([linked]). */
+    private fun rest(taken: OldApp.Left?, linked: Boolean) {
+        try {
+            app.getSystemService(JobScheduler::class.java)?.let { jobs -> OldApp.JOBS.forEach(jobs::cancel) }
+            app.getSystemService(NotificationManager::class.java)?.deleteNotificationChannel(OldApp.CHANNEL_LOST)
+        } catch (_: RuntimeException) {
+            // an old job finds nothing to start, and a channel is only a name in the phone's settings
+        }
+        if (linked) SyncHooks.runTakenOver(app)
+        val edit = prefs.edit().putLong(OldApp.SINCE, clock())
+        if (taken != null) edit.putString(OldApp.LEFT, taken.text())
+        edit.commit()
+    }
+
+    private companion object {
+        const val TAG = "TickTakeOver"
+
+        /** Everything an account keeps in the key/value table. */
+        val ALL_META = listOf(
+            Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.LIST_TAKEN, Meta.FIRST_USE,
+            Meta.STEPS, Meta.RESYNC, Meta.PUSH, Meta.DRAFT, Meta.LATER, Meta.TAKEN,
+        )
+    }
+}

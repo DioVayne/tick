@@ -24,10 +24,18 @@ def tickSetting = { String key -> preset[key] ?: project.findProperty(key) ?: ti
 def tickBase = (tickSetting('tickBase') ?: '').trim().replaceAll('/+$', '')
 if (tickBase && !(tickBase ==~ /^https?:\/\/[^\/?#]+$/)) throw new GradleException('tickBase must look like https://your-tick.example (no path)')
 
+// The switch-over (docs/switch-over.md): -PtickSwitch=on builds the app that comes in the place of the current one, as
+// an ordinary update: its id, its name and icon, its links, and it takes over what that app kept (Setup.takesOver). Off
+// by default, and only ever chosen on the command line: a line in a properties file does not count, so nobody builds it
+// by accident (SwitchTest).
+def tickSwitch = (gradle.startParameter.projectProperties['tickSwitch'] ?: 'off').toString().trim()
+if (!(tickSwitch in ['on', 'off'])) throw new GradleException("tickSwitch is 'on' or 'off', not '${tickSwitch}'")
+def switched = tickSwitch == 'on'
+
 // The id of the app, and the scheme of the links of the web app it answers (ui/LinkActivity). `tick://` belongs to
 // the current app for as long as both can be installed: this app answers `tick-next://` until its id is the current
 // app's (the switch-over takes `.next` off), so the two never both answer one link.
-def tickAppId = "${tickSetting('tickPackage') ?: 'com.example.tick'}.next"
+def tickAppId = "${tickSetting('tickPackage') ?: 'com.example.tick'}${switched ? '' : '.next'}"
 def tickLinkScheme = tickAppId.endsWith('.next') ? 'tick-next' : 'tick'
 
 // Release signing, also from tick.properties (the keystore itself is not in git). Without these four assembleDebug and
@@ -56,6 +64,9 @@ android {
         buildConfigField 'boolean', 'PLAY_STORE', tickPreset == 'play' ? 'true' : 'false'
         buildConfigField 'String', 'LINK_SCHEME', "\"${tickLinkScheme}\""
         manifestPlaceholders.tickLinkScheme = tickLinkScheme
+        buildConfigField 'boolean', 'SWITCHED', "${switched}"
+        // What comes after the numbers belongs to Tick Next; the check for a new version reads numbers only.
+        if (switched) versionName = versionName.replaceFirst(/-.*$/, '')
     }
 
     signingConfigs {
@@ -119,6 +130,14 @@ if (tickPreset == 'play') {
     }
 }
 
+// The switch-over: the names the phone knows the current app by, and Tick's own name and icon.
+if (switched) {
+    android.sourceSets { ['debug', 'release', 'preview'].each { type -> getByName(type).res.srcDir 'src/switch/res' } }
+    androidComponents {
+        onVariants(selector().all()) { variant -> variant.sources.manifests.addStaticManifestFile('src/switch/AndroidManifest.xml') }
+    }
+}
+
 // Voice add and the update check (milestone 4C) are not in the Google Play app at all: the classes that record and
 // that look on GitHub are in src/general/java, which only the general build compiles; the Play build compiles
 // src/play/java instead (an empty GeneralParts). So the Play app does not contain them, shrunk or not.
@@ -172,6 +191,7 @@ androidComponents {
         tasks.withType(Test).matching { it.name == 'testDebugUnitTest' }.configureEach {
             inputs.file(merged)
             jvmArgumentProviders.add({ ["-Dtick.manifest=${merged.get().asFile.absolutePath}".toString()] } as CommandLineArgumentProvider)
+            systemProperty 'tick.switch', tickSwitch // SwitchTest
         }
     }
 }

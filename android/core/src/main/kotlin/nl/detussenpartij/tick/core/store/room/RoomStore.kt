@@ -57,6 +57,9 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
 
     override suspend fun <T> read(block: (StoreTx) -> T): T = withContext(io) { transaction(block) }
 
+    /** [read], on the thread that asks: for the takeover, while the database is opened and nobody else has it yet. */
+    internal fun <T> now(block: (StoreTx) -> T): T = transaction(block)
+
     override suspend fun <T> write(mark: SessionMark, block: (StoreTx) -> T): T? =
         withContext(io) { transaction { tx -> if (mark.live) block(tx) else null } }
 

@@ -66,6 +66,14 @@ class PrefsReminderLedger(context: Context) : ReminderLedger {
         edit.apply()
     }
 
+    /** As [add], for all of [entries] at once, and on the disk when this returns (the takeover from the app before this one). */
+    internal fun seen(entries: Map<String, Long>) {
+        if (entries.isEmpty()) return
+        val edit = prefs.edit()
+        for ((k, at) in entries) edit.putLong(SHOWN + k, at)
+        edit.commit()
+    }
+
     private val switches: SharedPreferences by lazy { context.applicationContext.getSharedPreferences(PrefsUserSwitches.FILE, Context.MODE_PRIVATE) }
 
     /**

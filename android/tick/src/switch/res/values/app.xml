@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only with -PtickSwitch=on (tick/build.gradle): the app is Tick itself, with the icon the app before it had. -->
+<resources>
+    <string name="app_name" translatable="false">Tick</string>
+    <color name="icon_bg">#1E293B</color>
+</resources>

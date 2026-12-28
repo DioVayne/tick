@@ -19,6 +19,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -136,6 +137,7 @@ class GeneralPartsTest {
     // ---------- the update check ----------
 
     @Test fun `Tick Next never looks on GitHub and never tells about an update`() {
+        assumeFalse("about Tick Next, not the build of the switch-over (SwitchTest)", BuildConfig.SWITCHED)
         assertFalse("this app is not the one the release files are built for", Updates.available(app))
         Updates.checkIfDue(app)
         runBlocking { SyncHooks.runAfterPeriodic(app) }

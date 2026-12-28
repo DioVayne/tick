@@ -25,7 +25,9 @@ import nl.detussenpartij.tick.core.sync.SyncResult
 class LinkActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        when (val link = TickLinks.read(intent?.dataString, BuildConfig.LINK_SCHEME)) {
+        // A pinned shortcut "Phone settings" of the app before this one: that name, and no link (src/switch).
+        val asked = if (BuildConfig.SWITCHED && intent?.data == null && componentName.className == OLD_PHONE_SETTINGS) "${BuildConfig.LINK_SCHEME}://settings" else intent?.dataString
+        when (val link = TickLinks.read(asked, BuildConfig.LINK_SCHEME)) {
             is TickLink.Open -> startActivity(
                 Intent(this, NextActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -39,6 +41,9 @@ class LinkActivity : Activity() {
     }
 
     companion object {
+        /** The screen "Tick on this phone" of the app before this one. */
+        private const val OLD_PHONE_SETTINGS = "nl.detussenpartij.tick.MainActivity"
+
         /** How long after the first round the second one comes. */
         private const val AGAIN_MS = 10_000L
 

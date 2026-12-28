@@ -18,6 +18,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -88,6 +89,7 @@ class PhoneFeaturesTest {
     }
 
     @Test fun `the update check is not available while this app is Tick Next, in any build`() {
+        assumeFalse("about Tick Next, not the build of the switch-over (SwitchTest)", BuildConfig.SWITCHED)
         assertTrue(BuildConfig.APPLICATION_ID.endsWith(".next"))
         for (play in listOf(false, true)) {
             val r = registry(playStore = play, server = everything)

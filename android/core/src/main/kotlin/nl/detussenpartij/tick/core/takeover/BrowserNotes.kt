@@ -1,0 +1,57 @@
+package nl.detussenpartij.tick.core.takeover
+
+import kotlinx.coroutines.withTimeoutOrNull
+import nl.detussenpartij.tick.core.notify.ReminderLedger
+import nl.detussenpartij.tick.logic.ReminderTask
+
+/**
+ * The browser still gets the notifications of the web app after the switch-over: its subscription is its own, and the
+ * server does not know that it belonged to the app on this phone. It hands them to the app, as it did before
+ * (`TickDelegationService`), and here is decided which of them the app says itself. The others are shown as they are.
+ *
+ * - A reminder at a time ([time]): this app rings those itself, also without a connection. Not the ones from before the
+ *   takeover: those were the server's.
+ * - Anything else (somebody shares a task, an overdue task, a trigger): only when this phone has an address of its own
+ *   for pushes ([pushes]), as the server then sends it there too.
+ */
+class BrowserNotes internal constructor(
+    private val ledger: ReminderLedger,
+    private val task: suspend (id: String) -> ReminderTask?,
+    private val sync: suspend () -> Boolean,
+    /** Rings what is due now. Without "Alarms & reminders" the phone may be minutes late with it; this call is in time. */
+    private val ring: suspend () -> Unit,
+    private val pushes: suspend () -> Boolean,
+    private val since: () -> Long,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    /** Does the app say itself what the browser's notification [tag] says? Fetches first: the task may just have been moved elsewhere. */
+    suspend fun ours(tag: String?): Boolean {
+        withTimeoutOrNull(SYNC_MS) { sync() }
+        ring()
+        val id = taskOf(tag)
+        if (id != null && ledger.enabled) {
+            val now = clock()
+            val shown = ledger.all().filterKeys { it.substringBeforeLast('|') == id }.values
+            val planned = task(id)?.takeIf { !it.done && !it.deleted }?.remindAt?.toEpochMilli()
+            val time = (shown + listOfNotNull(planned)).filter { it in now - LATE_MS..now + EARLY_MS }.maxOrNull()
+            if (time != null) return time > since()
+        }
+        return pushes()
+    }
+
+    companion object {
+        /** The server gives up on a reminder after an hour (`DEFAULT_TTL` in src/push.ts); a little more for a clock that is off. */
+        const val LATE_MS = 65 * 60_000L
+        const val EARLY_MS = 2 * 60_000L
+        private const val SYNC_MS = 8_000L
+
+        /**
+         * The task of a reminder, out of the name the browser gives a notification: `p#https://tick.example.com/#1<tag>`,
+         * where the tag of a reminder is the id of its task (`public/sw.js`). Null for every other tag, such as
+         * `overdue-<id>`.
+         */
+        fun taskOf(tag: String?): String? = tag?.let(REMINDER::find)?.groupValues?.get(1)
+
+        private val REMINDER = Regex("""(?:^|#)[01]?([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$""")
+    }
+}

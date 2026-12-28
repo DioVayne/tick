@@ -48,6 +48,9 @@ object WelcomeFeature : Feature, WatchesShell {
         // The data of an account left the phone: a logout, or the moment before a new login. The next account that
         // shows is one that just logged in.
         SyncHooks.accountWiped += { context -> if (!mayReturn) WelcomeStore(context).arm() }
+        // The app came in the place of the one before it, with its login: the walk is due as well, as this app needs a
+        // permission that one did not have (alarms on the minute). Nothing missing: no walk.
+        SyncHooks.takenOver += { context -> WelcomeStore(context).arm() }
     }
 
     override fun destinations() = listOf(
@@ -71,9 +74,10 @@ object WelcomeFeature : Feature, WatchesShell {
         val who = account as? AccountState.LoggedIn ?: return
         LaunchedEffect(who) {
             val mark = Welcome.mark(who.base, who.userId)
-            if (!withContext(work) { store.due(mark) }) return@LaunchedEffect
-            // Which features this Tick has is known after the first refresh; until then the walk would miss steps.
+            // Which features this Tick has is known after the first refresh; until then the walk would miss steps. And
+            // only then a takeover from the app before this one is surely done, which makes a walk due.
             repo.syncState.first { it.lastSync != null }
+            if (!withContext(work) { store.due(mark) }) return@LaunchedEffect
             if (Welcome.steps(enabled, BuildConfig.PLAY_STORE, PhoneChecks.read(context)).isEmpty()) store.done(mark) else nav.open(DEST)
         }
     }

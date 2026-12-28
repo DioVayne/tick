@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -101,6 +102,7 @@ class LinkTest {
     }
 
     @Test fun `next to the current app this app answers tick-next links only, so the two never both answer`() {
+        assumeFalse("about Tick Next, not the build of the switch-over (SwitchTest)", BuildConfig.SWITCHED)
         assertTrue("this app lives next to the current one", BuildConfig.APPLICATION_ID.endsWith(".next"))
         assertEquals("tick-next", BuildConfig.LINK_SCHEME)
         val link = LinkActivity::class.java.name
@@ -119,11 +121,14 @@ class LinkTest {
 
     // ---------- what a link does ----------
 
+    private val mine = BuildConfig.LINK_SCHEME
+    private val other = if (BuildConfig.SWITCHED) "tick-next" else "tick"
+
     private fun open(uri: String): LinkActivity =
         Robolectric.buildActivity(LinkActivity::class.java, Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setClass(app, LinkActivity::class.java)).create().get()
 
     @Test fun `a settings link brings the app to the front on its screen, and the link activity is never seen`() {
-        val activity = open("tick-next://settings")
+        val activity = open("$mine://settings")
         assertTrue("it closes at once", activity.isFinishing)
         val started = shadowOf(app).nextStartedActivity
         assertEquals(NextActivity::class.java.name, started.component?.className)
@@ -132,7 +137,7 @@ class LinkTest {
         // The launcher activity reads it as any other request to open a screen.
         assertEquals(OpenRequest(null, TickLinks.PHONE, null, null), OpenRequests.read(started))
 
-        assertTrue(open("tick-next://settings?show=phonecal").isFinishing)
+        assertTrue(open("$mine://settings?show=phonecal").isFinishing)
         val calendars = shadowOf(app).nextStartedActivity
         assertEquals(Dest.SETTINGS, calendars.getStringExtra(Notices.EXTRA_SCREEN))
         assertEquals(TickLinks.PHONECAL, calendars.getStringExtra(OpenRequests.EXTRA_ARG))
@@ -140,7 +145,7 @@ class LinkTest {
     }
 
     @Test fun `a pairing link, a link of the other scheme and a strange one do nothing at all`() {
-        for (uri in listOf("tick-next://pair?code=abc&base=https%3A%2F%2Ftick.example.com", "tick://settings", "tick-next://delete", "https://tick.example.com/")) {
+        for (uri in listOf("$mine://pair?code=abc&base=https%3A%2F%2Ftick.example.com", "$other://settings", "$mine://delete", "https://tick.example.com/")) {
             assertTrue(uri, open(uri).isFinishing)
             assertNull("$uri starts nothing", shadowOf(app).nextStartedActivity)
         }
@@ -150,7 +155,7 @@ class LinkTest {
     }
 
     @Test fun `a sync link shows nothing - nobody logged in asks the server nothing either`() {
-        assertTrue(open("tick-next://sync?task=a&since=2026-12-01T10%3A00%3A00.000Z").isFinishing)
+        assertTrue(open("$mine://sync?task=a&since=2026-12-01T10%3A00%3A00.000Z").isFinishing)
         assertNull("the browser stays where it is", shadowOf(app).nextStartedActivity)
     }
 

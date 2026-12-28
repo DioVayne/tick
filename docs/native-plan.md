@@ -126,12 +126,14 @@ The new app is the **same package, signed with the same key, with a higher versi
 What the update keeps, and how:
 
 1. **Account:** the address (`base`) and key (`token`) are already in the app's SharedPreferences `tick`. The new app reads them and is logged in at once. A user who never paired (only used the web part) sees a native login once; it uses the existing login and pairing endpoints.
-2. **Tasks:** come from the server on first start; the old `cache` gives a filled list in the first second. Changes still waiting in the old `outbox`/`pending` are moved into the new outbox before the first sync. Changes still waiting inside Chrome's copy of the PWA cannot be read by the app; before switching, the last TWA version (1.15.x) gets a check that nothing is waiting, and the new app says so if it cannot be sure.
+2. **Tasks:** come from the server on first start; the old `cache` gives a filled list in the first second. Changes still waiting in the old `outbox`/`pending` are moved into the new outbox before the first sync. Changes still waiting inside Chrome's copy of the PWA cannot be read by the app; they stay in Chrome and are sent when Tick is opened there. A last 1.15.x that warns about them is not built (the owner decides, see [switch-over.md](switch-over.md)).
 3. **Widgets, shortcuts, jobs:** the class names launchers and the system remember are kept (`TaskWidgetProvider`, `TaskListService` (for widgets the current app drew; the new app sends the rows along), `SettingsActivity`, `QuickAddActivity`, `MainActivity`, `TickLauncherActivity`, `SyncJob`, the receivers). Widget settings (`widget_<id>_*`) are read as they are.
 4. **Place alerts:** geofence ids, the single PendingIntent, `geoIds`/`geoSig`, the log and arrival stats are kept; on `MY_PACKAGE_REPLACED` everything is re-armed as today.
-5. **Notifications:** channels `locatie` and `updates` keep their ids (so the user's choices stay); a new channel for reminders. The Chrome push subscription of the old web part is removed so nobody gets every reminder twice (the server learns which subscription belonged to the app; a server change, see risks).
-6. **Links:** `tick://pair`, `tick://settings`, `tick://sync` and https links to the Tick address keep opening the app.
-7. **Going back** is possible until the switch-over because the old app stays buildable; after an update, a user cannot install an older version over the new one without removing the app (Android rule), so the switch-over goes to the open test first.
+5. **Notifications:** channels `locatie` and `updates` keep their ids (so the user's choices stay); a new channel for reminders. The Chrome push subscription of the old web part stays, but its notifications still come through the app, which leaves out what it says itself: nobody gets a reminder twice, and no server change is needed.
+6. **Links:** `tick://pair`, `tick://settings`, `tick://sync` keep opening the app. https links to the Tick address open in the browser, as they do now since Android 12 (the current filter has no `autoVerify`).
+7. **Going back** is possible until the switch-over because the old app stays buildable; after an update, a user cannot install an older version over the new one without removing the app (Android rule), so the switch-over goes to the open test first. After it, the way back is a return build: the current app's code with a higher number; the new app keeps the old data up to date for it.
+
+Built and asleep since 2026-12-28 (`-PtickSwitch=on`): the inventory, the takeover, the way back and what is open are in [switch-over.md](switch-over.md).
 
 Until the switch-over the new app is built with its **own package name and name ("Tick Next")**, so it can sit next to the real app on the owner's phone without touching it.
 
@@ -328,7 +330,7 @@ A schema change gets a new migration file. Every server change comes with tests 
 
 | Risk | What we do about it |
 |---|---|
-| **Double or missing reminders** around the switch (Chrome push next to native) | Server knows which devices are native; tested with a second account before the switch; local alarms are the base, push only wakes the app. |
+| **Double or missing reminders** around the switch (Chrome push next to native) | Chrome hands its notifications to the app, which leaves out its own (`TickDelegationService`); local alarms are the base, push only wakes the app. |
 | **Exact alarms**: Android may refuse exact timing unless the user allows it, and Play has rules for it | Ask once with a plain explanation; without it reminders can be a few minutes late; wake-up push covers most cases. Checked against Play policy in milestone 3. |
 | **FCM for self-hosters**: needs a Firebase project per Tick server | Push is an optional module; without it the app syncs every 15 minutes and on opening, and local alarms still fire on time for everything already on the phone. |
 | **Changes waiting inside Chrome** at the moment of the update | Last 1.15.x checks and warns; new app syncs first. |
