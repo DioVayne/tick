@@ -135,8 +135,8 @@ function snippet(description) {
 
 /**
  * "Wordt opgeslagen…" als er na 2 seconden nog iets niet bij de server is; offline meteen "offline" of "Nog niet
- * opgeslagen – geen verbinding". Online is opslaan meestal binnen een tel klaar: een regel die dan even verschijnt,
- * duwt bij elke wijziging de hele lijst omlaag en weer omhoog.
+ * opgeslagen – geen verbinding". De regel staat onder in de kopbalk, in ruimte die er altijd is (Q-119): komt of gaat hij,
+ * dan schuift er niets. Hij is altijd aanwezig, soms leeg: een schermlezer leest alleen dan elke verandering voor.
  */
 let slowTimer = null;
 let slow = false;
@@ -146,8 +146,7 @@ function renderNet() {
   else if (!slow && !slowTimer) slowTimer = setTimeout(() => { slowTimer = null; slow = true; renderNet(); }, 2000);
   const text = state.offline ? t(waiting ? 'render.pending_offline' : 'render.offline') : waiting && slow ? t('render.pending') : '';
   const net = $('#net');
-  net.textContent = text;
-  net.hidden = !text;
+  if (net.textContent !== text) net.textContent = text;
   net.classList.toggle('offline', state.offline);
 }
 

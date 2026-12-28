@@ -47,7 +47,7 @@ export function startPushNudge() {
         el('button', { type: 'button', class: 'small ghost', onclick: later }, t('nudge.later'))));
     remove();
     node = bar;
-    document.getElementById('net')?.after(bar);
+    document.getElementById('main')?.prepend(bar);
   };
 
   /** @param {ServiceWorkerRegistration | null} reg */

@@ -32,7 +32,7 @@ export function startVerifyBar() {
     el('p', {}, verifyBarText(CONFIG.verifyBy, getLocale())),
     CONFIG.mailDelayed ? el('p', {}, t('mail.delayed')) : null,
     el('div', { class: 'locbar-actions' }, resend));
-  document.getElementById('net')?.after(bar);
+  document.getElementById('main')?.prepend(bar);
 }
 
 /** Op een openbare Tick deel je alleen via e-mailadres: het invoerveld van de deeldialogen. */

@@ -457,7 +457,7 @@ function buildScreen(L, { loc, place, watched = 0, pick: picking = null }, resol
     markFav(null);
     autoName = '';
     drawOthers();
-    toast(t('map.add_place_hint'));
+    toast(t('map.add_place_hint'), 'ok');
   }
 
   /** Een plek uit "Ook bij" onder de pin zetten om hem te bekijken of te verschuiven; de pin gaat er dan voor in de plaats. */

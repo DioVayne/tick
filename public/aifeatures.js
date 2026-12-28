@@ -61,6 +61,7 @@ export function usageBar(u) {
 
 /**
  * Tekent het blok AI-functies (in Instellingen, public/settingsview.js).
+ * Geeft een belofte die klaar is als het verbruik er staat (of niet op te halen is).
  * @param {{ paint: (...nodes: any[]) => void, row: Function, note: (text: string) => HTMLElement, online: boolean }} kit
  */
 export function paintAiSettings({ paint, note, online }) {
@@ -72,7 +73,7 @@ export function paintAiSettings({ paint, note, online }) {
   void online;
   const usage = el('div', { class: 'ai-usage-box' }, note(t('set.loading')));
   paint(note(t('ai.intro')), list, el('h3', { class: 'set-h3' }, t('ai.today')), usage);
-  request('GET', '/api/ai/usage').then((u) => {
+  return request('GET', '/api/ai/usage').then((u) => {
     usage.replaceChildren(usageBar(u), note(t('ai.budget_note')));
   }).catch((e) => { usage.replaceChildren(note(t(e instanceof Offline ? 'ai.usage_offline' : 'ai.usage_unknown'))); });
 }

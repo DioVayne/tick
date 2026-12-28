@@ -36,6 +36,7 @@ import { calHelp, linkCheck } from './calhelp.js';
 import { errorHint } from './calurl.js';
 import { summarize } from './accounts.js';
 import { accountsPage } from './accountsview.js';
+import { readySign } from './setready.js';
 import { newsBlock } from './whatsnew.js';
 import { importRows } from './importview.js';
 import { returnRefresher } from './calreturn.js';
@@ -59,6 +60,7 @@ const S = {
   /** @type {ServiceWorkerRegistration | null} */ reg: null,
   /** getReg is klaar (ook als er geen service worker is): dan mag paintHome de meldingen tekenen. */ regChecked: false,
   /** @type {Record<string, HTMLElement>} */ parts: {},
+  /** @type {ReturnType<typeof readySign> | null} */ ready: null, // Q-119: data-ready op de pagina, zie build
   /** @type {{ name: string, email: string | null } | null} */ account: null, // null: nog niet van de server
   /** @type {{ id: string, name: string }[]} */ blocked: [], // openbare Tick: wie je blokkeerde
   /** @type {'main' | 'accounts'} */ view: 'main', // accounts: de accountpagina (#/accounts, accountsview.js)
@@ -183,6 +185,11 @@ const group = (label, ...blocks) => el('section', { class: 'set-group', 'aria-la
   el('h2', { class: 'set-group-h' }, label), el('div', { class: 'set-list' }, ...blocks.filter(Boolean)));
 
 const paint = (part, ...nodes) => S.parts[part]?.replaceChildren(...nodes.flat().filter(Boolean));
+
+/** Dit deel laadt tot `work` klaar is; zolang heeft de pagina geen data-ready als het blok open is (Q-119). */
+const track = (part, work) => S.ready?.track(part, work) ?? work;
+/** Een functie die een deel ophaalt en tekent, met `track` eromheen. */
+const tracked = (part, run) => () => track(part, run());
 
 /**
  * Dialoog met eigen inhoud (zelfde vorm als ask in dialog.js). Een knop-value die een functie is, wordt bij het
@@ -337,9 +344,9 @@ function paintHome() {
   paintAdvanced();
   paintCalendar();
   // Het blok Home Assistant, met de bouwstenen van deze pagina.
-  paintHaSettings({ paint: (...n) => paint('hatrigger', ...n), sub: S.parts['hatrigger-sub'], online: S.online, row, note, btn, modal, ago });
+  track('hatrigger', paintHaSettings({ paint: (...n) => paint('hatrigger', ...n), sub: S.parts['hatrigger-sub'], loaded: S.loaded, online: S.online, row, note, btn, modal, ago, offlineText }));
   // voicetasks, makesmaller, aiduration: het blok AI-functies met de balk van het dagbudget.
-  if (S.parts.ai) paintAiSettings({ paint: (...n) => paint('ai', ...n), row, note, online: S.online });
+  if (S.parts.ai) track('ai', paintAiSettings({ paint: (...n) => paint('ai', ...n), row, note, online: S.online }));
   if (S.regChecked) paintPush(); // de rij voor verlopen taken hangt aan de instellingen; ook zonder service worker
 }
 
@@ -513,7 +520,7 @@ function displayBlock() {
 // ---------- 📍 Locaties ----------
 
 /** Favoriete plekken: lijst met Wijzigen per plek en een knop om er een toe te voegen (beide openen de kaart). */
-async function paintPlaces() {
+const paintPlaces = tracked('places', async () => {
   let places;
   try { places = await loadPlaces(); } catch (e) { places = null; if (S.open) paint('places', note(offlineText(e))); }
   if (!S.open || !places) return;
@@ -525,7 +532,7 @@ async function paintPlaces() {
       : note(t('set.no_places')),
     el('div', { class: 'set-foot' }, btn(t('set.place_add'), () => edit(null), { kind: 'tint', disabled: off })),
     off && S.loaded ? note(t('set.online_only')) : null);
-}
+});
 
 // ---------- 📅 Agenda's (gekoppeld met een geheim iCal-adres) ----------
 
@@ -708,11 +715,11 @@ function phoneCalRow(feeds) {
   return row('', btn(t(offer === 'manage' ? 'set.cal_phone_manage' : 'set.cal_phone_use'), openPhoneCalendars, { kind: 'primary' }), t('set.cal_phone_use_note'));
 }
 
-async function paintCalendar() {
+const paintCalendar = tracked('calendar', async () => {
   if (!S.parts.calendar) return;
   let feeds;
   try {
-    if (!S.loaded) return; // de instellingen tekenen dit opnieuw zodra ze er zijn
+    if (!S.loaded) { paint('calendar', note(t('set.loading'))); return; } // wordt opnieuw getekend zodra de instellingen er zijn
     if (!S.online) throw new Offline(t('set.online_only'));
     feeds = await request('GET', '/api/calendar/feeds');
   } catch (e) {
@@ -753,7 +760,7 @@ async function paintCalendar() {
     check.box,
     note(t('set.cal_secret_note')),
     calHelp(!feeds.length));
-}
+});
 
 /**
  * Q-69: terug in Tick (bijvoorbeeld uit de telefoonagenda's van de Android-app) de agendalijst opnieuw ophalen, zolang
@@ -843,7 +850,7 @@ function paintLangTime() {
 
 // ---------- 🔔 Meldingen ----------
 
-async function paintPush() {
+const paintPush = tracked('push', async () => {
   const ps = await pushState(S.reg);
   const blocked = !ps.supported || ps.permission === 'denied';
   const on = ps.subscribed && ps.permission === 'granted';
@@ -893,7 +900,7 @@ async function paintPush() {
       : appNeedsPermission ? el('p', { class: 'hint' }, t('set.push_blocked_app'))
       : ps.permission === 'denied' ? el('p', { class: 'hint' }, t('set.push_blocked'))
       : !on ? el('p', { class: 'hint' }, t('set.push_off_hint')) : null);
-}
+});
 
 /** Terug in Tick (bijvoorbeeld uit de telefooninstellingen): de meldingen opnieuw tekenen, de toestemming kan veranderd zijn. */
 let pushWatched = false;
@@ -971,7 +978,7 @@ function browserRow(b) {
   }, { kind: 'danger', disabled: !S.online }), t('set.signed_up', { date: fmtDate(b.created_at) }));
 }
 
-async function paintDevices() {
+const paintDevices = tracked('devices', async () => {
   const ps = await pushState(S.reg);
   const mine = ps.subscribed ? (await S.reg?.pushManager.getSubscription().catch(() => null))?.endpoint : null;
   const pair = btn(t('set.pair'), pairPhone, { kind: 'primary', disabled: !S.online });
@@ -995,7 +1002,7 @@ async function paintDevices() {
     ? row('', btn(t('set.connect_app'), () => connectApp(paintDevices).catch((e) => toast(offlineText(e))), { kind: 'tint', disabled: !S.online }), t('set.connect_app_note'))
     : null;
   paint('devices', thisBrowserRow(ps), ...rest, phoneSettings, connect, row('', pair, t('set.pair_note')));
-}
+});
 
 /** Vraagt een naam (en eventueel de soort) voor een nieuwe sleutel; null bij annuleren. */
 async function askKey({ title, text, withKind }) {
@@ -1231,11 +1238,11 @@ function paintAccount() {
 }
 
 /** Openbare Tick: wie je blokkeerde, voor Instellingen › Account (alleen online). */
-async function loadBlocked() {
+const loadBlocked = tracked('account', async () => {
   if (!reportsOn() || !S.online) return;
   S.blocked = await blockedPeople();
   paintAccount();
-}
+});
 
 // ---------- 👥 Accounts (alleen de beheerder) ----------
 
@@ -1276,12 +1283,12 @@ async function deleteUser(u) {
 }
 
 /** Instellingen › Accounts: een korte samenvatting en de knop naar de accountpagina; de lijst zelf staat daar. */
-async function paintUsers() {
+const paintUsers = tracked('accounts', async () => {
   if (!CONFIG.isAdmin || !S.parts.accounts) return;
   const add = btn(t('set.invite'), invite, { kind: 'primary', disabled: !S.online });
   let head;
   try {
-    if (!S.loaded) return; // de instellingen tekenen dit opnieuw zodra ze er zijn
+    if (!S.loaded) { paint('accounts', note(t('set.loading'))); return; } // wordt opnieuw getekend zodra de instellingen er zijn
     if (!S.online) throw new Offline(t('set.online_only'));
     const { total, week } = summarize(await request('GET', '/api/users'));
     const text = total === 1 ? t('acc.summary_one', { week: fmtNum(week) }) : t('acc.summary', { n: fmtNum(total), week: fmtNum(week) });
@@ -1296,7 +1303,7 @@ async function paintUsers() {
     ? row(t('set.reports'), btn(t('set.reports_open'), () => { location.href = '/admin/reports'; }), t('set.reports_note'))
     : null;
   paint('accounts', head, reports, row('', add));
-}
+});
 
 /** Naar de accountpagina, als eigen stap in de geschiedenis (terug komt weer in de instellingen uit). */
 const openAccounts = () => openSettings({ view: 'accounts' });
@@ -1521,9 +1528,9 @@ function paintData() {
 /** Hoeveel ruimte je bijlagen innemen, en van hoeveel (als er een grens is); offline blijft het een streepje. */
 function storageRow() {
   const value = el('span', { class: 'set-note' }, '–');
-  request('GET', '/api/storage').then((r) => {
+  track('data', request('GET', '/api/storage').then((r) => {
     value.textContent = r.max ? t('set.storage_of', { used: fmtSize(r.used), max: fmtSize(r.max) }) : fmtSize(r.used);
-  }).catch(() => {});
+  }).catch(() => {}));
   return row(t('set.storage'), value, homeNote(t('set.storage_note')));
 }
 
@@ -1646,11 +1653,11 @@ async function newKey() {
   paintDevices();
 }
 
-async function paintKeys() {
+const paintKeys = tracked('keys', async () => {
   const add = btn(t('set.new_key_button'), newKey, { kind: 'tint', disabled: !S.online });
   let rows;
   try {
-    if (!S.loaded) return; // de instellingen tekenen dit opnieuw zodra ze er zijn
+    if (!S.loaded) { paint('keys', note(t('set.loading'))); return; } // wordt opnieuw getekend zodra de instellingen er zijn
     if (!S.online) throw new Offline(t('set.online_only'));
     const r = await request('GET', '/api/keys');
     rows = [
@@ -1668,7 +1675,7 @@ async function paintKeys() {
   if (!S.open) return;
   // Bovenaan het adres van deze Tick, om te kopiëren voor een koppeling (Home Assistant, Claude, een script).
   paint('keys', secret(t('set.tick_address'), location.origin), note(t('set.tick_address_note')), ...rows, row('', add));
-}
+});
 
 // ---------- openen en sluiten ----------
 
@@ -1692,6 +1699,13 @@ function build() {
       block('bolt', t('hatrigger.settings'), 'hatrigger'),
       advancedBlock(),
       block('download', t('upd.title'), 'update', versionText())));
+  const blocks = () => [...root.querySelectorAll('details.set-block')].filter((d) => /** @type {HTMLDetailsElement} */ (d).open);
+  // Een deel dat geen eigen plek heeft ('page': het eerste laden) hoort bij elk blok.
+  S.ready = readySign(root, (part) => { const p = S.parts[part]; return p ? blocks().some((d) => d.contains(p)) : part === 'page'; }, () => blocks().length > 0);
+  // toggle bubbelt niet, dus op de heenweg; een uitklapper binnen een blok (hulp bij Agenda's) telt niet.
+  root.addEventListener('toggle', (e) => {
+    if (S.root === root && /** @type {Element} */ (e.target).classList.contains('set-block')) S.ready?.check();
+  }, true);
   return root;
 }
 
@@ -1712,6 +1726,7 @@ function reveal(section) {
   const d = S.parts[section]?.closest('details');
   if (!d) return;
   d.open = true;
+  S.ready?.check(); // meteen, niet pas bij toggle
   d.scrollIntoView({ block: 'start' });
 }
 
@@ -1725,6 +1740,7 @@ function single(section) {
   if (!d || !S.root) return false;
   S.single = true;
   d.open = true;
+  S.ready?.check();
   d.classList.add('set-only');
   d.closest('.set-group')?.classList.add('set-only-group');
   S.root.classList.add('set-single');
@@ -1738,6 +1754,7 @@ const stepOf = (view) => (view === 'accounts' ? { settings: true, accounts: true
 function mountAccounts() {
   S.view = 'accounts';
   S.parts = {};
+  S.ready = null;
   S.root = buildAccounts();
   $('#main').append(S.root);
   document.body.classList.add('settings-open', 'accounts-open');
@@ -1795,11 +1812,11 @@ export function openSettings({ push = true, section, view = 'main', only = false
   // Het gevraagde blok bestaat hier niet: nooit dan maar de hele pagina tonen; de app sluit het venster.
   if (only && section && !single(section)) { finish('closed'); return; }
   paint('devices', note(t('set.loading')));
-  paintUpdate(S.parts.update, { btn, getReg }); // Q-88: Tick bijwerken; werkt ook offline
+  track('update', paintUpdate(S.parts.update, { btn, getReg })); // Q-88: Tick bijwerken; werkt ook offline
   const reg = getReg().then((r) => { S.reg = r; S.regChecked = true; if (S.open) paintPush(); });
   watchPushReturn();
   watchCalendarReturn();
-  Promise.all([reg, fetchSettings(), fetchAccount()]).then(() => { if (S.open) { paintHome(); paintDevices(); } });
+  track('page', Promise.all([reg, fetchSettings(), fetchAccount()]).then(() => { if (S.open) { paintHome(); paintDevices(); } }));
 }
 
 /** Verbergt de pagina zonder de geschiedenis te raken (voor popstate). */

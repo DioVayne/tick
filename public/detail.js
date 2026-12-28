@@ -577,7 +577,7 @@ function build(t, readOnly) {
       const task = current(id);
       if (!task) return;
       const copy = await duplicateTask(task);
-      toast(tr('detail.duplicated'));
+      toast(tr('detail.duplicated'), 'ok');
       selectTask(copy);
     },
   }, tr('detail.duplicate'));
