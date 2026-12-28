@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.core.notify
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,7 +13,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.core.account.AccountState
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.net.ApiResult
 
 /** How push from the server stands on this phone, for the line in Settings. */
@@ -20,7 +23,7 @@ enum class PushState {
     /** This build of the app has no push (built with `-PtickPush=off`). */
     NOT_IN_BUILD,
 
-    /** The server has no Firebase set up, or not for this app; or nobody is logged in. */
+    /** The server has no Firebase set up, or not for this app, or does not encrypt its pushes; or nobody is logged in. */
     NOT_CONFIGURED,
 
     /** Getting an address from Firebase, or telling the server. */
@@ -63,12 +66,13 @@ interface PushSource {
 }
 
 /**
- * Keeps the server informed of where to push to this phone. Dormant by design: while the server gives no `fcm` in
- * `GET /api/config` (its owner has not set Firebase up), or does not list this app's package, nothing here talks to
- * Firebase and [state] says [PushState.NOT_CONFIGURED].
+ * Keeps the server informed of where to push to this phone, and with which key. Dormant by design: while the server
+ * gives no `fcm` in `GET /api/config` (its owner has not set Firebase up), does not encrypt its pushes
+ * ([PushConfig.parse]), or does not list this app's package, nothing here talks to Firebase and
+ * [state] says [PushState.NOT_CONFIGURED].
  *
  * With a config and a login it asks [PushSource] for the address and registers it (`POST /api/push/fcm`); the
- * repository remembers what it registered, so this costs a request only when the address, the language or the
+ * repository remembers what it registered, so this costs a request only when the address, the key, the language or the
  * account changed. When the config goes away the address is given up. Logging out unregisters in the repository
  * (while the key still works) and gives the address up here.
  *
@@ -127,6 +131,9 @@ class PushRegistrar(
         scope.launch { apply() }
     }
 
+    /** As [retry], and returns when it is done: for a push that woke the phone. */
+    suspend fun again() = apply()
+
     private suspend fun apply() = mutex.withLock { session { tell() } }
 
     // The login and the config are read here, for the login this work is for, and not taken along from before.
@@ -149,6 +156,42 @@ class PushRegistrar(
             throw e
         } catch (_: Exception) {
             current.value = PushState.ERROR
+        }
+    }
+}
+
+/**
+ * Where a push of the server comes in, still closed ([PushCrypto]). One that opens goes on to [show]
+ * ([Reminders.onPush]). One that does not was closed for other keys than this phone has now (they got lost, or the
+ * phone made new ones while it was under way), or is not of the server at all. Nothing shows then; the phone fetches
+ * the tasks, so nothing is missed for long, and makes new keys and registers those. That only now and then
+ * ([PushKeyring.renew]): in between such a push does nothing at all.
+ *
+ * Needs no screen and no feature that was started: Android may have started the app for this push alone.
+ *
+ * @param session reads the login when needed and gives who is logged in, or null.
+ * @param sync fetches the tasks from the server; false when that did not work.
+ * @param register tells the server the keys there are now ([PushRegistrar.again]).
+ */
+class PushInbox(
+    private val session: suspend () -> SessionMark?,
+    private val keys: PushKeyring,
+    private val show: suspend (payload: String) -> Notice?,
+    private val sync: suspend () -> Boolean,
+    private val register: suspend () -> Unit,
+) {
+    /** A push arrived with [sealed] in its field `enc`; null when it had none. Gives the notice when it was shown. */
+    suspend fun arrived(sealed: String?): Notice? {
+        if (sealed == null) return null
+        val mark = session() ?: return null
+        return withContext(mark) {
+            val payload = keys.open(mark, sealed)
+            if (payload != null) return@withContext show(payload)
+            if (keys.renew(mark)) coroutineScope {
+                launch { sync() }
+                register()
+            }
+            null
         }
     }
 }

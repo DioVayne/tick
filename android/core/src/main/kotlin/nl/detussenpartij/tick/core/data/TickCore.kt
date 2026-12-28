@@ -25,6 +25,9 @@ import nl.detussenpartij.tick.core.notify.AndroidReminderAlarm
 import nl.detussenpartij.tick.core.notify.NoticeBackend
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.notify.PrefsReminderLedger
+import nl.detussenpartij.tick.core.notify.PrefsPushKeyStore
+import nl.detussenpartij.tick.core.notify.PushInbox
+import nl.detussenpartij.tick.core.notify.PushKeyring
 import nl.detussenpartij.tick.core.notify.PushRegistrar
 import nl.detussenpartij.tick.core.notify.Reminders
 import nl.detussenpartij.tick.core.notify.asReminderTask
@@ -69,6 +72,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
     private val sessions = Sessions(PrefsAccountStore(app, setup.defaultBase))
     private val store = RoomStore { TickDatabase.open(app) }
     private val api = Api(UrlConnectionTransport())
+    private val pushKeys = PushKeyring(PrefsPushKeyStore(app))
 
     /** The sync itself; screens use [repository], background jobs use this. */
     val engine = SyncEngine(api, sessions, store).also { engine ->
@@ -106,6 +110,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
                 engine.sync(Parts.TASKS)
             })?.cancel()
         },
+        pushKeys = pushKeys,
     )
 
     /** "What's new" seen, on the account too: the dot is gone on every device once the news was read on one. */
@@ -183,6 +188,18 @@ class TickCore private constructor(context: Context, setup: Setup) {
         locale = { if (Locale.getDefault().language == "nl") "nl" else "en" },
         scope = scope,
         session = repository::forLogin,
+    )
+
+    /** Where a push comes in, still closed: opens it and hands it to [reminders]. Also in a start without a screen. */
+    val inbox: PushInbox = PushInbox(
+        session = {
+            repository.load()
+            sessions.mark()
+        },
+        keys = pushKeys,
+        show = reminders::onPush,
+        sync = ::fetchTasks,
+        register = push::again,
     )
 
     private val started = AtomicBoolean()

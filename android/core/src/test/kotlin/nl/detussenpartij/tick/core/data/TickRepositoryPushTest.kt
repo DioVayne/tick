@@ -8,6 +8,7 @@ import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.notify.PushAddress
 import nl.detussenpartij.tick.core.notify.PushConfig
+import nl.detussenpartij.tick.core.notify.PushCrypto
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.testing.Rig
 import nl.detussenpartij.tick.core.testing.json
@@ -16,6 +17,7 @@ import nl.detussenpartij.tick.core.testing.refusal
 import nl.detussenpartij.tick.core.testing.str
 import nl.detussenpartij.tick.core.testing.task
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,9 +41,17 @@ class TickRepositoryPushTest {
         val rig = Rig()
         rig.repo.refresh()
         assertNull(rig.repo.pushConfig.first())
-        rig.server.config = """{"vapidPublicKey":"x","fcm":{"projectId":"tick-1","senderId":"123","apiKey":"AIzaTest","apps":{"nl.example.next":"1:123:android:abc"}}}"""
+        rig.server.config = """{"vapidPublicKey":"x","fcm":{"projectId":"tick-1","senderId":"123","apiKey":"AIzaTest","apps":{"nl.example.next":"1:123:android:abc"},"enc":1}}"""
         rig.repo.refresh()
+        val config = rig.server.config
         assertEquals(PushConfig("tick-1", "123", "AIzaTest", mapOf("nl.example.next" to "1:123:android:abc")), rig.repo.pushConfig.first())
+        // An older server, or a newer one that closes pushes in another way: no push at all rather than one others can read.
+        for (enc in listOf("", ""","enc":2""")) {
+            rig.server.config = config.replace(""","enc":1""", enc)
+            rig.now += 48 * 60 * 60_000L
+            rig.repo.refresh()
+            assertNull(enc, rig.repo.pushConfig.first())
+        }
     }
 
     @Test fun `registering tells the server once, and again only when something changed`() = runBlocking {
@@ -49,7 +59,9 @@ class TickRepositoryPushTest {
         assertTrue(rig.repo.registerPush(PushAddress("token-1"), "nl.example.next", "nl") is ApiResult.Ok)
         val sent = rig.push().single()
         assertEquals("POST", sent.method)
-        assertEquals("""{"token":"token-1","kind":"fid","app":"nl.example.next","locale":"nl"}""", sent.body)
+        val keys = rig.pushKeyStore.held!!.second
+        assertEquals("""{"token":"token-1","kind":"fid","app":"nl.example.next","locale":"nl","p256dh":"${PushCrypto.encode(keys.publicKey)}","auth":"${PushCrypto.encode(keys.auth)}"}""", sent.body)
+        assertEquals(listOf(65, 16), listOf(keys.publicKey.size, keys.auth.size))
 
         assertTrue(rig.repo.registerPush(PushAddress("token-1"), "nl.example.next", "nl") is ApiResult.Ok)
         assertEquals("the same again costs no request", 1, rig.push().size)
@@ -78,6 +90,68 @@ class TickRepositoryPushTest {
         rig.server.offline = true
         assertEquals(ApiResult.Offline, rig.repo.registerPush(PushAddress("token-9"), "nl.example.next", "nl"))
         assertTrue(Rig(account = null).repo.registerPush(PushAddress("t"), "a", null) is ApiResult.Unauthorized)
+    }
+
+    @Test fun `new keys are something that changed, so they are registered at once`() = runBlocking {
+        val rig = Rig().withPush()
+        rig.repo.registerPush(PushAddress("token-1"), "nl.example.next", "nl")
+        rig.pushKeyStore.held = null // lost
+        rig.repo.registerPush(PushAddress("token-1"), "nl.example.next", "nl")
+        assertTrue(rig.pushKeys.renew(rig.sessions.current()!!))
+        repeat(2) { rig.repo.registerPush(PushAddress("token-1"), "nl.example.next", "nl") }
+        assertEquals(3, rig.push().map { it.json().text("p256dh") }.toSet().size)
+        assertEquals(3, rig.push().map { it.json().text("auth") }.toSet().size)
+        assertEquals(3, rig.push().size)
+        assertEquals(PushCrypto.encode(rig.pushKeyStore.held!!.second.publicKey), rig.push().last().json().text("p256dh"))
+    }
+
+    @Test fun `an address the server cannot use is not offered again until something changes, or the next day`() = runBlocking {
+        val rig = Rig().withPush()
+        var no = true
+        rig.server.intercept = { r -> if (!r.line().endsWith("/api/push/fcm")) null else if (no) refusal(400, "err.invalid_fcm_token") else json("""{"ok":true}""") }
+        suspend fun say(token: String = "token-1") = rig.repo.registerPush(PushAddress(token), "nl.example.next", "nl")
+        repeat(5) { assertEquals("err.invalid_fcm_token", (say() as ApiResult.Refused).error.key) }
+        assertEquals(1, rig.push().size)
+        assertNull(rig.store.read { it.meta(Meta.PUSH) })
+        assertTrue(say("token-2") is ApiResult.Refused)
+        assertEquals(2, rig.push().size)
+        no = false
+        rig.now += 24 * 60 * 60_000L
+        assertTrue(say("token-2") is ApiResult.Ok)
+        assertEquals(3, rig.push().size)
+    }
+
+    @Test fun `the keys for pushes go with the login, however it ends`() = runBlocking {
+        suspend fun registered() = Rig().withPush().also {
+            it.repo.registerPush(PushAddress("token-1"), "nl.example.next", "nl")
+            assertNotNull(it.pushKeyStore.held)
+        }
+        val out = registered()
+        out.pushKeyStore.renewedAt = 1
+        out.repo.logout(agreed = 99)
+        assertNull("logged out", out.pushKeyStore.held)
+        assertNull(out.pushKeyStore.renewedAt)
+
+        val offline = registered()
+        offline.server.offline = true
+        offline.repo.logout(agreed = 99)
+        assertNull("logged out without a connection", offline.pushKeyStore.held)
+
+        val revoked = registered()
+        revoked.server.intercept = { refusal(401, "err.unauthorized") }
+        revoked.repo.refresh()
+        assertNull("the server ended it", revoked.accounts.load())
+        assertNull(revoked.pushKeyStore.held)
+
+        val stopped = registered()
+        stopped.repo.unregisterPush()
+        assertNull("the server stopped offering push", stopped.pushKeyStore.held)
+
+        // Without a connection the server still sends: what comes can be opened until it was told.
+        val waits = registered()
+        waits.server.offline = true
+        waits.repo.unregisterPush()
+        assertNotNull(waits.pushKeyStore.held)
     }
 
     @Test fun `unregistering takes the address off the server, once`() = runBlocking {

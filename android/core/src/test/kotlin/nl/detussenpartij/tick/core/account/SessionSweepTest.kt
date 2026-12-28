@@ -12,6 +12,7 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.notify.PushAddress
+import nl.detussenpartij.tick.core.notify.PushKeys
 import nl.detussenpartij.tick.core.places.Spot
 import nl.detussenpartij.tick.core.sharing.SharingState
 import nl.detussenpartij.tick.core.store.Meta
@@ -188,6 +189,7 @@ class SessionSweepTest {
         var bad = ArrayList<String>()
         private var counting = false
         private var ready: Held? = null
+        private val theirs = Owner.of(alex) to PushKeys(ByteArray(32), ByteArray(65), ByteArray(16))
 
         private fun place() {
             if (!counting || ready != null) return
@@ -200,7 +202,9 @@ class SessionSweepTest {
             runBlocking {
                 rig.sessions.end(mayReturn = false)
                 rig.store.wipe(owner = Owner.of(alex))
+                rig.pushKeys.clear()
                 rig.sessions.begin(alex)
+                rig.pushKeyStore.held = theirs
                 rig.store.write { tx ->
                     val theirs = task(uuid(900), "title" to str("Of Alex"), "user_id" to str("u2"))
                     tx.putTask(theirs.asTask())
@@ -252,6 +256,7 @@ class SessionSweepTest {
             if (after.tasks != before.tasks) bad += "the tasks of the new person changed: ${after.tasks.map { it.raw }}"
             if (after.ops != before.ops) bad += "the changes of the new person that were not sent changed: ${after.ops}"
             if (after.lists != before.lists) bad += "lists came"
+            if (rig.pushKeyStore.held !== theirs) bad += "the keys for pushes of the new person changed"
             META.indices.filter { after.meta[it] != before.meta[it] }.forEach { bad += "${META[it]} was ${before.meta[it]}, is ${after.meta[it]}" }
             if (rig.sessions.current()?.userId != "u2") bad += "the new login is gone"
             if (rig.repo.trash.value != TrashState()) bad += "the trash of the old person is there"
@@ -287,7 +292,7 @@ class SessionSweepTest {
 
     private companion object {
         val META = listOf(
-            Meta.OWNER, Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.PUSH, Meta.FIRST_SYNC, Meta.FIRST_USE, Meta.STEPS,
+            Meta.OWNER, Meta.DEVICE, Meta.LAST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.PUSH, Meta.PUSH_REFUSED, Meta.FIRST_SYNC, Meta.FIRST_USE, Meta.STEPS,
             "calendar", "places", "condall", "hatrigger", "sharing", "sharing.done", "settings",
         )
     }

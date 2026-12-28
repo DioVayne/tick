@@ -81,14 +81,20 @@ class NoticeTest {
     }
 
     @Test fun `the push config is there only when the server gives all of it`() {
-        val full = """{"vapidPublicKey":"x","fcm":{"projectId":"tick-1","senderId":"123","apiKey":"AIzaTest","apps":{"nl.example.next":"1:123:android:abc","nl.example":"1:123:android:def"}}}"""
+        val full = """{"vapidPublicKey":"x","fcm":{"projectId":"tick-1","senderId":"123","apiKey":"AIzaTest","apps":{"nl.example.next":"1:123:android:abc","nl.example":"1:123:android:def"},"enc":1}}"""
         assertEquals(PushConfig("tick-1", "123", "AIzaTest", mapOf("nl.example.next" to "1:123:android:abc", "nl.example" to "1:123:android:def")), PushConfig.parse(full))
         assertNull(PushConfig.parse(null))
         assertNull(PushConfig.parse("not json"))
         assertNull(PushConfig.parse("""{"vapidPublicKey":"x"}"""))
         assertNull(PushConfig.parse("""{"fcm":null}"""))
-        assertNull(PushConfig.parse("""{"fcm":{"projectId":"tick-1","senderId":"123","apiKey":"k","apps":{}}}"""))
-        assertNull(PushConfig.parse("""{"fcm":{"projectId":"","senderId":"123","apiKey":"k","apps":{"a.b":"1:2"}}}"""))
-        assertNull(PushConfig.parse("""{"fcm":{"projectId":"p","senderId":"123","apps":{"a.b":"1:2"}}}"""))
+        assertNull(PushConfig.parse("""{"fcm":{"projectId":"tick-1","senderId":"123","apiKey":"k","apps":{},"enc":1}}"""))
+        assertNull(PushConfig.parse("""{"fcm":{"projectId":"","senderId":"123","apiKey":"k","apps":{"a.b":"1:2"},"enc":1}}"""))
+        assertNull(PushConfig.parse("""{"fcm":{"projectId":"p","senderId":"123","apps":{"a.b":"1:2"},"enc":1}}"""))
+    }
+
+    @Test fun `a server that does not encrypt counts as one without push`() {
+        fun config(enc: String) = PushConfig.parse("""{"fcm":{"projectId":"p","senderId":"123","apiKey":"k","apps":{"a.b":"1:2"}$enc}}""")
+        assertEquals(PushConfig("p", "123", "k", mapOf("a.b" to "1:2")), config(""","enc":1"""))
+        for (enc in listOf("", ""","enc":0""", ""","enc":2""", ""","enc":"1"""", ""","enc":true""", ""","enc":null""", ""","enc":[1]""")) assertNull(enc, config(enc))
     }
 }

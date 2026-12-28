@@ -31,7 +31,8 @@ data class Moved(val text: String, val locale: String, val timeZone: String)
  *   that one, so a button on an old notification cannot tick the next time as well.
  * @property check a reminder of a task: it is taken away when the task is ticked, deleted or moved elsewhere.
  * @property url where a tap goes when it is not a task (`/?task=<id>&when=1`, `/?share=<id>`, …), as the web app reads it.
- * @property to the account the server meant it for; a push for another account than the one logged in is not shown.
+ * @property to the account the server meant it for; a push that does not say it, or is for another account than the one
+ *   logged in, is not shown.
  * @property failed the texts for when a button did not work, by `offline`, `auth` and `server` (with `{status}`).
  * @property silent show it without sound or vibration (the answer to a button).
  */
@@ -94,8 +95,8 @@ data class Notice(
         }
 
         /**
-         * A push of the server: the JSON that a browser gets as web push (`Payload`). Null when it is not that. Buttons
-         * this version does not know are left out; the rest of an unknown push still shows as title and text.
+         * A push of the server, opened ([PushCrypto]): the JSON that a browser gets as web push (`Payload`). Null
+         * when it is not that. Buttons this version does not know are left out; the rest of an unknown push still shows as title and text.
          */
         fun fromPayload(payload: String?): Notice? {
             val o = try {
@@ -141,20 +142,25 @@ data class Notice(
 
 /**
  * The Firebase project the server pushes through: `fcm` in `GET /api/config` (`src/fcm.ts`). The server only gives it
- * when its owner set Firebase up; without it there is no server push and the app never starts Firebase.
+ * when its owner set Firebase up; without it there is no server push and the app never starts Firebase. The same goes
+ * for a server that does not say `enc: 1`: it would send pushes that Firebase can read, and this app takes none of those.
  *
  * @property apps Android package name → the app id Firebase gave that app. An app that is not in here cannot get a
  *   push from this server.
  */
 data class PushConfig(val projectId: String, val senderId: String, val apiKey: String, val apps: Map<String, String>) {
     companion object {
-        /** Reads `fcm` from the stored answer of `/api/config`; null when it is absent or incomplete. */
+        /** The one way of closing pushes there is ([PushCrypto]). Another number is another way, which this app cannot open. */
+        private const val ENC = "1"
+
+        /** Reads `fcm` from the stored answer of `/api/config`; null when it is absent or incomplete, or when the server does not encrypt ([ENC]). */
         fun parse(config: String?): PushConfig? {
             val fcm = try {
                 (config?.let { TickJson.parseToJsonElement(it) } as? JsonObject)?.child("fcm")
             } catch (_: Exception) {
                 null
             } ?: return null
+            if ((fcm["enc"] as? JsonPrimitive)?.takeIf { !it.isString }?.content != ENC) return null
             val projectId = fcm.text("projectId")?.takeIf { it.isNotBlank() } ?: return null
             val senderId = fcm.text("senderId")?.takeIf { it.isNotBlank() } ?: return null
             val apiKey = fcm.text("apiKey")?.takeIf { it.isNotBlank() } ?: return null

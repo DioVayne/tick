@@ -93,24 +93,28 @@ class FirebasePushTest {
     }
 
     @Test fun `the service hands a push and a new address on`() {
-        val pushes = ArrayList<String?>()
+        val pushes = ArrayList<String>()
         var addresses = 0
-        val onPayload = TickPushService.onPayload
+        val onSealed = TickPushService.onSealed
         val onAddress = TickPushService.onAddress
-        TickPushService.onPayload = { _, payload -> pushes += payload }
+        TickPushService.onSealed = { _, sealed -> pushes += sealed }
         TickPushService.onAddress = { addresses++ }
         try {
             val service = Robolectric.buildService(TickPushService::class.java).create().get()
-            service.onMessageReceived(RemoteMessage.Builder("tick").addData("payload", """{"title":"Call Sam"}""").build())
+            service.onMessageReceived(RemoteMessage.Builder("tick").addData("enc", "c2VhbGVk").build())
+            assertEquals(listOf("c2VhbGVk"), pushes)
+            // What an older server sends, readable for Firebase, is left alone; so is a message with nothing for Tick.
+            service.onMessageReceived(RemoteMessage.Builder("tick").addData("payload", """{"title":"Call Sam","to":"u1"}""").build())
+            service.onMessageReceived(RemoteMessage.Builder("tick").addData("payload", """{"title":"Call Sam","to":"u1"}""").addData("enc", "c2VhbGVk").build())
             service.onMessageReceived(RemoteMessage.Builder("tick").addData("other", "x").build())
-            assertEquals(listOf<String?>("""{"title":"Call Sam"}""", null), pushes)
+            assertEquals(1, pushes.size)
 
             FirebasePush.save(context, options)
             service.onRegistered("fid-1")
             service.onRegistered("fid-1")
             assertEquals(1, addresses)
         } finally {
-            TickPushService.onPayload = onPayload
+            TickPushService.onSealed = onSealed
             TickPushService.onAddress = onAddress
         }
     }
