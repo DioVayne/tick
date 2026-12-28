@@ -26,7 +26,8 @@ export type Payload = {
    * Herinnering aan een taak: de service worker vraagt vlak voor het tonen (`GET /api/tasks/:id/state`) of de taak nog
    * open is, en met `remindAt` of het nog deze herinnering is. Een push kan minuten later binnenkomen (telefoon in
    * slaap, even geen netwerk); is de taak intussen elders afgevinkt, verzet of weg, dan toont hij niets. Ook de app
-   * ruimt zulke meldingen op na het verversen. `to` (gezet door sendToAll): voor wie de melding is.
+   * ruimt zulke meldingen op na het verversen. `to` (gezet door sendToAll): voor wie de melding is; de native app
+   * krijgt het bij elke soort, een browser alleen bij een controle.
    */
   check?: true;
   remindAt?: string;
@@ -106,11 +107,11 @@ export async function inParallel<T, R>(items: readonly T[], limit: number, fn: (
 const subsOf = async (env: Env, userId: string) => (await env.DB.prepare('SELECT endpoint,p256dh,auth,locale FROM push_subscriptions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
   .bind(userId, MAX_PUSH_SUBS).all<Sub>()).results;
 
-/** Wat één ontvanger krijgt: met knoppen ook de tekst voor als zo'n knop mislukt, in dezelfde taal; bij een controle ook voor wie hij is. */
-function payloadFor(make: (locale: Locale) => Payload, stored: string | null, defaultLocale: Locale, userId: string): Payload {
+/** Wat één ontvanger krijgt: met knoppen ook de tekst voor als zo'n knop mislukt, in dezelfde taal; bij een controle (`always`: bij elke soort) ook voor wie hij is. */
+function payloadFor(make: (locale: Locale) => Payload, stored: string | null, defaultLocale: Locale, userId: string, always = false): Payload {
   const locale = stored === 'nl' || stored === 'en' ? stored : defaultLocale;
   const made = make(locale);
-  return { ...made, ...(made.actions?.length ? { failed: failedTexts(locale) } : {}), ...(made.check ? { to: userId } : {}) };
+  return { ...made, ...(made.actions?.length ? { failed: failedTexts(locale) } : {}), ...(made.check || always ? { to: userId } : {}) };
 }
 
 /**
@@ -119,7 +120,7 @@ function payloadFor(make: (locale: Locale) => Payload, stored: string | null, de
  * abonnementen al gelezen; een verlopen abonnement gaat er dan ook uit.
  *
  * Met FCM ingesteld (src/fcm.ts) telt elk token van de native app als een abonnement: het krijgt dezelfde inhoud als
- * data-bericht. Zonder FCM wordt de tabel met tokens niet eens gelezen. `tokens` (van pushRound): al gelezen.
+ * data-bericht, versleuteld voor die telefoon. Een token zonder sleutel telt niet mee en krijgt niets. Zonder FCM wordt de tabel met tokens niet eens gelezen. `tokens` (van pushRound): al gelezen.
  */
 export async function sendToAll(env: Env, userId: string, make: (locale: Locale) => Payload, defaultLocale: Locale, opts: SendOptions = {}, subs?: Sub[], tokens?: FcmToken[]): Promise<{ ok: number; total: number }> {
   const fcm = fcmSetup(env);
@@ -179,10 +180,10 @@ async function sendWeb(env: Env, userId: string, make: (locale: Locale) => Paylo
   return sent.filter(Boolean).length;
 }
 
-/** Dezelfde inhoud als de web push naar de tokens van de native app (FCM); geeft het aantal geslaagd. */
+/** Dezelfde inhoud als de web push, en altijd voor wie, naar de tokens van de native app (FCM); geeft het aantal geslaagd. */
 async function sendNative(env: Env, fcm: NonNullable<ReturnType<typeof fcmSetup>>, userId: string, make: (locale: Locale) => Payload, defaultLocale: Locale, opts: SendOptions, list: FcmToken[], tokens?: FcmToken[]): Promise<number> {
   const sent = await inParallel([...list], SEND_CONCURRENCY, async (t) => {
-    const result = await sendFcm(fcm, t.token, payloadFor(make, t.locale, defaultLocale, userId), opts.ttl ?? DEFAULT_TTL, t.kind);
+    const result = await sendFcm(fcm, t, payloadFor(make, t.locale, defaultLocale, userId, true), opts.ttl ?? DEFAULT_TTL);
     if (result === 'gone') {
       // Het token bestaat niet meer bij FCM (app verwijderd): weg ermee, ook voor de rest van de ronde.
       await dropFcmToken(env, t.token).catch(() => {});
@@ -310,7 +311,7 @@ async function claimReminder(db: D1Database, taskId: string, userId: string, rem
 
 /** Heeft deze persoon een browser of app om een melding naartoe te sturen? */
 const hasDevices = async (db: D1Database, userId: string): Promise<boolean> =>
-  !!(await db.prepare('SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE user_id = ?1) OR EXISTS (SELECT 1 FROM fcm_tokens WHERE user_id = ?1) AS yes')
+  !!(await db.prepare('SELECT EXISTS (SELECT 1 FROM push_subscriptions WHERE user_id = ?1) OR EXISTS (SELECT 1 FROM fcm_tokens WHERE user_id = ?1 AND p256dh IS NOT NULL AND auth IS NOT NULL) AS yes')
     .bind(userId).first<{ yes: number }>())?.yes;
 
 /** Verstuurt naar de abonnementen van één gebruiker; in de tests te vervangen. */
