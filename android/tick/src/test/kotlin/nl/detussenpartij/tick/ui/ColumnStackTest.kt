@@ -54,6 +54,24 @@ class ColumnStackTest {
         assertEquals(listOf(all, on), page(all, calendar, to = on))
     }
 
+    @Test fun `the card with something in it stands on the list that is shown last, under a page and a task`() {
+        fun card(vararg screens: Screen.Destination, filled: Boolean = true, quiet: Boolean = false) = ShellNav.withCard(screens.toList(), filled, quiet)
+        val today = Screen.Destination(Dest.TODAY)
+        val onHome = Screen.Destination(Dest.ADD, home.arg)
+        val onToday = Screen.Destination(Dest.ADD, TaskView.Today.arg)
+        assertEquals("it goes along", listOf(home, onHome), card(home))
+        assertEquals(listOf(all, today, onToday), card(all, add, today))
+        assertEquals("under a page", listOf(home, onHome, settings), card(home, settings))
+        assertEquals("where it was opened", listOf(home, task("a"), onHome), card(home, task("a"), onHome))
+        val drive = Screen.Destination("drive")
+        assertEquals("a sheet over driving mode stays", listOf(all, drive, add), card(all, drive, add))
+        assertEquals("there is one", listOf(all, drive, add), card(all, add, drive, add))
+        assertEquals("without a list there is no place for it", listOf(settings), card(settings))
+        assertEquals("nothing in it: only the one that was opened", listOf(home), card(home, filled = false))
+        assertEquals(listOf(home, onHome), card(home, onHome, filled = false))
+        assertEquals("emptied elsewhere", listOf(home, settings), card(home, onHome, settings, filled = false, quiet = true))
+    }
+
     @Test fun `the gear goes back to the list of Settings and keeps the task`() {
         fun gear(vararg screens: Screen) = BackStack(screens.toList()).also { ShellNav.openSettings(it, beside) }.screens
         assertEquals(listOf(all, task("a"), settings), gear(all, task("a")))

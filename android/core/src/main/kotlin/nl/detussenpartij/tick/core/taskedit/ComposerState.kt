@@ -1,12 +1,17 @@
 package nl.detussenpartij.tick.core.taskedit
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -190,13 +195,25 @@ class ComposerRules(val today: Boolean, val defaultList: String) {
  * system stopping the app ([rememberComposerState]).
  */
 @Stable
-class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDraft()) {
+class ComposerState(rules: ComposerRules, draft: ComposerDraft = ComposerDraft()) {
     var draft: ComposerDraft by mutableStateOf(draft)
+
+    /** Of the screen the card is on now: it goes along to another list. */
+    var rules: ComposerRules by mutableStateOf(rules)
+
+    /** What was in it is saved or thrown away in another composer, while this one was not on the screen. */
+    var emptied: Boolean = false
+        internal set
+
+    /** The reminder the composer was opened with (a day of the Calendar): with only that in it nothing was made yet, and nothing is kept. */
+    internal var given: Instant? = null
+
+    val untouched: Boolean get() = given != null && draft == ComposerDraft(remind = given)
 
     /** How a list the composer knows by its name is called now: it can get another name, or go, while a task for it is typed ([ListFollow]). */
     var nowCalled: (String) -> String by mutableStateOf({ it })
 
-    /** The list of the screen the composer was opened from, or Inbox. */
+    /** The list of the screen the composer is on, or Inbox. */
     val defaultList: String get() = nowCalled(rules.defaultList)
 
     val list: String get() = nowCalled(rules.listOf(draft))
@@ -288,43 +305,100 @@ class ComposerState(val rules: ComposerRules, draft: ComposerDraft = ComposerDra
 }
 
 /**
- * Keeps the task that was being made when the composer was closed without Save or the cross, as the card of the web
- * app keeps its text when you tap next to it: the next time the composer opens, it is there again. In memory, so
- * until the app is stopped; one draft, whichever screen it was typed on.
+ * The task that is being made, for the whole app: one draft, whichever screen it is typed on, as the web app has one
+ * card. What is in a composer is kept here while it is typed, so it is there again wherever the next composer opens
+ * (the card in the list, the sheet over driving mode or a day of the Calendar), and the shell knows by it that the card
+ * stays open ([rememberDraftWaits]). Only Save, the cross and taking everything out of it make it empty.
  *
  * It is kept with the login it was typed under. A composer that closes because somebody logged out keeps nothing, and
  * nobody else ever gets it; after the server ended a login the same person finds it again.
  */
 object ComposerDrafts {
-    private var kept: Pair<SessionMark, ComposerDraft>? = null
+    /** [by]: the composer that wrote it; the others take over what it wrote. Without a [draft] there is nothing. */
+    private class Kept(val mark: SessionMark? = null, val draft: ComposerDraft? = null, val by: Any? = null)
 
-    /** The draft that was kept, once, for whoever is logged in now ([mark]); somebody else's is thrown away. */
-    @Synchronized
-    fun take(mark: SessionMark?): ComposerDraft? {
-        val (whose, draft) = kept ?: return null
-        kept = null
-        return draft.takeIf { mark != null && mark.continues(whose) }
-    }
+    /** In Compose state: what changes here and the screens of the shell change in the same frame. */
+    private var kept by mutableStateOf(Kept())
 
-    /** [mark]: the login the composer was opened under, not who is there now. */
+    /** The draft there is for whoever is logged in now ([mark]); nobody gets somebody else's. */
+    fun of(mark: SessionMark?): ComposerDraft? = kept.takeIf { it.mark != null && mark != null && mark.continues(it.mark) }?.draft
+
+    /** [mark]: the login the composer was opened under, not who is there now. [by]: the composer it is typed in. */
     @Synchronized
-    fun keep(mark: SessionMark?, draft: ComposerDraft) {
+    fun keep(mark: SessionMark?, draft: ComposerDraft, by: Any? = null) {
         if (mark == null || !mark.keeps) return
-        kept = if (draft.empty) null else mark to draft.copy(editing = null)
+        val next = draft.takeUnless { it.empty }?.copy(editing = null)
+        val now = kept
+        if (now.draft == next && (next == null || now.mark == mark)) return
+        kept = Kept(mark, next, by)
     }
 
     /** Is a draft kept, for whoever is logged in now or may come back? */
-    val waits: Boolean @Synchronized get() = kept?.first?.keeps == true
+    val waits: Boolean get() = kept.let { it.draft != null && it.mark?.keeps == true }
 
     @Synchronized
     fun clear() {
-        kept = null
+        kept = Kept()
+    }
+
+    /** Gives [state] what there is, when it opens or comes back: another composer may have gone on with it. */
+    internal fun open(state: ComposerState, mark: SessionMark?) {
+        if (mark == null || !mark.keeps) return
+        val had = !state.draft.empty
+        take(state, mark)
+        state.emptied = had && state.draft.empty
+    }
+
+    private fun take(state: ComposerState, mark: SessionMark) {
+        val now = of(mark)
+        // The box that is open is of the composer itself, and so is "more" without anything filled in.
+        if (now == null) {
+            if (!state.draft.empty && !state.untouched) state.reset()
+        } else if (now != state.draft.copy(editing = null)) {
+            state.draft = now
+        }
+    }
+
+    /** As long as [state] is on the screen: what another composer over it writes is in it too. */
+    internal suspend fun follow(state: ComposerState, mark: SessionMark?) = snapshotFlow { kept }.collect {
+        if (mark != null && mark.keeps && it.by !== state) take(state, mark)
     }
 }
 
-/** The [ComposerState] of the composer opened on [view] under the login [mark]: the draft that was kept, or an empty one. */
+/**
+ * Is a task being made, for the login [mark]? For the shell, which keeps the card open for it. It also takes the draft
+ * through the system stopping the app, whatever screen is on top of the card by then.
+ */
 @Composable
-fun rememberComposerState(view: TaskView, mark: SessionMark?): ComposerState {
-    val rules = ComposerRules(view)
-    return rememberSaveable(view.arg, saver = ComposerState.saver(rules)) { ComposerState(rules, ComposerDrafts.take(mark) ?: ComposerDraft()) }
+fun rememberDraftWaits(mark: SessionMark?): Boolean {
+    rememberSaveable(
+        saver = Saver<Any, String>(
+            save = { ComposerDrafts.of(mark)?.toJson() },
+            restore = { saved ->
+                if (!ComposerDrafts.waits) ComposerDraft.fromJson(saved)?.let { ComposerDrafts.keep(mark, it) }
+                Any()
+            },
+        ),
+    ) { Any() }
+    val waits by remember(mark) { derivedStateOf { ComposerDrafts.of(mark) != null } }
+    return waits
+}
+
+/**
+ * The [ComposerState] of the composer on [view] under the login [mark], with the draft there is ([ComposerDrafts]). It
+ * stays the same when the card goes along to another list; what a new task gets of its screen then follows [view].
+ *
+ * @param given the reminder that was filled in by the screen and not by hand.
+ */
+@Composable
+fun rememberComposerState(view: TaskView, mark: SessionMark?, given: Instant? = null): ComposerState {
+    val rules = remember(view.arg) { ComposerRules(view) }
+    val state = rememberSaveable(saver = ComposerState.saver(rules)) { ComposerState(rules) }
+    state.given = given
+    remember(state) { ComposerDrafts.open(state, mark) }
+    if (state.rules !== rules) state.rules = rules
+    val draft = if (state.untouched) ComposerDraft() else state.draft
+    SideEffect { ComposerDrafts.keep(mark, draft, by = state) }
+    LaunchedEffect(state, mark) { ComposerDrafts.follow(state, mark) }
+    return state
 }

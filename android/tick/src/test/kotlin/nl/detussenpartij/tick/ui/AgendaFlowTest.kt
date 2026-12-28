@@ -317,7 +317,7 @@ class AgendaFlowTest {
     }
 
     @Test fun `a wide window has seven days in a dialog, a tap beside it closes`() {
-        app(tick(), add, width = 900) {
+        app(tick(), add, width = 1024, height = 768) {
             type("New task", "Water the garden")
             click("Remind me…")
             assertTrue(all().toString(), has("9 Jan – 15 Jan"))
@@ -326,8 +326,70 @@ class AgendaFlowTest {
         }
     }
 
+    // As the web app: everything under 1024 is the whole screen with three days.
+    @Test fun `on a tablet that stands and a phone on its side it is the whole screen with three wide days, everywhere`() {
+        for ((width, height) in listOf(800 to 1280, 891 to 411, 1023 to 700)) {
+            val open: List<Pair<Array<Screen>, AppStage.() -> Unit>> = listOf(
+                arrayOf<Screen>(add) to { type("New task", "Water the garden"); click("Remind me…") },
+                arrayOf<Screen>(task("room")) to { click("Remind me…") },
+                arrayOf<Screen>(Screen.Destination(ManagerFeature.DEST), Screen.Destination(ManagerFeature.ROUND)) to { click("Schedule") },
+            )
+            for ((over, act) in open) app(tick(), *over, width = width, height = height) {
+                act()
+                assertTrue("$width: ${all()}", has("9 Jan – 11 Jan"))
+                val day = place("tomorrow 12:00")
+                assertEquals("$width: a day is a third of the screen", (width - 44) / 3f, day.width, 2f)
+                assertTrue("$width: the cross in the corner", place(s(R.string.apick_close)).right > width - 12)
+                assertTrue("$width: the button over the whole width", place(s(R.string.apick_other)).width > width - 40)
+            }
+        }
+    }
+
+    @Test fun `in the wide window the buttons under the grid are small at the bottom right`() {
+        app(tick(), task("passport"), width = 1280, height = 800) {
+            click(all().first { it.startsWith("Remind me Tue, 15 Jan") })
+            val other = place(s(R.string.apick_other))
+            val clear = place("Clear")
+            assertTrue("small: $other", other.width < 220f && other.height < 44f)
+            assertTrue("in the corner of the dialog: $other", other.right in 1280 / 2f + 480 - 20..1280 / 2f + 480)
+            assertTrue("Clear is left of it, on the same line: $clear", clear.right <= other.left && kotlin.math.abs(clear.center.y - other.center.y) < 1f)
+            for (button in listOf(s(R.string.apick_other), "Clear")) assertTrue("room for a finger", fingerRoom(button) >= 47.9f)
+        }
+    }
+
+    @Test fun `turning a tablet keeps the day, the hour and what was picked`() {
+        app(tick(), task("passport"), width = 800, height = 1280) {
+            click(all().first { it.startsWith("Remind me Tue, 15 Jan") })
+            assertTrue(all().toString(), has("14 Jan – 16 Jan"))
+            click("Next week")
+            // The last days there are: seven next to each other can not start there.
+            assertTrue(all().toString(), has("20 Jan – 22 Jan") || has("21 Jan – 22 Jan") || has("21 Jan – 23 Jan"))
+            val days = all().first { Regex("2\\d Jan – 2\\d Jan").matches(it) }
+            turn(1280, 800)
+            assertTrue(all().toString(), grid && has("Set for Tue, 15 Jan 10:00"))
+            assertTrue("seven days, with those: ${all()}", inView("Tuesday 22 January 2030"))
+            turn(800, 1280)
+            assertTrue("the same days as before: ${all()}", has(days))
+            click("Previous week")
+            val picked = all().filter { it.startsWith("Tue, 15 Jan") && it != "Tue, 15 Jan" }
+            assertTrue("$picked", picked.any { it.startsWith("Tue, 15 Jan 10:00") && isSelected(it) })
+        }
+    }
+
+    @Test fun `an appointment that goes on past midnight is called by its start and its end`() {
+        app(tick(), add) {
+            type("New task", "Water the garden")
+            click("Remind me…")
+            repeat(2) { click("Next week") }
+            // From Tuesday 14:00 to Thursday 11:00.
+            val at = place("Tue, 22 Jan 15:00, during Workshop week (Work)")
+            tap(at.center.x, at.center.y)
+            assertTrue(all().toString(), has("14:00–11:00 · Work"))
+        }
+    }
+
     @Test fun `from the panel of a task in a wide window the seven days are that same dialog in the middle of the window`() {
-        for ((width, height) in listOf(1280 to 800, 891 to 411)) {
+        for ((width, height) in listOf(1280 to 800, 1024 to 768)) {
             app(tick(), task("room"), width = width, height = height) {
                 click("Remind me…")
                 assertTrue(all().toString(), has("9 Jan – 15 Jan"))

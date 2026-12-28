@@ -166,10 +166,10 @@ class SessionMarkTest {
         ComposerDrafts.keep(mark, ComposerDraft(title = "After")) // onDispose comes last
         val again = sessions.begin(sam)
         assertNotSame(mark, again)
-        assertNull("chosen to log out: also for the same person", ComposerDrafts.take(again))
+        assertNull("chosen to log out: also for the same person", ComposerDrafts.of(again))
         ComposerDrafts.keep(again, ComposerDraft(title = "Of Sam"))
         sessions.end(mayReturn = false)
-        assertNull(ComposerDrafts.take(sessions.begin(alex)))
+        assertNull(ComposerDrafts.of(sessions.begin(alex)))
     }
 
     @Test fun `after the server ended a login the draft waits for the same person only`() {
@@ -178,7 +178,7 @@ class SessionMarkTest {
             val mark = sessions.current()!!
             sessions.end(mayReturn = true)
             ComposerDrafts.keep(mark, ComposerDraft(title = "Half a task"))
-            val found = ComposerDrafts.take(sessions.begin(who))
+            val found = ComposerDrafts.of(sessions.begin(who))
             assertEquals(who.userId, if (who.userId == "u1") "Half a task" else null, found?.title)
         }
     }

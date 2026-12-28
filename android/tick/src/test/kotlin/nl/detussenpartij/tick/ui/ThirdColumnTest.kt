@@ -208,7 +208,7 @@ class ThirdColumnTest {
         assertTrue(canTap(delete))
     }
 
-    @Test fun `a new task is typed in the list while another is open, and back closes what was opened last`() = app(all, task("passport")) { stack ->
+    @Test fun `a new task is typed in the list while another is open, and back closes the open one`() = app(all, task("passport")) { stack ->
         click(s(R.string.ui_new_task_placeholder))
         type(s(R.string.ui_new_task), "Sweep the path")
         assertTrue("in the list: ${spot("Sweep the path")}", spot("Sweep the path").right < column())
@@ -220,7 +220,7 @@ class ThirdColumnTest {
         assertTrue(canTap(delete))
         assertEquals("Sweep the path", text(s(R.string.ui_new_task)))
         back()
-        assertEquals(listOf<Screen>(all, task("passport")), stack.screens)
+        assertEquals("the task closes, a card with something in it does not", listOf<Screen>(all, Screen.Destination(Dest.ADD, all.arg)), stack.screens)
     }
 
     @Test fun `deleting the open task leaves the empty column, with one Undo`() = app(all, task("passport"), tick = PlanTick().tick) { stack ->

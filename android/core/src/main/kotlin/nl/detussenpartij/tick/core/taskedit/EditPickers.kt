@@ -20,9 +20,12 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.lists.ListPickerSheet
 import nl.detussenpartij.tick.core.pickers.LocalPickerTexts
 import nl.detussenpartij.tick.core.pickers.LocalRepeatTexts
+import nl.detussenpartij.tick.core.pickers.MENU_EDGE
+import nl.detussenpartij.tick.core.pickers.MENU_WINDOW
 import nl.detussenpartij.tick.core.pickers.PickerFrame
 import nl.detussenpartij.tick.core.pickers.RepeatPicker
 import nl.detussenpartij.tick.core.pickers.WhenPicker
+import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.pickers.rememberRepeatPickerState
 import nl.detussenpartij.tick.core.pickers.rememberRepeatText
 import nl.detussenpartij.tick.core.pickers.rememberWhenPickerState
@@ -146,7 +149,7 @@ fun RepeatSheet(current: String?, start: Instant?, onPick: (String?) -> Unit, on
     val clock = LocalClock.current
     val settings = rememberPickerSettings()
     val now = remember { Instant.ofEpochMilli(clock()) }
-    PickerFrame(title = stringResource(LocalRepeatTexts.current.repeat), onDismiss = onDismiss) {
+    PickerFrame(title = stringResource(LocalRepeatTexts.current.repeat), onDismiss = onDismiss, wide = isWideWindow(MENU_WINDOW), edge = MENU_EDGE) {
         if (settings == null) return@PickerFrame
         val state = rememberRepeatPickerState(current, start ?: now, now, settings.zone, settings.days.weekStart)
         RepeatPicker(state, onPick = onPick, onCancel = onDismiss)

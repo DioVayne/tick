@@ -159,6 +159,7 @@ import nl.detussenpartij.tick.core.pickers.LocalRepeatTexts
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.ForLogin
 import nl.detussenpartij.tick.core.taskedit.LocalTaskEditTexts
+import nl.detussenpartij.tick.core.taskedit.rememberDraftWaits
 import nl.detussenpartij.tick.core.tasklist.Counts
 import nl.detussenpartij.tick.core.tasklist.ListActions
 import nl.detussenpartij.tick.core.tasklist.LocalListActions
@@ -358,8 +359,21 @@ fun Shell(
         wasBeside = beside
     }
 
+    // The card for a new task with something in it stays open, on whatever list is shown.
+    val card = remember { TopCard() }
+    val filled = rememberDraftWaits(repo.sessions.peek()) && Dest.ADD in byId
+    val asked = backStack.screens.map { it.destination() }
+    val screens = ShellNav.withCard(asked, filled, card.quiet)
+    val cardAt = asked.indexOfLast { it.id == Dest.ADD }
+    if (cardAt < asked.indexOfLast(ShellNav::isTaskScreen)) {
+        // It is brought to that list; without anything in it there is only one when somebody opens it.
+        if (filled) card.quiet = true else if (cardAt < 0) card.quiet = false
+    }
+    // Unless something else opened or closed a screen in this same frame: then the next one brings the card along.
+    if (screens != asked) SideEffect { if (backStack.screens == asked) backStack.show(screens) }
+
     // The screens that exist now, the start screen first. When the start screen's feature is off: the tasks.
-    val stack = backStack.screens.map { it.destination() }.filter { it.id in byId }
+    val stack = screens.filter { it.id in byId }
         .ifEmpty { listOfNotNull(Screen.Destination(Dest.TASKS).takeIf { it.id in byId } ?: byId.keys.firstOrNull()?.let { Screen.Destination(it) }) }
     if (stack.isEmpty()) return
     // In a wide window the open task stands beside the screens, in the third column; everywhere else it lies over them.
@@ -376,7 +390,6 @@ fun Shell(
     val inList = over.firstOrNull()?.takeIf { byId.getValue(it.id).inList && ShellNav.isTaskScreen(shown) }
     // A task that came after a sheet (from a notification) is what you see, as where it lies over everything.
     val overlay = over.lastOrNull()?.takeIf { it != inList && (task == null || stack.lastIndexOf(it) > stack.lastIndexOf(task)) }
-    val card = remember { TopCard() }
     val screen = byId.getValue(shown.id)
     // The page it is a part of (a round of Tidy up): that is where you are, for the title and the bars.
     val whole = byId[screen.within] ?: screen
@@ -447,6 +460,7 @@ fun Shell(
             val leaves = ShellNav.addLeaves(shown)
             val home = if (leaves) below.lastOrNull { ShellNav.isTaskScreen(it) || !ShellNav.addLeaves(it) } ?: tasks() else shown
             if (leaves && !backStack.popTo(home)) backStack.switchTo(home)
+            card.quiet = false
             backStack.open(Dest.ADD, (ShellNav.view(home) ?: ShellNav.addView(below)).arg)
         }
         card.ask()
@@ -458,7 +472,13 @@ fun Shell(
 
     val gate = remember { FieldGate() }
     HiddenFieldEffect(stack.last(), drawer, gate)
-    BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
+    // Back leaves a card with something in it open: it goes from the screen under it, and from the last one out of the app.
+    val stays = filled && inList != null && stack.last() == inList
+    val canGoBack = if (stays) screens.size > 2 else backStack.canGoBack
+    fun back() {
+        if (stays) backStack.show(screens.dropLast(2)) else backStack.pop()
+    }
+    BackHandler(enabled = canGoBack) { back() }
     // The widget and the app shortcuts name a screen to show, a notification its task (OpenRequests).
     fun navigator(own: Screen.Destination): Navigator = if (beside && !inColumn(own)) BesideNavigator(backStack, own) { byId[it]?.column == true } else backStack
     OpenRequestEffect(backStack, openTask = { navigator(shown).open(Dest.TASK, it) }) { it in byId }
@@ -470,13 +490,14 @@ fun Shell(
     val under = (if (task != null && overlay == null) open.getOrNull(open.lastIndex - 1) ?: shown else stack.getOrNull(stack.lastIndex - 1)?.takeIf { overlay != null })
         ?.let { if (it == inList) shown else it }?.let { s -> byId.getValue(s.id).let { Under(s.id, s.arg, it.title?.invoke(s.arg) ?: it.label()) } }
     // The card in the list hands what it draws there to [card]; what it opens (a picker) lies over the screen.
-    // By its key, so a card that was a sheet over driving mode goes on in the list when the drive is over.
+    // By its key, so a card that was a sheet over driving mode goes on in the list when the drive is over, and one in the
+    // list goes on in another list.
     val layers: @Composable (List<Screen.Destination>) -> Unit = { shownLayers ->
         for (layer in shownLayers) key(layer.key()) {
             val aside = layer == task
             // After the screen under it: what that does with back (Settings ends its search) waits until the sheet is gone.
             // Beside a screen that was opened later the task waits for its turn.
-            BackHandler(enabled = !aside || layer == stack.last()) { backStack.pop() }
+            BackHandler(enabled = if (layer == inList && stays) canGoBack else !aside || layer == stack.last()) { back() }
             // What one of them opens over the window lies over the other: the picker of the task, or of the card in the list.
             val height = when {
                 layer == overlay -> SHEET
@@ -782,8 +803,8 @@ private fun Screen.destination(): Screen.Destination = when (this) {
 private fun InPlace(screen: Screen.Destination, under: Under? = null, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalPlace provides remember(screen, under) { Place(screen.id, screen.arg, under) }, content = content)
 
-/** The name a screen's own state is kept under. */
-private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty()
+/** The name a screen's own state is kept under. The card for a new task is one and the same on every list. */
+private fun Screen.Destination.key(): String = id + "\u0000" + arg.orEmpty().takeUnless { id == Dest.ADD }.orEmpty()
 
 /**
  * The name of the screen that is shown, for the holder of its state. The holder goes on from one screen to the next in

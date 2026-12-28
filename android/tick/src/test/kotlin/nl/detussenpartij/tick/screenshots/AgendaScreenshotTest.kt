@@ -51,7 +51,7 @@ class AgendaScreenshotTest {
     @Test fun `from a new task`() {
         shot("new", "en", false, add) { open(false) }
         shot("new", "nl", true, add) { open(true) }
-        shot("new", "nl", false, add, width = 900) { open(true) }
+        shot("new", "nl", false, add, width = 1024) { open(true) }
         shot("new", "nl", false, add, fontScale = 1.5f) { open(true) }
         shot("new", "nl", false, add, fontScale = 2f) { open(true) }
     }

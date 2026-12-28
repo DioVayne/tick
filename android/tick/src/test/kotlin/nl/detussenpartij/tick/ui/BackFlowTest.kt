@@ -137,7 +137,7 @@ class BackFlowTest {
             menu(row)
             back()
             assertEquals("Sort the shed", text(s(R.string.ui_new_task)))
-            back()
+            click(s(R.string.dialog_cancel))
             assertEquals(home, stack().current)
         }
     }

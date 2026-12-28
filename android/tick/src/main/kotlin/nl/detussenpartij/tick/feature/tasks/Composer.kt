@@ -29,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +60,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import java.time.LocalDate
@@ -141,9 +139,10 @@ private enum class Pick { REMIND, REPEAT, LIST }
  *
  * Opened with a [day] (the Calendar's "new task on this day") the reminder starts on that day, at the usual time.
  *
- * What is typed and picked survives a rotation and the system stopping the app. Closing the composer (back, a tap
- * next to the sheet, another screen) asks nothing and keeps what was typed for the next time; the cross throws it
- * away. In the list a card in which nothing was typed or picked folds up when the cursor leaves it.
+ * What is typed and picked survives a rotation and the system stopping the app. In the list a card with something in
+ * it stays open, whatever list is shown, until Save or the cross (the shell keeps it there, ShellNav.withCard); one in
+ * which nothing was typed or picked folds up when the cursor leaves it, or with back. Closing the sheet (back, a tap
+ * next to it, another screen) asks nothing: what was typed is in the card when a list is shown again.
  */
 @Composable
 internal fun Composer(view: TaskView, day: LocalDate? = null) {
@@ -167,13 +166,16 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     val formats = rememberTimelineFormats(zone)
     // Whose draft this is: whoever is logged in when the composer opens, also when it leaves the screen after a logout.
     val mark = remember { repo.sessions.peek() }
-    val state = rememberComposerState(view, mark)
+    // The reminder the Calendar's day gave an empty composer, in ms: closed with only that in it, nothing is kept.
+    var given by rememberSaveable { mutableStateOf<Long?>(null) }
+    val state = rememberComposerState(view, mark, given?.let(Instant::ofEpochMilli))
     // Opened from a day of the Calendar: that day at the usual reminder time, once, and only when no time was kept.
     var dayTaken by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(day) {
         if (day != null && !dayTaken) {
             // As they are stored: [prefs] and [zone] start with a guess until the phone has read them.
             val at = day.atTime(repo.dayPrefs.first().defaultTime).atZone(repo.timeZone.first()).toInstant()
+            if (state.draft.empty) given = at.toEpochMilli()
             if (state.draft.remind == null) state.remind(at)
             dayTaken = true
         }
@@ -202,20 +204,22 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
     // Is the cursor in the card? It is when the card opens, and again after a picker closed, the phone was turned or a
     // screen in front of it went; not any more after a tap in the list next to it.
     var typing by rememberSaveable { mutableStateOf(true) }
-    remember { if (top?.held == true) typing = true }
+    val first = remember { booleanArrayOf(true) }
+    remember(view.arg) {
+        if (top != null) {
+            if (top.quiet || state.emptied) typing = false else if (first[0] && top.held) typing = true
+            first[0] = false
+        }
+    }
+    SideEffect { top?.quiet = false }
     val asked = top?.asked ?: 0
     var lastAsked by remember { mutableIntStateOf(asked) }
 
-    // However the composer leaves the screen (back, a tap next to it, a task that opens over it from a notification):
-    // what was typed is kept for the next time. After Save and after the cross there is nothing left to keep. Also when
-    // another window comes over the app: somebody who logs in there is asked about it (KeepsUnsent).
-    val leaving by rememberUpdatedState(state)
-    LifecycleStartEffect(Unit) { onStopOrDispose { ComposerDrafts.keep(mark, leaving.draft) } }
-
     fun now() = Instant.ofEpochMilli(clock())
-    fun close() {
-        ComposerDrafts.keep(mark, state.draft)
-        closing()
+    /** What is in it is kept as it is at this moment: the shell leaves a card with something in it where it is. */
+    fun close(): Boolean {
+        if (!state.untouched) ComposerDrafts.keep(mark, state.draft, by = state)
+        return closing()
     }
     /** [stay]: the field stays, empty, for the next task (Enter). */
     fun save(open: Boolean = false, stay: Boolean = false) {
@@ -235,9 +239,9 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                 }
             }
             // Closed meanwhile: whoever left does not get the task after all.
-            if (open && closing()) nav.open(Dest.TASK, id)
+            if (open && close()) nav.open(Dest.TASK, id)
         }
-        if (!open && !stay) closing()
+        if (!open && !stay) close()
     }
 
     val lines: List<TimelineLine> = if (features == null) emptyList() else {
@@ -273,8 +277,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                 CloseBy {
                     IconButton(TickIcons.Close, stringResource(R.string.dialog_cancel)) {
                         state.reset()
-                        ComposerDrafts.clear()
-                        closing()
+                        close()
                     }
                 }
                 SaveButton(enabled = draft.title.isNotBlank()) { save() }
@@ -349,6 +352,9 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
         }
     }
 
+    // It came back empty: saved or thrown away on another screen meanwhile.
+    if (top != null) LaunchedEffect(Unit) { if (!typing && !state.draft.open && !unfolded) close() }
+
     CompositionLocalProvider(LocalTimelineOverlay provides overlays) {
         fun busy() = pick != null || overlays.open
         Box(Modifier.fillMaxSize()) {
@@ -360,7 +366,7 @@ internal fun Composer(view: TaskView, day: LocalDate? = null) {
                     CompositionLocalProvider(LocalTimelineOverlay provides overlays, LocalPlace provides place) {
                         TopCardLook(top, open = draft.open || unfolded, onCursor = { inside ->
                             typing = inside || busy()
-                            if (!typing && !state.draft.open && !unfolded) closing()
+                            if (!typing && !state.draft.open && !unfolded) close()
                         }) { card() }
                     }
                 }
@@ -476,18 +482,18 @@ private fun IconButton(icon: ImageVector, label: String, ring: Boolean = false, 
     }
 }
 
-/** "Description or subtasks": a plus under the timeline, not joined to it. */
+/** "Description or subtasks": a plus under the timeline, not joined to it, and lower than a line of it (`.add-more-btn`). */
 @Composable
 private fun MoreRow(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = TickTheme.colors
     Row(
-        modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp),
+        modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onClick).heightIn(min = 36.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
             Icon(TickIcons.Plus, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
         }
-        Text(label, style = TickTheme.type.label, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
+        Text(label, style = TickTheme.type.label, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

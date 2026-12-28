@@ -8,7 +8,6 @@ import nl.detussenpartij.tick.core.calendar.CalendarState
 import nl.detussenpartij.tick.core.pickers.PickerFormats
 import nl.detussenpartij.tick.logic.Appointment
 import nl.detussenpartij.tick.logic.CalendarSource
-import nl.detussenpartij.tick.logic.DayPart
 import nl.detussenpartij.tick.logic.WallClock
 import nl.detussenpartij.tick.logic.WeekGrid
 import java.time.Instant
@@ -73,10 +72,6 @@ class AgendaTexts(
     @param:StringRes val calendarN: Int,
     /** "for info" (cal.info_label). */
     @param:StringRes val infoLabel: Int,
-    /** "from {when}" (condall.wait_from): an appointment that goes on the next day. */
-    @param:StringRes val from: Int,
-    /** "until {when}" (nat.cal_until): one that started the day before. */
-    @param:StringRes val until: Int,
     /** "No connection. These are the appointments of {when}." (nat.cal_as_of). */
     @param:StringRes val asOf: Int,
     /** "during {title}" (when.during), behind the reminder of a task. */
@@ -122,16 +117,8 @@ internal class AgendaWords(val texts: AgendaTexts, private val resources: Resour
 
     fun name(source: CalendarSource, calendar: CalendarState): String = source.name.ifEmpty { text(texts.calendarN, calendar.numberOf(source).toString()) }
 
-    /** The time of an appointment as it is on one day: "14:00–15:00", "from 14:00", "All day", "until 11:00". */
-    fun span(event: WeekGrid.Event): String {
-        val ev = event.appointment
-        return when (event.part) {
-            DayPart.ALL_DAY -> text(texts.allDay)
-            DayPart.FROM -> text(texts.from, time(ev.start.toEpochMilli()))
-            DayPart.UNTIL -> text(texts.until, time(ev.end.toEpochMilli()))
-            DayPart.BETWEEN -> "${time(ev.start.toEpochMilli())}–${time(ev.end.toEpochMilli())}"
-        }
-    }
+    /** The time of an appointment, "14:00–15:00": also of one that goes on past midnight ("20:00–01:00" on both days). */
+    fun span(ev: Appointment): String = "${time(ev.start.toEpochMilli())}–${time(ev.end.toEpochMilli())}"
 
     /** What a screen reader says for a half hour: when, during what, what is there for information, and the task. */
     fun slot(day: AgendaDay, slot: WeekGrid.Slot, calendar: CalendarState, now: Long): String {

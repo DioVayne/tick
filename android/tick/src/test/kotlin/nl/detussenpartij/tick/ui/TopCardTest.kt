@@ -141,9 +141,8 @@ class TopCardTest {
         key(KeyEvent.KEYCODE_X)
         assertEquals("the keyboard does not come back by itself", "Sort the shed", text(field))
         back()
-        assertEquals(listOf<Screen>(list), stack.screens)
-        click(bar)
-        assertEquals("kept for the next time", "Sort the shed", text(field))
+        assertEquals("back does not close it either", listOf<Screen>(list, card), stack.screens)
+        assertEquals("Sort the shed", text(field))
     }
 
     @Test fun `a tap in the list under the card ends the typing, and does what it does`() = app { stack ->

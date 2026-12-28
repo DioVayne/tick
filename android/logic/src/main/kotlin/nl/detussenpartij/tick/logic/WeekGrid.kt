@@ -70,9 +70,8 @@ object WeekGrid {
      *
      * @property top where it starts, in half hours from midnight; [len] how long it is, half a half hour at least.
      * @property lane its place next to the others, of [lanes].
-     * @property part which part of the day it takes: what there is to say about its time on this day.
      */
-    data class Event(val appointment: Appointment, val top: Double, val len: Double, val lane: Int, val lanes: Int, val part: DayPart)
+    data class Event(val appointment: Appointment, val top: Double, val len: Double, val lane: Int, val lanes: Int)
 
     /** The time on the clock of a half hour of the day. */
     fun timeOf(row: Int): LocalTime = LocalTime.of(row / 2, row % 2 * 30)
@@ -161,7 +160,7 @@ object WeekGrid {
             } else {
                 lanes[lane] = c.to
             }
-            out += Event(c.ev, c.from, maxOf(c.to - c.from, 0.5), lane, 1, Appointments.part(c.ev.start.toEpochMilli(), c.ev.end.toEpochMilli(), day.start, day.end))
+            out += Event(c.ev, c.from, maxOf(c.to - c.from, 0.5), lane, 1)
             groupEnd = maxOf(groupEnd, c.to)
         }
         flush()

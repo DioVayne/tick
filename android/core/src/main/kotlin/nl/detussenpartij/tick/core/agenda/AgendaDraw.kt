@@ -103,7 +103,7 @@ internal fun CacheDrawScope.drawDay(
         val box = eventRect(e, width, row)
         val info = e.appointment.info
         val room = (if (info) box.width - 3.dp.toPx() - 2 * gap else box.width - padLeft - gap).coerceAtLeast(0f)
-        val span = if (e.len >= 2) text(words.span(e), type.span, room) else null
+        val span = if (e.len >= 2) text(words.span(e.appointment), type.span, room) else null
         // Two lines when there is also room for the time under them, three from an hour and a half; never more than fit.
         val fit = ((box.height - 2 * padTop - (span?.size?.height ?: 0)) / with(this) { type.title.fontSize.toPx() * 1.25f }).toInt()
         val lines = if (info) 1 else (if (e.len >= 3) 3 else if (e.len >= 2) 2 else 1).coerceAtMost(maxOf(fit, 1))

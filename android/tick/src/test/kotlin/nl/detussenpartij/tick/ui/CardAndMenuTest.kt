@@ -114,8 +114,7 @@ class CardAndMenuTest {
         key(KeyEvent.KEYCODE_S)
         assertEquals("Sort the sheds", text(field))
         back()
-        assertEquals("then the card", listOf<Screen>(today, home), stack.screens)
-        finger(bar)
+        assertEquals("then the list, and the card goes along", listOf(today.id, Dest.ADD), stack.screens.map { (it as Screen.Destination).id })
         assertEquals("Sort the sheds", text(field))
     }
 
@@ -130,19 +129,18 @@ class CardAndMenuTest {
         assertEquals(listOf<Screen>(today, home, card), stack.screens)
         assertEquals("Sort the shed", text(field))
         back()
-        assertEquals(listOf<Screen>(today, home), stack.screens)
+        assertEquals("then the list", listOf(today.id, Dest.ADD), stack.screens.map { (it as Screen.Destination).id })
     }
 
-    @Test fun `another list from the drawer folds the card, and the text waits`() = app(today, home) { stack ->
+    @Test fun `another list from the drawer keeps the card open, with its text`() = app(today, home) { stack ->
         finger(bar)
         type(field, "Sort the shed")
         finger(s(R.string.bb_more))
         until("the drawer opens") { drawer.isOpen }
         finger("Work")
         until("the drawer closes") { drawer.isClosed }
-        assertEquals(work, stack.current)
-        assertFalse(has(field) && has("Save"))
-        finger(s(R.string.sidebar_add_to_list, "Work"))
+        assertEquals(listOf<Screen>(work, Screen.Destination(Dest.ADD, work.arg)), stack.screens)
+        assertTrue(all().toString(), has("Save"))
         assertEquals("Sort the shed", text(field))
     }
 
@@ -151,8 +149,10 @@ class CardAndMenuTest {
             finger(bar)
             if (typed.isNotEmpty()) type(field, typed)
             finger("Work")
-            assertEquals("\"$typed\"", work, stack.current)
-            finger(s(R.string.sidebar_add_to_list, "Work"))
+            assertEquals("\"$typed\"", work, stack.screens.first())
+            // With something in it the card came along; an empty one is opened there.
+            assertEquals("\"$typed\"", typed.isNotEmpty(), has("Save"))
+            if (typed.isEmpty()) finger(s(R.string.sidebar_add_to_list, "Work"))
             assertEquals(typed, text(field))
         }
         // Naming a list there: the letters are for the list.
