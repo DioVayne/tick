@@ -178,7 +178,10 @@ class TickCore private constructor(context: Context, setup: Setup) {
         reminders.start()
         // Android ended the process before a change was sent, and a job brought the app back for it.
         Aftermath.resume += { runBlocking { engine.sendWaiting() } }
+        repository.drafts.start(app as? Application)
         scope.launch { repository.load() }
+        // Not needed for the first screen, but on the main thread as soon as a page of the Tick opens.
+        scope.launch { WebHost.ahead(app) }
         // Before the triggers: the round of the first screen should know that the app is open.
         (app as? Application)?.let { SendWhileOpen(it, engine, scope).start() }
         (app as? Application)?.let { SyncTriggers(it, engine, scope, ready = repository::load).start() }

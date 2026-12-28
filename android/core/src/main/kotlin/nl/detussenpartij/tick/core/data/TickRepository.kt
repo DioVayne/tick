@@ -79,6 +79,7 @@ import nl.detussenpartij.tick.core.sync.Steps
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.taskedit.DraftKeeper
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebLink
 import nl.detussenpartij.tick.logic.TextCut
@@ -206,7 +207,10 @@ class TickRepository(
         loading.withLock {
             if (loaded) return
             withContext(io) {
-                val stored = sessions.current()?.account
+                val mark = sessions.current()
+                val stored = mark?.account
+                // Before the first screen, so the card for a new task stands open in its first frame.
+                if (mark != null) drafts.load(mark)
                 appKey.value = stored?.opensWebPages == true
                 accountState.value = stored?.let { AccountState.LoggedIn(it.base, it.userId) } ?: AccountState.LoggedOut(sessions.base())
                 try {
@@ -322,6 +326,9 @@ class TickRepository(
     @Volatile var loginQuestion: LoginResult.WouldLose? = null
         private set
 
+    /** The task that is being made, kept on the phone until it is saved or thrown away. */
+    val drafts = DraftKeeper(store, scope)
+
     /** What features keep of a person on this phone that the server does not have, of whoever was here last when nobody is logged in. */
     suspend fun unsentBesides(): List<Unsent> = withContext(io) { besides(this@TickRepository) }
 
@@ -426,7 +433,7 @@ class TickRepository(
         val whose = holder.whose(account)
         if (whose == Owner.Whose.SAME) {
             // The mark stays when the login was still there: work under way goes on, with the new key.
-            val mark = if (old != null && sessions.renew(old, account)) old else sessions.begin(account)
+            val mark = if (old != null && sessions.renew(old, account)) old else sessions.begin(account).also { drafts.load(it) }
             store.write(mark) {
                 it.setMeta(Meta.OWNER, Owner.of(account))
                 // The server dropped the push address together with the old key: say it again with the new one.
@@ -439,7 +446,7 @@ class TickRepository(
             if (!ends(agreed, mayReturn = false)) return wouldLose(Pending.Key(account, replaced, made), holder(), whose)
             store.wipe(owner = Owner.of(account))
             onWiped(false)
-            sessions.begin(account)
+            drafts.load(sessions.begin(account))
         }
         engine.loadSettings()
         appKey.value = account.opensWebPages
@@ -518,6 +525,7 @@ class TickRepository(
      */
     private suspend fun revoked(mark: SessionMark, token: String) = switching.withLock {
         if (mark.account?.token != token) return@withLock
+        drafts.write() // the last letters too: the same person goes on with it
         sessions.end(mayReturn = true)
         sessions.forget()
         store.wipeButUnsent()
@@ -588,6 +596,9 @@ class TickRepository(
      * A new task, at the top of [list]; with [parentId] a new subtask at the bottom of that task (in its list).
      * [more] adds other fields the server takes on creation (`description`, `location`, `repeat`, …).
      * Returns the id of the new task (it is in [openTasks] at once), or null when the title is empty or nobody is logged in.
+     *
+     * [subtasks] come under it in the same step. [draft]: it was made in the composer, whose stored draft goes in that step
+     * too ([DraftKeeper]). So the app can be ended at any moment: all of it is there, or the draft still is.
      */
     suspend fun addTask(
         title: String,
@@ -595,52 +606,59 @@ class TickRepository(
         remindAt: Instant? = null,
         parentId: String? = null,
         more: JsonObject = JsonObject(emptyMap()),
+        subtasks: List<String> = emptyList(),
+        draft: Boolean = false,
     ): String? {
         val name = title.trim()
         if (name.isEmpty()) return null
-        val extra = more.filterValues { it !is JsonNull && !(it is JsonPrimitive && it.isString && it.content.isEmpty()) }
-        return change { tx ->
-            val id = newId()
-            val parent = parentId?.let(tx::task)
-            if (parentId != null && parent == null) return@change null
-            FirstUse.added(tx)
-            val open = tx.allTasks().filter { !it.done && !it.deleted }
-            // On top (the server settles the final position when it gets the task); a subtask goes below its siblings.
-            val position = if (parent == null) open.minOfOrNull { it.position }?.minus(STEP) ?: 0.0
-            else open.filter { it.parentId == parent.id }.maxOfOrNull { it.position }?.plus(STEP) ?: 0.0
-            val inList = parent?.list ?: list.trim().ifEmpty { Task.INBOX }
-            val remind = remindAt?.let { JsonPrimitive(IsoTime.format(it)) }
-            val task = buildJsonObject {
-                put("id", id)
-                put("description", "")
-                put("remind_at", JsonNull)
-                put("notified", false)
-                put("location", JsonNull)
-                put("location_notified", false)
-                put("pinned", false)
-                put("done", false)
-                put("done_at", JsonNull)
-                put("source", "app")
-                put("title", name)
-                if (remind != null && parent == null) put("remind_at", remind)
-                put("list", inList)
-                put("parent_id", parent?.id)
-                put("position", position)
-                // The rhythm is the server's to work out (or LocalRules', with a RepeatEngine): not a field of the task yet.
-                for ((k, v) in extra) if (k != "repeat") put(k, v)
-            }
-            val body = buildJsonObject {
-                put("id", id)
-                put("title", name)
-                if (parent != null) put("parent_id", parent.id)
-                else {
-                    if (remind != null) put("remind_at", remind)
-                    put("list", inList)
-                }
-                for ((k, v) in extra) put(k, v)
-            }
-            OutboxOp(type = OpType.CREATE, taskId = id, body = body.toString(), at = clock(), title = name, task = task.toString())
+        return change({ tx -> newTask(tx, name, list, remindAt, parentId, more) }) { tx, mark, task, add ->
+            for (sub in subtasks) sub.trim().takeIf { it.isNotEmpty() }?.let { add(newTask(tx, it, parentId = task.taskId)) }
+            if (draft) drafts.into(tx, mark)
         }?.taskId
+    }
+
+    private fun newTask(tx: StoreTx, name: String, list: String = Task.INBOX, remindAt: Instant? = null, parentId: String? = null, more: JsonObject = JsonObject(emptyMap())): OutboxOp? {
+        val extra = more.filterValues { it !is JsonNull && !(it is JsonPrimitive && it.isString && it.content.isEmpty()) }
+        val id = newId()
+        val parent = parentId?.let(tx::task)
+        if (parentId != null && parent == null) return null
+        FirstUse.added(tx)
+        val open = tx.allTasks().filter { !it.done && !it.deleted }
+        // On top (the server settles the final position when it gets the task); a subtask goes below its siblings.
+        val position = if (parent == null) open.minOfOrNull { it.position }?.minus(STEP) ?: 0.0
+        else open.filter { it.parentId == parent.id }.maxOfOrNull { it.position }?.plus(STEP) ?: 0.0
+        val inList = parent?.list ?: list.trim().ifEmpty { Task.INBOX }
+        val remind = remindAt?.let { JsonPrimitive(IsoTime.format(it)) }
+        val task = buildJsonObject {
+            put("id", id)
+            put("description", "")
+            put("remind_at", JsonNull)
+            put("notified", false)
+            put("location", JsonNull)
+            put("location_notified", false)
+            put("pinned", false)
+            put("done", false)
+            put("done_at", JsonNull)
+            put("source", "app")
+            put("title", name)
+            if (remind != null && parent == null) put("remind_at", remind)
+            put("list", inList)
+            put("parent_id", parent?.id)
+            put("position", position)
+            // The rhythm is the server's to work out (or LocalRules', with a RepeatEngine): not a field of the task yet.
+            for ((k, v) in extra) if (k != "repeat") put(k, v)
+        }
+        val body = buildJsonObject {
+            put("id", id)
+            put("title", name)
+            if (parent != null) put("parent_id", parent.id)
+            else {
+                if (remind != null) put("remind_at", remind)
+                put("list", inList)
+            }
+            for ((k, v) in extra) put(k, v)
+        }
+        return OutboxOp(type = OpType.CREATE, taskId = id, body = body.toString(), at = clock(), title = name, task = task.toString())
     }
 
     /**
@@ -1204,14 +1222,17 @@ class TickRepository(
     }
 
     /** Applies a change on the phone, queues it and starts sending it. Null when [build] found nothing to do. */
-    private suspend fun change(build: (StoreTx) -> OutboxOp?): OutboxOp? {
+    private suspend fun change(build: (StoreTx) -> OutboxOp?): OutboxOp? = change(build) { _, _, _, _ -> }
+
+    /** As [change], with what belongs to it in the same step ([SyncEngine.change]). */
+    private suspend fun change(build: (StoreTx) -> OutboxOp?, also: (StoreTx, SessionMark, OutboxOp, add: (OutboxOp?) -> Unit) -> Unit): OutboxOp? {
         load()
         val mark = sessions.mark() ?: return null
         var known: List<String> = emptyList()
-        val op = engine.change(mark) { tx ->
+        val op = engine.change(mark, { tx ->
             known = tx.lists().map { it.name }
             build(tx)
-        } ?: return null
+        }) { tx, first, add -> also(tx, mark, first, add) } ?: return null
         send(SyncEngine.partsFor(op, known))
         return op
     }

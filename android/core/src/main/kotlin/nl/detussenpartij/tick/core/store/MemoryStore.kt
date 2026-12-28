@@ -72,7 +72,7 @@ class MemoryStore : LocalStore {
     }
 
     override suspend fun wipeButUnsent() = synchronized(writeLock) {
-        state.value = state.value.let { State(ops = it.ops, meta = it.meta.filterKeys { key -> key == Meta.OWNER || key == Meta.DEVICE }) }
+        state.value = state.value.let { State(ops = it.ops, meta = it.meta.filterKeys { key -> key in Meta.STAYS }) }
     }
 
     private inner class Tx(start: State) : StoreTx {

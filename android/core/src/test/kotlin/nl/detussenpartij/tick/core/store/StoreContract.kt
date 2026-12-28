@@ -164,13 +164,14 @@ object StoreContract {
                 tx.setMeta(Meta.OWNER, "https://tick.test|u1")
                 tx.setMeta(Meta.DEVICE, "device-1")
                 tx.setMeta(Meta.FIRST_SYNC, "1")
+                tx.setMeta(Meta.DRAFT, "half a task")
             }
             store.wipeButUnsent()
             assertEquals(emptyList<Task>(), store.read { it.allTasks() })
             assertEquals(emptyList<TaskList>(), store.read { it.lists() })
             assertNull(store.read { it.meta(Meta.LAST_SYNC) })
             assertNull("reminders start anew", store.read { it.meta(Meta.FIRST_SYNC) })
-            assertEquals(listOf("https://tick.test|u1", "device-1"), store.read { listOf(it.meta(Meta.OWNER), it.meta(Meta.DEVICE)) })
+            assertEquals(listOf("https://tick.test|u1", "device-1", "half a task"), store.read { listOf(it.meta(Meta.OWNER), it.meta(Meta.DEVICE), it.meta(Meta.DRAFT)) })
             val kept = store.read { it.ops() }
             assertEquals(listOf(OpType.CREATE, OpType.DELETE, OpType.RESTORE), kept.map { it.type })
             assertTrue("the numbers go on", store.write { it.addOp(OutboxOp(type = OpType.DELETE, taskId = "b", at = 14)) }.seq > kept.last().seq)
@@ -181,6 +182,7 @@ object StoreContract {
             assertEquals(emptyList<OutboxOp>(), store.read { it.ops() })
             assertEquals(emptyList<TaskList>(), store.read { it.lists() })
             assertNull(store.read { it.meta(Meta.LAST_SYNC) })
+            assertNull("also what was being typed", store.read { it.meta(Meta.DRAFT) })
             assertEquals(emptyList<Task>(), open.exactly(5).last())
         } finally {
             scope.cancel()

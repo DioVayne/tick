@@ -130,6 +130,12 @@ object Meta {
 
     /** The push address this account registered with the server, and when: address, kind, app, language and day, a line each. */
     const val PUSH = "push"
+
+    /** The task that is being made and was not saved yet, with whose it is: [nl.detussenpartij.tick.core.taskedit.StoredDraft]. */
+    const val DRAFT = "draft"
+
+    /** What stays when the server ended the login: whose it is, the id its numbers belong to, and what the person was typing. */
+    val STAYS = listOf(OWNER, DEVICE, DRAFT)
 }
 
 /**
@@ -180,8 +186,8 @@ interface LocalStore {
 
     /**
      * The server ended the login (nobody chose to log out): the tasks, the lists and every stored answer go, but the
-     * outbox stays, with whose it is ([Meta.OWNER]) and the id its numbers belong to ([Meta.DEVICE]). The same person
-     * logging in again sends it after all.
+     * outbox stays, with whose it is ([Meta.OWNER]) and the id its numbers belong to ([Meta.DEVICE]), and so does the
+     * task that was being made ([Meta.DRAFT]). The same person logging in again sends it after all, and goes on with it.
      */
     suspend fun wipeButUnsent()
 }

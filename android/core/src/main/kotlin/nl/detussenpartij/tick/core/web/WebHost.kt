@@ -376,7 +376,9 @@ object WebHost {
      * it is all the page shows. That row is in the block "Display", which the web app does not open as a page of its
      * own (it is not in `NATIVE_SECTIONS` of public/native.js): the page is opened for another block, and this puts
      * the one with the photo in its place, with the web app's own classes for "only this block" (`single`). The rest
-     * of "Display" is the look of a browser, which the app has itself: hidden, also after the row was drawn again.
+     * of "Display" is the look of a browser, which the app has itself: hidden, row by row, and again when the web app
+     * draws the block again (before the phone shows that). Not with a rule of CSS: that takes `:has()`, which a WebView
+     * older than 105 does not know, and it then throws the whole rule away.
      * Asked again after the page was made again (the phone was turned): it does no harm twice.
      *
      * As the other blocks it is not shown before the server has answered: whether there is a photo to remove comes with
@@ -392,8 +394,10 @@ object WebHost {
             "p.querySelectorAll('.set-only').forEach(function(e){e.classList.remove('set-only');e.open=false});" +
             "p.querySelectorAll('.set-only-group').forEach(function(e){e.classList.remove('set-only-group')});" +
             "b.classList.add('set-only');b.closest('.set-group').classList.add('set-only-group');b.open=true;" +
-            "try{var s=new CSSStyleSheet();s.replaceSync('.set-only .set-body>:not(:has(input[type=file])){display:none!important}.set-only .set-body>*{border-top:0!important}');" +
-            "document.adoptedStyleSheets=document.adoptedStyleSheets.concat(s)}catch(e){}return !sign&&!wait})()"
+            "b.querySelectorAll('.set-body').forEach(function(c){var h=function(){[].forEach.call(c.children,function(r){" +
+            "if(r.querySelector('input[type=file]'))r.style.setProperty('border-top','0','important');" +
+            "else r.style.setProperty('display','none','important')})};" +
+            "h();new MutationObserver(h).observe(c,{childList:true})});return !sign&&!wait})()"
 
     /**
      * Opens [url] in the phone's browser. Only a plain web address ([WebTarget.EXTERNAL]); the intent names no app and
@@ -439,6 +443,14 @@ object WebHost {
 
     // The page hosts that exist now (one at most, in practice).
     private val live = AtomicInteger(0)
+
+    /**
+     * Reads [PREFS] for whoever needs it on the main thread later: Android keeps a file it read once. For the start of
+     * the app, on a background thread.
+     */
+    fun ahead(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(USED)
+    }
 
     /** A page host is being made: from now on there may be something of the account in it, so the next [wipe] has work. */
     fun opened(context: Context) {

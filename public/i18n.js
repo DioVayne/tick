@@ -2213,6 +2213,7 @@ export const STRINGS = {
     'nat.trash_more': 'There were older tasks in the trash too. They are shown now.',
     'nat.change_waits': 'Not done: a change on this phone has to be sent first. Try again in a moment.',
     'nat.list_changed_title': 'Not in the list you chose',
+    'nat.draft_list_gone': 'The list "{list}" is no longer there. The task you are making goes to Inbox.',
     'nat.list_changed_stay': '"{title}" stays where it was: the name "{list}" now belongs to a list shared with others.',
     'nat.ok': 'OK',
     // Android native app, milestone 4C: calendars on this phone (PhoneCal; the texts of the old app)
@@ -4750,6 +4751,7 @@ export const STRINGS = {
     'nat.trash_more': 'Er stonden ook nog oudere taken in de prullenbak. Die zie je nu.',
     'nat.change_waits': 'Niet gedaan: eerst moet een wijziging van deze telefoon verstuurd worden. Probeer het zo nog eens.',
     'nat.list_changed_title': 'Niet in de lijst die je koos',
+    'nat.draft_list_gone': 'De lijst "{list}" is er niet meer. De taak die je maakt gaat naar Inbox.',
     'nat.list_changed_stay': '"{title}" blijft staan waar hij stond: de naam "{list}" is nu van een lijst die met anderen gedeeld is.',
     'nat.ok': 'OK',
     // Android native app, milestone 4C: calendars on this phone (PhoneCal; the texts of the old app)

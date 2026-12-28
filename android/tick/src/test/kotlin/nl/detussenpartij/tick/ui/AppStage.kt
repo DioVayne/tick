@@ -73,6 +73,7 @@ import kotlin.math.roundToInt
  *
  * @param width the width of the window in dp, and [height] its height: from 600, or lying on its side, the app has its wide layout.
  * @param features the features of the app; a test can add one of its own.
+ * @param drafts a task that was being made is there already; without it nobody was making one.
  * @param dialogs also look and tap in the windows over the screen (a dialog); without it only the screen itself.
  *
  * The screen is composed by a recomposer of this test, with frames the test sends itself (see ScreenshotTest).
@@ -86,6 +87,7 @@ internal fun appStage(
     features: FeatureRegistry = tick.features,
     dialogs: Boolean = false,
     height: Int = 891,
+    drafts: Boolean = false,
     content: @Composable () -> Unit,
     act: AppStage.() -> Unit,
 ) {
@@ -95,7 +97,7 @@ internal fun appStage(
     if (LargeText.on) tick.look.change { it.copy(textSize = LargeText.size) }
     seeNews(tick)
     Tell.note.value?.let(Tell::done)
-    ComposerDrafts.clear()
+    if (!drafts) ComposerDrafts.clear()
     OpenRequests.task.value?.let { OpenRequests.opened(it) }
     OpenRequests.request.value?.let { OpenRequests.done(it) }
     val frames = BroadcastFrameClock()

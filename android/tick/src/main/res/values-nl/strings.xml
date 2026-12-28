@@ -513,6 +513,8 @@
     <!-- {title}, {list} -->
     <string name="store_list_changed">\"%1$s\" staat in Inbox: de naam \"%2$s\" is nu van een lijst die met anderen gedeeld is.</string>
     <string name="nat_list_changed_title">Niet in de lijst die je koos</string>
+    <!-- {list} -->
+    <string name="nat_draft_list_gone">De lijst \"%1$s\" is er niet meer. De taak die je maakt gaat naar Inbox.</string>
     <!-- {title}, {list} -->
     <string name="nat_list_changed_stay">\"%1$s\" blijft staan waar hij stond: de naam \"%2$s\" is nu van een lijst die met anderen gedeeld is.</string>
     <string name="nat_ok">OK</string>

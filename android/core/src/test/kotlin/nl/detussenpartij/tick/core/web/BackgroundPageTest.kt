@@ -34,6 +34,17 @@ class BackgroundPageTest {
         for (word in listOf("http", "token", "fetch", "cookie", "localStorage")) assertFalse(word, word in WebHost.BACKGROUND_READY)
     }
 
+    /**
+     * What is hidden is hidden element by element. A rule with `:has()` is dropped whole by a WebView older than 105
+     * (Android 12 has 91 until the store renews it), and then the look of the web app stood around the photo.
+     */
+    @Test fun `the script asks nothing of the page that an older WebView does not know`() {
+        for (word in listOf(":has(", ":is(", ":where(", "?.", "??", ".at(", "replaceAll")) assertFalse(word, word in WebHost.BACKGROUND_READY)
+        assertTrue("the photo's row is told from the others by its file", "querySelector('input[type=file]')" in WebHost.BACKGROUND_READY)
+        assertTrue("and again when the block is drawn again", "new MutationObserver(" in WebHost.BACKGROUND_READY)
+        assertTrue("which puts new rows in the same place", "S.parts[part]?.replaceChildren(" in settings)
+    }
+
     /** When this fails the web app opens the block by itself, and the entry in WebPagesFeature can be a plain one. */
     @Test fun `the web app does not open the block of the photo as a page of its own`() {
         val sections = Regex("""NATIVE_SECTIONS = \[([^\]]*)]""").find(File("../../public/native.js").readText())!!.groupValues[1]

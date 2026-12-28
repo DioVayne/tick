@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.AccountSwitch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
@@ -80,6 +81,7 @@ import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.rememberTickZone
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
+import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.core.tasklist.rememberAddButtons
@@ -95,6 +97,7 @@ internal fun DriveWatch() {
     val context = LocalContext.current.applicationContext
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
+    val work = LocalWorkDispatcher.current
     // Off for the account (Settings, or "Never"): the phone does not look where it is, as `startWatch`
     // of the web app does not with `CONFIG.driveMode === false`.
     val start = LocalFeatures.current?.context?.server ?: ServerConfig.NONE
@@ -105,8 +108,15 @@ internal fun DriveWatch() {
     // Only while Tick is visible (`visibilitychange`); back on the screen the watching starts again, and a
     // permission given meanwhile counts from then.
     LifecycleResumeEffect(Unit) {
-        val watching = DriveState.watch(context, scope)
-        onPauseOrDispose { watching?.close() }
+        var watching: AutoCloseable? = null
+        val starting = scope.launch {
+            withContext(work) { DriveState.ahead(context) }
+            watching = DriveState.watch(context, scope)
+        }
+        onPauseOrDispose {
+            starting.cancel()
+            watching?.close()
+        }
     }
     val active by DriveState.active.collectAsState()
     LaunchedEffect(active) { if (active && DriveState.opens()) nav.open(DriveFeature.DEST) }

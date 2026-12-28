@@ -143,6 +143,14 @@ internal object DriveState {
     }
 
     /**
+     * Reads what is kept of driving mode, before [watch]: the first location may come at once, on the main thread, and
+     * Android keeps a file it read once. Off the main thread.
+     */
+    fun ahead(context: Context) {
+        prefs(context).contains(WARNED)
+    }
+
+    /**
      * Watches for as long as what comes back is not closed: the phone's locations and, every [TICK_MS], the time.
      * Null when Tick may not use the location: driving mode never asks for it out of the blue.
      */
