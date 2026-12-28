@@ -10,7 +10,7 @@ These block the switch-over, or cost people something. The first four come befor
 |---|---|---|---|
 | 1 | **The Play app must accept another address.** `LoginScreen` hides **Other address** when the build has a start address (`fixedBase`), and the Play build has one: app.ticktodo.nl. | The current Play app can point to any Tick (*Phone settings › Change address*), and the store text promises it. Somebody who uses the Play app with their own Tick stays logged in after the update, but every new login, also "Log in again" for a page in Settings, only offers app.ticktodo.nl. | App change (advice), or the owner drops the promise (see [Store listing](#5-store-listing)) |
 | 2 | **Firebase works on both Ticks.** Steps: `docs/superpowers/specs/2026-12-28-firebase-stappen.md`. | Without it the phone no longer gets the overdue round, Home Assistant triggers, calendar clashes and everything about sharing. Today those come through Chrome. | Owner, then Manager |
-| 3 | **The privacy page is right** (see [Privacy page](#3-privacy-page)). | It says the push service cannot read notifications. That is not true for Firebase. The page must be live before the new Data safety answers are sent in. | Owner approves, Manager deploys |
+| 3 | **What goes through Firebase is encrypted for the phone** (Q-123 on the server, the app side in `core/notify/PushCrypto.kt`), and the privacy page says what the push service can still see (see [Privacy page](#3-privacy-page)). | The page promises that the push service cannot read notifications. No `FCM_*` value on any server before both sides are live. | Manager and builders |
 | 4 | **The Chrome subscription of the old app is removed** for people who update (plan, section 4 point 5). No code for it was found in `src/`. | Otherwise reminders come twice: from the app and from Chrome. | Manager checks |
 | 5 | **"Alarms & reminders" after the update.** Android 14 and newer does not grant it by itself, and the walk *Set up this phone* only comes after a new login, not after an update. | Reminders can then come some minutes late until the person finds the setting. Advice: start the walk once after the update as well. | App change (advice) |
 | 6 | **The build steps point to the new app.** `.github/workflows/android-release.yml`, `SETUP.md` (step 10 and the two maintainer parts) and `README.md` in this folder still name `android/app`, Chrome and *Change address*. | A tag would build the old app. | Manager |
@@ -75,9 +75,9 @@ Not in Play Console, but Google compares it with the form. The text is in `publi
 | Key | Proposal EN | Proposal NL |
 |---|---|---|
 | `priv.what_push` | For notifications: the address that your browser or phone gives Tick to deliver them. For the Android app this is an ID from Firebase, Google's notification service, for that installation of the app. | Voor meldingen: het adres dat je browser of telefoon aan Tick geeft om ze te bezorgen. Bij de Android-app is dat een nummer van Firebase, de meldingendienst van Google, voor die installatie van de app. |
-| `priv.others_push` | Notifications are delivered by the push service of your browser or phone (for example Google, Apple or Mozilla). Messages to a browser are encrypted, so that service cannot read them. Messages to the Android app go through Google (Firebase Cloud Messaging) over a secure connection; Google could technically read them. Reminders your phone rings itself do not go through it. | Meldingen worden bezorgd door de pushdienst van je browser of telefoon (bijvoorbeeld Google, Apple of Mozilla). Berichten naar een browser zijn versleuteld, dus die dienst kan ze niet lezen. Berichten naar de Android-app gaan via Google (Firebase Cloud Messaging) over een beveiligde verbinding; Google kan ze technisch lezen. |
+| `priv.others_push` | Notifications are delivered by the push service of your browser or phone (for example Google, Apple or Mozilla). Tick encrypts the content for your device, so that service cannot read it. It can see that a notification is sent, when, roughly how large it is, and to which device address. | Meldingen worden bezorgd door de pushdienst van je browser of telefoon (bijvoorbeeld Google, Apple of Mozilla). Tick versleutelt de inhoud voor jouw apparaat, dus die dienst kan die niet lezen. Wel ziet die dienst dat er een melding gaat, wanneer, ongeveer hoe groot die is en naar welk apparaatadres. |
 
-The last English sentence is only true if the server stops sending reminders the phone rings itself: today it sends those through Firebase as well. **Leave it out** unless that changes. A stricter way for later: send only the ID of the task through Firebase and let the app fetch the text.
+These sentences are true only once notifications through Firebase are encrypted for the phone (Q-123).
 
 ### 4. Other declarations
 
@@ -177,7 +177,7 @@ Proposals only: the owner edits these texts live. Write the live edits back firs
 | Story On time on the road | 708 / 712 | Under *Tick on this phone* | Zet in de Android-app onder **Instellingen › Meldingen en plekken** *Op tijd melden onderweg* aan. | In the Android app, under **Settings › Notifications and places**, turn on *On time on the road*. |
 | The Android app | 760 / 764 | The same Tick as on app.ticktodo.nl, plus place reminders, the widget and quick add | Je hebt dezelfde taken als op **app.ticktodo.nl**, plus meldingen op een plek, herinneringen die ook zonder internet afgaan, de widget en snel toevoegen. Werkt op Android 12 en nieuwer. | You have the same tasks as on **app.ticktodo.nl**, plus reminders at a place, reminders that also ring without internet, the widget and quick add. Works on Android 12 and newer. |
 | Privacy: what is kept | 830 / 834 | The address your browser or phone gives | Add: Bij de Android-app is dat een nummer van Google (Firebase). | Add: For the Android app that is an ID from Google (Firebase). |
-| Privacy: services | 844 / 848 | Notifications go through the push service of your browser or phone, encrypted | Meldingen gaan via de pushdienst van je browser of telefoon. Naar een browser zijn ze versleuteld; naar de Android-app gaan ze via Google, dat ze technisch kan lezen. | Notifications go through the push service of your browser or phone. To a browser they are encrypted; to the Android app they go through Google, which could technically read them. |
+
 
 **Must change:** the last row (it becomes untrue) and the four rows with old names or version numbers. The others are improvements.
 
@@ -203,7 +203,6 @@ All pictures in `site/public/img/app/` show the web app. That stays right for th
 |---|---|
 | `location` (lines 220 and 419), `places` (583) | Choosing a place looks different, and place reminders are Android only |
 | `share-in` (604) | Sharing to Tick on Android opens quick add, not the card shown |
-
 | Should, if they look clearly different | |
 |---|---|
 | `driving` (221, 593), `remind` (377), `today` (399), `offline` (473), `calendar` (483), `bar` (498), `pick-calendar` (559, 573) | Shown as "on a phone" |

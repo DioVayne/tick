@@ -67,7 +67,7 @@ Lukt stap 3 niet, laat de bestanden dan op je computer staan en meld alleen de f
 1. De bestanden alleen voor `dio` leesbaar maken.
 2. Uit `google-services.json` de waarden halen: `FCM_PROJECT_ID`, `FCM_SENDER_ID`, `FCM_API_KEY` en per app het nummer voor `FCM_APPS`. Dit zijn geen geheimen, maar ze gaan toch niet in git.
 3. Ze in de instellingen van beide Ticks zetten: op je eigen Tick de twee namen met `nl.detussenpartij.tick`, op app.ticktodo.nl de twee met `nl.ticktodo.app`.
-4. De geheime sleutel als `FCM_SERVICE_ACCOUNT` op beide servers opslaan, zonder hem te tonen.
+4. De geheime sleutel als `FCM_PUSH_ACCOUNT` op beide servers opslaan, zonder hem te tonen.
 5. Uitrollen, en met Tick Next een testmelding sturen.
 
 De techniek staat in `ARCHITECTURE.md`, onder "Firebase setup (owner)".
@@ -87,7 +87,7 @@ Dit blijft werken: herinneringen op een tijd, meldingen op een plek, de widget e
 De app van nu krijgt die meldingen wel, via Chrome. Zonder Firebase gaat de overstap dus ten koste van iedereen die ze gebruikt. **Advies: stap niet over voordat dit op beide Ticks werkt.**
 
 ## Goed om te weten
-- **Privacy.** Google geeft elke installatie een nummer en bezorgt de melding. De tekst, zoals de titel van een taak, gaat beveiligd naar Google, maar Google kan hem technisch lezen. Bij meldingen naar een browser kan dat niet. De privacyverklaring en het formulier *Data safety* moeten daarop aangepast worden; de stappen staan in `store/google-play/switch-over.md`.
+- **Privacy.** Google geeft elke installatie een nummer en bezorgt de melding. Tick versleutelt de tekst voor jouw telefoon, dus Google kan hem niet lezen. Google ziet wel dat er een melding gaat, wanneer, ongeveer hoe groot en naar welk toestel. De Manager zet Firebase pas aan als die versleuteling op de server en in de app klaar is. Het formulier *Data safety* moet wel aangepast worden; de stappen staan in `store/google-play/switch-over.md`.
 - **Mensen met een eigen Tick** en de app van GitHub hebben voor deze meldingen een eigen Firebase-project nodig, met daarin `nl.detussenpartij.tick`. De app haalt de gegevens bij hun Tick op, dus een andere app is niet nodig. In `SETUP.md` staat dit nog niet.
 - **Sleutel kwijt of uitgelekt?** Meld het meteen. Je trekt hem in op <https://console.cloud.google.com/iam-admin/serviceaccounts> (project Tick, het account met `firebase-adminsdk`, **Keys**) en maakt een nieuwe volgens deel 3, stap 5 en 6.
 
