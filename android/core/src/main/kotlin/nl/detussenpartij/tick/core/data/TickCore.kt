@@ -34,6 +34,7 @@ import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.LogicRepeatEngine
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.RepeatEngine
+import nl.detussenpartij.tick.core.sync.SendWhileOpen
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncJobs
@@ -178,6 +179,8 @@ class TickCore private constructor(context: Context, setup: Setup) {
         // Android ended the process before a change was sent, and a job brought the app back for it.
         Aftermath.resume += { runBlocking { engine.sendWaiting() } }
         scope.launch { repository.load() }
+        // Before the triggers: the round of the first screen should know that the app is open.
+        (app as? Application)?.let { SendWhileOpen(it, engine, scope).start() }
         (app as? Application)?.let { SyncTriggers(it, engine, scope, ready = repository::load).start() }
     }
 

@@ -317,8 +317,43 @@ object WebHost {
         view.evaluateJavascript(script) { if (cont.isActive) cont.resume(it) }
     }
 
-    /** The one block of the web app's Settings a page was opened for is there (`single` in public/settingsview.js). */
-    const val SETTINGS_READY = "!!document.querySelector('.set-single .set-only[open]')"
+    /** Waits until what is in the page now is what the next picture of it shows. May never come (see [ask]): put a time on it. */
+    internal suspend fun pictured(view: WebView): Unit = suspendCancellableCoroutine { cont ->
+        view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                if (cont.isActive) cont.resume(Unit)
+            }
+        })
+    }
+
+    /**
+     * `p` is the page with the one block (`single` in public/settingsview.js). It draws itself twice: at once with
+     * what the browser remembers, everything switched off, and again when the server has answered (`openSettings`).
+     * Between the two it is empty or grey, and one block says "only online" already. The field of the webhook tells them
+     * apart, because it is in the page whichever block is open (`advancedBlock`, `paintWebhook`): it can be used once
+     * the server answered; there is a line above it that says "only online" once it did not; and until then neither.
+     * `up` is 1 with an answer, 0 without a connection and null while it is not known. A page that is built another
+     * way (no such field) counts as answered.
+     */
+    private const val SETTINGS_UP =
+        "var p=document.querySelector('.set-single');if(!p)return false;" +
+            "var k=p.querySelector('.set-keys'),a=k&&k.closest('.set-block'),u=a&&a.querySelector('input.set-url[type=url]')," +
+            "n=u&&u.disabled?u.closest('.set-inline').previousElementSibling:null," +
+            "up=!u||!u.disabled?1:n&&n.textContent?0:null;"
+
+    /**
+     * The one block of the web app's Settings a page was opened for is there with all that is in it, and it can be used;
+     * or it says itself that there is no connection. Some blocks ask the server once more for what is in them
+     * (`paintCalendar` and `paintKeys` are empty until then, `paintHaSettings` keeps the one line it had: `was`).
+     * Fixed text, and only yes or no comes back.
+     */
+    const val SETTINGS_READY =
+        "(function(){" + SETTINGS_UP +
+            "var o=p.querySelector('.set-only');if(!o||!o.open)return false;" +
+            "var b=o.contains(k)?k:o.querySelector('.set-body');if(!b)return true;" +
+            "if(up===null){p.was=b.textContent;return false}if(up===0)return true;" +
+            "var c=b.children;if(c.length!==1||!c[0].classList.contains('set-note'))return c.length>0;" +
+            "return p.was!==undefined&&b.textContent!==p.was})()"
 
     /**
      * The row "Background photo" of the web app's Settings (`backgroundRow` in public/settingsview.js) is there, and
@@ -326,12 +361,13 @@ object WebHost {
      * own (it is not in `NATIVE_SECTIONS` of public/native.js): the page is opened for another block, and this puts
      * the one with the photo in its place, with the web app's own classes for "only this block" (`single`). The rest
      * of "Display" is the look of a browser, which the app has itself: hidden, also after the row was drawn again.
-     * Asked again after the page was made again (the phone was turned): it does no harm twice. Fixed text, and only
-     * yes or no comes back.
+     * Asked again after the page was made again (the phone was turned): it does no harm twice. As the other blocks it
+     * is not shown before the server has answered: whether there is a photo to remove comes with that. Fixed text, and
+     * only yes or no comes back.
      */
     const val BACKGROUND_READY =
-        "(function(){var p=document.querySelector('.set-single');" +
-            "var i=p&&p.querySelector('.set-block input[type=file][accept^=\"image\"]');if(!i)return false;" +
+        "(function(){" + SETTINGS_UP + "if(up===null)return false;" +
+            "var i=p.querySelector('.set-block input[type=file][accept^=\"image\"]');if(!i)return false;" +
             "var b=i.closest('.set-block');if(b.classList.contains('set-only'))return b.open;" +
             "p.querySelectorAll('.set-only').forEach(function(e){e.classList.remove('set-only')});" +
             "p.querySelectorAll('.set-only-group').forEach(function(e){e.classList.remove('set-only-group')});" +

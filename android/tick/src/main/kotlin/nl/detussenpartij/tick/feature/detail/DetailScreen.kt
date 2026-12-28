@@ -153,19 +153,19 @@ internal fun DetailScreen(arg: TaskArg?) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Unit) {
-    val task = model.task
+    val actions = LocalTaskActions.current
+    val ticks by actions.ticks.collectAsState()
+    val task = ticks[model.task.id].let { tick -> remember(model.task, tick) { DetailData.shown(model.task, tick) } }
     val colors = TickTheme.colors
     val nav = LocalNavigator.current
     val place = LocalPlace.current
     val repo = LocalRepository.current
-    val actions = LocalTaskActions.current
     val features = LocalFeatures.current
     val context = LocalContext.current
     val clock = LocalClock.current
     val edits = rememberTaskEdits()
     val words = rememberTimelineText()
     val formats = rememberTimelineFormats()
-    val ticks by actions.ticks.collectAsState()
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
 
     // Just ticked (a repeating task is open again at once, with Undo): shown as completed, as in the lists.

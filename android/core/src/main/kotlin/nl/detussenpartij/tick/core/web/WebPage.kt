@@ -375,6 +375,8 @@ internal fun PageHost(base: String, path: String, state: WebPageState, keep: Web
     if (ready != null) LaunchedEffect(state.drawn) {
         if (!state.drawn) return@LaunchedEffect
         withTimeoutOrNull(READY_MS) { while (keep.view?.let { WebHost.holds(it, ready) } == false) delay(READY_STEP_MS) }
+        // It is in the page now, but the screen may still have the picture from before it.
+        withTimeoutOrNull(PICTURE_MS) { keep.view?.let { WebHost.pictured(it) } }
         state.ready()
     }
     // The app's theme changed while the page was open.
@@ -736,8 +738,11 @@ private fun StatusButton(label: String, onClick: () -> Unit) {
 }
 
 /** How long the page gets to draw what was asked for, before it is shown as it is; and how often the app looks. */
-private const val READY_MS = 10_000L
+private const val READY_MS = 15_000L
 private const val READY_STEP_MS = 50L
+
+/** How long the page gets to put on the screen what is in it, before it is shown as it is. */
+private const val PICTURE_MS = 1_500L
 
 /** How long the page may take to say whether it has a question open, before back closes it. */
 private const val ANSWER_MS = 1000L

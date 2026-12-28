@@ -19,6 +19,7 @@ import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.LocalStore
+import nl.detussenpartij.tick.core.store.StoreTx
 import java.net.URLEncoder
 import java.time.Instant
 
@@ -83,7 +84,12 @@ object TriggerRules {
  * needs the server right now: it goes straight to the server, not through the outbox, exactly as in the web app.
  * Get it with `TickRepository.triggers`.
  */
-class Triggers internal constructor(private val store: LocalStore, private val online: OnlineCall) {
+class Triggers internal constructor(
+    private val store: LocalStore,
+    private val online: OnlineCall,
+    /** Puts what the server just took in a task on the phone: `SyncEngine.told`. */
+    private val told: (tx: StoreTx, taskId: String, fields: JsonObject) -> Unit,
+) {
     private val kept = KeptAnswer(store, KEY)
 
     val state: Flow<TriggerState> = kept.flow.map(::parse).distinctUntilChanged()
@@ -113,10 +119,7 @@ class Triggers internal constructor(private val store: LocalStore, private val o
         }
         // The bolt on the row: a new choice has not notified yet (the server sets ha_wait the same way).
         val wait = (link?.get("ids") as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.content in known }
-        store.write(this) { tx ->
-            val task = tx.task(taskId) ?: return@write
-            if ((task.json["ha_wait"] == JsonPrimitive(true)) != wait) tx.putTask(task.edit { put("ha_wait", JsonPrimitive(wait)) })
-        }
+        store.write(this) { tx -> told(tx, taskId, JsonObject(mapOf("ha_wait" to JsonPrimitive(wait)))) }
         1
     }
 

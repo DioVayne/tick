@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.sync.SyncState
+import nl.detussenpartij.tick.core.tasklist.Tick
+import nl.detussenpartij.tick.core.tasklist.Ticks
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.logic.CalendarLink
 
@@ -44,6 +46,13 @@ internal object DetailData {
 
     fun model(task: Task, all: List<Task>, parent: Task?): DetailModel =
         DetailModel(task, all.filter { it.parentId == task.id && !it.deleted }.sortedWith(compareBy<Task> { it.position }.thenBy { it.id }), parent)
+
+    /**
+     * The task as the panel draws it: the day a repeating task goes back to is there from the tap on Undo, and not the
+     * next one first until the undo is in the database ([Ticks.apply] does the same for the lists).
+     */
+    fun shown(task: Task, tick: Tick?): Task =
+        if (tick?.restoring != true || task.done) task else Ticks.apply(listOf(task), mapOf(task.id to tick)).tasks.firstOrNull { it.id == task.id } ?: task
 
     /**
      * The subtasks the panel lists (`drawSubtasks` in detail.js): of a completed task all of them, of an open task

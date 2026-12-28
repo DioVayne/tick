@@ -15,12 +15,14 @@ import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.model.IsoTime
+import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.child
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.LocalStore
+import nl.detussenpartij.tick.core.store.StoreTx
 import nl.detussenpartij.tick.logic.AiBudget
 import nl.detussenpartij.tick.logic.TaskDuration
 import java.net.URLEncoder
@@ -70,12 +72,14 @@ data class AiUsage(val used: Double, val budget: Double, val resetAt: Instant)
  * change nothing about a task; adding them goes through the ordinary functions of the repository.
  * Get it with `TickRepository.ai`.
  *
+ * @param told puts what the server just took in a task on the phone, unless the task says it is not needed: `SyncEngine.told`.
  * @param settled sends the changes of this task that still wait on the phone: the server reads the task itself.
  */
 class AiHelp internal constructor(
     private val store: LocalStore,
     private val sessions: Sessions,
     private val online: OnlineCall,
+    private val told: (tx: StoreTx, taskId: String, fields: JsonObject, unless: (Task) -> Boolean) -> Unit,
     private val settled: suspend (SessionMark, taskId: String) -> Online?,
 ) {
     private val splitsNow = SessionValue<Map<String, Split>>(sessions, emptyMap())
@@ -172,11 +176,9 @@ class AiHelp internal constructor(
             store.write(this) { tx ->
                 for ((id, minutes) in lengths) {
                     // Only where there is nothing yet: a length chosen by hand, or a newer one, wins.
-                    val task = tx.task(id)?.takeIf { it.durationSource == null && !it.deleted } ?: continue
-                    tx.putTask(task.edit {
-                        put(TaskDuration.MINUTES, JsonPrimitive(minutes))
-                        put(TaskDuration.SOURCE, JsonPrimitive(TaskDuration.BY_AI))
-                    })
+                    told(tx, id, JsonObject(mapOf(TaskDuration.MINUTES to JsonPrimitive(minutes), TaskDuration.SOURCE to JsonPrimitive(TaskDuration.BY_AI)))) {
+                        it.durationSource != null || it.deleted
+                    }
                 }
             }
         }
