@@ -8,6 +8,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.SessionMark
 import java.io.File
 import java.io.IOException
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 
 /**
  * What the server said in an error answer: the body of an `HttpError` (`src/errors.ts`) is
@@ -34,6 +37,27 @@ data class ServerError(
             return ServerError(o.text("key"), vars, o.text("error"))
         }
     }
+}
+
+/**
+ * The header `Retry-After`: how long a server (or what stands in front of it, such as Cloudflare) wants to be left
+ * alone. In seconds, or as a date; a date is compared with the answer's own `Date`, so the phone's clock may be off.
+ */
+internal object RetryAfter {
+    fun ms(headers: Map<String, List<String>>, now: Long = System.currentTimeMillis()): Long? {
+        val value = headers["retry-after"]?.firstOrNull()?.trim() ?: return null
+        if (value.isNotEmpty() && value.all { it in '0'..'9' }) return (value.toLongOrNull() ?: Long.MAX_VALUE).coerceAtMost(MOST_S) * 1000
+        val at = date(value) ?: return null
+        return (at - (headers["date"]?.firstOrNull()?.let(::date) ?: now)).coerceIn(0, MOST_S * 1000)
+    }
+
+    private fun date(value: String): Long? = try {
+        ZonedDateTime.parse(value.trim(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+    } catch (_: DateTimeParseException) {
+        null
+    }
+
+    private const val MOST_S = 24 * 60 * 60L
 }
 
 /** The outcome of one call to the Tick API. */
@@ -63,13 +87,15 @@ sealed interface ApiResult {
     data object Offline : ApiResult
 
     /** Tick said no (another 4xx, with its reason): trying the same thing again will not help. [error] says why. */
-    data class Refused(val status: Int, val error: ServerError) : ApiResult
+    data class Refused(val status: Int, val error: ServerError, val retryAfterMs: Long? = null) : ApiResult
 
     /**
      * Anything else: a server error (5xx), or an answer that is not Tick's own (the page of a hotel's wifi, a proxy or
      * a firewall that says 403 or 404 for itself). Says nothing about what was asked: may work later.
+     *
+     * @property retryAfterMs how long the answer says to wait ([RetryAfter]), or null.
      */
-    data class Failed(val status: Int, val error: ServerError) : ApiResult
+    data class Failed(val status: Int, val error: ServerError, val retryAfterMs: Long? = null) : ApiResult
 }
 
 /** How a call proves who it is. */
@@ -281,9 +307,9 @@ class Api(private val transport: HttpTransport) {
         val error = ServerError.parse(res.body)
         return when {
             // Every refusal of Tick carries its key (`errorBody` in src/errors.ts). Without one it is not Tick's word.
-            res.status !in 400..499 || error.key?.startsWith("err.") != true -> ApiResult.Failed(res.status, error)
+            res.status !in 400..499 || error.key?.startsWith("err.") != true -> ApiResult.Failed(res.status, error, RetryAfter.ms(res.headers))
             res.status == 401 -> ApiResult.Unauthorized(error)
-            else -> ApiResult.Refused(res.status, error)
+            else -> ApiResult.Refused(res.status, error, RetryAfter.ms(res.headers))
         }
     }
 

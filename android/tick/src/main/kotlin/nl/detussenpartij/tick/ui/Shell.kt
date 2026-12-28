@@ -394,6 +394,9 @@ fun Shell(
     SideEffect { if (shown.id == Dest.TASKS && view != null && view != TaskView.Done) lastList = view.arg }
     // A list that is renamed or deleted elsewhere while it is on the screen: the screen goes along, or to all tasks.
     var knownLists by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
+    // Going somewhere else is a reason to try again what could not be sent yet.
+    val top = stack.last().key()
+    LaunchedEffect(top) { repo.screenOpened() }
     LaunchedEffect(lists, stack) { knownLists = ShellNav.followLists(backStack, lists, knownLists) }
     // A sheet that was closed starts empty the next time; one that lies under another (a task under its subtask) is
     // still there when you come back. Screens keep their state anyway.

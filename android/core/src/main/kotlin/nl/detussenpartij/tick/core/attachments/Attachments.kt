@@ -213,7 +213,7 @@ class Attachments internal constructor(
         store.write(mark) { tx ->
             val task = tx.task(taskId) ?: return@write
             val now = (task.json["attachments"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-            tx.putTask(task.edit { put("attachments", JsonArray(change(now))) })
+            engine.told(tx, taskId, JsonObject(mapOf("attachments" to JsonArray(change(now)))))
         }
     }
 

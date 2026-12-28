@@ -70,6 +70,11 @@ import java.util.UUID
  * - **401 of Tick**: the key is gone: everything stops and [onUnauthorized] forgets the account.
  * - After a failed round the rounds nobody asked for (app start, timer, network) wait: 30 s, doubling, to at most
  *   5 minutes without a connection and an hour with a failing server. A refresh by the user always goes through.
+ * - **While the app is open and a change waits** ([inFront]) nobody has to wait that long: such a round may go ahead
+ *   of time, see [early]. It costs one request as long as it does not work (nothing is fetched then), and it leaves
+ *   the waiting times above as they are.
+ * - **A server that says how long to wait** (`Retry-After`, or a 429 without one) is not asked before that, by nothing
+ *   but the user's own refresh.
  *
  * Everything here may be called from any thread; the network and the database are used on [io].
  */
@@ -119,6 +124,7 @@ class SyncEngine(
         val mutex = Mutex()
         var wanted: Parts? = null
         var wantedByUser = false
+        var wantedNow = false
         var last: SyncResult = SyncResult.Skipped
     }
 
@@ -129,12 +135,62 @@ class SyncEngine(
     @Volatile private var retryAt = 0L
     @Volatile private var failures = 0
 
+    // The server said not to come back before [askedUntil]; it said so at [askedAt].
+    @Volatile private var askedAt = 0L
+    @Volatile private var askedUntil = 0L
+
+    /**
+     * How the last round that did not work ended: [at] which moment, and since when ([erringSince]) the server gives
+     * nothing but errors (null: it does not answer at all). Null when all is well.
+     */
+    private class Trouble(val at: Long, val erringSince: Long?)
+
+    private val trouble = MutableStateFlow<Trouble?>(null)
+
+    /** Another value after every round that did not work, null when all is well: what [SendWhileOpen] follows. */
+    internal val troubled: Flow<Any?> get() = trouble
+
+    /**
+     * Is a screen of the app on show? Then a change that waits is sent soon after the server is back, and at once when
+     * the person does something. In the background the waiting times stay as they are: nobody looks, and job 102 is there.
+     */
+    @Volatile var inFront: Boolean = false
+
     // When the server last answered a request properly (see SET_ASIDE_ATTEMPTS).
     @Volatile private var serverOkAt = 0L
 
     init {
         sessions.onEnd(::reset)
     }
+
+    /** What went to the server besides the outbox since the round that runs now (or ran last) began: see [told]. */
+    private class Told(val taskId: String, val fields: JsonObject, val unless: (Task) -> Boolean)
+
+    // Guarded by [lock].
+    private val told = ArrayList<Told>()
+
+    /**
+     * The server has just taken [fields] of a task, straight from a screen and not through the outbox (an attachment,
+     * a trigger, a length of the AI): they are in the phone's copy at once. An answer of the server that is still on
+     * its way was made before that and does not have them. So they are put back on every answer of the round that runs
+     * now; the next round is asked for later and is believed again. Call it in the transaction that belongs to the
+     * answer.
+     *
+     * @param unless a task in the server's list that needs them no more: what stands there is newer.
+     */
+    internal fun told(tx: StoreTx, taskId: String, fields: JsonObject, unless: (Task) -> Boolean = { false }) {
+        val new = Told(taskId, fields, unless)
+        synchronized(lock) { told += new }
+        val task = tx.task(taskId) ?: return
+        new.on(task).let { if (it != task) tx.putTask(it) }
+    }
+
+    private fun Told.on(task: Task): Task =
+        if (task.id != taskId || unless(task) || fields.all { (key, value) -> task.json[key] == value }) task
+        else Task.fromJson(JsonObject(task.json + fields)) ?: task
+
+    /** A task of the server, with what it was told meanwhile. */
+    private fun retold(task: Task): Task = synchronized(lock) { told.fold(task) { t, new -> new.on(t) } }
 
     /** The state for the screens; see [SyncState]. */
     val state: Flow<SyncState> = combine(status, store.outbox(), store.meta(Meta.LAST_SYNC)) { s, ops, lastSync ->
@@ -164,8 +220,10 @@ class SyncEngine(
      *
      * @param byUser the user asked (pull to refresh, login): do not hold back after an earlier failure, and fetch the
      *   server's settings even when they were fetched a moment ago.
+     * @param soon the person did something in the app (a change, another screen): a reason to try again what waits,
+     *   see [early].
      */
-    suspend fun sync(parts: Parts = Parts.ALL, byUser: Boolean = false): SyncResult {
+    suspend fun sync(parts: Parts = Parts.ALL, byUser: Boolean = false, soon: Boolean = false): SyncResult {
         // Always who is there now, whatever the caller is pinned to: a round is nobody's work in particular.
         val mark = withContext(io) { sessions.current() }
         val line = synchronized(lock) {
@@ -173,23 +231,27 @@ class SyncEngine(
             line.also {
                 it.wanted = (it.wanted ?: Parts.NONE) + parts
                 it.wantedByUser = it.wantedByUser || byUser
+                it.wantedNow = it.wantedNow || soon
             }
         }
         var ran: SyncRound? = null
         val result = line.mutex.withLock {
             val todo: Parts
             val user: Boolean
+            val now: Boolean
             synchronized(lock) {
                 // Null: a round that started after this request took it along.
                 todo = line.wanted ?: return@withLock line.last
                 user = line.wantedByUser
+                now = line.wantedNow
                 line.wanted = null
                 line.wantedByUser = false
+                line.wantedNow = false
             }
             val startedAt = clock()
             val sent = ArrayList<OutboxOp>()
             val result = try {
-                if (mark == null) SyncResult.NoAccount else withContext(io + mark) { round(mark, todo, user, sent) }
+                if (mark == null) SyncResult.NoAccount else withContext(io + mark) { round(mark, todo, user, now, sent) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -217,6 +279,16 @@ class SyncEngine(
     /** A round for the changes that wait, when there are any; asks the server nothing when there are none. */
     suspend fun sendWaiting() {
         if (store.read { tx -> tx.ops().any { it.waiting } }) sync(Parts.NONE)
+    }
+
+    /**
+     * Tries again what could not be sent, when it is time ([early]). [soon]: the person is busy in the app (another
+     * screen, back in the app; `wake` in public/app.js). Asks nothing when no round failed, or while one runs: then
+     * what waits is on its way already.
+     */
+    suspend fun retry(soon: Boolean = false) {
+        if (trouble.value == null || synchronized(lock) { line.mutex.isLocked }) return
+        if (store.read { tx -> tx.ops().any { it.waiting } }) sync(Parts.NONE, soon = soon)
     }
 
     /**
@@ -248,6 +320,9 @@ class SyncEngine(
     private fun reset() {
         failures = 0
         retryAt = 0
+        askedUntil = 0
+        trouble.value = null
+        synchronized(lock) { told.clear() }
         serverOkAt = 0
         zone = ZoneId.systemDefault()
         defaultTime = DefaultTime.FALLBACK
@@ -352,15 +427,24 @@ class SyncEngine(
 
     // ---------- one round ----------
 
-    private suspend fun round(mark: SessionMark, parts: Parts, byUser: Boolean, sent: MutableList<OutboxOp>): SyncResult {
+    private suspend fun round(mark: SessionMark, parts: Parts, byUser: Boolean, soon: Boolean, sent: MutableList<OutboxOp>): SyncResult {
         val account = mark.account ?: return SyncResult.NoAccount
         // Not simply "before retryAt": a clock that was ahead and is set back would hold up the rounds for that long.
-        if (!byUser && clock() in failedAt until retryAt) {
-            // Held back, but not forgotten: a change that waits is sent by the flush job, also when nothing else happens.
-            if (store.read { tx -> tx.ops().any { it.waiting } }) mark.ifLive(onWaiting)
-            return SyncResult.Skipped
+        val ahead = !byUser && (clock() in failedAt until retryAt || clock() in askedAt until askedUntil)
+        if (ahead) {
+            val waits = store.read { tx -> tx.ops().any { it.waiting } }
+            if (!waits || !early(soon)) {
+                // Held back, but not forgotten: a change that waits is sent by the flush job, also when nothing else happens.
+                if (waits) mark.ifLive(onWaiting)
+                return SyncResult.Skipped
+            }
         }
-        mark.ifLive { status.update { it.copy(syncing = true) } }
+        // The server was away while the app was open: once it is back the lists on the screen are from before that.
+        val back = !byUser && inFront && trouble.value != null
+        mark.ifLive {
+            status.update { it.copy(syncing = true) }
+            synchronized(lock) { told.clear() }
+        }
         claim(mark, account)
 
         val flush = flush(mark)
@@ -368,14 +452,17 @@ class SyncEngine(
         if (!mark.live) return SyncResult.NoAccount // the login ended meanwhile: this round is nobody's any more
         when (flush.stopped) {
             is ApiResult.Unauthorized -> return unauthorized(mark, account)
-            ApiResult.Offline -> return failed(mark, ApiResult.Offline)
+            ApiResult.Offline -> return failed(mark, ApiResult.Offline, ahead)
             else -> Unit
         }
+        // Tried ahead of time and it still does not work: one request was enough to know. What there is to fetch waits
+        // for the round that would have come anyway.
+        if (ahead && flush.stopped != null && flush.answers.isEmpty()) return failed(mark, flush.stopped, ahead = true)
         // Only light changes, and all of them arrived: the server's answers are enough, no new list of tasks needed.
         // Not when the server put a task in a list with another name: that list was renamed, and its other tasks with it.
-        val light = !parts.tasks && flush.stopped == null && !flush.trouble && flush.answers.all { (op, res) -> lightOp(op) && !renamed(op, res) }
+        val light = !back && !parts.tasks && flush.stopped == null && !flush.trouble && flush.answers.all { (op, res) -> lightOp(op) && !renamed(op, res) }
         // Something went wrong with a change (or it touches more than its own task): fetch all it may have touched.
-        val want = if (light || parts.tasks) parts else parts + Parts.CHANGED
+        val want = if (back && flush.stopped == null) Parts.ALL else if (light || parts.tasks) parts else parts + Parts.CHANGED
         val result = fetch(mark, account, want, byUser, if (light) flush.answers else emptyList())
         if (result != SyncResult.Ok) return result
         // A change the server keeps failing on still waits: say so, and do not hammer.
@@ -383,6 +470,8 @@ class SyncEngine(
         val ended = !mark.ifLive {
             failures = 0
             retryAt = 0
+            askedUntil = 0
+            trouble.value = null
             status.update { it.copy(offline = false, errorKey = null, errorMessage = null) }
         }
         return if (ended) SyncResult.NoAccount else SyncResult.Ok
@@ -638,8 +727,8 @@ class SyncEngine(
     private fun merge(tx: StoreTx, open: List<Task>?, done: List<Task>?, now: Long) {
         val current = tx.allTasks().associateBy { it.id }
         val next = LinkedHashMap<String, Task>()
-        (open ?: current.values.filter { !it.done && !it.deleted }).forEach { next[it.id] = it }
-        (done ?: current.values.filter { it.done && !it.deleted }).forEach { next.putIfAbsent(it.id, it) }
+        (open ?: current.values.filter { !it.done && !it.deleted }).forEach { next[it.id] = retold(it) }
+        (done ?: current.values.filter { it.done && !it.deleted }).forEach { next.putIfAbsent(it.id, retold(it)) }
         // Deleted on this phone: the server's lists no longer have them. Kept a day, so restoring works at once.
         for (t in current.values) {
             val at = t.deletedAt?.toEpochMilli() ?: continue
@@ -676,7 +765,7 @@ class SyncEngine(
             if (id in busy) continue
             val t = tx.task(id)
             if (t != null) {
-                Task.fromJson(JsonObject(t.json + res))?.let { if (it != t) tx.putTask(it) }
+                Task.fromJson(JsonObject(t.json + res))?.let(::retold)?.let { if (it != t) tx.putTask(it) }
             } else if (op.type == OpType.CREATE && res.flag("done") != true && (res["deleted_at"] ?: JsonNull) is JsonNull) {
                 Task.fromJson(res)?.let(tx::putTask)
             }
@@ -689,8 +778,8 @@ class SyncEngine(
         return SyncResult.Unauthorized
     }
 
-    /** A round that did not work: remember why and hold back the rounds nobody asked for. */
-    private suspend fun failed(mark: SessionMark, res: ApiResult): SyncResult {
+    /** A round that did not work: remember why and hold back the rounds nobody asked for. One [ahead] of time does not make those wait longer. */
+    private suspend fun failed(mark: SessionMark, res: ApiResult, ahead: Boolean = false): SyncResult {
         val offline = res == ApiResult.Offline
         val error = when (res) {
             is ApiResult.Failed -> res.error
@@ -699,7 +788,15 @@ class SyncEngine(
         }
         val key = if (offline) null else error.key ?: SyncState.LOAD_FAILED
         val here = mark.ifLive {
-            holdBack(if (offline) MAX_OFFLINE_BACKOFF_MS else MAX_SERVER_BACKOFF_MS)
+            val asked = (res as? ApiResult.Failed)?.retryAfterMs ?: (res as? ApiResult.Refused)?.retryAfterMs
+            val busy = asked != null || (res as? ApiResult.Failed)?.status == TOO_MANY || (res as? ApiResult.Refused)?.status == TOO_MANY
+            if (!ahead || busy) holdBack(if (offline) MAX_OFFLINE_BACKOFF_MS else MAX_SERVER_BACKOFF_MS)
+            val now = clock()
+            if (busy) {
+                askedAt = now
+                askedUntil = if (asked != null) now + asked.coerceAtMost(MAX_SERVER_BACKOFF_MS) else retryAt
+            }
+            trouble.value = Trouble(now, if (offline) null else trouble.value?.erringSince ?: now)
             status.update { it.copy(offline = offline, errorKey = key, errorMessage = if (offline) null else error.message) }
         }
         if (!here) return SyncResult.NoAccount
@@ -715,12 +812,37 @@ class SyncEngine(
     }
 
     /**
+     * May a round go now although it should still hold back? Only for a change that waits while the app is open
+     * ([inFront]), and not before the server wants it. The person did something ([soon]): when the last try is
+     * [SOON_MS] ago (`wake` in public/app.js has the same 3 s). By itself: after [OPEN_MS], so what waits is there
+     * within half a minute after the server is back. A server that has given nothing but errors for
+     * [ERRING_MS] is not down for a moment (a restart, a new version): then these become [OPEN_MS] and [ERRING_EVERY_MS].
+     */
+    private fun early(soon: Boolean): Boolean = inFront && againIn(soon) == 0L
+
+    /** So long (ms) until [early] says yes. */
+    internal fun againIn(soon: Boolean = false): Long {
+        val t = trouble.value ?: return 0
+        val now = clock()
+        val long = t.erringSince?.let { now - it >= ERRING_MS } == true
+        val pause = if (soon) (if (long) OPEN_MS else SOON_MS) else if (long) ERRING_EVERY_MS else OPEN_MS
+        // A clock that was set back does not count as "a moment ago".
+        val after = if (now in t.at until t.at + pause) t.at + pause - now else 0
+        val asked = if (now in askedAt until askedUntil) askedUntil - now else 0
+        return maxOf(after, asked)
+    }
+
+    /**
      * The phone's own storage failed in the middle of a round (full, damaged): say so and hold back like after any
      * failed round, instead of taking the app down. Only the kind of error is kept, never what was being stored.
      */
     private fun broken(mark: SessionMark?, e: Exception): SyncResult {
         mark?.ifLive {
             holdBack(MAX_SERVER_BACKOFF_MS)
+            // The server may have had the change already: not sent again every few seconds.
+            askedAt = failedAt
+            askedUntil = retryAt
+            trouble.value = Trouble(failedAt, trouble.value?.erringSince ?: failedAt)
             status.update { it.copy(errorKey = SyncState.LOAD_FAILED, errorMessage = e.javaClass.simpleName) }
         }
         return SyncResult.Failed(SyncState.LOAD_FAILED)
@@ -729,6 +851,8 @@ class SyncEngine(
     companion object {
         /** "Not now": the change is fine and nothing counts against it (`drainOutbox` in store.js has the same three). */
         private val NOT_NOW = setOf(408, 425, 429)
+
+        private const val TOO_MANY = 429
 
         /** A change that got this many errors from the server … */
         const val SET_ASIDE_ATTEMPTS = 5
@@ -740,6 +864,16 @@ class SyncEngine(
         const val BACKOFF_MS = 30_000L
         const val MAX_OFFLINE_BACKOFF_MS = 5 * 60_000L
         const val MAX_SERVER_BACKOFF_MS = 60 * 60_000L
+
+        /** The app is open and a change waits: tried again so long after a round that did not work … */
+        const val OPEN_MS = 20_000L
+
+        /** … and so long after it when the person does something. */
+        const val SOON_MS = 3_000L
+
+        /** A server that gives errors for this long: only every [ERRING_EVERY_MS] from then on. */
+        const val ERRING_MS = 5 * 60_000L
+        const val ERRING_EVERY_MS = 5 * 60_000L
 
         /** How many done tasks the phone keeps (the newest). */
         const val DONE_LIMIT = 100

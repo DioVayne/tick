@@ -1077,7 +1077,7 @@ class TickRepository(
     val places = SavedPlaces(store, online)
 
     /** Home Assistant triggers and which a task waits for (public/hatrigger.js). */
-    val triggers = Triggers(store, online)
+    val triggers = Triggers(store, online, told = { tx, id, fields -> engine.told(tx, id, fields) })
 
     /** "Each separately" or "all at once" per task (public/condall.js). */
     val conditions = Conditions(store, online, renew = { engine.sync(Parts(tasks = true), byUser = true) })
@@ -1085,7 +1085,7 @@ class TickRepository(
     // ---------- the help of the AI (features `makesmaller`, `aimanager` and `ai`) ----------
 
     /** Steps for a big task, clearer titles, sorting the old tasks, and what is left of the day's budget: with a connection only. */
-    val ai = AiHelp(store, sessions, online, settled = { mark, id -> settled(mark) { it.taskId == id && (it.type == OpType.CREATE || it.type == OpType.UPDATE) } })
+    val ai = AiHelp(store, sessions, online, told = engine::told, settled = { mark, id -> settled(mark) { it.taskId == id && (it.type == OpType.CREATE || it.type == OpType.UPDATE) } })
 
     // ---------- attachments (feature `attachments`) ----------
 
@@ -1216,11 +1216,16 @@ class TickRepository(
         return op
     }
 
+    /** Another screen of the app is on show: a reason to try again what could not be sent ([SyncEngine.retry]). */
+    fun screenOpened() {
+        scope.launch { engine.retry(soon = true) }
+    }
+
     private fun send(parts: Parts) {
         scope.launch {
             val sent = sending()
             try {
-                engine.sync(parts)
+                engine.sync(parts, soon = true)
             } finally {
                 sent()
             }
