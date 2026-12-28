@@ -282,6 +282,31 @@ The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, we
 
 Decided: a reminder the phone hears about late is shown up to 24 hours after its time, rather twice than never, but not in the first sync after logging in (R3.3). The ids of place alerts take the form 1.15.24 gives them, so alerts keep working when the new app replaces the current one.
 
+### Until the switch-over: only real faults
+
+The owner decided on 2026-12-28: until the switch-over only real faults are repaired: something gets lost, does not work, is unsafe, gives wrong notifications, or bothers the owner. No new rounds of comparing with the web app. A small repair gets the tests and trials that belong to it; the full round and the trial on Android 16 and 12 are done once per test version. Everything else goes on this list.
+
+**After the switch-over: looks**
+- Rows of the menu 48 dp high (web app 44); the content 2 to 4 dp lower on phones; checklist lines wider; `Text size` two by two on a tablet.
+- From 1024 dp: the list picker comes from below; repeat and trigger are a dialog in the middle; the third column is 380 dp wide and cannot be resized; Tidy up has no box at the right.
+- The end date of a repeat in words; long messages stay 20 s and have OK; a phone on its side with the keyboard open has no top bar.
+- Simple dialogs in Quick add and pairing look like those of the phone; no blur behind windows with a background photo; a faint shadow cut off on the page Background photo (Android 12); the menu of a held task covers the subtasks when the task is the first of the list.
+- "during ..." and "+3 more" in the Calendar on one line or more (point 110, asked).
+
+**After the switch-over: rare and without loss**
+- A person who declines an invitation can be asked once more when the app was ended just after the server took it (needs a server change).
+- A request the phone gave up on can still reach the server just after something was withdrawn: the task shows it after the next sync.
+- A name is refused once in the first hour after a Tick was opened for everybody.
+- Android 12: a place alert is heard 2 to 4.5 minutes late after a failing server; the keyboard returns after the week grid only after a tap. Android 16: the old picture of the widget for some seconds after a restart; the keyboard 0.3 to 0.7 s under the week grid.
+- The widget says "No connection" for failed automatic rounds only after an hour, and a widget on a list that was deleted elsewhere stays.
+- Undo takes 1 to 2 s when the app was not running; the reminder tip stays until a task is opened; the app sends no `Accept-Language`; a short read from disk on the main thread in `BootReceiver`.
+- The address for push should be registered again now and then. About ten tests still wait for the clock.
+
+**After the switch-over: not built**
+- Sharing pictures to Tick; the bar "confirm your e-mail address" (a task of its own); a switch per account instead of per phone for the AI features; reporting a task of somebody else, demo and administration open in the browser or as a web page.
+
+**Small losses, accepted so far** (each only when the app is ended in that very moment): the last letters of a draft typed within a second; an undo within about 0.1 s; a description typed less than 0.8 s before the server ends the login; a voice recording that is still running.
+
 ## 6. Server changes (all additive; PWA and old apps unaffected)
 
 | Change | Why | When |
