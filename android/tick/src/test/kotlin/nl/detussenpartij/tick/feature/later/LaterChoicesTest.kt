@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.design.TellNote
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
@@ -72,6 +73,7 @@ class LaterChoicesTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
     private fun s(id: Int, vararg args: Any): String = app.getString(id, *args)
 
+    private val before = TickCore.setup
     private val store = MemoryStore()
     private val server = LaterServer(SampleServer(SampleData.tasks("en")))
 
@@ -80,9 +82,12 @@ class LaterChoicesTest {
         Picked.reset()
         nothingSaid()
         ComposerDrafts.clear()
+        // TickApp does this in the app; here there is a plain Application.
+        TickCore.setup = TickCore.Setup(afterCreates = { FeatureList.afterCreates })
     }
 
     @After fun tearDown() {
+        TickCore.setup = before
         AttachWork.io = Dispatchers.IO
     }
 
