@@ -17,6 +17,16 @@ describe('openbare privacypagina', () => {
     expect(await (await page('en')).text()).toContain(translate('en', 'priv.title'));
   });
 
+  it('meldingen: versleuteld voor het apparaat, en wat de pushdienst (Firebase bij de Android-app) wel ziet', async () => {
+    for (const lang of ['nl', 'en']) {
+      const html = await (await page(lang)).text();
+      for (const key of ['priv.what_push', 'priv.others_push']) expect(html).toContain(translate(lang, key).split("'")[0]);
+      expect(translate(lang, 'priv.what_push')).toContain('Firebase');
+    }
+    expect(translate('en', 'priv.others_push')).toMatch(/encrypts the content.*cannot read it.*when.*how large.*device address/s);
+    expect(translate('nl', 'priv.others_push')).toMatch(/versleutelt de inhoud.*niet lezen.*wanneer.*hoe groot.*apparaatadres/s);
+  });
+
   it('zonder beheerder en adres (het voorbeeldadres telt niet): de algemene zin, geen mailto', async () => {
     const html = await (await page('nl')).text();
     expect(html).toContain(translate('nl', 'priv.who_unnamed'));
