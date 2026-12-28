@@ -98,7 +98,7 @@ internal fun TimePrefsSettings(part: TimePrefsPart) {
     val stored by settings.prefs.collectAsStateWithLifecycle(null)
     val gate by settings.gate.collectAsStateWithLifecycle(null)
     val access by settings.access.collectAsStateWithLifecycle(null)
-    fun say(text: String) = Tell.show(context.applicationContext, text)
+    fun say(text: String, ok: Boolean = false) = Tell.show(context.applicationContext, text, ok)
 
     LaunchedEffect(access) {
         if (access != SettingsAccess.OK) return@LaunchedEffect
@@ -110,7 +110,7 @@ internal fun TimePrefsSettings(part: TimePrefsPart) {
     val prefs = stored ?: return
     val now = gate ?: return
     fun save(next: AccountPrefs, change: suspend () -> Online) {
-        saving.run(change, about = next) { res, _, _ -> say(context.afterSave(res)) }
+        saving.run(change, about = next) { res, _, _ -> say(context.afterSave(res), ok = res is Online.Ok) }
     }
     TimePrefsContent(
         part = part,

@@ -80,6 +80,9 @@
     <string name="login_forgot">Wachtwoord vergeten?</string>
     <string name="login_no_account">Nieuw bij Tick?</string>
     <string name="login_signup">Account aanmaken</string>
+    <string name="login_closed_signup">Nog geen account? Vraag de beheerder van deze Tick om toegang.</string>
+    <!-- {field} -->
+    <string name="err_required">%1$s is verplicht</string>
     <string name="nat_signing_in">Bezig met inloggen…</string>
     <string name="nat_login_offline">Geen verbinding. Controleer je internet en probeer het opnieuw.</string>
     <string name="nat_login_error">Inloggen is niet gelukt. Probeer het opnieuw.</string>

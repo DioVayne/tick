@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -56,6 +58,40 @@ fun GroupHeading(text: String, modifier: Modifier = Modifier) {
             contentDescription = text
         },
     )
+}
+
+/**
+ * "DESCRIPTION", "SUBTASKS": small capitals above a card of an open task (`#detail .dsect > h3`): 22 dp under the card
+ * before it and 8 dp above its own.
+ *
+ * @param end what stands at the end of the line (the button "Split with AI" of the subtasks).
+ */
+@Composable
+fun CardHeading(text: String, end: (@Composable () -> Unit)? = null) {
+    // A card keeps 12 dp above itself; its heading stands nearer to it.
+    val words: @Composable (Modifier) -> Unit = { modifier ->
+        Text(
+            text.uppercase(),
+            style = TickTheme.type.small.copy(letterSpacing = 0.84.sp),
+            color = TickTheme.colors.muted,
+            fontWeight = FontWeight.SemiBold,
+            modifier = modifier.semantics { heading() },
+        )
+    }
+    if (end == null) {
+        words(Modifier.offset(y = 4.dp).padding(start = 16.dp, end = 16.dp, top = 18.dp))
+        return
+    }
+    // The button is 48 dp to tap and looks lower: the words stand on its middle.
+    // With large letters it goes under the words rather than breaking them.
+    FlowRow(
+        Modifier.fillMaxWidth().offset(y = 12.dp).padding(start = 16.dp, end = 12.dp, top = 2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        words(Modifier.padding(end = 8.dp))
+        end()
+    }
 }
 
 /** The card the rows of a group stand in. Put a [RowDivider] between two rows. */
@@ -171,6 +207,19 @@ fun <T> Segments(
                 for (cell in placed) {
                     cell.placeRelative(x, 0)
                     x += each + gap
+                }
+            }
+        } else if (count > 0 && cells.sumOf { it.maxIntrinsicWidth(Constraints.Infinity) } + gap * (count - 1) <= width) {
+            // Not all as wide as the longest word, but side by side (`.set-seg`): each its own width and a share of what is left.
+            val own = cells.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+            val more = (width - gap * (count - 1) - own.sum()) / count
+            val height = maxOf(touch, cells.indices.maxOf { cells[it].minIntrinsicHeight(own[it] + more) })
+            val placed = cells.mapIndexed { i, cell -> cell.measure(Constraints.fixed(own[i] + more, height)) }
+            layout(width, height) {
+                var x = 0
+                for (cell in placed) {
+                    cell.placeRelative(x, 0)
+                    x += cell.width + gap
                 }
             }
         } else if (count == 4 && widest * 2 + gap <= width) {

@@ -58,7 +58,7 @@ class SmallPartsTest {
         for ((labels, scale) in listOf(long to 1f, long to 2f, short to 2f)) question(labels, scale) {
             val at = labels.map { place(it) }
             for ((i, a) in at.withIndex()) {
-                assertTrue("${labels[i]} is in the card: $a", a.left >= 28 + 19 && a.right <= 411 - 28 - 19)
+                assertTrue("${labels[i]} is in the card: $a", a.left >= 16 + 19 && a.right <= 411 - 16 - 19)
                 assertTrue("${labels[i]} has room for a finger", fingerRoom(labels[i]) >= 47.5f)
                 for (b in at.drop(i + 1)) assertFalse("$a over $b", a.overlaps(b))
             }

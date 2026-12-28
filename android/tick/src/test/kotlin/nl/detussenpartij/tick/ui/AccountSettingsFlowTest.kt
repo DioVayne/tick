@@ -39,7 +39,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -71,11 +70,11 @@ class AccountSettingsFlowTest {
     }
 
     @Before fun fresh() {
-        ShadowToast.reset()
+        nothingSaid()
         opened.clear()
     }
 
-    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+    private fun toast(): String? = saidLast()
 
     /** A block of Settings, as that screen holds it: in a column that scrolls. */
     private fun stage(s: SettingsTick, lang: String = "en", content: @Composable () -> Unit, act: AppStage.() -> Unit) =

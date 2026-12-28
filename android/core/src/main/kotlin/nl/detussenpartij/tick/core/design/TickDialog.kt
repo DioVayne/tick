@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.core.design
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,6 +31,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -52,7 +54,10 @@ enum class ButtonKind { Primary, Danger, Ghost }
  */
 @Composable
 fun TickDialog(onDismiss: () -> Unit, title: String, text: String? = null, content: @Composable () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) { DialogCard(title, text, content = content) }
+    Dialog(onDismissRequest = onDismiss) {
+        DialogCard(title, text, content = content)
+        TellOver()
+    }
 }
 
 /**
@@ -78,7 +83,8 @@ fun TickDialogInScreen(onDismiss: () -> Unit, title: String, text: String? = nul
             modifier = Modifier
                 .align(Alignment.Center)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 28.dp, vertical = 16.dp)
+                // As wide as the web app's (`min(420px, 92vw)`).
+                .padding(horizontal = LocalWindowInfo.current.containerDpSize.width * 0.04f, vertical = 16.dp)
                 // A tap on the card itself is not a tap on the veil.
                 .pointerInput(Unit) { detectTapGestures { } },
             content = content,
@@ -96,13 +102,14 @@ private fun DialogCard(title: String, text: String?, modifier: Modifier = Modifi
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(colors.card)
+            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
             .semantics { paneTitle = title }
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
     ) {
-        Text(title, style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
+        Text(title, style = type.heading.copy(fontSize = type.heading.fontSize * (17f / 18f)), fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.semantics { heading() })
         if (text != null) Text(text, style = type.body, color = colors.muted, modifier = Modifier.padding(top = 8.dp))
-        CompositionLocalProvider(LocalInDialog provides true) { DialogContent(Modifier.padding(top = 10.dp), content) }
+        CompositionLocalProvider(LocalInDialog provides true) { DialogContent(Modifier.padding(top = 8.dp), content) }
     }
 }
 
@@ -148,8 +155,8 @@ private object DialogButtonMark : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any = DialogButtonMark
 }
 
-/** Is this drawn in a dialog? Then a [DialogButton] is as small as its word. */
-private val LocalInDialog = staticCompositionLocalOf { false }
+/** Is this drawn in a dialog? Then a [DialogButton] is as small as its word, and the letters of a [BoxButton] are larger. */
+internal val LocalInDialog = staticCompositionLocalOf { false }
 
 /**
  * The button of a question. In a [TickDialog] it is a box around its word, as the web app has it: filled for the one

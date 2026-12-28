@@ -59,7 +59,7 @@ import org.robolectric.shadows.ShadowToast
 @Config(sdk = [36])
 class SettingsErrandTest {
     private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
-    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+    private fun toast(): String? = saidLast()
 
     private val tasks = Screen.Destination(Dest.TASKS, TaskView.All.arg)
     private fun settings(at: String? = null) = Screen.Destination(Dest.SETTINGS, at)
@@ -73,7 +73,7 @@ class SettingsErrandTest {
     private fun block(tick: SampleTick, content: @Composable () -> Unit, act: AppStage.() -> Unit) =
         appStage(tick, "en", dialogs = true, content = { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { content() } }, act = act)
 
-    @Before fun fresh() = ShadowToast.reset()
+    @Before fun fresh() = nothingSaid()
 
     private fun changes(path: String): (HttpRequest) -> Boolean = { it.method != "GET" && path in it.url }
 
@@ -81,7 +81,7 @@ class SettingsErrandTest {
 
     /** Taps [tap] in the block, turns the phone before the server answered, and gives what it says when it has. */
     private fun saves(content: @Composable () -> Unit, tap: String, shown: AppStage.() -> Boolean) {
-        ShadowToast.reset()
+        nothingSaid()
         val sample = SettingsTick("en")
         block(sample.tick, content) {
             val gate = sample.tick.slow(changes("/api/settings"))
@@ -111,7 +111,7 @@ class SettingsErrandTest {
     @Test fun `removing a browser - what went wrong is said once, on the turned phone and after leaving`() {
         val ways: List<Pair<String, AppStage.() -> Unit>> = listOf("turned" to { turn(891) }, "left" to { back() })
         for ((how, away) in ways) {
-            ShadowToast.reset()
+            nothingSaid()
             val sample = SettingsTick("en") { refuseChange = true }
             app(sample.tick, tasks, devices) {
                 val remove = s(R.string.set_remove)
@@ -262,7 +262,7 @@ class SettingsErrandTest {
             UpdateAnswer.Latest to s(R.string.nat_update_latest, BuildConfig.VERSION_NAME),
             UpdateAnswer.Failed("HTTP 500") to s(R.string.nat_update_failed, "HTTP 500"),
         )) for (left in listOf(false, true)) {
-            ShadowToast.reset()
+            nothingSaid()
             val found = CompletableDeferred<UpdateAnswer>()
             var asked = 0
             var open by mutableStateOf(true)

@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -115,9 +116,11 @@ import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalBackdrop
 import nl.detussenpartij.tick.core.design.LocalLookStore
+import nl.detussenpartij.tick.core.design.LocalTellRoom
 import nl.detussenpartij.tick.core.design.LookStore
 import nl.detussenpartij.tick.core.design.PHOTO_EDGE
 import nl.detussenpartij.tick.core.design.TellNote
+import nl.detussenpartij.tick.core.design.TellRoom
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
@@ -146,6 +149,7 @@ import nl.detussenpartij.tick.core.nav.LocalPlace
 import nl.detussenpartij.tick.core.nav.LocalScreenWidth
 import nl.detussenpartij.tick.core.nav.LocalSideColumn
 import nl.detussenpartij.tick.core.nav.LocalTitleBar
+import nl.detussenpartij.tick.core.nav.LocalUnderneath
 import nl.detussenpartij.tick.core.nav.MenuPlace
 import nl.detussenpartij.tick.core.nav.Navigator
 import nl.detussenpartij.tick.core.nav.OverScreen
@@ -196,7 +200,7 @@ fun AppRoot(
     val chosen by look.look.collectAsState()
     TickTheme(mode = chosen.mode, palette = TickPalettes.byId(chosen.palette), textSize = chosen.textSize, density = chosen.density) {
         TickLocals(features, repo, actions, look, lists) {
-            CompositionLocalProvider(LocalCrashLog provides crashes) {
+            CompositionLocalProvider(LocalCrashLog provides crashes, LocalTellRoom provides remember { TellRoom() }) {
                 val account by repo.account.collectAsStateWithLifecycle()
                 // What was kept of the last time the app stopped by itself (CrashLog); without one there is nothing to wait for.
                 val crash = crashes?.state?.collectAsStateWithLifecycle()?.value ?: CrashLog.State(loaded = true)
@@ -458,6 +462,8 @@ fun Shell(
 
     val gate = remember { FieldGate() }
     HiddenFieldEffect(stack.last(), drawer, gate)
+    val lies = rememberUpdatedState(overlay != null || (task != null && !beside))
+    val underneath = remember<() -> Boolean>(gate, drawer) { { gate.closed || lies.value || column.covered || drawer.targetValue == DrawerValue.Open } }
     BackHandler(enabled = backStack.canGoBack) { backStack.pop() }
     // The widget and the app shortcuts name a screen to show, a notification its task (OpenRequests).
     fun navigator(own: Screen.Destination): Navigator = if (beside && !inColumn(own)) BesideNavigator(backStack, own) { byId[it]?.column == true } else backStack
@@ -469,6 +475,17 @@ fun Shell(
     // Where back leads from it, by name: a task says so on its back button (from over the card: to the list it is in).
     val under = (if (task != null && overlay == null) open.getOrNull(open.lastIndex - 1) ?: shown else stack.getOrNull(stack.lastIndex - 1)?.takeIf { overlay != null })
         ?.let { if (it == inList) shown else it }?.let { s -> byId.getValue(s.id).let { Under(s.id, s.arg, it.backTo?.invoke() ?: it.title?.invoke(s.arg) ?: it.label(), sentence = it.backTo != null) } }
+    // Where a message stands (Tell): above the bar or the round buttons, unless a task lies over them (`.toast` in style.css).
+    val tell = LocalTellRoom.current
+    val floats = frame == Frame.Floating && !screen.alone && ShellNav.floats(shown) && !card.typing
+    SideEffect {
+        tell.under = when {
+            (overlay ?: task)?.id == Dest.TASK || beside -> TellRoom.EDGE
+            bar -> 80.dp
+            floats -> 88.dp
+            else -> TellRoom.EDGE
+        }
+    }
     // The card in the list hands what it draws there to [card]; what it opens (a picker) lies over the screen.
     // By its key, so a card that was a sheet over driving mode goes on in the list when the drive is over.
     val layers: @Composable (List<Screen.Destination>) -> Unit = { shownLayers ->
@@ -552,7 +569,8 @@ fun Shell(
                     drawerContainerColor = TickTheme.colors.side,
                     drawerContentColor = TickTheme.colors.text,
                 ) {
-                    menu(drawer.isClosed && !wasBeside)
+                    // Out of sight it is not there for the keys of a keyboard either: Tab would go through all its rows first.
+                    OnlyInSight(drawer) { menu(drawer.isClosed && !wasBeside) }
                 }
             },
         ) {
@@ -572,14 +590,14 @@ fun Shell(
                     val third = beside && (parts.isNotEmpty() || byId.values.any { it.column })
                     var room by remember { mutableStateOf<Dp?>(null) }
                     val density = LocalDensity.current
-                    CompositionLocalProvider(LocalNavigator provides navigator(shown), LocalScreenWidth provides room.takeIf { beside }, LocalSelectedTask provides task?.takeIf { it.id == Dest.TASK }?.let { TaskArg.parse(it.arg)?.id }) {
+                    CompositionLocalProvider(LocalUnderneath provides underneath, LocalNavigator provides navigator(shown), LocalScreenWidth provides room.takeIf { beside }, LocalSelectedTask provides task?.takeIf { it.id == Dest.TASK }?.let { TaskArg.parse(it.arg)?.id }) {
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
                             .then(if (beside) Modifier.onSizeChanged { room = with(density) { it.width.toDp() } }.consumeWindowInsets(edges.only(if (third) WindowInsetsSides.Horizontal else WindowInsetsSides.Start)) else Modifier),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         // Not beside the menu: the bar "New task…" is there (`#fab` is for windows under 1024 px), and not while a new task is typed.
-                        val floating = frame == Frame.Floating && !screen.alone && ShellNav.floats(shown) && !card.typing
+                        val floating = floats
                         // The card on a photo is as wide as the page without one, with the photo beside it.
                         Column(Modifier.fillMaxHeight().then(if (frame == Frame.Bar) Modifier else Modifier.windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal)).then(if (beside) Modifier else Modifier.widthIn(max = if (backdrop == null) WIDE_CONTENT else WIDE_CONTENT + PHOTO_EDGE * 2))).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             // The screen a search lies over: what it shows before anything is typed.
@@ -598,10 +616,9 @@ fun Shell(
                                     title = (if (named == shown) whole else byId.getValue(named.id)).let { it.title?.invoke(named.arg) ?: it.label() },
                                     onBack = if (at > 0 && !screen.alone && ShellNav.hasBack(shown, whole.place)) ({ if (task == null) backStack.popTo(below[at - 1]) else backStack.close(shown.id, shown.arg) }) else null,
                                     onMenu = if (!beside && (screen.alone || frame == Frame.Floating)) ({ scope.launch { drawer.open() }; Unit }) else null,
-                                    // While a sheet or the menu lies over it the field cannot be typed in: being the first of the screen it
-                                    // would else get the typing back as soon as it lost it.
+                                    // While a sheet or the menu lies over it the field cannot be typed in (LocalUnderneath).
                                     field = titleBar.content.takeIf { ShellNav.isSearch(shown) }?.let { inBar ->
-                                        { Box(Modifier.focusProperties { canFocus = !gate.closed && overlay == null && !column.covered && drawer.targetValue == DrawerValue.Closed }) { inBar() } }
+                                        { Box(Modifier.focusProperties { canFocus = !underneath() }) { inBar() } }
                                     },
                                     // The name of a list of your own opens its menu.
                                     onTitle = ShellNav.view(named)?.let(ShellNav::menuList)?.takeIf { Dest.LIST_MENU in byId }?.let { name ->
@@ -712,6 +729,17 @@ private const val OVER_SCREEN = 1f
 private const val OPENED = 2f
 private const val SHEET = 3f
 private const val APP_LAYER = 4f
+
+/** [content] has its size but no place while the [drawer] is shut; it is there from the first move of a finger. */
+@Composable
+private fun OnlyInSight(drawer: DrawerState, content: @Composable () -> Unit) = Layout(content) { measurables, constraints ->
+    val parts = measurables.map { it.measure(constraints) }
+    val width = parts.maxOfOrNull { it.width } ?: 0
+    layout(width, parts.maxOfOrNull { it.height } ?: 0) {
+        val at = drawer.currentOffset
+        if (!at.isNaN() && at > 0.5f - width) for (part in parts) part.place(0, 0)
+    }
+}
 
 /** The menu beside the screen on a wide window (`#side` from 1024 px), with a line between the two. */
 @Composable

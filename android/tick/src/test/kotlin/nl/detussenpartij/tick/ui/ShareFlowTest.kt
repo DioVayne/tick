@@ -24,7 +24,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /**
  * Sharing in the whole app on a (Robolectric) screen, with the app's real texts, shell, data layer and sync, against
@@ -37,7 +36,7 @@ import org.robolectric.shadows.ShadowToast
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ShareFlowTest {
-    @Before fun fresh() = ShadowToast.reset()
+    @Before fun fresh() = nothingSaid()
 
     /** A text of the app in the language of the screen. */
     private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
@@ -50,11 +49,11 @@ class ShareFlowTest {
     }
 
     private fun both(flow: (lang: String) -> Unit) = listOf("en", "nl").forEach { lang ->
-        ShadowToast.reset()
+        nothingSaid()
         flow(lang)
     }
 
-    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+    private fun toast(): String? = saidLast()
 
     private fun ShareTick.shareOf(id: String): TaskShare? = runBlocking { tick.repo.task(id)?.let(TaskShare::of) }
 

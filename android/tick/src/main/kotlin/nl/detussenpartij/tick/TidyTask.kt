@@ -43,13 +43,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -62,6 +63,7 @@ import nl.detussenpartij.tick.core.nav.TaskArg
 import nl.detussenpartij.tick.core.tasklist.LocalSelectedTask
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
 import nl.detussenpartij.tick.core.tasklist.Tick
+import nl.detussenpartij.tick.core.tasknotes.Bullet
 import nl.detussenpartij.tick.core.tasknotes.NotesView
 
 /*
@@ -282,10 +284,12 @@ private fun Extra(id: String, line: String, subs: List<Task>) {
         Icon(TickIcons.Chevron, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp).rotate(if (unfolded) 90f else 0f))
         Text(line, style = type.label, color = colors.muted, modifier = Modifier.weight(1f, fill = false))
     }
+    // Lines as high as on the web (`.mgr-extra`), each with the dot of a list.
+    val lines = type.label.copy(lineHeight = 1.45.em, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
     if (unfolded) Column {
         for (sub in subs) Row {
-            Text("•", style = type.label, color = colors.text, modifier = Modifier.padding(start = 8.dp, end = 6.dp).clearAndSetSemantics { })
-            Text(sub.title, style = type.label, color = colors.text)
+            Bullet(lines, colors.text)
+            Text(sub.title, style = lines, color = colors.text)
         }
     }
 }

@@ -184,8 +184,11 @@ internal fun DriveScreen() {
             close()
             val app = context.applicationContext
             edits.launch {
+                var done = true
                 val said = if (settings.access.first() == SettingsAccess.OK) {
-                    when (val res = settings.setDriveMode(false)) {
+                    val res = settings.setDriveMode(false)
+                    done = res is Online.Ok
+                    when (res) {
                         is Online.Ok -> app.getString(R.string.drive_off_done)
                         Online.Offline -> app.getString(R.string.drive_off_failed, app.getString(R.string.set_online_only))
                         is Online.Refused -> app.getString(R.string.drive_off_failed, res.message?.takeIf { it.isNotBlank() } ?: res.key.orEmpty())
@@ -194,7 +197,7 @@ internal fun DriveScreen() {
                     features?.context?.user?.set(DriveFeature.id, false)
                     app.getString(R.string.nat_drive_off_phone)
                 }
-                Tell.show(app, said)
+                Tell.show(app, said, ok = done)
             }
         },
     )

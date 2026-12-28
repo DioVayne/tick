@@ -47,7 +47,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.coroutines.CoroutineContext
@@ -69,7 +68,7 @@ class AttachFlowTest {
         AttachWork.io = Dispatchers.Unconfined
         Picked.reset()
         File(context.filesDir, "photos").deleteRecursively()
-        ShadowToast.reset()
+        nothingSaid()
     }
 
     @After fun tearDown() {
@@ -100,7 +99,7 @@ class AttachFlowTest {
 
     /** A text of the app in the language of the screen. */
     private fun s(id: Int, vararg args: Any): String = context.getString(id, *args)
-    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+    private fun toast(): String? = saidLast()
 
     private fun stack(vararg over: Screen) = BackStack(listOf<Screen>(Screen.Destination(Dest.TASKS, TaskView.All.arg)) + over)
     private fun task(id: String) = Screen.Destination(Dest.TASK, id)
@@ -448,7 +447,7 @@ class AttachFlowTest {
             click("Add photo or file")
             assertEquals(lastToast("Attachments only work while online."), toast())
             assertFalse("no sheet, no picker", has("Choose files") || pickers.launched.isNotEmpty())
-            ShadowToast.reset()
+            nothingSaid()
             click("Delete garden.jpg")
             assertEquals(all().toString(), lastToast("Attachments only work while online."), toast())
             assertFalse(has("Delete attachment"))
@@ -657,7 +656,7 @@ class AttachFlowTest {
             assertEquals(lastToast("A task can have at most 20 attachments."), toast())
             assertTrue(all().toString(), has("Delete p19.txt") && !has("Delete p20.txt"))
             // Full: the button says why, and asks nothing.
-            ShadowToast.reset()
+            nothingSaid()
             click("Add photo or file")
             assertEquals(lastToast("A task can have at most 20 attachments."), toast())
             assertFalse(has("Choose files"))

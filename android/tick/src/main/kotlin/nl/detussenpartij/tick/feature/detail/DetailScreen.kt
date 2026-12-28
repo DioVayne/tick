@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.detail
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -48,7 +47,9 @@ import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.CardHeading
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
@@ -74,7 +75,6 @@ import nl.detussenpartij.tick.core.taskedit.id
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.PanelCard
-import nl.detussenpartij.tick.core.taskedit.PanelHeading
 import nl.detussenpartij.tick.core.taskedit.RemindSheet
 import nl.detussenpartij.tick.core.taskedit.RepeatSheet
 import nl.detussenpartij.tick.core.taskedit.Step
@@ -291,7 +291,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
 
                     // A completed task without notes has nothing to show here.
                     if (!readOnly || task.description.isNotBlank()) {
-                        PanelHeading(stringResource(R.string.detail_description))
+                        CardHeading(stringResource(R.string.detail_description))
                         PanelCard {
                             val notes = rememberNotesState(task.description, key = task.id)
                             val current by rememberUpdatedState(task)
@@ -330,7 +330,7 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     // A subtask has no subtasks of its own.
                     val kids = DetailData.shownKids(model, tickedHere.toSet())
                     if (task.parentId == null && (!readOnly || kids.isNotEmpty())) {
-                        PanelHeading(stringResource(R.string.detail_subtasks), end = (if (readOnly) null else splitter)?.let { { it.SubtasksButton(task) } })
+                        CardHeading(stringResource(R.string.detail_subtasks), end = (if (readOnly) null else splitter)?.let { { it.SubtasksButton(task) } })
                         PanelCard {
                             Subtasks(
                                 kids = kids,
@@ -373,7 +373,8 @@ private fun DetailContent(model: DetailModel, pickWhen: Boolean, close: () -> Un
                     duplicate = if (task.parentId == null) ({
                         val text = context.getString(R.string.detail_duplicated)
                         edits.duplicate(task, model.kids) { id ->
-                            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                            // Red, as the web app has it.
+                            Tell.show(context.applicationContext, text)
                             // The copy opens in the place of the task it was made of; not when that was closed meanwhile.
                             if (place != null) nav.replace(place.id, place.arg, id)
                         }

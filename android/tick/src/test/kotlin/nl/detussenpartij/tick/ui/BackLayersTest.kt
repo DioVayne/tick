@@ -205,7 +205,7 @@ class BackLayersTest {
         }
         app(SampleTick("en"), task("passport")) {
             click(s(R.string.detail_delete))
-            assertTrue(all().toString(), isSaid(s(R.string.swipe_deleted)))
+            assertTrue(all().toString(), said().contains(s(R.string.swipe_deleted)))
         }
     }
 

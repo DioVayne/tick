@@ -90,7 +90,7 @@ internal fun MembersSheet(arg: String?) {
         val why = res.trouble(offline)
         // Open for the next one: in a group you often invite more people.
         if (why == null) here.desk.clear() else here.desk.error = why
-        if (why == null || !shown) context.toast(why ?: context.getString(R.string.share_sent, who.name))
+        if (why == null || !shown) context.toast(why ?: context.getString(R.string.share_sent, who.name), ok = why == null)
     }
 
     val out = shared?.members?.firstOrNull { it.userId == asking }

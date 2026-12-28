@@ -29,7 +29,7 @@ class LongMessageTest {
 
     @Test fun `a new task without a connection - why sharing waits can be read to the end`() {
         for (lang in listOf("en", "nl")) for (scale in listOf(1f, 2f)) {
-            ShadowToast.reset()
+            nothingSaid()
             val share = ShareTick(lang)
             appStage(share.tick, lang, fontScale = scale, content = { AppRoot(share.tick.features, share.tick.repo, share.tick.actions, share.tick.look) }) {
                 share.tick.server.offline = true
@@ -47,14 +47,15 @@ class LongMessageTest {
         }
     }
 
-    @Test fun `what fits in two lines is a toast, as everywhere on the phone`() {
+    @Test fun `what fits in two lines stands in the app too, without a button`() {
         val tick = SampleTick("en")
         appStage(tick, "en", content = { AppRoot(tick.features, tick.repo, tick.actions, tick.look) }) {
-            ShadowToast.reset()
+            nothingSaid()
             Tell.show(activity, s(R.string.nat_undo_too_late))
             settle()
-            assertFalse(has(s(R.string.nat_undo_too_late)))
-            assertEquals(s(R.string.nat_undo_too_late), ShadowToast.getTextOfLatestToast())
+            assertTrue(has(s(R.string.nat_undo_too_late)) && isSaid(s(R.string.nat_undo_too_late)))
+            assertFalse(has(s(R.string.nat_ok)))
+            assertNull("not also in a toast", ShadowToast.getTextOfLatestToast())
         }
     }
 

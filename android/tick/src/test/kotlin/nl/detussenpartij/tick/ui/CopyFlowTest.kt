@@ -20,7 +20,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowToast
 
 /**
  * A copy for everyone instead of one task together (Q-95, milestone 6D): the choice in a task and in the composer,
@@ -45,11 +44,11 @@ class CopyFlowTest {
     }
 
     private fun both(flow: (lang: String) -> Unit) = listOf("en", "nl").forEach { lang ->
-        ShadowToast.reset()
+        nothingSaid()
         flow(lang)
     }
 
-    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+    private fun toast(): String? = saidLast()
 
     private fun ShareTick.task(id: String) = runBlocking { tick.repo.task(id)!! }
     private fun ShareTick.copies(id: String): Copies? = Copies.of(task(id))

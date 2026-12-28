@@ -30,7 +30,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /**
  * What the person started finishes, whatever happens to its screen while the server answers: the phone is turned, the
@@ -40,7 +39,7 @@ import org.robolectric.shadows.ShadowToast
 @Config(sdk = [36])
 class ErrandTest {
     private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
-    private fun toast(): String? = ShadowToast.getTextOfLatestToast()
+    private fun toast(): String? = saidLast()
 
     private val tasks = Screen.Destination(Dest.TASKS, TaskView.All.arg)
     private fun list(name: String) = Screen.Destination(Dest.TASKS, TaskView.OneList(name).arg)
@@ -50,7 +49,7 @@ class ErrandTest {
         appStage(tick, "en", content = { Shell(tick.features, stack) }) { act(stack) }
     }
 
-    @Before fun fresh() = ShadowToast.reset()
+    @Before fun fresh() = nothingSaid()
 
     private fun changes(path: String): (HttpRequest) -> Boolean = { it.method != "GET" && path in it.url }
 
@@ -75,7 +74,7 @@ class ErrandTest {
 
     @Test fun `an accepted invitation is fetched and said`() {
         for ((how, away) in ways) {
-            ShadowToast.reset()
+            nothingSaid()
             val share = ShareTick("en")
             val (_, _, cabin) = share.share.invites.single()
             val (_, _, camping) = share.share.listInvites.single()
@@ -89,7 +88,7 @@ class ErrandTest {
                 assertTrue(how, share.open().any { it.title == cabin })
                 until("$how: the invitation is gone") { !has(s(R.string.share_invite_shared, "Alex", cabin)) }
             }
-            ShadowToast.reset()
+            nothingSaid()
             val lists = ShareTick("en")
             app(lists.tick, tasks, Screen.Destination(Dest.LIST_INVITES)) {
                 val gate = lists.tick.slow(changes("/accept"))
@@ -118,7 +117,7 @@ class ErrandTest {
             until("Sanne waits") { has(s(R.string.share_pending)) }
             assertEquals(1, share.share.asked.count { it == "POST /api/shared-lists" })
             // What went wrong stands in the sheet that is on the screen then, not in a message as well.
-            ShadowToast.reset()
+            nothingSaid()
             type(s(R.string.share_to_placeholder), "nobody@example.com")
             click(s(R.string.share_send))
             gate.arrived()

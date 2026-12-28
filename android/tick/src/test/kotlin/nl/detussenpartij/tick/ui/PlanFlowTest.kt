@@ -61,7 +61,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -89,7 +88,7 @@ class PlanFlowTest {
         // What the two features keep on the phone itself: nothing yet.
         val app = RuntimeEnvironment.getApplication()
         for (name in listOf("tick.manager", "tick.calendar")) app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
-        ShadowToast.reset()
+        nothingSaid()
     }
 
     private fun PlanTick.open(): List<Task> = runBlocking { tick.repo.openTasks.first() }
@@ -153,7 +152,7 @@ class PlanFlowTest {
             click("Lunch with Alex, 12:30–13:30, From your calendar Work")
             assertTrue(has("Lunch with Alex"))
             click("Doesn't count as busy")
-            assertEquals(webOnly, ShadowToast.getTextOfLatestToast())
+            assertEquals(webOnly, saidLast())
             assertTrue("PUT /api/calendar/free" in today.plan.asked)
             assertTrue(has("Lunch with Alex, 12:30–13:30, From your calendar Work"))
 
@@ -166,18 +165,18 @@ class PlanFlowTest {
             assertFalse(has("Close"))
         }
 
-        ShadowToast.reset()
+        nothingSaid()
         val later = PlanTick(setup = { keyMayChange = true })
         stage(later, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, "2030-01-11")) {
             click("Lunch with Alex, 12:30–13:30, From your calendar Work")
             click("Doesn't count as busy")
-            assertEquals("\"Lunch with Alex\" no longer counts as busy", ShadowToast.getTextOfLatestToast())
+            assertEquals("\"Lunch with Alex\" no longer counts as busy", saidLast())
             assertTrue("Lunch with Alex" in later.plan.freeTitles)
             assertTrue(has("Lunch with Alex, 12:30–13:30, not busy, From your calendar Work"))
             // And back again.
             click("Lunch with Alex, 12:30–13:30, not busy, From your calendar Work")
             click("Counts as busy again")
-            assertEquals("\"Lunch with Alex\" counts as busy again", ShadowToast.getTextOfLatestToast())
+            assertEquals("\"Lunch with Alex\" counts as busy again", saidLast())
             assertTrue(has("Lunch with Alex, 12:30–13:30, From your calendar Work"))
         }
     }
@@ -203,13 +202,13 @@ class PlanFlowTest {
             assertFalse(has("Log in again to change this."))
         }
 
-        ShadowToast.reset()
+        nothingSaid()
         val app = PlanTick(kind = Account.KIND_APP, setup = { appSettings = true; keyMayChange = true })
         stage(app, Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, "2030-01-11")) {
             click("Lunch with Alex, 12:30–13:30, From your calendar Work")
             assertFalse(has("Log in again to change this."))
             click("Doesn't count as busy")
-            assertEquals("\"Lunch with Alex\" no longer counts as busy", ShadowToast.getTextOfLatestToast())
+            assertEquals("\"Lunch with Alex\" no longer counts as busy", saidLast())
             assertTrue("Lunch with Alex" in app.plan.freeTitles)
         }
     }
@@ -362,7 +361,7 @@ class PlanFlowTest {
         stage(offline, Screen.Destination(Dest.TODAY), Screen.Destination(ManagerFeature.DEST)) {
             assertFalse("the sentence about Tidy up only the first time", has(intro))
             click("Groceries", "Include")
-            assertEquals("Saving failed: Can only be changed while online", ShadowToast.getTextOfLatestToast())
+            assertEquals("Saving failed: Can only be changed while online", saidLast())
             assertTrue(isOn("Groceries", "1 old", "Include"))
         }
     }
@@ -374,23 +373,23 @@ class PlanFlowTest {
         stage(today, Screen.Destination(Dest.TODAY), Screen.Destination(ManagerFeature.DEST)) {
             assertEquals("30", typed(newDays))
             type(newDays, "45")
-            assertEquals(webOnly, ShadowToast.getTextOfLatestToast())
+            assertEquals(webOnly, saidLast())
             assertEquals("30", typed(newDays))
             assertEquals(30, today.plan.newDays)
             // Not a number of days: nothing is asked of the server.
             val before = today.plan.asked.size
             type(newDays, "0")
-            assertEquals("Saving failed: The number of days must be a whole number from 1 to 365", ShadowToast.getTextOfLatestToast())
+            assertEquals("Saving failed: The number of days must be a whole number from 1 to 365", saidLast())
             assertEquals("30", typed(newDays))
             assertEquals(before, today.plan.asked.size)
         }
 
-        ShadowToast.reset()
+        nothingSaid()
         val later = PlanTick(setup = { keyMayChange = true })
         stage(later, Screen.Destination(Dest.TODAY), Screen.Destination(ManagerFeature.DEST)) {
             assertTrue(has("3 tasks have not been looked at in a while"))
             type(newDays, "45")
-            assertEquals("Saved", ShadowToast.getTextOfLatestToast())
+            assertEquals("Saved", saidLast())
             assertEquals(45, later.plan.newDays)
             assertEquals("45", typed(newDays))
             // The parcel (made 39 days ago) is not old any more.
@@ -417,13 +416,13 @@ class PlanFlowTest {
             assertTrue(has("3 tasks have not been looked at in a while"))
         }
 
-        ShadowToast.reset()
+        nothingSaid()
         val app = PlanTick(kind = Account.KIND_APP, setup = { appSettings = true; keyMayChange = true })
         stage(app, Screen.Destination(Dest.TODAY), Screen.Destination(ManagerFeature.DEST)) {
             assertFalse(has("Log in again to change this."))
             assertTrue(canType(newDays))
             type(newDays, "45")
-            assertEquals("Saved", ShadowToast.getTextOfLatestToast())
+            assertEquals("Saved", saidLast())
             assertEquals(45, app.plan.newDays)
         }
     }

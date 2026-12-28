@@ -61,6 +61,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.time.Duration
 import kotlin.math.roundToInt
@@ -93,6 +94,7 @@ internal fun appStage(
     RuntimeEnvironment.setFontScale(LargeText.fontScale(fontScale))
     if (LargeText.on) tick.look.change { it.copy(textSize = LargeText.size) }
     seeNews(tick)
+    Tell.note.value?.let(Tell::done)
     ComposerDrafts.clear()
     OpenRequests.task.value?.let { OpenRequests.opened(it) }
     OpenRequests.request.value?.let { OpenRequests.done(it) }
@@ -138,6 +140,15 @@ internal fun appStage(
 
 /** What the last toast says when [text] is said (`Tell`): the whole of it, or the last piece when it is longer than a toast. */
 internal fun lastToast(text: String): String = Tell.pieces(RuntimeEnvironment.getApplication(), text).last()
+
+/** What the app said last: the block in the app itself, or a toast when no screen of it was in front. As [lastToast]: its last piece. */
+internal fun saidLast(): String? = Tell.note.value?.let { lastToast(it.text) } ?: ShadowToast.getTextOfLatestToast()
+
+/** As if nothing was said yet. */
+internal fun nothingSaid() {
+    ShadowToast.reset()
+    Tell.note.value?.let(Tell::done)
+}
 
 /** The activity of a test. It draws the screen again when it is made again: the phone was turned ([AppStage.turn]). */
 internal class StageHost : ComponentActivity() {
@@ -288,6 +299,12 @@ internal class AppStage(
 
     /** Does a screen reader say [name] by itself when it comes on the screen? */
     fun isSaid(name: String): Boolean = named(name).any { it.config.getOrNull(SemanticsProperties.LiveRegion) != null }
+
+    /** All that stands in a part of the screen a screen reader says by itself: also of a button in it. */
+    fun said(): List<String> {
+        fun all(node: SemanticsNode): List<String> = node.says() + node.children.flatMap(::all)
+        return roots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.filter { it.config.getOrNull(SemanticsProperties.LiveRegion) != null }.flatMap(::all)
+    }
 
     /** Can the element that says [name] be tapped? */
     fun canClick(name: String): Boolean = named(name).any { it.clickable() }

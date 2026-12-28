@@ -36,6 +36,12 @@ class TitleBar : ShellSlot()
 /** The [TitleBar] of the shell; null outside one. */
 val LocalTitleBar = staticCompositionLocalOf<TitleBar?> { null }
 
+/**
+ * Does something lie over the screen (a sheet, a task, the menu)? A field that is the first of its screen may not be
+ * typed in then: Android gives a keyboard that is let go straight to the first thing it finds.
+ */
+val LocalUnderneath = staticCompositionLocalOf<() -> Boolean> { { false } }
+
 /** Draws [content] where the title of the screen stands; outside a shell in its own place. */
 @Composable
 fun InTitleBar(content: @Composable () -> Unit) {

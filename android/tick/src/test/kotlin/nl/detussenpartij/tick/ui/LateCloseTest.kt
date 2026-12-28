@@ -24,7 +24,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /**
  * A screen that closes itself later than the tap that asked for it (the server answered, the drive ended) closes
@@ -48,7 +47,7 @@ class LateCloseTest {
     private val locations = DriveState.locations
 
     @Before fun fresh() {
-        ShadowToast.reset()
+        nothingSaid()
         DriveState.reset()
         val app = RuntimeEnvironment.getApplication()
         app.getSharedPreferences("tick-drive", 0).edit().clear().commit()
@@ -121,7 +120,7 @@ class LateCloseTest {
             back()
             assertEquals("the sheet is closed", listOf<Screen>(tasks, task("passport")), stack.screens)
             gate.release()
-            until("the message") { ShadowToast.getTextOfLatestToast() != null }
+            until("the message") { saidLast() != null }
             assertEquals("the task under it stays", listOf<Screen>(tasks, task("passport")), stack.screens)
         }
     }

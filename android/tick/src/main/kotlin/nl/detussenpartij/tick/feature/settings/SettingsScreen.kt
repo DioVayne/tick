@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
@@ -76,6 +77,7 @@ import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.LocalUnderneath
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.nav.screenWidth
 import nl.detussenpartij.tick.core.pickers.isWideWindow
@@ -225,6 +227,7 @@ private fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Uni
     val shape = TickTheme.shapes.control
     val focus = LocalFocusManager.current
     val label = stringResource(R.string.nat_set_search)
+    val underneath = LocalUnderneath.current
     val typed = value.text.isNotEmpty()
     Row(
         modifier = modifier.fillMaxWidth().clip(shape).background(colors.card).border(1.dp, if (typed) colors.accent else colors.line, shape).heightIn(min = 48.dp).padding(start = 14.dp),
@@ -236,7 +239,7 @@ private fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Uni
             BasicTextField(
                 value = value,
                 onValueChange = onChange,
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+                modifier = Modifier.fillMaxWidth().focusProperties { canFocus = !underneath() }.semantics { contentDescription = label },
                 textStyle = type.body.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

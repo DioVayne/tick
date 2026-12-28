@@ -112,7 +112,6 @@ object TickPalettes {
             control = RoundedCornerShape(18.dp),
             card = RoundedCornerShape(18.dp),
             checkBorder = 2.dp,
-            checkLarge = RoundedCornerShape(percent = 50),
         ),
     )
 

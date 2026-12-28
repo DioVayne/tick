@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,16 +24,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,10 +49,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -69,8 +76,10 @@ import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalMotion
+import nl.detussenpartij.tick.core.design.LocalTellRoom
+import nl.detussenpartij.tick.core.design.TellBlock
+import nl.detussenpartij.tick.core.design.TellRoom
 import nl.detussenpartij.tick.core.design.TickDialog
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.design.mix
@@ -176,6 +185,9 @@ fun TaskList(
             }
         }
     }
+    var trayHigh by remember { mutableIntStateOf(0) }
+    var noticesHigh by remember { mutableIntStateOf(0) }
+    if (notices.isEmpty()) SideEffect { noticesHigh = 0 }
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
@@ -292,9 +304,12 @@ fun TaskList(
                 }
             }
             bottom?.invoke(this)
+            // The place of the tray in the list: under the last row of a short one (TrayInList draws it over a long one).
+            if (tray.isNotEmpty()) item(key = TRAY, contentType = "tray") { Spacer(Modifier.height(with(LocalDensity.current) { trayHigh.toDp() } + sp.gap)) }
             for (part in parts.below) item(key = "part:" + part.id, contentType = "part") { part.content(parts.view) }
         }
-        UndoTray(tray, onUndo, Modifier.align(Alignment.BottomCenter), notices) { listActions?.undo(it) }
+        TrayInList(tray, onUndo, state, below = parts.below, onHeight = { trayHigh = it }, noticesHigh = { noticesHigh })
+        NoticeBlocks(notices, Modifier.align(Alignment.BottomCenter).onSizeChanged { noticesHigh = it.height }.padding(bottom = trayBottom())) { listActions?.undo(it) }
     }
     val asked = confirm
     if (asked != null && texts != null) {
@@ -345,8 +360,60 @@ private class RowLabels(val delete: String, val moveTo: String, val pin: String,
     }
 }
 
+/** The key of the place of the tray among the rows. */
+private const val TRAY = "tray"
+
+/**
+ * The tray of a list of tasks, as `ul.tray` of the web app (`position: sticky`): right under the last row, and at the
+ * bottom of the screen while that is further down. It has its own place in the list ([TRAY]), which is what is followed.
+ */
+@Composable
+private fun TrayInList(items: List<TrayItem>, onUndo: (String) -> Unit, state: LazyListState, below: List<ListPart>, onHeight: (Int) -> Unit, noticesHigh: () -> Int) {
+    if (items.isEmpty()) return
+    val sp = TickTheme.spacing
+    val bottom = trayBottom()
+    val under = remember(below) { below.map { "part:" + it.id }.toSet() }
+    TrayRows(
+        items, onUndo,
+        Modifier.layout { measurable, constraints ->
+            val tray = measurable.measure(constraints.copy(minHeight = 0))
+            layout(tray.width, constraints.maxHeight) {
+                val list = state.layoutInfo
+                val place = list.visibleItemsInfo.lastOrNull { it.key == TRAY }
+                // Above what was said about a task that was deleted, when both are at the bottom.
+                val lowest = constraints.maxHeight - tray.height - (noticesHigh().takeIf { it > 0 }?.let { it + sp.gap.roundToPx() } ?: bottom.roundToPx())
+                val y = when {
+                    place != null -> minOf(place.offset - list.viewportStartOffset + sp.gap.roundToPx(), lowest)
+                    // Scrolled past it, to what stands under the tasks: Undo stays in reach.
+                    list.visibleItemsInfo.firstOrNull()?.key in under -> sp.gap.roundToPx()
+                    else -> lowest
+                }
+                tray.place(0, y)
+            }
+        }.padding(horizontal = sp.pad).onSizeChanged { onHeight(it.height) },
+    )
+}
+
+/** How far above the bottom of the screen Undo stands: clear of the round button of the bottom bar, which stands a little above the bar. */
+@Composable
+private fun trayBottom() = 18.dp + LocalTrayRoom.current
+
 /** The room to keep free under the tray, for the round buttons that float over a wide screen. */
 val LocalTrayRoom = staticCompositionLocalOf { 0.dp }
+
+/**
+ * What was done a moment ago, with Undo, at the bottom of a screen that is not a list of tasks: what was ticked
+ * ([TrayRows]), and under it what was deleted or moved ([NoticeBlocks]).
+ */
+@Composable
+fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier = Modifier, notices: List<Notice> = emptyList(), onNoticeUndo: (Long) -> Unit = {}) {
+    if (items.isEmpty() && notices.isEmpty()) return
+    val sp = TickTheme.spacing
+    Column(modifier.fillMaxWidth().padding(top = sp.pad, bottom = trayBottom()), verticalArrangement = Arrangement.spacedBy(sp.gap), horizontalAlignment = Alignment.CenterHorizontally) {
+        TrayRows(items, onUndo, Modifier.padding(horizontal = sp.pad))
+        NoticeBlocks(notices, onUndo = onNoticeUndo)
+    }
+}
 
 /**
  * The tray (`trayList` in public/render.js): what was ticked a moment ago, in reversed colours, each with Undo and a
@@ -354,19 +421,15 @@ val LocalTrayRoom = staticCompositionLocalOf { 0.dp }
  * opens the tray. The newest is at the bottom, nearest the thumb.
  */
 @Composable
-fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier = Modifier, notices: List<Notice> = emptyList(), onNoticeUndo: (Long) -> Unit = {}) {
-    if (items.isEmpty() && notices.isEmpty()) return
+private fun TrayRows(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier = Modifier) {
+    if (items.isEmpty()) return
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val texts = LocalTaskTexts.current
     var expanded by remember { mutableStateOf(false) }
     val hidden = if (expanded) 0 else (items.size - Ticks.TRAY_MAX).coerceAtLeast(0)
-    Column(
-        // Clear of the round button of the bottom bar, which stands a little above the bar.
-        modifier.fillMaxWidth().padding(start = sp.pad, end = sp.pad, top = sp.pad, bottom = 18.dp + LocalTrayRoom.current),
-        verticalArrangement = Arrangement.spacedBy(sp.gap),
-    ) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(sp.gap)) {
         if (hidden > 0) {
             Text(
                 text = stringResource(texts.moreDone, hidden),
@@ -383,37 +446,49 @@ fun UndoTray(items: List<TrayItem>, onUndo: (String) -> Unit, modifier: Modifier
             )
         }
         for (item in items.drop(hidden)) key(item.id) {
-            TrayRow(item.at, item.stays, null, item.title, stringResource(texts.undoNamed, item.title), list = item.list, listColor = item.listColor) { onUndo(item.id) }
-        }
-        // What a swipe or the menu of a row did a moment ago ("Deleted.", "Moved to Home."), as the toast of the web app.
-        if (notices.isNotEmpty()) {
-            val more = LocalListTexts.current
-            for (notice in notices) key("n" + notice.id) {
-                val deleted = notice.kind == Notice.Kind.DELETED
-                TrayRow(
-                    at = notice.at,
-                    stays = notice.stays,
-                    icon = if (deleted) TickIcons.Trash else TickIcons.Folder,
-                    text = if (deleted) stringResource(more.deleted) else stringResource(more.moved, notice.list.orEmpty()),
-                    undoLabel = stringResource(texts.undoNamed, notice.title),
-                    undoWord = stringResource(more.undo),
-                ) { onNoticeUndo(notice.id) }
-            }
+            TrayRow(item, stringResource(texts.undoNamed, item.title)) { onUndo(item.id) }
         }
     }
 }
 
 /**
- * One line of the tray, a card of its own as `ul.tray > li.task`: a ticked task with its box, struck through, and its
- * list; or with an [icon] what was done to a task.
+ * What a swipe, the menu of a row or Delete did a moment ago ("Deleted.", "Moved to Home."), as the toast of the web
+ * app: a small block in the middle with Undo, under each other when there are more.
  */
 @Composable
-private fun TrayRow(at: Long, stays: Long, icon: ImageVector?, text: String, undoLabel: String, undoWord: String? = null, list: String? = null, listColor: Long? = null, onUndo: () -> Unit) {
+private fun NoticeBlocks(notices: List<Notice>, modifier: Modifier = Modifier, onUndo: (Long) -> Unit) {
+    if (notices.isEmpty()) return
+    val task = LocalTaskTexts.current
+    val texts = LocalListTexts.current
+    // A message that comes meanwhile stands above it (Tell).
+    val room = LocalTellRoom.current
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current
+    DisposableEffect(room) { onDispose { room.blocks = 0.dp } }
+    Column(
+        modifier.padding(horizontal = TellRoom.EDGE).onGloballyPositioned { room.blocks = with(density) { (window.containerSize.height - it.positionInWindow().y).coerceAtLeast(0f).toDp() } },
+        verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        for (notice in notices) key(notice.id) {
+            TellBlock(
+                text = if (notice.kind == Notice.Kind.DELETED) stringResource(texts.deleted) else stringResource(texts.moved, notice.list.orEmpty()),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                button = stringResource(texts.undo),
+                buttonSays = stringResource(task.undoNamed, notice.title),
+            ) { onUndo(notice.id) }
+        }
+    }
+}
+
+/** One line of the tray, a card of its own as `ul.tray > li.task`: a ticked task with its box, struck through, and its list. */
+@Composable
+private fun TrayRow(item: TrayItem, undoLabel: String, onUndo: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
     val texts = LocalTaskTexts.current
-    val bar = undoLeft(at, stays)
+    val bar = undoLeft(item.at, item.stays)
     Row(
         modifier = Modifier
             .shadow(6.dp, cardShape(Edge.Only))
@@ -425,18 +500,18 @@ private fun TrayRow(at: Long, stays: Long, icon: ImageVector?, text: String, und
             .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon == null) TickSquare(1f, Modifier.size(18.dp)) else Icon(icon, contentDescription = null, tint = colors.bg, modifier = Modifier.size(18.dp))
+        TickSquare(1f, Modifier.size(18.dp))
         Text(
-            text = text,
+            text = item.title,
             // With large text a second line; a long word is then broken as it should be.
             style = type.rowTitle.copy(hyphens = Hyphens.Auto),
             color = mix(colors.text, colors.bg, 0.72f),
-            textDecoration = if (icon == null) TextDecoration.LineThrough else null,
+            textDecoration = TextDecoration.LineThrough,
             maxLines = if (largeText()) 2 else 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 12.dp, end = sp.pad, top = sp.gap, bottom = sp.gap).semantics { liveRegion = LiveRegionMode.Polite },
         )
-        if (list != null && !largeText(from = 1.4f)) ListPill(list, listColor, turned = true, onList = null, Modifier.widthIn(max = 140.dp))
+        if (item.list != null && !largeText(from = 1.4f)) ListPill(item.list, item.listColor, turned = true, onList = null, Modifier.widthIn(max = 140.dp))
         Box(
             modifier = Modifier
                 .clickable(role = Role.Button, onClick = onUndo)
@@ -445,7 +520,7 @@ private fun TrayRow(at: Long, stays: Long, icon: ImageVector?, text: String, und
                 .padding(horizontal = sp.block),
             contentAlignment = Alignment.Center,
         ) {
-            Text(undoWord ?: stringResource(texts.undo), style = type.label, fontWeight = FontWeight.SemiBold, color = colors.bg)
+            Text(stringResource(texts.undo), style = type.label, fontWeight = FontWeight.SemiBold, color = colors.bg)
         }
     }
 }

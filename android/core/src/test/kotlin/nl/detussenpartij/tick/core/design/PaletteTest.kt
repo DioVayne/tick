@@ -91,8 +91,6 @@ class PaletteTest {
         val standard = TickPalettes.Standard.shapes
         assertEquals(RoundedCornerShape(percent = 50), retro.check)
         assertEquals(2.dp, retro.checkBorder)
-        assertEquals("the tick box of an open task is round too", RoundedCornerShape(percent = 50), retro.checkLarge)
-        assertEquals(RoundedCornerShape(6.dp), standard.checkLarge)
         assertEquals(RoundedCornerShape(18.dp), retro.control)
         assertEquals(RoundedCornerShape(18.dp), retro.card)
         assertEquals(RoundedCornerShape(4.dp), standard.check)

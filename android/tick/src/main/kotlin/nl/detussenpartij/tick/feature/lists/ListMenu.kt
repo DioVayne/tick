@@ -138,7 +138,7 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     }
 
     fun clear(seen: List<String>) = errand.run({ repo.clearDone(name, seen) }) { res, here, _ ->
-        context.say(OnlineText.failure(res) ?: OnlineText.cleared((res as? Online.Ok)?.count ?: 0))
+        context.say(OnlineText.failure(res) ?: OnlineText.cleared((res as? Online.Ok)?.count ?: 0), ok = res is Online.Ok)
         here.close()
     }
 
@@ -146,7 +146,7 @@ internal fun ListMenu(name: String, start: MenuStep = MenuStep.MAIN, startTarget
     fun notify(share: ListShare) {
         val on = !share.notifyDone
         errand.run({ repo.sharing.setNotify(share.id, on) }) { res, here, _ ->
-            context.say(OnlineText.failure(res, Say(R.string.share_online_only)) ?: Say(if (on) R.string.slist_notify_on else R.string.slist_notify_off))
+            context.say(OnlineText.failure(res, Say(R.string.share_online_only)) ?: Say(if (on) R.string.slist_notify_on else R.string.slist_notify_off), ok = res is Online.Ok)
             here.close()
         }
     }

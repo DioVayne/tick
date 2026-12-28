@@ -56,10 +56,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,6 +69,7 @@ import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.CardHeading
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickIcons
@@ -167,7 +168,7 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
                         false
                     }
                 }
-                context.say(if (done) Say(R.string.nat_att_saved, listOf(a.name)) else Say(R.string.nat_att_fetch_failed, listOf(a.name, AttachText.reason(res) ?: Say(R.string.nat_att_unreadable))))
+                context.say(if (done) Say(R.string.nat_att_saved, listOf(a.name)) else Say(R.string.nat_att_fetch_failed, listOf(a.name, AttachText.reason(res) ?: Say(R.string.nat_att_unreadable))), ok = done)
             }
         }
     }
@@ -191,7 +192,7 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
         }
     }
 
-    AttachHeading(stringResource(R.string.att_title))
+    CardHeading(stringResource(R.string.att_title))
     if (list.images.isNotEmpty()) {
         AttachCard(first = true) {
             ThumbGrid(hub, list.images, readOnly, onOpen = { i ->
@@ -202,8 +203,7 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     }
     if (list.files.isNotEmpty()) {
         AttachCard(first = list.images.isEmpty()) {
-            list.files.forEachIndexed { i, a ->
-                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TickTheme.colors.line))
+            for (a in list.files) {
                 key(a.id) { FileRow(a, readOnly, loading = opening == a.id, onOpen = { open(a) }, onDelete = { remove(a) }, onReport = onReport(a)) }
             }
         }
@@ -324,18 +324,6 @@ internal fun ConfirmRemove(name: String, onCancel: () -> Unit, onDelete: () -> U
     }
 }
 
-/** "ATTACHMENTS": small capitals above the cards, as the headings of the notes and the subtasks (`.dsect > h3`). */
-@Composable
-private fun AttachHeading(text: String) {
-    Text(
-        text.uppercase(),
-        style = TickTheme.type.small.copy(letterSpacing = 0.9.sp),
-        color = TickTheme.colors.muted,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 18.dp).semantics { heading() },
-    )
-}
-
 /** A card of the block (`#detail .dfiles > ul`): the look of the panel's own cards; the cards of the block stand 8 dp apart. */
 @Composable
 private fun AttachCard(first: Boolean, content: @Composable ColumnScope.() -> Unit) {
@@ -432,35 +420,39 @@ private fun FileRow(a: Attachment, readOnly: Boolean, loading: Boolean, onOpen: 
     val locale = LocalConfiguration.current.locales[0]
     val size = context.text(Sizes.of(a.size, locale))
     val says = stringResource(if (loading) R.string.nat_att_loading else R.string.nat_att_open_named, a.name)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(end = if (readOnly && onReport == null) 0.dp else 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onOpen).padding(start = 14.dp).clearAndSetSemantics { contentDescription = "$says, $size" },
+            Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onOpen).padding(start = 11.dp).clearAndSetSemantics { contentDescription = "$says, $size" },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(EditIcons.File, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
+            Icon(EditIcons.File, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
             Text(
                 a.name,
-                style = TickTheme.type.row,
+                // A link, as on the web (`a.att-name`).
+                style = TickTheme.type.body,
+                textDecoration = TextDecoration.Underline,
                 color = colors.text,
                 maxLines = if (largeText()) 4 else 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 14.dp, top = 6.dp, bottom = 6.dp).alpha(if (loading) 0.5f else 1f),
+                modifier = Modifier.weight(1f).padding(start = 4.dp, top = 6.dp, bottom = 6.dp).alpha(if (loading) 0.5f else 1f),
             )
             Text(size, style = TickTheme.type.meta, color = colors.muted, maxLines = 1, modifier = Modifier.padding(start = 8.dp, end = if (readOnly && onReport == null) 14.dp else 0.dp))
         }
-        if (onReport != null) FileButton(TickIcons.Flag, stringResource(R.string.report_attachment_named, a.name), 16.dp, onReport)
+        if (onReport != null) FileButton(TickIcons.Flag, stringResource(R.string.report_attachment_named, a.name), 14.dp, onReport)
         if (!readOnly) FileButton(TickIcons.Close, stringResource(R.string.att_delete_named, a.name), 14.dp, onDelete)
     }
 }
 
-/** A button at the end of the line of a file. */
+/** A button at the end of the line of a file: a small grey tile (`.pill.mini`), with 48 dp to tap. */
 @Composable
 internal fun FileButton(icon: ImageVector, says: String, size: Dp, onClick: () -> Unit) {
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = says },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = TickTheme.colors.muted, modifier = Modifier.size(size))
+        Box(Modifier.size(32.dp, 30.dp).background(TickTheme.colors.fill, TickTheme.shapes.small), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = TickTheme.colors.muted, modifier = Modifier.size(size))
+        }
     }
 }
 

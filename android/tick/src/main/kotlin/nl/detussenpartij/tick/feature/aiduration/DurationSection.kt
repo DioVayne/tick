@@ -30,11 +30,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.CardHeading
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.taskedit.LocalTimelineScope
 import nl.detussenpartij.tick.core.taskedit.PanelCard
-import nl.detussenpartij.tick.core.taskedit.PanelHeading
 import nl.detussenpartij.tick.core.tasklist.rowInk
 import nl.detussenpartij.tick.core.tasklist.rowMetaStyle
 import nl.detussenpartij.tick.core.tasklist.touchOfRow
@@ -101,7 +101,7 @@ internal fun DurationSection() {
 internal fun DurationBlock(length: TaskDuration.Length, readOnly: Boolean, onPick: (Int?) -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
-    PanelHeading(stringResource(R.string.dur_title))
+    CardHeading(stringResource(R.string.dur_title))
     PanelCard {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(long(length), style = type.body, fontWeight = FontWeight.SemiBold, color = colors.text)

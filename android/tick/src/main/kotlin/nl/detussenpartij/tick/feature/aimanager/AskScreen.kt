@@ -6,13 +6,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +35,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -98,11 +102,21 @@ internal fun AskPage(ask: Ask, startAll: () -> Unit, settings: @Composable () ->
     val colors = TickTheme.colors
     val type = TickTheme.type
     Text(stringResource(R.string.aim_intro), style = type.body, color = colors.text)
-    val cards = @Composable { for (kind in ask.counts.present) KindCard(kind, ask.counts.of(kind)) { onKind(kind) } }
+    // On a wide screen two beside each other, without an arrow (`.aim-choices` from 1024 px).
+    val wide = LocalWindowInfo.current.containerDpSize.width >= 1024.dp
+    val cards = @Composable {
+        if (!wide) for (kind in ask.counts.present) KindCard(kind, ask.counts.of(kind), Modifier.fillMaxWidth()) { onKind(kind) }
+        else Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (pair in ask.counts.present.chunked(2)) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (kind in pair) KindCard(kind, ask.counts.of(kind), Modifier.weight(1f).fillMaxHeight(), arrow = false) { onKind(kind) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
     when (ask.mode) {
         Ask.Mode.EMPTY -> Text(stringResource(R.string.aim_empty), style = type.body, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.padding(vertical = 8.dp))
         Ask.Mode.START -> {
-            MainButton(stringResource(R.string.aim_start), under = stringResource(R.string.aim_start_sub), onClick = startAll)
+            MainButton(stringResource(R.string.aim_start), Modifier.widthIn(max = 480.dp), under = stringResource(R.string.aim_start_sub), onClick = startAll)
             if (ask.sorting) SortingLine(ask.done, ask.total)
             cards()
         }
@@ -152,7 +166,7 @@ internal fun MainButton(label: String, modifier: Modifier = Modifier, under: Str
 private fun SortingLine(done: Int, total: Int) {
     val part = (done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
     Column(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+        Modifier.widthIn(max = 480.dp).fillMaxWidth().semantics(mergeDescendants = true) {
             liveRegion = LiveRegionMode.Polite
             progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f)
         },
@@ -168,7 +182,7 @@ private fun SortingLine(done: Int, total: Int) {
 
 /** A kind to choose, with how many there are. */
 @Composable
-private fun KindCard(kind: AiSort.Kind, n: Int, onClick: () -> Unit) {
+private fun KindCard(kind: AiSort.Kind, n: Int, modifier: Modifier, arrow: Boolean = true, onClick: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val shape = RoundedCornerShape(12.dp)
@@ -178,7 +192,7 @@ private fun KindCard(kind: AiSort.Kind, n: Int, onClick: () -> Unit) {
         AiSort.Kind.UNCLEAR -> R.string.aim_c_unclear to R.string.aim_c_unclear_sub
     }
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(colors.card).border(1.dp, colors.line, shape).clickable(role = Role.Button, onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier.clip(shape).background(colors.card).border(1.dp, colors.line, shape).clickable(role = Role.Button, onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -196,7 +210,7 @@ private fun KindCard(kind: AiSort.Kind, n: Int, onClick: () -> Unit) {
             )
             Text(stringResource(about), style = type.label, color = colors.muted)
         }
-        Icon(TickIcons.Chevron, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
+        if (arrow) Icon(TickIcons.Chevron, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
     }
 }
 

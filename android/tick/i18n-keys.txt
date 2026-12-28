@@ -80,6 +80,8 @@ login.submit
 login.forgot
 login.no_account
 login.signup
+login.closed_signup
+err.required
 nat.signing_in
 nat.login_offline
 nat.login_error

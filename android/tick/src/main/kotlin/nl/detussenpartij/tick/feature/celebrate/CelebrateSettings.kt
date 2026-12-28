@@ -61,7 +61,7 @@ internal fun CelebrateSettings() {
         view = CelebrateView(shown, now, saving = saving.busy),
         onChoose = { kind ->
             saving.run({ settings.setCelebration(kind) }, about = kind) { res, _, _ ->
-                Tell.show(context.applicationContext, context.afterSave(res))
+                Tell.show(context.applicationContext, context.afterSave(res), ok = res is Online.Ok)
                 if (res is Online.Ok) Party.tries.tryEmit(kind)
             }
         },

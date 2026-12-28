@@ -44,6 +44,7 @@ import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.crash.Shown
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalMotion
@@ -293,7 +294,7 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
                     asked = null
                     edits.launch {
                         val res = repo.calendars.setFree(title, free)
-                        Tell.show(context.applicationContext, context.text(CalendarText.marked(res, title, free)))
+                        Tell.show(context.applicationContext, context.text(CalendarText.marked(res, title, free)), ok = res is Online.Ok)
                     }
                 }
             }

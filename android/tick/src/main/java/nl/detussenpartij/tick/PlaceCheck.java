@@ -57,7 +57,7 @@ final class PlaceCheck {
         prefs(a).edit().putLong(REQUESTED, System.currentTimeMillis()).putLong(FIRED, 0).apply();
         a.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 SystemClock.elapsedRealtime() + PlaceCheckPlan.DELAY_MS, pending(a));
-        Tell.show(a, R.string.nat_placecheck_scheduled);
+        Tell.show(a, R.string.nat_placecheck_scheduled, true);
     }
 
     /** De functie gaat uit: een proef die nog loopt gaat niet meer af. */
