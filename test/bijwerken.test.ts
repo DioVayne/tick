@@ -7,12 +7,16 @@ import { call, json } from './helpers';
 const GRADLE = "android {\n    defaultConfig {\n        versionCode 50\n        versionName '1.15.22'\n    }\n}\n";
 
 /** GitHub nagebootst: nooit echt het netwerk op. */
-function fakeGitHub({ tag = 'android-v1.15.22', gradle = GRADLE, down = false } = {}) {
+function fakeGitHub({ tag = 'android-v1.15.22', gradle = GRADLE, tick = null as string | number | null, down = false } = {}) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (down) throw new TypeError('network');
     if (url === 'https://github.com/DioVayne/tick/releases/latest') {
       return new Response(null, { status: 302, headers: { location: `https://github.com/DioVayne/tick/releases/tag/${tag}` } });
+    }
+    // De native app: de inhoud, een foutstatus, of (null) een tag zonder die map.
+    if (url === `https://raw.githubusercontent.com/DioVayne/tick/${tag}/android/tick/build.gradle` && tick !== null) {
+      return typeof tick === 'number' ? new Response('stuk', { status: tick }) : new Response(tick);
     }
     if (url === `https://raw.githubusercontent.com/DioVayne/tick/${tag}/android/app/build.gradle`) return new Response(gradle);
     return new Response('not found', { status: 404 });
@@ -33,6 +37,25 @@ describe('nieuwste Android-app', () => {
     const f = fakeGitHub();
     expect(await fetchLatest()).toEqual({ version: '1.15.22', code: 50, url: APK_URL, page: 'https://github.com/DioVayne/tick/releases/tag/android-v1.15.22' });
     expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  // Q-124: de overstap. Een geïnstalleerde 1.15.x (versionCode 55) vergelijkt met wat hier uitkomt.
+  const TICK = "        versionCode 1020\n        versionName '2.0.0'\n        if (switched) versionName = versionName.replaceFirst(/-.*$/, '')\n";
+  it('vanaf 2.0.0 telt de versionCode van de native app, ook als de oude app er nog naast staat', async () => {
+    fakeGitHub({ tag: 'android-v2.0.0', tick: TICK });
+    expect(await fetchLatest()).toEqual({ version: '2.0.0', code: 1020, url: APK_URL, page: 'https://github.com/DioVayne/tick/releases/tag/android-v2.0.0' });
+  });
+  it('een 1.15.x-release blijft de oude app, ook met de map van de native app erbij', async () => {
+    fakeGitHub({ tick: TICK });
+    expect((await fetchLatest()).code).toBe(50);
+  });
+  it('een terugkeerversie (hoger nummer, zonder native map) komt uit de oude app', async () => {
+    fakeGitHub({ tag: 'android-v2.0.1', gradle: GRADLE.replace('50', '1100') });
+    expect(await fetchLatest()).toMatchObject({ version: '2.0.1', code: 1100 });
+  });
+  it('een storing bij de native app geeft geen versionCode, niet die van de oude app', async () => {
+    fakeGitHub({ tag: 'android-v2.0.0', tick: 503 });
+    expect((await fetchLatest()).code).toBeNull();
   });
 
   it('geeft bij een storing geen versie', async () => {

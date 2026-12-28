@@ -1,14 +1,21 @@
 // Q-88: welke versie van de officiële Android-app (GitHub Releases) is de nieuwste? Voor Instellingen › Tick bijwerken
 // in de app, die zijn eigen versionCode meegeeft (?appv=). De tag zegt alleen de versionName (android-v1.15.22); de
-// versionCode staat in android/app/build.gradle bij die tag. Zo werkt het ook voor alle oude releases, zonder iets aan
-// de release-workflow te veranderen. Geen GitHub-API (60 verzoeken per uur per IP): de redirect van /releases/latest
+// versionCode staat in build.gradle bij die tag: vanaf 2.0.0 (Q-124, de native app) in android/tick, daarvoor in
+// android/app. Zo werkt het ook voor alle oude releases, zonder iets aan de release-workflow te veranderen.
+// Geen GitHub-API (60 verzoeken per uur per IP): de redirect van /releases/latest
 // en het ruwe bestand. De Worker onthoudt het antwoord ZES_UUR in de Cache API, zodat GitHub zelden iets merkt.
 import { Hono } from 'hono';
 import type { AppEnv } from './index';
 
 const REPO = 'DioVayne/tick';
 const LATEST = `https://github.com/${REPO}/releases/latest`;
-const gradleAt = (tag: string) => `https://raw.githubusercontent.com/${REPO}/${tag}/android/app/build.gradle`;
+/**
+ * Waar de versionCode van een tag staat, in volgorde van proberen. Vanaf 2 eerst de native app; bestaat die map bij de
+ * tag niet, dan is het een terugkeerversie: de oude app met een hoger nummer (docs/switch-over.md, "The way back").
+ */
+export const gradlesFor = (tag: string): string[] =>
+  (Number(/^android-v(\d+)/.exec(tag)?.[1]) >= 2 ? ['tick', 'app'] : ['app'])
+    .map((dir) => `https://raw.githubusercontent.com/${REPO}/${tag}/android/${dir}/build.gradle`);
 /** De downloadlink die altijd de nieuwste APK is (zie .github/workflows/android-release.yml). */
 export const APK_URL = `https://github.com/${REPO}/releases/latest/download/Tick.apk`;
 const CACHE_KEY = 'https://tick.internal/app-latest/v1';
@@ -39,8 +46,12 @@ export async function fetchLatest(): Promise<AppLatest> {
     const tag = tagFromLocation(res.headers.get('location'));
     if (!tag) return none;
     const page = `https://github.com/${REPO}/releases/tag/${tag}`;
-    const gradle = await get(gradleAt(tag));
-    const code = gradle.ok ? codeFromGradle(await gradle.text()) : null;
+    let code: number | null = null;
+    for (const url of gradlesFor(tag)) {
+      const gradle = await get(url);
+      if (gradle.ok) code = codeFromGradle(await gradle.text());
+      if (gradle.status !== 404) break; // alleen als het bestand er niet is het volgende; bij een storing geen gok
+    }
     return { version: tag.slice('android-v'.length), code, url: APK_URL, page };
   } catch {
     return none;

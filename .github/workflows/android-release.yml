@@ -1,4 +1,5 @@
-# De officiële Android-app: bij een tag android-v1.2.3 bouwen, testen, ondertekenen met de release-sleutel en als
+# De officiële Android-app (sinds 2.0.0 de native app, android/tick).
+# Bij een tag android-v1.2.3 bouwen, testen, ondertekenen met de release-sleutel en als
 # Tick-1.2.3.apk (en Tick.apk) aan een GitHub Release hangen. Zie SETUP.md › "Releasing the Android app" voor de
 # sleutel en de secrets.
 name: Android release
@@ -26,7 +27,7 @@ jobs:
         run: |
           v="${VERSION#android-v}"
           echo "VERSION=$v" >> "$GITHUB_ENV"
-          grep -q "versionName '$v'" android/app/build.gradle || { echo "::error::android/app/build.gradle has no versionName '$v'"; exit 1; }
+          grep -qF "versionName '$v'" android/tick/build.gradle || { echo "::error::android/tick/build.gradle has no versionName '$v'"; exit 1; }
 
       - name: Release key
         env:
@@ -44,19 +45,32 @@ jobs:
           ORG_GRADLE_PROJECT_tickKeystorePassword: ${{ secrets.TICK_KEYSTORE_PASSWORD }}
           ORG_GRADLE_PROJECT_tickKeyAlias: ${{ secrets.TICK_KEY_ALIAS }}
           ORG_GRADLE_PROJECT_tickKeyPassword: ${{ secrets.TICK_KEY_PASSWORD }}
-        run: bash ./gradlew --no-daemon testDebugUnitTest assembleRelease
+        # -PtickSwitch=on: the app that updates the current one (the same id); without it this would be Tick Next, next to
+        # it. It only counts on the command line (docs/switch-over.md). :app, the app before 2.0.0, is not built.
+        run: bash ./gradlew --no-daemon -PtickSwitch=on :logic:test :core:testDebugUnitTest :tick:testDebugUnitTest :tick:assembleRelease
 
-      # De app moet passen bij de vingerafdruk die elke Tick in assetlinks.json zet (OFFICIAL_APP in src/assetlinks.ts);
-      # anders opent hij overal met een adresbalk.
+      # Zelfde sleutel als de app die mensen al hebben (OFFICIAL_APP in src/assetlinks.ts, ook in assetlinks.json); met een
+      # andere weigert Android de update.
       - name: Signature matches src/assetlinks.ts
         run: |
           apk="${RUNNER_TEMP:-/tmp}/Tick-$VERSION.apk"
-          cp "$(find /tmp/tick-android-build/app/outputs/apk/release -name '*.apk' | head -1)" "$apk"
+          cp "$(find /tmp/tick-android-build/tick/outputs/apk/release -name '*.apk' | head -1)" "$apk"
           echo "APK=$apk" >> "$GITHUB_ENV"
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
           fp="$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*SHA-256 digest: //p' | head -1 | tr a-f A-F | sed 's/../&:/g; s/:$//')"
           echo "Signing certificate SHA-256: $fp"
           grep -q "$fp" src/assetlinks.ts || { echo "::error::Fingerprint $fp is not in OFFICIAL_APP in src/assetlinks.ts"; exit 1; }
+
+      # Android werkt de geïnstalleerde app alleen bij met dezelfde naam en een hoger nummer (1.15.27 was 55).
+      - name: Installs over the current app
+        run: |
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
+          line="$("$aapt2" dump badging "$APK" | grep -m1 '^package:')"
+          echo "$line"
+          code="$(sed -n "s/.* versionCode='\([0-9]*\)'.*/\1/p" <<< "$line")"
+          grep -qF "name='nl.detussenpartij.tick' " <<< "$line" || { echo "::error::Not the package of the official app"; exit 1; }
+          grep -qF "versionName='$VERSION'" <<< "$line" || { echo "::error::versionName is not $VERSION"; exit 1; }
+          [ "${code:-0}" -gt 55 ] || { echo "::error::versionCode ${code:-?} is not higher than 55"; exit 1; }
 
       - name: Publish release
         env:
