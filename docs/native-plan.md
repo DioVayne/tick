@@ -268,6 +268,8 @@ The emulator round found and fixed 19 more faults (merge `9fb1e9d`): the map, we
 
 **At the switch-over, the user guide** (`docs/android.md`, `docs/places.md`) gets the new names and places of Settings: "Tick on this phone" is now "What the phone must allow", the log and the test notification are under Advanced, and there is a search field.
 
+**At the switch-over, the login with an empty e-mail address**: the web login explains it (`login.empty_email_hint`) only when there is an administrator without an e-mail address and the Tick is not open. The app cannot know that. Needed: an extra field in `/api/hello` (`src/index.ts`, for example `emptyEmail`; old apps ignore it), then the same text under the button in the app. Left until then on purpose (2026-12-28): it concerns only such administrators.
+
 Decided: a reminder the phone hears about late is shown up to 24 hours after its time, rather twice than never, but not in the first sync after logging in (R3.3). The ids of place alerts take the form 1.15.24 gives them, so alerts keep working when the new app replaces the current one.
 
 ## 6. Server changes (all additive; PWA and old apps unaffected)
