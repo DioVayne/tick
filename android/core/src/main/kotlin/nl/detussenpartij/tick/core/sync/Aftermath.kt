@@ -80,7 +80,9 @@ object Aftermath {
     private var resumed = false
     private var job: Pair<AftermathJob, JobParameters>? = null
 
-    private val pool: ExecutorService = Executors.newCachedThreadPool { r -> Thread(r, "tick-aftermath").apply { isDaemon = true } }
+    @Volatile private var pool: ExecutorService = threads()
+
+    private fun threads(): ExecutorService = Executors.newCachedThreadPool { r -> Thread(r, "tick-aftermath").apply { isDaemon = true } }
 
     /** Keeps the app awake from now on until [Held.end]. Talks to the system: not on the main thread. */
     @JvmStatic
@@ -232,6 +234,15 @@ object Aftermath {
         // Refused (too many jobs): the work goes on all the same, a receiver keeps its broadcast open until LIMIT_MS.
         Log.w(TAG, "Werk overgeven mislukt", e)
         false
+    }
+
+    /**
+     * After a test: gives the threads of what still goes on, which take nothing new, so the test can wait until that is
+     * over. In the next test it would keep the jobs of another app: each test has one of its own, a phone has one per process.
+     */
+    fun letGo(): ExecutorService = pool.also {
+        pool = threads()
+        it.shutdown()
     }
 
     /** After a test, as in a new process. */

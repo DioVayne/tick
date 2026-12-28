@@ -223,7 +223,10 @@ class LegacyRig(account: Account? = ACCOUNT, dispatcher: CoroutineDispatcher = D
     }
 }
 
-/** Nothing of a tap in the widget goes on any more: the tap itself, what follows it and the drawings. [wait] waits for each. */
+/**
+ * Nothing of a tap in the widget goes on any more: the tap itself, what follows it and the drawings. Nor of anything
+ * else that [Aftermath] keeps the app awake for (the last drawing of a refresh, a place alert). [wait] waits for each.
+ */
 internal fun widgetAtRest(wait: (() -> Boolean) -> Unit) {
     // These threads do one thing after the other: when this is done, so is all that was in line before it.
     fun emptied(thread: Executor) {
@@ -234,6 +237,8 @@ internal fun widgetAtRest(wait: (() -> Boolean) -> Unit) {
     emptied(WidgetAfter.TAPS) // a tap that is handled still asks for a drawing and for what follows
     val after = WidgetAfter.reset() // that goes on for six seconds
     wait { after.isTerminated }
+    val awake = Aftermath.letGo()
+    wait { awake.isTerminated }
     emptied(WidgetDraw.thread)
 }
 
