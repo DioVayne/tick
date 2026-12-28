@@ -109,6 +109,7 @@ class SessionGuardTest {
             known("the last news this phone showed; what goes to the account is bound in AccountNews", "NewsBlock.held")
             known("of this installation of the app, for one Firebase project", "FirebasePush.known", "FirebasePush.waiters")
             known("a message on the screen: of the login it was first shown to, and it goes with that (Tell.Note.isFor)", "Tell.said")
+            known("marks for the question windows that are open now, nothing of an account in them; each goes with its window", "Tell.windows")
             known("only that a drawing was asked for: it draws for who is there by then", "WidgetDraw.asked")
             known("only how often an appointment beside the list was tapped, not which", "CalendarFocus.asked")
             known("of this start of the app", "StartTimer.processStart", "StartTimer.firstFrame", "StartTimer.fullyDrawn", "AppLocale.chosen", "AppLocale.told", "WebHost.live")
