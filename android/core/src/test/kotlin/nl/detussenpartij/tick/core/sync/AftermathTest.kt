@@ -218,15 +218,29 @@ class AftermathTest {
         assertNotNull("the next change has it again", again())
     }
 
+    /** Android hands over another object for the same job when it wants it back. */
     @Test fun `when the system wants the job back it comes again for what is left`() {
         val held = Aftermath.hold(context)
         val service = Robolectric.setupService(AftermathJob::class.java)
-        val params = params()
-        service.onStartJob(params)
-        assertFalse("another one", service.onStopJob(params()))
-        assertTrue(service.onStopJob(params))
+        service.onStartJob(params())
+        assertFalse("another job", service.onStopJob(params(105)))
+        assertTrue(service.onStopJob(params()))
+        assertFalse("once", service.onStopJob(params()))
+
+        scheduler.cancel(104)
+        val next = Aftermath.hold(context)
+        assertNotNull("the next tap asks for it at once: nothing keeps the app awake any more", scheduler.getPendingJob(104))
+        next.end()
         held.end()
         assertFalse("it is not that job's any more", shadowOf(service).isJobFinished)
+    }
+
+    @Test fun `a job that has to go when all is over does not come back`() {
+        val held = Aftermath.hold(context)
+        val service = Robolectric.setupService(AftermathJob::class.java)
+        service.onStartJob(params())
+        held.end()
+        assertFalse(service.onStopJob(params()))
     }
 
     @Test fun `the manifest declares the service, for the system alone`() {
