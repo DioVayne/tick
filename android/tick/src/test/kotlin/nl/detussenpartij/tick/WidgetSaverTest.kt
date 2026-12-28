@@ -219,6 +219,20 @@ class WidgetSaverTest {
         assertEquals(null, job())
     }
 
+    /**
+     * A refresh that is over still draws once more, a second after the tap, and [Aftermath] keeps the app awake for that.
+     * That went on in the next test, which has an app of its own: work of both was over last in the old app, so the job
+     * that comes back was called off there and stayed in the new one ("a tick that still waits" then waited in vain).
+     */
+    @Test fun `what follows a refresh is over before the next test begins`() {
+        WidgetDraw.holdMs = Aftermath.BRIEF_MS + 300 // long enough to ask for the jobs
+        val ended = tap()
+        until("the refresh is over") { !WidgetRefresh.busy }
+        widgetAtRest { until("at rest", done = it) }
+        assertEquals(1, ended.get())
+        assertEquals("called off in the app it was asked for", null, scheduler.getPendingJob(Aftermath.AGAIN))
+    }
+
     @Test fun `a server that takes long keeps that one job, also after the time for the broadcast`() {
         saver(true)
         WidgetRefresh.waitMs = 100

@@ -24,6 +24,7 @@ class LetGo : ShadowProvider {
             if (!waited(5_000, over)) println("LetGo: what the test left does not end" + atWork())
         }
         widgetAtRest(wait)
+        Aftermath.reset() // the jobs it asked for were those of that app
         for (worker in listOf(LegacyWidget.worker, LegacyLocation.worker, LegacyPhone.worker)) worker.submit {}.let { last -> wait { last.isDone } }
         TickCore.peek()?.scope?.cancel()
         ReflectionHelpers.setStaticField(TickCore::class.java, "instance", null)
