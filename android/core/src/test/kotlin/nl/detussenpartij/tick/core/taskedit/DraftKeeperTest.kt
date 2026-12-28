@@ -221,9 +221,10 @@ class DraftKeeperTest {
         val keeper = DraftKeeper(rig.store, scope, pause = 60_000)
         try {
             keeper.load(rig.sessions.current()!!)
-            keeper.start(null)
             suspend fun until(what: String, ok: suspend () -> Boolean) = repeat(500) { if (ok()) return else delay(10) }.also { error(what) }
+            // Typed before the keeper starts: one that starts first finds nothing to write, and then pauses as after any write.
             rig.type(ComposerDraft(title = "M"))
+            keeper.start(null)
             until("the first letter is stored") { rig.stored()?.draft?.title == "M" }
             val writes = rig.store.writes
             for (n in 1..50) rig.type(ComposerDraft(title = "M" + "i".repeat(n)))
