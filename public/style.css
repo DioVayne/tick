@@ -265,9 +265,11 @@ button.lpill:hover, button.lpill:focus-visible { background: color-mix(in srgb, 
 .meta .loc.wait { color: var(--bell); font-weight: 600; } /* condall (Q-48): wacht na de tijd nog op plek of trigger */
 .meta .ha { display: inline-flex; } /* Q-51: alleen de bliksem (wacht op een Home Assistant-trigger) */
 .meta .ha .ico.sm { margin-right: 0; }
-.net { margin: 0 0 6px; font-size: .8125rem; color: var(--muted); text-align: center; }
+/* Wordt opgeslagen / geen verbinding: vast in de onderste 1rem van de kopbalk (die ruimte is er altijd), dus de lijst
+   verschuift nooit en er ligt niets onder waar je op tikt (Q-119). */
+.net { position: absolute; bottom: 0; left: 50%; translate: -50% 0; max-width: calc(100% - 16px); margin: 0; font-size: .8125rem; line-height: 1rem; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .net.offline { color: var(--bell); }
-.net[hidden] { display: none; }
 .locbar { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--bell); border-left-width: 4px; border-radius: 8px; background: var(--card); font-size: .875rem; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .locbar p { margin: 0; flex: 1 1 220px; }
 .locbar strong { color: var(--bell); }
@@ -446,8 +448,8 @@ body.map-open { overflow: hidden; }
 textarea.editor { min-height: 120px; resize: none; overflow: hidden; font-size: .9375rem; }
 
 /* ---------- Indeling: zijbalk, midden, detail ---------- */
-#main { padding: 8px 8px 80px; max-width: 720px; margin: 0 auto; min-width: 0; }
-#topbar { display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 8px 0; max-width: 720px; margin: 0 auto; }
+#main { padding: 2px 8px 80px; max-width: 720px; margin: 0 auto; min-width: 0; }
+#topbar { position: relative; display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 8px 1rem; max-width: 720px; margin: 0 auto; }
 #btn-menu { display: grid; place-items: center; width: 40px; padding: 0; border: 0; }
 #topbar h1 { flex: 1; min-width: 0; }
 /* De titel is bij een eigen lijst ook de knop voor het lijstmenu (▾); elders gewone tekst. */
@@ -521,7 +523,7 @@ html[data-drive] #btn-lightdark { display: none; }
 .detail-empty { color: var(--muted); text-align: center; margin: 40px 0; }
 @media (max-width: 1023.98px) {
   /* De kop met het menuknopje blijft bovenaan staan bij scrollen */
-  #topbar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-bottom: 8px; }
+  #topbar { position: sticky; top: 0; z-index: 5; background: var(--bg); }
   #side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; width: min(280px, 85vw); box-shadow: 4px 0 18px var(--shadow);
     transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility 0s .2s; }
   body.drawer-open #side { transform: none; visibility: visible; transition: transform .2s; }
@@ -540,7 +542,7 @@ html[data-drive] #btn-lightdark { display: none; }
   #app { display: grid; grid-template-columns: 220px minmax(0, 1fr) 5px var(--panel-w, 380px); grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
   #side { grid-column: 1; grid-row: 1 / -1; }
   /* Zijrand gelijk aan #main (16 px): titel, zoekknop en kaarten staan op één lijn */
-  #topbar { grid-column: 2; grid-row: 1; max-width: none; margin: 0; padding: 16px 16px 4px; }
+  #topbar { grid-column: 2; grid-row: 1; max-width: none; margin: 0; padding: 16px 16px 1rem; }
   #btn-menu { display: none; }
   #main { grid-column: 2; grid-row: 2; max-width: none; margin: 0; width: 100%; padding: 4px 16px 24px; overflow-y: auto; }
   #resizer { grid-column: 3; grid-row: 1 / -1; display: block; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; cursor: col-resize; touch-action: none; }
@@ -937,16 +939,18 @@ button.small { min-height: 30px; padding: 2px 10px; font-size: .8125rem; }
 
 /* ---------- Instellingen (settingsview.js): losse blokken met icoon en titel, regels met een scheidingslijn ---------- */
 .toast.ok { background: var(--text); color: var(--bg); }
-body.settings-open #main > :not(#settings):not(#accounts):not(#net) { display: none; }
+body.settings-open #main > :not(#settings):not(#accounts) { display: none; }
 
 /* ---------- Q-95: Tick als webpagina in de native Android-app (?app=native; theme.js zet de klasse, zie native.js).
    De app heeft zijn eigen titelbalk en navigatie: de kopbalk, zijbalk, onderbalk en zwevende knoppen van de PWA gaan
    weg, en op een breed scherm staat de inhoud gewoon in één kolom. Instellingen toont alleen het gevraagde blok
    (.set-single, settingsview.js): open, zonder kopje, zonder Terug en zonder de andere blokken. ---------- */
-html.app-native #topbar, html.app-native #side, html.app-native .scrim, html.app-native #fab, html.app-native #mgr-fab,
+html.app-native #topbar > :not(#net), html.app-native #side, html.app-native .scrim, html.app-native #fab, html.app-native #mgr-fab,
 html.app-native #bottombar, html.app-native #resizer { display: none !important; }
 html.app-native #app { display: block; height: auto; }
-html.app-native #main { max-width: 720px; margin: 0 auto; padding: 8px 12px 24px; overflow: visible; }
+/* Van de kopbalk blijft alleen het strookje met Wordt opgeslagen / geen verbinding over, ook daar op een vaste plek. */
+html.app-native #topbar { position: sticky; top: 0; z-index: 5; height: 1rem; padding: 0; background: var(--bg); }
+html.app-native #main { max-width: 720px; margin: 0 auto; padding: 2px 12px 24px; overflow: visible; }
 html.app-native body.settings-open #detail { display: none; }
 html.app-native.app-map #app { display: none !important; }
 /* Een telefoon op zijn kant: een lagere kaart en de knoppen naast elkaar, anders valt "Gebruik deze plek" onder de rand. */
@@ -965,7 +969,7 @@ html.app-native.app-map #app { display: none !important; }
    icoon in een getint rondje, kopje en een zin. Daarna de sneltoetsen (alleen met muis) en de link naar de handleiding.
    --c is de kleur van het icoon: standaard het accent, een paar in hun eigen app-kleur (gemengd met --text, dus leesbaar
    in licht, donker en retro). ---------- */
-body.help-open #main > :not(#help):not(#net) { display: none; }
+body.help-open #main > :not(#help) { display: none; }
 #help { --c: var(--accent); display: grid; gap: 4px; padding: 2px 0 24px; max-width: 40rem; }
 .help-intro { margin: 0 4px 2px; color: var(--muted); }
 .help-group { display: grid; min-width: 0; }
@@ -1002,7 +1006,7 @@ html[data-bg] .help-group-h, html[data-bg] .help-intro { padding: 2px 10px; bord
 /* Tickmanager */
 /* manager.js: de pagina (aantal, termijnen, lijsten), de kaart van de ronde en de samenvatting. --manager en
    --manager-text komen uit de thema's bovenaan. */
-body.manager-open #main > :not(#manager):not(#net) { display: none; }
+body.manager-open #main > :not(#manager) { display: none; }
 #manager { padding: 2px 0 24px; max-width: 40rem; }
 .mgr-head { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
 .mgr-count { margin: 0; font-size: 1.0625rem; font-weight: 600; }
@@ -1144,7 +1148,7 @@ details.mgr-extra > summary { cursor: pointer; }
 .mgr-empty .mgr-clear { font-weight: 400; }
 
 /* ---------- Kalender (calendarview.js): maandraster en agenda ---------- */
-body.calendar-open #main > :not(#calendar):not(#net) { display: none; }
+body.calendar-open #main > :not(#calendar) { display: none; }
 #calendar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 2px 0 24px; } /* minmax: lange titels in de agenda krijgen "…" in plaats van het scherm te verbreden */
 .cal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cal-heading { flex: 1 1 10rem; margin: 0 4px; font-size: 1.0625rem; font-weight: 600; }
@@ -1391,9 +1395,11 @@ html[data-bg] #main { background-color: color-mix(in srgb, var(--bg) 93%, transp
 @media (max-width: 1023.98px) { html[data-bg] #main { min-height: calc(100dvh - 80px); } }
 @media (min-width: 1024px) {
   html[data-bg] #main { max-width: none; margin: 0 12px 12px; }
-  html[data-bg] #topbar { padding: 12px 12px 6px; }
+  html[data-bg] #topbar { padding: 12px 12px 1rem; }
 }
 html[data-bg] #topbar { background: transparent; }
+/* Op een breed scherm staat de regel los op de foto: een eigen vlak, net als de titel. */
+html[data-bg] .net:not(:empty) { padding: 0 10px; border-radius: 8px; background-color: color-mix(in srgb, var(--bg) 93%, transparent); }
 /* De titel en het menuknopje staan los op de foto: een eigen vlak, anders hangt de leesbaarheid af van de foto. */
 html[data-bg] #title, html[data-bg] #btn-menu { background-color: color-mix(in srgb, var(--bg) 93%, transparent); backdrop-filter: blur(6px); border-radius: 18px; }
 html[data-bg] #title { padding: 3px 14px; }
