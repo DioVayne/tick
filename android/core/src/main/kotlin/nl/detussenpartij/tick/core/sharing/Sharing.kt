@@ -97,6 +97,7 @@ class Sharing internal constructor(
     private val edit: suspend (id: String, fields: JsonObject) -> Unit,
     private val renew: suspend (changedOnly: Boolean) -> Unit,
     private val me: () -> String?,
+    private val settings: suspend () -> Unit,
 ) {
     /** What the phone has; a new value only when it really changed. */
     val state: Flow<SharingState> =
@@ -210,7 +211,10 @@ class Sharing internal constructor(
                 Invited.Done(Invited.Change.entries[res.count])
             }
             res is Online.Refused && res.key == CONFIRM_KEY -> Invited.Confirm
-            else -> Invited.Failed(res)
+            else -> {
+                opened(res)
+                Invited.Failed(res)
+            }
         }
     }
 
@@ -265,7 +269,16 @@ class Sharing internal constructor(
             val id = store.read { tx -> if (ServerPoints.of(tx).listIds) tx.lists().firstOrNull { it.name == name }?.id else null }
             if (id != null) put(ServerPoints.ID, id)
             put(who.first, who.second)
-        }) { 1 }
+        }) { 1 }.also { opened(it) }
+    }
+
+    /**
+     * "Type the full e-mail address" is what only an open Tick says. When the phone still thinks that this one is closed,
+     * it was opened within the last hour (an ordinary round fetches the settings once an hour): fetched again now, so
+     * the fields ask for an address from here on. Nothing extra as long as the phone is right.
+     */
+    private suspend fun opened(res: Online) {
+        if (res is Online.Refused && res.key == EMAIL_KEY && store.read { parse(it.meta(Meta.WEB_CONFIG)) }?.flag("openSignup") != true) settings()
     }
 
     /** Accepts the invitation to the shared list [listId] (`answerListInvite`): the list is among your lists from then on. */
@@ -332,6 +345,7 @@ class Sharing internal constructor(
 
         /** The server's reason with a 428: the person is on the task, and wants a yes before they get a copy instead. */
         const val CONFIRM_KEY = "err.share_to_copy_confirm"
+        private const val EMAIL_KEY = "err.share_email_needed"
 
         /** The named value with the completed tasks of the shared lists (large, and it changes at other moments). */
         const val DONE_KEY = "sharing.done"

@@ -283,6 +283,24 @@
     <!-- {n} -->
     <string name="nat_unsent_triggers">Home Assistant triggers of new tasks (%1$s)</string>
     <string name="nat_later_follows">Task added. Sharing, Home Assistant triggers and attachments follow by themselves as soon as Tick can be reached.</string>
+    <string name="nat_later_wait_connection">Waits for a connection</string>
+    <string name="nat_later_wait_task">Waits until the task itself is saved</string>
+    <string name="nat_later_sending">Being sent</string>
+    <string name="nat_later_trouble">Could not be sent yet. Tick tries again.</string>
+    <string name="nat_later_withdrawing">Being withdrawn. It may have been sent already: Tick looks as soon as it can be reached.</string>
+    <!-- {name} -->
+    <string name="nat_later_withdraw">Withdraw: %1$s</string>
+    <!-- {name} -->
+    <string name="nat_later_sent">%1$s: this was already sent. You can remove it in the task itself.</string>
+    <!-- {name} -->
+    <string name="nat_later_sent_copy">%1$s: the copy was already sent, and that cannot be undone.</string>
+    <!-- {name} -->
+    <string name="nat_later_sent_maybe">%1$s: may have been invited already. The task shows who is on it.</string>
+    <!-- {name} -->
+    <string name="nat_later_file_maybe">%1$s: may have been sent already. The task shows its attachments.</string>
+    <!-- {name} -->
+    <string name="nat_later_gone">%1$s: this is no longer waiting. The task shows whether it was sent.</string>
+    <string name="nat_later_file">File</string>
     <!-- {n} -->
     <string name="nat_unsent_typed">tasks not added yet (%1$s)</string>
     <!-- {n} -->

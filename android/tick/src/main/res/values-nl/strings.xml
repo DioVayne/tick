@@ -283,6 +283,24 @@
     <!-- {n} -->
     <string name="nat_unsent_triggers">Home Assistant-triggers van nieuwe taken (%1$s)</string>
     <string name="nat_later_follows">Taak toegevoegd. Delen, Home Assistant-triggers en bijlagen volgen vanzelf zodra Tick bereikbaar is.</string>
+    <string name="nat_later_wait_connection">Wacht op verbinding</string>
+    <string name="nat_later_wait_task">Wacht tot de taak zelf is opgeslagen</string>
+    <string name="nat_later_sending">Wordt verstuurd</string>
+    <string name="nat_later_trouble">Kon nog niet worden verstuurd. Tick probeert het opnieuw.</string>
+    <string name="nat_later_withdrawing">Wordt ingetrokken. Misschien was het al verstuurd: Tick kijkt dat na zodra het bereikbaar is.</string>
+    <!-- {name} -->
+    <string name="nat_later_withdraw">Intrekken: %1$s</string>
+    <!-- {name} -->
+    <string name="nat_later_sent">%1$s: dit was al verstuurd. Je kunt het in de taak zelf weghalen.</string>
+    <!-- {name} -->
+    <string name="nat_later_sent_copy">%1$s: de kopie was al verstuurd, en dat is niet terug te draaien.</string>
+    <!-- {name} -->
+    <string name="nat_later_sent_maybe">%1$s: is misschien al uitgenodigd. In de taak zie je wie erbij staat.</string>
+    <!-- {name} -->
+    <string name="nat_later_file_maybe">%1$s: is misschien al verstuurd. In de taak zie je de bijlagen.</string>
+    <!-- {name} -->
+    <string name="nat_later_gone">%1$s: dit wacht niet meer. In de taak zie je of het verstuurd is.</string>
+    <string name="nat_later_file">Bestand</string>
     <!-- {n} -->
     <string name="nat_unsent_typed">taken die nog niet zijn toegevoegd (%1$s)</string>
     <!-- {n} -->

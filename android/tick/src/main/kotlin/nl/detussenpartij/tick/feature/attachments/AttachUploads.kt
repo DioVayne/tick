@@ -17,6 +17,7 @@ import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.taskedit.AfterCreate.Sent
+import nl.detussenpartij.tick.core.taskedit.AfterCreate.There
 import nl.detussenpartij.tick.core.taskedit.Later
 import java.io.File
 import java.util.UUID
@@ -36,8 +37,21 @@ internal object AttachWork {
  *   kind of file it is. Kept as a photo of the camera is.
  * @property had set when it was sent and nobody knows how that ended, for what is not kept by the app itself: how many
  *   files like it the task had before.
+ * @property went with [had]: the name and the size (bytes) it was sent with.
+ * @property from the address it had when it was picked, once the app has the file itself.
  */
-internal data class Pick(val uri: String, val name: String? = null, val camera: Boolean = false, val mime: String? = null, val had: Int? = null) {
+internal data class Pick(
+    val uri: String,
+    val name: String? = null,
+    val camera: Boolean = false,
+    val mime: String? = null,
+    val had: Int? = null,
+    val went: Pair<String, Long>? = null,
+    val from: String? = null,
+) {
+    /** The same pick for as long as it waits, wherever its file is; each is picked once per task ([PickRules.add]). */
+    val id: String get() = from ?: uri
+
     /** The app has the file itself ([KeptPhotos]); anything else is only lent to it. */
     val own: Boolean get() = camera || mime != null
 
@@ -47,6 +61,11 @@ internal data class Pick(val uri: String, val name: String? = null, val camera: 
         if (camera) put("camera", true)
         mime?.let { put("mime", it) }
         had?.let { put("had", it) }
+        went?.let { (name, size) ->
+            put("went", name)
+            put("size", size)
+        }
+        from?.let { put("from", it) }
     }
 
     companion object {
@@ -54,8 +73,13 @@ internal data class Pick(val uri: String, val name: String? = null, val camera: 
         const val FIELD = "@attachments"
 
         fun list(value: JsonElement?): List<Pick> = (value as? JsonArray)?.mapNotNull { el ->
-            (el as? JsonObject)?.let { o -> o.text("uri")?.let { Pick(it, o.text("name"), o.flag("camera") == true, o.text("mime"), o.number("had")?.toInt()) } }
+            (el as? JsonObject)?.let(::of)
         }.orEmpty()
+
+        fun of(o: JsonObject): Pick? {
+            val went = o.text("went")?.let { name -> o.number("size")?.toLong()?.let { name to it } }
+            return Pick(o.text("uri") ?: return null, o.text("name"), o.flag("camera") == true, o.text("mime"), o.number("had")?.toInt(), went, o.text("from"))
+        }
 
         /** The picks as a draft field; null (nothing to keep) when there are none. */
         fun json(picks: List<Pick>): JsonElement? = if (picks.isEmpty()) null else JsonArray(picks.map { it.toJson() })
@@ -99,8 +123,8 @@ internal interface PickReader {
     fun done(pick: Pick, out: Outgoing?)
 }
 
-/** An upload that is waiting or running: [progress] from 0 to 1; [photo] is which photo of [KeptPhotos] it is, if any. */
-internal data class Upload(val key: String, val name: String, val progress: Float = 0f, val photo: String? = null)
+/** An upload that is waiting or running: [progress] from 0 to 1; [photo] is which photo of [KeptPhotos] it is, if any; [pick] which [Pick.id] of a new task. */
+internal data class Upload(val key: String, val name: String, val progress: Float = 0f, val photo: String? = null, val pick: String? = null)
 
 /**
  * The uploads that run, per task (`uploads` and `addFiles` in public/attachments.js). Plain Kotlin: no screen. One
@@ -170,24 +194,25 @@ internal class AttachUploads(
     }
 
     /**
-     * Sends what was picked for a new task, now that the server has it. As [add], but what does not get there stays in
-     * [later], and is looked up on the server before it is sent once more.
+     * Sends what was picked for a new task, now that the server has it. As [add], but what does not get there stays
+     * where it waits, and is looked up on the server before it is sent once more. What is taken back meanwhile stays on
+     * the phone as long as it did not go yet.
      */
     suspend fun send(later: Later): Sent = data.batch { mine ->
         val taskId = later.taskId
-        var left = Pick.list(later.value)
-        suspend fun put(next: List<Pick>) {
-            left = next
-            later.keep(Pick.json(next) ?: JsonArray(emptyList()))
-        }
         val maxMb = data.maxUploadMb()
-        val items = left.map { it to Upload(newKey(), reader.name(it), photo = kept.key(it)) }
+        val items = Pick.list(later.value).map { it to Upload(newKey(), reader.name(it), photo = kept.key(it), pick = it.id) }
         change(mine, taskId) { it + items.map { (_, upload) -> upload } }
         var ended = Sent.DONE
         try {
             for ((pick, item) in items) {
-                val end = oneAtATime.withLock(mine) { one(mine, taskId, pick, item, maxMb, tried = { had -> put(left.map { if (it == pick) it.copy(had = had) else it }) }) }
+                val part = pick.toJson()
+                val go = later.begin(part)
+                val end = if (!go) null else oneAtATime.withLock(mine) {
+                    one(mine, taskId, pick, item, maxMb, tried = { had, name, size -> later.replace(part, pick.copy(had = had, went = name to size).toJson()) })
+                }
                 change(mine, taskId) { list -> list.filter { it.key != item.key } }
+                if (!go) continue
                 if (end?.how == Sent.OFFLINE) return@batch Sent.OFFLINE
                 val how = when {
                     end == null -> Sent.DONE
@@ -198,7 +223,7 @@ internal class AttachUploads(
                     // A photo of the camera that was refused stays with the task: nobody else has it.
                     if (end != null && !pick.camera) kept.forget(pick)
                     if (!pick.own) reader.done(pick, null)
-                    put(left.filterNot { it.uri == pick.uri })
+                    later.done(part, arrived = end == null)
                 } else if (ended != Sent.TROUBLE) ended = how
             }
         } finally {
@@ -209,13 +234,27 @@ internal class AttachUploads(
         ended
     }
 
+    /** [pick] was taken back after it went, without an answer: is it on the task? Null: that could not be asked. */
+    suspend fun there(taskId: String, pick: Pick): There? = data.batch { mine ->
+        // The app's own file goes the moment the server has it.
+        if (pick.own && !kept.has(mine, pick)) return@batch There.YES
+        val before = (if (pick.own) kept.tried(mine, pick) else pick.had) ?: return@batch There.NO
+        if (!data.refresh()) return@batch null
+        val (name, size) = pick.went ?: run {
+            val read = reader.read(pick, newKey(), data.maxUploadMb() * 1024L * 1024L)
+            val out = (read as? Read.Ready)?.out ?: return@batch There.MAYBE
+            (out.name to out.file.length()).also { if (out.temp) out.file.delete() }
+        }
+        if (data.count(taskId, name, size) > before) There.YES else There.NO
+    }
+
     /** Why a file is not on the task, and whether it may still get there ([Sent]). */
     private class End(val reason: Any, val how: Sent = Sent.REFUSED)
 
     // One file: made ready, checked against the largest size, sent. Null when it is on the task, or when the app's own
     // file is gone (sent from the task itself meanwhile, or thrown away there). [tried] is told before one goes that the
     // app only has on loan, with how many like it the task has.
-    private suspend fun one(mine: SessionMark, taskId: String, pick: Pick, item: Upload, maxMb: Int, tried: (suspend (Int) -> Unit)? = null): End? {
+    private suspend fun one(mine: SessionMark, taskId: String, pick: Pick, item: Upload, maxMb: Int, tried: (suspend (had: Int, name: String, size: Long) -> Unit)? = null): End? {
         if (pick.own && !kept.has(mine, pick)) return null
         var out: Outgoing? = null
         // Sent before without hearing how that ended: what the task has now says whether it arrived.
@@ -235,7 +274,7 @@ internal class AttachUploads(
                         kept.forget(pick)
                         return null
                     }
-                    if (before == null) if (pick.own) kept.trying(mine, pick, there) else tried?.invoke(there)
+                    if (before == null) if (pick.own) kept.trying(mine, pick, there) else tried?.invoke(there, read.out.name, read.out.file.length())
                     val result = data.upload(taskId, read.out.file, read.out.name, read.out.mime, read.out.width, read.out.height) { p ->
                         change(mine, taskId) { list -> list.map { if (it.key == item.key) it.copy(progress = p) else it } }
                     }

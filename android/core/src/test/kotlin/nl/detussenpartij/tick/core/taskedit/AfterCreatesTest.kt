@@ -1,9 +1,14 @@
 package nl.detussenpartij.tick.core.taskedit
 
 import android.content.Context
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -267,5 +272,161 @@ class AfterCreatesTest {
         rig.rest(bad, share)
         assertEquals(1, share.got.size)
         assertEquals(listOf("@bad" to 1), rig.repo.later.all().map { it.field to it.failed })
+    }
+
+    // ---------- taken back ----------
+
+    private val xy = JsonArray(listOf(JsonPrimitive("x"), JsonPrimitive("y")))
+
+    /** A feature with parts, that [during] its call can be interfered with; the server [has] what it says. */
+    private open class Parted(var has: AfterCreate.There? = AfterCreate.There.NO, var during: suspend () -> Unit = {}) : AfterCreate {
+        override val draftField = "@parts"
+        val sent = mutableListOf<List<String>>()
+        val forgotten = mutableListOf<String>()
+        var asked = 0
+        var end = AfterCreate.Sent.DONE
+
+        override suspend fun send(context: Context, repo: TickRepository, later: Later): AfterCreate.Sent {
+            sent += (later.value as JsonArray).map { key(it) }
+            during()
+            return end
+        }
+
+        override suspend fun there(context: Context, repo: TickRepository, taskId: String, part: JsonElement) = has.also { asked++ }
+        override suspend fun forget(context: Context, repo: TickRepository, taskId: String, part: JsonElement) { forgotten += (part as JsonPrimitive).content }
+    }
+
+    private suspend fun Rig.back(id: String, feature: AfterCreate, part: String, gone: () -> Unit = {}) = AfterCreates.withdraw(context, repo, id, feature, JsonPrimitive(part), gone)
+
+    @Test fun `a part that never went is gone without a connection, and the server is not asked about it`() = runBlocking {
+        val rig = Rig()
+        rig.server.offline = true
+        val id = rig.repo.addTask("Plan the trip", later = mapOf("@parts" to xy))!!
+        val feature = Parted()
+        rig.back(id, feature, "x")
+        assertEquals(listOf("x"), feature.forgotten)
+        assertEquals(listOf(JsonPrimitive("y")), rig.repo.later.all().single().parts)
+        rig.server.offline = false
+        rig.repo.refresh()
+        rig.rest(feature)
+        assertEquals(listOf(listOf("y")), feature.sent)
+        assertEquals(0, feature.asked)
+        var gone = 0
+        rig.back(id, feature, "y") { gone++ }
+        assertEquals("it does not wait any more, and that is said", 1, gone)
+    }
+
+    @Test fun `taken back while its files are being copied - it is not sent, and the copy goes too`() = runBlocking {
+        val rig = Rig()
+        rig.server.offline = true
+        val id = rig.repo.addTask("Plan the trip", later = mapOf("@parts" to xy))!!
+        val copying = CompletableDeferred<Unit>()
+        val begun = CompletableDeferred<Unit>()
+        val feature = object : Parted() {
+            override fun key(part: JsonElement) = super.key(part).removePrefix("copy of ")
+            override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement): JsonElement {
+                begun.complete(Unit)
+                copying.await()
+                return JsonArray((value as JsonArray).map { JsonPrimitive("copy of " + key(it)) })
+            }
+        }
+        val save = launch(Dispatchers.Default) { AfterCreates.run(context, rig.repo, id, listOf(feature)) {} }
+        begun.await()
+        val back = launch(Dispatchers.Default) { rig.back(id, feature, "x") }
+        while (rig.repo.later.all().single().withdrawn.isEmpty()) delay(5)
+        copying.complete(Unit)
+        back.join()
+        save.join()
+        assertEquals(listOf("copy of x"), feature.forgotten)
+        assertEquals(listOf(JsonPrimitive("copy of y")), rig.repo.later.all().single().parts)
+    }
+
+    @Test fun `what went is looked up, only what is not there is forgotten, and a server that cannot say is asked again`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip", later = mapOf("@parts" to xy))!!
+        rig.repo.refresh()
+        val feature = Parted(has = null).apply { end = AfterCreate.Sent.OFFLINE }
+        rig.rest(feature)
+        rig.back(id, feature, "x")
+        rig.rest(feature)
+        assertEquals("the wish is kept", setOf("x"), rig.repo.later.all().single().withdrawn)
+        assertEquals("the other one is not tried before its time", 1, feature.sent.size)
+        feature.has = AfterCreate.There.NO
+        feature.end = AfterCreate.Sent.DONE
+        rig.now += LaterChoice.MOST_MS
+        rig.rest(feature)
+        assertEquals(listOf(listOf("x", "y"), listOf("y")), feature.sent)
+        assertEquals(listOf("x"), feature.forgotten)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    /** With nobody there to hear it, it waits; the next run of the app still knows, and does not ask again. */
+    @Test fun `taken back too late is kept until somebody is there to hear it`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip", later = mapOf("@parts" to JsonArray(listOf(JsonPrimitive("x")))))!!
+        rig.repo.refresh()
+        val feature = Parted(has = AfterCreate.There.YES)
+        feature.during = { rig.back(id, feature, "x") }
+        rig.rest(feature)
+        assertEquals(mapOf("x" to true), rig.repo.later.all().single().there)
+        val next = rig.again()
+        next.repo.load()
+        next.rest(feature)
+        assertEquals(1, feature.asked)
+        assertEquals("sent once", 1, feature.sent.size)
+        assertEquals(mapOf("x" to true), next.repo.later.all().single().there)
+    }
+
+    /** The next try is due while nobody can say yet whether the withdrawn part arrived: only the other one goes. */
+    @Test fun `a try that is due leaves out what was taken back, also while its fate is unknown`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip", later = mapOf("@parts" to xy))!!
+        rig.repo.refresh()
+        val feature = Parted(has = null).apply { end = AfterCreate.Sent.OFFLINE }
+        rig.rest(feature)
+        rig.back(id, feature, "x")
+        rig.now += LaterChoice.MOST_MS
+        rig.rest(feature)
+        assertEquals(listOf(listOf("x", "y"), listOf("y")), feature.sent)
+        assertEquals(setOf("x"), rig.repo.later.all().single().withdrawn)
+    }
+
+    /** One after the other: its turn comes between the wish and the moment its copy is gone. */
+    @Test fun `a part whose turn comes while it is being thrown away does not go`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip", later = mapOf("@parts" to xy))!!
+        rig.repo.refresh()
+        val throwing = CompletableDeferred<Unit>()
+        val gone = CompletableDeferred<Unit>()
+        val went = mutableListOf<String>()
+        lateinit var back: Job
+        val outer = this
+        lateinit var me: AfterCreate
+        val feature = object : Parted() {
+            override val oneByOne = true
+            override suspend fun forget(context: Context, repo: TickRepository, taskId: String, part: JsonElement) {
+                throwing.complete(Unit)
+                gone.await()
+            }
+
+            override suspend fun send(context: Context, repo: TickRepository, later: Later): AfterCreate.Sent {
+                for (part in later.value as JsonArray) {
+                    if (key(part) == "y") {
+                        back = outer.launch(Dispatchers.Default) { rig.back(id, me, "y") }
+                        throwing.await()
+                    }
+                    if (!later.begin(part)) continue
+                    went += key(part)
+                    later.done(part, arrived = true)
+                }
+                gone.complete(Unit)
+                return AfterCreate.Sent.DONE
+            }
+        }
+        me = feature
+        rig.rest(feature)
+        back.join()
+        assertEquals(listOf("x"), went)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
     }
 }

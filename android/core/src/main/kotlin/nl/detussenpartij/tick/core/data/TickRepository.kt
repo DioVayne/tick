@@ -1092,6 +1092,7 @@ class TickRepository(
         edit = { id, fields -> editTask(id, fields) },
         renew = { changedOnly -> engine.sync(if (changedOnly) Parts.NONE else Parts.CHANGED, byUser = true) },
         me = { (accountState.value as? AccountState.LoggedIn)?.userId },
+        settings = { engine.sync(Parts(config = true), byUser = true) },
     )
 
     /** How a tick is celebrated, as set in the web app (`celebration` in `/config.js`: `confetti`, `animals`, `pixel` or `off`); null until the server said. */

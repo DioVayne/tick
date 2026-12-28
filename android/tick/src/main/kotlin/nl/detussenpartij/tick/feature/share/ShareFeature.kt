@@ -32,12 +32,17 @@ import nl.detussenpartij.tick.core.sharing.CopyRules
 import nl.detussenpartij.tick.core.sharing.Invited
 import nl.detussenpartij.tick.core.sharing.ListShare
 import nl.detussenpartij.tick.core.sharing.ShareIcons
+import nl.detussenpartij.tick.core.sharing.ShareMode
 import nl.detussenpartij.tick.core.sharing.ShareRules
 import nl.detussenpartij.tick.core.sharing.Sharing
 import nl.detussenpartij.tick.core.sharing.SharingLook
+import nl.detussenpartij.tick.core.sharing.TaskShare
+import nl.detussenpartij.tick.core.sync.SyncResult
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.taskedit.Later
+import nl.detussenpartij.tick.core.taskedit.StepColors
+import nl.detussenpartij.tick.core.taskedit.Waiting
 import nl.detussenpartij.tick.trouble
 
 /**
@@ -147,6 +152,43 @@ object ShareFeature : Feature, AfterCreate, KeepsUnsent {
                 }
             }
         }
+    }
+
+    /** One person per task. */
+    override fun key(part: JsonElement): String = "person"
+
+    /**
+     * Is the person on the task? They are found by id or by the name the task shows. Somebody who was typed can be
+     * shown under another name than was typed, so with anybody on the task that is not certain.
+     */
+    override suspend fun there(context: Context, repo: TickRepository, taskId: String, part: JsonElement): AfterCreate.There? {
+        val draft = part as? JsonObject ?: return AfterCreate.There.NO
+        if (repo.refresh() != SyncResult.Ok) return null
+        val task = repo.task(taskId) ?: return AfterCreate.There.NO
+        if (CopyRules.current(task, draft.text("to_user"), draft.text("name").orEmpty()) != null) return AfterCreate.There.YES
+        val somebody = TaskShare.of(task)?.members.orEmpty().isNotEmpty() || Copies.of(task) != null
+        return if (draft.text("to_user") == null && somebody) AfterCreate.There.MAYBE else AfterCreate.There.NO
+    }
+
+    override suspend fun tooLate(context: Context, repo: TickRepository, part: JsonElement, there: AfterCreate.There): String {
+        val draft = part as? JsonObject
+        val text = when {
+            there == AfterCreate.There.MAYBE -> R.string.nat_later_sent_maybe
+            // A copy that was offered cannot be taken back, here or in the browser.
+            ShareDraft.mode(draft) == ShareMode.COPY -> R.string.nat_later_sent_copy
+            else -> R.string.nat_later_sent
+        }
+        return context.getString(text, draft?.text("name").orEmpty())
+    }
+
+    @Composable
+    override fun waiting(task: Task, part: JsonElement): Waiting? {
+        val draft = part as? JsonObject ?: return null
+        val name = draft.text("name").orEmpty()
+        // Shared with them in the task itself meanwhile: the line of the task says so.
+        if (remember(task.raw, draft) { CopyRules.current(task, draft.text("to_user"), name) } != null) return null
+        val lead = stringResource(if (ShareDraft.mode(draft) == ShareMode.COPY) R.string.nat_copy_for else R.string.add_share_set)
+        return Waiting("$lead $name", ShareIcons.Users, StepColors.share)
     }
 
     /** What the server says of a person who has the task already (src/shares.ts). */
