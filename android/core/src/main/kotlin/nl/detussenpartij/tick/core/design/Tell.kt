@@ -36,8 +36,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import nl.detussenpartij.tick.core.account.SessionMark
 
 /**
@@ -129,8 +130,13 @@ object Tell {
     /** Is a screen of the app there to say something on? */
     val heard: Boolean get() = hosts > 0 || present > 0
 
-    /** The questions that are open in a window of their own ([TellOver]), the one on top last: the note is drawn there then. */
-    internal val windows = mutableStateListOf<Any>()
+    /**
+     * The questions that are open in a window of their own ([TellOver]), the one on top last: the note is drawn there
+     * then. A flow and not state of Compose, as everything in this object: a background thread may be the first to use
+     * it ([heard], while something of a new task is being sent), and state that is made while the first screen is being
+     * drawn cannot be read by that screen (IllegalStateException: "created after the snapshot was taken").
+     */
+    internal val windows = MutableStateFlow<List<Any>>(emptyList())
 
     /** The word on the button of a long one, in the language of the app. */
     internal var word = ""
@@ -234,6 +240,7 @@ fun TellNote(@StringRes ok: Int, who: SessionMark?, room: TellRoom = LocalTellRo
     }
     val word = stringResource(ok)
     SideEffect { Tell.word = word }
+    val windows by Tell.windows.collectAsState()
     val density = LocalDensity.current
     val keyboard = WindowInsets.ime.getBottom(density) > 0
     val blocks = room.blocks - with(density) { WindowInsets.safeDrawing.getBottom(density).toDp() } + 6.dp
@@ -241,7 +248,7 @@ fun TellNote(@StringRes ok: Int, who: SessionMark?, room: TellRoom = LocalTellRo
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(start = TellRoom.EDGE, end = TellRoom.EDGE, top = TellRoom.EDGE, bottom = maxOf(if (keyboard) TellRoom.EDGE else room.under, if (room.blocks > 0.dp) blocks else 0.dp)),
         contentAlignment = Alignment.BottomCenter,
-    ) { SaidNote(note.takeIf { Tell.windows.isEmpty() }, word) }
+    ) { SaidNote(note.takeIf { windows.isEmpty() }, word) }
 }
 
 /**
@@ -252,11 +259,12 @@ fun TellNote(@StringRes ok: Int, who: SessionMark?, room: TellRoom = LocalTellRo
 internal fun TellOver() {
     val own = remember { Any() }
     DisposableEffect(own) {
-        Tell.windows += own
-        onDispose { Tell.windows -= own }
+        Tell.windows.update { it + own }
+        onDispose { Tell.windows.update { it - own } }
     }
+    val windows by Tell.windows.collectAsState()
     val note = Tell.note.collectAsStateWithLifecycle().value ?: return
-    if (Tell.windows.lastOrNull() !== own) return
+    if (windows.lastOrNull() !== own) return
     val view = LocalView.current
     val density = LocalDensity.current
     val place = remember(view, density) { AtTheBottom(view, density) }
