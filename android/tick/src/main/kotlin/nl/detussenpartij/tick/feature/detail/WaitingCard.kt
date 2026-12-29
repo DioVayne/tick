@@ -106,8 +106,8 @@ internal fun WaitingCard(task: Task) {
                 WaitingRow(w, stringResource(state), onWithdraw = if (p.withdrawn) null else ({ if (w.only) asking = p.id else withdraw(p, w) }))
             }
         }
-        // It goes by itself, but after a few failures not soon.
-        if (!sync.offline && parts.any { it.choice.tries > 0 && !it.withdrawn }) AgainRow { edit.launch { AfterCreates.again(repo, task.id) } }
+        // It goes by itself, but after a few failures not soon. Not while it is on its way.
+        if (!sync.offline && parts.any { it.choice.tries > 0 && !it.withdrawn && (it.choice.task to it.choice.field) !in sending }) AgainRow { edit.launch { AfterCreates.again(repo, task.id) } }
     }
     val asked = shown.firstOrNull { it.first.id == asking }
     if (asked != null) {
