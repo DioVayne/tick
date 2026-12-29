@@ -128,8 +128,7 @@ internal object SettingsBlocks {
 
     /**
      * What is on the page of [group] between its large switch and the one at its end: what shares a heading together, at the place of the first
-     * of them; a setting without one under its own title, unless that says no more than the title of the page; and rows
-     * without a heading that follow each other in one box.
+     * of them; and rows without a heading that follow each other in one box.
      */
     fun blocks(group: SettingsGroup, sections: List<SettingsSection>): List<SettingsBlock> {
         val here = sections.filter { it.group == group && !it.isMaster }.sortedWith(compareBy({ it.order }, { it.id }))
@@ -138,15 +137,14 @@ internal object SettingsBlocks {
             val heading = section.heading
             when {
                 heading != null -> if (out.none { it.title == title(heading) }) out += SettingsBlock(title(heading), here.filter { it.heading == heading })
-                section.place == SettingsPlace.Here -> out += SettingsBlock(section.title.takeIf { section.card && here.size > 1 && it != title(group) }, listOf(section))
-                out.lastOrNull()?.isRows() == true -> out[out.lastIndex] = SettingsBlock(null, out.last().sections + section)
+                section.place != SettingsPlace.Boxes && out.lastOrNull()?.isRows() == true -> out[out.lastIndex] = SettingsBlock(null, out.last().sections + section)
                 else -> out += SettingsBlock(null, listOf(section))
             }
         }
         return out
     }
 
-    private fun SettingsBlock.isRows() = title == null && sections.all { it.place != SettingsPlace.Here }
+    private fun SettingsBlock.isRows() = title == null && sections.all { it.place != SettingsPlace.Boxes }
 
     /**
      * Where [arg] leads: a group ([arg]), the switch of a feature ([featureArg]), a section or one setting in it, by its id. Null when there is no such thing

@@ -161,7 +161,7 @@ class SettingsSearchTest {
             assertEquals("$lang: two rows with the same name", emptyMap<String, Int>(), entries.groupingBy { it.name to it.under }.eachCount().filter { it.value > 1 })
             if (off.isEmpty()) continue
             val test = SettingsSearch.find(context.getString(R.string.set_push_test), entries).map { it.entry.id }
-            assertTrue("the test notification leads to the switch that hides it: $test", "reminders" in test && "reminders.test" !in test)
+            assertTrue("the row of the test notification stays, and says to turn them on: $test", "reminders.test" in test)
             assertTrue("quickadd has only its switch among the features", SettingsBlocks.featureArg("quickadd") in entries.map { it.id })
         }
     }

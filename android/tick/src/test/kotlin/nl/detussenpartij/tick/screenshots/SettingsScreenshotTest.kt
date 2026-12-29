@@ -2,7 +2,9 @@ package nl.detussenpartij.tick.screenshots
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.Context
 import android.os.PowerManager
+import android.provider.CalendarContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.io.File
+import nl.detussenpartij.tick.FakeCalendars
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.BOX_GAP
 import nl.detussenpartij.tick.core.design.ChoiceRow
@@ -53,6 +56,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowContentResolver
 
 /**
  * Settings as a whole and how the app looks (milestone 6): the start screen, the groups and the pages in them,
@@ -95,7 +99,11 @@ class SettingsScreenshotTest {
         shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(true)
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true)
-        return SettingsTick(lang).tick.also { tick ->
+        val nl = lang == "nl"
+        val calendars = FakeCalendars().calendar(1, if (nl) "Werk" else "Work", "sam@example.com").calendar(2, if (nl) "Thuis" else "Home", "sam@example.com").calendar(3, if (nl) "Feestdagen" else "Holidays", "")
+        ShadowContentResolver.registerProviderInternal(CalendarContract.AUTHORITY, calendars)
+        app.getSharedPreferences("tick", Context.MODE_PRIVATE).edit().putString("phoneCals", "1,2").putLong("phoneCalsSent", NOW).commit()
+        return SettingsTick(lang) { places = listOf((if (nl) "Thuis" else "Home") to 200, (if (nl) "Supermarkt" else "Supermarket") to 150) }.tick.also { tick ->
             val flags = listOf("webLogin", "appSettings", "calendarFeeds", "makeSmaller", "voiceTasks", "driveMode", "tickmanager", "isAdmin")
             tick.features.setServerConfig(ServerConfig(testFeatures = setOf("placecheck", "voicetasks"), flags = flags.associateWith { true }))
         }
@@ -110,15 +118,36 @@ class SettingsScreenshotTest {
         fontScale: Float = 1f,
         width: Int = 411,
         sample: (String) -> SampleTick = { full(it) },
+        /** With the windows over the screen: a question, a window to choose in. */
+        windows: Boolean = false,
         act: AppStage.() -> Unit = {},
     ) {
         val tick = sample(lang)
         val stack = BackStack(screens.toList())
-        appStage(tick, lang, night, fontScale, width = width, content = { Shell(tick.features, stack) }) {
+        appStage(tick, lang, night, fontScale, width = width, dialogs = windows, content = { Shell(tick.features, stack) }) {
             act()
             dir.mkdirs()
             val font = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
-            capture(File(dir, "$name-$lang-${if (night) "dark" else "light"}$font.png"))
+            val file = File(dir, "$name-$lang-${if (night) "dark" else "light"}$font.png")
+            if (windows) captureScreen(file) else capture(file)
+        }
+    }
+
+    @Test fun `the windows of the rows - a choice, a time and the question before notifications go off`() {
+        for ((lang, night) in listOf("nl" to false, "en" to true)) for (font in listOf(1f, 1.5f)) {
+            val width = if (font == 1f) 411 else 360
+            shot("set-window-celebrate", lang, night, today, settings(), group(SettingsGroup.Tasks), fontScale = font, width = width, windows = true) { click(s(R.string.set_celebrate)) }
+            shot("set-window-overdue", lang, night, today, settings(), group(SettingsGroup.Notify), fontScale = font, width = width, windows = true) { click(s(R.string.nat_every_day_at, "09:00")) }
+            shot("set-window-off", lang, night, today, settings(), group(SettingsGroup.Notify), fontScale = font, width = width, windows = true) { click(s(R.string.nat_use_notify)) }
+            shot("set-window-zone", lang, night, today, settings(), group(SettingsGroup.Time), fontScale = font, width = width, windows = true) { click(s(R.string.set_timezone)) }
+        }
+    }
+
+    @Test fun `the pages of the account without a connection, with an older login and on an older Tick`() {
+        for ((lang, night) in listOf("nl" to false, "en" to true)) for (group in listOf(SettingsGroup.Notify, SettingsGroup.Places, SettingsGroup.Tasks, SettingsGroup.Time)) {
+            val name = group.name.lowercase()
+            shot("set-offline-$name", lang, night, today, settings(), group(group), sample = { full(it).also { tick -> tick.server.offline = true } })
+            shot("set-relogin-$name", lang, night, today, settings(), group(group), sample = { full(it); SettingsTick(it, app = false).tick })
         }
     }
 
@@ -219,8 +248,9 @@ class SettingsScreenshotTest {
     }
 
     @Test fun `the pages`() {
-        for (page in listOf("features", "about", "battery", "geolog", "placecheck", "sync")) for ((lang, night) in listOf("en" to false, "nl" to true)) {
-            shot("set-page-$page", lang, night, today, settings(), settings(page))
+        for (page in listOf("features", "about", "battery", "geolog", "placecheck", "sync", "quickadd", "voice", "ai", "news")) {
+            shots.everyLook { lang, night -> shot("set-page-$page", lang, night, today, settings(), settings(page)) }
+            shot("set-page-$page", "nl", false, today, settings(), settings(page), fontScale = 1.5f, width = 360)
         }
     }
 

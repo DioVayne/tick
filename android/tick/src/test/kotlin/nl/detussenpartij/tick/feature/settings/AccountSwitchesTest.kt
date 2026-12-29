@@ -49,46 +49,57 @@ class AccountSwitchesTest {
 
     private fun app(sample: SettingsTick, lang: String, vararg screens: Screen, fontScale: Float = 1f, act: AppStage.(BackStack) -> Unit) {
         val stack = BackStack(screens.toList())
-        appStage(sample.tick, lang, fontScale = fontScale, content = { Shell(sample.tick.features, stack) }) { act(stack) }
+        appStage(sample.tick, lang, fontScale = fontScale, dialogs = true, content = { Shell(sample.tick.features, stack) }) { act(stack) }
     }
 
     private fun both(flow: (lang: String) -> Unit) = listOf("en", "nl").forEach(flow)
 
-    private fun party(value: Int) = s(R.string.nat_choice, s(R.string.set_celebrate), s(value))
+    /** Chooses [value] in the window of "When you tick off". */
+    private fun AppStage.party(value: Int) {
+        click(s(R.string.set_celebrate))
+        click(s(value))
+    }
+
+    /** What stands under "When you tick off". */
+    private fun AppStage.partySays(): String = all().let { it[it.indexOf(s(R.string.set_celebrate)) + 1] }
     private fun patch(body: String) = "PATCH /api/settings $body"
 
-    @Test fun `each stands in its group, under On all your devices, and says what it does`() = both { lang ->
+    @Test fun `each stands in its group, says what it does, and the page says that they count on all your devices`() = both { lang ->
         app(SettingsTick(lang), lang, today, tasks) {
-            for (name in listOf(R.string.set_celebrate, R.string.bb_manager)) assertTrue("${s(name)} is a heading: ${all()}", isHeading(s(name)))
-            for (note in listOf(R.string.nat_celebrate_note, R.string.nat_line_manager, R.string.nat_display_account)) assertTrue("${s(note)}: ${all()}", all().any { s(note) in it })
+            assertEquals(s(R.string.set_celebrate_confetti), partySays())
+            for (note in listOf(R.string.nat_tidy_row, R.string.nat_info_celebrate_tidy)) assertTrue("${s(note)}: ${all()}", has(s(note)))
+            click(s(R.string.set_celebrate))
+            assertTrue("what a party is, in its window: ${all()}", has(s(R.string.nat_celebrate_note)))
         }
         app(SettingsTick(lang), lang, today, places) {
-            assertTrue(all().toString(), isHeading(s(R.string.nat_head_road)) && all().any { s(R.string.nat_drive_note) in it })
+            assertTrue(all().toString(), isHeading(s(R.string.nat_head_road)) && has(s(R.string.nat_drive_row)) && all().any { s(R.string.nat_info_places_drive) in it })
         }
     }
 
-    @Test fun `a celebration is chosen with one tap, saved on the account and counts at once`() = both { lang ->
+    @Test fun `a celebration is chosen in its window, saved on the account and counts at once`() = both { lang ->
         val sample = SettingsTick(lang)
         app(sample, lang, today, tasks) {
-            assertEquals(true, selected(party(R.string.set_celebrate_confetti)))
+            click(s(R.string.set_celebrate))
+            assertTrue(isSelected(s(R.string.set_celebrate_confetti)) && !isSelected(s(R.string.set_celebrate_animals)))
             for (choice in listOf(R.string.set_celebrate_confetti, R.string.set_celebrate_animals, R.string.set_celebrate_pixel, R.string.set_celebrate_off)) {
-                assertTrue("${party(choice)} is ${touchSize(party(choice))} dp", touchSize(party(choice)) >= 48f)
+                assertTrue("${s(choice)} is ${touchSize(s(choice))} dp", touchSize(s(choice)) >= 48f)
             }
-            click(party(R.string.set_celebrate_animals))
+            click(s(R.string.set_celebrate_animals))
             assertTrue(sample.server.asked.toString(), patch("""{"celebration":"animals"}""") in sample.server.asked)
-            assertEquals(true, selected(party(R.string.set_celebrate_animals)))
-            assertEquals(false, selected(party(R.string.set_celebrate_confetti)))
+            assertEquals(s(R.string.set_celebrate_animals), partySays())
             assertEquals("the party reads this", "animals", runBlocking { sample.tick.repo.celebration.first() })
             assertEquals(s(R.string.set_saved), saidLast())
-            click(party(R.string.set_celebrate_off))
+            party(R.string.set_celebrate_off)
             assertEquals("off", sample.server.celebration)
             // "Try it" shows the choice that is on (PartyTest holds what is shown).
+            click(s(R.string.set_celebrate))
             assertTrue(canClick(s(R.string.set_celebrate_try)) && touchSize(s(R.string.set_celebrate_try)) >= 48f)
             val tried = ArrayList<Celebration>()
             val job = CoroutineScope(Dispatchers.Unconfined).launch { Party.tries.collect { tried += it } }
             click(s(R.string.set_celebrate_try))
             job.cancel()
             assertEquals(listOf(Celebration.OFF), tried)
+            assertFalse("the window makes room for the party: ${all()}", has(s(R.string.set_celebrate_try)))
         }
     }
 
@@ -116,7 +127,7 @@ class AccountSwitchesTest {
     @Test fun `the Tickmanager off takes Tidy up out of the bar, and on brings it back`() = both { lang ->
         val sample = SettingsTick(lang)
         app(sample, lang, today, tasks) { stack ->
-            val name = s(R.string.nat_line_manager)
+            val name = s(R.string.nat_tidy_row)
             val entry = s(R.string.bb_manager)
             assertEquals(true, switchedOn(name))
             click(name)
@@ -145,8 +156,8 @@ class AccountSwitchesTest {
             assertEquals(s(R.string.nat_web_only), saidLast())
         }
         app(sample, "en", today, tasks) {
-            click(party(R.string.set_celebrate_pixel))
-            assertEquals(true, selected(party(R.string.set_celebrate_confetti)))
+            party(R.string.set_celebrate_pixel)
+            assertEquals(s(R.string.set_celebrate_confetti), partySays())
         }
     }
 
@@ -154,9 +165,9 @@ class AccountSwitchesTest {
         val sample = SettingsTick(lang) { celebration = "pixel" }
         sample.tick.server.offline = true
         app(sample, lang, today, tasks) {
-            assertEquals(true, selected(party(R.string.set_celebrate_pixel)))
-            assertFalse("not to tap: ${all()}", canClick(party(R.string.set_celebrate_confetti)) || canClick(s(R.string.nat_line_manager)))
-            assertTrue("it says why: ${all()}", all().count { s(R.string.set_online_only) in it } >= 2)
+            assertEquals(s(R.string.set_celebrate_pixel) + " · " + s(R.string.set_online_only), partySays())
+            assertFalse("not to tap: ${all()}", canClick(s(R.string.set_celebrate)) || canClick(s(R.string.set_online_only)))
+            assertTrue("it says why: ${all()}", all().count { s(R.string.set_online_only) in it } == 2)
         }
         app(sample, lang, today, places) {
             assertFalse(canClick(s(R.string.set_drive)))
@@ -168,9 +179,9 @@ class AccountSwitchesTest {
     @Test fun `an older login sees them and is asked to log in again`() {
         val sample = SettingsTick("en", app = false)
         app(sample, "en", today, tasks) {
-            assertTrue(all().toString(), has(s(R.string.nat_set_relogin)) && canClick(s(R.string.nat_web_relogin_button)))
-            assertEquals(true, switchedOn(s(R.string.nat_line_manager)))
-            assertFalse(canClick(s(R.string.nat_line_manager)) || canClick(party(R.string.set_celebrate_pixel)))
+            assertTrue("once: ${all()}", all().count { it == s(R.string.nat_set_relogin) } == 1 && canClick(s(R.string.nat_web_relogin_button)))
+            assertEquals(true, switchedOn(s(R.string.nat_tidy_row)))
+            assertFalse(canClick(s(R.string.nat_tidy_row)) || canClick(s(R.string.set_celebrate)))
         }
         app(sample, "en", today, places) {
             assertTrue(all().toString(), has(s(R.string.nat_set_relogin)))
@@ -178,12 +189,12 @@ class AccountSwitchesTest {
         }
     }
 
-    @Test fun `on a Tick that takes settings from the browser only, each says so and offers nothing to tap`() {
+    @Test fun `on a Tick that takes settings from the browser only, the page says so and offers nothing to tap`() {
         val sample = SettingsTick("en") { appSettings = false }
         app(sample, "en", today, tasks) {
-            assertTrue(all().toString(), isHeading(s(R.string.set_celebrate)) && all().count { it == s(R.string.nat_web_only) } == 2)
-            assertFalse(has(party(R.string.set_celebrate_confetti)) || has(s(R.string.set_celebrate_try)))
-            assertEquals("nothing that switches", null, switchedOn(s(R.string.nat_line_manager)))
+            assertTrue(all().toString(), has(s(R.string.set_celebrate)) && all().count { it == s(R.string.nat_web_only) } == 1)
+            assertFalse("no value it does not know: ${all()}", canClick(s(R.string.set_celebrate)) || has(s(R.string.set_celebrate_confetti)))
+            assertEquals("nothing that switches", null, switchedOn(s(R.string.nat_tidy_row)))
         }
         app(sample, "en", today, places) {
             assertTrue(all().toString(), has(s(R.string.set_drive)) && has(s(R.string.nat_web_only)))
@@ -191,12 +202,14 @@ class AccountSwitchesTest {
         }
     }
 
-    @Test fun `in large text nothing of the three is cut off - the choices go two by two or under each other`() = both { lang ->
+    @Test fun `in large text the rows and the window keep their size`() = both { lang ->
         app(SettingsTick(lang), lang, today, tasks, fontScale = 1.5f) {
+            assertTrue(canClick(s(R.string.nat_tidy_row)))
+            click(s(R.string.set_celebrate))
             for (choice in listOf(R.string.set_celebrate_confetti, R.string.set_celebrate_animals, R.string.set_celebrate_pixel, R.string.set_celebrate_off)) {
-                assertTrue(touchSize(party(choice)) >= 48f)
+                assertTrue(touchSize(s(choice)) >= 48f)
             }
-            assertTrue(canClick(s(R.string.nat_line_manager)) && canClick(s(R.string.set_celebrate_try)))
+            assertTrue(canClick(s(R.string.set_celebrate_try)))
         }
     }
 

@@ -1,18 +1,8 @@
 package nl.detussenpartij.tick.feature.devices
 
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,26 +10,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.BlockButton
-import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.FactRow
+import nl.detussenpartij.tick.core.design.InfoLine
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.RowButton
+import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.RowHeading
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -52,9 +42,8 @@ import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.web.rememberRelogin
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import nl.detussenpartij.tick.feature.settings.NoteBox
+import nl.detussenpartij.tick.feature.settings.SettingsPage
 import nl.detussenpartij.tick.reason
 
 /** How the screen stands. */
@@ -200,38 +189,34 @@ internal fun DevicesScreen() {
 /** The screen without its wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
 @Composable
 internal fun DevicesScreenContent(view: DevicesView, onRetry: () -> Unit, onRemove: (endpoint: String) -> Unit, onLogin: () -> Unit) {
-    val sp = TickTheme.spacing
     // The browser the question "Remove this browser?" is about.
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.tight, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(sp.page),
-    ) {
+    SettingsPage {
+        val again = RowButton(stringResource(R.string.render_retry), onClick = onRetry)
         when (view) {
-            DevicesView.Loading -> BlockText(stringResource(R.string.set_loading), quiet = true)
-            DevicesView.NeedsLogin -> Section(null) {
-                BlockText(stringResource(R.string.nat_web_relogin))
-                BlockText(stringResource(R.string.nat_web_relogin_note), quiet = true)
-                BlockButton(stringResource(R.string.nat_web_relogin_button), onLogin)
-            }
-            DevicesView.WebOnly -> Section(null) { BlockText(stringResource(R.string.nat_web_only)) }
-            DevicesView.Offline -> Section(null) {
-                BlockText(stringResource(R.string.set_online_only), live = true)
-                BlockButton(stringResource(R.string.render_retry), onRetry)
-            }
-            is DevicesView.Failed -> Section(null) {
-                BlockText(stringResource(R.string.set_load_failed, view.reason), live = true, color = TickTheme.colors.danger)
-                BlockButton(stringResource(R.string.render_retry), onRetry)
-            }
+            DevicesView.Loading -> NoteBox(stringResource(R.string.set_loading))
+            DevicesView.NeedsLogin -> NoteBox(stringResource(R.string.nat_web_relogin), stringResource(R.string.nat_web_relogin_note), RowButton(stringResource(R.string.nat_web_relogin_button), onClick = onLogin))
+            DevicesView.WebOnly -> NoteBox(stringResource(R.string.nat_web_only))
+            DevicesView.Offline -> NoteBox(stringResource(R.string.set_online_only), button = again)
+            is DevicesView.Failed -> NoteBox(stringResource(R.string.set_load_failed, view.reason), button = again)
             is DevicesView.Listed -> {
-                Section(stringResource(R.string.set_phones)) {
-                    if (view.phones.isEmpty()) BlockText(stringResource(R.string.set_no_phones), quiet = true)
-                    for (phone in view.phones) PhoneRow(phone)
+                Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+                    RowHeading(stringResource(R.string.set_phones))
+                    RowGroup {
+                        if (view.phones.isEmpty()) FactRow(stringResource(R.string.set_no_phones))
+                        for (phone in view.phones) FactRow(
+                            title = phone.name,
+                            state = listOfNotNull(if (phone.current) stringResource(R.string.nat_dev_this_phone) else null, phone.details).joinToString(" · "),
+                            warning = phone.problems.joinToString("\n").ifEmpty { null },
+                        )
+                    }
                 }
                 if (view.browsers.isNotEmpty()) {
-                    Section(stringResource(R.string.nat_dev_browsers)) {
-                        for (browser in view.browsers) BrowserRow(browser, enabled = view.removing == null) { asking = browser.endpoint }
+                    Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+                        RowHeading(stringResource(R.string.nat_dev_browsers))
+                        RowGroup { for (browser in view.browsers) OpenRow(browser.name, browser.since, enabled = view.removing == null) { asking = browser.endpoint } }
                     }
+                    InfoLine(stringResource(R.string.nat_info_browsers))
                 }
             }
         }
@@ -246,59 +231,5 @@ internal fun DevicesScreenContent(view: DevicesView, onRetry: () -> Unit, onRemo
             }
             DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { asking = null }
         }
-    }
-}
-
-/** A phone: its name (with "This phone" for the one in your hand), what it told, and what it must still allow. */
-@Composable
-private fun PhoneRow(phone: PhoneLine) {
-    val colors = TickTheme.colors
-    val type = TickTheme.type
-    // One element for a screen reader: the name, whether it is this phone, and how it stands.
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.hair)) {
-        Text(phone.name, style = type.body, color = colors.text)
-        if (phone.current) Text(stringResource(R.string.nat_dev_this_phone), style = type.label, fontWeight = FontWeight.SemiBold, color = colors.link)
-        Text(phone.details, style = type.meta, color = colors.muted)
-        for (problem in phone.problems) Text(problem, style = type.meta, color = colors.danger)
-    }
-}
-
-/** A browser: what it is, since when, and the button that takes it off the list. */
-@Composable
-private fun BrowserRow(browser: BrowserLine, enabled: Boolean, onRemove: () -> Unit) {
-    val colors = TickTheme.colors
-    val type = TickTheme.type
-    val remove = stringResource(R.string.set_remove)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
-        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.hair)) {
-            Text(browser.name, style = type.body, color = colors.text)
-            browser.since?.let { Text(it, style = type.meta, color = colors.muted) }
-        }
-        OutlinedButton(
-            onClick = onRemove,
-            enabled = enabled,
-            shape = TickTheme.shapes.control,
-            // "Remove, Firefox on Linux": which one, for who does not see the row above the button.
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = remove + ", " + browser.name },
-        ) {
-            Text(remove, style = type.label, color = if (enabled) colors.danger else colors.muted)
-        }
-    }
-}
-
-/** A block of the screen: its heading (when it has one) and, in a card, what belongs to it (as the blocks of Settings). */
-@Composable
-private fun Section(title: String?, content: @Composable ColumnScope.() -> Unit) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-        if (title != null) {
-            Text(title, style = TickTheme.type.label, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.padding(horizontal = sp.tight).semantics { heading() })
-        }
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.card).background(colors.fill).padding(sp.block),
-            verticalArrangement = Arrangement.spacedBy(sp.block),
-            content = content,
-        )
     }
 }

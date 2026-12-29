@@ -8,19 +8,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.TimeChooser
+import nl.detussenpartij.tick.core.design.BOX_GAP
+import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.RowHeading
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.nav.Dest
-import nl.detussenpartij.tick.core.notify.PushState
 import nl.detussenpartij.tick.core.settings.AccountPrefs
 import nl.detussenpartij.tick.core.settings.BrowserDevice
 import nl.detussenpartij.tick.core.settings.DevicesAnswer
@@ -52,10 +58,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.time.Instant
-import java.time.LocalTime
-import java.time.ZoneId
 
 /**
  * Milestone 6A drawn to PNG files: the block "Time" of Settings in its states, the daily reminder of overdue tasks in
@@ -114,10 +116,10 @@ class AccountSettingsScreenshotTest {
             "Pacific/Auckland", "UTC",
         )
         for ((lang, night) in looks) shots.shot("timeprefs-zone", lang, night, SettingsTick(lang).tick) {
-            TickDialogInScreen(onDismiss = {}, title = stringResource(R.string.set_timezone)) { ZoneChooser("Europe/Amsterdam", zones, onDismiss = {}) {} }
+            TickDialogInScreen(onDismiss = {}, title = stringResource(R.string.set_timezone)) { ZoneChooser("Europe/Amsterdam", "Europe/Amsterdam", zones, onDismiss = {}) {} }
         }
         shots.shot("timeprefs-zone", "nl", false, SettingsTick("nl").tick, fontScale = 1.5f) {
-            TickDialogInScreen(onDismiss = {}, title = stringResource(R.string.set_timezone)) { ZoneChooser("Europe/Amsterdam", zones, onDismiss = {}) {} }
+            TickDialogInScreen(onDismiss = {}, title = stringResource(R.string.set_timezone)) { ZoneChooser("Europe/Amsterdam", "Europe/Amsterdam", zones, onDismiss = {}) {} }
         }
     }
 
@@ -133,7 +135,7 @@ class AccountSettingsScreenshotTest {
     // ---------- the overdue reminder, in the Notifications block ----------
 
     @Test fun `Notifications - with the daily reminder of overdue tasks, on and off`() {
-        val status = RemindersStatus(allowed = true, exact = true, push = PushState.ON)
+        val status = RemindersStatus(on = true)
         for ((lang, night) in looks) capture("overdue", lang, night, height = 1250) {
             Notifications(status) { OverdueContent(OverdueView(LocalTime.of(9, 0), SettingsGate.OPEN), onChange = {}) }
             Notifications(status) { OverdueContent(OverdueView(null, SettingsGate.OPEN), onChange = {}) }
@@ -144,7 +146,7 @@ class AccountSettingsScreenshotTest {
     }
 
     @Test fun `Notifications - the overdue reminder without a connection and for an older login`() {
-        val status = RemindersStatus(allowed = true, exact = true, push = PushState.ON)
+        val status = RemindersStatus(on = true)
         for ((lang, night) in listOf("en" to false, "nl" to true)) capture("overdue-closed", lang, night, height = 1350) {
             Notifications(status) { OverdueContent(OverdueView(LocalTime.of(9, 0), SettingsGate.OFFLINE), onChange = {}) }
             Notifications(status) { OverdueContent(OverdueView(LocalTime.of(9, 0), SettingsGate.NEEDS_LOGIN), onChange = {}) }
@@ -154,9 +156,9 @@ class AccountSettingsScreenshotTest {
     /** The Notifications block as Settings draws it: the rows of the phone, then the rows of the account. */
     @Composable private fun Notifications(status: RemindersStatus, account: @Composable () -> Unit) {
         Block(stringResource(R.string.set_notifications)) {
-            RemindersSettingsContent(status, onTest = {}, onOpenNotificationSettings = {}, onOpenExactSetting = {})
-            TimePrefsContent(TimePrefsPart.REMINDER, TimePrefsView(prefs, SettingsGate.OPEN), TimePrefsActions())
             account()
+            TimePrefsContent(TimePrefsPart.REMINDER, TimePrefsView(prefs, SettingsGate.OPEN), TimePrefsActions())
+            RemindersSettingsContent(status, onTest = {})
         }
     }
 
@@ -217,14 +219,11 @@ class AccountSettingsScreenshotTest {
         Box(Modifier.fillMaxWidth().height(height.dp)) { content() }
     }
 
-    /** A block as the Settings screen draws one: its title, then its content on a card. */
-    @Composable private fun Block(title: String, content: @Composable () -> Unit) {
-        Column(Modifier.fillMaxWidth().padding(TickTheme.spacing.page), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
-            Text(title, style = TickTheme.type.heading, color = TickTheme.colors.text)
-            Column(
-                Modifier.fillMaxWidth().background(TickTheme.colors.fill, TickTheme.shapes.card).padding(TickTheme.spacing.block),
-                verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad),
-            ) { content() }
+    /** A block as Settings draws it: its heading, and its rows in one box ([boxes]: it draws its own, as a page does). */
+    @Composable private fun Block(title: String, boxes: Boolean = false, content: @Composable () -> Unit) {
+        Column(Modifier.fillMaxWidth().padding(TickTheme.spacing.page), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+            RowHeading(title)
+            if (boxes) Column(verticalArrangement = Arrangement.spacedBy(BOX_GAP)) { content() } else RowGroup { content() }
         }
     }
 
@@ -237,7 +236,7 @@ class AccountSettingsScreenshotTest {
         try {
             captureRoboImage(File(LargeText.dir(dir), "$name-$lang-${if (night) "dark" else "light"}$font.png")) {
                 TickTheme(textSize = LargeText.size) {
-                    Column(Modifier.fillMaxWidth().background(TickTheme.colors.bg)) { content() }
+                    Column(Modifier.fillMaxWidth().background(TickTheme.settingsPage)) { content() }
                 }
             }
         } finally {

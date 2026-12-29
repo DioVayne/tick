@@ -63,7 +63,7 @@ object PhoneFeature : Feature {
             order = 10,
             words = R.string.nat_find_permissions,
             place = SettingsPlace.Screen(LegacyPhone.SCREEN),
-            icon = TickIcons.Phone,
+            icon = TickIcons.Check,
             subtitle = { phoneSubtitle() },
             line = { phoneLine() },
             notice = { PhoneNotice() },

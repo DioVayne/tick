@@ -92,6 +92,7 @@ class MasterSwitchTest {
         app(tick, today, notify) { stack ->
             assertEquals(true, switchedOn(use))
             click(use)
+            click(s(R.string.nat_master_off))
             assertFalse("the stored switch of the feature", tick.features.isEnabled("reminders"))
             assertEquals("it is still there, off: ${all()}", false, switchedOn(use))
             assertEquals("and the page is still open", notify, stack.current)
@@ -103,6 +104,28 @@ class MasterSwitchTest {
             assertEquals(true, switchedOn(name))
             back()
             assertEquals("and back on the page", true, switchedOn(use))
+        }
+    }
+
+    @Test fun `before notifications go off it asks, on the page and under Features, and Cancel changes nothing`() {
+        notifications(true)
+        val tick = SampleTick("en")
+        val question = s(R.string.nat_notify_ask_title)
+        for ((screen, switch) in listOf(notify to use, features to featureNameOf(tick, "reminders"))) app(tick, today, screen) {
+            click(switch)
+            assertTrue("$screen: ${all()}", has(question) && has(s(R.string.nat_notify_ask_text)))
+            assertTrue("nothing happened yet", tick.features.isEnabled("reminders"))
+            turn(500)
+            assertTrue("still there when Android makes the screen again: ${all()}", has(question))
+            turn(411)
+            click(s(R.string.dialog_cancel))
+            assertFalse("the window is gone", has(question))
+            assertTrue("and it is still on", tick.features.isEnabled("reminders") && switchedOn(switch) == true)
+            click(switch)
+            click(s(R.string.nat_master_off))
+            assertFalse("now it is off", tick.features.isEnabled("reminders") || has(question))
+            click(switch)
+            assertTrue("on again without a question: ${all()}", tick.features.isEnabled("reminders") && !has(question))
         }
     }
 
@@ -188,7 +211,7 @@ class MasterSwitchTest {
             click(usePlaces)
             assertFalse(tick.features.isEnabled("places"))
             assertTrue("what it means: ${all()}", has(s(R.string.nat_places_off)))
-            assertTrue("your places stay, without a button that opens nothing: ${all()}", isHeading(s(R.string.nat_head_your_places)) && !has(s(R.string.set_place_add)))
+            assertTrue("your places stay, without a button that opens nothing: ${all()}", isHeading(s(R.string.nat_head_your_places)) && !has(s(R.string.nat_place_add)))
         }
     }
 

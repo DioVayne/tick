@@ -51,6 +51,7 @@ object PhoneCalFeature : Feature {
             words = R.string.nat_find_phonecal,
             heading = SettingsHeading.OnThisPhone,
             line = { calendarLine() },
+            info = { stringResource(R.string.nat_info_phonecal) },
             content = { PhoneCalSettings() },
         ),
     )

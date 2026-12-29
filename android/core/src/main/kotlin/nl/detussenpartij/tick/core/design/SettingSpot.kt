@@ -31,8 +31,11 @@ interface SettingTarget {
 
 val LocalSettingTarget = staticCompositionLocalOf<SettingTarget?> { null }
 
-/** The setting something is drawn in: the innermost [SettingSpot] around it. A row with a surface of its own shows with it that it is pointed out. */
-internal val LocalSpot = compositionLocalOf<String?> { null }
+/**
+ * The settings something is drawn in, by the ids of every [SettingSpot] around it (one row can be two settings: the
+ * daily reminder and its time). A row with a surface of its own shows with it that it is pointed out.
+ */
+internal val LocalSpot = compositionLocalOf { emptyList<String>() }
 
 /**
  * The place of one setting on a screen of Settings, by the id its `SettingsFind` has: a screen that is opened at this
@@ -49,5 +52,5 @@ fun SettingSpot(id: String, modifier: Modifier = Modifier, arrangement: Arrangem
             val out = 8.dp.toPx()
             drawRoundRect(color, Offset(-out, -out / 2), Size(size.width + 2 * out, size.height + out), CornerRadius(out))
         }
-    CompositionLocalProvider(LocalSpot provides id) { Column(modifier.fillMaxWidth().then(mark), verticalArrangement = arrangement, content = content) }
+    CompositionLocalProvider(LocalSpot provides LocalSpot.current + id) { Column(modifier.fillMaxWidth().then(mark), verticalArrangement = arrangement, content = content) }
 }

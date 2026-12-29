@@ -28,6 +28,7 @@ import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.settings.AccountSettings
+import nl.detussenpartij.tick.feature.settings.featureOn
 
 /**
  * Tidy up, the Tickmanager of the web app (public/manager.js): tasks that were not looked at for a long time come
@@ -61,6 +62,8 @@ object ManagerFeature : Feature {
             order = 20,
             words = R.string.nat_find_manager,
             everyDevice = true,
+            // With the party the two are named in one sentence.
+            info = { stringResource(if (featureOn("celebrate")) R.string.nat_info_celebrate_tidy else R.string.nat_info_tidy) },
             content = { ManagerSettings() },
         ),
     )
@@ -116,7 +119,7 @@ private fun shownNow(): Boolean {
 internal fun ManagerSettings() {
     AccountSwitch(
         name = stringResource(R.string.bb_manager),
-        note = stringResource(R.string.nat_line_manager),
+        note = stringResource(R.string.nat_tidy_row),
         read = { it.tickmanager },
         save = { settings, on -> settings.setTickmanager(on) },
     )

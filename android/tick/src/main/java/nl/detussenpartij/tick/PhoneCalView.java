@@ -27,15 +27,17 @@ final class PhoneCalView {
      */
     static final int REQ = 4;
 
-    /** Eén agenda in de lijst: zijn nummer op de telefoon, de naam zoals getoond, en of hij aangevinkt is. */
+    /** Eén agenda in de lijst: zijn nummer op de telefoon, zijn naam, het account eronder ("" als dat niets toevoegt), en of hij aanstaat. */
     static final class Row {
         final String id;
-        final String label;
+        final String name;
+        final String account;
         final boolean checked;
 
-        Row(String id, String label, boolean checked) {
+        Row(String id, String name, String account, boolean checked) {
             this.id = id;
-            this.label = label;
+            this.name = name;
+            this.account = account;
             this.checked = checked;
         }
     }
@@ -68,7 +70,7 @@ final class PhoneCalView {
         boolean unread = false;
         if (ok) {
             try {
-                for (PhoneCal.Info i : PhoneCal.calendars(c)) rows.add(new Row(i.id, label(c, i.name, i.account), selected.contains(i.id)));
+                for (PhoneCal.Info i : PhoneCal.calendars(c)) rows.add(row(c, i.id, i.name, i.account, selected.contains(i.id)));
             } catch (IOException e) {
                 unread = true;
             }
@@ -78,10 +80,9 @@ final class PhoneCalView {
         return new State(ok, unread, rows, unread ? c.getString(R.string.nat_phonecal_error_read) : status);
     }
 
-    /** "Werk (sam@example.com)"; zonder account, of als die hetzelfde is als de naam, alleen de naam. */
-    static String label(Context c, String name, String account) {
-        String shown = name.isEmpty() ? c.getString(R.string.nat_phonecal_unnamed) : name;
-        return account.isEmpty() || account.equals(name) ? shown : c.getString(R.string.nat_phonecal_item, shown, account);
+    /** "Werk" met "sam@example.com" eronder; een account dat hetzelfde is als de naam staat er niet nog eens. */
+    static Row row(Context c, String id, String name, String account, boolean checked) {
+        return new Row(id, name.isEmpty() ? c.getString(R.string.nat_phonecal_unnamed) : name, account.equals(name) ? "" : account, checked);
     }
 
     /**

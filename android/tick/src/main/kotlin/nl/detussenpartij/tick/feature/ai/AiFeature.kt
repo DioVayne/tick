@@ -39,7 +39,7 @@ object AiFeature : Feature {
             heading = SettingsHeading.Smart,
             words = R.string.nat_find_ai,
             place = SettingsPlace.Page,
-            subtitle = { stringResource(R.string.nat_web_ai_note) },
+            subtitle = { aiSubtitle() },
             content = { AiBlock() },
         ),
     )

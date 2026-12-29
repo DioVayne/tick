@@ -39,6 +39,7 @@ object WidgetFeature : Feature {
             order = 10,
             words = R.string.nat_find_widget,
             line = { widgetLine() },
+            info = { stringResource(R.string.nat_info_widget) },
             content = { WidgetSettings() },
         ),
     )

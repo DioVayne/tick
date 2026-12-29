@@ -1,38 +1,26 @@
 package nl.detussenpartij.tick
 
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalTime
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.PillButton
+import nl.detussenpartij.tick.core.design.RowButton
+import nl.detussenpartij.tick.core.design.SwitchRow
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -45,77 +33,18 @@ import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.web.rememberRelogin
-import java.time.LocalTime
 
 /*
- * The parts the rows of an account setting are made of (the features timeprefs and devices, the overdue reminder in
- * reminders, the celebration, driving mode and Tidy up inside Display, and "log in again" in manager and calendar): a
- * setting with its value, a switch, a choice between a few,
- * the line that says why something cannot be changed, and the window to pick a time. Drawn with the design system of
- * :core, so they follow the theme and the text size.
+ * What the rows of a setting of the account share (Tidy up, driving mode, the party of a tick, the times): the switch
+ * that is changed on the server, what a row says while it cannot be changed, and the window to pick a time.
  *
  * These settings live on the account and are changed on the server (`TickRepository.settings`): only with a
  * connection, and only with a login that may (`SettingsGate`).
  */
 
 /**
- * A setting whose value opens a chooser: its name, a note under it, and the value as what you tap. The whole row is
- * one button, so a screen reader says the name, the value and the note together. [stacked]: the value under the name
- * (a long value, or large text), instead of at the end of the line.
- */
-@Composable
-internal fun SettingRow(label: String, value: String, note: String?, enabled: Boolean, stacked: Boolean = false, onClick: () -> Unit) {
-    val colors = TickTheme.colors
-    val type = TickTheme.type
-    val sp = TickTheme.spacing
-    val chip: @Composable (Modifier) -> Unit = { modifier ->
-        Box(
-            modifier = modifier.clip(TickTheme.shapes.control).background(colors.sel).heightIn(min = 40.dp).padding(horizontal = sp.block, vertical = sp.pad),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text(value, style = type.label, fontWeight = FontWeight.SemiBold, color = if (enabled) colors.text else colors.muted)
-        }
-    }
-    val row = Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(vertical = sp.tight)
-    if (stacked || LocalDensity.current.fontScale > 1.3f) {
-        Column(row, verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-            Text(label, style = type.body, color = colors.text)
-            chip(Modifier.fillMaxWidth())
-            if (note != null) Text(note, style = type.meta, color = colors.muted)
-        }
-    } else {
-        Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(sp.block)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(sp.hair)) {
-                Text(label, style = type.body, color = colors.text)
-                if (note != null) Text(note, style = type.meta, color = colors.muted)
-            }
-            chip(Modifier)
-        }
-    }
-}
-
-/** A setting that is on or off, with a note under its name. The whole row is the switch. */
-@Composable
-internal fun SettingSwitch(label: String, on: Boolean, note: String?, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    Row(
-        modifier = Modifier.fillMaxWidth().toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(vertical = sp.tight),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(sp.block),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(sp.hair)) {
-            Text(label, style = TickTheme.type.body, color = colors.text)
-            if (note != null) Text(note, style = TickTheme.type.meta, color = colors.muted)
-        }
-        Switch(checked = on, onCheckedChange = null, enabled = enabled)
-    }
-}
-
-/**
  * A switch of the account (driving mode, Tidy up): what the phone has, changed with one `PATCH /api/settings`, and
- * "Saved" or why not afterwards. On a Tick that does not take settings from the app only the line that says where to
- * change it.
+ * "Saved" or why not afterwards. On a Tick that does not take settings from the app only its name.
  *
  * @param read the value in the settings as the phone has them.
  * @param save sends the change; [after] hears how it went (the answer of the server and what was asked).
@@ -157,86 +86,43 @@ internal fun AccountSwitch(
 /** [AccountSwitch] without its wiring: drawn from what it is given, so a test or a screenshot can show every state. */
 @Composable
 internal fun AccountSwitchContent(name: String, note: String, on: Boolean, gate: SettingsGate, saving: Boolean, onChange: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
-        // A Tick that keeps its settings for the browser: that is said, and there is nothing to switch.
-        if (gate == SettingsGate.WEB_ONLY) OnlyInBrowser(name)
-        else SettingSwitch(name, on, gateNote(gate, note), enabled = gate == SettingsGate.OPEN && !saving, onChange = onChange)
-    }
+    // A Tick that keeps its settings for the browser: the page says that above the row, and there is nothing to switch.
+    if (gate == SettingsGate.WEB_ONLY) OpenRow(name, note, enabled = false) { }
+    else SwitchRow(name, on, gateNote(gate, note), enabled = gate == SettingsGate.OPEN && !saving, onChange = onChange)
 }
 
+/** The second line of a row that says what it is for: [note], or without a connection that it can only be changed online. */
+@Composable
+internal fun gateNote(gate: SettingsGate, note: String?): String? = if (gate == SettingsGate.OFFLINE) stringResource(R.string.set_online_only) else note
+
 /**
- * A setting that is one of a few: its name, then the choices next to each other (under each other in large text),
- * the chosen one filled. [chosen] is the index in [choices].
+ * The second line of a row that says how the setting stands: [value], without a connection with "can only be changed
+ * online" behind it. Null on a Tick that keeps its settings for the browser: the app does not know the value there.
  */
 @Composable
-internal fun SettingChoice(label: String, choices: List<String>, chosen: Int, note: String?, enabled: Boolean, onChoose: (Int) -> Unit) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    Column(Modifier.fillMaxWidth().padding(vertical = sp.tight), verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-        Text(label, style = TickTheme.type.body, color = colors.text)
-        val one: @Composable (Int, Modifier) -> Unit = { i, modifier ->
-            val selected = i == chosen
-            Text(
-                text = choices[i],
-                style = TickTheme.type.label,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) colors.accentText else if (enabled) colors.text else colors.muted,
-                textAlign = TextAlign.Center,
-                modifier = modifier
-                    .clip(TickTheme.shapes.control)
-                    .background(if (selected) colors.accent.copy(alpha = if (enabled) 1f else 0.5f) else colors.sel)
-                    .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { if (!selected) onChoose(i) }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = sp.pad, vertical = 14.dp),
-            )
-        }
-        if (LocalDensity.current.fontScale > 1.3f) {
-            Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-                for (i in choices.indices) one(i, Modifier.fillMaxWidth())
-            }
-        } else {
-            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(sp.pad)) {
-                for (i in choices.indices) one(i, Modifier.weight(1f))
-            }
-        }
-        if (note != null) Text(note, style = TickTheme.type.meta, color = colors.muted)
-    }
+internal fun gateValue(gate: SettingsGate, value: String): String? = when (gate) {
+    SettingsGate.WEB_ONLY -> null
+    SettingsGate.OFFLINE -> value + " · " + stringResource(R.string.set_online_only)
+    else -> value
 }
 
 /**
- * The older login that cannot change the settings of the account: why not, and the "log in again" of the web pages
- * ([onLogin]: `rememberRelogin`). Settings draws it once above the settings of the account in a card; the other
- * reasons ([SettingsGate]) are said by the rows themselves ([gateNote], [OnlyInBrowser]).
+ * The older login that cannot change the settings of the account, on a screen outside Settings: why not, and the "log
+ * in again" of the web pages ([onLogin]: `rememberRelogin`). Settings itself says it above the rows (`AccountNote`).
  */
 @Composable
 internal fun LoginNote(onLogin: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
-        BlockText(stringResource(R.string.nat_set_relogin))
-        BlockText(stringResource(R.string.nat_web_relogin_note), quiet = true)
-        BlockButton(stringResource(R.string.nat_web_relogin_button), onLogin)
+        Text(stringResource(R.string.nat_set_relogin), style = TickTheme.type.label, color = TickTheme.colors.text)
+        Text(stringResource(R.string.nat_web_relogin_note), style = TickTheme.type.meta, color = TickTheme.colors.muted)
+        PillButton(RowButton(stringResource(R.string.nat_web_relogin_button), onClick = onLogin))
     }
 }
 
-/** A setting this Tick does not let the app change (an older server): its [name], if it is not above it already, and where to change it. */
+/** The window to pick a time for a setting called [title], with what the time does ([note]): the app's own time picker, closed by a time or by Cancel. */
 @Composable
-internal fun OnlyInBrowser(name: String? = null) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.hair)) {
-        if (name != null) Text(name, style = TickTheme.type.body, color = TickTheme.colors.text)
-        BlockText(stringResource(R.string.nat_web_only), quiet = true)
-    }
-}
-
-/**
- * The note of a row: its own explanation, or "can only be changed while online" when there is no connection
- * (`homeNote` in public/settingsview.js).
- */
-@Composable
-internal fun gateNote(gate: SettingsGate, note: String?): String? = if (gate == SettingsGate.OFFLINE) stringResource(R.string.set_online_only) else note
-
-/** The window to pick a time for a setting called [title]: the app's own time picker, closed by a time or by Cancel. */
-@Composable
-internal fun TimeDialog(title: String, time: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
-    TickDialog(onDismiss = onDismiss, title = title) { TimeChooser(time, onDismiss, onPick) }
+internal fun TimeDialog(title: String, time: LocalTime, note: String? = null, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+    TickDialog(onDismiss = onDismiss, title = title, text = note) { TimeChooser(time, onDismiss, onPick) }
 }
 
 /** What is in [TimeDialog], without the window. */

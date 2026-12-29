@@ -1,36 +1,19 @@
 package nl.detussenpartij.tick.feature.phone
 
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import nl.detussenpartij.tick.BatteryChoice
-import nl.detussenpartij.tick.BlockButton
-import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.NoticeCard
@@ -41,9 +24,18 @@ import nl.detussenpartij.tick.PhoneFacts
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.checkTexts
 import nl.detussenpartij.tick.core.data.LocalFeatures
-import nl.detussenpartij.tick.core.design.RowDivider
+import nl.detussenpartij.tick.core.design.FactRow
+import nl.detussenpartij.tick.core.design.InfoLine
+import nl.detussenpartij.tick.core.design.RowButton
+import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.RowHeading
+import nl.detussenpartij.tick.core.design.RowIcon
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.WarningGroup
+import nl.detussenpartij.tick.core.design.WarningRow
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.feature.settings.SettingsPage
 import nl.detussenpartij.tick.rememberPhoneAsk
 
 /**
@@ -60,50 +52,39 @@ internal fun PhoneScreen() {
 @Composable
 private fun enabledIds(): Set<String> = LocalFeatures.current?.enabledFlow?.collectAsState()?.value.orEmpty().map { it.id }.toSet()
 
-/** The screen without its wiring: drawn from [checks] alone, so a test or a screenshot can show every state. */
+/** The screen without its wiring: drawn from [checks] alone, so a test or a screenshot can show every state. First what is missing, with the way to allow it. */
 @Composable
-internal fun PhoneScreenContent(checks: List<PhoneCheckRow>, onAllow: (PhoneCheck) -> Unit) {
-    val sp = TickTheme.spacing
-    val colors = TickTheme.colors
-    val shape = TickTheme.shapes.card
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.tight, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(sp.page),
-    ) {
-        BlockText(stringResource(if (checks.all { it.ok }) R.string.nat_phone_perms_ok else R.string.nat_phone_perms_note), quiet = true)
-        if (checks.isNotEmpty()) Column(
-            modifier = Modifier.fillMaxWidth().clip(shape).background(colors.card).border(1.dp, colors.line, shape).padding(horizontal = 14.dp, vertical = sp.block),
-            verticalArrangement = Arrangement.spacedBy(sp.block),
-        ) {
-            checks.forEachIndexed { at, row ->
-                if (at > 0) RowDivider()
-                CheckRow(row) { onAllow(row.check) }
+internal fun PhoneScreenContent(checks: List<PhoneCheckRow>, onAllow: (PhoneCheck) -> Unit) = SettingsPage {
+    val (fine, missing) = checks.partition { it.ok }
+    if (missing.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+        RowHeading(stringResource(R.string.nat_phone_perm_missing))
+        WarningGroup {
+            missing.forEachIndexed { at, row ->
+                val (name, why) = checkTexts(row.check)
+                WarningRow(checkIcon(row.check), stringResource(name), stringResource(why), RowButton(stringResource(R.string.nat_phone_perm_allow)) { onAllow(row.check) }, filled = at == 0)
             }
         }
     }
-}
-
-/** One thing the phone must allow: its name and what for, how it stands, and the button when it is not there yet. */
-@Composable
-private fun CheckRow(row: PhoneCheckRow, onAllow: () -> Unit) {
-    val colors = TickTheme.colors
-    val (name, why) = checkTexts(row.check)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.hair)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(name), style = TickTheme.type.body, color = colors.text, modifier = Modifier.weight(1f))
-            Text(
-                text = stringResource(if (row.ok) R.string.nat_phone_perm_ok else R.string.nat_phone_perm_missing),
-                style = TickTheme.type.label,
-                fontWeight = FontWeight.SemiBold,
-                color = if (row.ok) colors.muted else colors.danger,
-            )
-        }
-        Text(stringResource(why), style = TickTheme.type.meta, color = colors.muted)
-        if (!row.ok) {
-            Spacer(Modifier.height(TickTheme.spacing.tight))
-            BlockButton(stringResource(R.string.nat_phone_perm_allow), onAllow)
+    if (fine.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+        RowHeading(stringResource(R.string.nat_phone_perm_ok))
+        RowGroup {
+            for (row in fine) {
+                val (name, why) = checkTexts(row.check)
+                FactRow(stringResource(name), stringResource(why), RowIcon.Plain(checkIcon(row.check)))
+            }
         }
     }
+    InfoLine(stringResource(if (missing.isEmpty()) R.string.nat_phone_perms_ok else R.string.nat_phone_perms_note))
+}
+
+private fun checkIcon(check: PhoneCheck): ImageVector = when (check) {
+    PhoneCheck.NOTIFICATIONS -> TickIcons.Bell
+    PhoneCheck.EXACT_ALARMS -> TickIcons.Clock
+    PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS -> TickIcons.Place
+    PhoneCheck.ACTIVITY -> TickIcons.Move
+    PhoneCheck.CALENDAR -> TickIcons.Calendar
+    PhoneCheck.MICROPHONE -> TickIcons.Mic
+    PhoneCheck.BATTERY -> TickIcons.Battery
 }
 
 /** What the phone does not allow, as the row and the warning in Settings name it ([PhoneChecks.named]); read again when the app comes back. */

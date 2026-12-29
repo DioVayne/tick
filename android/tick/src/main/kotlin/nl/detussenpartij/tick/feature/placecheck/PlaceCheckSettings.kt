@@ -1,9 +1,6 @@
 package nl.detussenpartij.tick.feature.placecheck
 
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,19 +8,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.BlockButton
-import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.PlaceCheckResult
 import nl.detussenpartij.tick.LegacyLocation.PlaceCheckState
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.InfoLine
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.RowGroup
 
 /** How the last test went, in words. */
 internal fun placeCheckStatus(context: Context, s: PlaceCheckState): String = when (s.result) {
@@ -39,7 +35,7 @@ internal fun placeCheckStatus(context: Context, s: PlaceCheckState): String = wh
     }
 }
 
-/** The block of the test notification in Settings: what it is, the button and how the last test went. */
+/** The page of the test notification in Settings: the row that sends one, with how the last test went, and what it is for. */
 @Composable
 internal fun PlaceCheckSettings() {
     val context = LocalContext.current
@@ -70,13 +66,11 @@ internal fun PlaceCheckSettings() {
     }
 }
 
-/** The block without its wiring: drawn from [state] alone. */
+/** The page without its wiring: drawn from [state] alone. */
 @Composable
 internal fun PlaceCheckSettingsContent(state: PlaceCheckState, onTest: () -> Unit) {
-    val context: Context = LocalContext.current
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        BlockText(stringResource(R.string.nat_placecheck_help), quiet = true)
-        BlockButton(stringResource(R.string.nat_placecheck_button), onTest)
-        BlockText(placeCheckStatus(context, state), live = true)
-    }
+    val status = placeCheckStatus(LocalContext.current, state)
+    val wrong = state.result == PlaceCheckResult.BLOCKED || state.result == PlaceCheckResult.MISSING
+    RowGroup { OpenRow(stringResource(R.string.nat_placecheck_button), status, warning = status.takeIf { wrong }, action = true, live = true, onClick = onTest) }
+    InfoLine(stringResource(R.string.nat_info_placecheck))
 }

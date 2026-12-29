@@ -13,11 +13,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.BlockButton
-import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.FactRow
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.why
@@ -71,9 +71,7 @@ internal fun problem(context: Context, sync: SyncState): String? = when {
 
 /** The page without its wiring: drawn from what it is given, so a test or a screenshot can show every state. */
 @Composable
-internal fun SyncSettingsContent(lastSync: String?, waiting: Int, problem: String?, onRefresh: () -> Unit) {
-    BlockText(lastText(lastSync))
-    BlockText(waitingText(waiting))
-    problem?.let { BlockText(it, live = true, color = TickTheme.colors.danger) }
-    BlockButton(stringResource(R.string.nat_phone_refresh), onRefresh)
+internal fun SyncSettingsContent(lastSync: String?, waiting: Int, problem: String?, onRefresh: () -> Unit) = RowGroup {
+    FactRow(lastText(lastSync), waitingText(waiting), warning = problem, live = true)
+    OpenRow(stringResource(R.string.nat_phone_refresh), action = true, onClick = onRefresh)
 }

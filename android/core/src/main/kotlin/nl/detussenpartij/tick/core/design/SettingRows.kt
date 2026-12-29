@@ -44,10 +44,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -164,6 +166,7 @@ fun InfoLine(text: String, modifier: Modifier = Modifier) {
  * @param danger the title in red, for what cannot be taken back.
  * @param action a tap does something here and now ("Add place", "Refresh now"): the title and its icon in the colour of a link.
  * @param enabled false: it rests (no connection); [state] then says why.
+ * @param live the second line is read out when it changes: the answer to a tap on the row itself.
  */
 @Composable
 fun OpenRow(
@@ -177,6 +180,7 @@ fun OpenRow(
     danger: Boolean = false,
     action: Boolean = false,
     enabled: Boolean = true,
+    live: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -184,17 +188,22 @@ fun OpenRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowFront(icon, enabled, action)
-        RowWords(marked ?: AnnotatedString(title), state, enabled = enabled, danger = danger, warning = warning, action = action)
+        RowWords(marked ?: AnnotatedString(title), state, enabled = enabled, danger = danger, warning = warning, action = action, live = live)
         if (dot != null) Box(Modifier.padding(start = 12.dp).size(8.dp).clip(CircleShape).background(TickTheme.colors.accent).semantics { contentDescription = dot })
     }
 }
 
-/** A row that only tells something (who is logged in): nothing happens on a tap, and it is read as one line. */
+/**
+ * A row that only tells something (who is logged in): nothing happens on a tap, and it is read as one line.
+ *
+ * @param warning what is not in order, in the colour of a warning, under [state].
+ * @param live read out when it changes.
+ */
 @Composable
-fun FactRow(title: String, state: String? = null, icon: RowIcon? = null) {
+fun FactRow(title: String, state: String? = null, icon: RowIcon? = null, warning: String? = null, live: Boolean = false) {
     Row(Modifier.surface().semantics(mergeDescendants = true) { }.inside(), verticalAlignment = Alignment.CenterVertically) {
         RowFront(icon, true)
-        RowWords(AnnotatedString(title), state)
+        RowWords(AnnotatedString(title), state, warning = warning, both = true, live = live)
     }
 }
 
@@ -456,8 +465,8 @@ fun TickSwitch(on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = tr
 /** Does the search of Settings point at the setting this is drawn in? */
 @Composable
 private fun lit(): Boolean {
-    val spot = LocalSpot.current ?: return false
-    return LocalSettingTarget.current?.lit(spot) == true
+    val target = LocalSettingTarget.current ?: return false
+    return LocalSpot.current.any(target::lit)
 }
 
 @Composable
@@ -467,12 +476,22 @@ private fun Modifier.surface(selected: Boolean = false): Modifier =
 private fun Modifier.inside(): Modifier = heightIn(min = ROW_HEIGHT).padding(horizontal = ROW_INSET, vertical = 9.dp)
 
 @Composable
-private fun RowScope.RowWords(title: AnnotatedString, state: String?, enabled: Boolean = true, danger: Boolean = false, warning: String? = null, action: Boolean = false) {
+private fun RowScope.RowWords(
+    title: AnnotatedString,
+    state: String?,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    warning: String? = null,
+    action: Boolean = false,
+    /** The state stays there above a warning. */
+    both: Boolean = false,
+    live: Boolean = false,
+) {
     val colors = TickTheme.colors
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.weight(1f).then(if (live) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = TickTheme.type.body, fontWeight = FontWeight.Medium, color = if (!enabled) colors.muted else if (danger) colors.danger else if (action) colors.link else colors.text, modifier = Modifier.fillMaxWidth())
-        val under = warning ?: state
-        if (under != null) Text(under, style = TickTheme.type.meta, color = if (warning != null) colors.bell else colors.muted)
+        if (state != null && (both || warning == null)) Text(state, style = TickTheme.type.meta, color = colors.muted)
+        if (warning != null) Text(warning, style = TickTheme.type.meta, color = colors.bell)
     }
 }
 

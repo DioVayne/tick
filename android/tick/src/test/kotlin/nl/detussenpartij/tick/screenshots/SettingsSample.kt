@@ -66,6 +66,9 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
         "https://push.example/safari" to "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
     )
 
+    /** The favourite places (`GET /api/places`), as name to radius; null: this server has none, as the [SampleServer]. */
+    @Volatile var places: List<Pair<String, Int>>? = null
+
     /** False: an account without any phone (it cannot be, with the app asking; for the empty line of the screen). */
     @Volatile var phones = true
 
@@ -165,6 +168,9 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
                 body.text("newsSeen")?.let { newsSeen = it }
                 HttpResponse(200, settings().toString())
             }
+            places != null && request.method == "GET" && path == "/api/places" -> HttpResponse(200, places.orEmpty().mapIndexed { at, (name, radius) ->
+                """{"id":"p$at","name":"$name","lat":52.09,"lng":5.12,"radius":$radius}"""
+            }.joinToString(",", "[", "]"))
             request.method == "GET" && path == "/api/devices" -> if (appSettings) HttpResponse(200, devices().toString()) else forbidden
             request.method == "DELETE" && path == "/api/push/subscribe" -> {
                 if (refuseChange) return forbidden

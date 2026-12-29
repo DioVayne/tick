@@ -4,9 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.OffQuestion
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
@@ -56,23 +58,27 @@ object RemindersFeature : Feature {
             order = 40,
             words = R.string.nat_find_notify,
             heading = SettingsHeading.Check,
+            // Grey while the notifications are off, with what to do first.
+            stays = true,
+            info = { if (LocalFeatures.current?.switchable().orEmpty().any { it.id == "places" }) stringResource(R.string.nat_info_at_places) else null },
             content = { RemindersSettings() },
         ),
         if (!server.flag(AccountSettings.SERVER_FLAG)) null else SettingsSection(
             id = "overdue",
-            title = R.string.set_overdue,
+            title = R.string.nat_overdue,
             group = SettingsGroup.Notify,
             order = 10,
             words = R.string.nat_find_overdue,
             heading = SettingsHeading.Reminders,
             finds = listOf(
-                SettingsFind("overdue", R.string.set_overdue, R.string.nat_find_overdue),
+                SettingsFind("overdue", R.string.nat_overdue, R.string.nat_find_overdue),
                 SettingsFind(OVERDUE_TIME, R.string.set_overdue_time, R.string.nat_find_overdue),
             ),
             everyDevice = true,
             // The time counts on every device, whether this phone rings or not.
             stays = true,
             line = { overdueLine() },
+            info = { stringResource(R.string.nat_info_times) },
             content = { OverdueSettings() },
         ),
     )
@@ -90,9 +96,10 @@ object RemindersFeature : Feature {
         offWarns = true,
         note = { stringResource(R.string.nat_head_on_phone) },
         access = { remindersAccess() },
+        offQuestion = OffQuestion(R.string.nat_notify_ask_title, R.string.nat_notify_ask_text),
     )
 
-    /** The block with the test notification. */
+    /** The row that sends a test notification. */
     const val TEST = "reminders.test"
 
     // The switch is remembered in `:core`, because an alarm starts the app without starting its features.

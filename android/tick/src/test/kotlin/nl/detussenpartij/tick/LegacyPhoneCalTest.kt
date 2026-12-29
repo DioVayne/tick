@@ -415,8 +415,8 @@ class LegacyPhoneCalTest {
     @Test fun `the block lists the calendars of the phone with their account, and takes at most ten ticks`() {
         sync()
         assertEquals(
-            listOf("Work (sam@example.com)", "Home (sam@example.com)", app.getString(R.string.nat_phonecal_unnamed)),
-            state().rows.map { it.label },
+            listOf("Work" to "sam@example.com", "Home" to "sam@example.com", app.getString(R.string.nat_phonecal_unnamed) to null),
+            state().rows.map { it.name to it.account },
         )
         assertEquals(app.getString(R.string.nat_phonecal_status_off), state().status)
         assertEquals(10, LegacyPhone.MAX_PHONE_CALS)
@@ -451,11 +451,11 @@ class LegacyPhoneCalTest {
         var read = 0
         val sample = SampleTick("en", wrap = { inner -> HttpTransport { r -> if ("/api/calendar" in r.url) read++; inner.send(r) } })
         appStage(sample, "en", content = { PhoneCalSettings() }) {
-            until("the calendars") { has("Work (sam@example.com)") }
+            until("the calendars") { has("Work") }
             val before = read
             val hold = CountDownLatch(1)
             rig.server.hold = hold
-            click("Work (sam@example.com)")
+            click("Work")
             until("it is on its way") { rig.server.lines().any { it.startsWith("PUT") } }
             turn(891)
             until("still on its way") { has(app.getString(R.string.nat_phonecal_sending)) }

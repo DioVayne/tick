@@ -7,19 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -31,18 +23,14 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.TickDialogInScreen
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
-import nl.detussenpartij.tick.feature.celebrate.CelebrateFeature
 import nl.detussenpartij.tick.feature.celebrate.CoinPicture
 import nl.detussenpartij.tick.feature.celebrate.CoinSvg
 import nl.detussenpartij.tick.feature.celebrate.PartyArt
 import nl.detussenpartij.tick.feature.celebrate.PartyNames
 import nl.detussenpartij.tick.feature.celebrate.PartyPictures
 import nl.detussenpartij.tick.feature.celebrate.PartySet
-import nl.detussenpartij.tick.feature.drive.DriveFeature
-import nl.detussenpartij.tick.feature.manager.ManagerFeature
 import nl.detussenpartij.tick.feature.welcome.WelcomeContent
 import nl.detussenpartij.tick.feature.welcome.WelcomeView
 import nl.detussenpartij.tick.ui.AppStage
@@ -58,8 +46,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * What milestone 6D added, in its states (Q-95): a copy for everyone when sharing, what is saved on the account but
- * stands in Display, the pictures of the party, the walk past the permissions, and the help when driving mode gets no
+ * What milestone 6D added, in its states (Q-95): a copy for everyone when sharing, the pictures of
+ * the party, the walk past the permissions, and the help when driving mode gets no
  * location. Each in English and Dutch, light and dark, and once with large text.
  * Run with `./gradlew :tick:testDebugUnitTest -Pscreenshots`; see ScreenshotTest.
  */
@@ -131,36 +119,6 @@ class PartDScreenshotTest {
         click("Alex")
         click(s(R.string.nat_copy_for) + " Alex")
     }
-
-    // ---------- on the account ----------
-
-    /** The three settings under each other, each under its own title. */
-    @Composable private fun AccountBlocks() {
-        val sp = TickTheme.spacing
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page), verticalArrangement = Arrangement.spacedBy(sp.block)) {
-            Text(stringResource(R.string.nat_display_account), style = TickTheme.type.heading, color = TickTheme.colors.text, modifier = Modifier.semantics { heading() })
-            for (block in listOf(CelebrateFeature, DriveFeature, ManagerFeature).flatMap { it.settings(ServerConfig.NONE) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(sp.gap)) {
-                    Text(stringResource(block.title), style = TickTheme.type.label, fontWeight = FontWeight.SemiBold, color = TickTheme.colors.text, modifier = Modifier.semantics { heading() })
-                    block.content()
-                }
-            }
-        }
-    }
-
-    private fun account(name: String, app: Boolean = true, offline: Boolean = false, setup: SettingsServer.() -> Unit = {}) = looks { lang, night, fontScale ->
-        val sample = SettingsTick(lang, app, setup)
-        sample.tick.server.offline = offline
-        appStage(sample.tick, lang, night, fontScale, content = { AccountBlocks() }) { capture(file(name, lang, night, fontScale)) }
-    }
-
-    @Test fun `the celebration, driving mode and Tidy up of the account`() = account("display-account") { celebration = "animals" }
-
-    @Test fun `the same without a connection - shown, not to change`() = account("display-account-offline", offline = true) { tickmanager = false }
-
-    @Test fun `the same with an older login - log in again to change them`() = account("display-account-relogin", app = false)
-
-    @Test fun `the same on a Tick that keeps its settings for the browser`() = account("display-account-web") { appSettings = false }
 
     // ---------- the pictures of the party ----------
 

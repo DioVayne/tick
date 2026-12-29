@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.timeprefs
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,17 +29,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalTime
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.SettingChoice
-import nl.detussenpartij.tick.SettingRow
 import nl.detussenpartij.tick.TimeDialog
 import nl.detussenpartij.tick.afterSave
 import nl.detussenpartij.tick.clock
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
-import nl.detussenpartij.tick.core.design.BoxButton
 import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.ChoiceRow
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.OpenRow
 import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
@@ -51,9 +52,8 @@ import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.settings.TimeZones
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
-import nl.detussenpartij.tick.gateNote
+import nl.detussenpartij.tick.gateValue
 import nl.detussenpartij.tick.logic.WeekStart
-import java.time.LocalTime
 import nl.detussenpartij.tick.reason
 
 /**
@@ -136,65 +136,53 @@ internal fun TimePrefsSettings(part: TimePrefsPart) {
 
 private enum class Asking { ZONE, REMINDER, RESET }
 
-/** The block without its wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
+/** The rows without their wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
 @Composable
 internal fun TimePrefsContent(part: TimePrefsPart, view: TimePrefsView, actions: TimePrefsActions) {
     val prefs = view.prefs
     val open = view.gate == SettingsGate.OPEN && !view.saving
     var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        when (part) {
-            TimePrefsPart.REMINDER -> SettingRow(
-                label = stringResource(R.string.set_reminder_time),
-                value = clock(prefs.reminderTime),
-                note = gateNote(view.gate, stringResource(R.string.set_reminder_time_note)),
-                enabled = open,
-            ) { asking = Asking.REMINDER }
+    when (part) {
+        TimePrefsPart.REMINDER -> OpenRow(
+            stringResource(R.string.set_reminder_time),
+            gateValue(view.gate, stringResource(R.string.nat_time_date_only, clock(prefs.reminderTime))),
+            enabled = open,
+        ) { asking = Asking.REMINDER }
 
-            TimePrefsPart.TIME -> {
-                val starts = listOf(WeekStart.MON, WeekStart.SUN)
-                SettingSpot(TimePrefsFeature.WEEK_START) {
-                    SettingChoice(
-                        label = stringResource(R.string.set_week_start),
-                        choices = listOf(stringResource(R.string.set_week_mon), stringResource(R.string.set_week_sun)),
-                        chosen = starts.indexOf(prefs.weekStart),
-                        note = gateNote(view.gate, null),
-                        enabled = open,
-                    ) { actions.onWeekStart(starts[it]) }
-                }
-                SettingSpot(TimePrefsFeature.DAY_RESET) {
-                    SettingRow(
-                        label = stringResource(R.string.set_day_reset),
-                        // "After 04:00" / "Na 04:00 uur".
-                        value = listOf(stringResource(R.string.set_day_reset_pre), clock(prefs.dayReset), stringResource(R.string.set_day_reset_post)).filter { it.isNotBlank() }.joinToString(" "),
-                        note = gateNote(view.gate, stringResource(R.string.set_day_reset_note)),
-                        enabled = open,
-                    ) { asking = Asking.RESET }
-                }
-                SettingSpot(TimePrefsFeature.TIMEZONE) {
-                    // A zone this phone has never heard of (a new one, or a phone that is behind): the app then goes by its own.
-                    val foreign = remember(prefs.timeZone) { prefs.timeZone != null && WebConfig.zone(prefs.timeZone) == null }
-                    SettingRow(
-                        label = stringResource(R.string.set_timezone),
-                        value = prefs.timeZone ?: stringResource(R.string.nat_set_unknown),
-                        note = gateNote(view.gate, if (foreign) stringResource(R.string.nat_timezone_unknown, view.phoneZone) else null),
-                        enabled = open,
-                        stacked = true,
-                    ) { asking = Asking.ZONE }
-                    // "From this device", always there as in the web app; at rest while the setting is that zone already.
-                    BoxButton(
-                        stringResource(R.string.set_timezone_device) + " (" + view.phoneZone + ")",
-                        { actions.onZone(view.phoneZone) },
-                        enabled = open && view.phoneZone != prefs.timeZone,
-                    )
-                }
+        TimePrefsPart.TIME -> {
+            SettingSpot(TimePrefsFeature.WEEK_START) {
+                val days = listOf(WeekStart.MON to stringResource(R.string.set_week_mon), WeekStart.SUN to stringResource(R.string.set_week_sun))
+                ChoiceRow(
+                    title = stringResource(R.string.set_week_start),
+                    options = days,
+                    selected = prefs.weekStart,
+                    close = stringResource(R.string.dialog_cancel),
+                    enabled = open,
+                    state = gateValue(view.gate, days.first { it.first == prefs.weekStart }.second),
+                ) { day -> if (day != prefs.weekStart) actions.onWeekStart(day) }
+            }
+            SettingSpot(TimePrefsFeature.DAY_RESET) {
+                // "After 04:00" / "Na 04:00 uur".
+                val after = listOf(stringResource(R.string.set_day_reset_pre), clock(prefs.dayReset), stringResource(R.string.set_day_reset_post)).filter { it.isNotBlank() }.joinToString(" ")
+                OpenRow(stringResource(R.string.set_day_reset), gateValue(view.gate, after), enabled = open) { asking = Asking.RESET }
+            }
+            SettingSpot(TimePrefsFeature.TIMEZONE) {
+                // A zone this phone has never heard of (a new one, or a phone that is behind): the app then goes by its own.
+                val foreign = remember(prefs.timeZone) { prefs.timeZone != null && WebConfig.zone(prefs.timeZone) == null }
+                val zone = prefs.timeZone ?: stringResource(R.string.nat_set_unknown)
+                OpenRow(
+                    stringResource(R.string.set_timezone),
+                    gateValue(view.gate, zone),
+                    warning = if (foreign && open) zone + ". " + stringResource(R.string.nat_timezone_unknown, view.phoneZone) else null,
+                    enabled = open,
+                ) { asking = Asking.ZONE }
             }
         }
     }
 
     when (asking) {
         Asking.ZONE -> TickDialog(onDismiss = { asking = null }, title = stringResource(R.string.set_timezone)) {
-            ZoneChooser(prefs.timeZone, onDismiss = { asking = null }) { zone ->
+            ZoneChooser(prefs.timeZone, view.phoneZone, onDismiss = { asking = null }) { zone ->
                 asking = null
                 if (zone != prefs.timeZone) actions.onZone(zone)
             }
@@ -203,7 +191,7 @@ internal fun TimePrefsContent(part: TimePrefsPart, view: TimePrefsView, actions:
             asking = null
             if (time != prefs.reminderTime) actions.onReminderTime(time)
         }
-        Asking.RESET -> TimeDialog(stringResource(R.string.set_day_reset), prefs.dayReset, onDismiss = { asking = null }) { time ->
+        Asking.RESET -> TimeDialog(stringResource(R.string.set_day_reset), prefs.dayReset, stringResource(R.string.set_day_reset_note), onDismiss = { asking = null }) { time ->
             asking = null
             if (time != prefs.dayReset) actions.onDayReset(time)
         }
@@ -212,14 +200,23 @@ internal fun TimePrefsContent(part: TimePrefsPart, view: TimePrefsView, actions:
 }
 
 /**
- * What is in the window to choose a time zone: a field to search by place, the zones that fit (the one that is set
- * is marked, and in view when nothing is typed), and Cancel.
+ * What is in the window to choose a time zone: on top the one this phone is in ([phoneZone]; that one is also in the
+ * list), a field to search by place, the zones that fit (the one that is set is marked, and in view when nothing is
+ * typed), and Cancel.
  */
 @Composable
-internal fun ZoneChooser(current: String?, zones: List<String> = remember(current) { TimeZones.all(current) }, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun ZoneChooser(current: String?, phoneZone: String, zones: List<String> = remember(current) { TimeZones.all(current) }, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val colors = TickTheme.colors
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     val found = remember(zones, query.text) { TimeZones.search(zones, query.text) }
+    // Named, so it is clear what a tap does; not marked as the choice when it is, because the list under it is.
+    Column(
+        Modifier.fillMaxWidth().clip(TickTheme.shapes.control).clickable(role = Role.Button) { onPick(phoneZone) }.heightIn(min = 48.dp).padding(horizontal = TickTheme.spacing.pad, vertical = TickTheme.spacing.gap),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(stringResource(R.string.set_timezone_device), style = TickTheme.type.body, fontWeight = FontWeight.Medium, color = colors.link)
+        Text(phoneZone, style = TickTheme.type.meta, color = colors.muted)
+    }
     TickField(value = query, onValueChange = { query = it }, label = stringResource(R.string.nat_tz_search))
     if (found.isEmpty()) {
         Text(stringResource(R.string.nat_tz_none), style = TickTheme.type.label, color = colors.muted, modifier = Modifier.padding(vertical = TickTheme.spacing.pad))

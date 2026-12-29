@@ -1,13 +1,9 @@
 package nl.detussenpartij.tick.feature.places
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,16 +23,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.BoxButton
 import nl.detussenpartij.tick.core.design.BoxKind
+import nl.detussenpartij.tick.core.design.FactRow
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.RowIcon
 import nl.detussenpartij.tick.core.design.TickField
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.covered
 import nl.detussenpartij.tick.core.nav.LocalNavigator
@@ -44,11 +45,14 @@ import nl.detussenpartij.tick.core.places.Found
 import nl.detussenpartij.tick.core.places.PlacePick
 import nl.detussenpartij.tick.core.places.PlaceRules
 import nl.detussenpartij.tick.core.places.SavedPlace
+import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
+import nl.detussenpartij.tick.gateNote
+import nl.detussenpartij.tick.gateValue
 
 /**
- * The favourite places in Settings (`renderPlaces` in public/settingsview.js): each with its radius and "Change", and
- * a button for a new one. Both open the map ([PlaceEditor]).
+ * The favourite places in Settings (`renderPlaces` in public/settingsview.js): a row for each with its radius, and one
+ * to add a place. Both open the map ([PlaceEditor]), which needs a connection: without one they rest and say so.
  *
  * @param change false: only the list. The map is a screen of the feature, which is not there while the person has the
  *   notifications at places switched off.
@@ -57,28 +61,34 @@ import nl.detussenpartij.tick.core.taskedit.rememberErrand
 internal fun PlaceList(change: Boolean) {
     val repo = LocalRepository.current
     val nav = LocalNavigator.current
-    val colors = TickTheme.colors
-    val type = TickTheme.type
     val texts = PlaceTexts.remember()
     val saved by repo.places.saved.collectAsState(null)
-    var offline by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { offline = repo.places.load() == Online.Offline }
-
-    val places = saved ?: return
-    Column(Modifier.fillMaxWidth()) {
-        if (places.isEmpty()) Text(stringResource(if (change) R.string.set_no_places else R.string.nat_now_no_places), style = type.label, color = colors.muted, modifier = Modifier.padding(vertical = 8.dp))
-        for (place in places) {
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                Text(place.name, style = type.body, color = colors.text)
-                Text(texts.radius(place.radius), style = type.meta, color = colors.muted)
-                val edit = stringResource(R.string.set_place_edit)
-                if (change) BoxButton(edit, { nav.open(PlacesFeature.EDIT, place.id) }, says = "$edit, ${place.name}")
-            }
-            Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(1.dp).background(colors.line))
-        }
-        if (offline) Text(stringResource(R.string.set_online_only), style = type.meta, color = colors.muted, modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
-        if (change) BoxButton(stringResource(R.string.set_place_add), { nav.open(PlacesFeature.EDIT, null) }, Modifier.padding(top = 6.dp), kind = BoxKind.Tint)
+    val gate by repo.settings.gate.collectAsStateWithLifecycle(null)
+    var asked by remember { mutableStateOf<Online?>(null) }
+    LaunchedEffect(gate) { asked = repo.places.load() }
+    // A login or a Tick that may not change the settings may still change places; then what the server said counts.
+    val offline = when (gate) {
+        SettingsGate.OFFLINE -> true
+        SettingsGate.NEEDS_LOGIN, SettingsGate.WEB_ONLY -> asked == Online.Offline
+        else -> false
     }
+    val places = saved ?: return
+    PlaceListContent(places.map { PlaceRow(it.id, it.name, texts.radius(it.radius)) }, change, offline) { nav.open(PlacesFeature.EDIT, it) }
+}
+
+/** A place in the list of Settings: its name, and how big the circle around it is. */
+internal data class PlaceRow(val id: String, val name: String, val radius: String)
+
+/** The rows without their wiring. [onOpen]: the id of the place to change, or null for a new one. */
+@Composable
+internal fun PlaceListContent(places: List<PlaceRow>, change: Boolean, offline: Boolean, onOpen: (String?) -> Unit) {
+    val gate = if (offline) SettingsGate.OFFLINE else SettingsGate.OPEN
+    if (places.isEmpty()) FactRow(stringResource(R.string.nat_now_no_places))
+    for (place in places) key(place.id) {
+        val icon = RowIcon.Plain(TickIcons.Place)
+        if (change) OpenRow(place.name, gateValue(gate, place.radius), icon, enabled = !offline) { onOpen(place.id) } else FactRow(place.name, place.radius, icon)
+    }
+    if (change) OpenRow(stringResource(R.string.nat_place_add), gateNote(gate, null), RowIcon.Plain(TickIcons.Plus), action = true, enabled = !offline) { onOpen(null) }
 }
 
 /**

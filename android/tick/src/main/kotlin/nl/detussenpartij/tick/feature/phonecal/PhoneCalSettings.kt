@@ -4,49 +4,42 @@ import android.Manifest
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.BlockButton
-import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyPhone
-import nl.detussenpartij.tick.LegacyPhone.PhoneCalRow
 import nl.detussenpartij.tick.LegacyPhone.PhoneCalState
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.FactRow
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.RowBox
+import nl.detussenpartij.tick.core.design.SwitchRow
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.openAppSettings
 
 /**
- * The block "Calendars on this phone" in Settings: what it is, the button that asks the phone for the calendar (read
- * only), then the calendars of the phone with a tick each, and how it stands. A tick is kept and sent at once.
+ * "Calendars on this phone" in Settings: the row that asks the phone for the calendar (read only), then a switch for
+ * each calendar of the phone, and how it stands. A change is kept and sent at once.
  */
 @Composable
 internal fun PhoneCalSettings() {
@@ -129,39 +122,18 @@ internal object Sending {
     }
 }
 
-/** The block without its wiring: drawn from [state] alone, so a test or a screenshot can show every state. */
+/** The rows without their wiring: drawn from [state] alone, so a test or a screenshot can show every state. */
 @Composable
 internal fun PhoneCalSettingsContent(state: PhoneCalState, sending: Boolean, onAllow: () -> Unit, onToggle: (id: String, checked: Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        BlockText(stringResource(R.string.nat_phonecal_help), quiet = true)
-        when {
-            !state.permitted -> BlockButton(stringResource(R.string.nat_phonecal_button), onAllow)
-            state.unread -> Unit // the line under it says so
-            state.rows.isEmpty() -> BlockText(stringResource(R.string.nat_phonecal_none))
-            else -> Column(Modifier.fillMaxWidth()) {
-                for (row in state.rows) CalendarRow(row) { onToggle(row.id, it) }
-            }
-        }
-        val status = if (sending) stringResource(R.string.nat_phonecal_sending) else state.status
-        if (status.isNotEmpty()) BlockText(status, live = true)
+    when {
+        !state.permitted -> OpenRow(stringResource(R.string.nat_phonecal_button), action = true, onClick = onAllow)
+        state.unread -> Unit // the line under it says so
+        state.rows.isEmpty() -> FactRow(stringResource(R.string.nat_phonecal_none))
+        else -> for (row in state.rows) key(row.id) { SwitchRow(row.name, row.checked, row.account) { onToggle(row.id, it) } }
     }
-}
-
-/** One calendar of the phone: a tick box and its name (with the account it belongs to). The whole line is the target. */
-@Composable
-private fun CalendarRow(row: PhoneCalRow, onChange: (Boolean) -> Unit) {
-    val colors = TickTheme.colors
-    Row(
-        // The padding keeps a name of two or three lines (large text) off the rows around it.
-        modifier = Modifier.fillMaxWidth().toggleable(value = row.checked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp).padding(vertical = TickTheme.spacing.tight),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad),
-    ) {
-        Checkbox(
-            checked = row.checked,
-            onCheckedChange = null,
-            colors = CheckboxDefaults.colors(checkedColor = colors.accent, uncheckedColor = colors.muted, checkmarkColor = colors.accentText),
-        )
-        Text(row.label, style = TickTheme.type.body, color = colors.text, modifier = Modifier.weight(1f))
+    // How it stands with all of them together: on their way, sent, or why not.
+    val status = if (sending) stringResource(R.string.nat_phonecal_sending) else state.status
+    if (status.isNotEmpty()) RowBox {
+        Text(status, style = TickTheme.type.meta, color = TickTheme.colors.muted, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }

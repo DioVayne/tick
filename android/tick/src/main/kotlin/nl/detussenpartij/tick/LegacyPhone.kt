@@ -98,8 +98,8 @@ object LegacyPhone {
 
     // ---------- calendars on this phone (feature/phonecal) ----------
 
-    /** One calendar of the phone in the list: its number there, the name as shown, and whether it is ticked. */
-    data class PhoneCalRow(val id: String, val label: String, val checked: Boolean)
+    /** One calendar of the phone in the list: its number there, its name, the account it is of (null when that adds nothing), and whether it is on. */
+    data class PhoneCalRow(val id: String, val name: String, val account: String?, val checked: Boolean)
 
     /**
      * What the block "Calendars on this phone" shows.
@@ -114,7 +114,7 @@ object LegacyPhone {
     /** Reads the calendars of the phone and what the phone kept: off the main thread. */
     suspend fun phoneCalState(context: Context): PhoneCalState = withContext(Dispatchers.IO) {
         val s = PhoneCalView.state(context.applicationContext)
-        PhoneCalState(s.permitted, s.rows.map { PhoneCalRow(it.id, it.label, it.checked) }, s.status, s.unread)
+        PhoneCalState(s.permitted, s.rows.map { PhoneCalRow(it.id, it.name, it.account.ifEmpty { null }, it.checked) }, s.status, s.unread)
     }
 
     /** How many calendars of this phone are ticked. Cheap: a setting of the app. */

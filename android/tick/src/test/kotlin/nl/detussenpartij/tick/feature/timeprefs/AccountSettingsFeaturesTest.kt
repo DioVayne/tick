@@ -48,7 +48,7 @@ class AccountSettingsFeaturesTest {
         // The time a reminder gets stands with the notifications, the rest with the calendars; all of it on every device.
         val time = TimePrefsFeature.settings(offers)
         assertEquals(listOf(SettingsGroup.Notify to "remindertime", SettingsGroup.Time to "timeprefs"), time.map { it.group to it.id })
-        assertTrue(time.all { it.everyDevice && it.place == SettingsPlace.Here })
+        assertTrue(time.all { it.everyDevice && it.place == SettingsPlace.Rows })
         assertEquals(emptyList<String>(), TimePrefsFeature.destinations().map { it.id })
         assertEquals("devices", DevicesFeature.id)
         val screen = DevicesFeature.destinations().single()

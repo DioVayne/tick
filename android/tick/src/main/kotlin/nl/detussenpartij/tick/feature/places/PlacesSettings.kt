@@ -1,8 +1,6 @@
 package nl.detussenpartij.tick.feature.places
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -11,20 +9,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.BlockButton
-import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.PlacesState
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.design.InfoLine
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.RowBox
+import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.MasterAccess
 import nl.detussenpartij.tick.core.feature.SettingsLine
@@ -99,7 +98,7 @@ internal fun PlacesBlock() {
     val context = LocalContext.current
     // Only while the notifications are on: without them nothing is watched, and that is what the switch says.
     val on = placesOn()
-    if (on) placesState()?.let { PlacesFlow.skipped(context, it) }?.let { BlockText(it) }
+    if (on) placesState()?.let { PlacesFlow.skipped(context, it) }?.let { RowBox { Text(it, style = TickTheme.type.meta, color = TickTheme.colors.bell) } }
     PlaceList(change = on)
 }
 
@@ -119,10 +118,11 @@ internal fun PlacesLog() {
 /** The page without its wiring. [stats]: how late the notifications came on average ([PlacesFlow.stats]). */
 @Composable
 internal fun PlacesLogContent(log: String, stats: String? = null, onCopy: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        BlockText(stringResource(R.string.nat_geolog_help), quiet = true)
-        stats?.let { BlockText(it) }
-        BlockButton(stringResource(R.string.nat_geolog_copy), onCopy)
-        BlockText(log)
+    RowGroup {
+        stats?.let { RowBox { Text(it, style = TickTheme.type.body, color = TickTheme.colors.text) } }
+        OpenRow(stringResource(R.string.nat_geolog_copy), action = true, onClick = onCopy)
     }
+    // Above the log: that can be very long.
+    InfoLine(stringResource(R.string.nat_info_geolog))
+    RowGroup { RowBox { Text(log, style = TickTheme.type.meta, color = TickTheme.colors.text) } }
 }

@@ -351,15 +351,7 @@
     <string name="push_failed_server">That didn\'t work: server error %1$s. Try again.</string>
     <string name="set_notifications">Notifications</string>
     <string name="set_push_test">Send test notification</string>
-    <string name="set_push_on_and_test">Turn on and send test notification</string>
-    <string name="set_push_off_hint">Notifications are off on this device. The button turns them on first and then sends a test notification.</string>
-    <string name="set_push_blocked_app">Your phone does not allow notifications for Tick yet. Open your phone\'s Settings › Apps › Tick › Notifications, turn on Allow notifications and every category below it. Then come back here and tap the button above.</string>
     <string name="set_push_test_sent">Test notification sent</string>
-    <string name="set_push_on_test">Notifications on. Test notification sent.</string>
-    <string name="reminders_open_settings">Open notification settings</string>
-    <string name="reminders_exact_on">Reminders arrive on the minute.</string>
-    <string name="reminders_exact_off">Your phone may show reminders a few minutes late. Allow \"Alarms &amp; reminders\" for Tick to get them on the minute.</string>
-    <string name="reminders_exact_open">Allow on the minute</string>
     <string name="reminders_push_busy">Connecting to the notification service…</string>
     <string name="reminders_push_none">This Tick does not send notifications to the app yet. Reminders of your own tasks do work.</string>
     <string name="reminders_push_build">This version of the app cannot receive notifications from Tick. Reminders of your own tasks do work.</string>
@@ -372,7 +364,6 @@
     <!-- {place} -->
     <string name="nat_loc_almost">📍 Almost at %1$s</string>
     <string name="nat_loc_done">Complete</string>
-    <string name="nat_loc_button">Turn on location notifications</string>
     <!-- {missing} -->
     <string name="nat_loc_status_missing">Still needed: %1$s</string>
     <!-- {count}, {max} -->
@@ -403,7 +394,7 @@
     <string name="nat_road_car">In the car</string>
     <string name="nat_road_bike">On the bike</string>
     <string name="nat_geolog_copied">Log copied</string>
-    <string name="nat_geolog_copy">Copy</string>
+    <string name="nat_geolog_copy">Copy the log</string>
     <string name="nat_geolog_empty">Nothing has happened yet.</string>
     <!-- {n} -->
     <string name="nat_geolog_event_enter">Android reported: arrival (places: %1$s)</string>
@@ -411,7 +402,6 @@
     <string name="nat_geolog_event_error">Android reported an error: %1$s</string>
     <!-- {n} -->
     <string name="nat_geolog_event_exit">Android reported: leaving (places: %1$s)</string>
-    <string name="nat_geolog_help">What Tick did with your places: registering them with Android (with the size of each circle), when you were on the road, what Android reported, what the safety net saw, and whether a notification came. If a notification did not come, this usually says why. Everything stays on this phone.</string>
     <!-- {km} -->
     <string name="nat_geolog_km">%1$s km</string>
     <!-- {m} -->
@@ -478,8 +468,6 @@
     <string name="nat_road_status_location">Only works when location notifications are on.</string>
     <string name="nat_road_settings_hint">Allow “Physical activity” under Permissions</string>
     <string name="nat_battery_dialog_title">Battery saving</string>
-    <string name="nat_battery_status_free">Battery: Tick may refresh in the background</string>
-    <string name="nat_battery_status_limited">Battery: Android may slow Tick down in the background (widget and location notifications)</string>
     <string name="nat_battery_button">Turn off battery restriction</string>
     <string name="nat_battery_settings_hint">Choose Battery, then Unrestricted.</string>
     <!-- {brand} -->
@@ -492,7 +480,6 @@
     <string name="nat_battery_steps_huawei">1. Settings → Battery → App launch → Tick: turn off Manage automatically.\n2. In the window that opens, turn on Auto-launch, Secondary launch and Run in background.\nThe names can differ a little per version.</string>
     <string name="nat_battery_steps_other">1. Settings → Apps → Tick → App battery usage (or Battery): choose Unrestricted.\n2. Check that notifications for Tick are on, including Location notifications.\nThe names can differ a little per phone.</string>
     <string name="nat_placecheck_button">Test notification in 15 seconds</string>
-    <string name="nat_placecheck_help">Tap the button, lock your phone and wait. After 15 seconds Tick sends a test notification, the same kind you get at a place. This checks that notifications get through on a locked screen. It does not check your location.</string>
     <!-- {seconds} -->
     <string name="nat_placecheck_late">%1$s seconds late</string>
     <string name="nat_placecheck_notification_text">This is how a place notification arrives. Tap to see the result.</string>
@@ -784,11 +771,6 @@
     <string name="nat_widget_about">Your tasks, with a circle to complete them and a plus for a new one.</string>
     <string name="nat_widget_off">The widget is switched off</string>
     <string name="nat_widget_off_hint">Turn it on in Tick: Settings › Widget.</string>
-    <string name="nat_widget_help">Tick on your home screen: your tasks, a circle to complete them and a plus for a new one. Long-press the home screen, choose Widgets and then Tick.</string>
-    <!-- {n} -->
-    <string name="nat_widget_count_one">%1$s widget on your home screen</string>
-    <!-- {n} -->
-    <string name="nat_widget_count_many">%1$s widgets on your home screen</string>
     <string name="nat_refresh">Refresh</string>
     <!-- {time} -->
     <string name="nat_refresh_synced">Refresh (updated %1$s)</string>
@@ -1050,22 +1032,19 @@
     <string name="ai_left_pct">You have %1$s%% of today\'s AI budget left.</string>
     <string name="voice_offline">Speaking tasks needs a connection.</string>
     <string name="nat_phonecal_title">Calendars on this phone</string>
-    <string name="nat_phonecal_help">Tick can use the calendars that are already on this phone (Google, Samsung, Outlook app), without an address. Tick then knows when you\'re busy, also on your computer. Only the title and times of the next 6 weeks go to your Tick, about every 15 minutes. Tick only reads: it never changes anything in your calendar.</string>
     <string name="nat_phonecal_button">Use calendars on this phone</string>
     <string name="nat_phonecal_none">There are no calendars on this phone.</string>
     <string name="nat_phonecal_unnamed">Calendar</string>
-    <!-- {name}, {account} -->
-    <string name="nat_phonecal_item">%1$s (%2$s)</string>
     <!-- {max} -->
     <string name="nat_phonecal_too_many">At most %1$s calendars per phone.</string>
     <string name="nat_phonecal_sending">Sending to Tick…</string>
-    <string name="nat_phonecal_status_off">Tick a calendar to use it in Tick.</string>
+    <string name="nat_phonecal_status_off">Turn on a calendar to use it in Tick.</string>
     <string name="nat_phonecal_status_waiting">Not sent yet; that happens at the next refresh.</string>
     <!-- {n}, {when} -->
     <string name="nat_phonecal_status_on_one">%1$s calendar in Tick · last sent %2$s</string>
     <!-- {n}, {when} -->
     <string name="nat_phonecal_status_on_many">%1$s calendars in Tick · last sent %2$s</string>
-    <string name="nat_phonecal_error_permission">Tick may not read your calendar anymore. Tap the button to allow it again.</string>
+    <string name="nat_phonecal_error_permission">Tick may not read your calendar anymore. Tap above to allow it again.</string>
     <!-- {reason} -->
     <string name="nat_phonecal_error_send">Sending did not work: %1$s. Tick tries again at the next refresh.</string>
     <string name="nat_phonecal_error_read">Your phone\'s calendars could not be read just now. Nothing changes in Tick; it tries again at the next refresh.</string>
@@ -1079,7 +1058,7 @@
     <string name="nat_voice_kept_text">What you said is still on this phone. Shall Tick turn it into tasks?</string>
     <string name="nat_voice_kept_go">Make tasks</string>
     <string name="nat_voice_kept_later">Later</string>
-    <string name="nat_voice_help">The microphone in the bar “New task…”, in the card for a new task and in Quick add (the plus of the widget). Say one or more tasks; Tick shows what it made of them, and nothing is added until you tap Save. At most one minute, and only with a connection.</string>
+    <string name="nat_voice_help">The microphone in the bar “New task…”, in the card for a new task and in Quick add (the plus of the widget). Say one or more tasks; Tick shows what it made of them, and nothing is added until you tap Save.</string>
     <string name="nat_update_channel">App updates</string>
     <!-- {version} -->
     <string name="nat_update_title">Tick %1$s is available</string>
@@ -1104,7 +1083,6 @@
     <string name="nat_pair_relink_title">Connect this phone again?</string>
     <!-- {host} -->
     <string name="nat_pair_relink_text">The Tick app will use the account you are signed in with on %1$s right now. Only continue if you started this yourself, in Tick on this phone.</string>
-    <string name="nat_phone_user">Signed in as</string>
     <string name="nat_phone_perms_title">Permissions</string>
     <string name="nat_phone_perms_ok">Everything the features you use need is allowed.</string>
     <string name="nat_phone_perms_note">Only what the features that are on need. Switch a feature off in Settings and its line goes away.</string>
@@ -1145,7 +1123,7 @@
     <string name="nat_web_account">Name, email and password</string>
     <string name="nat_web_account_note">Also log out elsewhere and delete your account</string>
     <string name="nat_web_data">Import and backup</string>
-    <string name="nat_web_data_note">Download a backup, put one back, import from another app, move to another Tick</string>
+    <string name="nat_web_data_note">Back up, restore or move to another Tick</string>
     <string name="nat_web_close">Close</string>
     <string name="nat_web_loading">Opening…</string>
     <string name="nat_web_offline">This page needs a connection.</string>
@@ -1386,9 +1364,6 @@
     <string name="set_places_one">1 place</string>
     <!-- {count} -->
     <string name="set_places_count">%1$s places</string>
-    <string name="set_no_places">No places yet. Add one to pick it quickly for a task.</string>
-    <string name="set_place_edit">Edit</string>
-    <string name="set_place_add">+ Add place</string>
     <string name="nat_place_recent">Recently used</string>
     <string name="nat_place_added">Added. Choose the next place, or tap Use these places.</string>
     <string name="att_title">Attachments</string>
@@ -1447,7 +1422,6 @@
     <string name="set_timezone">Time zone</string>
     <string name="set_timezone_device">From this device</string>
     <string name="set_reminder_time">Reminder without a time</string>
-    <string name="set_reminder_time_note">Used when you only pick a date</string>
     <string name="set_day_reset">When does a task expire?</string>
     <string name="set_day_reset_pre">After</string>
     <string name="set_day_reset_post"></string>
@@ -1455,7 +1429,6 @@
     <string name="set_week_start">Week starts on</string>
     <string name="set_week_mon">Monday</string>
     <string name="set_week_sun">Sunday</string>
-    <string name="set_overdue">Daily reminder for overdue tasks</string>
     <string name="set_overdue_time">Time of the overdue reminder</string>
     <string name="set_overdue_note">Check off or move to tomorrow, straight from the notification</string>
     <!-- {reason} -->
@@ -1488,7 +1461,6 @@
     <string name="set_app_version">app %1$s</string>
     <string name="set_fix_location">Location reminders need location access all the time. Open Settings → Apps → Tick → Location → Allow all the time.</string>
     <string name="set_fix_notifications">Notifications are off for Tick. Open Settings → Apps → Tick → Notifications and turn them on.</string>
-    <string name="set_this_device">This device only</string>
     <string name="set_language">Language</string>
     <string name="set_lang_auto">Automatic</string>
     <string name="set_lang_en">English</string>
@@ -1552,7 +1524,6 @@
     <string name="help_guide">Full user guide</string>
     <string name="help_guide_note">Every feature step by step, in English, on GitHub</string>
     <string name="nat_news_new">New</string>
-    <string name="nat_display_account">On all your devices</string>
     <string name="nat_features_sub">Put away what you do not use</string>
     <string name="nat_features_note">What is off shows nothing and does no work in the background.</string>
     <!-- {what} -->
@@ -1598,18 +1569,17 @@
     <string name="nat_line_condall">Time, place and signal together: a notification only when all of them are true.</string>
     <string name="nat_line_drive">A big, simple screen while you drive.</string>
     <string name="nat_line_timeprefs">Time zone, the time of a reminder without a time, and the first day of the week.</string>
-    <string name="nat_line_devices">The phones and browsers of your account.</string>
+    <string name="nat_line_devices">The phones and browsers of your account</string>
     <string name="hatrigger_settings">Home Assistant</string>
-    <string name="nat_counter_note">The number at Today in the bottom bar: tasks due today, overdue included; red when something is overdue. On this device.</string>
     <string name="nat_find_counter">number badge counter today red icon bar on the</string>
     <string name="nat_web_hatrigger">Home Assistant</string>
-    <string name="nat_web_hatrigger_note">The link with Home Assistant, and who may use your triggers</string>
+    <string name="nat_web_hatrigger_note">The link, and who may use your triggers</string>
     <string name="nat_web_advanced">Keys and webhook</string>
     <string name="nat_web_advanced_note">For links with other apps</string>
     <string name="nat_web_ai">AI features</string>
     <string name="nat_web_ai_note">Turn AI features on or off, and see your budget for today</string>
     <string name="nat_web_admin">Manage this Tick</string>
-    <string name="nat_web_admin_note">Opens this Tick in your browser. Log in there to manage accounts and reports.</string>
+    <string name="nat_web_admin_note">Opens in your browser, log in there</string>
     <string name="nat_opens_in_browser">Opens in your browser</string>
     <string name="nat_login_demo">Try it first (demo)</string>
     <string name="nat_forgot_note">Asked for a new password? Open the link in the email, choose a password and then log in here.</string>
@@ -1792,14 +1762,44 @@
     <string name="nat_now_cal_many">%1$s linked</string>
     <string name="nat_now_week_mon">Week starts on Monday</string>
     <string name="nat_now_week_sun">Week starts on Sunday</string>
-    <string name="nat_notify_on">Notifications are on</string>
-    <string name="nat_notify_off">Notifications are off</string>
-    <string name="nat_notify_test">Test</string>
-    <string name="nat_loc_on">Location notifications are on</string>
-    <string name="nat_loc_off">Location notifications do not work yet</string>
-    <string name="nat_drive_note">A big, simple screen while you drive. Uses your location only on this phone and only while Tick is open.</string>
     <string name="nat_no_notice">Is a notification not coming?</string>
     <string name="nat_no_notice_note">See what your phone allows</string>
+    <string name="nat_info_phone">Counts only on this phone.</string>
+    <string name="nat_info_everywhere">Counts on all your devices.</string>
+    <string name="nat_info_background">The background photo counts on all your devices.</string>
+    <string name="nat_info_times">The times count on all your devices.</string>
+    <string name="nat_info_at_places">You turn on location notifications at Places.</string>
+    <string name="nat_info_location">Your location stays on this phone.</string>
+    <string name="nat_info_places">Your places count on all your devices.</string>
+    <string name="nat_info_places_drive">Your places and driving mode count on all your devices.</string>
+    <string name="nat_info_phonecal">Tick only reads your calendar and never changes anything in it. Only the titles and times of the next 6 weeks go to your Tick.</string>
+    <string name="nat_info_celebrate">“When you tick off” counts on all your devices.</string>
+    <string name="nat_info_tidy">“Tidy up” counts on all your devices.</string>
+    <string name="nat_info_celebrate_tidy">“When you tick off” and “Tidy up” count on all your devices.</string>
+    <string name="nat_info_widget">To add it: press and hold your home screen, choose Widgets and then Tick.</string>
+    <string name="nat_info_ai">These features share one budget per day. The switches count on this phone only, not in your browser.</string>
+    <string name="nat_info_voice">At most one minute, and only with a connection.</string>
+    <string name="nat_info_placecheck">Lock your phone after tapping and wait. This shows whether notifications get through; it does not check your location.</string>
+    <string name="nat_info_geolog">If a notification did not come, this usually says why. Everything stays on this phone.</string>
+    <string name="nat_info_browsers">Tap a browser to remove it.</string>
+    <string name="nat_overdue">Overdue tasks</string>
+    <!-- {time} -->
+    <string name="nat_every_day_at">Every day at %1$s</string>
+    <!-- {time} -->
+    <string name="nat_time_date_only">%1$s, if you only pick a date</string>
+    <string name="nat_counter_row">Red when something is overdue</string>
+    <string name="nat_test_off">Turn on notifications first</string>
+    <string name="nat_road_row">Looks more often where you are while you drive or cycle</string>
+    <string name="nat_drive_row">Big, simple screen in the car</string>
+    <string name="nat_tidy_row">Brings back old tasks one by one</string>
+    <!-- {n} -->
+    <string name="nat_ai_on">%1$s on</string>
+    <string name="nat_placecheck_row">Comes after 15 seconds, also with the screen locked</string>
+    <string name="nat_update_row">Look for a new version</string>
+    <string name="nat_battery_late">Reminders, location notifications and the widget can then be late.</string>
+    <string name="nat_place_add">Add place</string>
+    <string name="nat_notify_ask_title">Turn off notifications?</string>
+    <string name="nat_notify_ask_text">You will get no reminders on this phone.</string>
     <string name="nat_celebrate_note">With animations off on your phone it stays calm.</string>
     <string name="nat_phone_perms_all">Everything is allowed</string>
     <string name="nat_battery_title">Battery</string>
@@ -1813,7 +1813,7 @@
     <string name="nat_find_language">dutch english translate</string>
     <string name="nat_find_notify">notifications test notification push reminders alarm sound ring turn on use on this device</string>
     <string name="nat_find_reminder_time">default time date only day hour</string>
-    <string name="nat_find_overdue">late missed every day forgotten morning</string>
+    <string name="nat_find_overdue">late missed every day daily forgotten morning reminder for overdue tasks</string>
     <string name="nat_find_places">place arrive leave location gps home shop near</string>
     <string name="nat_find_place_list">place places favorite address map radius home shop add change</string>
     <string name="nat_find_road">car bike driving cycling travel</string>
@@ -1946,8 +1946,6 @@
     <string name="aim_title">Tidy up</string>
     <string name="ai_f_manager">Tickmanager with AI help</string>
     <string name="ai_f_manager_note">Sorts old tasks into small, big and unclear by title and description, and helps you with each kind.</string>
-    <string name="nat_ai_intro">These features use AI. They share one budget per day.</string>
-    <string name="nat_ai_phone">The switches are for this phone. What is off here keeps working in Tick in your browser.</string>
     <string name="ai_today">Your AI allowance today</string>
     <string name="ai_bar_label">AI budget used today</string>
     <!-- {used}, {budget} -->
@@ -1969,6 +1967,6 @@
     <string name="locbar_hide">Hide</string>
     <string name="set_background">Background photo</string>
     <string name="nat_line_background">Your photo behind the lists on this phone.</string>
-    <string name="nat_web_background_note">Behind your lists, on all your devices</string>
+    <string name="nat_web_background_note">Behind your lists</string>
     <string name="nat_find_background">wallpaper picture photo image behind back own</string>
 </resources>
