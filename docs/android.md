@@ -7,7 +7,7 @@ The app needs Android 12 or newer. On an older phone you can't install it; use T
 ## Getting it
 On your phone, [download Tick.apk](https://github.com/DioVayne/tick/releases/latest/download/Tick.apk) and open it (Android asks to allow installing from your browser). On first start, type the address of your Tick and log in with your email address and password. Building the app yourself is in [SETUP.md, step 10](../SETUP.md#10-optional-android-app).
 
-The app checks GitHub once a day for a new version and notifies you; **Settings › Advanced › App updates › Check for updates** checks right away. Nothing is downloaded until you tap.
+The app checks GitHub once a day for a new version and notifies you; **Settings › This phone › App updates › Check for updates** checks right away. Nothing is downloaded until you tap.
 
 There is also a Google Play version (package `nl.ticktodo.app`, in testing). It starts on app.ticktodo.nl, the hosted Tick. For your own Tick, tap **Other address** on the login screen and enter its address; the address step also has a link back to app.ticktodo.nl. The next time you log in, the app starts with the address you used last. Moving your tasks along is in [Moving to another Tick](moving.md). Play keeps it up to date, so it has no GitHub update check. It also leaves out [On time on the road](#on-time-on-the-road), and **Turn off battery restriction** opens the app's settings (choose *Battery*, then *Unrestricted*) instead of asking directly. The two versions are separate apps and can be installed side by side; use one of them.
 
@@ -21,21 +21,23 @@ The first time you log in, **Set up this phone** walks you past what Android has
 
 For place reminders, allow location **all the time**. For reminders on the minute, allow **Alarms & reminders**; without it they can come late, up to an hour when your phone has been lying still.
 
-**Settings › Advanced › What the phone must allow** shows what is allowed and what is not, with a button to change it. The shortcut **Phone settings** (press and hold the app icon) opens it too. **Settings › Account and devices › Devices** shows for each of your phones whether notifications and location work.
+**Settings › This phone › Permissions** shows what is allowed and what is not, with a button to change it. The shortcut **Phone settings** (press and hold the app icon) opens it too. **Settings › Account › Devices** shows for each of your phones whether notifications and location work.
 
 ## Settings in the app
-Settings has seven groups: *Display*, *Notifications and places*, *Tasks and widget*, *Calendar and time*, *Account and devices*, *Help and news* and *Advanced*. **Find a setting** at the top searches in all of them. What each setting does is in [Settings](settings.md).
+Settings starts with a search field, **Find a setting**, and a row per subject. The first row carries your name and opens *Account*; then come *Display*, *Notifications*, *Places*, *Calendars*, *Tasks*, *Widget*, *Date and time*, *This phone*, *Advanced* and *Help*. The line under each name says how it stands now. What is on each page is in [Settings](settings.md#in-the-android-app).
+
+**An orange dot on the ⚙ gear?** Then your phone does not allow something Tick needs, for example notifications. Tap the gear: **This still has to be turned on**, at the top of Settings, says what goes wrong and has a button to solve it. When your reminders suffer from it, a line on [Today](tasks-and-lists.md#today) says so too. More about this, and about **Leave it** at the battery, is in [When the phone does not allow something](settings.md#when-the-phone-does-not-allow-something).
 
 A few pages come from your Tick and open inside the app, such as *Name, email and password*, *Import and backup* and *Keys and webhook*. They need a connection. *Manage this Tick*, for the administrator, opens in your browser.
 
 ### Battery saving
-To save battery, Android can hold Tick back in the background. Place notifications can then come late or not at all, the widget may not refresh, and reminders can come late. **Settings › Advanced › Battery** says whether Android holds Tick back. **Turn off battery restriction** fixes the main switch. Below it, **Battery settings on your …** lists the steps for your brand of phone (Samsung, Xiaomi, Redmi and POCO, OnePlus, Oppo and realme, vivo, Huawei and Honor, or other): some brands have extra settings, such as Samsung's *Deep sleeping apps* or Xiaomi's *Autostart*, that the main switch does not cover. The list is open while Android still holds Tick back.
+To save battery, Android can hold Tick back in the background. Place notifications can then come late or not at all, the widget may not refresh, and reminders can come late. **Settings › This phone › Battery** says whether Android may slow Tick down. **Turn off battery restriction** (there while it may) fixes the main switch. Below it, **Battery settings on your …** lists the steps for your brand of phone (Samsung, Xiaomi, Redmi and POCO, OnePlus, Oppo and realme, vivo, Huawei and Honor, or other): some brands have extra settings, such as Samsung's *Deep sleeping apps* or Xiaomi's *Autostart*, that the main switch does not cover. Fine with it as it is? Choose **Leave it** at *Android slows Tick down*, at the top of Settings, and Tick no longer warns you.
 
 ## Calendars on your phone
-**Settings › Calendar and time › Calendars on this phone** lets Tick use the calendars that are already on the phone, without an iCal address: tap **Use calendars on this phone**, allow *Calendar* and tick the calendars you want. The app sends their appointments (title and times, next 6 weeks) to your Tick about every 15 minutes, so they also show on your computer. It only reads and never changes your calendar. More in [Linking your calendar](calendar.md#calendars-on-your-phone-android-app).
+**Settings › Calendars** lets Tick use the calendars that are already on the phone, without an iCal address: under *On this phone*, tap **Use calendars on this phone**, allow *Calendar* and turn on the calendars you want. The app sends their appointments (title and times, next 6 weeks) to your Tick about every 15 minutes, so they also show on your computer. It only reads and never changes your calendar. More in [Linking your calendar](calendar.md#calendars-on-your-phone-android-app).
 
 ## The widget
-Add the Tick widget to your home screen. Each widget has its own settings (they open when you add it, or long-press the widget and choose its settings; **Settings › Tasks and widget › Widget › Widget settings** asks which widget first). You choose:
+Add the Tick widget to your home screen. Each widget has its own settings (they open when you add it, or long-press the widget and choose its settings; **Settings › Widget › Widget settings** asks which widget first). You choose:
 - what it shows: all tasks, *Today and overdue*, or one list;
 - the layout: **Automatic**, **Compact** or **Roomy**;
 - text size and line spacing.
@@ -74,7 +76,7 @@ The widget keeps working offline. It shows the tasks from the last update; ticki
 Sometimes Tick can't save a change later, for example when the task was deleted in the meantime or is no longer shared with you. Then the widget shows the task as it is in Tick again and says for a few minutes what was not saved. Is something else answering instead of your Tick, such as the login page of a hotel wifi, then your changes stay on the phone and are sent later. A repeating task you ticked off offline moves to its next date once the change is sent.
 
 ## On time on the road
-Android notices a place a few minutes late, so by car or bike you would be past it. Turn on **Settings › Notifications and places › On time on the road** and Tick makes arrival circles bigger while you drive or cycle. How it works: [Places, On the road](places.md#on-the-road). Not in the Google Play version.
+Android notices a place a few minutes late, so by car or bike you would be past it. Turn on **Settings › Places › On time on the road** and Tick makes arrival circles bigger while you drive or cycle. How it works: [Places, On the road](places.md#on-the-road). Not in the Google Play version.
 
 ## Quick add and sharing to Tick
 **➕** on the widget, the **New task** shortcut on the app icon, and *Share* from another app all open a panel at the bottom of the screen. It starts small: the list, the title and **Save**. Type the title and tap **Save** (or Send on the keyboard).
@@ -108,17 +110,17 @@ Adding also works without a connection: the task shows up in the widget at once 
 A date here uses 09:00, not your own reminder time.
 
 ## Logging out on this phone
-**Settings › Account and devices › Log out** logs out the whole phone: Tick itself, the widget (it shows *Log in to see your tasks*), reminders and place notifications, and sending your phone calendars. The key of this phone is revoked. Your other phones, browsers and devices stay logged in.
+**Settings › Account › Log out** (*Account* is the row with your name) logs out the whole phone: Tick itself, the widget (it shows *Log in to see your tasks*), reminders and place notifications, and sending your phone calendars. The key of this phone is revoked. Your other phones, browsers and devices stay logged in.
 
 What you changed on this phone is sent first. If something can't be sent, for example without a connection, Tick says what would be lost and asks before it logs out. A text you were still typing in quick add is gone.
 
 To use Tick on this phone again, open the app and log in, just like the first time.
 
 ## When something does not work
-- **A notification does not come:** open **Settings › Notifications and places › Is a notification not coming?** It shows what the phone allows and what Tick did.
+- **A notification does not come:** is there an orange dot on the gear? Tap it, and solve what stands at the top of Settings. Otherwise open **Settings › Notifications › Is a notification not coming?** It takes you to *This phone*, with what the phone allows and the log of location notifications. Check too that **Use notifications**, at the bottom of *Notifications*, is on.
 - **Reminders come late (minutes, up to an hour on a phone that lies still):** allow **Alarms & reminders** (see [Setting up your phone](#setting-up-your-phone)).
-- **No place notifications:** check under **Settings › Advanced › What the phone must allow** that location is allowed all the time and that battery saving does not stop the app (see [Battery saving](#battery-saving)). The **Location notification log**, also under *Advanced*, shows what happened and usually why a notification did not come; see [Places, When a notification does not come](places.md#when-a-notification-does-not-come).
+- **No place notifications:** check that **Settings › Places › Use location notifications** is on, and under **Settings › This phone › Permissions** that location is allowed all the time and that battery saving does not stop the app (see [Battery saving](#battery-saving)). **Settings › This phone › Log** shows what happened and usually why a notification did not come; see [Places, When a notification does not come](places.md#when-a-notification-does-not-come).
 - **The widget says *Log in to see your tasks*:** you logged out on this phone, or its key was revoked (under **Settings › Advanced › Keys and webhook**). Open the app and log in again.
-- **A page in Settings says it needs a connection, or asks you to log in again:** that page comes from your Tick itself. Go online, or log in again in the app.
-- **You don't hear about shared tasks, overdue tasks or Home Assistant, but your own reminders do come:** those notifications come from your Tick, not from the phone. If your Tick can't send them, **Settings › Notifications and places** says so; the administrator can set it up.
+- **A page in Settings says it needs a connection, or asks you to log in again:** that page or setting belongs to your account on your Tick. Go online, or log in again in the app.
+- **You don't hear about shared tasks, overdue tasks or Home Assistant, but your own reminders do come:** those notifications come from your Tick, not from the phone. If your Tick can't send them, **Settings › Notifications** says so, under *Send test notification*; the administrator can set it up.
 - **Notifications twice:** if Chrome on the same phone also has notifications on, turn them off there.

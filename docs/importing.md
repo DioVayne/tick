@@ -5,7 +5,7 @@ Tick can bring in your tasks from **TickTick** and **Todoist**. You see what com
 ## How it works
 
 1. Make an export in your old app (see below).
-2. In Tick: **⚙ Settings → Data → Get tasks from another app**, and tap **TickTick** or **Todoist**.
+2. In Tick: **⚙ Settings → Data → Get tasks from another app** (in the Android app *Data* is **Settings › Account › Import and backup**), and tap **TickTick** or **Todoist**.
 3. Pick the file. Tick shows a preview: how many tasks, how many with a date, repeating or pinned, which lists, and what doesn't come along. Nothing is saved yet.
 4. Tap **Import**. The tasks land in lists with the same names as in your old app.
 

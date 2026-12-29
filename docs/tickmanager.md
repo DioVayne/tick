@@ -55,7 +55,7 @@ Except for Delete (which the task leaves for the trash) and a closed Schedule gr
 Whether a task was looked at belongs to the task, not to you: when someone in a shared list marks a task as looked at, it counts for everyone in that list. Which lists you skip is your own.
 
 ## Turning it off
-**Settings → Display → Show Tickmanager** (on by default, for you on all your devices). Off removes Tidy up from the bar at the bottom, the orange button, the sidebar item and the card; the address of the page then opens your normal list. The terms and skipped lists are kept for when you turn it back on. There is also a line about it on the **ⓘ Help** page.
+**Settings → Display → Show Tickmanager**, in the Android app **Settings › Tasks › Tidy up** (on by default, for you on all your devices). Off removes Tidy up from the bar at the bottom, the orange button, the sidebar item and the card; the address of the page then opens your normal list. The terms and skipped lists are kept for when you turn it back on. There is also a line about it on the **ⓘ Help** page.
 
 ## Offline
 The number and the round come from the tasks already on your device, and your choices are sent when you are back online. Changing the terms, the skipped lists and the Show Tickmanager switch need a connection.

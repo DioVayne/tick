@@ -73,8 +73,8 @@ Lukt stap 3 niet, laat de bestanden dan op je computer staan en meld alleen de f
 De techniek staat in `ARCHITECTURE.md`, onder "Firebase setup (owner)".
 
 ## Zo zie je dat het werkt
-1. Open Tick Next en ga naar **Instellingen › Meldingen en plekken**.
-2. Er staat niet meer dat deze Tick nog geen meldingen naar de app stuurt.
+1. Open Tick Next en ga naar **Instellingen › Meldingen**.
+2. Onder *Stuur testmelding* staat niet meer dat deze Tick nog geen meldingen naar de app stuurt.
 3. Open Tick in de browser op je computer en kies **Instellingen › Meldingen › Stuur testmelding**. De melding komt op je telefoon.
 
 ## Wat er gebeurt zonder Firebase

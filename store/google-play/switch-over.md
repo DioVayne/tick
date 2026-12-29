@@ -137,14 +137,14 @@ Tick is nu een echte Android-app, zonder Chrome.
 • Je telefoon geeft je herinneringen zelf, ook zonder internet
 • Instellingen in duidelijke groepen, met een zoekveld
 • Je blijft ingelogd en je widgets blijven staan
-Doe dit één keer: Instellingen › Geavanceerd › Wat de telefoon moet toestaan › Wekkers en herinneringen. Dan komen herinneringen op de minuut. Vraagt een pagina om opnieuw in te loggen? Dat hoeft maar één keer.
+Doe dit één keer: Instellingen › Deze telefoon › Toestemmingen › Wekkers en herinneringen. Dan komen herinneringen op de minuut. Vraagt een pagina om opnieuw in te loggen? Dat hoeft maar één keer.
 </nl-NL>
 <en-US>
 Tick is now a real Android app, without Chrome.
 • Your phone rings your reminders itself, also without internet
 • Settings in clear groups, with a search field
 • You stay logged in and your widgets stay
-Do this once: Settings › Advanced › What the phone must allow › Alarms & reminders. Then reminders come on the minute. Does a page ask you to log in again? That is only needed once.
+Do this once: Settings › This phone › Permissions › Alarms & reminders. Then reminders come on the minute. Does a page ask you to log in again? That is only needed once.
 </en-US>
 ```
 
@@ -171,10 +171,10 @@ Proposals only: the owner edits these texts live. Write the live edits back firs
 |---|---|---|---|---|
 | Story Reminders | 382 / 386 | Up to a minute late, because Tick checks once a minute | In de Android-app geeft je telefoon de herinnering zelf, ook zonder internet. In de browser en op een iPhone kan een melding tot een minuut later komen. | In the Android app your phone rings the reminder itself, also without internet. In the browser and on an iPhone a notification can be up to a minute late. |
 | Story Offline | 477 / 481 | What needs a connection: sharing, the trash, attachments and the map | Add: Herinneringen in de Android-app gaan ook zonder verbinding af. | Add: Reminders in the Android app also ring without a connection. |
-| Story Linking your calendar | 566 / 570 | Open *Tick on this phone › Calendars on this phone* | Open **Instellingen › Agenda en tijd › Agenda's van deze telefoon** | Open **Settings › Calendar and time › Calendars on this phone** |
+| Story Linking your calendar | 566 / 570 | Open *Tick on this phone › Calendars on this phone* | Open **Instellingen › Agenda's** en tik op *Agenda's van deze telefoon gebruiken* | Open **Settings › Calendars** and tap *Use calendars on this phone* |
 | Story More than one place | 587 / 591 | From version 1.13.0 | De melding komt in de Android-app. (rest stays) | The notification comes in the Android app. (rest stays) |
 | Story Time, place and trigger | 688 / 692 | Version 1.15.7, trigger from 1.15.8 | …daarvoor heb je de Android-app nodig. (without version numbers) | …for that you need the Android app. (without version numbers) |
-| Story On time on the road | 708 / 712 | Under *Tick on this phone* | Zet in de Android-app onder **Instellingen › Meldingen en plekken** *Op tijd melden onderweg* aan. | In the Android app, under **Settings › Notifications and places**, turn on *On time on the road*. |
+| Story On time on the road | 708 / 712 | Under *Tick on this phone* | Zet in de Android-app onder **Instellingen › Locaties** *Op tijd melden onderweg* aan. | In the Android app, under **Settings › Places**, turn on *On time on the road*. |
 | The Android app | 760 / 764 | The same Tick as on app.ticktodo.nl, plus place reminders, the widget and quick add | Je hebt dezelfde taken als op **app.ticktodo.nl**, plus meldingen op een plek, herinneringen die ook zonder internet afgaan, de widget en snel toevoegen. Werkt op Android 12 en nieuwer. | You have the same tasks as on **app.ticktodo.nl**, plus reminders at a place, reminders that also ring without internet, the widget and quick add. Works on Android 12 and newer. |
 | Privacy: what is kept | 830 / 834 | The address your browser or phone gives | Add: Bij de Android-app is dat een nummer van Google (Firebase). | Add: For the Android app that is an ID from Google (Firebase). |
 
@@ -190,7 +190,7 @@ Proposals only: the owner edits these texts live. Write the live edits back firs
 - New entry, "Do I need Chrome for the Android app?":
   - NL: **Heb ik Chrome nodig voor de Android-app?** Nee, niet meer. Sinds versie 2 werkt de app zelfstandig. Staan meldingen in Chrome op dezelfde telefoon ook aan, zet ze daar dan uit, anders krijg je ze dubbel.
   - EN: **Do I need Chrome for the Android app?** Not any more. Since version 2 the app works by itself. If notifications are also on in Chrome on the same phone, turn them off there, or you get them twice.
-- Answers with a path through Settings (`faq-14`, `faq-23` and the one about exporting) describe the browser. In the app the path is **Account en apparaten › Importen en reservekopie** and **› Naam, e-mail en wachtwoord**. Advice: add "in de browser" / "in the browser" where only one path is named.
+- Answers with a path through Settings (`faq-14`, `faq-23` and the one about exporting) describe the browser. In the app the path is **Instellingen › Account › Importeren en reservekopie** and **› Naam, e-mail en wachtwoord** (*Account* is the row with your name). Advice: add "in de browser" / "in the browser" where only one path is named.
 
 ### Your own server
 Lines 967 and further (NL), 971 and further (EN), "Je eigen server": no change, the Play app can log in on your own Tick (**Other address**).

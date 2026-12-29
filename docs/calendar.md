@@ -5,6 +5,7 @@ Tick can read your online calendar (Google, Outlook, iCloud or any other calenda
 ## Linking a calendar
 1. Find the secret iCal address of your calendar (see below) and copy it.
 2. In Tick, open **Settings › Calendars**, paste the address, give it a name if you like (for example *Work* or *Home*) and tap **Link calendar**.
+   In the Android app this page is *Settings › Calendars › Linked calendars*. The rest of this guide says *Settings › Calendars* for it.
 3. Tick fetches it right away. Under the name you see how many appointments it found in the next 6 weeks and when it last updated, or why it could not fetch it.
 
 As long as you haven't linked a calendar, the 📅 **Calendar** (the *Calendar* tab in the bar at the bottom of your phone) shows a line at the top: **Link your calendar (Google, Outlook, iCloud)**. Tap it to go straight to *Settings › Calendars*, with the help on finding the address already open. Don't need it? Tap **✕** next to it and it stays away on that device; you can always link a calendar in *Settings › Calendars*. Once a calendar is linked, the line disappears by itself.
@@ -13,13 +14,13 @@ You can link up to 10 calendars, for example your work and your private calendar
 
 ## Calendars on your phone (Android app)
 With the [Android app](android.md) you don't need an address: the app can use the calendars that are already on your phone (Google, Samsung, the Outlook app, anything that syncs with your phone's calendar).
-1. In the app, open *Settings › Calendar and time* and go to **Calendars on this phone**.
-2. Tap **Use calendars on this phone** and allow *Calendar*.
-3. Tick the calendars Tick may use (up to 10 per phone). The app sends them right away.
+1. In the app, open *Settings › Calendars*.
+2. Under *On this phone*, tap **Use calendars on this phone** and allow *Calendar*.
+3. Turn on the calendars Tick may use (up to 10 per phone). The app sends them right away.
 
-From then on the app sends the title and times of the next 6 weeks about every 15 minutes, and right away when you change which calendars are ticked. They behave like any other linked calendar: colour, *Blocking* or *Informational*, the legend, *Calendar today* on a computer and clash notifications. In *Settings › Calendars* the calendars of a phone are grouped under one heading, **Phone (name of your phone) · updated …**, with the time Tick last checked them. When nothing changed, that time moves on once an hour. Because the phone does the sending, a computer can lag behind when the phone is off or offline; the time tells you how fresh it is. Tick only reads: it never changes anything in your phone's calendar.
+From then on the app sends the title and times of the next 6 weeks about every 15 minutes, and right away when you change which calendars are on. They behave like any other linked calendar: colour, *Blocking* or *Informational*, the legend, *Calendar today* on a computer and clash notifications. In *Settings › Calendars* the calendars of a phone are grouped under one heading, **Phone (name of your phone) · updated …**, with the time Tick last checked them. When nothing changed, that time moves on once an hour. Because the phone does the sending, a computer can lag behind when the phone is off or offline; the time tells you how fresh it is. Tick only reads: it never changes anything in your phone's calendar.
 
-**Stop using one:** untick it on the phone, or tap **⋯ › Unlink** in *Settings › Calendars*; the tick on the phone then goes off by itself at the next refresh. Removing the phone in *Settings › Devices*, or logging in to another account in the app, also removes its calendars. When you [move your account](moving.md) to another Tick, phone calendars don't come along: log in to the new Tick in the app and tick them again.
+**Stop using one:** turn it off on the phone, or tap **⋯ › Unlink** in *Settings › Calendars* (in the app: under *Linked calendars*); the switch on the phone then goes off by itself at the next refresh. Removing the phone in *Settings › Devices* (in the app: *Settings › Account › Devices*), or logging in to another account in the app, also removes its calendars. When you [move your account](moving.md) to another Tick, phone calendars don't come along: log in to the new Tick in the app and turn them on again.
 
 ### Which calendar an appointment comes from
 With **two or more** linked calendars, each calendar gets its own colour, in the order you linked them (you see the colour as a dot in front of its name in *Settings › Calendars*). Appointments show that colour everywhere: in *Calendar today* on a computer, in the 📅 Calendar and in *Pick in your calendar*, with a small legend of names and colours. In the calendar's agenda view the name of the calendar is next to each appointment; in the month view and in *Calendar today* it shows when you hover over it. Handy when someone shares their calendar with you and the same meeting is in both: you see two blocks side by side, each in its own colour. A calendar without a name is called *Calendar 2*, *Calendar 3* and so on (its place in the list). With one linked calendar nothing changes.

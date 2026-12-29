@@ -19,7 +19,7 @@ You get the notification wherever you turned on Tick notifications: the Android 
 
 You need a Home Assistant that can reach your Tick over the internet. Tick never connects to your Home Assistant, so you don't have to open it up from outside.
 
-1. **In Tick:** ⚙ Settings → Advanced → **Keys** → **+ New key**. Pick access **Full access** and name it, for example, "Home Assistant". Tick shows the key only once. The address of your Tick is at the top of Keys, with a Copy button.
+1. **In Tick:** ⚙ Settings → Advanced → **Keys** → **+ New key** (in the Android app: **Settings › Advanced › Keys and webhook**). Pick access **Full access** and name it, for example, "Home Assistant". Tick shows the key only once. The address of your Tick is at the top of Keys, with a Copy button.
 2. **In Home Assistant: install the integration.** Tick is in the Marketplace, so there is no link to add:
    - Go to Settings → **Marketplace**, search for **Tick**, open it and choose **Install**. (From Home Assistant 2026.11 HACS is called the Marketplace.)
    - Or press this button, which opens Tick in your Home Assistant:
@@ -38,7 +38,7 @@ Each trigger in Home Assistant gets a **Fire now** button and a **Last fired** s
 
 ## Sharing triggers with your household
 
-Only one person in the house needs Home Assistant. Under ⚙ Settings → **Home Assistant** you see the connection (when Home Assistant was last heard from) and your triggers:
+Only one person in the house needs Home Assistant. Under ⚙ Settings → **Home Assistant** (in the Android app: **Settings › Advanced › Home Assistant**) you see the connection (when Home Assistant was last heard from) and your triggers:
 
 - **Share all my triggers** shares them with everyone you already share a list or a task with.
 - Or tap a trigger → **Share with…** and pick people.

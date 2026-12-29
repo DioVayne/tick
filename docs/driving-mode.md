@@ -4,14 +4,14 @@ When Tick notices you are driving, the screen switches to a bigger, simpler view
 
 ## When it switches on
 - Tick is open and you have been going faster than about 25 km/h for half a minute.
-- It only works when Tick may already use your location (for example for [places](places.md)), or after you turn **Driving mode** on in [Settings](settings.md#display-this-device). Tick never asks for your location out of the blue.
+- It only works when Tick may already use your location (for example for [places](places.md)), or after you turn **Driving mode** on in [Settings](settings.md#display-this-device) (in the Android app: **Settings › Places**). Tick never asks for your location out of the blue.
 - Standing still or walking for about 3 minutes ends the drive, and the normal view comes back. A traffic light or a traffic jam does not.
 - As a passenger, or on a train, it switches on too. Use **Not now**.
 
 ## What you see
 - A bar at the top: **Driving mode detected**, with two buttons:
   - **Not now** turns it off for this drive. On the next drive it comes back.
-  - **Never** turns the feature off on all your devices. Turn it back on under **Settings → Display → Driving mode** (in the Android app: **Settings › Notifications and places › Driving mode**).
+  - **Never** turns the feature off on all your devices. Turn it back on under **Settings → Display → Driving mode** (in the Android app: **Settings › Places › Driving mode**).
 - **Nearby:** open tasks with a place within 3 km, closest first.
 - **Today:** open tasks due today or overdue, earliest first.
 - How many other open tasks there are, and a big **Add task** button.

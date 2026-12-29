@@ -34,23 +34,25 @@ Buy milk at whichever supermarket you pass first? Give the task more than one pl
 - Each place counts toward the phone's limit (see [Good to know](#good-to-know)).
 
 ## Favorite places
-**Save as favorite** on the map keeps a place with its name and radius, so next time it is one tap. Manage your favorites under **⚙ Settings → Places** (in the Android app: **Settings › Notifications and places › Places**). A favorite is a template: editing or deleting it does not change tasks that already use it.
+**Save as favorite** on the map keeps a place with its name and radius, so next time it is one tap. Manage your favorites under **⚙ Settings → Places** (in the Android app: **Settings › Places**, under *Your places*). A favorite is a template: editing or deleting it does not change tasks that already use it.
 
 ## On the road
-Android notices that you reached a place only a few minutes later. On foot that hardly matters; by car or bike you are past your circle by then. In the Android app, under **Settings › Notifications and places**, you can turn on **On time on the road** (not in the Google Play version):
+Android notices that you reached a place only a few minutes later. On foot that hardly matters; by car or bike you are past your circle by then. In the Android app, under **Settings › Places**, you can turn on **On time on the road** (not in the Google Play version):
 
 - While you drive or cycle, Tick makes arrival circles bigger, so the notification comes around the edge of the circle you set. It then says "Almost at …".
-- How much bigger, Tick learns from your earlier notifications, separately for car and bike. The screen shows the margin it uses now.
+- How much bigger, Tick learns from your earlier notifications, separately for car and bike. The line under the switch shows the margin it uses now.
 - A circle never grows so big that you are already inside it when you set off, so a shop around the corner works too.
 - When you get out or off, the circles go back to normal.
 - Tick asks for the permission **Physical activity**, only to know *whether* you drive or cycle; it is not a health or fitness feature. Only how late earlier notifications came is kept, on the phone; nothing about where you are or how you travel is sent.
 - Android itself takes up to a minute or so to notice you started driving or cycling, so a place a few hundred metres from where you set off may still come late.
 
 ## When a notification does not come
-Android watches your places for Tick, and sometimes it does not report an arrival at all. The Android app has two things for that:
+Android watches your places for Tick, and sometimes it does not report an arrival at all. First check your phone: location notifications need location **all the time**. When that is missing, the app says so with an orange dot on the gear and at the top of Settings, and above your lists with **Fix** (see [When the phone does not allow something](settings.md#when-the-phone-does-not-allow-something)). **Settings › Places › Use location notifications** turns them on or off on this phone.
+
+For the times Android stays silent, the app has two things:
 
 - **Safety net.** About every 15 minutes the app itself checks where you are, but only while you have open tasks with an arrival place. Were you clearly outside a task's circle at an earlier check, and are you inside it now, while Android said nothing? Then you still get the notification, at most about 15 minutes late. Just like a normal arrival notification, it does not come if you were already there when you set the place. The safety net only covers arrivals, not leaving. Your location is only used for this check and is not kept or sent.
-- **Log.** **Settings › Advanced › Location notification log** in the app shows what happened with your places: when they were registered with Android and how big each circle was (for example *Parcel point: 900 m, car* while you drive), when *On the road* switched between car, bike and on foot, what Android reported, what the safety net saw (including how far you were from the nearest place), and whether a notification came. If one did not come, it usually says why: the task was done, it was already notified on another phone, notifications are off, and so on. **Copy** puts the whole log on the clipboard, so you can send it along with a question. It keeps task titles, times, circle sizes and distances, never your coordinates, and it stays on your phone unless you copy it.
+- **Log.** **Settings › This phone › Log** in the app shows what happened with your places: when they were registered with Android and how big each circle was (for example *Parcel point: 900 m, car* while you drive), when *On the road* switched between car, bike and on foot, what Android reported, what the safety net saw (including how far you were from the nearest place), and whether a notification came. If one did not come, it usually says why: the task was done, it was already notified on another phone, notifications are off, and so on. **Copy the log** puts the whole log on the clipboard, so you can send it along with a question. It keeps task titles, times, circle sizes and distances, never your coordinates, and it stays on your phone unless you copy it.
 
 Tick also registers all places with Android again once a day, in case Android lost them (for example after an update of Google Play services).
 
@@ -64,7 +66,7 @@ Tick also registers all places with Android again once a day, in case Android lo
 - If you are already at the place when you set it, the arrival notification only comes the next time you arrive.
 - On a shared task everyone on it gets their own notification, so the first person to arrive does not use it up for the others. With more places, each person is notified at the first place *they* reach.
 - A place set on a laptop reaches your phone within about 15 minutes; set on the phone itself, within about a minute.
-- Android watches at most 100 places at once per app. A task with three places counts as three. Tick fills them in list order, and a task gets all its places or none: if one no longer fits, it is skipped and a later task with fewer places may still fit. Tasks that are done or already notified do not count. **Settings › Notifications and places** in the app says how many tasks are not being watched, and the map warns you when your open tasks have more than 100 places together.
+- Android watches at most 100 places at once per app. A task with three places counts as three. Tick fills them in list order, and a task gets all its places or none: if one no longer fits, it is skipped and a later task with fewer places may still fit. Tasks that are done or already notified do not count. **Settings › Places** in the app says how many tasks are not being watched, and the map warns you when your open tasks have more than 100 places together.
 - The map needs a connection. Maps come from OpenStreetMap.
 - Your phone watches the places itself and only tells Tick that a notification went off; Tick keeps no record of where you have been.
-- The Android app shows under **Settings › Notifications and places** how far inside the circle recent arrival notifications came. It keeps only those distances, on the phone, never where you were.
+- The Android app shows under **Settings › This phone › Log** how far inside the circle recent arrival notifications came. It keeps only those distances, on the phone, never where you were.

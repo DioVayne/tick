@@ -47,7 +47,7 @@ A **repeating** task with **and** waits for the rest only until the next morning
 
 - Lapsing is not ticking off: the task is not marked done, nobody gets a "ticked off" notification, and its subtasks stay as they are.
 - Which 04:00? The first one at least 4 hours after the time. A time up to midnight lapses at 04:00 the next morning; a time after midnight (say 02:00) keeps the whole next day and lapses at 04:00 the morning after.
-- You choose the time under **⚙ Settings → Time → When does a task expire?** (*After 04:00* by default; not midnight, so a late evening still counts; pick another time if you work nights). It uses your time zone.
+- You choose the time under **⚙ Settings → Time → When does a task expire?**, in the Android app **Settings › Date and time** (*After 04:00* by default; not midnight, so a late evening still counts; pick another time if you work nights). It uses your time zone.
 - Only while it waits: once it has notified, it is a normal reminder that stays overdue until you tick it off. Repeating tasks with only a time, and tasks that don't repeat, never lapse.
 - Moved the time yourself (snoozed, or another time today)? Then that later time counts.
 - In the task panel the sentence says when this time lapses: *Hasn’t it happened by Tue 04:00? Then this time lapses and Tick waits for the next one.*

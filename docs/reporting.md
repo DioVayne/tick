@@ -27,7 +27,7 @@ Block someone from the report window (**Also block**, or **Only block** to block
 - stops their invitations from reaching you. They are not told: to them, an invitation looks sent, the same as to an address without an account.
 - hides you from each other in copies of the same task: you no longer see each other's pill (name and progress) or "Copy from …", and neither of you gets the other's "*Name* is done ✓". The copies themselves stay as they are, and the other people with a copy still see you both.
 
-Your blocked people are under **⚙ Settings → Account → Blocked people**. **Unblock** lifts the block; what was shared before does not come back, but you can share again. Copies you both still have show each other again.
+Your blocked people are under **⚙ Settings → Account → Blocked people** (in the Android app: **Settings › Account › Name, email and password**). **Unblock** lifts the block; what was shared before does not come back, but you can share again. Copies you both still have show each other again.
 
 ## What the administrator can do
 The administrator opens the report from the link in the email, or from **⚙ Settings → Accounts → Reports**: a page only they can see, signed in. There they see the reported content as it is now, with its files, and who reported it and who it is about. They can:

@@ -32,4 +32,4 @@ On an open Tick, people can't see each other's names or addresses. You share by 
 You can report something someone shared with you, and block a person. See [Reporting and blocking](reporting.md).
 
 ## Deleting your account
-Under **⚙ Settings → Account → Delete account**. Everything is removed right away. See [Privacy](privacy.md).
+Under **⚙ Settings → Account → Delete account** (in the Android app: **Settings › Account › Name, email and password**). Everything is removed right away. See [Privacy](privacy.md).
