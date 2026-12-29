@@ -2392,6 +2392,8 @@ export const STRINGS = {
     // The start screen: its search, the groups and the headings in them
     'nat.set_search': 'Find a setting',
     'nat.set_search_none': 'No setting found. Try another word.',
+    'nat.often_used': 'Often used',
+    'nat.opens_page': '{name}, opens {page}',
     'nat.group_tasks': 'Tasks',
     'nat.group_time': 'Date and time',
     'nat.old_notify': 'Notifications and places',
@@ -2565,6 +2567,7 @@ export const STRINGS = {
     'nat.line_celebrate': 'A small party when a task is done.',
     'nat.line_news': 'What changed in Tick, the newest first.',
     'nat.help_search': 'The magnifying glass finds tasks by their words, completed ones too.',
+    'nat.help_gear': 'The gear at the top right opens Settings in one tap. Back takes you to where you were.',
     'nat.help_list': 'Make a list with + New list in the menu. Hold a list there, or tap its name at the top of the list, to rename or delete it.',
     'nat.help_sharelist': 'Tap the name at the top of a list and choose Share… to invite someone, such as your partner. After they accept, you both see every task and can add, change and tick off.',
     'nat.help_drag': 'Hold a task and drag it up or down to change the order.',
@@ -4971,6 +4974,8 @@ export const STRINGS = {
     // The start screen: its search, the groups and the headings in them
     'nat.set_search': 'Zoek een instelling',
     'nat.set_search_none': 'Geen instelling gevonden. Probeer een ander woord.',
+    'nat.often_used': 'Vaak gebruikt',
+    'nat.opens_page': '{name}, opent {page}',
     'nat.group_tasks': 'Taken',
     'nat.group_time': 'Datum en tijd',
     'nat.old_notify': 'Meldingen en plekken',
@@ -5144,6 +5149,7 @@ export const STRINGS = {
     'nat.line_celebrate': 'Een klein feestje als een taak klaar is.',
     'nat.line_news': 'Wat er in Tick veranderd is, het nieuwste eerst.',
     'nat.help_search': 'Het vergrootglas vindt taken op hun woorden, ook afgeronde.',
+    'nat.help_gear': 'Het tandwiel rechtsboven opent Instellingen in één tik. Met terug kom je weer waar je was.',
     'nat.help_list': 'Maak een lijst met + Nieuwe lijst in het menu. Houd een lijst daar vast, of tik bovenaan de lijst op de naam, om hem te hernoemen of te verwijderen.',
     'nat.help_sharelist': 'Tik bovenaan een lijst op de naam en nodig met Delen… iemand uit, bijvoorbeeld je partner. Na het accepteren zien jullie allebei alle taken en kunnen jullie toevoegen, wijzigen en afvinken.',
     'nat.help_drag': 'Houd een taak vast en sleep hem omhoog of omlaag om de volgorde te veranderen.',

@@ -85,8 +85,9 @@ class SettingsScreenTest {
             assertEquals("in this order", rows, all().filter { it in rows }.distinct())
             assertTrue("the look: ${all()}", has(s(R.string.nat_now_language)))
             assertTrue("the account", has("tick.example.com"))
-            // Nothing of a group itself is on it.
-            assertFalse(has(theme) || has(s(R.string.ui_logout)))
+            // Nothing of a group itself is on it, but for what is used often.
+            assertTrue(has(s(R.string.nat_often_used)) && has(theme))
+            assertFalse(has(s(R.string.set_density)) || has(s(R.string.ui_logout)))
         }
     }
 
@@ -152,11 +153,11 @@ class SettingsScreenTest {
 
     @Test fun `in a wide window the start screen and the group stand next to each other`() = both { lang ->
         app(SampleTick(lang), lang, today, settings(), width = 900) { stack ->
-            assertTrue("the start screen and Display at once: ${all()}", has(s(R.string.nat_set_search)) && has(theme))
+            assertTrue("the start screen and Display at once: ${all()}", has(s(R.string.nat_set_search)) && has(s(R.string.set_density)))
             assertEquals(true, selected(s(R.string.set_display)))
             click(s(R.string.set_advanced))
             assertTrue("Advanced next to it: ${all()}", isHeading(s(R.string.set_advanced)) && has(s(R.string.nat_set_search)))
-            assertFalse(has(theme))
+            assertFalse(has(s(R.string.set_density)))
             click(s(R.string.nat_features))
             assertTrue("a page too: ${all()}", has(s(R.string.nat_features_note)) && has(s(R.string.nat_set_search)))
             assertEquals("no screen was opened for it", settings(), stack.current)

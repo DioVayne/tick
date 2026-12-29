@@ -58,11 +58,11 @@ class HelpCardsTest {
     }
 
     /** The button light/dark stands in the top bar of the app as in the web app: its card is there, after Search and the gear. */
-    @Test fun `the cards about the gear and light or dark are there, with the sentences of the web app`() {
+    @Test fun `the cards about the gear and light or dark are there`() {
         val basic = HelpCards.visible(emptySet(), emptySet()).first { it.title == R.string.help_group_basic }
         val card = basic.cards.single { it.title == R.string.help_theme_h }
         assertEquals("the moon stands next to the gear", R.string.help_theme, card.text)
-        assertEquals(R.string.help_gear, basic.cards.single { it.title == R.string.help_gear_h }.text)
+        assertEquals("a sentence of its own: on a phone there is no gear in Settings", R.string.nat_help_gear, basic.cards.single { it.title == R.string.help_gear_h }.text)
         assertEquals("the moon of the button", "moon", card.icon.name)
         val all = HelpCards.groups.first().cards.map { name(it.title) }
         val at = all.indexOf("help_search_h")

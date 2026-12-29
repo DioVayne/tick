@@ -76,7 +76,7 @@ class SettingsBlocksTest {
         val play = BuildConfig.PLAY_STORE
         val here = SettingsGroup.entries.associateWith { page(it, all) }
         assertEquals(null to listOf(null to listOf("account"), null to listOf("web.account", "devices", "web.data"), R.string.ui_logout to listOf("logout")), here[SettingsGroup.Account])
-        assertEquals(null to listOf(null to listOf("display")), here[SettingsGroup.Display])
+        assertEquals(null to listOf(null to listOf("display"), null to listOf("display.language")), here[SettingsGroup.Display])
         assertEquals("the only ordinary switch at the end of a page", listOf(SettingsGroup.Notify to "reminders"), SettingsGroup.entries.mapNotNull { g -> SettingsBlocks.foot(g, all)?.let { g to it.id } })
         assertEquals(
             null to listOf(R.string.reminders_channel to listOf("overdue", "remindertime"), R.string.nat_head_in_tick to listOf("counter"), R.string.nat_head_check to listOf("reminders.test", "nonotice")),

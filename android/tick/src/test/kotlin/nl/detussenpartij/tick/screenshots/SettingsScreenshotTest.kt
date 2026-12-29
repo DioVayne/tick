@@ -125,6 +125,14 @@ class SettingsScreenshotTest {
     @Test fun `the start screen - all is well`() {
         shots.everyLook { lang, night -> shot("set-start", lang, night, today, settings()) }
         shot("set-start", "nl", false, today, settings(), fontScale = 1.5f)
+        shot("set-start-narrow", "en", true, today, settings(), fontScale = 1.5f, width = 360)
+    }
+
+    /** The list with the row whose page stands beside it. */
+    @Test fun `the start screen on a tablet, with a page beside it`() {
+        for (palette in listOf("default", "retro")) shots.everyLook { lang, night ->
+            shot("set-wide-$palette", lang, night, today, group(SettingsGroup.Advanced), width = 900, sample = { full(it).also { tick -> tick.look.change { look -> look.copy(palette = palette) } } })
+        }
     }
 
     @Test fun `the start screen - the phone does not allow something`() = shots.everyLook { lang, night ->

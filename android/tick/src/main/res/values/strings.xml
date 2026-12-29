@@ -1521,7 +1521,6 @@
     <string name="help_today">Everything due today or overdue, from all your lists. In your lists these tasks have a star.</string>
     <string name="help_search_h">Search</string>
     <string name="help_gear_h">Settings</string>
-    <string name="help_gear">The gear at the top right opens Settings in one tap, on a phone and a tablet; it turns blue while you are there.</string>
     <string name="help_theme_h">Light or dark</string>
     <string name="help_theme">On a phone and a tablet, the moon next to the gear makes the screen dark; on a dark screen the sun makes it light again. Automatic (follow your device) is under Settings › Display.</string>
     <string name="help_check_h">Tick off</string>
@@ -1589,6 +1588,7 @@
     <string name="nat_line_celebrate">A small party when a task is done.</string>
     <string name="nat_line_news">What changed in Tick, the newest first.</string>
     <string name="nat_help_search">The magnifying glass finds tasks by their words, completed ones too.</string>
+    <string name="nat_help_gear">The gear at the top right opens Settings in one tap. Back takes you to where you were.</string>
     <string name="nat_help_list">Make a list with + New list in the menu. Hold a list there, or tap its name at the top of the list, to rename or delete it.</string>
     <string name="nat_help_drag">Hold a task and drag it up or down to change the order.</string>
     <string name="nat_help_sharelist">Tap the name at the top of a list and choose Share… to invite someone, such as your partner. After they accept, you both see every task and can add, change and tick off.</string>
@@ -1725,6 +1725,9 @@
     <string name="nat_line_welcome">A short walk past what this phone must allow, once after you log in.</string>
     <string name="nat_set_search">Find a setting</string>
     <string name="nat_set_search_none">No setting found. Try another word.</string>
+    <string name="nat_often_used">Often used</string>
+    <!-- {name}, {page} -->
+    <string name="nat_opens_page">%1$s, opens %2$s</string>
     <string name="nat_group_tasks">Tasks</string>
     <string name="nat_group_time">Date and time</string>
     <string name="nat_old_notify">Notifications and places</string>

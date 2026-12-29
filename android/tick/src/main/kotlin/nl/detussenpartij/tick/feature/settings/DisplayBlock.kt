@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import nl.detussenpartij.tick.R
@@ -30,6 +31,7 @@ import nl.detussenpartij.tick.core.design.AppLanguage
 import nl.detussenpartij.tick.core.design.BOX_GAP
 import nl.detussenpartij.tick.core.design.ChoiceRow
 import nl.detussenpartij.tick.core.design.LocalLookStore
+import nl.detussenpartij.tick.core.design.ROW_HEIGHT
 import nl.detussenpartij.tick.core.design.RowBox
 import nl.detussenpartij.tick.core.design.RowDensity
 import nl.detussenpartij.tick.core.design.RowGroup
@@ -106,7 +108,7 @@ internal fun ThemeButtons(modifier: Modifier = Modifier) {
 
 /** The text size as a row with its window: the one control for it, wherever it stands. It reads and changes the `LookStore` itself. */
 @Composable
-internal fun TextSizeRow() {
+internal fun TextSizeRow(minHeight: Dp = ROW_HEIGHT) {
     val store = LocalLookStore.current
     val look by store.look.collectAsState()
     ChoiceRow(
@@ -119,6 +121,7 @@ internal fun TextSizeRow() {
         ),
         selected = look.textSize,
         close = stringResource(R.string.dialog_cancel),
+        minHeight = minHeight,
     ) { size -> store.change { it.copy(textSize = size) } }
 }
 

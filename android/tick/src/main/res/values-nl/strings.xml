@@ -1521,7 +1521,6 @@
     <string name="help_today">Alles wat vandaag af moet of te laat is, uit al je lijsten. In je lijsten hebben die taken een sterretje.</string>
     <string name="help_search_h">Zoeken</string>
     <string name="help_gear_h">Instellingen</string>
-    <string name="help_gear">Het tandwiel rechtsboven opent Instellingen in één tik, op de telefoon en de tablet; het is blauw zolang je daar bent.</string>
     <string name="help_theme_h">Licht of donker</string>
     <string name="help_theme">Op de telefoon en de tablet maakt de maan naast het tandwiel het scherm donker; op een donker scherm maakt de zon het weer licht. Automatisch (zoals je apparaat) staat onder Instellingen › Weergave.</string>
     <string name="help_check_h">Afvinken</string>
@@ -1589,6 +1588,7 @@
     <string name="nat_line_celebrate">Een klein feestje als een taak klaar is.</string>
     <string name="nat_line_news">Wat er in Tick veranderd is, het nieuwste eerst.</string>
     <string name="nat_help_search">Het vergrootglas vindt taken op hun woorden, ook afgeronde.</string>
+    <string name="nat_help_gear">Het tandwiel rechtsboven opent Instellingen in één tik. Met terug kom je weer waar je was.</string>
     <string name="nat_help_list">Maak een lijst met + Nieuwe lijst in het menu. Houd een lijst daar vast, of tik bovenaan de lijst op de naam, om hem te hernoemen of te verwijderen.</string>
     <string name="nat_help_drag">Houd een taak vast en sleep hem omhoog of omlaag om de volgorde te veranderen.</string>
     <string name="nat_help_sharelist">Tik bovenaan een lijst op de naam en nodig met Delen… iemand uit, bijvoorbeeld je partner. Na het accepteren zien jullie allebei alle taken en kunnen jullie toevoegen, wijzigen en afvinken.</string>
@@ -1725,6 +1725,9 @@
     <string name="nat_line_welcome">Een korte rondgang langs wat deze telefoon moet toestaan, één keer na het inloggen.</string>
     <string name="nat_set_search">Zoek een instelling</string>
     <string name="nat_set_search_none">Geen instelling gevonden. Probeer een ander woord.</string>
+    <string name="nat_often_used">Vaak gebruikt</string>
+    <!-- {name}, {page} -->
+    <string name="nat_opens_page">%1$s, opent %2$s</string>
     <string name="nat_group_tasks">Taken</string>
     <string name="nat_group_time">Datum en tijd</string>
     <string name="nat_old_notify">Meldingen en plekken</string>

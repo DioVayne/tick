@@ -1137,7 +1137,6 @@ help.today_h
 help.today
 help.search_h
 help.gear_h
-help.gear
 help.theme_h
 help.theme
 help.check_h
@@ -1203,6 +1202,7 @@ nat.line_share
 nat.line_celebrate
 nat.line_news
 nat.help_search
+nat.help_gear
 nat.help_list
 nat.help_drag
 nat.help_sharelist
@@ -1324,6 +1324,8 @@ nat.line_welcome
 # The start screen: its search, the groups and the headings in them
 nat.set_search
 nat.set_search_none
+nat.often_used
+nat.opens_page
 nat.group_tasks
 nat.group_time
 nat.old_notify

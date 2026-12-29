@@ -479,7 +479,6 @@ class SettingsStartTest {
         }
         app(sample.tick, lang, today, group(SettingsGroup.Display)) {
             assertEquals(all().toString(), 0, all().count { it == s(R.string.nat_display_account) })
-            assertTrue(has(s(R.string.set_this_device)))
         }
     }
 
