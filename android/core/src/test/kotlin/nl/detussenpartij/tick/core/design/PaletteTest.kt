@@ -147,4 +147,17 @@ class PaletteTest {
             assertTrue("$name: a colour of its own", c.menu !in listOf(c.bg, c.card, c.fill, c.side, c.sel, c.hover))
         }
     }
+
+    /** The row in Settings whose page stands beside it: really another colour than its neighbours, and every word on it reads well. */
+    @Test fun `the chosen row of Settings stands out and is readable in every look`() {
+        for (palette in TickPalettes.all) for (c in listOf(palette.light, palette.dark)) {
+            val name = palette.id + if (c.isDark) " dark" else " light"
+            val back = c.chosenRow
+            // The old colour, `sel`, was 1.1 to 1 on a dark card: nobody saw it.
+            assertTrue("$name: ${contrast(back, c.card)} against the rows around it", contrast(back, c.card) >= 1.18)
+            for ((word, ink) in mapOf("title" to c.text, "second line" to c.onChosenRow(c.muted), "warning" to c.onChosenRow(c.bell), "danger" to c.onChosenRow(c.danger))) {
+                assertTrue("$name: the $word is ${contrast(ink, back)}", contrast(ink, back) >= 4.5)
+            }
+        }
+    }
 }

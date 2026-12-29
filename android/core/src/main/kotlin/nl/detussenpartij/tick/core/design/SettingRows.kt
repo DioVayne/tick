@@ -178,7 +178,7 @@ fun OpenRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowFront(icon, enabled)
-        RowWords(marked ?: AnnotatedString(title), state, enabled = enabled, danger = danger, warning = warning)
+        RowWords(marked ?: AnnotatedString(title), state, enabled = enabled, danger = danger, warning = warning, chosen = selected || lit())
         if (dot != null) Box(Modifier.padding(start = 12.dp).size(8.dp).clip(CircleShape).background(TickTheme.colors.accent).semantics { contentDescription = dot })
     }
 }
@@ -455,17 +455,24 @@ private fun lit(): Boolean {
 
 @Composable
 private fun Modifier.surface(selected: Boolean = false): Modifier =
-    fillMaxWidth().clip(INNER).background(if (selected || lit()) TickTheme.colors.sel else TickTheme.colors.card)
+    fillMaxWidth().clip(INNER).background(if (selected || lit()) TickTheme.colors.chosenRow else TickTheme.colors.card)
+
+/** The row whose page stands beside it, and the one the search points at: a tint of the accent, clearly another one than the rows around it. */
+internal val TickColors.chosenRow: Color get() = mix(card, accent, if (isDark) 0.24f else 0.22f)
+
+/** The small letters on [chosenRow]: closer to [TickColors.text] than elsewhere, for a contrast of at least 4.5 in every colour theme. */
+internal fun TickColors.onChosenRow(color: Color): Color = mix(color, text, 0.4f)
 
 private fun Modifier.inside(): Modifier = heightIn(min = ROW_HEIGHT).padding(horizontal = ROW_INSET, vertical = 9.dp)
 
 @Composable
-private fun RowScope.RowWords(title: AnnotatedString, state: String?, enabled: Boolean = true, danger: Boolean = false, warning: String? = null) {
+private fun RowScope.RowWords(title: AnnotatedString, state: String?, enabled: Boolean = true, danger: Boolean = false, warning: String? = null, chosen: Boolean = lit()) {
     val colors = TickTheme.colors
+    fun ink(color: Color) = if (chosen) colors.onChosenRow(color) else color
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = TickTheme.type.body, fontWeight = FontWeight.Medium, color = if (!enabled) colors.muted else if (danger) colors.danger else colors.text, modifier = Modifier.fillMaxWidth())
+        Text(title, style = TickTheme.type.body, fontWeight = FontWeight.Medium, color = if (!enabled) ink(colors.muted) else if (danger) ink(colors.danger) else colors.text, modifier = Modifier.fillMaxWidth())
         val under = warning ?: state
-        if (under != null) Text(under, style = TickTheme.type.meta, color = if (warning != null) colors.bell else colors.muted)
+        if (under != null) Text(under, style = TickTheme.type.meta, color = ink(if (warning != null) colors.bell else colors.muted))
     }
 }
 
