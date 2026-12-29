@@ -112,6 +112,7 @@ When attachments are set up ([SETUP.md, step 11](../SETUP.md#11-optional-attachm
 
 - At most 20 files per task, each up to 10 MB unless your Tick sets another limit.
 - Your Tick may also limit the total per account (for example 100 MB). Settings › Data › **Storage** (in the Android app: Settings › Account › Import and backup) shows how much you use. What you upload to a task someone shared with you counts for you.
+- Was a file not added in the Android app, for example because it is too big or your storage is full? Then the task keeps a line under **Attachments** that says so and why. Tap the cross to remove the line; the file on your phone stays where it is. When sending it again can help (after you made room), the line also has **Send again**.
 - Deleting an attachment cannot be undone.
 - Attachments need a connection; photos you have already seen stay visible offline.
 - A backup file lists attachments but does not contain them.

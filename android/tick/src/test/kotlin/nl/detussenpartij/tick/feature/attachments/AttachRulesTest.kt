@@ -166,6 +166,19 @@ class AttachRulesTest {
         assertEquals("502", refused(502, null))
     }
 
+    /** What stays with a task about a file that was refused is kept as text, and reads as the message about it did. */
+    @Test fun `a reason that was kept says the same as the message`() {
+        for ((status, error) in listOf(413 to ServerError("err.storage_full", mapOf("max" to "3")), 413 to ServerError("err.file_too_big", message = "Too big."), 429 to ServerError("err.rate_limited"), 413 to ServerError.NONE)) {
+            val kept = ServerError.parse(AttachText.why(AttachResult.Refused(status, error)).body())
+            assertEquals(AttachText.refused(status, error), AttachText.words(kept))
+        }
+        assertEquals(AttachText.tooBig(10), AttachText.words(AttachText.tooLarge(10)))
+        assertEquals(Say(R.string.nat_att_unreadable), AttachText.words(ServerError.parse(AttachText.UNREADABLE.body())))
+        assertEquals(Say(R.string.nat_att_not_cleaned), AttachText.words(ServerError.parse(AttachText.NOT_CLEANED.body())))
+        // Of use once there is room; a file that is too large stays too large.
+        assertEquals(listOf(true, true, false, false), listOf("err.storage_full", "err.too_many_files", "err.file_too_big", "err.forbidden").map { AttachText.mayFitLater(ServerError(it)) })
+    }
+
     /** `toast(t('att.failed', { name, reason }))`, `toast(t('att.offline'))`, `t('err.file_too_big', { max })`. */
     @Test fun `the messages of the web app`() {
         assertEquals(null, AttachText.reason(AttachResult.Ok()))

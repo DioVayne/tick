@@ -10,6 +10,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.attachments.Attachments
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
@@ -20,17 +21,39 @@ import java.io.OutputStream
 import java.util.UUID
 
 /**
+ * Why a file is not on its task and does not go there by itself any more: [error], in the form the server says such a
+ * thing ([AttachText.words]).
+ *
+ * @property again it can be sent again: that is of use, and the app has the file itself.
+ */
+internal data class NotAdded(val error: ServerError, val again: Boolean)
+
+/**
  * A photo the camera made for this app that is not on the server yet: nobody else has it, not even the gallery. Or a copy
- * of a photo or file of another app that waits for the server.
+ * of a photo or file of another app that waits for the server. Or only a line that says that such a file was refused
+ * ([refused]): the file itself is there no more when sending it again is of no use.
  *
  * @property task the task it was taken for; null while that is still being made in the composer.
  * @property tried it was on its way once: the server may have it although the phone never heard so. What the task had of
  *   files like it before that; null: it was not sent yet.
  * @property mime what kind of file a copy is; null for a photo of the camera.
+ * @property no set when it was refused.
  */
-internal data class KeptPhoto(val key: String, val task: String?, val name: String, val at: Long, val tried: Before?, val file: File, val mime: String? = null) {
+internal data class KeptPhoto(
+    val key: String,
+    val task: String?,
+    val name: String,
+    val at: Long,
+    val tried: Before?,
+    val file: File,
+    val mime: String? = null,
+    val no: NotAdded? = null,
+) {
     val pick: Pick get() = Pick(Uri.fromFile(file).toString(), name, camera = mime == null, mime = mime)
     val picture: Boolean get() = mime == null || mime.startsWith("image/")
+
+    /** Something that was picked and then refused. It is still where it was picked, so nothing is lost with this line; a photo of the camera is nowhere else. */
+    val refused: Boolean get() = no != null && mime != null
 }
 
 /**
@@ -42,6 +65,10 @@ internal data class KeptPhoto(val key: String, val task: String?, val name: Stri
  *
  * What was picked from another app is copied here ([copy]), for a new task once that is made: the app may not be allowed
  * to read it any more by the time the server can be reached. The copy goes when it was sent or cannot be.
+ *
+ * What was refused stays with its task as a line that says why ([refused]) until the person takes it away: a message is
+ * easily missed, and may come long after the file was picked. Its copy stays only as long as it can be sent again, and
+ * no longer than [LOST_MS].
  *
  * What goes by itself: what waits for a task that never came after [LOOSE_MS], and for a task the phone does not know
  * any more after [LOST_MS]. And all of it when somebody logs out or another person logs in, not when the server ended
@@ -125,7 +152,8 @@ internal class KeptPhotos(
                 // Not one of this login: it is not to be read either.
                 val kept = take(dir, key, clock()) ?: return@mapNotNull pick.takeIf { Uri.parse(it.uri).scheme != "file" }
                 val name = pick.name ?: kept.name
-                write(dir, kept.copy(task = task, name = name))
+                // It goes (again), so whatever was said of it before is over.
+                write(dir, kept.copy(task = task, name = name, no = null))
                 kept.copy(name = name).pick.let { it.copy(from = (pick.from ?: pick.uri).takeIf { from -> from != it.uri }, added = pick.added) }
             }
         }
@@ -168,11 +196,38 @@ internal class KeptPhotos(
      * the app, so it is known before the first try. Picking the same file again for a task is another pick, with another id.
      */
     fun uploadKey(task: String, pick: Pick): String {
-        val name = key(pick) ?: copyKey(task, pick)
+        val name = keyFor(task, pick)
         return if (UUID_TEXT.matches(name)) name else UUID.nameUUIDFromBytes(name.toByteArray()).toString()
     }
 
-    /** [pick] is not to be sent to [task] any more: the app's own file goes, also a copy that was made just before the app ended. */
+    /** The name of what the app keeps, or would keep, of [pick] for [task]. */
+    fun keyFor(task: String, pick: Pick): String = key(pick) ?: copyKey(task, pick)
+
+    /**
+     * [pick], called [name], is not added to [task] and does not go there by itself any more: that is kept, with [why].
+     * Only when it can go later all the same ([again]) its copy stays too; a photo of the camera always does.
+     */
+    suspend fun refused(mark: SessionMark, task: String, pick: Pick, name: String, why: ServerError, again: Boolean) = withContext(AttachWork.io) {
+        val key = keyFor(task, pick)
+        mark.ifLive {
+            synchronized(lock) {
+                val dir = folder(mark)
+                dir.mkdirs()
+                val file = photo(dir, key)
+                val old = read(dir, key)
+                if (pick.camera) old?.let { write(dir, it.copy(no = NotAdded(why, again = true))) }
+                else {
+                    val stays = again && file.isFile
+                    val mime = old?.mime ?: pick.mime ?: "application/octet-stream"
+                    // First the line, then the file goes: the app can be ended in between.
+                    write(dir, KeptPhoto(key, task, name, clock(), old?.tried, file, mime, NotAdded(why, stays)))
+                    if (!stays) file.delete()
+                }
+            }
+        }
+    }
+
+    /** [pick] is on [task], or not to be sent to it any more: the app's own file goes, also a copy that was made just before the app ended, and what was said of it. */
     suspend fun forget(task: String, pick: Pick) {
         forget(pick)
         withContext(AttachWork.io) { synchronized(lock) { root().listFiles().orEmpty().forEach { drop(it, copyKey(task, pick)) } } }
@@ -219,7 +274,8 @@ internal class KeptPhotos(
 
     /**
      * Reads again what is kept for this login ([state]). A photo whose camera never reported back (the screen that
-     * asked for it was gone by then) is found here, and what waited too long goes.
+     * asked for it was gone by then) is found here, and what waited too long goes. Of what was refused the copy goes
+     * after [LOST_MS], the line stays.
      */
     suspend fun look(mark: SessionMark) {
         val found = withContext(AttachWork.io) {
@@ -230,6 +286,10 @@ internal class KeptPhotos(
                     val shot = shot(key).takeIf { it.isFile && it.length() > 0 } ?: continue
                     if (key !in open || clock() - shot.lastModified() > ABANDONED_MS) take(dir, key, shot.lastModified())
                 }
+                for (old in all(dir)) if (old.refused && old.no?.again == true && clock() - old.at > LOST_MS) {
+                    write(dir, old.copy(no = old.no.copy(again = false)))
+                    old.file.delete()
+                }
                 all(dir)
             }
         }
@@ -239,7 +299,8 @@ internal class KeptPhotos(
     }
 
     /**
-     * How many photos on this phone the server does not have, whoever they are of: also with nobody logged in. As
+     * How many photos on this phone the server does not have, whoever they are of: also with nobody logged in. Not what
+     * was refused and is still where it was picked: that does not wait, and nothing of it is lost with the login. As
      * [look] finds them: with the one whose camera never reported back, without what waited too long for a task that
      * was never made. Reads the disk: not on the main thread.
      */
@@ -251,7 +312,7 @@ internal class KeptPhotos(
             keys(dir).mapNotNull { key ->
                 val kept = read(dir, key) ?: return@mapNotNull null
                 val there = kept.file.isFile && kept.name.isNotEmpty() || shot(key).let { it.isFile && it.length() > 0 }
-                kept.takeIf { there && (kept.task != null || clock() - kept.at <= LOOSE_MS) }
+                kept.takeIf { there && !kept.refused && (kept.task != null || clock() - kept.at <= LOOSE_MS) }
             }
         }
     }
@@ -268,7 +329,7 @@ internal class KeptPhotos(
 
     private fun keys(dir: File) = dir.listFiles().orEmpty().map { it.name }.filter { it.endsWith(NOTE) }.map { it.removeSuffix(NOTE) }
 
-    private fun all(dir: File): List<KeptPhoto> = keys(dir).mapNotNull { read(dir, it) }.filter { it.file.isFile && it.name.isNotEmpty() }.sortedWith(compareBy({ it.at }, { it.key }))
+    private fun all(dir: File): List<KeptPhoto> = keys(dir).mapNotNull { read(dir, it) }.filter { (it.file.isFile || it.refused) && it.name.isNotEmpty() }.sortedWith(compareBy({ it.at }, { it.key }))
 
     /** Removes what an earlier run of the camera left behind: a note without a photo, a photo nobody waits for. */
     fun sweep(now: Long = clock()) = synchronized(lock) {
@@ -277,7 +338,7 @@ internal class KeptPhotos(
             val shot = shot(key)
             when {
                 shot.isFile && shot.length() > 0 -> waiting += key
-                !photo(dir, key).isFile && now - note(dir, key).lastModified() > ABANDONED_DAY_MS -> drop(dir, key)
+                !photo(dir, key).isFile && read(dir, key)?.refused != true && now - note(dir, key).lastModified() > ABANDONED_DAY_MS -> drop(dir, key)
             }
         }
         UriReader.sweep(cache, now) { it.name.removeSuffix(PHOTO) !in waiting }
@@ -292,7 +353,7 @@ internal class KeptPhotos(
         // A note that cannot be read costs what it said, never the photo.
         val o = try { Json.parseToJsonElement(note.readText()) as? JsonObject } catch (_: Exception) { null }
         val at = o?.number("at")?.toLong() ?: note.lastModified()
-        return KeptPhoto(key, o?.text("task"), o?.text("name") ?: if (o == null) photoName(at) else "", at, if (o?.flag("tried") != true) null else Before.of(o) ?: Before(0, null), photo(dir, key), o?.text("mime"))
+        return KeptPhoto(key, o?.text("task"), o?.text("name") ?: if (o == null) photoName(at) else "", at, if (o?.flag("tried") != true) null else Before.of(o) ?: Before(0, null), photo(dir, key), o?.text("mime"), o?.text("no")?.let { NotAdded(ServerError.parse(it), o.flag("again") == true) })
     }
 
     private fun write(dir: File, photo: KeptPhoto) {
@@ -301,6 +362,10 @@ internal class KeptPhotos(
             if (photo.name.isNotEmpty()) put("name", photo.name)
             put("at", photo.at)
             photo.mime?.let { put("mime", it) }
+            photo.no?.let {
+                put("no", it.error.body())
+                if (it.again) put("again", true)
+            }
             if (photo.tried != null) {
                 put("tried", true)
                 photo.tried.into(this)

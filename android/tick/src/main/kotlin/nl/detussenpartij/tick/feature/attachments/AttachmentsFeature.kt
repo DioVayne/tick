@@ -43,7 +43,8 @@ import java.util.UUID
  * - A task row shows a clip with the number of attachments.
  *
  * Exists only on a Tick whose server keeps files (`attachments` in its settings). What is added waits on the phone until
- * the server has it ([add]). Deleting and fetching a file need a connection; what a task has is in the app's own copy of
+ * the server has it ([add]); what the server refuses stays with the task as not added, with why, until the person takes
+ * that away ([KeptPhotos.refused]). Deleting and fetching a file need a connection; what a task has is in the app's own copy of
  * the task, so the block is there at once.
  * Photos, files and the camera come through the system's own screens: the app asks no permission for them.
  */
@@ -150,7 +151,7 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
     /** What was added to a task that was there already stands above "Add photo or file", where it was added. */
     override fun inOwnBlock(part: JsonElement): Boolean = pick(part)?.added != null
 
-    /** The photos and files that wait on the phone ([KeptPhotos]), and those that wait where they are. */
+    /** The photos and files that wait on the phone ([KeptPhotos]), and those that wait where they are. Not what was refused: that is still where it was picked. */
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? {
         val hub = AttachHub.of(context, repo)
         // What waited too long, and is not shown any more, goes first.
