@@ -95,26 +95,29 @@ internal fun rememberAsking(facts: () -> PhoneFacts?, changed: () -> Unit): (Pho
     val activity = LocalActivity.current
     var asked by rememberSaveable { mutableStateOf<PhoneCheck?>(null) }
     var explain by rememberSaveable { mutableStateOf<PhoneCheck?>(null) }
+    var explained by rememberSaveable { mutableStateOf(false) } // Android would have liked an explanation: it was going to ask
 
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
         val check = asked
         asked = null
         AskedRights.answered(context, answers)
         changed()
-        // Refused before: Android does not ask again, so the app's page in the phone's settings. Without any answer the
-        // question was called off (another one was still open), and nobody refused anything.
-        val permission = check?.let(PhoneChecks::permission)
-        if (answers.isNotEmpty() && check != null && permission != null && facts()?.let { PhoneChecks.ok(check, it) } == false && activity?.shouldShowRequestPermissionRationale(permission) == false) {
+        // Android answered by itself, without a question: it was refused for good before. Then the app's page in the phone's
+        // settings. Not for somebody who saw the question and said no just now: the next tap leads there.
+        if (check != null && !explained && check in AskedRights.refused(context)) {
             context.openAppSettings(settingsHint(check))
         }
     }
 
+    fun ask(check: PhoneCheck, permissions: List<String>) {
+        asked = check
+        explained = PhoneChecks.permission(check)?.let { activity?.shouldShowRequestPermissionRationale(it) } == true
+        launcher.launch(permissions.toTypedArray())
+    }
+
     fun go(check: PhoneCheck, action: PhoneAction) {
         when (action) {
-            is PhoneAction.Ask -> {
-                asked = check
-                ask.launch(action.permissions.toTypedArray())
-            }
+            is PhoneAction.Ask -> ask(check, action.permissions)
             is PhoneAction.Explain -> explain = if (action.background) PhoneCheck.LOCATION_ALWAYS else PhoneCheck.LOCATION
             PhoneAction.NotificationSettings -> context.openSettings(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
@@ -141,10 +144,10 @@ internal fun rememberAsking(facts: () -> PhoneFacts?, changed: () -> Unit): (Pho
             dismiss = stringResource(R.string.nat_pair_loc_later),
             onConfirm = {
                 explain = null
-                asked = check
-                ask.launch(
-                    if (background) arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                    else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                ask(
+                    check,
+                    if (background) listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    else listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                 )
             },
             onDismiss = { explain = null },

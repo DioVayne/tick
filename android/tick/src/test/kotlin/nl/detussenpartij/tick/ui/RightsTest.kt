@@ -43,7 +43,6 @@ import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -232,9 +231,10 @@ class RightsTest {
                 settle()
             }
             refuse(rationale = true)
-            assertNull("asked again later, no trip to the settings", shadowOf(activity).nextStartedActivity?.takeIf { it.action != "android.content.pm.action.REQUEST_PERMISSIONS" })
+            fun opened() = generateSequence { shadowOf(activity).nextStartedActivity }.map { it.action }.filter { it != "android.content.pm.action.REQUEST_PERMISSIONS" }.toList()
+            assertEquals("asked again later", emptyList<String>(), opened())
             refuse(rationale = false)
-            while (shadowOf(activity).nextStartedActivity != null) Unit // what was opened before
+            assertEquals("who just said no is not sent to the settings", emptyList<String>(), opened())
             click(turnOn)
             assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(activity).nextStartedActivity?.action)
             // Given there: all quiet, and when it is taken away it can be asked again.
