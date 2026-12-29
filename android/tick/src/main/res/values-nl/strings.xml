@@ -304,6 +304,7 @@
     <!-- {name} -->
     <string name="nat_later_gone">%1$s: dit wacht niet meer. In de taak zie je of het verstuurd is.</string>
     <string name="nat_later_file">Bestand</string>
+    <string name="nat_later_refused">Niet gelukt</string>
     <!-- {n} -->
     <string name="nat_unsent_typed">taken die nog niet zijn toegevoegd (%1$s)</string>
     <!-- {n} -->

@@ -123,6 +123,7 @@ nat.later_sent_maybe
 nat.later_file_maybe
 nat.later_gone
 nat.later_file
+nat.later_refused
 nat.unsent_typed
 nat.unsent_spoken
 nat.logout_stopped

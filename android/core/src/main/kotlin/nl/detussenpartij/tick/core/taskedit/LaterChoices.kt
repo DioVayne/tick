@@ -14,6 +14,7 @@ import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.account.SessionValue
 import nl.detussenpartij.tick.core.account.Sessions
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
@@ -39,6 +40,7 @@ import nl.detussenpartij.tick.core.store.StoreTx
  * @property withdrawn the parts the person took back: never sent from then on. One that is not in [begun] is gone as
  *   soon as its files are; of any other the server is asked first whether it has it ([AfterCreate.there]).
  * @property there the withdrawn parts the server turned out to have, until the person heard so; false: it may have it.
+ * @property names what a part is called ([AfterCreate.nameOf]), for when only the server's id of it is left.
  */
 data class LaterChoice(
     val task: String,
@@ -53,6 +55,7 @@ data class LaterChoice(
     val withdrawn: Set<String> = emptySet(),
     val there: Map<String, Boolean> = emptyMap(),
     val fresh: Set<String> = emptySet(),
+    val names: Map<String, String> = emptyMap(),
 ) {
     /** The single things in [value]: each file, each trigger, or the one person. */
     val parts: List<JsonElement> get() = (value as? JsonArray) ?: listOf(value)
@@ -62,7 +65,7 @@ data class LaterChoice(
         val left = parts.filter(stay)
         if (left.isEmpty()) return null
         val keys = left.mapTo(HashSet(), key)
-        return copy(value = if (value is JsonArray) JsonArray(left) else value, begun = begun intersect keys, withdrawn = withdrawn intersect keys, there = there.filterKeys { it in keys }, fresh = fresh intersect keys)
+        return copy(value = if (value is JsonArray) JsonArray(left) else value, begun = begun intersect keys, withdrawn = withdrawn intersect keys, there = there.filterKeys { it in keys }, fresh = fresh intersect keys, names = names.filterKeys { it in keys })
     }
 
     /** Not before this (ms): every try that did not work makes the wait twice as long. */
@@ -88,6 +91,7 @@ data class LaterChoice(
         if (withdrawn.isNotEmpty()) put("withdrawn", JsonArray(withdrawn.map(::JsonPrimitive)))
         if (there.isNotEmpty()) put("there", JsonObject(there.mapValues { JsonPrimitive(it.value) }))
         if (fresh.isNotEmpty()) put("fresh", JsonArray(fresh.map(::JsonPrimitive)))
+        if (names.isNotEmpty()) put("names", JsonObject(names.mapValues { JsonPrimitive(it.value) }))
     }
 
     companion object {
@@ -108,6 +112,7 @@ data class LaterChoice(
                 withdrawn = keys(o["withdrawn"]),
                 there = (o["there"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.content == "true" },
                 fresh = keys(o["fresh"]),
+                names = (o["names"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.let { k to it.content } }.toMap(),
             )
         }
 
@@ -116,11 +121,58 @@ data class LaterChoice(
 }
 
 /**
+ * One part of a choice that cannot be done ([Later.notDone]): it stays with its task as a line that says so and why,
+ * until the person takes it away or does it in the task itself. It waits for nothing and is never sent by itself.
+ *
+ * @property why in the form the server says such a thing, so it is read in the language of the moment.
+ * @property again asking again can help: the server kept failing.
+ * @property name [LaterChoice.names] of it.
+ * @property list the choice was a list of parts.
+ * @property gone since when the phone does not have the task any more (ms), or 0: it can come back out of the trash.
+ */
+data class LaterRefused(
+    val task: String,
+    val field: String,
+    val part: JsonElement,
+    val why: ServerError,
+    val again: Boolean = false,
+    val name: String? = null,
+    val list: Boolean = false,
+    val gone: Long = 0,
+) {
+    internal fun toJson(): JsonObject = buildJsonObject {
+        put("task", task)
+        put("field", field)
+        put("part", part)
+        put("why", why.body())
+        if (again) put("again", true)
+        if (name != null) put("name", name)
+        if (list) put("list", true)
+        if (gone > 0) put("gone", gone)
+    }
+
+    internal companion object {
+        fun of(o: JsonObject): LaterRefused? {
+            return LaterRefused(
+                task = o.text("task") ?: return null,
+                field = o.text("field") ?: return null,
+                part = o["part"] ?: return null,
+                why = ServerError.parse(o.text("why").orEmpty()),
+                again = o.flag("again") == true,
+                name = o.text("name"),
+                list = o.flag("list") == true,
+                gone = o.number("gone")?.toLong() ?: 0,
+            )
+        }
+    }
+}
+
+/**
  * The choices for new tasks that the server does not have yet ([Meta.LATER]). They are written in the step that makes the
  * task and takes its draft away (`TickRepository.addTask`), so the app can be ended at any moment: there is the draft, or
  * the task with everything that was chosen for it. What is added to a task that is there already is written here before
  * anything else is done with it ([add]). Each goes when the server has it, or when the person was told that it cannot be
- * done.
+ * done; of a person or a trigger that then stays with the task ([refused], in a row of its own: [Meta.LATER_REFUSED]).
  *
  * It stands next to the tasks of the account and goes with them: logging out or somebody else's login removes it, and
  * after the server ended a login it waits for the same person. [AfterCreates] does the work.
@@ -137,8 +189,71 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
         read(tx).filter { it.field == field && tx.task(it.task)?.deleted != true }.sumOf(count)
     }
 
-    /** What is chosen by hand in the task itself takes the place of what waits for it. */
-    suspend fun drop(mark: SessionMark, task: String, field: String) = change(mark, task, field) { null }
+    /** What is chosen by hand in the task itself takes the place of what waits for it, and of what could not be done. */
+    suspend fun drop(mark: SessionMark, task: String, field: String) {
+        change(mark, task, field) { null }
+        forget(mark, task, field)
+    }
+
+    // ---------- what could not be done ----------
+
+    /** What could not be done, again after every change; for a screen, as [flow]. */
+    val refused: Flow<List<LaterRefused>> = store.meta(Meta.LATER_REFUSED).distinctUntilChanged().map(::parseRefused)
+
+    /** [parts] cannot be done: from now on they do not wait, but are lines of their own. Not what was taken back meanwhile. */
+    internal suspend fun refuse(mark: SessionMark, task: String, field: String, parts: List<JsonElement>, why: ServerError, again: Boolean, key: (JsonElement) -> String) = store.write(mark) { tx ->
+        val all = read(tx)
+        val c = all.firstOrNull { it.task == task && it.field == field } ?: return@write
+        val keys = parts.mapTo(HashSet(), key) - c.withdrawn
+        val no = c.parts.filter { key(it) in keys }
+        if (no.isEmpty()) return@write
+        write(tx, all.mapNotNull { if (it === c) c.only({ part -> key(part) !in keys }, key) else it })
+        val before = refused(tx).filterNot { it.task == task && it.field == field && key(it.part) in keys }
+        writeRefused(tx, before + no.map { LaterRefused(task, field, it, why, again, c.names[key(it)], list = c.value is JsonArray) })
+    }
+
+    /** Takes the lines of [field] away for those parts that [which] says. */
+    suspend fun forget(mark: SessionMark, task: String, field: String, which: (JsonElement) -> Boolean = { true }) {
+        store.write(mark) { tx ->
+            val all = refused(tx)
+            val left = all.filterNot { it.task == task && it.field == field && which(it.part) }
+            if (left.size < all.size) writeRefused(tx, left)
+        }
+    }
+
+    /**
+     * What could not be done for [task] and may work now waits again. All of [field] at once, as it went: triggers are set
+     * in one go. The server may have it after all, so it counts as tried.
+     */
+    internal suspend fun retry(mark: SessionMark, task: String, field: String, key: (JsonElement) -> String) = store.write(mark) { tx ->
+        val all = read(tx)
+        val lines = refused(tx)
+        val go = lines.filter { it.task == task && it.field == field && it.again }
+        // Something newer waits already.
+        if (go.isEmpty() || all.any { it.task == task && it.field == field }) return@write
+        val keys = go.map { key(it.part) }
+        val names = go.mapNotNull { line -> line.name?.let { key(line.part) to it } }.toMap()
+        write(tx, all + LaterChoice(task, field, if (go.first().list) JsonArray(go.map { it.part }) else go.first().part, ready = true, tries = 1, begun = keys.toSet(), names = names))
+        writeRefused(tx, lines - go.toSet())
+    }
+
+    /** Lines of a task that the phone has not had for [LOST_MS] go. Until then it may be in the trash. */
+    internal suspend fun sweep(mark: SessionMark, now: Long) {
+        fun next(tx: StoreTx, all: List<LaterRefused>) = all.mapNotNull { line ->
+            when {
+                tx.task(line.task) != null -> line.copy(gone = 0)
+                line.gone == 0L -> line.copy(gone = now)
+                else -> line.takeIf { now - it.gone <= LOST_MS }
+            }
+        }
+        if (store.read { tx -> refused(tx).let { it != next(tx, it) } }) store.write(mark) { tx -> writeRefused(tx, next(tx, refused(tx))) }
+    }
+
+    private fun refused(tx: StoreTx): List<LaterRefused> = parseRefused(tx.meta(Meta.LATER_REFUSED))
+
+    private fun parseRefused(text: String?): List<LaterRefused> = objects(text).mapNotNull(LaterRefused::of)
+
+    private fun writeRefused(tx: StoreTx, all: List<LaterRefused>) = tx.setMeta(Meta.LATER_REFUSED, if (all.isEmpty()) null else JsonArray(all.map { it.toJson() }).toString())
 
     /**
      * The person takes [part] of a choice back. From this step on it is not sent any more ([begin] asks in the same
@@ -218,8 +333,10 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
 
     private fun read(tx: StoreTx): List<LaterChoice> = parse(tx.meta(Meta.LATER))
 
-    private fun parse(text: String?): List<LaterChoice> = try {
-        (text?.let { TickJson.parseToJsonElement(it) } as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(LaterChoice::of) }
+    private fun parse(text: String?): List<LaterChoice> = objects(text).mapNotNull(LaterChoice::of)
+
+    private fun objects(text: String?): List<JsonObject> = try {
+        (text?.let { TickJson.parseToJsonElement(it) } as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
     } catch (_: Exception) {
         emptyList()
     }
@@ -262,6 +379,9 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
 
     private companion object {
         const val SOON_MS = 3 * 60_000L
+
+        /** As long as a task stays in the trash. */
+        const val LOST_MS = 30 * 24 * 60 * 60_000L
 
         /** So long after Save somebody is thought to be there still, also when no screen of the app is (Quick add). */
         const val THERE_MS = 5 * 60_000L

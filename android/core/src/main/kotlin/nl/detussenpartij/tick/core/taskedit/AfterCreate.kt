@@ -16,6 +16,7 @@ import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.core.sync.SyncResult
 
@@ -76,6 +77,13 @@ interface AfterCreate {
     @Composable
     fun waiting(task: Task, part: JsonElement): Waiting? = null
 
+    /** What [part] is called, when it does not say so itself: kept with it, for when nobody knows any more. */
+    suspend fun nameOf(repo: TickRepository, part: JsonElement): String? = null
+
+    /** What or whom a line is about that says that [part] could not be done; [name] as in [nameOf]. Null: [task] has it after all. */
+    @Composable
+    fun refused(task: Task, part: JsonElement, name: String?): Waiting? = waiting(task, part)
+
     /**
      * [part] is shown by the feature itself, in its own block of the task, because it was added there. Everything else that
      * waits stands together; so does this while the feature is off, and has no block.
@@ -135,6 +143,7 @@ class Later(
         suspend fun begin(part: JsonElement): Boolean
         suspend fun replace(part: JsonElement, by: JsonElement)
         suspend fun done(part: JsonElement, arrived: Boolean)
+        suspend fun refused(parts: List<JsonElement>, why: ServerError, again: Boolean)
     }
 
     /** [part] goes to the server now ([AfterCreate.oneByOne]). False: it does not, it was taken back. */
@@ -145,6 +154,15 @@ class Later(
 
     /** Nothing is left to do for [part]: it [arrived], or it cannot be done and the person knows. */
     suspend fun done(part: JsonElement, arrived: Boolean) { steps?.done(part, arrived) }
+
+    /** [parts] cannot be done, because of [why]: they stay with the task as lines that say so. [again]: asking again can help. */
+    suspend fun stays(parts: List<JsonElement>, why: ServerError, again: Boolean = false) { steps?.refused(parts, why, again) }
+
+    /** [parts] cannot be done: [say] why once, as [refused], and leave it with the task ([stays]). */
+    suspend fun notDone(parts: List<JsonElement>, why: ServerError, again: Boolean = false, say: () -> Unit): AfterCreate.Sent {
+        if (known && seen) stays(parts, why, again)
+        return refused(say = say)
+    }
 
     /** It cannot be done: [say] why, once. For a new task that is gone nobody has to know; unless [always]. */
     fun refused(always: Boolean = false, say: () -> Unit): AfterCreate.Sent = when {
@@ -219,6 +237,7 @@ object AfterCreates {
     /** A round went well: does what waits and is due, in [scope]. Costs one look at the store when nothing waits. */
     suspend fun afterRound(context: Context, repo: TickRepository, features: () -> List<AfterCreate>, scope: CoroutineScope) = repo.sessions.work { mark ->
         val now = repo.now()
+        repo.later.sweep(mark, now)
         if (repo.later.all().none { it.isDue(now) || it.withdrawn.isNotEmpty() }) return@work repo.later.askSoon(now)
         scope.launch(mark) {
             repo.later.turn(mark).again = true
@@ -253,6 +272,12 @@ object AfterCreates {
     /** "Send again" for everything that waits for [taskId]. */
     suspend fun again(repo: TickRepository, taskId: String) = repo.sessions.work { mark ->
         repo.later.hurry(mark, taskId)
+        repo.refresh()
+    }
+
+    /** "Send again" for what could not be done for [taskId], where that can help. */
+    suspend fun retry(repo: TickRepository, taskId: String, feature: AfterCreate) = repo.sessions.work { mark ->
+        repo.later.retry(mark, taskId, feature.draftField, feature::key)
         repo.refresh()
     }
 
@@ -363,11 +388,12 @@ object AfterCreates {
             val todo = JsonArray(if (choice.ready) choice.parts.filter { feature.key(it) in choice.fresh } else choice.parts)
             val keys = todo.map(feature::key).toSet()
             val made = (quietly(todo) { feature.made(context, repo, choice.task, todo) } as? JsonArray).orEmpty().associateBy(feature::key)
+            val names = todo.mapNotNull { part -> quietly(null) { feature.nameOf(repo, part) }?.let { feature.key(part) to it } }.toMap()
             // Part by part: others can have been added, sent or taken back meanwhile.
             repo.later.change(mark, choice.task, choice.field) { c ->
                 val parts = c.parts.mapNotNull { part -> feature.key(part).let { if (it in keys) made[it] else part } }
                 val fresh = if (c.ready) c.fresh - keys else c.parts.map(feature::key).toSet() - keys
-                if (parts.isEmpty()) null else c.copy(value = JsonArray(parts), ready = true, fresh = fresh)
+                if (parts.isEmpty()) null else c.copy(value = JsonArray(parts), ready = true, fresh = fresh, names = c.names + names)
             }
         }
     }
@@ -425,6 +451,10 @@ object AfterCreates {
         override suspend fun done(part: JsonElement, arrived: Boolean) {
             val key = feature.key(part)
             change { c -> if (arrived && key in c.withdrawn) c.copy(there = c.there + (key to true)) else c.only({ feature.key(it) != key }, feature::key) }
+        }
+
+        override suspend fun refused(parts: List<JsonElement>, why: ServerError, again: Boolean) {
+            repo.later.refuse(mark, choice.task, choice.field, parts, why, again, feature::key)
         }
     }
 

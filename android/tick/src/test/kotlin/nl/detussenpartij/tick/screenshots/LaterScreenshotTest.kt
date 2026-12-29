@@ -13,7 +13,10 @@ import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.sharing.Person
 import nl.detussenpartij.tick.core.taskedit.ComposerDraft
 import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
+import nl.detussenpartij.tick.core.taskedit.AfterCreates
+import nl.detussenpartij.tick.core.taskedit.LaterChoice
 import nl.detussenpartij.tick.feature.attachments.AttachWork
+import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
 import nl.detussenpartij.tick.feature.attachments.Pick
 import nl.detussenpartij.tick.feature.hatrigger.HaTriggerFeature
 import nl.detussenpartij.tick.feature.later.LaterServer
@@ -24,6 +27,7 @@ import nl.detussenpartij.tick.ui.FeatureList
 import nl.detussenpartij.tick.ui.Screen
 import nl.detussenpartij.tick.ui.Shell
 import nl.detussenpartij.tick.ui.appStage
+import nl.detussenpartij.tick.ui.nothingSaid
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -101,6 +105,48 @@ class LaterScreenshotTest {
         for (lang in listOf("en", "nl")) for (night in listOf(false, true)) shot(moment, lang, night)
         shot(moment, "nl", night = false, fontScale = 2f)
         shot(moment, "nl", night = false, width = 1280, height = 800)
+    }
+
+    /**
+     * What could not be done: a person who has no account, and a trigger that a failing server did not take in 20 tries,
+     * which can be sent again. [waits]: with a file that still has to go.
+     */
+    private fun refused(lang: String, night: Boolean, fontScale: Float = 1f, waits: Boolean = false) {
+        dir.mkdirs()
+        lateinit var server: LaterServer
+        val tick = SampleTick(lang, wrap = { inner -> LaterServer(inner).also { server = it } })
+        val file = Pick(Picked.file(RuntimeEnvironment.getApplication(), "manual.txt", ByteArray(9)).toString(), "manual.txt")
+        val id = runBlocking {
+            tick.repo.sharing.refresh()
+            tick.repo.triggers.refresh()
+            tick.features.setServerConfig(tick.repo.serverConfig.first())
+            server.refuse = { if (it.method != "GET" && ("/hatrigger/" in it.url || "/attachments" in it.url)) HttpResponse(503, "busy") else null }
+            tick.repo.addTask(if (lang == "nl") "De schutting verven" else "Paint the fence", later = mapOf(
+                ShareFeature.DRAFT to ShareDraft.of("sanne@example.com"),
+                HaTriggerFeature.DRAFT to JsonArray(listOf(JsonPrimitive("t1"))),
+            ))!!
+        }
+        val stack = BackStack(listOf(FeatureList.START, Screen.Destination(Dest.TASK, id)))
+        appStage(tick, lang, night, fontScale, width = 360, height = if (fontScale > 1f) 1200 else 891, content = {
+            Shell(tick.features, stack)
+            TellNote(R.string.nat_ok, null)
+        }) {
+            repeat(AfterCreates.MOST_FAILS) {
+                tick.now += LaterChoice.MOST_MS
+                runBlocking { tick.repo.refresh() }
+            }
+            if (waits) runBlocking { AfterCreates.add(RuntimeEnvironment.getApplication(), tick.repo, id, AttachmentsFeature, listOf(file.toJson())) {} }
+            nothingSaid()
+            settle()
+            val more = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
+            capture(File(dir, "later-refused${if (waits) "-waits" else ""}-$lang-${if (night) "dark" else "light"}$more.png"))
+        }
+    }
+
+    @Test fun `what could not be done stays with the task`() {
+        for (lang in listOf("en", "nl")) for (night in listOf(false, true)) for (scale in listOf(1f, 1.5f)) refused(lang, night, scale)
+        refused("nl", night = false, waits = true)
+        refused("en", night = true, waits = true)
     }
 
     @Test fun `what the app says after Save without a connection`() = looks(Moment.SAID)

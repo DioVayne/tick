@@ -178,7 +178,7 @@ internal class TakeOver(
         /** Everything an account keeps in the key/value table. */
         val ALL_META = listOf(
             Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.LIST_TAKEN, Meta.FIRST_USE,
-            Meta.STEPS, Meta.RESYNC, Meta.PUSH, Meta.DRAFT, Meta.LATER, Meta.TAKEN,
+            Meta.STEPS, Meta.RESYNC, Meta.PUSH, Meta.DRAFT, Meta.LATER, Meta.LATER_REFUSED, Meta.TAKEN,
         )
     }
 }

@@ -79,10 +79,10 @@ internal class LaterServer(val inner: SampleServer) : HttpTransport {
             request.method == "PUT" && path.startsWith("/api/hatrigger/tasks/") -> {
                 val id = path.substringAfterLast('/')
                 if (!knows(id)) return refusal(404, "err.not_found")
-                val ids = (body["ids"] as JsonArray).map { (it as JsonPrimitive).content }
-                if (ids.any { want -> triggers.none { it.first == want } }) return refusal(400, "err.hatrigger_unknown")
-                links[id] = ids
-                ok(buildJsonObject { put("link", link(ids)) }.toString())
+                // What it does not know it leaves out, without a word.
+                val ids = (body["ids"] as JsonArray).map { (it as JsonPrimitive).content }.filter { want -> triggers.any { it.first == want } }
+                if (ids.isEmpty()) links.remove(id) else links[id] = ids
+                ok(buildJsonObject { put("link", if (ids.isEmpty()) JsonNull else link(ids)) }.toString())
             }
             request.method == "POST" && path == "/api/shares" -> {
                 val task = body.text("task_id")!!
