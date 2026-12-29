@@ -864,7 +864,8 @@ class AddedFilesTest {
             shoot(run)
             assertEquals(notAdded(photoName(NOW), R.string.err_storage_full, 20), saidLast())
             assertFalse("it does not wait for its turn: ${all()}", has(s(R.string.nat_later_withdraw, photoName(NOW))) || has(card))
-            assertTrue("${all()}", has(s(R.string.nat_att_not_sent)))
+            assertTrue("with why: ${all()}", has(s(R.string.nat_att_not_sent)) && has(s(R.string.err_storage_full, 20)))
+            assertEquals("nobody else has it, so a logout asks about it", mapOf("nat_unsent_photos" to 1), run.unsent())
             server.refuse = null
             click(s(R.string.nat_att_retry_named, photoName(NOW)))
             assertFalse("${all()}", has(s(R.string.nat_att_not_sent)))
