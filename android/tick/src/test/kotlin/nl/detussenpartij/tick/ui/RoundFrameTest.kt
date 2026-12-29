@@ -63,10 +63,9 @@ class RoundFrameTest {
     @Test fun `the gear takes the place of the round, as in the web app, and what was chosen counts`() = app { stack ->
         click(s(R.string.mgr_keep))
         click(s(R.string.set_title))
-        assertEquals(listOf(today, Screen.Destination(Dest.SETTINGS)), stack.screens)
+        assertEquals(listOf(today, page, Screen.Destination(Dest.SETTINGS)), stack.screens)
         back()
-        assertEquals(today, stack.current)
-        click(all().first { it.startsWith(s(R.string.bb_manager)) })
+        assertEquals("the page it was started from", listOf(today, page), stack.screens)
         click(s(R.string.mgr_start))
         assertTrue("two are left: ${all()}", has(s(R.string.mgr_progress, 1, 2)))
     }

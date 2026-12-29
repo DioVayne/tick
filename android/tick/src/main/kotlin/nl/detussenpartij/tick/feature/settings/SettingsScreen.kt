@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -85,7 +87,9 @@ import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.InTitleBar
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.LocalOwnBar
 import nl.detussenpartij.tick.core.nav.LocalUnderneath
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.nav.screenWidth
@@ -100,7 +104,7 @@ import nl.detussenpartij.tick.why
 /**
  * Settings. On a phone the start screen ([arg] is null: the search field and a row per subject), or what [arg] names as
  * a page of its own: a group, a setting (its group, opened at it) or the page of a section (see
- * [SettingsBlocks.find]); the top bar has its name and the way back. In a wide window both next to each other: the
+ * [SettingsBlocks.find]); the top bar has the field or the name of the page, and the way back. In a wide window both next to each other: the
  * start screen on the left, what is chosen on the right (Display to begin with), so going back leaves Settings.
  *
  * The screens draw what the sections say ([SettingsSection]) and know no feature by name.
@@ -111,21 +115,35 @@ internal fun SettingsScreen(arg: String? = null) {
     val close = rememberClose()
     val sections = SettingsBlocks.all()
 
+    // Both are kept here, so they are still there when the phone or tablet is turned and the other layout comes.
+    val typed = rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    // The page that was chosen beside the start screen, if another one than [arg].
+    var beside by rememberSaveable(arg) { mutableStateOf<String?>(null) }
+
     // Between the menu and the third column of a tablet there is not always room for both.
     if (isWideWindow() && screenWidth() >= TWO_PANES) {
-        var chosen by rememberSaveable(arg) { mutableStateOf(arg ?: SettingsBlocks.arg(SettingsGroup.Display)) }
+        val chosen = beside ?: arg ?: SettingsBlocks.arg(SettingsGroup.Display)
         val spot = SettingsBlocks.find(chosen, sections) ?: SettingsSpot(SettingsGroup.Display)
-        val open: (String, String?) -> Unit = { dest, to -> if (dest == Dest.SETTINGS && to != null) chosen = to else nav.open(dest, to) }
+        val open: (String, String?) -> Unit = { dest, to -> if (dest == Dest.SETTINGS && to != null) beside = to else nav.open(dest, to) }
         // Back from the page of a section leads to its group, as on a phone.
-        BackHandler(enabled = spot.page && chosen != arg) { chosen = SettingsBlocks.arg(spot.group) }
+        BackHandler(enabled = spot.page && chosen != arg) { beside = SettingsBlocks.arg(spot.group) }
         Row(Modifier.fillMaxSize().background(TickTheme.settingsPage)) {
-            StartPage(sections, selected = spot.group, modifier = Modifier.width(LIST_WIDTH).fillMaxHeight(), onOpen = open)
+            StartPage(sections, typed, selected = spot.group, modifier = Modifier.width(LIST_WIDTH).fillMaxHeight(), onOpen = open)
             Box(Modifier.width(1.dp).fillMaxHeight().background(TickTheme.colors.line))
             // Every screen keeps its own place on the page.
             key(chosen) { SpotPage(spot, sections, title = true, modifier = Modifier.weight(1f).fillMaxHeight(), onOpen = open) }
         }
-    } else if (arg == null) {
-        StartPage(sections, selected = null, modifier = Modifier.fillMaxSize().background(TickTheme.settingsPage), onOpen = nav::open)
+        return
+    }
+    // The window got narrow: the page that was chosen is the one that shows.
+    beside?.let { page ->
+        LaunchedEffect(page) {
+            beside = null
+            if (page != arg) if (arg == null) nav.open(Dest.SETTINGS, page) else nav.replace(Dest.SETTINGS, arg, page)
+        }
+    }
+    if (arg == null) {
+        StartPage(sections, typed, selected = null, modifier = Modifier.fillMaxSize().background(TickTheme.settingsPage), onOpen = nav::open)
     } else {
         val spot = SettingsBlocks.find(arg, sections)
         // What its feature took along when it was switched off: back to where it was opened from.
@@ -149,25 +167,31 @@ private val PAGE_WIDTH = 640.dp
 // ---------- the start screen ----------
 
 /**
- * The search field, what needs attention (what does not work and can be solved: [SettingsSection.notice]; changes that
+ * The search field (on a phone in the top bar), what needs attention (what does not work and can be solved: [SettingsSection.notice]; changes that
  * were not saved) and a row per group with how it stands, in the boxes of [SettingsBlocks.boxes]. While
  * something is typed only what the search finds.
  *
+ * @param typed what is in the search field.
  * @param onOpen opens a screen: the id of a destination and its argument.
  */
 @Composable
-private fun StartPage(sections: List<SettingsSection>, selected: SettingsGroup?, modifier: Modifier = Modifier, onOpen: (String, String?) -> Unit) {
+private fun StartPage(sections: List<SettingsSection>, typed: MutableState<TextFieldValue>, selected: SettingsGroup?, modifier: Modifier = Modifier, onOpen: (String, String?) -> Unit) {
     val sp = TickTheme.spacing
     val repo = LocalRepository.current
     // Not the scope of this screen: what is tried again or discarded is, also when the screen goes at once.
     val scope = LocalEditScope.current
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
-    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    var query by typed
     val searching = query.text.isNotBlank()
     // Back first ends the search.
     BackHandler(enabled = query.text.isNotEmpty()) { query = TextFieldValue("") }
-    Column(modifier) {
-        SearchField(query, onChange = { query = it }, Modifier.padding(horizontal = sp.page).padding(top = sp.pad, bottom = sp.gap))
+    // On a phone the field stands in the top bar, in the place of the title: that is still what the screen is called.
+    // The bar is drawn before this page, so the field there reads what was typed itself.
+    val inBar = LocalOwnBar.current
+    val title = stringResource(R.string.set_title)
+    if (inBar) InTitleBar { SearchField(query, { query = it }, Modifier.padding(end = sp.page - sp.hair)) }
+    Column(if (inBar) modifier.semantics { paneTitle = title } else modifier) {
+        if (!inBar) SearchField(query, { query = it }, Modifier.padding(horizontal = sp.page).padding(top = sp.pad, bottom = sp.gap))
         // The results start at the top, and the groups are where they were when the search ends.
         key(searching) {
             Column(

@@ -52,7 +52,7 @@ class CardAndMenuTest {
     }
 
     @Test fun `plus goes to the list from a page in front of it, in the bar and as the round button`() {
-        for (page in listOf(Screen.Destination("calendar"), Screen.Destination(Dest.SETTINGS), Screen.Destination(Dest.TASKS, TaskView.Done.arg), Screen.Destination(Dest.TRASH), Screen.Destination(Dest.SEARCH, home.arg))) app(today, home, page) { stack ->
+        for (page in listOf(Screen.Destination("calendar"), Screen.Destination(Dest.TASKS, TaskView.Done.arg), Screen.Destination(Dest.TRASH), Screen.Destination(Dest.SEARCH, home.arg))) app(today, home, page) { stack ->
             finger(field)
             assertEquals("$page", listOf<Screen>(today, home, card), stack.screens)
             key(KeyEvent.KEYCODE_X)

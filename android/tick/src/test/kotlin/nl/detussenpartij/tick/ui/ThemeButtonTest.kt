@@ -153,9 +153,9 @@ class ThemeButtonTest {
     private fun AppStage.chosen(): List<Boolean?> = listOf(R.string.set_theme_auto, R.string.set_theme_light, R.string.set_theme_dark).map { selected(theme(it)) }
 
     @Test fun `Display shows the choice of the button at once, and the button follows a choice in Display`() = both { lang ->
-        // The block Display has the top bar too, so both stand on one screen.
+        // On a tablet the page Display has the button in the bar too, so both stand on one screen.
         val tick = sample(lang)
-        app(tick, lang, today, settings(OwnSettings.DISPLAY)) {
+        app(tick, lang, today, settings(OwnSettings.DISPLAY), width = 800) {
             assertEquals("a new install follows the phone: ${all()}", listOf(true, false, false), chosen())
             click(toDark)
             assertEquals("Display says Dark", listOf(false, false, true), chosen())
@@ -174,7 +174,7 @@ class ThemeButtonTest {
         }
         // On a dark phone Automatic is a dark screen. Automatic comes back in Display; the button never gives it.
         val night = sample(lang)
-        app(night, lang, today, settings(OwnSettings.DISPLAY), night = true) {
+        app(night, lang, today, settings(OwnSettings.DISPLAY), night = true, width = 800) {
             assertTrue("a dark phone: ${all()}", has(toLight) && !has(toDark))
             click(toLight)
             assertEquals(listOf(false, true, false), chosen())
@@ -216,12 +216,14 @@ class ThemeButtonTest {
             click(s(R.string.set_title), last = true)
             click(s(R.string.set_display))
             assertEquals(true, selected(theme(R.string.set_theme_dark)))
-            click(toLight)
+            assertFalse("the page has the choice itself, on a phone without the button: ${all()}", has(toLight))
+            click(theme(R.string.set_theme_light))
             assertEquals("light", kept())
             assertEquals(true, selected(theme(R.string.set_theme_light)))
             click(theme(R.string.set_theme_auto))
             assertEquals("auto", kept())
             assertEquals(listOf(ThemeMode.Dark, ThemeMode.Light, ThemeMode.Auto), heard)
+            repeat(2) { back() }
             assertTrue("the phone is light", has(toDark))
         }
     }
@@ -234,7 +236,7 @@ class ThemeButtonTest {
             today, tasks(), tasks(TaskView.Inbox), tasks(TaskView.OneList(home)), tasks(TaskView.Done),
             Screen.Destination(Dest.SEARCH, TaskView.All.arg), Screen.Destination(Dest.TRASH),
             Screen.Destination(CalendarFeature.DEST), Screen.Destination(ManagerFeature.DEST),
-            settings(), settings(OwnSettings.DISPLAY), settings(OwnSettings.FEATURES), Screen.Destination(HelpFeature.HELP), Screen.Destination(LegacyPhone.SCREEN),
+            Screen.Destination(HelpFeature.HELP), Screen.Destination(LegacyPhone.SCREEN),
         )
         for (screen in screens) {
             app(sample(lang), lang, *(if (screen == today) arrayOf(today) else arrayOf(today, screen))) { stack ->

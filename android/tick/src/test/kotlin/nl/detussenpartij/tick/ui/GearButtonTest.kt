@@ -28,8 +28,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The gear in the top bar, held to `#btn-gear` of the web app (public/app.js, sidebar.js and style.css): Settings in
- * one tap from every screen, directly left of light/dark, blue while Settings is open (a tap does nothing then), with
- * the dot of "What's new", and not in driving mode. And it never gives way, however little room there is.
+ * one tap from every screen, directly left of light/dark, with the dot of "What's new", and not in driving mode. And it
+ * never gives way, however little room there is. In Settings itself it is there on a tablet only, blue (a tap does
+ * nothing then); on a phone the bar is for Settings alone (SettingsBarTest).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -56,11 +57,12 @@ class GearButtonTest {
             today, tasks(), tasks(TaskView.Inbox), tasks(TaskView.OneList(home)), tasks(TaskView.Done),
             Screen.Destination(Dest.SEARCH, TaskView.All.arg), Screen.Destination(Dest.TRASH),
             Screen.Destination(CalendarFeature.DEST), Screen.Destination(ManagerFeature.DEST),
-            settings(), settings(SettingsBlocks.arg(SettingsGroup.Display)), settings(OwnSettings.ABOUT), Screen.Destination(HelpFeature.HELP), Screen.Destination(LegacyPhone.SCREEN),
+            Screen.Destination(HelpFeature.HELP), Screen.Destination(LegacyPhone.SCREEN),
         )
-        for (screen in screens) {
-            app(SampleTick(lang), lang, *(if (screen == today) arrayOf(today) else arrayOf(today, screen))) {
-                val on = "${screen.id} ${screen.arg.orEmpty()} ($lang)"
+        val own = listOf(settings(), settings(SettingsBlocks.arg(SettingsGroup.Display)), settings(OwnSettings.ABOUT))
+        for ((screen, width) in screens.map { it to 411 } + (screens + own).map { it to 800 }) {
+            app(SampleTick(lang), lang, *(if (screen == today) arrayOf(today) else arrayOf(today, screen)), width = width) {
+                val on = "${screen.id} ${screen.arg.orEmpty()} ($lang, $width)"
                 assertTrue("$on: ${all()}", canTap(gear) && isButton(gear))
                 assertTrue("$on: ${touchSize(gear)} dp to touch", touchSize(gear) >= 47.9f)
                 val at = place(gear)
@@ -72,7 +74,7 @@ class GearButtonTest {
 
     @Test fun `a tap opens Settings over the screen that is there, and Back leads there again`() = both { lang ->
         val home = tasks(TaskView.OneList(if (lang == "nl") "Thuis" else "Home"))
-        app(SampleTick(lang), lang, today, home) { stack ->
+        app(SampleTick(lang), lang, today, home, width = 800) { stack ->
             click(gear)
             assertEquals(listOf(today, home, settings()), stack.screens)
             assertTrue("the start of Settings: ${all()}", has(s(R.string.set_display)))
@@ -80,8 +82,8 @@ class GearButtonTest {
             click(gear)
             assertEquals(listOf(today, home, settings()), stack.screens)
             // From one of its groups, and from a screen opened out of it, back to the start of Settings.
-            click(s(R.string.set_display))
-            assertEquals(settings(SettingsBlocks.arg(SettingsGroup.Display)), stack.current)
+            stack.open(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Display))
+            settle()
             click(gear)
             assertEquals(listOf(today, home, settings()), stack.screens)
             stack.open(HelpFeature.HELP)
@@ -92,7 +94,7 @@ class GearButtonTest {
             assertEquals(home, stack.current)
         }
         // A group that was opened by itself (a link): the start comes in its place, not on top of it.
-        app(SampleTick(lang), lang, today, settings(OwnSettings.DISPLAY)) { stack ->
+        app(SampleTick(lang), lang, today, settings(OwnSettings.DISPLAY), width = 800) { stack ->
             click(gear)
             assertEquals(listOf(today, settings()), stack.screens)
         }

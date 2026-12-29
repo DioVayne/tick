@@ -93,6 +93,19 @@ class ShellNavTest {
         assertFalse(ShellNav.hasGear(Screen.Destination(DriveFeature.DEST)))
     }
 
+    @Test fun `in Settings are its pages and what is opened out of them, until a screen with tasks or of the bar`() {
+        val calendar = Screen.Destination("calendar")
+        fun inside(vararg stack: Screen.Destination) = ShellNav.inSettings(stack.toList(), listOf("calendar"))
+        assertTrue(inside(today, settings))
+        assertTrue(inside(settings))
+        assertTrue(inside(today, calendar, settings, Screen.Destination(Dest.SETTINGS, "display")))
+        assertTrue(inside(today, settings, Screen.Destination("help")))
+        assertFalse(inside(today, Screen.Destination("help")))
+        for (screen in listOf(today, tasks(), done, Screen.Destination(Dest.TRASH), calendar)) assertFalse("$screen", inside(today, settings, screen))
+        assertTrue(ShellNav.hasField(settings))
+        assertFalse(ShellNav.hasField(Screen.Destination(Dest.SETTINGS, "display")) || ShellNav.hasField(today))
+    }
+
     @Test fun `the sync mark is quiet until there is something to say`() {
         val aside = AsideChange(seq = 1, type = OpType.UPDATE, taskId = "a", title = "Call Sam", status = 403, errorKey = "err.forbidden", message = null, at = 0)
         assertEquals(SyncMark.None, ShellNav.syncMark(SyncState(), false))

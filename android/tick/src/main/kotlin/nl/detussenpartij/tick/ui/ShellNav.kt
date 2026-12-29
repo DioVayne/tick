@@ -146,15 +146,19 @@ object ShellNav {
      * public/app.js), so Back never goes from page to page. A block of Settings ([to] with an argument) lies on the list
      * of Settings when that is open.
      *
+     * Settings is the exception: it lies on the page that is there ([under], whether a screen is such a page), so Back
+     * leads to where you came from.
+     *
      * [keep]: the screens that stand beside a page and not under it, so they stay (the open task in the third column).
      */
-    fun openPage(stack: BackStack, to: Screen.Destination, keep: (Screen.Destination) -> Boolean = { false }) {
+    fun openPage(stack: BackStack, to: Screen.Destination, keep: (Screen.Destination) -> Boolean = { false }, under: (Screen.Destination) -> Boolean = { false }) {
         val screens = stack.screens.filterIsInstance<Screen.Destination>()
         val step = screens.indexOfLast { isView(it) || isTaskScreen(it) || isSearch(it) } + 1
         val over = screens.drop(step)
         val card = over.firstOrNull { !keep(it) }?.takeIf { it.id == Dest.ADD }
         val list = to.copy(arg = null)
-        stack.show(screens.take(step) + over.filter { it == card || keep(it) } + listOfNotNull(list.takeIf { to.id == Dest.SETTINGS && to.arg != null && it in over }, to))
+        val pages = if (to.id == Dest.SETTINGS) over.takeWhile { it.id != Dest.SETTINGS }.filter(under) else emptyList()
+        stack.show(screens.take(step) + over.filter { it == card || keep(it) || it in pages } + listOfNotNull(list.takeIf { to.id == Dest.SETTINGS && to.arg != null && it in over }, to))
     }
 
     /**
@@ -255,6 +259,18 @@ object ShellNav {
         else -> place == NavPlace.None
     }
 
+    /**
+     * Are you in Settings: on its start, on one of its pages, or on a screen that was opened out of it (Help, the
+     * permissions)? [stack]: the screens up to the one that is drawn. Not any more on a screen with tasks, or on one with
+     * an entry of its own in the bar ([bar], their ids). On a phone the top bar is then for Settings alone: the way back
+     * and the title or the search, no gear, no light/dark, and no bar at the bottom.
+     */
+    fun inSettings(stack: List<Screen.Destination>, bar: Collection<String> = emptyList()): Boolean =
+        stack.takeLastWhile { !isTaskScreen(it) && !isView(it) && it.id !in bar }.any { it.id == Dest.SETTINGS }
+
+    /** Is [shown] a screen with its search field in the top bar when that bar is its own: the start of Settings. */
+    fun hasField(shown: Screen.Destination): Boolean = shown.id == Dest.SETTINGS && shown.arg == null
+
     /** Where the app opens after it stopped twice in a row on [avoid] (`CrashLog.State.avoid`): the task list, or Today when it was that one. */
     fun safeStart(avoid: String?): Screen.Destination =
         screen(if (avoid?.substringBefore('+') == Dest.TASKS) TaskView.Today else TaskView.All)
@@ -280,15 +296,15 @@ object ShellNav {
 
     /**
      * What a tap on the gear does (`goSettings` in public/app.js): it opens Settings in front of the tasks that are
-     * there, so back leads there again; the Calendar or another page makes room for it ([openPage]). With Settings on the
+     * there, or of the Calendar or another page, so back leads there again ([openPage]). With Settings on the
      * screen nothing happens; from one of its blocks, or from a screen that was opened out of Settings, it goes back to
-     * the list of Settings instead of opening it once more. [keep]: as in [openPage].
+     * the list of Settings instead of opening it once more. [keep] and [under]: as in [openPage].
      */
-    fun openSettings(stack: BackStack, keep: (Screen.Destination) -> Boolean = { false }) {
+    fun openSettings(stack: BackStack, keep: (Screen.Destination) -> Boolean = { false }, under: (Screen.Destination) -> Boolean = { false }) {
         val settings = Screen.Destination(Dest.SETTINGS)
         val screens = stack.screens.filterIsInstance<Screen.Destination>()
         val at = screens.lastIndexOf(settings)
-        if (at < 0) openPage(stack, settings, keep) else stack.show(screens.take(at + 1) + screens.drop(at + 1).filter(keep))
+        if (at < 0) openPage(stack, settings, keep, under) else stack.show(screens.take(at + 1) + screens.drop(at + 1).filter(keep))
     }
 
     /**

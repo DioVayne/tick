@@ -172,6 +172,8 @@ interface Feature {
  *   over it (the open task). One at a time: the next one takes its place.
  * @property backTo what the way back to it says, from a task that was opened over it, as a whole sentence ("Back to
  *   tidying up"); without it the name of the screen.
+ * @property page what the screen paints behind itself when that is not the colour of the app's pages (the grey of
+ *   Settings): the shell paints it under the top bar and beside the screen too. Not asked where a photo lies behind the app.
  */
 class Destination(
     val id: String,
@@ -193,6 +195,7 @@ class Destination(
     val noBar: Boolean = false,
     val column: Boolean = false,
     val backTo: (@Composable () -> String)? = null,
+    val page: (@Composable () -> Color)? = null,
 )
 
 /**

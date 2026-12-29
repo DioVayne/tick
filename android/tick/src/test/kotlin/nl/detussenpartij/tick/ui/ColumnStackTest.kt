@@ -48,6 +48,13 @@ class ColumnStackTest {
         assertEquals(listOf(all, task("a"), add, calendar), page(all, task("a"), add, to = calendar))
         assertEquals(listOf(all, add, task("a"), calendar), page(all, add, task("a"), to = calendar))
         assertEquals(listOf(all, task("a"), settings), page(all, Screen.Destination(ManagerFeature.DEST), round, task("a"), to = settings))
+        // Settings lies on the page that is there, so back leads to it; a sheet is no such page.
+        fun over(vararg screens: Screen, to: Screen.Destination = settings) = BackStack(screens.toList()).also { ShellNav.openPage(it, to, beside) { screen -> screen == calendar } }.screens
+        assertEquals(listOf(all, calendar, task("a"), settings), over(all, calendar, task("a")))
+        assertEquals(listOf(all, settings), over(all, Screen.Destination(Dest.LIST_MENU, "Home")))
+        assertEquals(listOf(all, calendar, settings, account), over(all, calendar, settings, to = account))
+        assertEquals("what was opened out of Settings goes", listOf(all, settings), over(all, account, calendar))
+        assertEquals("another page takes its place", listOf(all, calendar), over(all, calendar, settings, to = calendar))
         assertEquals(listOf(all, task("a"), settings, account), page(all, settings, task("a"), to = account))
         // The Calendar opened for an appointment does not lie on itself: one step back closes it.
         val on = Screen.Destination(CalendarFeature.DEST, AddOnDay.arg(java.time.LocalDate.of(2030, 1, 9)))

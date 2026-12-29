@@ -291,10 +291,16 @@ class SettingsErrandTest {
     @Test fun `a page of Settings whose feature goes off closes itself, and not the task that lies over it`() {
         val tick = SampleTick("en")
         val task = Screen.Destination(Dest.TASK, "parcel")
+        app(tick, tasks, settings("quickadd"), task) { stack ->
+            tick.features.context.user.set("quickadd", false)
+            settle()
+            assertEquals(listOf<Screen>(tasks, task), stack.screens)
+        }
+        // The page of a group with a switch of its own stays: that switch is there to turn it on again.
         app(tick, tasks, settings("widget"), task) { stack ->
             tick.features.context.user.set("widget", false)
             settle()
-            assertEquals(listOf<Screen>(tasks, task), stack.screens)
+            assertEquals(listOf<Screen>(tasks, settings("widget"), task), stack.screens)
         }
     }
 }

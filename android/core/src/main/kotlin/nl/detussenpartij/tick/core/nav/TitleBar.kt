@@ -37,6 +37,12 @@ class TitleBar : ShellSlot()
 val LocalTitleBar = staticCompositionLocalOf<TitleBar?> { null }
 
 /**
+ * Is the top bar all for this screen now: the way back and what it puts in the [TitleBar], without the buttons of the
+ * app? So Settings on a phone. False where the bar keeps its buttons (a tablet): then the screen draws its field itself.
+ */
+val LocalOwnBar = staticCompositionLocalOf { false }
+
+/**
  * Does something lie over the screen (a sheet, a task, the menu)? A field that is the first of its screen may not be
  * typed in then: Android gives a keyboard that is let go straight to the first thing it finds.
  */

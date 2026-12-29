@@ -117,7 +117,6 @@ class TaskEditTest {
             Screen.Destination(Dest.TASKS, TaskView.Done.arg) to home,
             Screen.Destination(CalendarFeature.DEST) to home,
             Screen.Destination(ManagerFeature.DEST) to home,
-            Screen.Destination(Dest.SETTINGS) to home,
             Screen.Destination(Dest.TRASH) to home,
             Screen.Destination(Dest.SEARCH, home.arg) to home,
         )

@@ -381,7 +381,7 @@ class MenuFlowTest {
     }
 
     @Test fun `no main screen has the arrow back, and the phone's own Back still leads back`() {
-        for (screen in listOf(home, tasks(TaskView.Done), Screen.Destination(Dest.TRASH), Screen.Destination("calendar"), Screen.Destination("manager"), Screen.Destination("help"), Screen.Destination(Dest.SETTINGS))) {
+        for (screen in listOf(home, tasks(TaskView.Done), Screen.Destination(Dest.TRASH), Screen.Destination("calendar"), Screen.Destination("manager"), Screen.Destination("help"))) {
             app(SampleTick(), today, screen) { stack ->
                 assertFalse("$screen: ${all()}", has(s(R.string.nat_back)))
                 back()

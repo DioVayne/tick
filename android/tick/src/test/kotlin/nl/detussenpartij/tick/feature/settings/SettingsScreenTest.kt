@@ -262,7 +262,7 @@ class SettingsScreenTest {
             val marked = "$more: ${s(R.string.set_title)}, ${s(R.string.nat_news_new)}"
             assertTrue("the dot at More: ${all()}", has(marked))
             click(marked)
-            click("${s(R.string.set_title)}, ${s(R.string.nat_news_new)}")
+            click("${s(R.string.set_title)}, ${s(R.string.nat_news_new)}", last = true)
             assertEquals(settings(), stack.current)
             assertTrue("the dot at the row of Help: ${all()}", has(s(R.string.nat_news_new)))
             click(s(R.string.nat_about_help))
