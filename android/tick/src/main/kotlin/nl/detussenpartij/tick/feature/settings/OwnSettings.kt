@@ -73,11 +73,21 @@ internal object OwnSettings {
                 SettingsFind(PALETTE, R.string.set_palette, R.string.nat_find_palette),
                 SettingsFind(FONT, R.string.set_font, R.string.nat_find_font),
                 SettingsFind(DENSITY, R.string.set_density, R.string.nat_find_density),
-                SettingsFind(LANGUAGE, R.string.set_language, R.string.nat_find_language),
             ),
             // The language the app is in now, also when it follows the phone: this text is itself in that language.
             line = { SettingsLine.Says(stringResource(R.string.nat_now_language)) },
+            card = false,
             content = { DisplayBlock() },
+        ),
+        // Under the background photo, in a box of its own.
+        SettingsSection(
+            id = LANGUAGE,
+            title = R.string.set_language,
+            group = SettingsGroup.Display,
+            order = 30,
+            words = R.string.nat_find_language,
+            card = false,
+            content = { LanguageBlock() },
         ),
         // With the notifications, as in the web app.
         SettingsSection(

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -166,9 +167,10 @@ fun <T> Segments(
     onSelect: (T) -> Unit,
 ) {
     val colors = TickTheme.colors
-    val shape = TickTheme.shapes.control
+    // Half of the 48 dp a word is high: fully round next to each other, and still a box when they stand under each other.
+    val shape = RoundedCornerShape(24.dp)
     Layout(
-        modifier = modifier.fillMaxWidth().clip(shape).background(colors.fill).padding(SEGMENT_GAP).selectableGroup(),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp + SEGMENT_GAP)).background(TickTheme.rowInset).padding(SEGMENT_GAP).selectableGroup(),
         content = {
             for ((value, name) in options) {
                 val on = value == selected

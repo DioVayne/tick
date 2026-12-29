@@ -111,6 +111,10 @@ sealed interface RowIcon {
 val TickTheme.settingsPage: Color
     @Composable @ReadOnlyComposable get() = if (LocalBackdrop.current != null) Color.Transparent else if (colors.isDark) colors.side else colors.fill
 
+/** A quiet surface inside a box: behind the buttons of a choice, behind an example. */
+val TickTheme.rowInset: Color
+    @Composable @ReadOnlyComposable get() = if (colors.isDark) colors.side else colors.fill
+
 /** The box around rows: round on the outside, and every row its own surface with [ROW_GAP] between them. */
 @Composable
 fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -158,6 +162,7 @@ fun InfoLine(text: String, modifier: Modifier = Modifier) {
  * @param selected what it opens stands beside it (a wide window).
  * @param dot what a dot at the end means for a screen reader ("New"); null: no dot.
  * @param danger the title in red, for what cannot be taken back.
+ * @param action a tap does something here and now ("Add place", "Refresh now"): the title and its icon in the colour of a link.
  * @param enabled false: it rests (no connection); [state] then says why.
  */
 @Composable
@@ -170,6 +175,7 @@ fun OpenRow(
     selected: Boolean = false,
     dot: String? = null,
     danger: Boolean = false,
+    action: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
@@ -177,8 +183,8 @@ fun OpenRow(
         modifier = Modifier.surface(selected).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { this.selected = selected }.inside(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowFront(icon, enabled)
-        RowWords(marked ?: AnnotatedString(title), state, enabled = enabled, danger = danger, warning = warning)
+        RowFront(icon, enabled, action)
+        RowWords(marked ?: AnnotatedString(title), state, enabled = enabled, danger = danger, warning = warning, action = action)
         if (dot != null) Box(Modifier.padding(start = 12.dp).size(8.dp).clip(CircleShape).background(TickTheme.colors.accent).semantics { contentDescription = dot })
     }
 }
@@ -215,6 +221,7 @@ fun SwitchRow(title: String, on: Boolean, state: String? = null, icon: RowIcon? 
  *
  * @param minHeight lower in the block at the top of Settings than on a page.
  * @param opens what a tap on the words opens, for a screen reader ("opens Notifications"); null: only the words.
+ * @param enabled false: both rest; [state] then says why.
  */
 @Composable
 fun SplitRow(
@@ -231,7 +238,7 @@ fun SplitRow(
 ) {
     Row(Modifier.surface().height(IntrinsicSize.Min).heightIn(min = minHeight), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = opens, onClick = onOpen).padding(start = ROW_INSET, end = 12.dp, top = 9.dp, bottom = 9.dp),
+            Modifier.weight(1f).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClickLabel = opens, onClick = onOpen).padding(start = ROW_INSET, end = 12.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RowFront(icon, enabled)
@@ -460,22 +467,22 @@ private fun Modifier.surface(selected: Boolean = false): Modifier =
 private fun Modifier.inside(): Modifier = heightIn(min = ROW_HEIGHT).padding(horizontal = ROW_INSET, vertical = 9.dp)
 
 @Composable
-private fun RowScope.RowWords(title: AnnotatedString, state: String?, enabled: Boolean = true, danger: Boolean = false, warning: String? = null) {
+private fun RowScope.RowWords(title: AnnotatedString, state: String?, enabled: Boolean = true, danger: Boolean = false, warning: String? = null, action: Boolean = false) {
     val colors = TickTheme.colors
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = TickTheme.type.body, fontWeight = FontWeight.Medium, color = if (!enabled) colors.muted else if (danger) colors.danger else colors.text, modifier = Modifier.fillMaxWidth())
+        Text(title, style = TickTheme.type.body, fontWeight = FontWeight.Medium, color = if (!enabled) colors.muted else if (danger) colors.danger else if (action) colors.link else colors.text, modifier = Modifier.fillMaxWidth())
         val under = warning ?: state
         if (under != null) Text(under, style = TickTheme.type.meta, color = if (warning != null) colors.bell else colors.muted)
     }
 }
 
 @Composable
-private fun RowFront(icon: RowIcon?, enabled: Boolean) {
+private fun RowFront(icon: RowIcon?, enabled: Boolean, action: Boolean = false) {
     val colors = TickTheme.colors
     val dark = colors.isDark
     when (icon) {
         null -> return
-        is RowIcon.Plain -> Icon(icon.icon, contentDescription = null, tint = colors.muted, modifier = Modifier.padding(end = 14.dp).size(22.dp))
+        is RowIcon.Plain -> Icon(icon.icon, contentDescription = null, tint = if (action && enabled) colors.link else colors.muted, modifier = Modifier.padding(end = 14.dp).size(22.dp))
         is RowIcon.Circle -> {
             val (back, tint) = when (icon.tint) {
                 RowTint.Blue -> mix(colors.card, colors.accent, if (dark) 0.24f else 0.13f) to colors.link
