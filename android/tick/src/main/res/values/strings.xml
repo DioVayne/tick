@@ -1139,8 +1139,9 @@
     <string name="nat_phone_missing_one">The phone does not allow 1 thing yet</string>
     <!-- {n} -->
     <string name="nat_phone_missing_many">The phone does not allow %1$s things yet</string>
-    <string name="nat_phone_open">Show</string>
     <string name="nat_phone_leave">Leave it</string>
+    <string name="nat_need_title">This still has to be turned on</string>
+    <string name="nat_need_more">1 more thing</string>
     <string name="nat_need_notifications">You get no notifications</string>
     <string name="nat_need_notifications_do">Allow notifications.</string>
     <string name="nat_need_exact">Reminders may come late</string>

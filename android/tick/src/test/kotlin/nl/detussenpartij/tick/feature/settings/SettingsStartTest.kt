@@ -43,7 +43,7 @@ import org.robolectric.shadows.ShadowAlarmManager
 
 /**
  * The start screen of Settings in the whole app: the lines under the groups say how things really are and follow what
- * changes, the warning is there only while something that is on is held back by the phone, and the search opens a
+ * changes, what the phone holds back stands on top (RightsGroupTest), and the search opens a
  * setting and is still there on the way back. Plus what the groups say on an older login and an older Tick.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -181,93 +181,6 @@ class SettingsStartTest {
             val left = SettingsBlocks.of(tick.features.enabled(), tick.features.context.server).any { it.group == SettingsGroup.Tasks }
             assertEquals("a group with nothing in it is not there: ${all()}", left, canTap(s(R.string.nat_group_tasks)))
             assertTrue("the ones with a switch of their own stay", canTap(s(R.string.set_notifications)) && canTap(s(R.string.set_places)))
-        }
-    }
-
-    // ---------- the warning ----------
-
-    /** Robolectric's phone allows nothing by itself. */
-    @Test fun `the warning names what the phone does not allow, and opens the list`() = both { lang ->
-        app(SampleTick(lang), lang, today, settings()) { stack ->
-            val title = all().firstOrNull { it.startsWith(s(R.string.nat_phone_missing_many, "9").substringBefore("9")) }
-            assertTrue("the warning: ${all()}", title != null)
-            assertTrue("with names: ${all()}", all().any { s(R.string.nat_phone_perm_notifications) + ", " in it })
-            assertFalse("not for a calendar nobody ticked", all().any { it.startsWith(s(R.string.nat_phone_perm_notifications)) && it.endsWith(s(R.string.nat_phone_perm_calendar)) })
-            // Location is not given at all: named once, not once more for "all the time", and counted once.
-            val names = all().first { it.startsWith(s(R.string.nat_phone_perm_notifications) + ", ") }
-            assertEquals(names, 1, names.split(s(R.string.nat_phone_perm_location)).size - 1)
-            assertEquals("as many things as names", s(R.string.nat_phone_missing_many, names.split(", ").size.toString()), title)
-            click(s(R.string.nat_phone_open))
-            assertEquals(Screen.Destination(LegacyPhone.SCREEN), stack.current)
-        }
-    }
-
-    @Test fun `one thing that is missing is asked for on the spot, and with nothing missing there is no warning`() = both { lang ->
-        allowEverything()
-        val app = RuntimeEnvironment.getApplication()
-        app(SampleTick(lang), lang, today, settings()) {
-            assertFalse("all is well: ${all()}", has(s(R.string.nat_phone_missing_one)) || has(s(R.string.nat_phone_open)))
-        }
-        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        app(SampleTick(lang), lang, today, settings()) { stack ->
-            assertTrue("one thing: ${all()}", has(s(R.string.nat_phone_missing_one)))
-            assertTrue("what and why", has(s(R.string.nat_phone_perm_always) + ". " + s(R.string.nat_phone_perm_always_for)))
-            click(s(R.string.nat_phone_perm_allow))
-            assertEquals("asked here", settings(), stack.current)
-        }
-        // Location notifications off: nothing needs it, so nothing is wrong.
-        val off = SampleTick(lang).also { it.features.context.user.set("places", false) }
-        app(off, lang, today, settings()) {
-            assertFalse("switched off: ${all()}", has(s(R.string.nat_phone_missing_one)))
-        }
-        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-    }
-
-    private fun battery(allowed: Boolean) {
-        val app = RuntimeEnvironment.getApplication()
-        shadowOf(app.getSystemService(android.os.PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, allowed)
-    }
-
-    @Test fun `the battery alone can be left as it is, and then only counts again after it was allowed once`() = both { lang ->
-        allowEverything()
-        battery(false)
-        val sample = SampleTick(lang)
-        app(sample, lang, today, settings()) { stack ->
-            assertTrue("the battery: ${all()}", has(s(R.string.nat_phone_missing_one)) && has(s(R.string.nat_phone_perm_battery) + ". " + s(R.string.nat_phone_perm_battery_for)))
-            val leave = s(R.string.nat_phone_leave) + ", " + s(R.string.nat_phone_missing_one)
-            assertTrue("${touchSize(leave)} dp", canTap(leave) && touchSize(leave) >= 48f)
-            click(s(R.string.nat_phone_leave))
-            assertFalse("gone at once: ${all()}", has(s(R.string.nat_phone_missing_one)) || has(s(R.string.nat_phone_leave)))
-            assertEquals(settings(), stack.current)
-            // The list still says it, with the button that asks for it.
-            click(s(R.string.nat_head_phone))
-            assertTrue("its row names it: ${all()}", has(s(R.string.nat_feature_needs, s(R.string.nat_phone_perm_battery))))
-            click(s(R.string.nat_phone_perms_title))
-            assertTrue(all().toString(), has(s(R.string.nat_phone_perm_battery)) && has(s(R.string.nat_phone_perm_missing)) && canTap(s(R.string.nat_phone_perm_allow)))
-        }
-        app(SampleTick(lang), lang, today, settings()) { assertFalse("the next time too: ${all()}", has(s(R.string.nat_phone_missing_one))) }
-        // Something else warns as always, without the battery and without a way to leave it.
-        val phone = shadowOf(RuntimeEnvironment.getApplication())
-        phone.denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        app(SampleTick(lang), lang, today, settings()) {
-            assertTrue("the location: ${all()}", has(s(R.string.nat_phone_missing_one)) && has(s(R.string.nat_phone_perm_always) + ". " + s(R.string.nat_phone_perm_always_for)))
-            assertFalse("location cannot be left: ${all()}", has(s(R.string.nat_phone_leave)))
-        }
-        phone.grantPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        // Allowed once, and taken away later: that is news.
-        battery(true)
-        app(SampleTick(lang), lang, today, settings()) { assertFalse(has(s(R.string.nat_phone_missing_one))) }
-        battery(false)
-        app(SampleTick(lang), lang, today, settings()) { assertTrue("warns again: ${all()}", has(s(R.string.nat_phone_missing_one)) && has(s(R.string.nat_phone_leave))) }
-    }
-
-    @Test fun `with more things missing the battery cannot be left yet`() = both { lang ->
-        allowEverything()
-        battery(false)
-        ShadowAlarmManager.setCanScheduleExactAlarms(false)
-        app(SampleTick(lang), lang, today, settings()) {
-            assertTrue("two things: ${all()}", has(s(R.string.nat_phone_missing_many, "2")) && has(s(R.string.nat_phone_open)))
-            assertFalse(has(s(R.string.nat_phone_leave)))
         }
     }
 

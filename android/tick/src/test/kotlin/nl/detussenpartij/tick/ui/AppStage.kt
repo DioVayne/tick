@@ -226,12 +226,12 @@ internal class AppStage(
     }
 
     /** Another window comes over the app while [then] runs; after it the app is back. */
-    fun covered(then: () -> Unit) {
+    fun covered(settled: Boolean = true, then: () -> Unit) {
         controller.pause().stop()
         then()
         // As Android does it; after only a start, the next stop would not reach the app.
         controller.restart().resume()
-        settle()
+        if (settled) settle()
     }
 
     /** Lets the screen go on until [ok]: for an answer that comes from another thread (`SampleTick.slow`). */

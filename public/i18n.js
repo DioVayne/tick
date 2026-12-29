@@ -2317,9 +2317,10 @@ export const STRINGS = {
     'nat.phone_build_play': "The Google Play app.",
     'nat.phone_missing_one': 'The phone does not allow 1 thing yet',
     'nat.phone_missing_many': 'The phone does not allow {n} things yet',
-    'nat.phone_open': "Show",
     'nat.phone_leave': "Leave it",
     // Q-95: what the phone must still allow (Settings, the gear and Today in the native Android app; NeededRights.kt)
+    'nat.need_title': 'This still has to be turned on',
+    'nat.need_more': '1 more thing',
     'nat.need_notifications': 'You get no notifications',
     'nat.need_notifications_do': 'Allow notifications.',
     'nat.need_exact': 'Reminders may come late',
@@ -4911,9 +4912,10 @@ export const STRINGS = {
     'nat.phone_build_play': "De app uit Google Play.",
     'nat.phone_missing_one': 'De telefoon staat 1 ding nog niet toe',
     'nat.phone_missing_many': 'De telefoon staat {n} dingen nog niet toe',
-    'nat.phone_open': "Bekijken",
     'nat.phone_leave': "Zo laten",
     // Q-95: wat de telefoon nog moet toestaan (Instellingen, het tandwiel en Vandaag in de native Android-app; NeededRights.kt)
+    'nat.need_title': 'Dit moet nog aan',
+    'nat.need_more': 'Nog 1 ding',
     'nat.need_notifications': 'Je krijgt geen meldingen',
     'nat.need_notifications_do': 'Sta meldingen toe.',
     'nat.need_exact': 'Herinneringen kunnen te laat komen',

@@ -39,12 +39,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
-import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.design.WarningCard
 import nl.detussenpartij.tick.core.design.mix
 
 /*
@@ -118,12 +116,6 @@ internal fun StatusLine(ok: Boolean, title: String, note: String?, action: Pair<
         }
         if (large) button()
     }
-}
-
-/** The warning on the start screen of Settings: a [title], what it is about, a button, and with [other] a quieter second one. New ones: `WarningCard` in `core/design`. */
-@Composable
-internal fun NoticeCard(title: String, text: String, button: String, other: Pair<String, () -> Unit>? = null, onClick: () -> Unit) {
-    WarningCard(TickIcons.Info, title, text, RowButton(button, onClick = onClick), other = other?.let { (says, act) -> RowButton(says, onClick = act) })
 }
 
 /** A part that is folded shut until its [label] is tapped. */

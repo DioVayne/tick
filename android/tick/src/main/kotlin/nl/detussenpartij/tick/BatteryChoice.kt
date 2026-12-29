@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
 
 /**
- * "Leave it" at the warning about the battery (`PhoneNotice`): the person keeps Android's limit on purpose, so the
- * battery no longer raises that card on this phone. Kept with the phone, not with the account. It ends when the phone
+ * "Leave it" at the warning about the battery (`RightsGroup`): the person keeps Android's limit on purpose, so the
+ * battery no longer raises that warning on this phone. Kept with the phone, not with the account. It ends when the phone
  * allows it once ([saw]): when that is taken away later, it is news again.
  */
 internal object BatteryChoice {

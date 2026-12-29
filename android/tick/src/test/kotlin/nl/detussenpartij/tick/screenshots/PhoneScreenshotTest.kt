@@ -21,7 +21,6 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.feature.phone.PhoneFeature
-import nl.detussenpartij.tick.feature.phone.PhoneNoticeContent
 import nl.detussenpartij.tick.feature.phone.PhoneScreenContent
 import nl.detussenpartij.tick.feature.phone.SyncSettingsContent
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
@@ -66,7 +65,7 @@ class PhoneScreenshotTest {
         PhoneCheckRow(PhoneCheck.NOTIFICATIONS, true),
         PhoneCheckRow(PhoneCheck.EXACT_ALARMS, true),
         PhoneCheckRow(PhoneCheck.LOCATION, true),
-        PhoneCheckRow(PhoneCheck.LOCATION_ALWAYS, false),
+        PhoneCheckRow(PhoneCheck.LOCATION_ALWAYS, false, asks = false),
         PhoneCheckRow(PhoneCheck.ACTIVITY, true),
         PhoneCheckRow(PhoneCheck.CALENDAR, false),
         PhoneCheckRow(PhoneCheck.MICROPHONE, true),
@@ -81,19 +80,6 @@ class PhoneScreenshotTest {
     @Test fun `the phone screen when all is well, in the Google Play app`() {
         val play = listOf(PhoneCheck.NOTIFICATIONS, PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS, PhoneCheck.CALENDAR).map { PhoneCheckRow(it, true) }
         for ((lang, night) in listOf("en" to false, "nl" to true)) capture("phone-ok", lang, night, height = 700) { PhoneScreenContent(play) {} }
-    }
-
-    @Test fun `the warning on the start screen of Settings - one thing and more things`() {
-        for ((lang, night) in looks) capture("phone-notice", lang, night, height = 620) { Warnings() }
-        capture("phone-notice", "nl", false, height = 960, fontScale = 1.5f) { Warnings() }
-    }
-
-    @Composable private fun Warnings() {
-        Column(Modifier.padding(TickTheme.spacing.page), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.page)) {
-            PhoneNoticeContent(listOf(PhoneCheck.LOCATION_ALWAYS), onAllow = {}, onLeave = {}, onOpen = {})
-            PhoneNoticeContent(listOf(PhoneCheck.BATTERY), onAllow = {}, onLeave = {}, onOpen = {})
-            PhoneNoticeContent(listOf(PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.BATTERY), onAllow = {}, onLeave = {}, onOpen = {})
-        }
     }
 
     @Test fun `refreshing - when the last round failed, and when all is sent`() {

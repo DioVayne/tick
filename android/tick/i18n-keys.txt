@@ -821,9 +821,10 @@ nat.phone_build_general
 nat.phone_build_play
 nat.phone_missing_one
 nat.phone_missing_many
-nat.phone_open
 nat.phone_leave
 # Q-95: what the phone must still allow (NeededRights.kt, ui/Shell.kt, feature/today/RightsLine.kt)
+nat.need_title
+nat.need_more
 nat.need_notifications
 nat.need_notifications_do
 nat.need_exact
