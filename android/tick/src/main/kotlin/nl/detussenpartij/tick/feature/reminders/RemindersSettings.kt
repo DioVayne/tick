@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.StatusLine
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.MasterAccess
 import nl.detussenpartij.tick.core.notify.PushState
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 
@@ -53,17 +55,42 @@ fun pushText(state: PushState): Int? = when (state) {
     PushState.ERROR -> R.string.reminders_push_error
 }
 
-/** The word on the start screen of Settings: "on", or that the phone does not show them. */
+/** What the switch "Use notifications" needs of the phone: the permission (Android 13), and that Tick is not silenced in the phone's settings. */
 @Composable
-internal fun remindersLine(): String {
+internal fun remindersAccess(): MasterAccess {
     val context = LocalContext.current
-    val board = remember(context) { TickCore.get(context).reminders.board }
-    var allowed by remember { mutableStateOf(board.allowed()) }
+    val core = remember(context) { TickCore.get(context) }
+    val activity = LocalActivity.current
+    // Not the scope of this screen: the plan is finished, also when the screen goes at once.
+    val scope = LocalEditScope.current
+    var allowed by remember { mutableStateOf(core.reminders.board.allowed()) }
+
+    fun look() {
+        val before = allowed
+        allowed = core.reminders.board.allowed()
+        // A reminder that was waiting for permission shows now.
+        if (allowed && !before) scope.launch { core.reminders.replan() }
+    }
     LifecycleResumeEffect(Unit) {
-        allowed = board.allowed()
+        look()
         onPauseOrDispose {}
     }
-    return stringResource(if (allowed) R.string.nat_now_notify_on else R.string.nat_now_notify_off)
+
+    fun openSettings() = context.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+    val question = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        look()
+        // Refused for good, or switched off in the phone's settings: Android asks nothing any more, only they can change it.
+        val again = !granted && activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+        if (!allowed && !again) openSettings()
+    }
+    val go = { if (!core.reminders.board.allowed()) question.launch(Manifest.permission.POST_NOTIFICATIONS) else look() }
+    return MasterAccess(
+        missing = if (allowed) null else stringResource(R.string.nat_notify_refused),
+        title = stringResource(R.string.set_notifications),
+        why = stringResource(R.string.nat_notify_refused_text),
+        allow = go,
+        ask = go,
+    )
 }
 
 /**

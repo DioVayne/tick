@@ -40,10 +40,12 @@ object RoadFeature : Feature {
         SettingsSection(
             id = "road",
             title = R.string.nat_road_dialog_title,
-            group = SettingsGroup.Notify,
-            order = 50,
+            group = SettingsGroup.Places,
+            order = 20,
             words = R.string.nat_find_road,
-            heading = SettingsHeading.Road,
+            heading = SettingsHeading.OnTheRoad,
+            // Without location notifications there is nothing to be on time for.
+            needs = "places",
             content = { RoadSettings() },
         ),
     )

@@ -49,10 +49,10 @@ object DriveFeature : Feature, WatchesShell {
         SettingsSection(
             id = "drive",
             title = R.string.set_drive,
-            group = SettingsGroup.Notify,
-            order = 60,
+            group = SettingsGroup.Places,
+            order = 30,
             words = R.string.nat_find_drive,
-            heading = SettingsHeading.Road,
+            heading = SettingsHeading.OnTheRoad,
             everyDevice = true,
             content = { DriveSettings() },
         ),

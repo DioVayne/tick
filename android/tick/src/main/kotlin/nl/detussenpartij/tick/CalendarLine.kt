@@ -10,16 +10,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.core.calendar.CalendarState
 import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 
 /**
- * "2 calendars linked", for the line of "Calendar and time" on the start screen of Settings: said by both features
+ * "2 linked", for the row "Calendars" on the start screen of Settings: said by both features
  * that link calendars (`phonecal` and `webpages`), so it is there when either is on. It counts what the server last
  * said, kept on the phone, and asks again when that is old; until the server ever said, the calendars that are ticked
- * on this phone. Null while nothing is known: nothing is better than "no calendar" that is not true.
+ * on this phone. [SettingsLine.Unknown] while nothing is known: better than "none linked" that is not true.
  */
 @Composable
-internal fun calendarLine(): String? {
+internal fun calendarLine(): SettingsLine {
     val repo = LocalRepository.current
     val context = LocalContext.current
     val clock = LocalClock.current
@@ -30,12 +31,12 @@ internal fun calendarLine(): String? {
         if (asked && (at == null || clock() - at > Calendars.STALE_MS)) repo.calendars.refresh(renew = false)
     }
     val ticked = remember(state) { LegacyPhone.tickedCalendars(context) }
-    val n = linkedCalendars(state, ticked) ?: return null
-    return when (n) {
+    val n = linkedCalendars(state, ticked) ?: return SettingsLine.Unknown
+    return SettingsLine.Says(when (n) {
         0 -> stringResource(R.string.nat_now_cal_none)
         1 -> stringResource(R.string.nat_now_cal_one)
         else -> stringResource(R.string.nat_now_cal_many, n.toString())
-    }
+    })
 }
 
 /** How many calendars are linked, as far as the phone knows: see [calendarLine]. */

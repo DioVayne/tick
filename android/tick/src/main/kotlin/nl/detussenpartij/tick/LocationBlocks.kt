@@ -7,7 +7,6 @@ import android.net.Uri
 import android.provider.Settings
 import android.util.Log
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -39,10 +39,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.WarningCard
+import nl.detussenpartij.tick.core.design.mix
 
 /*
  * The small parts the settings of the features are made of: a line of text, a button, a switch, how something stands,
@@ -117,24 +120,10 @@ internal fun StatusLine(ok: Boolean, title: String, note: String?, action: Pair<
     }
 }
 
-/** A card that asks for attention (what the phone does not allow yet): a [title], what it is about, a button, and with [other] a quieter second one. */
+/** The warning on the start screen of Settings: a [title], what it is about, a button, and with [other] a quieter second one. New ones: `WarningCard` in `core/design`. */
 @Composable
 internal fun NoticeCard(title: String, text: String, button: String, other: Pair<String, () -> Unit>? = null, onClick: () -> Unit) {
-    val colors = TickTheme.colors
-    val shape = TickTheme.shapes.card
-    Column(
-        modifier = Modifier.fillMaxWidth().clip(shape).background(colors.card).border(1.5.dp, colors.bell, shape).padding(TickTheme.spacing.block),
-        verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap),
-    ) {
-        Text(title, style = TickTheme.type.body, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
-        BlockText(text, quiet = true)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.hair)) {
-            OutlinedButton(onClick = onClick, shape = TickTheme.shapes.control, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(button, style = TickTheme.type.label, color = colors.link)
-            }
-            if (other != null) TextButton(onClick = other.second, modifier = Modifier.heightIn(min = 48.dp)) { Text(other.first, style = TickTheme.type.label, color = colors.link) }
-        }
-    }
+    WarningCard(TickIcons.Info, title, text, RowButton(button, onClick = onClick), other = other?.let { (says, act) -> RowButton(says, onClick = act) })
 }
 
 /** A part that is folded shut until its [label] is tapped. */

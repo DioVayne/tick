@@ -77,7 +77,7 @@ import java.time.LocalDate
 private const val PAGE_EDGE = 8
 
 /** The argument of [Dest.SETTINGS] that opens the settings of the calendars (`SettingsBlocks.arg` in the feature `settings`). */
-private val CALENDAR_SETTINGS = "group-" + SettingsGroup.Time.name.lowercase()
+private val CALENDAR_SETTINGS = "group-" + SettingsGroup.Calendars.name.lowercase()
 
 /**
  * The Calendar, as public/calendarview.js: a month, or the agenda, one running list of the coming days. The tasks
@@ -148,7 +148,7 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
 
     val server by repo.serverConfig.collectAsStateWithLifecycle(ServerConfig.NONE)
     // A Tick from before the app's own login has nothing in that group of Settings: then its start screen.
-    val hasSettings = remember(enabled, server) { enabled.orEmpty().any { feature -> feature.settings(server).any { it.group == SettingsGroup.Time } } }
+    val hasSettings = remember(enabled, server) { enabled.orEmpty().any { feature -> feature.settings(server).any { it.group == SettingsGroup.Calendars } } }
 
     // The appointments: asked of the server only when this Tick has linked calendars at all.
     val calendarOn = server.flag(CalendarData.CALENDAR_FLAG)

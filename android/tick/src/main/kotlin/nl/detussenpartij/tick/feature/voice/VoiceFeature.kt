@@ -30,6 +30,8 @@ import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.phoneNeeds
@@ -78,9 +80,11 @@ object VoiceFeature : Feature, KeepsUnsent {
             id = "voice",
             title = R.string.voice_button,
             group = SettingsGroup.Tasks,
-            order = 20,
+            order = 40,
             words = R.string.nat_find_voice,
-            line = { stringResource(R.string.nat_now_voice) },
+            heading = SettingsHeading.Adding,
+            place = SettingsPlace.Page,
+            subtitle = { stringResource(R.string.nat_voice_from) },
             content = { BlockText(stringResource(R.string.nat_voice_help), quiet = true) },
         ),
     )

@@ -16,7 +16,6 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
-import nl.detussenpartij.tick.core.feature.SettingsHeading
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.places.PlaceMap
@@ -32,7 +31,7 @@ import nl.detussenpartij.tick.core.web.WebMap
  *   own (`NATIVE_SECTIONS` in public/native.js).
  * @property title the name in Settings and in the top bar; [note] says what is in it and [words] are other words the
  *   search of Settings finds it by.
- * @property group and [order], [heading]: its place in Settings.
+ * @property group and [order]: its place in Settings.
  * @property shows does this block exist for this person on this Tick? The same condition as the web app's own
  *   Settings (public/settingsview.js), from the same answers of the server.
  * @property ready how to see that the page shows what it was opened for (`WebPage`).
@@ -46,7 +45,6 @@ internal class WebPageEntry(
     val group: SettingsGroup,
     val order: Int,
     val icon: ImageVector,
-    val heading: SettingsHeading? = null,
     val ready: String = WebHost.SETTINGS_READY,
     val shows: (ServerConfig) -> Boolean = { true },
 )
@@ -92,17 +90,16 @@ object WebPagesFeature : Feature {
         WebPageEntry(BACKGROUND, "/?settings=account", R.string.set_background, R.string.nat_web_background_note, R.string.nat_find_background, SettingsGroup.Display, 20, TickIcons.Palette, ready = WebHost.BACKGROUND_READY) { it.flag(FILES_FLAG) },
         WebPageEntry("account", "/?settings=account", R.string.nat_web_account, R.string.nat_web_account_note, R.string.nat_find_web_account, SettingsGroup.Account, 20, TickIcons.User),
         WebPageEntry("data", "/?settings=data", R.string.nat_web_data, R.string.nat_web_data_note, R.string.nat_find_data, SettingsGroup.Account, 40, TickIcons.Data),
-        // Two ways to the same page: what most people look for there (the colours, and Blocking or Info) has a row under its own name.
-        WebPageEntry("calendars", "/?settings=calendar", R.string.nat_web_calendars, R.string.nat_web_calendars_note, R.string.nat_find_web_calendars, SettingsGroup.Time, 5, TickIcons.Calendar, SettingsHeading.Calendars) { it.flag(CALENDAR_FLAG) },
-        WebPageEntry("calendar", "/?settings=calendar", R.string.nat_web_calendar, R.string.nat_web_calendar_note, R.string.nat_find_web_calendar, SettingsGroup.Time, 20, TickIcons.Globe, SettingsHeading.Calendars) { it.flag(CALENDAR_FLAG) },
-        WebPageEntry("hatrigger", "/?settings=hatrigger", R.string.nat_web_hatrigger, R.string.nat_web_hatrigger_note, R.string.nat_find_hatrigger, SettingsGroup.Advanced, 60, TickIcons.Bolt, SettingsHeading.Links),
-        WebPageEntry("advanced", "/?settings=advanced", R.string.nat_web_advanced, R.string.nat_web_advanced_note, R.string.nat_find_keys, SettingsGroup.Advanced, 70, TickIcons.Data, SettingsHeading.Links),
+        WebPageEntry("calendar", "/?settings=calendar", R.string.nat_linked_cal, R.string.nat_linked_cal_note, R.string.nat_find_web_calendar, SettingsGroup.Calendars, 20, TickIcons.Calendar) { it.flag(CALENDAR_FLAG) },
+        WebPageEntry("hatrigger", "/?settings=hatrigger", R.string.nat_web_hatrigger, R.string.nat_web_hatrigger_note, R.string.nat_find_hatrigger, SettingsGroup.Advanced, 10, TickIcons.Bolt),
+        WebPageEntry("advanced", "/?settings=advanced", R.string.nat_web_advanced, R.string.nat_web_advanced_note, R.string.nat_find_keys, SettingsGroup.Advanced, 20, TickIcons.Data),
     )
 
     /** The page the background photo is chosen and removed on. */
     internal const val BACKGROUND = "background"
 
-    internal fun page(id: String?): WebPageEntry? = PAGES.firstOrNull { it.id == id }
+    /** The page [id]; "calendars" was a second row to the same page, and a screen the phone kept may still have it. */
+    internal fun page(id: String?): WebPageEntry? = PAGES.firstOrNull { it.id == if (id == "calendars") "calendar" else id }
 
     /** The pages that exist for this person, for what the server said. */
     internal fun rows(server: ServerConfig): List<WebPageEntry> = PAGES.filter { it.shows(server) }
@@ -153,27 +150,21 @@ object WebPagesFeature : Feature {
             group = page.group,
             order = page.order,
             words = page.words,
-            heading = page.heading,
             place = SettingsPlace.Screen(WEB, page.id),
             icon = page.icon,
             subtitle = { stringResource(page.note) },
-            line = when (page.heading) {
-                SettingsHeading.Calendars -> ({ calendarLine() })
-                SettingsHeading.Links -> ({ stringResource(R.string.nat_now_links) })
-                else -> null
-            },
+            line = if (page.group == SettingsGroup.Calendars) ({ calendarLine() }) else null,
         )
     } + listOfNotNull(
         if (!adminRow(server)) null else SettingsSection(
             id = section("admin"),
             title = R.string.nat_web_admin,
             group = SettingsGroup.Advanced,
-            order = 110,
+            order = 90,
             words = R.string.nat_find_admin,
-            heading = SettingsHeading.App,
             // Not a page in the app: it leaves the app, and the line under it says so.
             place = SettingsPlace.Action { rememberOpenTick() },
-            icon = TickIcons.Globe,
+            icon = TickIcons.Outside,
             subtitle = { stringResource(R.string.nat_web_admin_note) },
         ),
     )

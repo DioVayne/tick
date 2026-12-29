@@ -44,6 +44,9 @@ class SavedPlaces internal constructor(store: LocalStore, private val online: On
     /** The favourites in the server's order (by name), as the phone last saw them. */
     val saved: Flow<List<SavedPlace>> = kept.flow.map(::parse).distinctUntilChanged()
 
+    /** How many favourites there are; null while the server never said on this phone. */
+    val count: Flow<Int?> = kept.flow.map { answer -> answer?.let { parse(it).size } }.distinctUntilChanged()
+
     /** Fetches the favourites again (`GET /api/places`); a failure leaves what the phone had. */
     suspend fun load(): Online = online("GET", "/api/places", null) { res ->
         res.array?.let { kept.keep(this, it) }

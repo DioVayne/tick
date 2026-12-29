@@ -24,7 +24,6 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.feature.ServerConfig
-import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
@@ -59,11 +58,9 @@ object ManagerFeature : Feature {
             id = "manager",
             title = R.string.bb_manager,
             group = SettingsGroup.Tasks,
-            order = 40,
+            order = 20,
             words = R.string.nat_find_manager,
-            finds = listOf(SettingsFind("manager", R.string.set_tickmanager, R.string.nat_find_manager)),
             everyDevice = true,
-            line = { stringResource(R.string.nat_now_manager) },
             content = { ManagerSettings() },
         ),
     )
@@ -114,11 +111,11 @@ private fun shownNow(): Boolean {
     return ManagerFeature.shown(config)
 }
 
-/** "Show Tickmanager" (`managerRow` in public/settingsview.js): on the account, so for every device. */
+/** "Tidy up" (`managerRow`, "Show Tickmanager", in public/settingsview.js): on the account, so for every device. */
 @Composable
 internal fun ManagerSettings() {
     AccountSwitch(
-        name = stringResource(R.string.set_tickmanager),
+        name = stringResource(R.string.bb_manager),
         note = stringResource(R.string.nat_line_manager),
         read = { it.tickmanager },
         save = { settings, on -> settings.setTickmanager(on) },

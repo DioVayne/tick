@@ -46,10 +46,10 @@ object PhoneCalFeature : Feature {
         SettingsSection(
             id = "phonecal",
             title = R.string.nat_phonecal_title,
-            group = SettingsGroup.Time,
+            group = SettingsGroup.Calendars,
             order = 10,
             words = R.string.nat_find_phonecal,
-            heading = SettingsHeading.Calendars,
+            heading = SettingsHeading.OnThisPhone,
             line = { calendarLine() },
             content = { PhoneCalSettings() },
         ),

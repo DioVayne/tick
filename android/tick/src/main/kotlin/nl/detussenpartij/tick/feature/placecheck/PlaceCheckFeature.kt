@@ -35,10 +35,10 @@ object PlaceCheckFeature : Feature {
         SettingsSection(
             id = "placecheck",
             title = R.string.nat_placecheck_title,
-            group = SettingsGroup.Advanced,
-            order = 30,
+            group = SettingsGroup.Phone,
+            order = 40,
             words = R.string.nat_find_placecheck,
-            heading = SettingsHeading.Phone,
+            heading = SettingsHeading.PlaceCheck,
             place = SettingsPlace.Page,
             icon = TickIcons.Bell,
             subtitle = { stringResource(R.string.nat_line_placecheck) },

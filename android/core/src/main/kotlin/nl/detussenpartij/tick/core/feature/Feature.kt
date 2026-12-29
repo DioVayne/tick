@@ -104,6 +104,12 @@ interface Feature {
     fun settings(server: ServerConfig): List<SettingsSection> = emptyList()
 
     /**
+     * The switch of this feature on a page of Settings, for a feature that is what that page is about; see
+     * [SettingsMaster]. Only for one with a switch ([userSwitchable]).
+     */
+    val master: SettingsMaster? get() = null
+
+    /**
      * The language of the app changed (in the app, or in the phone's settings): redo what was made with texts in the
      * old language and stays around (the name of a notification channel, a widget). Screens need nothing: they are
      * drawn again. Called for enabled features only, on the main thread: return quickly.

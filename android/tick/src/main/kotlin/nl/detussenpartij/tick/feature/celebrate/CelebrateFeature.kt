@@ -88,10 +88,10 @@ object CelebrateFeature : Feature {
             id = "celebrate",
             title = R.string.set_celebrate,
             group = SettingsGroup.Tasks,
-            order = 30,
+            order = 10,
             words = R.string.nat_find_celebrate,
             everyDevice = true,
-            line = { stringResource(R.string.nat_now_celebrate) },
+            line = { celebrateLine() },
             content = { CelebrateSettings() },
         ),
     )

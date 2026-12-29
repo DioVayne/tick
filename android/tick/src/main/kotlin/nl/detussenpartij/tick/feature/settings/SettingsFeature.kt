@@ -11,8 +11,8 @@ import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.nav.Dest
 
 /**
- * Settings: a start screen with a search field and seven groups, each with a line that says how it stands, and a
- * screen per group. What is in them comes from the features (`Feature.settings`) and from [OwnSettings] (the look, the
+ * Settings: a start screen with a search field and a row per subject (`SettingsGroup`), each with a line that says
+ * how it stands, and a page per subject. What is in them comes from the features (`Feature.settings`) and from [OwnSettings] (the look, the
  * account, the switches of the features, about the app); see [SettingsBlocks]. `Navigator.open(Dest.SETTINGS, id)`
  * opens the screen of a section or a setting, at that setting. No switch of its own.
  */

@@ -49,9 +49,12 @@ import nl.detussenpartij.tick.core.taskedit.rememberErrand
 /**
  * The favourite places in Settings (`renderPlaces` in public/settingsview.js): each with its radius and "Change", and
  * a button for a new one. Both open the map ([PlaceEditor]).
+ *
+ * @param change false: only the list. The map is a screen of the feature, which is not there while the person has the
+ *   notifications at places switched off.
  */
 @Composable
-internal fun PlaceList() {
+internal fun PlaceList(change: Boolean) {
     val repo = LocalRepository.current
     val nav = LocalNavigator.current
     val colors = TickTheme.colors
@@ -63,18 +66,18 @@ internal fun PlaceList() {
 
     val places = saved ?: return
     Column(Modifier.fillMaxWidth()) {
-        if (places.isEmpty()) Text(stringResource(R.string.set_no_places), style = type.label, color = colors.muted, modifier = Modifier.padding(vertical = 8.dp))
+        if (places.isEmpty()) Text(stringResource(if (change) R.string.set_no_places else R.string.nat_now_no_places), style = type.label, color = colors.muted, modifier = Modifier.padding(vertical = 8.dp))
         for (place in places) {
             Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 Text(place.name, style = type.body, color = colors.text)
                 Text(texts.radius(place.radius), style = type.meta, color = colors.muted)
-                val change = stringResource(R.string.set_place_edit)
-                BoxButton(change, { nav.open(PlacesFeature.EDIT, place.id) }, says = "$change, ${place.name}")
+                val edit = stringResource(R.string.set_place_edit)
+                if (change) BoxButton(edit, { nav.open(PlacesFeature.EDIT, place.id) }, says = "$edit, ${place.name}")
             }
             Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(1.dp).background(colors.line))
         }
         if (offline) Text(stringResource(R.string.set_online_only), style = type.meta, color = colors.muted, modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
-        BoxButton(stringResource(R.string.set_place_add), { nav.open(PlacesFeature.EDIT, null) }, Modifier.padding(top = 6.dp), kind = BoxKind.Tint)
+        if (change) BoxButton(stringResource(R.string.set_place_add), { nav.open(PlacesFeature.EDIT, null) }, Modifier.padding(top = 6.dp), kind = BoxKind.Tint)
     }
 }
 

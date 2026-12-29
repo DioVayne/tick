@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TextSize
 import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.design.TickDialog
+import nl.detussenpartij.tick.core.design.TickPalette
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 
@@ -76,10 +78,7 @@ internal fun DisplayBlock() {
         Choice(
             id = OwnSettings.PALETTE,
             label = stringResource(R.string.set_palette),
-            options = listOf(
-                TickPalettes.Standard.id to stringResource(R.string.set_palette_default),
-                TickPalettes.Retro.id to stringResource(R.string.set_palette_retro),
-            ),
+            options = TickPalettes.all.map { it.id to stringResource(paletteName(it)) },
             selected = TickPalettes.byId(look.palette).id,
         ) { palette -> store.change { it.copy(palette = palette) } }
         Choice(
@@ -185,3 +184,7 @@ private fun DisplayPreview() {
         }
     }
 }
+
+/** What a colour theme is called. */
+@StringRes
+internal fun paletteName(palette: TickPalette): Int = if (palette == TickPalettes.Retro) R.string.set_palette_retro else R.string.set_palette_default
