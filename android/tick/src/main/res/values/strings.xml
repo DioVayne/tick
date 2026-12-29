@@ -232,6 +232,8 @@
     <!-- {max} -->
     <string name="err_too_many_files">A task can have at most %1$s attachments.</string>
     <string name="err_length_required">The size of the file is missing.</string>
+    <string name="err_upload_key">The key of the file is not valid.</string>
+    <string name="err_upload_busy">This file is still being saved. Try again in a moment.</string>
     <string name="err_not_an_image">This is not an image the app can show.</string>
     <string name="err_share_mode">Choose shared or copy.</string>
     <string name="err_duration">A duration is a whole number of minutes (1 to 1440).</string>
