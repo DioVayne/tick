@@ -207,8 +207,9 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
     internal suspend fun setAside(task: String): Boolean = store.read { tx -> tx.ops().any { it.type == OpType.CREATE && it.taskId == task && !it.waiting } }
 
     /**
-     * What waits for its next try gets one with the first round after that. When that is within a minute the app asks for
-     * a round itself, as long as it runs: a server with a short failure, or an app that was ended a moment ago.
+     * What waits for its next try gets one with the first round after that. When that is soon the app asks for a round
+     * itself, as long as it runs: a server with a short failure, or an app that was ended a moment ago. The first five tries
+     * are within three minutes, so also the one that comes after a server let go of a file it never finished (two minutes).
      */
     internal suspend fun askSoon(now: Long) {
         val next = all().filter { it.tries > 0 && !it.refused && it.withdrawn.size < it.parts.size }.minOfOrNull { it.due - now } ?: return
@@ -260,7 +261,7 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
     internal fun turn(mark: SessionMark): Turn = synchronized(this) { turn?.takeIf { it.mark === mark } ?: Turn(mark).also { turn = it } }
 
     private companion object {
-        const val SOON_MS = 60_000L
+        const val SOON_MS = 3 * 60_000L
 
         /** So long after Save somebody is thought to be there still, also when no screen of the app is (Quick add). */
         const val THERE_MS = 5 * 60_000L

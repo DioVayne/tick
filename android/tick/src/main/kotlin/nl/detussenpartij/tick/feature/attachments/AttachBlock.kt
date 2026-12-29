@@ -294,6 +294,7 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
                 asking = null
                 edit.launch {
                     try {
+                        hub.notAgain(task.id, doomed)
                         val reason = AttachText.reason(repo.attachments.delete(task.id, doomed.id))
                         if (reason == null) hub.images.forget(doomed) else context.say(if (reason is Say) reason else Say(R.string.store_change_refused, listOf(reason)))
                     } finally {

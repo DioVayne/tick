@@ -36,6 +36,10 @@ internal class LaterServer(val inner: SampleServer) : HttpTransport {
     /** The keys the files came with, in order. */
     val keys = ArrayList<String?>()
 
+    /** A server that knows them: a file that is there already is not stored again. */
+    var knowsKeys = false
+    private val byKey = HashMap<String, Stored>()
+
     /** Every change it was asked for besides those of tasks, as "POST /api/shares". */
     val asked = ArrayList<String>()
 
@@ -93,8 +97,11 @@ internal class LaterServer(val inner: SampleServer) : HttpTransport {
             request.method == "POST" && path.endsWith("/attachments") -> {
                 val task = path.removePrefix("/api/tasks/").substringBefore('/')
                 if (!knows(task)) return refusal(404, "err.not_found")
+                val key = "$task ${query["key"]}"
+                if (knowsKeys) byKey[key]?.takeIf { it in files }?.let { return ok(meta(it).toString()) }
                 val file = Stored("att-${files.size + 1}", task, query.getValue("name").substringAfterLast('/'), request.file!!.length().toInt(), request.file!!.readBytes())
                 files += file
+                byKey[key] = file
                 ok(meta(file).toString(), 201)
             }
             get && path.startsWith("/api/attachments/") -> files.firstOrNull { it.id == path.substringAfterLast('/') }?.let { HttpResponse(200, "", bytes = it.bytes) } ?: refusal(404, "err.not_found")

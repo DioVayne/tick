@@ -200,6 +200,18 @@ class LaterChoicesTest {
         assertEquals(4, server.keys.toSet().size)
     }
 
+    /** The key of a file of a new task follows from the task and where the file is: what is picked later has another. */
+    @Test fun `the same file picked again for the task that was made with it is another attachment`() {
+        server.knowsKeys = true
+        val run = Run()
+        val file = file()
+        run.compose(TITLE, file)
+        assertEquals(attached, has())
+        val again = Pick.list(file[Pick.FIELD]).single()
+        runBlocking { AttachmentsFeature.add(app, run.repo, run.named(TITLE)!!.id, listOf(Pick(again.uri))) }
+        assertEquals("people [], triggers [], files [manual.txt, manual.txt]", has())
+    }
+
     @Test fun `ended at the second of two files that look the same`() =
         ended(file("one/manual.txt", "two/manual.txt"), "people [], triggers [], files [manual.txt, manual.txt]") {
             var n = 0

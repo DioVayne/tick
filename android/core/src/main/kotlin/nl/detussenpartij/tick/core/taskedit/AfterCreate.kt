@@ -245,6 +245,11 @@ object AfterCreates {
         if (repo.later.all().any { it.task == taskId && it.field == feature.draftField && key in it.withdrawn }) repo.refresh()
     }
 
+    /** The server has [part] after all, as was found out in the task itself: it does not wait any more, and nobody has to hear so. */
+    suspend fun settled(context: Context, repo: TickRepository, taskId: String, feature: AfterCreate, part: JsonElement) = repo.sessions.work { mark ->
+        remove(context, repo, feature, taskId, part, mark)
+    }
+
     /** "Send again" for everything that waits for [taskId]. */
     suspend fun again(repo: TickRepository, taskId: String) = repo.sessions.work { mark ->
         repo.later.hurry(mark, taskId)
@@ -257,15 +262,15 @@ object AfterCreates {
             val feature = features.firstOrNull { it.draftField == choice.field } ?: continue
             for (part in choice.parts) {
                 val key = feature.key(part)
-                if (key in choice.withdrawn && key !in choice.begun) remove(context, repo, feature, choice, part, mark)
+                if (key in choice.withdrawn && key !in choice.begun) remove(context, repo, feature, choice.task, part, mark)
             }
         }
     }
 
-    private suspend fun remove(context: Context, repo: TickRepository, feature: AfterCreate, choice: LaterChoice, part: JsonElement, mark: SessionMark) {
-        quietly(Unit) { feature.forget(context, repo, choice.task, part) }
+    private suspend fun remove(context: Context, repo: TickRepository, feature: AfterCreate, taskId: String, part: JsonElement, mark: SessionMark) {
+        quietly(Unit) { feature.forget(context, repo, taskId, part) }
         val key = feature.key(part)
-        repo.later.change(mark, choice.task, choice.field) { c -> c.only({ feature.key(it) != key }, feature::key) }
+        repo.later.change(mark, taskId, feature.draftField) { c -> c.only({ feature.key(it) != key }, feature::key) }
     }
 
     // What was taken back after it went. [looked]: once in a turn is enough. Nothing is under way meanwhile: the turn is held.
@@ -296,7 +301,7 @@ object AfterCreates {
                 // Kept until somebody is there to hear it.
                 if (!Tell.heard && !repo.later.isJustMade(choice.task)) continue
                 late += feature.tooLate(context, repo, part, if (there) AfterCreate.There.YES else AfterCreate.There.MAYBE)
-                remove(context, repo, feature, choice, part, mark)
+                remove(context, repo, feature, choice.task, part, mark)
             }
         }
         if (late.isNotEmpty() && mark.live) Tell.show(context, late.joinToString("\n"))

@@ -202,11 +202,11 @@ internal class AttachUploads(
             for ((pick, item) in items) {
                 val part = pick.toJson()
                 val go = later.begin(part)
-                val end = if (!go) null else one(mine, taskId, pick, item, maxMb, found) { had, name, size -> later.replace(part, pick.copy(had = had, went = name to size).toJson()) }
+                val end = if (!go) null else one(mine, taskId, pick, item, maxMb, found, still = { later.begin(part) }) { had, name, size -> later.replace(part, pick.copy(had = had, went = name to size).toJson()) }
                 fun over() = change(mine, taskId) { list -> list.filter { it.key != item.key } }
                 // One that arrived keeps its full bar until its line goes; the task has the attachment by then.
                 if (!go || end != null) over()
-                if (!go) continue
+                if (!go || end === STOPPED) continue
                 if (end?.how == Sent.OFFLINE) return@batch Sent.OFFLINE
                 val how = when {
                     end == null -> Sent.DONE
@@ -239,7 +239,7 @@ internal class AttachUploads(
         if (!data.refresh()) return@batch null
         val out = (reader.read(pick, newKey(), data.maxUploadMb() * 1024L * 1024L) as? Read.Ready)?.out
         try {
-            if (out != null) arrived(taskId, out, before, HashSet())
+            if (out != null) arrived(out, before.since(data.like(taskId, out.name, out.file.length())), HashSet())
             // It cannot be compared any more.
             else if (pick.went?.let { (name, size) -> before.since(data.like(taskId, name, size)).isEmpty() } == true) There.NO else There.MAYBE
         } finally {
@@ -247,12 +247,32 @@ internal class AttachUploads(
         }
     }
 
+    /**
+     * Which of [picks], that wait for the task, is its attachment [a]: it went, and nobody told the phone that it arrived.
+     * Null: none of them, or that cannot be said now.
+     */
+    suspend fun waitsAs(taskId: String, a: Attachment, picks: List<Pick>): Pick? = data.batch { mine ->
+        picks.firstOrNull { pick ->
+            val before = if (pick.own) kept.tried(mine, pick) else pick.had
+            if (before == null || before.since(data.like(taskId, a.name, a.size)).none { it.id == a.id }) return@firstOrNull false
+            val out = (reader.read(pick, newKey(), data.maxUploadMb() * 1024L * 1024L) as? Read.Ready)?.out ?: return@firstOrNull false
+            try {
+                out.file.length() == a.size && arrived(out, listOf(a), HashSet()) == There.YES
+            } finally {
+                if (out.temp) out.file.delete()
+            }
+        }
+    }
+
     /** Why a file is not on the task, and whether it may still get there ([Sent]). */
     private class End(val reason: Any, val how: Sent = Sent.REFUSED)
 
+    // Taken back, or found on the task and deleted there, while the app was still looking: it does not go once more.
+    private val STOPPED = End("")
+
     // One file: made ready, checked against the largest size, sent. Null when it is on the task, or when the app's own
     // file is gone (sent, or thrown away). [tried] is told before one goes that the app only has on loan, with what the task
-    // has that looks like it.
+    // has that looks like it. [still]: does it still wait?
     private suspend fun one(
         mine: SessionMark,
         taskId: String,
@@ -260,6 +280,7 @@ internal class AttachUploads(
         item: Upload,
         maxMb: Int,
         found: MutableSet<String>,
+        still: suspend () -> Boolean,
         tried: suspend (had: Before, name: String, size: Long) -> Unit,
     ): End? {
         if (pick.own && !kept.has(mine, pick)) return null
@@ -277,10 +298,10 @@ internal class AttachUploads(
             // After making it ready, as the web app: a large photo that was made smaller may fit.
             if (out.file.length() > maxMb * 1024L * 1024L) return End(AttachText.tooBig(maxMb))
             // Is it on the task after all? Null: no, or there is no telling, and it is to be sent (once more).
-            suspend fun look(had: Before): There? = arrived(taskId, out, had, found).also { if (it == There.YES) kept.forget(pick) }
+            suspend fun look(had: Before): There? = arrived(out, had.since(data.like(taskId, out.name, out.file.length())), found).also { if (it == There.YES) kept.forget(pick) }
             if (before != null) when (look(before)) {
                 There.YES -> return null
-                There.NO -> Unit
+                There.NO -> if (!still()) return STOPPED
                 There.MAYBE -> return End(Say(R.string.err_server), Sent.TROUBLE)
                 null -> return End(Say(R.string.att_offline), Sent.OFFLINE)
             }
@@ -310,10 +331,10 @@ internal class AttachUploads(
         }
     }
 
-    // Is [out] on the task, among what came after [before]? Only the same bytes are the same file. [found]: these are another
-    // one already. Null: no connection to look; MAYBE: the server cannot say it now.
-    private suspend fun arrived(taskId: String, out: Outgoing, before: Before, found: MutableSet<String>): There? {
-        for (a in before.since(data.like(taskId, out.name, out.file.length()))) {
+    // Is [out] one of [these]? Only the same bytes are the same file. [found]: these are another one already. Null: no
+    // connection to look; MAYBE: the server cannot say it now.
+    private suspend fun arrived(out: Outgoing, these: List<Attachment>, found: MutableSet<String>): There? {
+        for (a in these) {
             if (a.id in found) continue
             val theirs = File(out.file.path + ".there")
             try {

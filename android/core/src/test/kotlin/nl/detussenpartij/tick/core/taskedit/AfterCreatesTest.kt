@@ -135,6 +135,22 @@ class AfterCreatesTest {
         assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
     }
 
+    /** The server keeps a file that is still being stored for two minutes; the try after that gets it there (Q-125). */
+    @Test fun `the waits after a busy server are past two minutes at the fifth try, each asked for by the app itself`() = runBlocking {
+        val rig = Rig()
+        rig.chosen("@share")
+        val start = rig.now
+        val share = Seen("@share", rig).apply { repeat(4) { ends += AfterCreate.Sent.BUSY } }
+        val at = ArrayList<Long>()
+        while (rig.repo.later.all().isNotEmpty()) {
+            at += (rig.now - start) / 1000
+            rig.rest(share)
+            rig.repo.later.all().firstOrNull()?.let { rig.now = it.due }
+        }
+        assertEquals(listOf(0L, 10L, 30L, 70L, 150L), at)
+        assertEquals(listOf(10_000L, 20_000L, 40_000L, 80_000L), rig.soon)
+    }
+
     @Test fun `ended after the task was made - the next run of the app does it, also what was on its way`() = runBlocking {
         val rig = Rig()
         val id = rig.chosen("@share")
@@ -174,7 +190,7 @@ class AfterCreatesTest {
         assertEquals(List(AfterCreates.MOST_FAILS - 1) { false } + true, share.tries.map { it.last })
     }
 
-    @Test fun `a try that is due within a minute gets a round of its own, a longer wait is for the usual rounds`() = runBlocking {
+    @Test fun `a try that is due within three minutes gets a round of its own, a longer wait is for the usual rounds`() = runBlocking {
         val rig = Rig()
         rig.chosen("@share")
         val share = Seen("@share", rig).apply { repeat(6) { ends += AfterCreate.Sent.TROUBLE } }
@@ -182,9 +198,9 @@ class AfterCreatesTest {
             rig.rest(share)
             rig.now += rig.repo.later.all().single().due - rig.now
         }
-        assertEquals("10, 20 and 40 s, not 80 and more", listOf(10_000L, 20_000L, 40_000L), rig.soon)
+        assertEquals("up to 160 s, not 320 and more", listOf(10_000L, 20_000L, 40_000L, 80_000L, 160_000L), rig.soon)
         rig.rest(share)
-        assertEquals("done: nothing to ask for", 3, rig.soon.size)
+        assertEquals("done: nothing to ask for", 5, rig.soon.size)
 
         // Ended while it was on its way, and started again at once: the first round is too early for it.
         rig.chosen("@share")

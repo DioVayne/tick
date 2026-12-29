@@ -22,6 +22,7 @@ import nl.detussenpartij.tick.core.attachments.AttachResult
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.attachments.Attachments
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import java.io.File
 import java.io.InputStream
 import java.util.WeakHashMap
@@ -164,6 +165,15 @@ internal class AttachHub private constructor(context: Context, val repo: TickRep
     /** [pick] is not needed any more. Its address stays readable when it was picked once more and that one still waits. */
     suspend fun giveBack(pick: Pick) {
         if (!pick.own && lent().none { it.uri == pick.uri && it.id != pick.id }) uris.giveBack(pick)
+    }
+
+    /**
+     * [a] is about to be deleted from the task. When it is a file that still waits here, because the answer to it was
+     * lost, that wait is over first: it would be sent again, and be back.
+     */
+    suspend fun notAgain(taskId: String, a: Attachment) {
+        val waiting = repo.later.all().filter { it.task == taskId && it.field == Pick.FIELD }.flatMap { Pick.list(it.value) }
+        uploads.waitsAs(taskId, a, waiting)?.let { AfterCreates.settled(app, repo, taskId, AttachmentsFeature, it.toJson()) }
     }
 
     /** What waits for a task and is still only lent to the app. */

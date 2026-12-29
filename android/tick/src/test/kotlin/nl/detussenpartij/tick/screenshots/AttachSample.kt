@@ -68,6 +68,9 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
     /** When true for an upload: the server has all of it and goes on storing it until [stored]; no answer comes. */
     @Volatile var staysStoring: (HttpRequest) -> Boolean = { false }
 
+    /** The server cannot give any file now. */
+    @Volatile var noDownloads = false
+
     /** The keys the uploads came with, in order; null: without one. */
     val keys: MutableList<String?> = ArrayList()
 
@@ -165,8 +168,12 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
                 if (of(taskId).size >= 20) return refusal(400, "err.too_many_files", "A task can have at most 20 attachments.", 20)
                 val known = if (knowsKeys && key != null) upload.groupValues[1] + " " + key else null
                 if (known != null) {
-                    if (!UUID_TEXT.matches(key!!)) return refusal(400, "err.bad_key", "Not a key")
-                    if (known in byKey) return byKey[known]?.let { HttpResponse(200, files.getValue(it).meta.toString()) } ?: refusal(409, "err.still_storing", "Still being stored")
+                    if (!UUID_TEXT.matches(key!!)) return refusal(400, "err.upload_key", "Not a key")
+                    if (known in byKey) byKey[known].let { id ->
+                        if (id == null) return refusal(409, "err.upload_busy", "Still being stored")
+                        // Deleted since: the key is free again.
+                        files[id]?.let { return HttpResponse(200, it.meta.toString()) }
+                    }
                 }
                 request.onSent?.invoke(file.length(), file.length())
                 val mime = request.headers["Content-Type"] ?: "application/octet-stream"
@@ -183,6 +190,7 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
                 val id = store()
                 HttpResponse(201, files.getValue(id).meta.toString())
             }
+            request.method == "GET" && one != null && noDownloads -> HttpResponse(503, "busy")
             request.method == "GET" && one != null -> files[one]?.let { HttpResponse(200, "", bytes = it.bytes) } ?: refusal(404, "err.not_found", "Not found")
             request.method == "DELETE" && one != null -> if (files.remove(one) != null) HttpResponse(200, """{"ok":true}""") else refusal(404, "err.not_found", "Not found")
             else -> inner.send(request)

@@ -401,6 +401,71 @@ class AddedFilesTest {
         assertKeys(1, uploads = 6)
     }
 
+    /** The server has it, its answer was lost, and the phone could not compare it yet: it is on the task, and it waits. */
+    private fun halfKnown(run: Run, knows: Boolean, bytes: String = "one.txt") {
+        server.knowsKeys = knows
+        server.noDownloads = true
+        server.losesAnswer = nth(1) { true }
+        run.add(Picked.file(app, "one.txt", bytes.toByteArray()))
+        assertEquals(listOf("one.txt"), onServer)
+        assertEquals(listOf("one.txt"), run.waits())
+        server.noDownloads = false
+    }
+
+    private fun AppStage.delete(name: String) {
+        click(s(R.string.att_delete_named, name))
+        click(s(R.string.detail_delete), last = true)
+    }
+
+    @Test fun `deleted in the task before the app knew that it arrived - it does not come back`() {
+        for (knows in listOf(false, true)) {
+            fresh()
+            val run = Run()
+            halfKnown(run, knows)
+            run.panel {
+                delete("one.txt")
+                assertFalse("nothing waits any more: ${all()}", has("one.txt"))
+            }
+            arrives(how = "knows $knows")
+        }
+    }
+
+    @Test fun `another file with the same name and size is deleted - what waits still goes`() {
+        val run = Run()
+        // Somebody else's comes in while ours is refused for now.
+        server.refuse = refusal(503, "err.server")
+        run.add(Picked.file(app, "one.txt", "mine!".toByteArray()))
+        server.refuse = null
+        server.noDownloads = true
+        server.put(TASK, "one.txt", "text/plain", "other".toByteArray())
+        run.later()
+        server.noDownloads = false
+        run.panel { delete("one.txt") }
+        arrives("one.txt")
+        assertEquals(listOf("mine!"), texts)
+    }
+
+    /** Deleted while the app is looking whether it arrived: it asks once more before it sends. */
+    @Test fun `deleted while the app looks - it is not sent once more`() {
+        val run = Run()
+        halfKnown(run, knows = true)
+        val a = Attachment.of(runBlocking { run.repo.task(TASK) }!!).single()
+        val hub = AttachHub.of(app, run.repo)
+        run.life.endsBefore = {
+            if (it.method == "GET" && a.id in it.url) {
+                run.life.endsBefore = { false }
+                runBlocking {
+                    hub.notAgain(TASK, a)
+                    run.repo.attachments.delete(TASK, a.id)
+                }
+            }
+            false
+        }
+        run.later()
+        assertEquals(1, keys.size)
+        arrives()
+    }
+
     // ---------- without a connection, or with a server that fails ----------
 
     @Test fun `without a connection it waits in the task, and goes by itself`() {
