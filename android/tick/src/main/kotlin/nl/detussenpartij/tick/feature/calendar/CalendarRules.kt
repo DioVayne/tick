@@ -14,6 +14,7 @@ import nl.detussenpartij.tick.logic.Appointment
 import nl.detussenpartij.tick.logic.Appointments
 import nl.detussenpartij.tick.logic.BusyChoice
 import nl.detussenpartij.tick.logic.CalendarSource
+import nl.detussenpartij.tick.logic.DayAppointment
 import nl.detussenpartij.tick.logic.DayPart
 import nl.detussenpartij.tick.logic.TaskCalendar
 import nl.detussenpartij.tick.logic.TaskMoment
@@ -32,10 +33,23 @@ internal enum class CalendarMode { Month, Agenda }
  * What of the Calendar is on the screen (`S` in public/calendarview.js).
  *
  * @property month the month of [CalendarMode.Month]; null: the month it is today, also after midnight.
+ * @property day the day that was chosen in that month; null: today when it is in that month, else its first day.
  * @property from the first day of [CalendarMode.Agenda]; null: today, also after midnight.
  * @property days how many days the agenda shows from there on.
  */
-internal data class CalendarView(val mode: CalendarMode, val month: YearMonth? = null, val from: LocalDate? = null, val days: Int = CalendarRules.STEP)
+internal data class CalendarView(val mode: CalendarMode, val month: YearMonth? = null, val from: LocalDate? = null, val days: Int = CalendarRules.STEP, val day: LocalDate? = null) {
+    fun month(today: LocalDate): YearMonth = month ?: YearMonth.from(today)
+    fun from(today: LocalDate): LocalDate = from ?: today
+
+    /**
+     * The chosen day: always one of the month on the screen. A day of another month (at midnight the month went on
+     * with the date) counts for nothing any more.
+     */
+    fun day(today: LocalDate): LocalDate {
+        val shown = month(today)
+        return day?.takeIf { YearMonth.from(it) == shown } ?: today.takeIf { YearMonth.from(it) == shown } ?: shown.atDay(1)
+    }
+}
 
 /** What the Calendar is drawn with before anything else is known: the day it is, how a week starts and the zone of the days. */
 internal data class CalendarFrame(val today: LocalDate, val weekStart: WeekStart, val zone: ZoneId)
@@ -43,20 +57,20 @@ internal data class CalendarFrame(val today: LocalDate, val weekStart: WeekStart
 /** One of the first few things of a day in the month: a bar on a phone, its name on a wide screen. */
 @Immutable
 internal sealed interface CellItem {
-    data class OfTask(val id: String, val title: String) : CellItem
+    data class OfTask(val title: String) : CellItem
 
-    /** @property source the calendar when there are two or more, else null; [choice] what a tap offers, or null. */
-    data class OfEvent(val event: Appointment, val source: CalendarSource?, val choice: BusyChoice?) : CellItem
+    /** @property source the calendar when there are two or more, else null. */
+    data class OfEvent(val event: Appointment, val source: CalendarSource?) : CellItem
 }
 
 /** What is on one day of the month: how many tasks and appointments, and the first few of them. */
 @Immutable
 internal data class DayCell(val tasks: Int, val events: Int, val shown: List<CellItem>) {
-    /** The number in "+3 more". */
+    /** How many are not among the first few. */
     val more: Int get() = tasks + events - shown.size
 }
 
-/** A line of the agenda. [key] is unique in the whole list. */
+/** A line of the agenda, or of the chosen day under the month. [key] is unique in the whole list. */
 @Immutable
 internal sealed interface AgendaLine {
     val key: String
@@ -108,10 +122,12 @@ internal sealed interface AgendaLine {
 internal data class LegendKey(val source: CalendarSource, val number: Int)
 
 /**
- * The Calendar screen, ready to draw. Only what [mode] shows is worked out: [cells] for the month, [lines] for the agenda.
+ * The Calendar screen, ready to draw. Only what [mode] shows is worked out: [cells] for the month.
  *
+ * @property lines the agenda, or in the month the chosen day: always its name, and what is on it.
  * @property month the month on the screen; [cells] has the days of the months next to it too (a swipe shows those at
  *   once); a day without anything is not in the map.
+ * @property day the chosen day of [month].
  * @property loaded the server has said which calendars are linked; [linked] one is.
  * @property fetchedAt when the appointments were fetched (ms).
  */
@@ -121,6 +137,7 @@ internal data class CalendarModel(
     val mode: CalendarMode,
     val month: YearMonth,
     val from: LocalDate,
+    val day: LocalDate,
     val cells: Map<LocalDate, DayCell>,
     val lines: List<AgendaLine>,
     val legend: List<LegendKey>,
@@ -187,8 +204,8 @@ internal object CalendarRules {
             val mine = byDay[day].orEmpty()
             val theirs = busy[day].orEmpty()
             // Tasks before appointments at the same moment, as the web app puts them.
-            val shown = (mine.map { it.at to CellItem.OfTask(it.task.task.id, it.task.title) } +
-                theirs.map { it.at to CellItem.OfEvent(it.appointment, calendar.sourceOf(it.appointment), Appointments.choice(it.appointment)) })
+            val shown = (mine.map { it.at to CellItem.OfTask(it.task.title) } +
+                theirs.map { it.at to CellItem.OfEvent(it.appointment, calendar.sourceOf(it.appointment)) })
                 .sortedBy { it.first }.take(MAX_SHOWN).map { it.second }
             out[day] = DayCell(mine.size, theirs.size, shown)
         }
@@ -202,47 +219,64 @@ internal object CalendarRules {
      */
     fun lines(content: CalendarContent, from: LocalDate, days: Int, today: LocalDate, zone: ZoneId, times: TaskTimes): List<AgendaLine> {
         val short = DateTimeFormatter.ofPattern("d MMM", times.locale).withZone(zone)
-        val calendar = content.calendar
         val start = WallClock.startOfDay(from, zone)
         val end = WallClock.startOfDay(from.plusDays(days.toLong()), zone)
         val agenda = TaskCalendar.agenda(content.tasks, start, days, zone)
-        fun line(m: TaskMoment<TaskOnCalendar>, date: String? = null): AgendaLine {
-            val task = m.task.task
-            return AgendaLine.OfTask("t:" + task.id + "@" + m.at.toEpochMilli(), task, times.time(m.at), date, tickable = m.at == task.remindAt && task.id !in content.locked)
-        }
         val out = ArrayList<AgendaLine>()
         if (from == today && agenda.overdue.isNotEmpty()) {
             out += AgendaLine.Head(null, null, today = false)
-            agenda.overdue.mapTo(out) { line(it, short.format(it.at).replace(".", "")) }
+            agenda.overdue.mapTo(out) { taskLine(it, content, times, short.format(it.at).replace(".", "")) }
         }
         val byDay = agenda.days.associate { it.day to it.items }
-        val busy = Appointments.byDay(calendar.events.orEmpty(), start, end, zone)
-        for (day in (byDay.keys + busy.keys).sorted()) {
-            val dayStart = WallClock.startOfDay(day, zone)
-            val dayEnd = WallClock.startOfDay(day.plusDays(1), zone)
-            out += AgendaLine.Head(day, times.day(dayStart.plusSeconds(12 * 3600)), today = day == today)
-            val items = ArrayList<Pair<Instant, AgendaLine>>()
-            for (m in byDay[day].orEmpty()) items += m.at to line(m)
-            for (b in busy[day].orEmpty()) {
-                val ev = b.appointment
-                val source = calendar.sourceOf(ev)
-                val part = if (ev.allDay) DayPart.ALL_DAY else Appointments.part(ev.start.toEpochMilli(), ev.end.toEpochMilli(), dayStart.toEpochMilli(), dayEnd.toEpochMilli())
-                items += b.at to AgendaLine.OfEvent(
-                    key = CalendarFocus.key(CalendarFocus.of(day, ev)),
-                    event = ev, part = part,
-                    time = when (part) {
-                        DayPart.ALL_DAY -> null
-                        DayPart.FROM -> times.time(ev.start)
-                        DayPart.UNTIL -> times.time(ev.end)
-                        DayPart.BETWEEN -> times.time(ev.start) + "–" + times.time(ev.end)
-                    },
-                    source = source, sourceNumber = source?.let(calendar::numberOf) ?: 0, choice = Appointments.choice(ev),
-                )
-            }
-            // In order of time; at the same moment the tasks first (the sort keeps the order they have here).
-            items.sortedBy { it.first }.mapTo(out) { it.second }
-        }
+        val busy = Appointments.byDay(content.calendar.events.orEmpty(), start, end, zone)
+        for (day in (byDay.keys + busy.keys).sorted()) block(out, content, day, byDay[day].orEmpty(), busy[day].orEmpty(), today, zone, times)
         return unique(out)
+    }
+
+    /**
+     * What stands under the month for the chosen [day]: its name, and exactly what its cell counts ([cells]). So
+     * nothing that is overdue from another day, and a task that still waits for a place or a trigger after its time
+     * stands on the day of that time: in the agenda ([lines]) it would come along with every day that is asked for.
+     */
+    fun dayLines(content: CalendarContent, day: LocalDate, today: LocalDate, zone: ZoneId, times: TaskTimes): List<AgendaLine> {
+        val start = WallClock.startOfDay(day, zone)
+        val end = WallClock.startOfDay(day.plusDays(1), zone)
+        val tasks = TaskCalendar.tasksByDay(content.tasks, start, end, zone)[day].orEmpty()
+        val busy = Appointments.byDay(content.calendar.events.orEmpty(), start, end, zone)[day].orEmpty()
+        return unique(ArrayList<AgendaLine>().also { block(it, content, day, tasks, busy, today, zone, times) })
+    }
+
+    private fun taskLine(m: TaskMoment<TaskOnCalendar>, content: CalendarContent, times: TaskTimes, date: String? = null): AgendaLine {
+        val task = m.task.task
+        return AgendaLine.OfTask("t:" + task.id + "@" + m.at.toEpochMilli(), task, times.time(m.at), date, tickable = m.at == task.remindAt && task.id !in content.locked)
+    }
+
+    /** One day into [out]: its name, and its [tasks] and appointments ([busy]) in order of time. */
+    private fun block(out: MutableList<AgendaLine>, content: CalendarContent, day: LocalDate, tasks: List<TaskMoment<TaskOnCalendar>>, busy: List<DayAppointment>, today: LocalDate, zone: ZoneId, times: TaskTimes) {
+        val calendar = content.calendar
+        val dayStart = WallClock.startOfDay(day, zone)
+        val dayEnd = WallClock.startOfDay(day.plusDays(1), zone)
+        out += AgendaLine.Head(day, times.day(dayStart.plusSeconds(12 * 3600)), today = day == today)
+        val items = ArrayList<Pair<Instant, AgendaLine>>()
+        for (m in tasks) items += m.at to taskLine(m, content, times)
+        for (b in busy) {
+            val ev = b.appointment
+            val source = calendar.sourceOf(ev)
+            val part = if (ev.allDay) DayPart.ALL_DAY else Appointments.part(ev.start.toEpochMilli(), ev.end.toEpochMilli(), dayStart.toEpochMilli(), dayEnd.toEpochMilli())
+            items += b.at to AgendaLine.OfEvent(
+                key = CalendarFocus.key(CalendarFocus.of(day, ev)),
+                event = ev, part = part,
+                time = when (part) {
+                    DayPart.ALL_DAY -> null
+                    DayPart.FROM -> times.time(ev.start)
+                    DayPart.UNTIL -> times.time(ev.end)
+                    DayPart.BETWEEN -> times.time(ev.start) + "–" + times.time(ev.end)
+                },
+                source = source, sourceNumber = source?.let(calendar::numberOf) ?: 0, choice = Appointments.choice(ev),
+            )
+        }
+        // In order of time; at the same moment the tasks first (the sort keeps the order they have here).
+        items.sortedBy { it.first }.mapTo(out) { it.second }
     }
 
     /**
@@ -262,13 +296,16 @@ internal object CalendarRules {
     }
 
     fun model(content: CalendarContent, frame: CalendarFrame, view: CalendarView, times: TaskTimes): CalendarModel {
-        val month = view.month ?: YearMonth.from(frame.today)
-        val from = view.from ?: frame.today
+        val month = view.month(frame.today)
+        val from = view.from(frame.today)
         val calendar = content.calendar
         return CalendarModel(
-            today = frame.today, mode = view.mode, month = month, from = from,
+            today = frame.today, mode = view.mode, month = month, from = from, day = view.day(frame.today),
             cells = if (view.mode == CalendarMode.Month) window(month, frame.weekStart).let { (a, b) -> cells(content.tasks, calendar, a, b, frame.zone) } else emptyMap(),
-            lines = if (view.mode == CalendarMode.Agenda) lines(content, from, view.days, frame.today, frame.zone, times) else emptyList(),
+            lines = when (view.mode) {
+                CalendarMode.Month -> dayLines(content, view.day(frame.today), frame.today, frame.zone, times)
+                CalendarMode.Agenda -> lines(content, from, view.days, frame.today, frame.zone, times)
+            },
             legend = calendar.sources.values.mapIndexed { i, s -> LegendKey(s, i + 1) },
             tray = content.tray, loaded = calendar.loaded, linked = calendar.linked, fetchedAt = calendar.at,
         )

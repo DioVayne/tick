@@ -960,6 +960,7 @@
     <!-- {when} -->
     <string name="nat_cal_until">until %1$s</string>
     <string name="nat_cal_add">New task on this day</string>
+    <string name="nat_cal_day_empty">Nothing on this day.</string>
     <!-- {when} -->
     <string name="nat_cal_as_of">No connection. These are the appointments of %1$s.</string>
     <string name="mgr_title">Tickmanager</string>

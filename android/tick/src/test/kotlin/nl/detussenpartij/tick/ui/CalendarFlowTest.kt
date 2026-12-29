@@ -1,8 +1,10 @@
 package nl.detussenpartij.tick.ui
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.nav.AddOnDay
@@ -24,8 +26,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * The Calendar in the whole app, as public/calendarview.js: Month and Agenda, the arrows and Today, what a tap on a
- * day, a bar, a task and an appointment does, and what is only in this app and not to be seen (a long press). What it
+ * The Calendar in the whole app: Month with the chosen day under it, and Agenda, the arrows and Today, what a tap on a
+ * day, a task and an appointment does, and what is only in this app and not to be seen (a long press). What it
  * asks of the server and the window of an appointment: PlanFlowTest. The sums: CalendarLogicTest.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -41,9 +43,9 @@ class CalendarFlowTest {
     private fun PlanTick.find(id: String): Task? = runBlocking { tick.repo.openTasks.first() }.firstOrNull { it.id == id }
 
     /** The app on the Calendar (opened with [day]); [act] gets its back stack too. */
-    private fun calendar(plan: PlanTick = PlanTick(), day: String? = null, width: Int = 411, fontScale: Float = 1f, dialogs: Boolean = false, act: AppStage.(BackStack) -> Unit) {
+    private fun calendar(plan: PlanTick = PlanTick(), day: String? = null, width: Int = 411, height: Int = 891, fontScale: Float = 1f, dialogs: Boolean = false, act: AppStage.(BackStack) -> Unit) {
         val stack = BackStack(listOf(Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST, day)))
-        appStage(plan.tick, width = width, fontScale = fontScale, dialogs = dialogs, content = { Shell(plan.tick.features, stack) }) { act(stack) }
+        appStage(plan.tick, width = width, height = height, fontScale = fontScale, dialogs = dialogs, content = { Shell(plan.tick.features, stack) }) { act(stack) }
     }
 
     private val BackStack.top get() = (current as Screen.Destination).let { it.id to it.arg }
@@ -59,7 +61,7 @@ class CalendarFlowTest {
             assertTrue(has(today))
             // Which colour is which calendar.
             assertTrue(has("Work") && has("Family") && has("Holidays"))
-            assertFalse("the agenda is not under the month any more", has("Overdue"))
+            assertFalse("only the chosen day is under the month", has("Overdue"))
 
             click("Agenda")
             assertEquals(true, selected("Agenda"))
@@ -118,48 +120,190 @@ class CalendarFlowTest {
 
     // ---------- a tap ----------
 
-    /** `.cal-num` and `.cal-more`: the agenda from that day, and that is what is remembered. */
-    @Test fun `a tap on a day opens the agenda from that day`() {
+    /** The rows under the month, without what the agenda has too (its overdue tasks, "Show 30 more days"). */
+    @Test fun `under the month stands today, and a tap on another day shows that one`() {
+        calendar {
+            assertTrue(isHeading("Wednesday 9 January"))
+            assertTrue(has("08:00 Take the vitamins") && has("Project review, 15:00–16:00, From your calendar Work"))
+            assertFalse("overdue tasks of other days are not in it", has("09:00 Pay the energy bill"))
+            assertFalse(has("Show 30 more days"))
+            assertEquals("a screen reader hears which day it is", true, selected(today))
+            assertNull("and nothing on the others", selected("Tuesday 15 January 2030, 2 tasks"))
+
+            click("Tuesday 15 January 2030, 2 tasks")
+            assertEquals("the month stays", true, selected("Month"))
+            assertTrue(isHeading("Tuesday 15 January"))
+            assertFalse(has("Wednesday 9 January"))
+            assertEquals(true, selected("Tuesday 15 January 2030, 2 tasks"))
+            assertNull(selected(today))
+            assertNull("nothing to remember: the Calendar opens in the month again", prefs.getString("mode", null))
+        }
+        calendar {
+            assertEquals(true, selected("Month"))
+            assertTrue("and on today", isHeading("Wednesday 9 January"))
+        }
+    }
+
+    @Test fun `another month has its first day chosen, and Today brings today back`() {
         calendar {
             click("Next month")
+            assertTrue(isHeading("Friday 1 February"))
+            assertEquals(true, selected("Friday 1 February 2030, 1 task"))
             click("Monday 4 February 2030, 1 task")
-            assertEquals(true, selected("Agenda"))
             assertTrue(isHeading("Monday 4 February"))
-            assertFalse(has("Overdue"))
-            assertEquals("agenda", prefs.getString("mode", null))
-            click("Month")
-            assertTrue("the month is still where it was", has("February 2030"))
+            click("Today")
+            assertTrue(isHeading("January 2030") && isHeading("Wednesday 9 January"))
+            click("Tuesday 15 January 2030, 2 tasks")
+            click("Today")
+            assertTrue("also within the month", isHeading("Wednesday 9 January"))
+            click("Next month")
+            click("Previous month")
+            assertTrue("today is in it", isHeading("Wednesday 9 January"))
         }
     }
 
-    /** On the glass: the number and "+4 more" are the day, a bar is what it stands for (the web app has a button for each). */
-    @Test fun `a finger on a bar opens the task or the appointment, next to it the day`() {
+    @Test fun `a grey day goes to its own month with that day chosen`() {
+        calendar {
+            click("Friday 1 February 2030, 1 task")
+            assertTrue(isHeading("February 2030") && isHeading("Friday 1 February"))
+            assertEquals(true, selected("Friday 1 February 2030, 1 task"))
+            click("Thursday 31 January 2030, 1 task")
+            assertTrue(isHeading("January 2030") && isHeading("Thursday 31 January"))
+        }
+    }
+
+    /** The bars are part of the day: what is on it opens from the list. */
+    @Test fun `a finger anywhere on a day chooses it, and the rows open the task or the appointment`() {
         calendar(dialogs = true) { stack ->
-            val cell = place(today)
-            val x = cell.left + 20
-            // The first bar is "Working from home", the second the vitamins; the numbers are those of `.cal-chip`.
-            tap(x, cell.top + 35)
-            assertTrue(all().toString(), has("Working from home") && has("Counts as busy again"))
+            click("Tuesday 15 January 2030, 2 tasks")
+            for (down in listOf(10f, 30f, 36f, 42f, 46f)) {
+                place(today).let { tap(it.left + 10, it.top + down) }
+                assertEquals("$down", CalendarFeature.DEST to null, stack.top)
+                assertTrue("$down: ${all()}", isHeading("Wednesday 9 January"))
+                click("Tuesday 15 January 2030, 2 tasks")
+            }
+            click(today)
+            click("Working from home, All day, not busy, From your calendar Work")
+            assertTrue(all().toString(), has("Counts as busy again"))
             click("Close")
-            tap(x, cell.top + 43)
+            click("08:00 Take the vitamins")
+            assertEquals(Dest.TASK to "vitamins", stack.top)
+        }
+    }
+
+    @Test fun `back from a task the chosen day is still there`() {
+        calendar { stack ->
+            click("Next month")
+            click("Monday 4 February 2030, 1 task")
+            click("08:00 Take the vitamins")
             assertEquals(Dest.TASK to "vitamins", stack.top)
             back()
-            assertTrue(has(today))
-            tap(x, cell.top + 80)
-            assertEquals(true, selected("Agenda"))
-            click("Month")
-            tap(cell.right - 12, cell.top + 14)
-            assertEquals(true, selected("Agenda"))
+            assertTrue(isHeading("February 2030") && isHeading("Monday 4 February"))
+            assertEquals(true, selected("Monday 4 February 2030, 1 task"))
         }
     }
 
-    @Test fun `on a wide screen the days hold names, and a tap on one opens it`() {
-        calendar(width = 800) { stack ->
+    @Test fun `a day without anything says so, with a button for a task on that day`() {
+        calendar { stack ->
+            click("Tuesday 8 January 2030")
+            assertTrue(isHeading("Tuesday 8 January") && has("Nothing on this day."))
+            click("New task on this day")
+            assertEquals(AddOnDay.DEST to "2030-01-08", stack.top)
+        }
+    }
+
+    @Test fun `a task is ticked under the month as in the agenda, with Undo, and its bar goes with it`() {
+        val plan = PlanTick()
+        calendar(plan, dialogs = true) {
+            fun hold(name: String) = place(name).let { tap(it.left + 60, it.center.y, hold = true) }
+            hold("09:30 Call Sanne about the weekend")
+            click("Complete: Call Sanne about the weekend")
+            assertNull(plan.find("call"))
+            assertFalse(has("09:30 Call Sanne about the weekend"))
+            assertTrue(has("Wednesday 9 January 2030, Today, 3 tasks, 3 appointments"))
+            click("Undo: Call Sanne about the weekend")
+            assertNotNull(plan.find("call"))
+            assertTrue(has("09:30 Call Sanne about the weekend") && has(today))
+        }
+    }
+
+    /** With everything moving, as on a phone: a list whose rows share a key, or come back while they go, stops the app. */
+    @Test fun `days tapped one after the other while the list still moves`() {
+        val plan = PlanTick(setup = { busy = true })
+        val stack = BackStack(listOf(Screen.Destination(Dest.TODAY), Screen.Destination(CalendarFeature.DEST)))
+        appStage(plan.tick, content = { CompositionLocalProvider(LocalMotion provides true) { Shell(plan.tick.features, stack) } }) {
+            fun press(start: String) = place(all().first { it.startsWith(start) }).let { tap(it.left + 10, it.top + 10) }
+            for (round in 1..3) for (day in listOf("Thursday 10 January 2030", "Wednesday 9 January 2030", "Thursday 10 January 2030", "Tuesday 8 January 2030", "Friday 11 January 2030")) {
+                press(day)
+                frames(round) { }
+            }
+            plan.tick.tick("vitamins")
+            press("Wednesday 9 January 2030")
+            frames(60) { }
+            assertTrue(isHeading("Wednesday 9 January"))
+            assertFalse(has("08:00 Take the vitamins"))
+            assertTrue(has("Project review, 15:00–16:00, From your calendar Work"))
+        }
+    }
+
+    // ---------- room ----------
+
+    /** December 2029 has six weeks. The heights are those of a phone less its own bars (24 dp on top, 24 below). */
+    @Test fun `on a phone the day is in view under a month of six weeks, without scrolling`() {
+        for ((width, height) in listOf(411 to 866, 360 to 592)) calendar(width = width, height = height) {
+            click("Previous month")
+            assertTrue(isHeading("Saturday 1 December"))
+            val bar = place("Tidy up").top
+            val last = place(all().first { it.startsWith("Sunday 6 January 2030") })
+            val head = spot("Saturday 1 December")
+            assertTrue("$width: under the month, $last $head", head.top >= last.bottom - 0.5f)
+            assertTrue("$width: $head is above the bar at $bar, with room for a row", head.bottom + 40 <= bar)
+            assertTrue("a finger has room: ${place(all().first { it.startsWith("Sunday 6 January 2030") })}", last.height >= 43.5f && last.width >= 44f)
+        }
+    }
+
+    @Test fun `the last row scrolls clear of the button for a new task`() {
+        for ((width, height, scale) in listOf(Triple(411, 866, 1f), Triple(360, 592, 1f), Triple(360, 592, 2f), Triple(843, 363, 1f), Triple(640, 312, 2f))) calendar(width = width, height = height, fontScale = scale) {
+            scroll(20_000f, if (has("Wednesday 9 January")) "Wednesday 9 January" else "January 2030")
+            // The last row, "Choir rehearsal", and nothing of it is behind the bar or off the screen.
+            val row = place("Choir rehearsal, 19:30–21:00, From your calendar Family")
+            assertTrue("$width x $height at $scale: $row", row.height >= 39.5f && row.bottom <= height - 56)
+        }
+    }
+
+    @Test fun `with the phone on its side the month and the day stand next to each other`() {
+        for ((width, height, scale) in listOf(Triple(843, 363, 1f), Triple(640, 312, 1f), Triple(843, 363, 2f))) calendar(width = width, height = height, fontScale = scale) {
+            val grid = place(all().first { it.startsWith("Sunday 6 January 2030") })
+            val head = spot("Wednesday 9 January")
+            assertTrue("$width at $scale: $grid $head", head.left >= grid.right && head.top < height / 2 && head.height > 10)
+            scroll(5_000f, "January 2030")
+            click("Thursday 31 January 2030, 1 task")
+            assertTrue(isHeading("Thursday 31 January"))
+            assertTrue("the other half stays where it was", spot("Thursday 31 January").top < height / 2)
+        }
+    }
+
+    @Test fun `with large text everything is there, a swipe further down`() {
+        for (scale in listOf(1.5f, 2f)) calendar(width = 360, height = 592, fontScale = scale) {
+            assertTrue(isHeading("January 2030"))
+            click("Tuesday 15 January 2030, 2 tasks")
+            scroll(20_000f, "January 2030")
+            assertTrue("$scale: ${all()}", isHeading("Tuesday 15 January") && inView("Tuesday 15 January"))
+            assertEquals("nothing is cut off", emptyList<String>(), cut())
+        }
+    }
+
+    @Test fun `on a wide screen the days hold names, and the day is still under them`() {
+        calendar(width = 800, height = 1232) { stack ->
             // Heading, buttons and choice on one line.
             assertEquals(place("Today").center.y, spot("January 2030").center.y, 3f)
-            val cell = place(today)
-            tap(cell.left + 30, cell.top + 32 + 42 * 2 + 20)
-            assertEquals(Dest.TASK to "call", stack.top)
+            assertTrue("the names of what is on a day", has("Working from home") || place(today).height > 90f)
+            click("Tuesday 15 January 2030, 2 tasks")
+            assertTrue(spot("Tuesday 15 January").bottom < 1100)
+            // A tap on a name is a tap on the day.
+            place(today).let { tap(it.left + 30, it.top + 60) }
+            assertEquals(CalendarFeature.DEST to null, stack.top)
+            assertTrue(isHeading("Wednesday 9 January"))
         }
     }
 
@@ -284,15 +428,17 @@ class CalendarFlowTest {
     @Test fun `where it is survives turning the phone`() {
         calendar {
             click("Next month")
-            turn(891)
-            assertTrue(has("February 2030"))
             click("Monday 4 February 2030, 1 task")
+            turn(891)
+            assertTrue(has("February 2030") && isHeading("Monday 4 February"))
+            assertEquals(true, selected("Monday 4 February 2030, 1 task"))
+            click("Agenda")
             click("Next")
             turn(411)
             assertEquals(true, selected("Agenda"))
-            assertTrue(isHeading("Wednesday 6 March"))
+            assertTrue(isHeading("Friday 8 February"))
             click("Month")
-            assertTrue(has("February 2030"))
+            assertTrue(has("February 2030") && isHeading("Monday 4 February"))
         }
     }
 

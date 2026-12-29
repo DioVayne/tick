@@ -3,10 +3,16 @@ package nl.detussenpartij.tick.feature.calendar
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,18 +86,20 @@ private const val PAGE_EDGE = 8
 private val CALENDAR_SETTINGS = "group-" + SettingsGroup.Calendars.name.lowercase()
 
 /**
- * The Calendar, as public/calendarview.js: a month, or the agenda, one running list of the coming days. The tasks
- * open on a tap, the appointments of the linked calendars explain themselves. Which of the two was chosen last is kept
+ * The Calendar: a month with what is on the chosen day under it (or next to it, see [MonthLayout]), or the agenda, one
+ * running list of the coming days, as public/calendarview.js. The tasks open on a tap, the appointments of the linked
+ * calendars explain themselves. Which of the two was chosen last is kept
  * on this phone; the Calendar always opens on today.
  *
  * Everything on the first frame comes from the phone: the tasks, and the appointments the server gave last time. They
  * are fetched again quietly when the screen opens and they are older than a quarter of an hour, every quarter while
  * it stays open, and on pulling down. Without a connection what there was stays, with a line that says so.
  *
- * What the web app does not have and nothing on the screen shows: a swipe goes to another month, a long press on a
+ * What the web app does not have: the day under the month (there a tap on a day opens the agenda). And what nothing on
+ * the screen shows: a swipe goes to another month, a long press on a
  * day starts a new task there, and a long press on a task offers to tick it (Undo is in the tray).
  *
- * Where it is survives a rotation and the system stopping the app.
+ * Where it is, the chosen day too, survives a rotation and the system stopping the app.
  *
  * @param open the day the screen starts on, in the agenda; null: today, as it was left (month or agenda).
  * @param focus the key of the appointment it was opened for: marked, and in the middle of the screen.
@@ -177,28 +185,17 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
         CalendarKept.mode(context, mode)
     }
     val onAdd: ((LocalDate) -> Unit)? = if (canAdd) ({ day -> nav.open(AddOnDay.DEST, AddOnDay.arg(day)) }) else null
-    val month = remember(place, f.today, canAdd, opensTask, nav) {
-        MonthActions(
-            // As the web app: a day opens the agenda, and the agenda is what is remembered then.
-            onDay = { day ->
-                place.open(day, f.today)
-                CalendarKept.mode(context, CalendarMode.Agenda)
-            },
-            onItem = { item ->
-                when (item) {
-                    is CellItem.OfTask -> if (opensTask) nav.open(Dest.TASK, item.id)
-                    is CellItem.OfEvent -> asked = item.event
-                }
-            },
-            onAdd = onAdd,
-        )
+    val month = remember(place, f.today, canAdd, nav) {
+        MonthActions(onDay = { place.choose(it, f.today) }, onAdd = onAdd)
     }
     val width = config.screenWidthDp.let { if (it > 600) CalendarWidth.Wide else if (it < 360) CalendarWidth.Narrow else CalendarWidth.Phone }
     val side = PAGE_EDGE.dp
+    // The chosen day next to the month (MonthLayout.side): another day starts at its top.
+    val dayList = rememberSaveable(m.day, saver = LazyListState.Saver) { LazyListState() }
     // Another view or another first day starts at its top; more days, a tick and midnight leave the list where it is.
     val list = rememberSaveable(m.mode, place.view.from.takeIf { m.mode == CalendarMode.Agenda }, saver = LazyListState.Saver) { LazyListState() }
 
-    val marked = remember(m.lines, focus) { if (focus == null) -1 else m.lines.indexOfFirst { it.key == focus } }
+    val marked = remember(m.lines, m.mode, focus) { if (focus == null || m.mode != CalendarMode.Agenda) -1 else m.lines.indexOfFirst { it.key == focus } }
     // What stands above the days in the list.
     val before = 1 + (if (old && m.linked && m.fetchedAt != null) 1 else 0) + (if (tip) 1 else 0)
     if (marked >= 0) LaunchedEffect(CalendarFocus.asked) {
@@ -223,12 +220,14 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = side, end = side, top = TickTheme.spacing.hair, bottom = 96.dp)) {
+        val space = PaddingValues(start = side, end = side, top = TickTheme.spacing.hair, bottom = 96.dp)
+        val at = m.fetchedAt
+        /** What both views have on top: the buttons, and a line or a tip when there is one. */
+        fun LazyListScope.top(width: CalendarWidth) {
             item(key = "bar", contentType = "bar") {
                 val title = if (place.view.mode == CalendarMode.Month) formats.month(place.month(f.today)) else times.day(WallClock.startOfDay(place.from(f.today), f.zone).plusSeconds(12 * 3600))
                 CalendarBar(title, place.view.mode, width, onStep = { place.step(it, f.today) }, onToday = { place.today() }, onMode = onMode, modifier = Modifier.padding(bottom = 12.dp))
             }
-            val at = m.fetchedAt
             if (old && m.linked && at != null) {
                 item(key = "old", contentType = "text") {
                     Text(stringResource(R.string.nat_cal_as_of, times.full(Instant.ofEpochMilli(at))), style = type.meta, color = colors.muted, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp))
@@ -242,29 +241,67 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
                     }
                 }
             }
-            if (m.mode == CalendarMode.Month) {
-                item(key = "month", contentType = "month") {
-                    MonthGrid(place.month(f.today), f.today, f.weekStart, m.cells, formats, width == CalendarWidth.Wide, month, onMonth = { place.showMonth(it, f.today) })
+        }
+        /** The rows, the same in both views. [move]: how a row moves when the list changes. */
+        fun LazyListScope.rows(focus: String?, move: @Composable LazyItemScope.() -> Modifier) {
+            items(m.lines, key = { it.key }, contentType = { it.javaClass }) { line ->
+                val here = if (motion) move() else Modifier
+                when (line) {
+                    is AgendaLine.Head -> DayHead(line, first = line === m.lines.first(), here, onAdd = if (line.day != null && onAdd != null) ({ onAdd(line.day) }) else null)
+                    is AgendaLine.OfTask -> TaskLine(
+                        line, here,
+                        onOpen = if (opensTask) ({ nav.open(Dest.TASK, line.task.id) }) else null,
+                        onTick = if (line.tickable) ({ actions.tick(line.task, data.openKids(line.task.id)) }) else null,
+                    )
+                    is AgendaLine.OfEvent -> EventLine(line, if (line.key == focus) here.border(2.dp, colors.accent, TickTheme.shapes.small) else here, onClick = if (line.choice != null) ({ asked = line.event }) else null)
                 }
-            } else {
-                items(m.lines, key = { it.key }, contentType = { it.javaClass }) { line ->
-                    val here = if (motion) Modifier.animateItem() else Modifier
-                    when (line) {
-                        is AgendaLine.Head -> DayHead(line, first = line === m.lines.first(), here, onAdd = if (line.day != null && onAdd != null) ({ onAdd(line.day) }) else null)
-                        is AgendaLine.OfTask -> TaskLine(
-                            line, here,
-                            onOpen = if (opensTask) ({ nav.open(Dest.TASK, line.task.id) }) else null,
-                            onTick = if (line.tickable) ({ actions.tick(line.task, data.openKids(line.task.id)) }) else null,
-                        )
-                        is AgendaLine.OfEvent -> EventLine(line, if (line.key == focus) here.border(2.dp, colors.accent, TickTheme.shapes.small) else here, onClick = if (line.choice != null) ({ asked = line.event }) else null)
-                    }
-                }
+            }
+        }
+        fun LazyListScope.legend() {
+            if (m.legend.isNotEmpty()) item(key = "legend", contentType = "legend") { Legend(m.legend, Modifier.padding(top = 12.dp)) }
+        }
+        fun LazyListScope.grid(layout: MonthLayout) {
+            item(key = "month", contentType = "month") {
+                MonthGrid(place.month(f.today), place.day(f.today), f.today, f.weekStart, m.cells, formats, layout, month, onMonth = { place.showMonth(it, f.today) })
+            }
+        }
+        /** The chosen day. Its rows only move up when one is ticked: another day is there at once, not through the old one. */
+        fun LazyListScope.day() {
+            rows(focus = null) { Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) }
+            if (m.lines.size == 1) item(key = "empty", contentType = "text") { NothingOnDay(onAdd = if (onAdd != null) ({ onAdd(m.day) }) else null) }
+        }
+        if (m.mode == CalendarMode.Agenda) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = space) {
+                top(width)
+                rows(focus) { Modifier.animateItem() }
                 if (m.lines.isEmpty()) {
                     item(key = "empty", contentType = "text") { Text(stringResource(R.string.cal_empty), style = type.body, color = colors.muted, modifier = Modifier.padding(vertical = 16.dp)) }
                 }
                 item(key = "more", contentType = "more") { MoreDays { place.more() } }
+                legend()
             }
-            if (m.legend.isNotEmpty()) item(key = "legend", contentType = "legend") { Legend(m.legend, Modifier.padding(top = 12.dp)) }
+        } else {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val layout = MonthLayout.of(maxWidth, maxHeight, textScale())
+                if (layout.side) {
+                    val pane = maxWidth * MonthLayout.SHARE
+                    Row(Modifier.fillMaxSize()) {
+                        LazyColumn(Modifier.width(pane).fillMaxHeight(), state = list, contentPadding = space) {
+                            top(if (layout.wide) CalendarWidth.Wide else if (pane < 360.dp) CalendarWidth.Narrow else CalendarWidth.Phone)
+                            grid(layout)
+                            legend()
+                        }
+                        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = dayList, contentPadding = space) { day() }
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = space) {
+                        top(width)
+                        grid(layout)
+                        day()
+                        legend()
+                    }
+                }
+            }
         }
         // Also what was deleted or moved on another screen a moment ago keeps its Undo here.
         val listActions = LocalListActions.current
