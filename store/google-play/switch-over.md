@@ -156,6 +156,14 @@ The app on GitHub (`nl.detussenpartij.tick`) is not in Play. Google now asks tha
 
 This does not block the switch-over. Advice: do it before 2027.
 
+**Text for the release on GitHub** (above the notes of 6; people with a Tick of their own read it there):
+
+> **Your own Tick? Update the server first, then the app.** Run the steps under *Updating* in `SETUP.md` (`git pull`, `npm ci`, `npm run db:migrate`, `npm run deploy`), and only then install this app. On an older server everything keeps working, but a photo or file that is sent again after a bad connection can end up with the task twice.
+>
+> **Draai je zelf een Tick? Werk eerst de server bij, dan de app.** Doe de stappen onder *Updating* in `SETUP.md` en installeer daarna pas deze app. Op een oudere server blijft alles werken, maar een foto of bestand dat na een slechte verbinding opnieuw wordt gestuurd, kan twee keer bij de taak komen.
+
+This is not needed in Google Play: app.ticktodo.nl is up to date.
+
 ### Later
 - **From 2027-01-27**, an app that targets Android 17 (API 37) needs a declaration or the location button for precise location. Tick targets 36; this comes with the next raise of the target.
 - On the same day, watching places is no longer a valid reason for a foreground service. Tick uses Android's own geofences and has no such service: no effect.

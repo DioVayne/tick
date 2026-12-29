@@ -312,6 +312,7 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 - Android 12: a place alert is heard 2 to 4.5 minutes late after a failing server; the keyboard returns after the week grid only after a tap. Android 16: the old picture of the widget for some seconds after a restart; the keyboard 0.3 to 0.7 s under the week grid.
 - The widget says "No connection" for failed automatic rounds only after an hour, and a widget on a list that was deleted elsewhere stays.
 - Undo takes 1 to 2 s when the app was not running; the reminder tip stays until a task is opened; the app sends no `Accept-Language`; a short read from disk on the main thread in `BootReceiver`.
+- On the login screen, an e-mail address that was typed is gone after going to the key or to "Other address" and back.
 - The address for push should be registered again now and then. About ten tests still wait for the clock.
 
 **After the switch-over: not built**
@@ -323,8 +324,9 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 
 ### Where it stands on 2026-12-29
 
-- **Branches:** `feature/native` has everything for test version m6i (1013) so far. `feature/instellingen` (from `feature/native`) has the new Settings (Q-126): rows, layout by subject, search, and one source for missing permissions (`NeededRights`) with the dot on the gear, the line on Today and the group "This still has to be turned on". The pages behind the rows, the search field in the bar and that group are joined in it and tested together. The block "Often used" was dropped (the owner, 2026-12-29): theme and text size stand on Display. The user guide has the new names.
-- **Next:** 1. m6i from `feature/native`: full round, trial on Android 16 and 12, given out only when the owner's trial of push with m6h is processed in it; 2. the new Settings into `feature/native`, for the test version after m6i, before the switch-over; 3. pictures for Play and a trial with the signed file on a real phone; 4. milestone 7, only on the owner's word.
+- **Branches:** `feature/native` has everything for the next test version m6j: m6i plus the new Settings (Q-126), which were joined into it on 2026-12-29 from `feature/instellingen` (rows, layout by subject, search, and one source for missing permissions, `NeededRights`, with the dot on the gear, the line on Today and the group "This still has to be turned on"). The user guide has the new names.
+- **m6i (1013, `43699f00`, branch `feature/native-m6i`) is given out on 2026-12-29:** full round, and a trial on Android 16 and 12 in both variants (files on a bad connection, copying, login, update from m6h, the return build) without a serious fault. The owner's trial of push is done with it.
+- **Next:** 1. m6j: the new Settings, a refused file that stays visible with its task, and what the owner's trial of push brings; full round, and a trial that also does the switch-over with place alerts, linked calendars and a restart of the phone; 2. pictures for Play and a trial with the signed file on a real phone; 3. milestone 7, only on the owner's word.
 - **Measured on emulators:** after a new installation "Alarms & reminders" is off on Android 16 and on on Android 12 (13 to 15 not tried).
 - **Reminders on a sleeping phone** (forced doze, Android 16 and 12, about 50 reminders each; every reminder that rang did so once):
   - with "Alarms & reminders": at most 1.5 s late;
