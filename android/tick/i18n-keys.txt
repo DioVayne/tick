@@ -670,6 +670,7 @@ nat.cal_events
 nat.cal_events_one
 nat.cal_until
 nat.cal_add
+nat.cal_day_empty
 nat.cal_as_of
 mgr.title
 mgr.count
