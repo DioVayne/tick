@@ -17,11 +17,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.LegacyLocation
-import nl.detussenpartij.tick.LegacyLocation.PlacesState
-import nl.detussenpartij.tick.NeededRight
-import nl.detussenpartij.tick.PhoneCheck
-import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.featureOn
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.InfoLine
@@ -33,14 +29,18 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.MasterAccess
 import nl.detussenpartij.tick.core.feature.SettingsLine
-import nl.detussenpartij.tick.feature.settings.PageRights
-import nl.detussenpartij.tick.feature.settings.PageWarning
-import nl.detussenpartij.tick.feature.settings.PageWarnings
-import nl.detussenpartij.tick.feature.settings.featureOn
-import nl.detussenpartij.tick.feature.settings.rememberPageRights
-import nl.detussenpartij.tick.feature.settings.warning
+import nl.detussenpartij.tick.LegacyLocation
+import nl.detussenpartij.tick.LegacyLocation.PlacesState
+import nl.detussenpartij.tick.NeededRight
 import nl.detussenpartij.tick.openSettings
+import nl.detussenpartij.tick.PageRights
+import nl.detussenpartij.tick.PageWarning
+import nl.detussenpartij.tick.PageWarnings
+import nl.detussenpartij.tick.PhoneCheck
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.rememberPageRights
 import nl.detussenpartij.tick.rememberPlacesInUse
+import nl.detussenpartij.tick.warning
 
 /**
  * How the phone stands for place alerts: what it allows from the one source for that ([rememberPageRights]), and whether

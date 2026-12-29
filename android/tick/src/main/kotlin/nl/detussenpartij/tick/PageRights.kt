@@ -1,4 +1,4 @@
-package nl.detussenpartij.tick.feature.settings
+package nl.detussenpartij.tick
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -9,17 +9,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import nl.detussenpartij.tick.BuildConfig
-import nl.detussenpartij.tick.LocalRights
-import nl.detussenpartij.tick.NeededRight
-import nl.detussenpartij.tick.NeededRights
-import nl.detussenpartij.tick.PhoneFacts
-import nl.detussenpartij.tick.RightsPhone
 import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.WarningCard
 import nl.detussenpartij.tick.core.design.WarningGroup
 import nl.detussenpartij.tick.core.design.WarningRow
-import nl.detussenpartij.tick.rememberAsking
 
 /**
  * What the phone does not allow, for the switch and the warning of one page: the same look at the phone and the same rules

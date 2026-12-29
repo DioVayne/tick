@@ -30,6 +30,13 @@ fun offered(destination: String): Boolean {
     return remember(enabled, destination) { enabled.any { f -> f.destinations().any { it.id == destination } } }
 }
 
+/** Is the feature [id] there and switched on now? For a sentence that names what else is on the page. */
+@Composable
+fun featureOn(id: String): Boolean {
+    val enabled by (LocalFeatures.current ?: return false).enabledFlow.collectAsState()
+    return enabled.any { it.id == id }
+}
+
 /** Is there no connection now, as the last round of the sync found it? Draws again only when that changes. */
 @Composable
 fun isOffline(): Boolean {

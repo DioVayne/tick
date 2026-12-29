@@ -2,9 +2,7 @@ package nl.detussenpartij.tick.feature.places
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import nl.detussenpartij.tick.LegacyLocation
-import nl.detussenpartij.tick.PhoneCheck
-import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.featureOn
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
@@ -17,8 +15,10 @@ import nl.detussenpartij.tick.core.feature.SettingsMaster
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.TimelineLine
-import nl.detussenpartij.tick.feature.settings.featureOn
+import nl.detussenpartij.tick.LegacyLocation
+import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.phoneNeeds
+import nl.detussenpartij.tick.R
 
 /**
  * Place alerts: a notification for a task when you arrive at or leave its place, also with the app closed. The work

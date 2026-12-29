@@ -39,7 +39,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.featureOn
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.feature.Feature
@@ -50,7 +50,7 @@ import nl.detussenpartij.tick.core.settings.Celebration
 import nl.detussenpartij.tick.core.sharing.TaskShare
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
-import nl.detussenpartij.tick.feature.settings.featureOn
+import nl.detussenpartij.tick.R
 
 /**
  * The small party when a task is ticked off (public/celebrate.js), on every tick of an open task (a row, the task

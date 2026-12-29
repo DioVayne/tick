@@ -9,13 +9,14 @@ import androidx.compose.runtime.withCompositionLocals
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.design.InfoLine
 import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.SwitchRow
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.rememberMaster
 
 /**
  * Features: a switch for every part of Tick the user may turn off, each with a real name (`Feature.name`), one line

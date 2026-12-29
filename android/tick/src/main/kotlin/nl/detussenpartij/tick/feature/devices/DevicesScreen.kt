@@ -19,17 +19,18 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.FactRow
 import nl.detussenpartij.tick.core.design.InfoLine
+import nl.detussenpartij.tick.core.design.NoteBox
 import nl.detussenpartij.tick.core.design.OpenRow
 import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.RowHeading
+import nl.detussenpartij.tick.core.design.SettingsPage
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -42,8 +43,7 @@ import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.web.rememberRelogin
-import nl.detussenpartij.tick.feature.settings.NoteBox
-import nl.detussenpartij.tick.feature.settings.SettingsPage
+import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.reason
 
 /** How the screen stands. */

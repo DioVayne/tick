@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.dp
 
 /**
  * What the shell draws for a screen outside that screen's own place. The screen gives it ([Hold]) for as long as it shows.
@@ -41,6 +42,9 @@ val LocalTitleBar = staticCompositionLocalOf<TitleBar?> { null }
  * app? So Settings on a phone. False where the bar keeps its buttons (a tablet): then the screen draws its field itself.
  */
 val LocalOwnBar = staticCompositionLocalOf { false }
+
+/** How high the field of such a screen is at least. The bar keeps that room in the first picture, when the field is not there yet: the page does not jump. */
+val OWN_BAR_FIELD = 52.dp
 
 /**
  * Does something lie over the screen (a sheet, a task, the menu)? A field that is the first of its screen may not be

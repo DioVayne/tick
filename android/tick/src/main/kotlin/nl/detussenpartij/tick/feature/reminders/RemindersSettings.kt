@@ -12,9 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.NeededRight
-import nl.detussenpartij.tick.PhoneCheck
-import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.featureOn
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.design.OpenRow
 import nl.detussenpartij.tick.core.design.RowBox
@@ -24,13 +22,15 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.MasterAccess
 import nl.detussenpartij.tick.core.notify.PushState
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
-import nl.detussenpartij.tick.feature.settings.PageRights
-import nl.detussenpartij.tick.feature.settings.PageWarning
-import nl.detussenpartij.tick.feature.settings.PageWarnings
-import nl.detussenpartij.tick.feature.settings.featureOn
-import nl.detussenpartij.tick.feature.settings.rememberMaster
-import nl.detussenpartij.tick.feature.settings.rememberPageRights
-import nl.detussenpartij.tick.feature.settings.warning
+import nl.detussenpartij.tick.NeededRight
+import nl.detussenpartij.tick.PageRights
+import nl.detussenpartij.tick.PageWarning
+import nl.detussenpartij.tick.PageWarnings
+import nl.detussenpartij.tick.PhoneCheck
+import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.rememberMaster
+import nl.detussenpartij.tick.rememberPageRights
+import nl.detussenpartij.tick.warning
 
 /** What the row of the test notification shows; the screen itself only draws this. */
 data class RemindersStatus(

@@ -13,7 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.AccountSwitch
-import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.featureOn
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -28,7 +28,7 @@ import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.settings.AccountSettings
-import nl.detussenpartij.tick.feature.settings.featureOn
+import nl.detussenpartij.tick.R
 
 /**
  * Tidy up, the Tickmanager of the web app (public/manager.js): tasks that were not looked at for a long time come

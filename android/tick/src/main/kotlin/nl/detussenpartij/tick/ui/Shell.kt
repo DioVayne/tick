@@ -162,6 +162,7 @@ import nl.detussenpartij.tick.core.nav.LocalTitleBar
 import nl.detussenpartij.tick.core.nav.LocalUnderneath
 import nl.detussenpartij.tick.core.nav.MenuPlace
 import nl.detussenpartij.tick.core.nav.Navigator
+import nl.detussenpartij.tick.core.nav.OWN_BAR_FIELD
 import nl.detussenpartij.tick.core.nav.OverScreen
 import nl.detussenpartij.tick.core.nav.Place
 import nl.detussenpartij.tick.core.nav.SideColumn
@@ -666,7 +667,7 @@ fun Shell(
                                     onBack = if (ownBar) ({ if (at > 0) phoneBack?.onBackPressed() else go(tasks()) }) else if (at > 0 && !screen.alone && ShellNav.hasBack(shown, whole.place)) ({ if (task == null) backStack.popTo(below[at - 1]) else backStack.close(shown.id, shown.arg) }) else null,
                                     onMenu = if (!beside && (screen.alone || frame == Frame.Floating)) ({ scope.launch { drawer.open() }; Unit }) else null,
                                     // While a sheet or the menu lies over it the field cannot be typed in (LocalUnderneath).
-                                    field = if (ownBar && ShellNav.hasField(shown)) titleBar.content ?: {} else titleBar.content.takeIf { ShellNav.isSearch(shown) }?.let { inBar ->
+                                    field = if (ownBar && ShellNav.hasField(shown)) titleBar.content ?: { Spacer(Modifier.height(OWN_BAR_FIELD)) } else titleBar.content.takeIf { ShellNav.isSearch(shown) }?.let { inBar ->
                                         { Box(Modifier.focusProperties { canFocus = !underneath() }) { inBar() } }
                                     },
                                     // The name of a list of your own opens its menu.

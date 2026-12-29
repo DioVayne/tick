@@ -14,12 +14,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import nl.detussenpartij.tick.BatteryChoice
 import nl.detussenpartij.tick.BuildConfig
-import nl.detussenpartij.tick.NeededRights
-import nl.detussenpartij.tick.PhoneCheck
-import nl.detussenpartij.tick.PhoneCheckRow
-import nl.detussenpartij.tick.PhoneChecks
-import nl.detussenpartij.tick.PhoneFacts
-import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.checkTexts
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.design.FactRow
@@ -28,11 +22,17 @@ import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.RowHeading
 import nl.detussenpartij.tick.core.design.RowIcon
+import nl.detussenpartij.tick.core.design.SettingsPage
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.WarningGroup
 import nl.detussenpartij.tick.core.design.WarningRow
-import nl.detussenpartij.tick.feature.settings.SettingsPage
+import nl.detussenpartij.tick.NeededRights
+import nl.detussenpartij.tick.PhoneCheck
+import nl.detussenpartij.tick.PhoneCheckRow
+import nl.detussenpartij.tick.PhoneChecks
+import nl.detussenpartij.tick.PhoneFacts
+import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.rememberPhoneAsk
 import nl.detussenpartij.tick.rememberPlacesInUse
 

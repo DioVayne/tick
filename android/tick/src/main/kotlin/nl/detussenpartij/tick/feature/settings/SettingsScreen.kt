@@ -63,21 +63,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.BOX_GAP
 import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.LocalSettingTarget
 import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.PAGE_WIDTH
 import nl.detussenpartij.tick.core.design.ROW_GAP
 import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.RowHeading
 import nl.detussenpartij.tick.core.design.RowIcon
 import nl.detussenpartij.tick.core.design.RowTint
+import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.feature.SettingsPlace
@@ -87,12 +87,14 @@ import nl.detussenpartij.tick.core.nav.InTitleBar
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.nav.LocalOwnBar
 import nl.detussenpartij.tick.core.nav.LocalUnderneath
+import nl.detussenpartij.tick.core.nav.OWN_BAR_FIELD
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.nav.screenWidth
 import nl.detussenpartij.tick.core.pickers.isWideWindow
 import nl.detussenpartij.tick.core.sync.AsideChange
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.why
 
 /**
@@ -267,7 +269,7 @@ private fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Uni
     val underneath = LocalUnderneath.current
     val typed = value.text.isNotEmpty()
     Row(
-        modifier = modifier.fillMaxWidth().clip(shape).background(colors.card).then(if (typed) Modifier.border(2.dp, colors.accent, shape) else Modifier).heightIn(min = 52.dp).padding(start = 18.dp, end = 2.dp),
+        modifier = modifier.fillMaxWidth().clip(shape).background(colors.card).then(if (typed) Modifier.border(2.dp, colors.accent, shape) else Modifier).heightIn(min = OWN_BAR_FIELD).padding(start = 18.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(TickIcons.Search, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
