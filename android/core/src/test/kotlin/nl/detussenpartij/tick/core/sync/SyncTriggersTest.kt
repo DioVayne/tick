@@ -29,6 +29,8 @@ class SyncTriggersTest {
     @After fun clear() = SyncHooks.appFront.clear()
 
     @Test fun `a start without a screen asks nothing by itself, the 15-minute job one request`() {
+        runBlocking { rig.engine.sync(Parts.ALL) } // the phone has the server's settings
+        lines()
         triggers.start()
         val start = lines()
         runBlocking { rig.engine.sync(Parts.TASKS) } // what job 101 does

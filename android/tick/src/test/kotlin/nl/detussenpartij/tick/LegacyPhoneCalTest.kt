@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
+import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalSettings
 import nl.detussenpartij.tick.feature.phonecal.Sending
@@ -151,6 +152,14 @@ class LegacyPhoneCalTest {
         sync()
         assertEquals(emptyList<String>(), rig.server.lines().filter { it.startsWith("PUT") })
         assertEquals("the phone's calendar is not opened either", emptyList<String>(), phone.asked.toList())
+    }
+
+    /** After the switch-over: ticked in the app before this one, and the app was never opened since. */
+    @Test fun `a calendar ticked before the update is sent by the first background round`() {
+        Prefs.setPhoneCals(app, "1", false)
+        ago(20)
+        runBlocking { rig.engine.sync(Parts.TASKS) }
+        assertEquals("1", sent().single().getJSONArray("calendars").getJSONObject(0).getString("id"))
     }
 
     @Test fun `a ticked calendar goes to the server at once, with only the title and times of its events`() {

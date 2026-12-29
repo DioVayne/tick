@@ -78,10 +78,31 @@ class SyncEngineTest {
         assertEquals(writes + 1, rig.store.writes)
     }
 
-    /** The periodic job: one request when nothing waits. */
+    /** The periodic job: one request when nothing waits, once the phone has the server's settings. */
     @Test fun `the background round is one request`() = runBlocking {
+        rig.engine.sync(Parts.ALL)
+        transport.clear()
+        rig.now += SyncEngine.CONFIG_EVERY_MS
         rig.engine.sync(Parts.TASKS)
         assertEquals(listOf("GET /api/tasks"), transport.lines())
+    }
+
+    /** After the switch-over nobody may open the app for days: what the server allows and its time zone must be known then too. */
+    @Test fun `a background round fetches the settings the phone does not have yet, once`() = runBlocking {
+        server.timeZone = "America/New_York"
+        rig.engine.sync(Parts.TASKS)
+        assertEquals(setOf("GET /api/tasks", "GET /api/config", "GET /config.js"), transport.lines().toSet())
+        assertTrue(rig.repo.serverConfig.first().flag("calendarFeeds"))
+        assertEquals("America/New_York", rig.engine.timeZone.id)
+        transport.clear()
+        rig.engine.sync(Parts.TASKS)
+        assertEquals(listOf("GET /api/tasks"), transport.lines())
+    }
+
+    /** Only sending ([Parts.NONE]) and only the lists stay as light as they were. */
+    @Test fun `a round without the tasks does not ask for missing settings`() = runBlocking {
+        rig.engine.sync(Parts(lists = true))
+        assertEquals(listOf("GET /api/lists"), transport.lines())
     }
 
     /** store.js loadOnce: the server's settings are not fetched again within the hour, unless the user asks. */

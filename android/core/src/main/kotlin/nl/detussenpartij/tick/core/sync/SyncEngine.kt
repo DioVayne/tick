@@ -688,8 +688,11 @@ class SyncEngine(
     /** Fetches [want] and writes it, with [answers] (the server's answers to light changes), in one transaction. */
     private suspend fun fetch(mark: SessionMark, account: Account, want: Parts, byUser: Boolean, answers: List<Pair<OutboxOp, JsonObject?>>): SyncResult {
         val now = clock()
-        val configAge = now - (store.read { it.meta(Meta.CONFIG_AT) }?.toLongOrNull() ?: 0L)
-        val configDue = want.config && (byUser || configAge !in 0 until CONFIG_EVERY_MS)
+        val (configAt, unset) = store.read { it.meta(Meta.CONFIG_AT)?.toLongOrNull() to (it.meta(Meta.CONFIG) == null || it.meta(Meta.WEB_CONFIG) == null) }
+        val configAge = now - (configAt ?: 0L)
+        // A light round leaves the settings alone, but not when the phone has none: after the switch-over the app may
+        // not be opened for days, and what works in the background (the phone's calendars, Quick add) reads them.
+        val configDue = (want.config && (byUser || configAge !in 0 until CONFIG_EVERY_MS)) || (want.tasks && unset)
         fun get(path: String) = api.call(mark, "GET", path)
         // All at once: every request is a trip over the network.
         val results = coroutineScope {
