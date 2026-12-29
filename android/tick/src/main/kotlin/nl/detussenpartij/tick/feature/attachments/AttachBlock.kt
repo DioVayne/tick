@@ -72,6 +72,9 @@ import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.CardHeading
+import nl.detussenpartij.tick.core.design.PillButton
+import nl.detussenpartij.tick.core.design.PillLook
+import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
@@ -138,14 +141,20 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     val going = uploading[task.id].orEmpty()
     val work = LocalWorkDispatcher.current
     val waiting by remember(hub, task.id, work) {
-        repo.later.flow.map { all -> all.filter { it.task == task.id && it.field == Pick.FIELD }.flatMap { Pick.list(it.value) }.mapNotNullTo(HashSet(), hub.kept::key) }.flowOn(work)
+        repo.later.flow.map { all -> all.filter { it.task == task.id && it.field == Pick.FIELD }.flatMap { Pick.list(it.value) }.mapTo(HashSet()) { hub.kept.keyFor(task.id, it) } }.flowOn(work)
     }.collectAsStateWithLifecycle<Set<String>?>(null)
-    // Photos that were taken for this task and do not wait for their turn: the server did not want them, or an older version
-    // of the app kept them. They are nowhere but here.
+    // What does not wait for its turn any more. Photos that were taken for this task: the server did not want them, or an
+    // older version of the app kept them. They are nowhere but here. And what was picked and refused.
     val photos by hub.kept.state.collectAsState()
     LaunchedEffect(hub, task.id) { repo.sessions.work { hub.kept.look(it) } }
     val kept = waiting?.let { w -> photos.filter { p -> p.task == task.id && p.key !in w && going.none { it.photo == p.key } } }.orEmpty()
     val added = waitingFor(task, AttachmentsFeature)
+    val drop: (KeptPhoto) -> Unit = { p ->
+        edit.launch {
+            hub.kept.forget(p.pick)
+            repo.sessions.work { hub.kept.look(it) }
+        }
+    }
     if (readOnly && list.empty && kept.isEmpty() && added.isEmpty()) return
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
 
@@ -218,7 +227,10 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     }
     if (kept.isNotEmpty()) {
         AttachCard(first = list.empty) {
-            for (p in kept) key(p.key) { KeptRow(hub, p, onRetry = { edit.launch { AttachmentsFeature.add(context, repo, task.id, listOf(p.pick)) } }, onDelete = { dropping = p.key }) }
+            kept.forEachIndexed { i, p -> key(p.key) {
+                if (i > 0 && p.refused) Box(Modifier.fillMaxWidth().height(1.dp).background(TickTheme.colors.line))
+                KeptRow(hub, p, onRetry = { edit.launch { AttachmentsFeature.add(context, repo, task.id, listOf(p.pick)) } }, onDelete = { if (p.refused) drop(p) else dropping = p.key })
+            } }
         }
     }
     if (added.isNotEmpty()) AttachCard(first = list.empty && kept.isEmpty()) { WaitingRows(task, added) }
@@ -280,10 +292,7 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
         TimelineOverlay {
             ConfirmRemove(dropped.name, onCancel = { dropping = null }) {
                 dropping = null
-                edit.launch {
-                    hub.kept.forget(dropped.pick)
-                    repo.sessions.work { hub.kept.look(it) }
-                }
+                drop(dropped)
             }
         }
     }
@@ -442,8 +451,10 @@ private fun FileRow(a: Attachment, readOnly: Boolean, loading: Boolean, onOpen: 
 }
 
 /**
- * A photo that was taken for the task and that the server did not want: the photo itself, that it was not sent, and what
- * can be done: try again, or delete it (the web app has no such thing; there the browser keeps the file that was picked).
+ * A photo that was taken for the task and that the server did not want: the photo itself, that it was not sent, why, and
+ * what can be done: try again, or delete it (the web app has no such thing; there the browser keeps the file that was
+ * picked). Something that was picked and refused ([KeptPhoto.refused]) stands there as a warning, in the words of the
+ * message about it: it does not wait, it was not added. Its cross takes only the line away.
  */
 @Composable
 private fun KeptRow(hub: AttachHub, photo: KeptPhoto, onRetry: () -> Unit, onDelete: () -> Unit) {
@@ -452,19 +463,28 @@ private fun KeptRow(hub: AttachHub, photo: KeptPhoto, onRetry: () -> Unit, onDel
     val picture by produceState<ImageBitmap?>(null, hub, photo.key) { value = hub.images.small(photo.file, side)?.asImageBitmap() }
     val again = stringResource(R.string.nat_att_retry)
     val says = stringResource(R.string.nat_att_retry_named, photo.name)
-    Column(Modifier.fillMaxWidth().padding(start = 14.dp, top = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val context = LocalContext.current
+    val why = photo.no?.let { AttachText.words(it.error) }
+    val retry = photo.no?.again != false
+    Column(Modifier.fillMaxWidth().background(if (photo.refused) colors.warning else Color.Transparent).padding(start = 14.dp, top = 10.dp, bottom = if (retry && !photo.refused) 0.dp else 10.dp)) {
+        Row(verticalAlignment = if (photo.refused) Alignment.Top else Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(colors.line)) {
                 picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 if (!photo.picture) Icon(EditIcons.Clip, contentDescription = null, tint = colors.muted, modifier = Modifier.align(Alignment.Center).size(20.dp))
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(stringResource(R.string.nat_att_not_sent), style = TickTheme.type.row, color = colors.danger)
-                Text(photo.name, style = TickTheme.type.meta, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (photo.refused && why != null) {
+                    Text(context.text(AttachText.failed(photo.name, why)), style = TickTheme.type.body, color = colors.text)
+                    if (retry) PillButton(RowButton(again, onClick = onRetry), PillLook.White, modifier = Modifier.semantics { contentDescription = says })
+                } else {
+                    Text(stringResource(R.string.nat_att_not_sent), style = TickTheme.type.row, color = colors.danger)
+                    Text(photo.name, style = TickTheme.type.meta, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (why != null) Text(if (why is Say) context.text(why) else why.toString(), style = TickTheme.type.meta, color = colors.muted)
+                }
             }
-            FileButton(TickIcons.Close, stringResource(R.string.att_delete_named, photo.name), 14.dp, onDelete)
+            FileButton(TickIcons.Close, stringResource(if (photo.refused) R.string.map_remove_place_label else R.string.att_delete_named, photo.name), 14.dp, onDelete)
         }
-        Box(
+        if (retry && !photo.refused) Box(
             Modifier.heightIn(min = 48.dp).clip(TickTheme.shapes.control).clickable(role = Role.Button, onClick = onRetry).semantics { contentDescription = says }.padding(end = 14.dp),
             contentAlignment = Alignment.CenterStart,
         ) {

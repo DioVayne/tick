@@ -5,6 +5,7 @@ import android.content.Context
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.net.HttpResponse
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.screenshots.AttachServer
@@ -249,6 +250,30 @@ class KeptPhotosTest {
         rig.now += 300 * day
         assertEquals(listOf("passport"), rig.look().map { it.task })
         assertEquals(2, left().size)
+    }
+
+    /** A copy of what was picked is there to be sent again, not for ever; what it says of the file stays. */
+    @Test fun `the copy of a file that was refused goes after a while, the line stays as long as its task is there`() = runBlocking {
+        val rig = Rig()
+        val day = 24 * 60 * 60_000L
+        val full = ServerError("err.storage_full", mapOf("max" to "3"))
+        for ((task, name) in listOf("passport" to "a.txt", "a task that is gone" to "b.txt")) {
+            val copy = rig.kept.copy(rig.mark, task, Pick("content://picked/$name"), name, "text/plain", 1000) { "text".byteInputStream() }!!
+            rig.kept.refused(rig.mark, task, copy, name, full, again = true)
+        }
+        // One that is not to be sent again has no copy, not even for a moment longer.
+        rig.kept.refused(rig.mark, "passport", Pick("content://picked/film"), "film.mp4", AttachText.tooLarge(3), again = false)
+        assertEquals("nothing of it is lost with the login", 0, rig.kept.waiting())
+        rig.now += 29 * day
+        rig.restart()
+        rig.kept.sweep(System.currentTimeMillis() + 29 * day)
+        assertEquals(listOf(true, true, false), rig.look().sortedBy { it.name }.map { it.no!!.again })
+        assertEquals(5, left().size)
+        rig.now += 2 * day
+        assertEquals(listOf("a.txt" to full, "film.mp4" to AttachText.tooLarge(3)), rig.look().sortedBy { it.name }.map { it.name to it.no!!.error })
+        assertTrue("only the lines", rig.look().none { it.no!!.again } && left().size == 2 && left().all { it.endsWith(".json") })
+        rig.look().forEach { rig.kept.forget(it.pick) }
+        assertEquals(emptyList<String>(), left())
     }
 
     @Test fun `only the person throws a photo away`() = runBlocking {

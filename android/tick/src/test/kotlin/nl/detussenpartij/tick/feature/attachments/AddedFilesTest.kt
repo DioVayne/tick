@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.design.TellNote
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
@@ -103,11 +104,14 @@ class AddedFilesTest {
         val repo get() = tick.repo
         val pickers = FakePickers(app)
 
-        /** The panel of [TASK], with [act] in it. */
-        fun panel(act: AppStage.() -> Unit) {
+        /** The panel of [TASK], with [act] in it. [heard]: with what shows the app's messages, so somebody hears them. */
+        fun panel(heard: Boolean = false, act: AppStage.() -> Unit) {
             runBlocking { tick.features.setServerConfig(repo.serverConfig.first()) }
             val stack = BackStack(listOf(FeatureList.START, Screen.Destination(Dest.TASK, TASK)))
-            appStage(tick, content = { CompositionLocalProvider(LocalActivityResultRegistryOwner provides pickers) { Shell(tick.features, stack) } }, act = act)
+            appStage(tick, content = {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides pickers) { Shell(tick.features, stack) }
+                if (heard) TellNote(R.string.nat_ok, null)
+            }, act = act)
         }
 
         /** Every wait for a next try is over. */
@@ -595,17 +599,168 @@ class AddedFilesTest {
 
     // ---------- it cannot be done ----------
 
-    @Test fun `what the server refuses is told once, with the reason, and does not wait`() {
-        val run = Run()
-        server.refuse = refusal(400, "err.too_many_files")
-        run.panel {
-            pick(run, "one.txt")
-            assertEquals(notAdded("one.txt", R.string.err_too_many_files, 20), saidLast())
+    private fun sentence(name: String, why: Int, vararg args: Any) = s(R.string.att_failed, name, s(why, *args))
+
+    /** [name] stands in the block Attachments as not added, with the reason, and as nothing else. */
+    private fun AppStage.notAddedInBlock(sentence: String, name: String, again: Boolean) {
+        val all = all()
+        assertEquals("once: $all", 1, all.count { it == sentence })
+        assertTrue("$all", all.indexOf(s(R.string.att_title).uppercase()) < all.indexOf(sentence) && all.indexOf(sentence) < all.indexOf(s(R.string.att_add)))
+        assertTrue("a cross: $all", canClick(s(R.string.map_remove_place_label, name)))
+        assertEquals("$all", again, canClick(s(R.string.nat_att_retry_named, name)))
+        assertFalse("it does not wait: $all", has(s(R.string.nat_later_withdraw, name)) || has(s(R.string.nat_later_wait_connection)) || has(card) || has(s(R.string.nat_att_not_sent)))
+    }
+
+    /** The upload can be long after the pick, with the person on another screen: a message alone is easily missed. */
+    @Test fun `what is refused is told once, and stays with the task as not added until the person takes it away`() {
+        val large = ByteArray(1024 * 1024 + 1)
+        val ways = listOf(
+            Triple("too large for the server", sentence("one.txt", R.string.err_file_too_big, 1), false) to { server.maxUploadMb = 1 },
+            Triple("no room", sentence("one.txt", R.string.err_storage_full, 20), true) to { server.refuse = refusal(413, "err.storage_full") },
+            Triple("too many", sentence("one.txt", R.string.err_too_many_files, 20), true) to { server.refuse = refusal(400, "err.too_many_files") },
+            Triple("something else", sentence("one.txt", R.string.err_forbidden), false) to { server.refuse = refusal(403, "err.forbidden") },
+        )
+        for ((way, trouble) in ways) {
+            val (how, sentence, again) = way
+            fresh()
+            clock = NOW
+            trouble()
+            val run = Run()
+            runBlocking { run.repo.refresh() }
+            run.panel {
+                run.pickers.next = listOf(Picked.file(app, "one.txt", if (server.maxUploadMb == 1) large else ByteArray(5)))
+                click(s(R.string.att_add))
+                click(s(R.string.nat_att_files))
+                assertEquals(how, lastToast(sentence), saidLast())
+                notAddedInBlock(sentence, "one.txt", again)
+            }
+            nothingSaid()
+            // Whatever happens now, it is not sent again by itself: not after a round, not in another run of the app.
+            server.refuse = null
+            val asked = keys.size
+            repeat(3) { Run().later() }
+            assertEquals(how, asked, keys.size)
+            assertEquals("$how: nothing waits", emptyList<LaterChoice>(), Run().left())
+            assertNull(how, saidLast())
+            assertEquals("$how: a copy only of what can be sent again", again, copies.any { it.endsWith(".jpg") })
+            assertEquals("$how: nothing still lent", 0, app.contentResolver.persistedUriPermissions.size)
+            assertEquals("$how: nothing is lost with a logout", emptyMap<String, Int>(), Run().unsent())
+            Run().panel {
+                notAddedInBlock(sentence, "one.txt", again)
+                click(s(R.string.map_remove_place_label, "one.txt"))
+                assertFalse("$how: gone at once: ${all()}", has(sentence))
+            }
+            nothingWaits(how)
         }
+    }
+
+    @Test fun `what was refused for want of room is sent again by hand, once, with the same key`() {
+        server.knowsKeys = true
+        server.refuse = refusal(413, "err.storage_full")
+        val sentence = sentence("one.txt", R.string.err_storage_full, 20)
+        Run().add(Picked.file(app, "one.txt", "1".toByteArray()))
+        // Its original is not needed any more.
+        Picked.reset()
         nothingSaid()
+        val run = Run()
+        run.panel {
+            click(s(R.string.nat_att_retry_named, "one.txt"))
+            assertEquals("still no room", lastToast(sentence), saidLast())
+            notAddedInBlock(sentence, "one.txt", again = true)
+            offline(true)
+            click(s(R.string.nat_att_retry_named, "one.txt"))
+            waitsInBlock("one.txt")
+            assertFalse("it waits now: ${all()}", has(sentence))
+            assertEquals(mapOf("nat_unsent_files" to 1), run.unsent())
+        }
+        offline(false)
         server.refuse = null
-        arrives()
-        assertNull(saidLast())
+        arrives("one.txt")
+        assertKeys(1, uploads = 3)
+    }
+
+    @Test fun `a file of a new task that is refused stays with that task`() {
+        val run = Run()
+        runBlocking { run.tick.features.setServerConfig(run.repo.serverConfig.first()) }
+        server.refuse = refusal(413, "err.storage_full")
+        offline(true)
+        val picks = Pick.json(listOf(Pick(Picked.file(app, "one.txt", "1".toByteArray()).toString()), Pick("content://gone/1", "gone.txt")))!!
+        val id = runBlocking { run.repo.addTask("Keep the receipt", later = mapOf(Pick.FIELD to picks))!! }
+        offline(false)
+        // As the composer and Quick add do after they made it.
+        runBlocking { AfterCreates.run(app, run.repo, id, listOf(AttachmentsFeature)) {} }
+        nothingSaid()
+        val stack = BackStack(listOf(FeatureList.START, Screen.Destination(Dest.TASK, id)))
+        appStage(run.tick, content = { CompositionLocalProvider(LocalActivityResultRegistryOwner provides run.pickers) { Shell(run.tick.features, stack) } }) {
+            notAddedInBlock(sentence("one.txt", R.string.err_storage_full, 20), "one.txt", again = true)
+            notAddedInBlock(sentence("gone.txt", R.string.nat_att_unreadable), "gone.txt", again = false)
+        }
+        run.panel { assertFalse("only there: ${all()}", has(sentence("one.txt", R.string.err_storage_full, 20))) }
+    }
+
+    @Test fun `ended at any moment while it is refused - there is one line, and nothing waits`() {
+        val sentence = sentence("one.txt", R.string.err_storage_full, 20)
+        var ended = 0
+        for (writes in 1..25) {
+            fresh()
+            clock = NOW
+            server.refuse = refusal(413, "err.storage_full")
+            val run = Run()
+            run.life.writesLeft = writes
+            run.panel { pick(run, "one.txt") }
+            if (run.life.over) ended++
+            if (run.life.over && copies.isEmpty() && Run(dead = true).left().isEmpty()) continue
+            // Somebody has the app open, so it is told.
+            Run().run { panel(heard = true) { repeat(2) { later() } } }
+            Run().run {
+                assertEquals("write $writes", emptyList<LaterChoice>(), left())
+                panel { notAddedInBlock(sentence, "one.txt", again = true) }
+            }
+        }
+        assertTrue("$ended", ended in 4..24)
+    }
+
+    @Test fun `with attachments switched off the line is gone with its block, and it is there again after that`() {
+        server.refuse = refusal(413, "err.storage_full")
+        val sentence = sentence("one.txt", R.string.err_storage_full, 20)
+        val run = Run()
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+        run.panel {
+            run.tick.features.context.user.set(AttachmentsFeature.id, false)
+            settle()
+            assertFalse("${all()}", has(sentence) || has(card))
+            run.tick.features.context.user.set(AttachmentsFeature.id, true)
+            settle()
+            notAddedInBlock(sentence, "one.txt", again = true)
+        }
+    }
+
+    /** What m6h and m6i left waiting in the phone's store, refused by this version: the same line. */
+    @Test fun `what an older version left waiting stays with the task when it is refused`() {
+        val uri = Picked.file(app, "old.txt", "old".toByteArray())
+        val row = """[{"task":"$TASK","field":"@attachments","value":[{"uri":"$uri","name":"old.txt","added":"abc"}],"ready":true,"tried":1,"tries":1}]"""
+        runBlocking { store.write(Run().repo.sessions.peek()!!) { it.setMeta(Meta.LATER, row) } }
+        server.refuse = refusal(413, "err.storage_full")
+        val run = Run()
+        run.panel(heard = true) {
+            run.later()
+            settle()
+            assertEquals(lastToast(sentence("old.txt", R.string.err_storage_full, 20)), saidLast())
+            nothingSaid()
+            settle()
+            // The app never had this one itself, and gives back what it was lent: there is nothing to send again.
+            notAddedInBlock(sentence("old.txt", R.string.err_storage_full, 20), "old.txt", again = false)
+        }
+    }
+
+    @Test fun `what was refused goes with a logout, and waits for the same person when the server ended the login`() {
+        server.refuse = refusal(413, "err.storage_full")
+        val run = Run()
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+        SyncHooks.runAccountWiped(app, mayReturn = true)
+        assertEquals(2, copies.size)
+        SyncHooks.runAccountWiped(app)
+        assertEquals(emptyList<String>(), copies)
     }
 
     @Test fun `the task was deleted for good meanwhile - whoever added the file hears so, once`() {
@@ -709,7 +864,8 @@ class AddedFilesTest {
             shoot(run)
             assertEquals(notAdded(photoName(NOW), R.string.err_storage_full, 20), saidLast())
             assertFalse("it does not wait for its turn: ${all()}", has(s(R.string.nat_later_withdraw, photoName(NOW))) || has(card))
-            assertTrue("${all()}", has(s(R.string.nat_att_not_sent)))
+            assertTrue("with why: ${all()}", has(s(R.string.nat_att_not_sent)) && has(s(R.string.err_storage_full, 20)))
+            assertEquals("nobody else has it, so a logout asks about it", mapOf("nat_unsent_photos" to 1), run.unsent())
             server.refuse = null
             click(s(R.string.nat_att_retry_named, photoName(NOW)))
             assertFalse("${all()}", has(s(R.string.nat_att_not_sent)))

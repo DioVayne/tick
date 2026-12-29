@@ -148,6 +148,27 @@ internal object AttachText {
     /** "This file is too big (at most 10 MB)." before anything is sent, in the web app's words. */
     fun tooBig(maxMb: Int): Say = Say(R.string.err_file_too_big, listOf(maxMb.toString()))
 
+    // The app's own reasons in the form of those of the server, so that every reason is kept in the same way: by its key,
+    // for the language of the moment it is read.
+    val UNREADABLE = ServerError("nat.att_unreadable")
+    val NOT_CLEANED = ServerError("nat.att_not_cleaned")
+    val FAILED = ServerError("err.server")
+    fun tooLarge(maxMb: Int): ServerError = ServerError("err.file_too_big", mapOf("max" to maxMb.toString()))
+
+    /** Why the server refused, so that it can be kept; with nothing said the number of the answer is what is said. */
+    fun why(refused: AttachResult.Refused): ServerError =
+        refused.error.let { if (it.key == null && ServerText.said(it) == null) it.copy(message = refused.status.toString()) else it }
+
+    /** The words for a reason that was kept. */
+    fun words(why: ServerError): Any = when (why.key) {
+        UNREADABLE.key -> Say(R.string.nat_att_unreadable)
+        NOT_CLEANED.key -> Say(R.string.nat_att_not_cleaned)
+        else -> refused(0, why)
+    }
+
+    /** Can the very same file still get there, once the person made room for it? Not one that is too large. */
+    fun mayFitLater(why: ServerError): Boolean = why.key == "err.storage_full" || why.key == "err.too_many_files"
+
     /**
      * Why the server refused (`errorText` in public/i18n.js): its key in the app's own language with its numbers,
      * else the server's own sentence, else the number of the answer. Null as key and text: only the number is left.

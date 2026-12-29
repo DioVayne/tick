@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.attachments.AttachHub
 import nl.detussenpartij.tick.feature.attachments.AttachPaths
@@ -123,6 +124,7 @@ class AttachScreenshotTest {
         screens: List<Screen>,
         fontScale: Float = 1f,
         offline: Boolean = false,
+        width: Int = 411,
         act: AppStage.(Rig, FakePickers, File) -> Unit,
     ) {
         dir.mkdirs()
@@ -134,7 +136,7 @@ class AttachScreenshotTest {
         val font = if (fontScale == 1f) "" else "-font${(fontScale * 100).toInt()}"
         val file = File(dir, "$name-$lang-${if (night) "dark" else "light"}$font.png")
         try {
-            appStage(rig.tick, lang, night, fontScale, content = {
+            appStage(rig.tick, lang, night, fontScale, width, content = {
                 screen = LocalView.current
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides pickers) { Shell(rig.tick.features, stack) }
             }) { act(rig, pickers, file) }
@@ -228,6 +230,26 @@ class AttachScreenshotTest {
                     kept.arrived(mark, "shot-$i", NOW + i * 60_000L)
                 }
                 runBlocking { kept.look(mark) }
+                settle()
+                toEnd()
+                capture(file)
+            }
+        }
+    }
+
+    /** What was refused stands there as a warning, clearly something else than what still waits (the last one). On a narrow phone. */
+    @Test fun `files that were refused`() {
+        for (lang in listOf("en", "nl")) for (night in listOf(false, true)) for (scale in listOf(1f, 1.5f)) {
+            val nl = lang == "nl"
+            stage("attach-refused", lang, night, listOf(tasks(), task("passport")), fontScale = scale, width = 360) { rig, _, file ->
+                fun add(name: String, bytes: ByteArray) = runBlocking { AttachmentsFeature.add(context, rig.tick.repo, "passport", listOf(Pick(Picked.file(context, name, bytes).toString()))) }
+                rig.server.refuse = HttpResponse(413, """{"error":"Full","key":"err.storage_full","vars":{"max":100}}""")
+                add(if (nl) "pasfoto.jpg" else "passport photo.jpg", SamplePictures.jpeg(600, 800, 1))
+                rig.server.refuse = null
+                add(if (nl) "filmpje van de balie.mp4" else "video of the counter.mp4", ByteArray(10 * 1024 * 1024 + 1))
+                rig.tick.server.offline = true
+                add(if (nl) "aanvraagformulier.pdf" else "application form.pdf", ByteArray(40_000))
+                nothingSaid()
                 settle()
                 toEnd()
                 capture(file)

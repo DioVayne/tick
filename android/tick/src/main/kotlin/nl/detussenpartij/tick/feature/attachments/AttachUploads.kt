@@ -16,6 +16,7 @@ import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.attachments.AttachResult
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.attachments.Attachments
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
@@ -183,7 +184,7 @@ internal class AttachUploads(
 
     /**
      * Sends what was picked for a task that the server has, one file after the other (`addFiles`). A no of the server is a
-     * message with the name of the file and the reason, and the next file goes on. What does not get there stays where it
+     * message with the name of the file and the reason, and stays with the task ([KeptPhotos.refused]); the next file goes on. What does not get there stays where it
      * waits, and is looked up on the server before it is sent once more. What is taken back meanwhile stays on the phone as
      * long as it did not go yet. Afterwards the tasks are fetched again.
      *
@@ -213,12 +214,15 @@ internal class AttachUploads(
                     // Not the end of it, however often: the server has the file.
                     end.how == Sent.BUSY || end.how == Sent.TROUBLE && !later.last -> end.how
                     // Added to a task that was there: whoever did it hears so too when that task is gone by now.
-                    else -> later.refused(always = pick.added != null) { if (mine.live) say(AttachText.failed(item.name, end.reason)) }
+                    else -> later.refused(always = pick.added != null) { if (mine.live) say(AttachText.failed(item.name, AttachText.words(end.why))) }
                 }
                 if (how == Sent.DONE) {
-                    // A photo of the camera that was refused stays with the task: nobody else has it.
-                    if (end != null && !pick.camera) kept.forget(pick)
-                    if (pick.own) kept.look(mine) else reader.done(pick, null)
+                    // Only of a task that is there; for one that is gone nothing is left to look at.
+                    if (end != null && later.known) kept.refused(mine, taskId, pick, item.name, end.why, again = end.how == Sent.TROUBLE || AttachText.mayFitLater(end.why))
+                    // A photo of the camera stays all the same: nobody else has it.
+                    else if (end != null && !pick.camera) kept.forget(pick)
+                    kept.look(mine)
+                    if (!pick.own) reader.done(pick, null)
                     later.done(part, arrived = end == null)
                     over()
                 } else if (ended != Sent.TROUBLE && (ended != Sent.BUSY || how == Sent.TROUBLE)) ended = how
@@ -265,10 +269,13 @@ internal class AttachUploads(
     }
 
     /** Why a file is not on the task, and whether it may still get there ([Sent]). */
-    private class End(val reason: Any, val how: Sent = Sent.REFUSED)
+    private class End(val why: ServerError, val how: Sent = Sent.REFUSED)
 
     // Taken back, or found on the task and deleted there, while the app was still looking: it does not go once more.
-    private val STOPPED = End("")
+    private val STOPPED = End(ServerError.NONE)
+
+    // Nothing is said about it: it waits.
+    private val OFFLINE = End(ServerError.NONE, Sent.OFFLINE)
 
     // One file: made ready, checked against the largest size, sent. Null when it is on the task, or when the app's own
     // file is gone (sent, or thrown away). [tried] is told before one goes that the app only has on loan, with what the task
@@ -286,24 +293,24 @@ internal class AttachUploads(
         if (pick.own && !kept.has(mine, pick)) return null
         // Sent before without hearing how that ended: what the task has now says whether it arrived.
         var before = if (pick.own) kept.tried(mine, pick) else pick.had
-        if (before != null && !data.refresh()) return End(Say(R.string.att_offline), Sent.OFFLINE)
+        if (before != null && !data.refresh()) return OFFLINE
         val out = when (val read = reader.read(pick, item.key, maxMb * 1024L * 1024L)) {
-            Read.TooBig -> return End(AttachText.tooBig(maxMb))
-            Read.NotCleaned -> return End(Say(R.string.nat_att_not_cleaned))
+            Read.TooBig -> return End(AttachText.tooLarge(maxMb))
+            Read.NotCleaned -> return End(AttachText.NOT_CLEANED)
             // Not to be sent again. When the task has got one like it since, it is most likely there: not "was not added".
-            Read.Unreadable -> return if (before != null && pick.went?.let { (name, size) -> before.since(data.like(taskId, name, size)).isNotEmpty() } == true) null else End(Say(R.string.nat_att_unreadable))
+            Read.Unreadable -> return if (before != null && pick.went?.let { (name, size) -> before.since(data.like(taskId, name, size)).isNotEmpty() } == true) null else End(AttachText.UNREADABLE)
             is Read.Ready -> read.out
         }
         try {
             // After making it ready, as the web app: a large photo that was made smaller may fit.
-            if (out.file.length() > maxMb * 1024L * 1024L) return End(AttachText.tooBig(maxMb))
+            if (out.file.length() > maxMb * 1024L * 1024L) return End(AttachText.tooLarge(maxMb))
             // Is it on the task after all? Null: no, or there is no telling, and it is to be sent (once more).
-            suspend fun look(had: Before): There? = arrived(out, had.since(data.like(taskId, out.name, out.file.length())), found).also { if (it == There.YES) kept.forget(pick) }
+            suspend fun look(had: Before): There? = arrived(out, had.since(data.like(taskId, out.name, out.file.length())), found).also { if (it == There.YES) kept.forget(taskId, pick) }
             if (before != null) when (look(before)) {
                 There.YES -> return null
                 There.NO -> if (!still()) return STOPPED
-                There.MAYBE -> return End(Say(R.string.err_server), Sent.TROUBLE)
-                null -> return End(Say(R.string.att_offline), Sent.OFFLINE)
+                There.MAYBE -> return End(AttachText.FAILED, Sent.TROUBLE)
+                null -> return OFFLINE
             }
             if (before == null) {
                 before = Before(data.like(taskId, out.name, out.file.length()))
@@ -312,20 +319,18 @@ internal class AttachUploads(
             val result = data.upload(taskId, out.file, out.name, out.mime, out.width, out.height, kept.uploadKey(taskId, pick)) { p ->
                 change(mine, taskId) { list -> list.map { if (it.key == item.key) it.copy(progress = p) else it } }
             }
-            val reason = AttachText.reason(result)
-            if (reason == null) {
-                kept.forget(pick)
-                return null
-            }
-            val how = when {
-                result == AttachResult.Offline -> Sent.OFFLINE
-                result is AttachResult.Refused && result.storing -> Sent.BUSY
-                result is AttachResult.Refused && result.passing -> Sent.TROUBLE
-                else -> Sent.REFUSED
+            val end = when (result) {
+                is AttachResult.Ok -> {
+                    kept.forget(taskId, pick)
+                    return null
+                }
+                is AttachResult.Refused -> End(AttachText.why(result), if (result.storing) Sent.BUSY else if (result.passing) Sent.TROUBLE else Sent.REFUSED)
+                // [AttachResult.NotSaved] is only of a download.
+                AttachResult.Offline, AttachResult.NotSaved -> OFFLINE
             }
             // No answer, or none of Tick itself: the server may have it all the same. Looked at once, when that can be.
-            if (how != Sent.REFUSED && data.refresh() && look(before) == There.YES) return null
-            return End(reason, how)
+            if (end.how != Sent.REFUSED && data.refresh() && look(before) == There.YES) return null
+            return end
         } finally {
             if (out.temp) out.file.delete()
         }
