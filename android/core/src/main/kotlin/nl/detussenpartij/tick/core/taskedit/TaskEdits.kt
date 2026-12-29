@@ -120,8 +120,8 @@ class TaskEdits(
             task.repeat?.let { put("repeat", it.rule) }
             task.json["location"]?.takeIf { it !is JsonNull }?.let { put("location", it) }
         }
-        val id = repo.addTask(task.title, task.list, remind, more = more) ?: return@launch
-        for (kid in kids.sortedBy { it.position }) repo.addTask(kid.title, parentId = id)
+        // In one step, unlike the web app: an app that is ended just after the tap would leave a copy without some of them.
+        val id = repo.addTask(task.title, task.list, remind, more = more, subtasks = kids.sortedBy { it.position }.map { it.title }) ?: return@launch
         onAdded(id)
     }
 
