@@ -19,7 +19,7 @@ Version 2 comes as a normal update: you stay logged in, and your widgets and the
 ## Setting up your phone
 The first time you log in, **Set up this phone** walks you past what Android has to allow: notifications, *Alarms & reminders*, location and battery use. Each step says what it is for, and you can skip it. Your location stays on the phone. Logging in as someone else clears the previous person's data from the phone.
 
-For place reminders, allow location **all the time**. For reminders on the minute, allow **Alarms & reminders**; without it they can come some minutes late.
+For place reminders, allow location **all the time**. For reminders on the minute, allow **Alarms & reminders**; without it they can come late, up to an hour when your phone has been lying still.
 
 **Settings › Advanced › What the phone must allow** shows what is allowed and what is not, with a button to change it. The shortcut **Phone settings** (press and hold the app icon) opens it too. **Settings › Account and devices › Devices** shows for each of your phones whether notifications and location work.
 
@@ -116,7 +116,7 @@ To use Tick on this phone again, open the app and log in, just like the first ti
 
 ## When something does not work
 - **A notification does not come:** open **Settings › Notifications and places › Is a notification not coming?** It shows what the phone allows and what Tick did.
-- **Reminders come some minutes late:** allow **Alarms & reminders** (see [Setting up your phone](#setting-up-your-phone)).
+- **Reminders come late (minutes, up to an hour on a phone that lies still):** allow **Alarms & reminders** (see [Setting up your phone](#setting-up-your-phone)).
 - **No place notifications:** check under **Settings › Advanced › What the phone must allow** that location is allowed all the time and that battery saving does not stop the app (see [Battery saving](#battery-saving)). The **Location notification log**, also under *Advanced*, shows what happened and usually why a notification did not come; see [Places, When a notification does not come](places.md#when-a-notification-does-not-come).
 - **The widget says *Log in to see your tasks*:** you logged out on this phone, or its key was revoked (under **Settings › Advanced › Keys and webhook**). Open the app and log in again.
 - **A page in Settings says it needs a connection, or asks you to log in again:** that page comes from your Tick itself. Go online, or log in again in the app.
