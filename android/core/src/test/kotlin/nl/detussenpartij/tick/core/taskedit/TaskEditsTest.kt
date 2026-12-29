@@ -8,7 +8,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.store.LocalStore
+import nl.detussenpartij.tick.core.store.StoreTx
 import nl.detussenpartij.tick.core.testing.Rig
 import nl.detussenpartij.tick.core.testing.asTask
 import nl.detussenpartij.tick.core.testing.bool
@@ -165,6 +168,24 @@ class TaskEditsTest {
             rig.bodies(),
         )
         assertEquals("the original is as it was", "Trip", rig.get("a").title)
+    }
+
+    @Test fun `a copy is stored with all its subtasks in one step, so the app can be ended at any moment`() {
+        val steps = ArrayList<List<String>>()
+        val rig = Rig(wrap = { inner ->
+            object : LocalStore by inner {
+                override suspend fun <T> write(mark: SessionMark, block: (StoreTx) -> T): T? = inner.write(mark, block).also {
+                    steps += inner.read { tx -> tx.allTasks().filter { it.parentId == uuid(1) }.map { it.title } }
+                }
+            }
+        })
+        runBlocking {
+            val kids = (1..3).map { task("k$it", "title" to str("Part $it"), "parent_id" to str("a"), "position" to num(it)) }
+            rig.store.write { tx -> (kids + task("a")).forEach { tx.putTask(it.asTask()) } }
+        }
+        rig.server.offline = true
+        rig.edits().duplicate(rig.get("a"), (1..3).map { rig.get("k$it") }).done()
+        assertEquals("a process that ends after the first step leaves a whole copy", listOf("Part 1", "Part 2", "Part 3"), steps.first())
     }
 
     @Test fun `a copy keeps a time that has gone by only with a rhythm`() {
