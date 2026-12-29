@@ -321,6 +321,18 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 - A voice recording that is still running (first of this list).
 - The last letters of a draft typed within a second; an undo within about 0.1 s; a description typed less than 0.8 s before the server ends the login.
 
+### Where it stands on 2026-12-29
+
+- **Branches:** `feature/native` has everything for test version m6i (1013) so far. `feature/instellingen` (from `feature/native`) has the new Settings (Q-126): rows, layout by subject, search, and one source for missing permissions (`NeededRights`) with the dot on the gear and the line on Today. Being built on top of it, each on a branch of its own: the insides of the pages, "Often used" with the search field in the bar, and the group "This still has to be turned on".
+- **Next:** 1. review and join those three in `feature/instellingen`, look at all pages together, bring the user guide up to date with the new names; 2. m6i from `feature/native`: full round, trial on Android 16 and 12, given out only when the owner's trial of push with m6h is processed in it; 3. the new Settings into `feature/native`, for the test version after m6i, before the switch-over; 4. pictures for Play and a trial with the signed file on a real phone; 5. milestone 7, only on the owner's word.
+- **Measured on emulators:** after a new installation "Alarms & reminders" is off on Android 16 and on on Android 12 (13 to 15 not tried).
+- **Reminders on a sleeping phone** (forced doze, Android 16 and 12, about 50 reminders each; every reminder that rang did so once):
+  - with "Alarms & reminders": at most 1.5 s late;
+  - without it: 5 to 60 minutes late, the later the longer the alarm had been set; in the standby group "restricted" the second reminder was held for 24 hours;
+  - without it but with a push of the server: 0.2 to 2.3 s after the push, about 15 s when the server does not answer; the late alarm does not ring again.
+  - Not proven: that Google delivers the push to a sleeping phone (the message was handed to the app by hand), and how a real phone does it. So push has to be seen working on a Tick before its people switch over.
+- The full handover, with the agreements and the state of every branch, is kept on the server beside the reports (`overdracht-q95.md`), not in this public repo.
+
 ## 6. Server changes (all additive; PWA and old apps unaffected)
 
 | Change | Why | When |
@@ -338,7 +350,7 @@ A schema change gets a new migration file. Every server change comes with tests 
 | Risk | What we do about it |
 |---|---|
 | **Double or missing reminders** around the switch (Chrome push next to native) | Chrome hands its notifications to the app, which leaves out its own (`TickDelegationService`); local alarms are the base, push only wakes the app. |
-| **Exact alarms**: Android may refuse exact timing unless the user allows it, and Play has rules for it | Ask once with a plain explanation; without it reminders can be a few minutes late; wake-up push covers most cases. Checked against Play policy in milestone 3. |
+| **Exact alarms**: Android may refuse exact timing unless the user allows it, and Play has rules for it | Ask once with a plain explanation; without it reminders can be up to an hour late on a sleeping phone, and up to a day in an app that was not used for days (measured on 2026-12-29, see "Where it stands"); wake-up push covers most cases. Checked against Play policy in milestone 3. |
 | **FCM for self-hosters**: needs a Firebase project per Tick server | Push is an optional module; without it the app syncs every 15 minutes and on opening, and local alarms still fire on time for everything already on the phone. |
 | **Changes waiting inside Chrome** at the moment of the update | Last 1.15.x checks and warns; new app syncs first. |
 | **Behaviour drifting from the PWA** (repeat rules, time zones, Today) | Golden tests generated from the JavaScript originals; fail the build on any difference. |
