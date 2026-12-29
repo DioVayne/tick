@@ -85,7 +85,7 @@ Free moments fall between 08:00 and 22:00 in your time zone, on any day: Tick do
 Where you see them:
 - **Tickmanager › Schedule:** the free moments come first; *Tomorrow* and *Next week* show **Busy: …** when they clash.
 - **Pick in your calendar** (below, what *Remind me…* opens): the suggestions as yellow half hours with a ★ among your days.
-- **📅 Calendar:** your appointments appear as grey, slanted rows (in the agenda, with their times) and grey bars (in the month view), next to your tasks. An appointment that runs over several days, or past midnight, shows on every day it covers. Tap an appointment to choose whether it counts as busy (see below).
+- **📅 Calendar:** your appointments appear as grey, slanted rows (in the agenda, with their times) and grey bars (in the month view), next to your tasks. An appointment that runs over several days, or past midnight, shows on every day it covers. In the month view of the new Android app (version 2 and up) the bars have the colour of their calendar, and the appointments of the day you tap are listed with the month (see [Reminders](reminders.md#the-calendar)). Tap an appointment to choose whether it counts as busy (see below).
 
 ## Appointments that don't count as busy
 Some appointments don't really take your time: a weekend at a friend's place, working from home, your partner's shift. They shouldn't stop Tick from suggesting free moments. Tick doesn't count these as busy:

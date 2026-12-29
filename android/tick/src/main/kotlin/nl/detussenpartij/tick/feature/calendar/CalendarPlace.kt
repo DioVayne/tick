@@ -12,17 +12,19 @@ import java.time.YearMonth
 
 /**
  * Where the Calendar is and how its buttons move it (`goToday`, `step` and `setMode` in public/calendarview.js). A
- * month or a first day that is today's own is kept as "today", so the screen goes along when it gets midnight.
+ * month, a chosen day or a first day that is today's own is kept as "today", so the screen goes along when it gets
+ * midnight.
  */
 @Stable
 internal class CalendarPlace(view: CalendarView) {
     var view by mutableStateOf(view)
         private set
 
-    fun month(today: LocalDate): YearMonth = view.month ?: YearMonth.from(today)
-    fun from(today: LocalDate): LocalDate = view.from ?: today
+    fun month(today: LocalDate): YearMonth = view.month(today)
+    fun day(today: LocalDate): LocalDate = view.day(today)
+    fun from(today: LocalDate): LocalDate = view.from(today)
 
-    /** "Today": this month, or the agenda from today; Month or Agenda stays as it is. */
+    /** "Today": this month with today chosen, or the agenda from today; Month or Agenda stays as it is. */
     fun today() {
         view = CalendarView(view.mode)
     }
@@ -33,17 +35,18 @@ internal class CalendarPlace(view: CalendarView) {
         else view = view.copy(from = from(today).plusDays(by.toLong() * CalendarRules.STEP).takeIf { it != today })
     }
 
+    /** Another month, with today chosen when it is in it and else its first day. The month that is there already keeps its day. */
     fun showMonth(month: YearMonth, today: LocalDate) {
-        view = view.copy(month = month.takeIf { it != YearMonth.from(today) })
+        if (month != month(today)) view = view.copy(month = month.takeIf { it != YearMonth.from(today) }, day = null)
     }
 
     fun show(mode: CalendarMode) {
         view = view.copy(mode = mode)
     }
 
-    /** A tap on a day of the month: the agenda from that day. */
-    fun open(day: LocalDate, today: LocalDate) {
-        view = view.copy(mode = CalendarMode.Agenda, from = day.takeIf { it != today }, days = CalendarRules.STEP)
+    /** A tap on a day of the month: that day is chosen, and for a grey one its month comes with it. */
+    fun choose(day: LocalDate, today: LocalDate) {
+        view = view.copy(month = YearMonth.from(day).takeIf { it != YearMonth.from(today) }, day = day.takeIf { it != today })
     }
 
     /** "Show 30 more days". */
@@ -52,10 +55,13 @@ internal class CalendarPlace(view: CalendarView) {
     }
 
     companion object {
+        /** The chosen day is last: what a version without it saved (four texts) comes back with none chosen. */
         val Saver: Saver<CalendarPlace, Any> = listSaver(
-            save = { p -> listOf(p.view.mode.name, p.view.month?.toString().orEmpty(), p.view.from?.toString().orEmpty(), p.view.days.toString()) },
-            restore = { (mode, month, from, days) ->
-                CalendarPlace(CalendarView(CalendarMode.valueOf(mode), month.takeIf { it.isNotEmpty() }?.let(YearMonth::parse), from.takeIf { it.isNotEmpty() }?.let(LocalDate::parse), days.toInt()))
+            save = { p -> listOf(p.view.mode.name, p.view.month?.toString().orEmpty(), p.view.from?.toString().orEmpty(), p.view.days.toString(), p.view.day?.toString().orEmpty()) },
+            restore = { saved ->
+                val (mode, month, from, days) = saved
+                fun day(text: String?): LocalDate? = text?.takeIf { it.isNotEmpty() }?.let(LocalDate::parse)
+                CalendarPlace(CalendarView(CalendarMode.valueOf(mode), month.takeIf { it.isNotEmpty() }?.let(YearMonth::parse), day(from), days.toInt(), day(saved.getOrNull(4))))
             },
         )
     }

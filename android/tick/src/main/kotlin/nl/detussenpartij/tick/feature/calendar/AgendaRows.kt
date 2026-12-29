@@ -239,12 +239,23 @@ private fun OneLine(name: @Composable () -> Unit, pills: @Composable () -> Unit)
 
 /** "Show 30 more days" under the agenda (`.cal-morebtn`). */
 @Composable
-internal fun MoreDays(modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun MoreDays(modifier: Modifier = Modifier, onClick: () -> Unit) = LineButton(stringResource(R.string.cal_more_days), modifier.padding(top = 12.dp), onClick)
+
+/** A chosen day of the month without anything on it. [onAdd]: a new task on that day. */
+@Composable
+internal fun NothingOnDay(modifier: Modifier = Modifier, onAdd: (() -> Unit)?) {
+    Column(modifier) {
+        Text(stringResource(R.string.nat_cal_day_empty), style = TickTheme.type.body, color = TickTheme.colors.muted, modifier = Modifier.padding(vertical = 8.dp))
+        if (onAdd != null) LineButton(stringResource(R.string.nat_cal_add), onClick = onAdd)
+    }
+}
+
+@Composable
+private fun LineButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = TickTheme.colors
     val shape = TickTheme.shapes.control
     Box(
         modifier = modifier
-            .padding(top = 12.dp)
             .clip(shape)
             .background(colors.card)
             .border(1.dp, colors.line, shape)
@@ -253,6 +264,6 @@ internal fun MoreDays(modifier: Modifier = Modifier, onClick: () -> Unit) {
             .padding(horizontal = 13.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(stringResource(R.string.cal_more_days), style = TickTheme.type.body, color = colors.text)
+        Text(text, style = TickTheme.type.body, color = colors.text)
     }
 }

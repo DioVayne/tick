@@ -2,8 +2,6 @@ package nl.detussenpartij.tick.feature.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,15 +40,15 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -70,61 +68,99 @@ import java.time.temporal.ChronoUnit
 private const val MONTHS_BACK = 1000
 
 /**
- * The sizes of a day of the month (`.cal-cell`, `.cal-num`, `.cal-chip` and `.cal-more` in style.css), growing with
- * the text up to one and a half times: a column is a seventh of the screen, so larger does not fit.
+ * The sizes of a day of the month, growing with the text up to one and a half times: a column is a seventh of the
+ * screen, so larger does not fit. Every week is as high as the others, whatever is on it: low enough that the chosen
+ * day under the month is in view on a phone, and never lower than a finger needs.
  *
  * @param scale how large the text is next to the standard size.
- * @property wide a wide window: the things on a day are blocks with their names instead of bars.
+ * @property wide the month is wide: the things on a day are blocks with their names instead of bars.
+ * @param low a low window: the weeks are a little lower, so more of the day under the month is in view. Not with large text.
  */
 @Immutable
-internal data class CellSizes(private val scale: Float, val wide: Boolean) {
+internal data class CellSizes(private val scale: Float, val wide: Boolean, private val low: Boolean = false) {
     val text: Float = scale.coerceIn(0.8f, 1.5f)
     private val room: Float = text.coerceAtLeast(1f)
 
-    val number: Dp = 28.dp * room
-    val item: Dp = if (wide) 40.dp * room else 6.dp
-    private val more: Dp = 40.dp * room
-    private val least: Dp = (if (wide) 88.dp else 64.dp) * room
+    val number: Dp = (if (wide) 28.dp else 22.dp) * room
+
+    /** With large text "+3" does not fit next to the number of the day: then it stands under the bars. */
+    val moreUnder: Boolean = !wide && room > 1.1f
+    private val lower: Boolean = low && !moreUnder
+    val item: Dp = if (wide) 20.dp * room else if (lower) 3.dp else 4.dp
+    private val more: Dp = 16.dp * room
+
+    val height: Dp = (top(CalendarRules.MAX_SHOWN) + (if (moreUnder) more else 0.dp) + EDGE + LINE).coerceAtLeast(if (lower) 44.dp else 48.dp)
+
+    /** How high a month of six weeks is, the names of the weekdays included. */
+    val month: Dp get() = 26.dp * room + height * 6
 
     /** Where thing [i] of a day starts. */
-    fun top(i: Int): Dp = EDGE + number + GAP + (item + GAP) * i
-
-    /** How high a day with [cell] on it is, its line at the bottom included. */
-    fun height(cell: DayCell?): Dp {
-        val things = cell?.shown?.size ?: 0
-        val filled = EDGE + number + (GAP + item) * things + (if (cell != null && cell.more > 0) GAP + more else 0.dp) + EDGE + LINE
-        return maxOf(least, filled)
-    }
-
-    /** Which thing of [cell] is at [y] below the top of the day; null between the number and "+3 more", and next to them. */
-    fun at(y: Dp, cell: DayCell?): CellItem? = cell?.shown?.withIndex()?.firstOrNull { (i, _) -> y >= top(i) - GAP / 2 && y < top(i) + item + GAP / 2 }?.value
+    fun top(i: Int): Dp = TOP + number + 1.dp + (item + GAP) * i
 
     companion object {
-        val EDGE = 2.dp
+        val TOP = 3.dp
+        private val EDGE = 2.dp
         val GAP = 2.dp
         val LINE = 1.dp
+
+        /** So far from the sides of a day the things on it stay: clear of the line around the chosen day, as [TOP]. */
+        val SIDE = 5.dp
     }
 }
 
+/**
+ * How the month and the chosen day share the screen: under each other, or ([side]) next to each other where a month of
+ * six weeks would leave no room for the day (a phone on its side, a tablet lying down) and the window is wide enough
+ * for two. Everything scrolls, so with large text on a narrow phone the day is a swipe further down.
+ *
+ * @property wide the month has room for the names of what is on a day, and [low] it has to be as low as it can (see [CellSizes]).
+ */
+@Immutable
+internal data class MonthLayout(val side: Boolean, val wide: Boolean, val low: Boolean) {
+    companion object {
+        /** The part of the width the month gets next to the day. */
+        const val SHARE = 0.55f
+
+        private val WIDE = 600.dp
+        private val TWO = 560.dp
+
+        /** The buttons above the month, and the name of the day with one line under it. */
+        private val AROUND = 180.dp
+        private val BUTTONS = 90.dp
+
+        fun of(width: Dp, height: Dp, scale: Float): MonthLayout {
+            val wide = width > WIDE
+            val fits = CellSizes(scale, wide).month + AROUND * scale.coerceAtLeast(1f) <= height
+            if (fits || width < TWO) return MonthLayout(side = false, wide = wide, low = !fits)
+            val names = width * SHARE > WIDE
+            return MonthLayout(side = true, wide = names, low = !names && CellSizes(scale, false).month + BUTTONS * scale.coerceAtLeast(1f) > height)
+        }
+    }
+}
+
+/** How large the text is next to the standard size. */
+@Composable
+internal fun textScale(): Float = with(LocalDensity.current) { TickTheme.type.body.fontSize.toDp() / 16.dp }
+
 /** What a finger does in the month. [onAdd] (a long press on a day) is null when there is no such thing as "a new task on this day". */
 @Immutable
-internal class MonthActions(val onDay: (LocalDate) -> Unit, val onItem: (CellItem) -> Unit, val onAdd: ((LocalDate) -> Unit)?)
+internal class MonthActions(val onDay: (LocalDate) -> Unit, val onAdd: ((LocalDate) -> Unit)?)
 
 /**
- * The month of the Calendar (`monthView` in public/calendarview.js): a grid with lines, the weekdays on top, and on
- * each day a bar for each of the first three tasks and appointments and "+3 more" for the rest; on a wide window
- * ([wide]) blocks with their names. The weeks are as high as what is on them. A swipe shows another month.
+ * The month of the Calendar: a grid with lines, the weekdays on top, and on each day a bar for each of the first three
+ * tasks and appointments and "+3" for the rest; on a wide one ([MonthLayout.wide]) blocks with their names. A swipe shows
+ * another month.
  *
- * A tap on a day opens the agenda from that day; a tap right on a bar opens what it stands for. A screen reader hears
- * each day as its whole date with what is on it ("Wednesday 9 January 2030, today, 2 tasks, 1 appointment").
+ * A tap anywhere on a day chooses it ([chosen], with a line around it): what is on it stands under or next to the
+ * month. A screen reader hears each day as its whole date with what is on it ("Wednesday 9 January 2030, today, 2
+ * tasks, 1 appointment"), and that the chosen one is selected.
  */
 @Composable
-internal fun MonthGrid(month: YearMonth, today: LocalDate, weekStart: WeekStart, cells: Map<LocalDate, DayCell>, formats: PickerFormats, wide: Boolean, actions: MonthActions, onMonth: (YearMonth) -> Unit, modifier: Modifier = Modifier) {
+internal fun MonthGrid(month: YearMonth, chosen: LocalDate, today: LocalDate, weekStart: WeekStart, cells: Map<LocalDate, DayCell>, formats: PickerFormats, layout: MonthLayout, actions: MonthActions, onMonth: (YearMonth) -> Unit, modifier: Modifier = Modifier) {
     val colors = TickTheme.colors
-    val type = TickTheme.type
     val line = colors.line
-    val scale = with(LocalDensity.current) { type.body.fontSize.toDp() / 16.dp }
-    val sizes = remember(scale, wide) { CellSizes(scale, wide) }
+    val scale = textScale()
+    val sizes = remember(scale, layout) { CellSizes(scale, layout.wide, layout.low) }
     Column(
         modifier.fillMaxWidth().drawBehind {
             // The line on the left and on top; every day draws the ones on its right and under it.
@@ -151,9 +187,8 @@ internal fun MonthGrid(month: YearMonth, today: LocalDate, weekStart: WeekStart,
             val weeks = remember(page, weekStart) { TaskCalendar.monthGrid(page, weekStart) }
             Column(Modifier.fillMaxWidth()) {
                 for (week in weeks) {
-                    val height = week.maxOf { sizes.height(cells[it.day]) }
                     Row(Modifier.fillMaxWidth()) {
-                        for (day in week) Day(day.day, day.inMonth, day.day == today, cells[day.day], formats, sizes, actions, Modifier.weight(1f).height(height))
+                        for (day in week) Day(day.day, day.inMonth, day.day == today, day.inMonth && day.day == chosen, cells[day.day], formats, sizes, actions, Modifier.weight(1f).height(sizes.height))
                     }
                 }
             }
@@ -211,7 +246,7 @@ private fun Months(month: YearMonth, onMonth: (YearMonth) -> Unit, page: @Compos
 }
 
 @Composable
-private fun Day(day: LocalDate, inMonth: Boolean, today: Boolean, cell: DayCell?, formats: PickerFormats, sizes: CellSizes, actions: MonthActions, modifier: Modifier) {
+private fun Day(day: LocalDate, inMonth: Boolean, today: Boolean, chosen: Boolean, cell: DayCell?, formats: PickerFormats, sizes: CellSizes, actions: MonthActions, modifier: Modifier) {
     val colors = TickTheme.colors
     val todayText = stringResource(R.string.cal_today)
     val tasks = cell?.tasks ?: 0
@@ -221,66 +256,69 @@ private fun Day(day: LocalDate, inMonth: Boolean, today: Boolean, cell: DayCell?
     val label = remember(day, today, tasksText, eventsText, todayText, formats) {
         listOfNotNull(formats.day(day), todayText.takeIf { today }, tasksText, eventsText).joinToString(", ")
     }
-    // Where the finger is while it is down. A bar is too low to be a button of its own (its room to touch would
-    // cover the day), so the day decides what was tapped; a tap of a screen reader has no place and means the day.
-    val finger = remember { arrayOfNulls<Offset>(1) }
-    val density = LocalDensity.current
     val add = actions.onAdd
     Box(
         modifier = modifier
             .background(if (inMonth) colors.card else Color.Transparent)
             .drawBehind {
                 lines(colors.line)
+                if (chosen) mark(colors.accent, colors.menuLine)
                 if (cell != null && !sizes.wide) bars(cell, sizes, colors.accent, colors.muted)
-            }
-            .pointerInput(finger) {
-                awaitEachGesture {
-                    finger[0] = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
-                    do {
-                        // The last pass: the tap has been dealt with by then.
-                        val event = awaitPointerEvent(PointerEventPass.Final)
-                    } while (event.changes.any { it.pressed })
-                    finger[0] = null
-                }
             }
             .combinedClickable(
                 role = Role.Button,
                 onLongClickLabel = if (add != null) stringResource(R.string.nat_cal_add) else null,
                 onLongClick = if (add != null) ({ add(day) }) else null,
-            ) {
-                val hit = finger[0]?.let { sizes.at(with(density) { it.y.toDp() }, cell) }
-                if (hit != null && !(hit is CellItem.OfEvent && hit.choice == null)) actions.onItem(hit) else actions.onDay(day)
-            }
-            .clearAndSetSemantics { contentDescription = label },
+            ) { actions.onDay(day) }
+            .clearAndSetSemantics {
+                contentDescription = label
+                // Only on the one that is: the others would each say "not selected".
+                if (chosen) selected = true
+            },
     ) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = CellSizes.EDGE, end = CellSizes.EDGE + CellSizes.LINE)
+                .padding(top = CellSizes.TOP, end = CellSizes.SIDE)
                 .heightIn(min = sizes.number)
                 .widthIn(min = sizes.number)
                 .then(if (today) Modifier.clip(CircleShape).background(colors.accent) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            Text(day.dayOfMonth.toString(), style = cellText(13f, sizes), color = if (today) colors.accentText else if (inMonth) colors.text else colors.muted, maxLines = 1, softWrap = false)
+            Text(day.dayOfMonth.toString(), style = cellText(13f, sizes), fontWeight = if (chosen) FontWeight.SemiBold else null, color = if (today) colors.accentText else if (inMonth) colors.text else colors.muted, maxLines = 1, softWrap = false)
         }
         if (cell != null) {
             if (sizes.wide) cell.shown.forEachIndexed { i, item -> Chip(item, sizes, Modifier.offset(y = sizes.top(i))) }
             if (cell.more > 0) {
                 Box(
-                    modifier = Modifier.offset(y = sizes.top(cell.shown.size)).height(40.dp * sizes.text.coerceAtLeast(1f)).padding(start = 6.dp, end = 5.dp),
+                    modifier = Modifier
+                        .offset(y = if (sizes.moreUnder) sizes.top(cell.shown.size) else CellSizes.TOP)
+                        .height(if (sizes.moreUnder) 16.dp * sizes.text else sizes.number)
+                        .padding(start = CellSizes.SIDE - 1.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text(stringResource(R.string.cal_more, cell.more), style = cellText(11f, sizes), color = colors.link, maxLines = 2)
+                    // The whole of it where there is room: a screen reader has the numbers of tasks and appointments.
+                    Text(if (sizes.wide) stringResource(R.string.cal_more, cell.more) else "+${cell.more}", style = cellText(11f, sizes), color = colors.link, maxLines = 1, softWrap = false)
                 }
             }
         }
     }
 }
 
+/** The chosen day: a line around it, inside the lines of the grid, and a little of the accent colour in it. Today keeps its filled circle. */
+private fun DrawScope.mark(fill: Color, line: Color) {
+    val w = 2.dp.toPx()
+    val grid = CellSizes.LINE.toPx()
+    val at = Offset(w / 2, w / 2)
+    val inside = Size(size.width - grid - w, size.height - grid - w)
+    val radius = CornerRadius(6.dp.toPx())
+    drawRoundRect(fill.copy(alpha = 0.12f), at, inside, radius)
+    drawRoundRect(line, at, inside, radius, Stroke(w))
+}
+
 /** The things of a day as bars: a task in the accent colour, an appointment in the colour of its calendar, lighter, and lighter still when it does not count as busy. */
 private fun DrawScope.bars(cell: DayCell, sizes: CellSizes, accent: Color, muted: Color) {
-    val left = CellSizes.EDGE.toPx()
+    val left = CellSizes.SIDE.toPx()
     val size = Size(size.width - left * 2 - CellSizes.LINE.toPx(), sizes.item.toPx())
     cell.shown.forEachIndexed { i, item ->
         val color = when (item) {
@@ -304,7 +342,7 @@ private fun Chip(item: CellItem, sizes: CellSizes, modifier: Modifier = Modifier
     val bar = event?.source?.let { CalendarText.color(it, colors.accent, colors.muted).copy(alpha = fade) }
     Box(
         modifier = modifier
-            .padding(start = CellSizes.EDGE, end = CellSizes.EDGE + CellSizes.LINE)
+            .padding(start = CellSizes.SIDE - 1.dp, end = CellSizes.SIDE - 1.dp + CellSizes.LINE)
             .fillMaxWidth()
             .height(sizes.item)
             .drawBehind {

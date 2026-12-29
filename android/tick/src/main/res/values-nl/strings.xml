@@ -960,6 +960,7 @@
     <!-- {when} -->
     <string name="nat_cal_until">tot %1$s</string>
     <string name="nat_cal_add">Nieuwe taak op deze dag</string>
+    <string name="nat_cal_day_empty">Niets op deze dag.</string>
     <!-- {when} -->
     <string name="nat_cal_as_of">Geen verbinding. Dit zijn de afspraken van %1$s.</string>
     <string name="mgr_title">Tickmanager</string>

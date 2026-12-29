@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature
 
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonElement
@@ -27,10 +28,12 @@ import nl.detussenpartij.tick.feature.calendar.CalendarText
 import nl.detussenpartij.tick.feature.calendar.CalendarView
 import nl.detussenpartij.tick.feature.calendar.CellItem
 import nl.detussenpartij.tick.feature.calendar.CellSizes
+import nl.detussenpartij.tick.feature.calendar.MonthLayout
 import nl.detussenpartij.tick.feature.calendar.Words
 import nl.detussenpartij.tick.logic.BusyChoice
 import nl.detussenpartij.tick.logic.CalendarSource
 import nl.detussenpartij.tick.logic.DayPart
+import nl.detussenpartij.tick.logic.TaskCalendar
 import nl.detussenpartij.tick.logic.WeekStart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -363,21 +366,20 @@ class CalendarLogicTest {
     /** `monthView`: tasks and appointments of a day together in order of time, `MAX_CHIPS` shown, the rest counted. */
     @Test fun `a day of the month shows its first three and counts the rest`() {
         val m = month()
-        assertTrue(m.lines.isEmpty())
         val cell = m.cells.getValue(today)
         assertEquals(3, cell.tasks)
         assertEquals(4, cell.events)
         assertEquals(4, cell.more)
         // The whole day first (it starts at midnight), then the task of 08:00, then the informational appointment.
         val (home, vitamins, market) = cell.shown
-        assertEquals(CellItem.OfTask("vitamins", "vitamins"), vitamins)
+        assertEquals(CellItem.OfTask("vitamins"), vitamins)
         home as CellItem.OfEvent
         market as CellItem.OfEvent
         assertEquals(CalendarSource("work", "Work", 0), home.source)
-        assertEquals(listOf(BusyChoice.UNMARK, BusyChoice.FEED), listOf(home.choice, market.choice))
+        assertEquals(listOf("Working from home", "Market day"), listOf(home.event.title, market.event.title))
         assertTrue("does not count as busy: drawn lighter", home.event.free && market.event.free)
         // A day with one task.
-        assertEquals(listOf(CellItem.OfTask("bill", "bill")), m.cells.getValue(LocalDate.of(2030, 1, 7)).shown)
+        assertEquals(listOf(CellItem.OfTask("bill")), m.cells.getValue(LocalDate.of(2030, 1, 7)).shown)
         assertNull("nothing on it: not in the map", month(tasks = emptyList(), cal = CalendarState.NONE).cells[today])
     }
 
@@ -393,25 +395,157 @@ class CalendarLogicTest {
         assertNull("not before the time it is at", cells[LocalDate.of(2030, 1, 8)])
     }
 
-    /** The sizes of `.cal-cell` on a phone and from 600 px on, and what is under a finger. */
-    @Test fun `a week is as high as what is on it, and a tap on a bar is that task or appointment`() {
-        val cell = month().cells.getValue(today)
+    /** Every week is as high as the others, whatever is on it; a finger has room, and six weeks leave room for the day on a small phone. */
+    @Test fun `a month is low enough for the day under it`() {
         val phone = CellSizes(1f, wide = false)
-        val wide = CellSizes(1f, wide = true)
-        assertEquals(listOf(64.dp, 99.dp), listOf(phone.height(null), phone.height(cell)))
-        assertEquals(listOf(88.dp, 201.dp), listOf(wide.height(null), wide.height(cell)))
-        // The number, the first bar, the second, the third, and "+4 more".
-        assertEquals(listOf(null, cell.shown[0], cell.shown[1], cell.shown[2], null), listOf(16.dp, 35.dp, 43.dp, 51.dp, 70.dp).map { phone.at(it, cell) })
-        assertEquals(cell.shown[2], wide.at(130.dp, cell))
-        assertNull(phone.at(35.dp, null))
-        // Larger text gets more room, up to one and a half times.
-        assertEquals(CellSizes(1.5f, false).height(cell), CellSizes(2f, false).height(cell))
-        assertTrue(CellSizes(1.5f, false).height(cell) > phone.height(cell))
+        assertEquals(listOf(48.dp, 314.dp), listOf(phone.height, phone.month))
+        assertEquals(101.dp, CellSizes(1f, wide = true).height)
+        assertEquals("on a small phone", listOf(44.dp, 290.dp), CellSizes(1f, wide = false, low = true).let { listOf(it.height, it.month) })
+        assertEquals("with large text the bars stay as they are", CellSizes(1.5f, false).height, CellSizes(1.5f, false, low = true).height)
+        // Larger text gets more room, up to one and a half times, and then "+4" has a line of its own.
+        assertEquals(CellSizes(1.5f, false).height, CellSizes(2f, false).height)
+        assertTrue(CellSizes(1.5f, false).height > phone.height)
+        assertEquals(listOf(false, true, false), listOf(phone.moreUnder, CellSizes(1.5f, false).moreUnder, CellSizes(1.5f, true).moreUnder))
+        // The bars and what is under them stay inside the day.
+        for (sizes in listOf(phone, CellSizes(0.8f, false), CellSizes(1.1f, false), CellSizes(1.5f, false), CellSizes(1f, false, low = true), CellSizes(1.5f, false, low = true), CellSizes(1f, true), CellSizes(1.5f, true))) assertTrue("$sizes", sizes.top(3) < sizes.height)
+    }
+
+    @Test fun `the day stands under the month, or next to it where there is no room under it`() {
+        fun of(width: Int, height: Int, scale: Float = 1f) = MonthLayout.of(width.dp, height.dp, scale).let { (if (it.side) "side" else "under") + (if (it.wide) " names" else "") + if (it.low) " low" else "" }
+        // Upright phones, also with the largest text: under it, and everything scrolls.
+        assertEquals(listOf("under", "under low", "under low"), listOf(of(411, 750), of(360, 477), of(360, 477, 2f)))
+        // A phone on its side; one too narrow for two.
+        assertEquals(listOf("side low", "side low", "under low"), listOf(of(891, 300), of(640, 250), of(540, 250)))
+        // A tablet upright, lying down, and lying down with a lot of width.
+        assertEquals(listOf("under names", "side", "side names"), listOf(of(800, 1150), of(1000, 650), of(1280, 650)))
+        assertEquals("larger text needs more", listOf("under names", "side"), listOf(of(800, 1000), of(800, 1000, 1.5f)))
+    }
+
+    // ---------- the chosen day ----------
+
+    /** The month with [day] chosen. */
+    private fun chosen(day: LocalDate?, tasks: List<Task> = open, cal: CalendarState = calendar, ticks: Map<String, Tick> = emptyMap(), today: LocalDate = this.today): CalendarModel =
+        model(CalendarView(CalendarMode.Month, day?.let(YearMonth::from), day = day), ticks, tasks, cal, today)
+
+    @Test fun `under the month stands the chosen day, today when none was chosen`() {
+        assertEquals(
+            listOf(
+                "== Wednesday 9 January (today)", "all day Working from home [Work]", "08:00 vitamins", "10:00–11:00 Market day [#2]", "14:00 agenda", "14:00 meeting",
+                "14:00–15:00 Project review [Work]", "16:00–17:00 (busy) [Work]",
+            ),
+            month().says(),
+        )
+        assertEquals(today, month().day)
+        // The rows of the agenda, one for one: the same keys, the same to tick, the same behind a tap.
+        assertEquals(agenda(days = 1).lines.dropWhile { it !is AgendaLine.Head || it.day == null }, month().lines)
+        assertEquals(listOf("== Tuesday 15 January", "until 06:00 Night shift [Work]", "08:00 vitamins later", "10:00 passport"), chosen(LocalDate.of(2030, 1, 15)).says())
+        // What is overdue stands on its own day, and only there.
+        assertEquals(listOf("== Monday 7 January", "09:00 bill"), chosen(LocalDate.of(2030, 1, 7)).says())
+        // Nothing on it: its name alone (the screen says so).
+        assertEquals(listOf("== Tuesday 8 January"), chosen(LocalDate.of(2030, 1, 8)).says())
+        assertEquals(listOf("== Wednesday 9 January (today)"), chosen(null, emptyList(), CalendarState.NONE).says())
+    }
+
+    /** The bars of a day and the list under the month are the same things: on every day the grid shows, whatever is on it. */
+    @Test fun `the list of a day is what its cell counts`() {
+        val tasks = open + listOf(
+            task("parcel", "2030-01-07T09:00:00.000Z", "cond_wait" to JsonPrimitive(true)),
+            task("tonight", "2030-01-09T19:00:00.000Z", "cond_wait" to JsonPrimitive(true)),
+            task("hourly", "2030-01-09T06:00:00.000Z", "repeat" to buildJsonObject { put("rule", "FREQ=HOURLY"); put("start", "2030-01-01T06:00:00.000Z"); put("at", "2030-01-09T06:00:00.000Z") }),
+            // Moved off its rhythm by hand, and overdue.
+            task("weekly", "2030-01-05T09:00:00.000Z", "repeat" to buildJsonObject { put("rule", "FREQ=WEEKLY"); put("start", "2030-01-01T09:00:00.000Z"); put("at", "2030-01-08T09:00:00.000Z") }),
+        )
+        for (ticks in listOf(emptyMap(), ticked(open.first { it.id == "vitamins" }))) {
+            val cells = month(ticks = ticks, tasks = tasks).cells
+            for (grid in TaskCalendar.monthGrid(YearMonth.of(2030, 1), WeekStart.MON).flatten()) {
+                val m = chosen(grid.day, tasks, ticks = ticks)
+                assertEquals(grid.day, m.day)
+                val cell = cells[grid.day]
+                assertEquals("tasks on ${grid.day}", cell?.tasks ?: 0, m.lines.count { it is AgendaLine.OfTask })
+                assertEquals("appointments on ${grid.day}", cell?.events ?: 0, m.lines.count { it is AgendaLine.OfEvent })
+                assertEquals("one name on ${grid.day}", 1, m.lines.count { it is AgendaLine.Head })
+                assertEquals(m.lines.size, m.lines.map { it.key }.toSet().size)
+            }
+        }
+    }
+
+    /** The agenda puts it with the first day it is asked for; asked day by day it would come along with each of them. */
+    @Test fun `a task that still waits for its place stands on the day of its time, not on every day that is tapped`() {
+        val waiting = open + task("parcel", "2030-01-08T09:00:00.000Z", "cond_wait" to JsonPrimitive(true))
+        fun has(day: Int) = chosen(LocalDate.of(2030, 1, day), waiting).says().any { "parcel" in it }
+        assertEquals(listOf(8), (1..31).filter(::has))
+        assertFalse(chosen(null, waiting).says().any { "parcel" in it })
+    }
+
+    @Test fun `another month has today chosen when it is in it, and else its first day`() {
+        val place = CalendarPlace(CalendarView(CalendarMode.Month))
+        assertEquals(today, place.day(today))
+        place.step(1, today)
+        assertEquals(LocalDate.of(2030, 2, 1), place.day(today))
+        place.choose(LocalDate.of(2030, 2, 14), today)
+        assertEquals(LocalDate.of(2030, 2, 14), place.day(today))
+        // The same month once more (a swipe that comes back) changes nothing.
+        place.showMonth(YearMonth.of(2030, 2), today)
+        assertEquals(LocalDate.of(2030, 2, 14), place.day(today))
+        place.step(-1, today)
+        assertEquals("back in its own month: today", CalendarView(CalendarMode.Month), place.view)
+        // Today, from another day of this month and from another month.
+        place.choose(LocalDate.of(2030, 1, 20), today)
+        place.today()
+        assertEquals(today, place.day(today))
+        place.step(5, today)
+        place.today()
+        assertEquals(CalendarView(CalendarMode.Month), place.view)
+        // The agenda and back: the day is still chosen, and the agenda has its own first day.
+        place.choose(LocalDate.of(2030, 1, 20), today)
+        place.show(CalendarMode.Agenda)
+        assertEquals(today, place.from(today))
+        place.show(CalendarMode.Month)
+        assertEquals(LocalDate.of(2030, 1, 20), place.day(today))
+    }
+
+    @Test fun `a grey day brings its month along`() {
+        val place = CalendarPlace(CalendarView(CalendarMode.Month))
+        place.choose(LocalDate.of(2030, 2, 2), today)
+        assertEquals(YearMonth.of(2030, 2) to LocalDate.of(2030, 2, 2), place.month(today) to place.day(today))
+        place.choose(LocalDate.of(2030, 1, 30), today)
+        assertNull("its own month is \"this month\"", place.view.month)
+        assertEquals(LocalDate.of(2030, 1, 30), place.day(today))
+        place.choose(LocalDate.of(2029, 12, 31), today)
+        assertEquals(YearMonth.of(2029, 12) to LocalDate.of(2029, 12, 31), place.month(today) to place.day(today))
+    }
+
+    @Test fun `at midnight a chosen today goes along, another day stays`() {
+        val place = CalendarPlace(CalendarView(CalendarMode.Month))
+        place.choose(today.plusDays(3), today)
+        assertEquals(today.plusDays(3), place.day(today.plusDays(1)))
+        place.choose(today, today)
+        assertNull("kept as today", place.view.day)
+        assertEquals(today.plusDays(1), place.day(today.plusDays(1)))
+        assertEquals("== Thursday 10 January (today)", model(place.view, today = today.plusDays(1)).says().first())
+        // Over the end of the month: the month goes along, and a day of the old one is not in it any more.
+        val last = LocalDate.of(2030, 1, 31)
+        val first = LocalDate.of(2030, 2, 1)
+        assertEquals(YearMonth.of(2030, 2) to first, place.month(first) to place.day(first))
+        place.choose(LocalDate.of(2030, 1, 20), last)
+        assertEquals(YearMonth.of(2030, 2) to first, place.month(first) to place.day(first))
+        assertEquals(first, model(place.view, today = first).day)
+    }
+
+    @Test fun `where it is comes back after the system stopped the app, also from a version without a chosen day`() {
+        fun saved(view: CalendarView): Any = with(CalendarPlace.Saver) { SaverScope { true }.save(CalendarPlace(view)) }!!
+        for (view in listOf(
+            CalendarView(CalendarMode.Month), CalendarView(CalendarMode.Month, day = LocalDate.of(2030, 1, 20)),
+            CalendarView(CalendarMode.Month, YearMonth.of(2030, 2), LocalDate.of(2030, 3, 1), 60, LocalDate.of(2030, 2, 14)), CalendarView(CalendarMode.Agenda, from = LocalDate.of(2030, 3, 1)),
+        )) assertEquals(view, CalendarPlace.Saver.restore(saved(view))!!.view)
+        // Four texts: what every version before this one saved.
+        assertEquals(CalendarView(CalendarMode.Month, YearMonth.of(2030, 2)), CalendarPlace.Saver.restore(arrayListOf("Month", "2030-02", "", "30"))!!.view)
+        assertEquals(CalendarView(CalendarMode.Agenda, null, LocalDate.of(2030, 3, 1), 60), CalendarPlace.Saver.restore(arrayListOf("Agenda", "", "2030-03-01", "60"))!!.view)
     }
 
     // ---------- the buttons ----------
 
-    /** `goToday`, `step`, `setMode` and the tap on a day. */
+    /** `goToday`, `step` and `setMode`. */
     @Test fun `the arrows go by a month or by thirty days, and Today goes back`() {
         val place = CalendarPlace(CalendarView(CalendarMode.Month))
         place.step(-1, today)
@@ -426,12 +560,8 @@ class CalendarLogicTest {
         assertEquals(CalendarView(CalendarMode.Agenda, YearMonth.of(2029, 12), null, 60), place.view)
         place.today()
         assertEquals(CalendarView(CalendarMode.Agenda), place.view)
-        // A tap on a day of a month: the agenda from there; back in the month it is still the same month.
-        place.show(CalendarMode.Month)
-        place.step(1, today)
-        place.open(LocalDate.of(2030, 2, 4), today)
-        assertEquals(CalendarView(CalendarMode.Agenda, YearMonth.of(2030, 2), LocalDate.of(2030, 2, 4)), place.view)
         // Back on its own month or day it is "today" again, and goes along at midnight.
+        place.step(1, LocalDate.of(2030, 1, 5))
         place.step(-1, LocalDate.of(2030, 1, 5))
         assertNull(place.view.from)
         assertEquals(LocalDate.of(2030, 2, 1), CalendarPlace(CalendarView(CalendarMode.Agenda)).from(LocalDate.of(2030, 2, 1)))
