@@ -156,7 +156,7 @@ class SettingsEverythingTest {
     private fun app(lang: String, vararg screens: Screen, act: AppStage.(BackStack) -> Unit) {
         // A phone that allows nothing yet, so every button that asks for something is there.
         shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
-        val tick = SettingsTick(lang).tick.also { it.features.setServerConfig(everything) }
+        val tick = SettingsTick(lang).tick.also { it.features.setServerConfig(everything); it.phone = null }
         val stack = BackStack(screens.toList())
         appStage(tick, lang, dialogs = true, content = { Shell(tick.features, stack) }) { act(stack) }
     }

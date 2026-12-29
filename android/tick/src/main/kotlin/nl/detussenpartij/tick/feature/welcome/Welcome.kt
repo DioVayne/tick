@@ -4,7 +4,7 @@ import android.content.Context
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.PhoneChecks
 import nl.detussenpartij.tick.PhoneFacts
-import java.security.MessageDigest
+import nl.detussenpartij.tick.accountMark
 
 /**
  * The rules of the walk past the permissions: which steps it has and which is next. Pure, so they can be tested
@@ -45,8 +45,7 @@ internal object Welcome {
     }
 
     /** What the phone remembers of an account that had its walk: not who it is, only a mark of it. */
-    fun mark(base: String, userId: String): String =
-        MessageDigest.getInstance("SHA-256").digest("$base\n$userId".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    fun mark(base: String, userId: String): String = accountMark(base, userId)
 }
 
 /**

@@ -804,6 +804,22 @@ nat.phone_missing_one
 nat.phone_missing_many
 nat.phone_open
 nat.phone_leave
+# Q-95: what the phone must still allow (NeededRights.kt, ui/Shell.kt, feature/today/RightsLine.kt)
+nat.need_notifications
+nat.need_notifications_do
+nat.need_exact
+nat.need_exact_do
+nat.need_battery
+nat.need_battery_widget
+nat.need_battery_places
+nat.need_location
+nat.need_location_do
+nat.need_always
+nat.need_always_do
+nat.need_open
+nat.need_gear
+nat.need_reminders
+geo.wake_button
 # Q-95: web pages in the app (feature webpages, core/web)
 nat.web_section
 nat.web_account
@@ -1362,6 +1378,16 @@ nat.now_week_sun
 # Notifications and places
 nat.no_notice
 nat.no_notice_note
+# The warnings on top of Notifications and Places
+nat.notify_is_off
+nat.notify_is_off_do
+nat.notify_blocked
+nat.notify_blocked_ask
+nat.notify_blocked_open
+nat.loc_always
+nat.loc_always_ask
+nat.loc_phone_off
+nat.loc_phone_off_do
 # The rows of the pages of Settings, and the explanation at the foot of a page
 nat.info_phone
 nat.info_everywhere

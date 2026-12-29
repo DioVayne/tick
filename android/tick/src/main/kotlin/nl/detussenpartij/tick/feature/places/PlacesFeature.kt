@@ -84,6 +84,7 @@ object PlacesFeature : Feature {
         words = R.string.nat_find_places,
         note = { on -> if (on) null else stringResource(R.string.nat_places_off) },
         access = { placesAccess() },
+        notice = { PlacesWarning() },
     )
 
     /** Making or changing a favourite on the map, from the list in Settings; the argument is its id, or none for a new one. */

@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableIntStateOf
  * allows it once ([saw]): when that is taken away later, it is news again.
  */
 internal object BatteryChoice {
-    private const val FILE = "tick_phone"
     private const val LEFT = "battery_left"
 
     /** Goes up with every change, so a screen that asked [left] draws again. */
@@ -37,5 +36,5 @@ internal object BatteryChoice {
         changes.intValue++
     }
 
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = RightsKept.prefs(context)
 }

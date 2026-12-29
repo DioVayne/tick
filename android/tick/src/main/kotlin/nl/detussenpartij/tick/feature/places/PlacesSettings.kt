@@ -1,5 +1,7 @@
 package nl.detussenpartij.tick.feature.places
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,38 +19,104 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.PlacesState
+import nl.detussenpartij.tick.NeededRight
+import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.InfoLine
 import nl.detussenpartij.tick.core.design.OpenRow
 import nl.detussenpartij.tick.core.design.RowBox
+import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.MasterAccess
 import nl.detussenpartij.tick.core.feature.SettingsLine
+import nl.detussenpartij.tick.feature.settings.PageRights
+import nl.detussenpartij.tick.feature.settings.PageWarning
+import nl.detussenpartij.tick.feature.settings.PageWarnings
+import nl.detussenpartij.tick.feature.settings.featureOn
+import nl.detussenpartij.tick.feature.settings.rememberPageRights
+import nl.detussenpartij.tick.feature.settings.warning
+import nl.detussenpartij.tick.openSettings
+import nl.detussenpartij.tick.rememberPlacesInUse
+
+/**
+ * How the phone stands for place alerts: what it allows from the one source for that ([rememberPageRights]), and whether
+ * location is switched on at all, which is no permission and changes by the day.
+ */
+@Composable
+private fun placesState(rights: PageRights): PlacesState {
+    val context = LocalContext.current
+    var location by remember { mutableStateOf(LegacyLocation.permissions(context).systemLocation) }
+    LifecycleResumeEffect(Unit) {
+        location = LegacyLocation.permissions(context).systemLocation
+        onPauseOrDispose {}
+    }
+    val facts = rights.facts
+    return PlacesState(facts.notifications, channelBlocked = !facts.placeChannel, fine = facts.location, background = facts.locationAlways, systemLocation = location)
+}
+
+private fun PageRights.noLocation(): NeededRight? = missing(PlacesFeature.id).firstOrNull { it.check == PhoneCheck.LOCATION || it.check == PhoneCheck.LOCATION_ALWAYS }
 
 /**
  * What the switch "Use location notifications" needs of the phone, and the questions for it step by step, each with its
- * explanation ([PlacesFlow]; a task that gets a place asks the same).
+ * explanation ([PlacesFlow]; a task that gets a place asks the same). What Android does not ask any more leads to the
+ * phone's settings at once, as the warning on top of the page does.
  */
 @Composable
 internal fun placesAccess(): MasterAccess {
     val context = LocalContext.current
-    var state by remember { mutableStateOf(LegacyLocation.permissions(context)) }
-    // Back on the screen (also from the phone's settings): look again, and set the places when that is possible now.
+    val rights = rememberPageRights()
+    val state = placesState(rights)
+    // Back on the screen (also from the phone's settings): set the places when that is possible now.
     LifecycleResumeEffect(Unit) {
         LegacyLocation.resumed(context)
-        state = LegacyLocation.permissions(context)
         onPauseOrDispose {}
     }
-    val ask = rememberPlacesAsk(onChanged = { state = LegacyLocation.permissions(context) })
-    val (title, why) = when (PlacesFlow.next(state)) {
-        PlacesStep.EXPLAIN_LOCATION -> R.string.nat_pair_loc_title to R.string.nat_pair_loc_text
-        PlacesStep.EXPLAIN_BACKGROUND -> R.string.nat_loc_background_title to R.string.nat_loc_background_text
+    val ask = rememberPlacesAsk()
+    val refused = rights.noLocation()?.takeIf { !it.asks }
+    val step = PlacesFlow.next(state)
+    val (title, why) = when {
+        refused != null -> R.string.nat_loc_always to R.string.nat_loc_settings_hint_background
+        step == PlacesStep.EXPLAIN_LOCATION -> R.string.nat_pair_loc_title to R.string.nat_pair_loc_text
+        step == PlacesStep.EXPLAIN_BACKGROUND -> R.string.nat_loc_background_title to R.string.nat_loc_background_text
         else -> R.string.nat_loc_channel to R.string.nat_places_refused_text
     }
-    return MasterAccess(PlacesFlow.missing(context, state), stringResource(title), stringResource(why), allow = ask.allow, ask = ask.start)
+    return MasterAccess(
+        missing = PlacesFlow.missing(context, state),
+        title = stringResource(title),
+        why = stringResource(why),
+        allow = { if (refused != null) rights.go(refused) else ask.allow() },
+        ask = { if (refused != null) rights.go(refused) else ask.start() },
+        opens = refused != null || step == PlacesStep.CHANNEL_SETTINGS || step == PlacesStep.LOCATION_SETTINGS,
+    )
+}
+
+/**
+ * On top of Places, why no notification comes at a place: only while they are switched on and used (there is a place, or
+ * a task with one). Switched off in Tick is a choice, and the large switch says it.
+ *
+ * That the phone allows no notifications at all is said on top of Notifications; here only when the reminders are off,
+ * or when just the category of location notifications is.
+ */
+@Composable
+internal fun PlacesWarning() {
+    if (!featureOn(PlacesFeature.id) || rememberPlacesInUse() != true) return
+    val context = LocalContext.current
+    val rights = rememberPageRights()
+    val state = placesState(rights)
+    val reminders = featureOn("reminders")
+    val warnings = rights.missing(PlacesFeature.id).filter { it.check != PhoneCheck.NOTIFICATIONS || !reminders || state.notifications }.map { right ->
+        if (right.check == PhoneCheck.NOTIFICATIONS) rights.warning(right, TickIcons.Bell, stringResource(right.title), stringResource(right.text))
+        else rights.warning(right, TickIcons.Place, stringResource(R.string.nat_loc_always), stringResource(if (right.asks) R.string.nat_loc_always_ask else R.string.nat_loc_settings_hint_background))
+    }
+    val off = PageWarning(
+        TickIcons.Place, stringResource(R.string.nat_loc_phone_off), stringResource(R.string.nat_loc_phone_off_do),
+        RowButton(stringResource(R.string.nat_need_open), outside = true) { context.openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+    )
+    PageWarnings(if (state.systemLocation) warnings else warnings + off)
 }
 
 /**
@@ -63,11 +131,7 @@ internal fun placesLine(): SettingsLine {
     val count by places.count.collectAsStateWithLifecycle(null)
     // Nobody opened the list on this phone yet: ask, once.
     LaunchedEffect(places) { if (places.count.first() == null) places.load() }
-    var allowed by remember { mutableStateOf(PlacesFlow.missing(context, LegacyLocation.permissions(context)) == null) }
-    LifecycleResumeEffect(Unit) {
-        allowed = PlacesFlow.missing(context, LegacyLocation.permissions(context)) == null
-        onPauseOrDispose {}
-    }
+    val allowed = PlacesFlow.missing(context, placesState(rememberPageRights())) == null
     val on = placesOn()
     val n = count ?: return SettingsLine.Unknown
     if (n == 0) return SettingsLine.Says(stringResource(R.string.nat_now_no_places))

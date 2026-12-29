@@ -242,7 +242,7 @@ class SettingsScreenTest {
 
     /** Robolectric's phone allows nothing by itself: location notifications are switched on, but the phone does not allow them. */
     @Test fun `a feature that is on and cannot work says what the phone does not allow yet, and its switch is off`() = both { lang ->
-        val tick = SampleTick(lang)
+        val tick = SampleTick(lang).also { it.phone = null }
         app(tick, lang, today, settings(OwnSettings.FEATURES)) {
             val name = tick.features.all.first { it.id == "places" }.let { s(R.string.nat_loc_channel) }
             assertTrue("why: ${all()}", all().any { s(R.string.nat_phone_perm_location) in it })

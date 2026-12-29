@@ -245,5 +245,6 @@ class OffQuestion(@param:StringRes val title: Int, @param:StringRes val text: In
  * @property allow goes straight to the phone's question, or to the right screen of its settings: the explanation was
  *   just given.
  * @property ask the same with the explanations where they are needed: for a switch that was just turned on.
+ * @property opens the phone does not ask (any more): both lead to its settings, and a button for it says so.
  */
-class MasterAccess(val missing: String?, val title: String, val why: String, val allow: () -> Unit, val ask: () -> Unit)
+class MasterAccess(val missing: String?, val title: String, val why: String, val allow: () -> Unit, val ask: () -> Unit, val opens: Boolean = false)

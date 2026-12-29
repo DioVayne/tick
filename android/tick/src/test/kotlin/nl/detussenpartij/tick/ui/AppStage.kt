@@ -229,7 +229,8 @@ internal class AppStage(
     fun covered(then: () -> Unit) {
         controller.pause().stop()
         then()
-        controller.start().resume()
+        // As Android does it; after only a start, the next stop would not reach the app.
+        controller.restart().resume()
         settle()
     }
 

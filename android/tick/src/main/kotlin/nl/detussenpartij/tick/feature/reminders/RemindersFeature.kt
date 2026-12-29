@@ -96,6 +96,7 @@ object RemindersFeature : Feature {
         offWarns = true,
         note = { stringResource(R.string.nat_head_on_phone) },
         access = { remindersAccess() },
+        notice = { RemindersWarning() },
         offQuestion = OffQuestion(R.string.nat_notify_ask_title, R.string.nat_notify_ask_text),
     )
 

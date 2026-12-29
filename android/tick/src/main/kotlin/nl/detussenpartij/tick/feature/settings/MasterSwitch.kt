@@ -73,7 +73,7 @@ internal fun rememberMaster(feature: Feature, ask: Boolean): MasterState? {
                 asking = false
                 stand.set(false)
             }
-            DialogButton(stringResource(R.string.nat_phone_perm_allow)) {
+            DialogButton(stringResource(if (access.opens) R.string.nat_need_open else R.string.nat_phone_perm_allow)) {
                 asking = false
                 access.allow()
             }

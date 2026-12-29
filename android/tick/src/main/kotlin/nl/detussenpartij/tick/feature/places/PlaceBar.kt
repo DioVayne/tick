@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.PlacesState
+import nl.detussenpartij.tick.LocalRights
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -47,8 +48,10 @@ import nl.detussenpartij.tick.core.design.BarRow
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.nav.LocalPlace
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
+import nl.detussenpartij.tick.rememberPlacesInUse
 
 /** What place alerts miss on this phone, as public/applink.js counts it (`locationProblems`). */
 internal enum class PlaceTrouble(@param:StringRes val why: Int) {
@@ -59,8 +62,9 @@ internal enum class PlaceTrouble(@param:StringRes val why: Int) {
 
 /**
  * When the bar "Location reminders are not working" stands above a list: the rules of public/applink.js
- * (`showLocationBar`) for the app itself, where it shows whether or not a task has a place. Hidden with its button it
- * stays away for three days, unless what is missing changes meanwhile.
+ * (`showLocationBar`) for the app itself. Only while places are used (a saved one, or an open task with a place): who
+ * never had one is not told that it does not work. Hidden with its button it stays away for three days, unless what is
+ * missing changes meanwhile.
  */
 internal object PlaceBarRules {
     const val SNOOZE_MS = 3 * 24 * 60 * 60 * 1000L
@@ -77,6 +81,15 @@ internal object PlaceBarRules {
             !s.notifications -> PlaceTrouble.NOTIFICATIONS
             else -> null
         }
+    }
+
+    /**
+     * What the bar still says on Today: with the reminders on, that notifications may not come is said there by its own
+     * line for all of them (`RightsLine`), and by the dot on the gear.
+     */
+    fun onToday(trouble: PlaceTrouble): PlaceTrouble? = when (trouble) {
+        PlaceTrouble.NOTIFICATIONS -> null
+        PlaceTrouble.LOCATION, PlaceTrouble.BOTH -> PlaceTrouble.LOCATION
     }
 
     /** What hiding holds for: this login ([who]) with exactly this missing. Without "all the time", "while using" is another state than "never". */
@@ -111,6 +124,10 @@ internal class PlaceBarLook {
     var shown by mutableStateOf<Pair<PlaceTrouble, String>?>(null)
     private var looked by mutableStateOf(false)
 
+    /** Are places used? Only asked while something is missing. */
+    var used by mutableStateOf<Boolean?>(null)
+        private set
+
     @Composable
     fun known(): Boolean {
         val context = LocalContext.current
@@ -129,7 +146,9 @@ internal class PlaceBarLook {
             }
             onPauseOrDispose { job.cancel() }
         }
-        return looked
+        if (shown == null) return looked
+        used = rememberPlacesInUse()
+        return looked && used != null
     }
 }
 
@@ -144,7 +163,10 @@ internal fun PlaceBar(look: PlaceBarLook) {
     val clock = LocalClock.current
     val work = LocalWorkDispatcher.current
     val scope = rememberCoroutineScope()
-    val (trouble, key) = look.shown ?: return
+    val (all, key) = look.shown ?: return
+    if (look.used != true) return
+    val today = LocalPlace.current?.id == Dest.TODAY && "reminders" in LocalRights.current?.enabled.orEmpty()
+    val trouble = (if (today) PlaceBarRules.onToday(all) else all) ?: return
     PlaceBarContent(
         trouble,
         phone = remember { LegacyLocation.deviceName(Build.MANUFACTURER, Build.MODEL) },

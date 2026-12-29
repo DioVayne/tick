@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.feature.settings
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,8 @@ class MasterSwitchTest {
     private val places = settings(SettingsBlocks.arg(SettingsGroup.Places))
 
     private fun app(tick: SampleTick, vararg screens: Screen, act: AppStage.(BackStack) -> Unit) {
+        // What this phone itself says, as the permissions are given here.
+        tick.phone = null
         val stack = BackStack(screens.toList())
         appStage(tick, "en", dialogs = true, content = { Shell(tick.features, stack) }) { act(stack) }
     }
@@ -73,6 +76,9 @@ class MasterSwitchTest {
 
     /** What the phone was asked for last. */
     private fun AppStage.asked(): List<String> = shadowOf(activity).lastRequestedPermission?.requestedPermissions?.toList().orEmpty()
+
+    /** Every screen that was opened since this was asked last. */
+    private fun started(): List<String?> = generateSequence { shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity }.map { it.action }.toList()
 
     /** The person answers the question of the phone, which lies over the app until then. */
     @Suppress("DEPRECATION")
@@ -155,10 +161,13 @@ class MasterSwitchTest {
 
     @Test fun `refused for good, the phone's settings open, and what was allowed there counts on the way back`() {
         notifications(false)
+        RuntimeEnvironment.getApplication().getSharedPreferences("tick_phone", Context.MODE_PRIVATE).edit().clear().commit()
         app(SampleTick("en"), today, notify) {
             click(use)
             answer(yes = false)
-            assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity?.action)
+            assertFalse("whoever just said no is not sent anywhere", Settings.ACTION_APP_NOTIFICATION_SETTINGS in started())
+            click(use)
+            assertTrue("the next tap goes where it can still be changed", Settings.ACTION_APP_NOTIFICATION_SETTINGS in started())
             assertEquals("still off", false, switchedOn(use))
             covered { notifications(true) }
             assertEquals("on without another tap", true, switchedOn(use))

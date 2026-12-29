@@ -89,9 +89,12 @@ object LegacyPhone {
         GeneralParts.installVoice()
         SyncHooks.afterSync += { context, round ->
             BatteryChoice.saw(context, Battery.unrestricted(context))
+            HiddenLine.sawPhone(context)
             if (round.result == SyncResult.Ok) withContext(Dispatchers.IO) { PhoneCal.sync(context.applicationContext) }
         }
         SyncHooks.afterPeriodic += { context -> withContext(Dispatchers.IO) { GeneralParts.updateCheckIfDue(context.applicationContext) } }
+        // The line on Today that was closed is of that account; whoever comes next has to see it.
+        SyncHooks.accountWiped += { context -> if (!mayReturn) HiddenLine.forget(context) }
         // What belongs to the account (the ticked calendars) goes with `Prefs.wipeAccountData`, which place alerts
         // call on `SyncHooks.accountWiped` (LegacyLocation.accountWiped).
     }
