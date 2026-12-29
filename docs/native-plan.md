@@ -320,6 +320,13 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 - A voice recording that is still running (first of this list).
 - The last letters of a draft typed within a second; an undo within about 0.1 s; a description typed less than 0.8 s before the server ends the login.
 
+### Where it stands on 2026-12-29
+
+- **Branches:** `feature/native` has everything for test version m6i (1013) so far. `feature/instellingen` (from `feature/native`) has the new Settings (Q-126): rows, layout by subject, search, and one source for missing permissions (`NeededRights`) with the dot on the gear and the line on Today. Being built on top of it, each on a branch of its own: the insides of the pages, "Often used" with the search field in the bar, and the group "This still has to be turned on".
+- **Next:** 1. review and join those three in `feature/instellingen`, look at all pages together, bring the user guide up to date with the new names; 2. m6i from `feature/native`: full round, trial on Android 16 and 12, given out only when the owner's trial of push with m6h is processed in it; 3. the new Settings into `feature/native`, for the test version after m6i, before the switch-over; 4. pictures for Play and a trial with the signed file on a real phone; 5. milestone 7, only on the owner's word.
+- **Measured on emulators:** after a new installation "Alarms & reminders" is off on Android 16 and on on Android 12 (13 to 15 not tried).
+- The full handover, with the agreements and the state of every branch, is kept on the server beside the reports (`overdracht-q95.md`), not in this public repo.
+
 ## 6. Server changes (all additive; PWA and old apps unaffected)
 
 | Change | Why | When |
